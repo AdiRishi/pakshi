@@ -28,16 +28,26 @@ Separate production and preview namespaces for both sites and Runtimes. Give the
 
 Use test adapters throughout a preview, including schedules and workflows. Restrict anonymous builds and outbound calls. Cap creation rate, compute, storage, and side effects. Make it possible to suspend one project without affecting other sites. Limit sensitive operations where they occur, even if hosting also enforces invocation limits.
 
-### Call the site from the Runtime
+## Connect a provider
+
+A site declares the service it needs. A person with provider setup permission connects an account to **one environment** through Studio, the CLI, or another authorised staff client. The host accepts credentials privately and checks the account through the selected adapter. The staff API can report the account reference, available capabilities, and setup status. It never returns the secret.
+
+Only the trusted Runtime and its adapter receive managed service credentials. Keep them out of source, build inputs, logs, and the Site Worker. A site that needs a live merchant can still run in preview with a simulated provider. Missing production capabilities block activation with an instruction for the owner to connect a suitable account.
+
+Changing the default connection affects new operations. Keep each outstanding operation tied to its original account. Rotate credentials without losing the ability to verify events, reconcile attempts, and service existing agreements. [Block incompatible changes](/operations/releases#check-outstanding-obligations) until the work finishes or transfers safely.
+
+For an integration written entirely by the team, the standalone operator or Cloud project administrator can set a separate application secret for the target environment. The host binds that secret to the Site Worker. Anyone able to publish site code can use it. Never copy a managed connection into that channel.
+
+## Call the site from the Runtime
 
 A synchronous discount hook runs against the release preparing the quote. If that target is unavailable, stop the calculation. A trusted gateway supplies the invocation context. A public header cannot select a hook or confer internal authority.
 
 A queued event or schedule records the environment and required handler contract. Resolve a compatible release when the work runs. A domain can change owners between enqueue and delivery. Verify callback targets when activating or removing a domain, pause uncertain deliveries, and drain outstanding requests and uploads before reassignment. Keep payment webhooks on a separate host-controlled address.
 
-## When direct dispatch is insufficient
+## Verify two independent routing guarantees
 
-The publisher must prove that the platform delivers the binding properties it assigns. It must also [reconcile a timed-out upload](/operations/releases#recover-an-interrupted-publication) before another writer can activate a different build.
+**Runtime identity.** The SDK gateway must obtain its target from trusted host configuration. If deployment loses the binding properties, reject the call. Block managed launch until a private connection demonstrably binds each site to its own Runtime. A hostname lookup cannot establish the authority of an SDK caller.
 
-If either property fails on the live path, use immutable script names and one private R2 route per hostname. Switch by conditional write against the expected deployment number. Verify expiry independently on every hit. Bound any route cache lifetime from the start of the read so a late result cannot extend an old route. Wait out stale reads before reassigning a domain. An expired entry with no successful refresh cannot serve traffic.
+**Release ordering.** The publisher must [reconcile a timed-out upload](/operations/releases#recover-an-interrupted-publication) before another writer can activate a different build. If replacing a script in place cannot guarantee ordering, publish immutable scripts and switch a private R2 route per hostname by conditional write against the expected deployment number.
 
-Both designs must pass the same [managed launch checks](/contributing/verification).
+With R2, check preview expiry on every hit. Bound cache lifetime from the start of the read so a late response cannot extend an old route. Wait out stale reads before reassigning a domain. Stop serving an expired route if refresh fails. Both publishing strategies must pass the same [isolation and release checks](/contributing/verification).

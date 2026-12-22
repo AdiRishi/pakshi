@@ -65,3 +65,7 @@ Record the first verified transition and its required follow-up work together. A
 * **Subscriptions** tracks the recurring agreement and updates only the grants issued by that agreement. The host must account for outstanding agreements before removing billing code.
 
 A site can subscribe to `checkout.paid` to create a study plan. The handler runs in the Site Worker with the saved customer and checkout ID. Create the plan only if absent. If a reply is lost after the learner finishes two lessons, the next delivery must preserve those two lessons. See [delivery and workflows](/architecture/execution).
+
+## Limits of this contract
+
+Successful fulfilment does not settle the policy for a later refund. Before [accepting live payments](/contributing/verification#before-accepting-live-payments), define how an operator reverses a charge and which grants, orders, or subscriptions that reversal affects. Returns, tax calculation, and shipping rules need separate specifications for the markets and products a store supports.
