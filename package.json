@@ -4,17 +4,19 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "turbo run build && pnpm docs:build",
+    "build": "turbo run build docs:build",
     "check": "oxlint --disable-nested-config && oxfmt --check",
     "docs:build": "blume build",
     "docs:dev": "blume dev",
     "docs:doctor": "blume doctor",
     "fix": "oxlint --disable-nested-config --fix && oxfmt",
     "prepare": "effect-tsgo patch --typescript --oxlint",
-    "test": "pnpm docs:validate && turbo run test",
-    "typecheck": "tsc --noEmit && turbo run typecheck",
+    "test": "turbo run test docs:validate",
+    "typecheck": "turbo run typecheck typecheck:config",
     "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm docs:doctor && pnpm build",
-    "docs:validate": "blume validate --strict"
+    "docs:validate": "blume validate --strict",
+    "typecheck:config": "tsc --noEmit",
+    "docs:audit": "blume audit"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
