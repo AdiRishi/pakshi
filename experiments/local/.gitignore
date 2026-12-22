@@ -1,5 +1,0 @@
-node_modules/
-.cloudflare/
-.tanstack/
-src/routeTree.gen.ts
-.pakshi/

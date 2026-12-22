@@ -1,0 +1,34 @@
+---
+title: "Launch requirements"
+description: "These checks require the actual hosting or payment infrastructure. Use them to decide what can be enabled for production sites."
+---
+
+Use a standalone installation and two managed projects with distinct data. Give one project a preview. Use the same site build and matching request keys so a wrong destination is visible even when every call returns success.
+
+## Before accepting the managed publisher
+
+**Establish the binding on a deployed Worker.** The publisher assigns trusted target properties. Check that the SDK gateway receives them after upload. Reject missing properties, a mismatched environment, and an uploaded build that requests different bindings. Verify the actual staff inbox in each project. A successful HTTP response proves only that something answered.
+
+**Recover from an ambiguous upload.** Interrupt publication after sending the upload. Compare the build actually serving traffic with the deployment record. Race a delayed completion against rollback. The approved build must win and pages open on either side must still load their assets. If direct dispatch cannot establish a reliable binding or switch, apply the same checks to the conditional route described in [hosting](/operations/hosting).
+
+**Move a domain with work pending.** Queue a job, move the domain, and deliver the job. The original environment must receive it. Logs for an earlier deployment must stay with its owner. Exercise a synchronous pricing hook that calls the site SDK again, including a missing or superseded target.
+
+## Before enabling anonymous previews
+
+Block access to production via both outbound network calls and private bindings. Verify the same restriction for jobs and workflows. Check expiry, revocation, claim racing expiry, and cleanup. Enforce storage, build, and compute limits. One project exhausting a limit must leave another available.
+
+Warm a public catalogue cache. Load it as an editor, a signed-in learner, and a visitor to another project. Publish a correction, withdraw an item, and verify the expected public revision across routes. Confirm that the [owning entrypoint](/capabilities/content) can invalidate it and expiry bounds a missed purge.
+
+## Before committing to cost or performance targets
+
+Measure the full request path from India, Mauritius, and the UK. Record cold and warm startup, Worker invocations, database calls and time, billed requests, and CPU. Use an asset-heavy visit, a catalogue with bulk access checks, and a checkout with a nested hook. Include the shared dispatcher even when the site script does not run for a static asset.
+
+Compare measured calls with the deployed invocation limit. Verify the estimate shown during local development. Try bulk reads and query optimisation before changing placement. A private HTTP path must preserve tenant selection independently of any binding properties lost during remote placement.
+
+## Before accepting live payments
+
+Use the [adapter requirements](/capabilities/payments) for each enabled merchant operation. Verify access for a buyer who closed the tab. Recover a checkout still payable during a [database restore](/operations/recovery). Prove that a second payment attempt cannot start while the first outcome remains unknown.
+
+## Before rolling out an upgrade
+
+Exercise a site on the previous SDK with a pending workflow. Upgrade the Runtime first, then repeat with the site release first. Interrupt a backfill and edit a record before resuming. Verify that the editor's change, active workflow, and earlier bookings survive or the incompatible upgrade stops before activation.

@@ -1,0 +1,74 @@
+---
+title: "Records and concurrent writes"
+description: "Site authors define records in TypeScript. The Runtime turns those declarations into storage, queries, and guarded writes for one environment."
+---
+
+A course has a title, an instructor, and a series of sections. A booking refers to that course and records the date the visitor requested. They share a data model, but their visibility rules differ. A course can have an unpublished draft. The site decides which customer can see a booking.
+
+## Declare the record once
+
+```ts
+const courses = collection({
+	publishing: true,
+	fields: {
+		slug: text({ unique: true }),
+		title: text(),
+		instructor: reference(instructors),
+		startsAt: datetime(),
+		body: blocks([intro, testimonials]),
+	},
+	indexes: [["instructor", "startsAt"], ["startsAt"]],
+})
+```
+
+The same declaration supplies the inferred client types, server validation, storage plan, and field metadata for staff tools. The host owns the database. An author describes fields and useful access patterns without choosing SQL types or receiving a connection.
+
+The default is one D1 database per environment. An operator can choose Postgres for an individual application. Keep dialect-specific execution behind the Runtime operations. Use Drizzle internally where it fits. Give selected columns distinct aliases when joined tables share names.
+
+* Generate a table per deployed collection. Give top-level scalar values and single references their own columns. Use join tables for many-to-many relationships.
+* Store a structured group, rich text, or an ordered block list as JSON when the application reads and edits it as one value. Generate the same literal JSON path in the index and the query. A bound path can turn an indexed lookup into a scan. Bind caller values separately.
+* A storage owner can use foreign keys within its schema. Across independently upgraded modules, use stable IDs, validate references, and specify deletion behaviour. Retiring a course from the catalogue must leave existing bookings and their agreed terms intact.
+
+## Query visible records
+
+```ts
+const page = await site.content.courses.list({
+	where: { instructor: instructorId, startsAt: { gte: asOf } },
+	orderBy: { startsAt: "asc" },
+	include: { instructor: true },
+	limit: 10,
+})
+```
+
+[Content](/capabilities/content) selects the public revision before applying filters or pagination. A hidden instructor yields a null public reference and null expansion. The stored ID survives. Without `include`, the result omits the expanded property. Ordinary collections use `site.data` and the site's own authorisation rules.
+
+Reject an explicit `undefined` filter in the SDK before encoding can erase the key. Omitting a filter is an intentional request for a wider result. Order by start time and then record ID to disambiguate ties. Bind the opaque next cursor to the environment, collection, original filters including `asOf`, and order. Recheck access on each call. Concurrent changes to the sort field can still move records between pages.
+
+The two indexes answer different questions. The first orders courses for one instructor. The second orders all courses by start time. The planner adds internal visibility fields and the ID tie-breaker. During development, suggest an index from an observed query and show the declaration and measured effect without exposing customer values. Keep schema changes in source.
+
+## Save against the version the person saw
+
+A booking coordinator can confirm a date only if the request is still pending and includes that date. The application checks its own rules in a server function using a verified staff identity. The Runtime protects the final write.
+
+```ts
+return site.data.bookings.update(booking.id, {
+	ifVersion: reviewedVersion,
+	changes: { status: "confirmed", confirmedDate: date },
+})
+```
+
+The version is opaque. It identifies an environment, recovery generation, record, and revision. Every successful writer advances it, including jobs and backfills. A write checks the expected version in the operation that changes the row. A mismatch returns an authorised conflict result or a missing-record result. A retry cannot recreate a deleted record.
+
+For an ordinary edit, a form may merge independent fields across one intervening save. Compare the original, proposed, and current values. Drop unchanged or already-applied fields. Retry once against the new version only if all remaining edits are independent. A second conflict or a longer history requires review. A price that changed and then changed back can represent a deliberate reversal.
+
+Publication, confirmation, and deletion apply only to the reviewed version. Never refresh a version on the caller's behalf to make such a decision succeed.
+
+## Protect the last seat
+
+A version check on a booking cannot protect capacity shared by all bookings. The owner of availability must make capacity part of its write condition. Use an atomic increment or decrement for a counter. A retry of a bare decrement can take a second seat, so a reservation also needs a stable request identity and receipt.
+
+On D1, use a conditional statement or an atomic batch of known writes. A predicate that matches zero rows does not abort a batch. Guard the whole outcome so the booking and capacity change succeed together. A failure must leave the last seat available or assigned exactly once.
+
+The SDK makes no promise of arbitrary transactions across site code. If a feature needs serial coordination beyond these operations, it can own the relevant state inside a SQLite-backed Durable Object. A lock around independent D1 writes cannot roll back partial work.
+
+For changes to an existing declaration, see [schema changes and upgrades](/architecture/migrations).

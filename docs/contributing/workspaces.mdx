@@ -1,76 +1,72 @@
 ---
-title: "Workspaces and distribution"
-description: "Choose between source and compiled imports, keep shared types portable, and decide which packages need their own release."
-sidebar:
-  label: "Workspace boundaries"
+title: "Where a change belongs"
+description: "Use the caller and the data owner to place a change. Package boundaries control which dependencies reach a site, a Worker, or the CLI."
 ---
 
-The framework, Studio, and Pakshi Cloud share one pnpm workspace. Version only the packages that ship to other projects. A site team installs those packages into a separate TanStack Start application.
+A contributor adding a question to the group enquiry needs to know whether the site, the Forms module, or Studio has to change. Start with the behaviour.
 
-## Which packages get a version?
+* A new question that uses an existing control belongs in the site's form definition. An editor may already be able to add it.
+* A new field type needs a shared declaration, runtime validation, and support in each client that renders it. A custom site can supply its own UI.
+* A rule that prevents duplicate enquiries belongs in Forms. A provider retry policy belongs in the Email adapter. Neither rule can live only in Studio.
 
-[Turborepo distinguishes applications and libraries](https://turborepo.dev/docs/core-concepts/package-types). An application is a deployment or distribution target. Put code that several applications need in a library. Separately, decide who installs the package.
+The [workspace map](/contributing/package-map) suggests owners for the complete platform. Treat it as a guide to placement. Create a workspace when its first behaviour has a caller.
 
-| | Private to the repository | Published for others to install |
-| --- | --- | --- |
-| Application | Studio, docs, Cloud API, dispatcher | `@pakshi/cli`, `create-pakshi` |
-| Library | UI components, deployment planner, feature contracts, testing tools | `pakshi`, `@pakshi/runtime`, site modules and separately distributed runtime packages |
+## Locate the change
 
-Private packages use `"private": true` and omit `version`. Reference them with `workspace:*`. They change with the repository, with no package releases, tags or changelogs. Private here refers to distribution. All the code stays open source.
+```text
+pakshi/
+├── apps/        CLI, project generator, Studio, console, Worker entrypoints
+├── packages/    SDK, Runtime, storage, build and deployment libraries
+├── modules/     Feature contracts and implementations
+├── providers/   Host-selected service adapters
+├── cloud/       Managed hosting libraries
+├── studio/      Administration libraries
+├── infra/       Shared Cloudflare infrastructure
+├── examples/    Applications built like customer sites
+├── tooling/     Shared development and verification tools
+└── docs/        This specification
+```
 
-Use [Changesets](https://turborepo.dev/docs/guides/publishing-libraries) for published packages. Disable versioning and tagging of private packages. When a private change affects what ships, record the change against the published package that contains it. A private fix inside the CLI can call for a CLI patch. A Studio-only fix needs a deployment.
+Applications are build or deployment targets. Shared behaviour belongs in a library. A Worker calling another Worker over a binding does not need to import its application package. A standalone host must be able to provision and run a site without a dependency on the managed control plane.
 
-## Where to make a change
+## Organise a feature
 
-Use the [folder tree](/contributing/package-tree) to find a directory and the [package map](/contributing/package-map) to look up its name, dependencies and responsibilities. Create workspaces alongside working features. Start with [the Abhyas enquiry](/contributing/package-map#one-enquiry).
+Keep a small package flat. Group operations by subject as the package grows. Keep a decision with the code responsible for enforcing it. For example, Subscriptions owns the date a membership ends. Access owns the combined effect of all grants.
 
-* `apps/` contains applications and Worker entrypoints. `infra/` owns the shared Cloud stack.
-* `packages/` contains libraries that span features. `modules/<feature>/` groups packages owned by that feature. `providers/` contains adapters selected by a host.
-* `cloud/` and `studio/` contain libraries specific to those applications. `examples/` contains sites that exercise the product. `tooling/` contains shared repository tools.
+```text
+modules/subscriptions/
+├── contract/
+├── site/
+└── runtime/
+    ├── migrations/
+    ├── src/
+    │   ├── index.ts
+    │   └── membership/
+    │       ├── active-period.ts
+    │       └── reconcile-access.ts
+    ├── tests/
+    │   ├── tsconfig.json
+    │   ├── unit/membership/active-period.test.ts
+    │   └── integration/membership/reconcile-access.test.ts
+    └── tsconfig.json
+```
 
-Use [explicit workspace globs](https://turborepo.dev/docs/crafting-your-repository/structuring-a-repository) such as `apps/*`, `packages/*`, `modules/*/*` and `tooling/*`. Only package directories have manifests. For example, `modules/subscriptions/` groups siblings and has no manifest.
+Name files in kebab case and operations in camel case. Reserve `index.ts` for intended exports. Use direct imports inside a package and declared package exports between packages. A new file can stay next to its caller until it has a distinct responsibility.
 
-## Inside a package
+Mirror paths under `src/` inside the relevant test level. Give tests their own TypeScript config and check the production code independently. Keep Node, browser, and Worker globals specific to the target. Put [cross-application journeys](/contributing/development) in `tooling/journeys/tests/e2e/` by user task.
 
-The [organization proposal](/contributing/layout) follows a membership expiry through the code. The [testing plan](/contributing/testing) covers local development, CI and agent verification.
+## Decide what ships
 
-## Source or compiled imports
+Pakshi uses one pnpm workspace with Turborepo, TypeScript, Oxlint, and Oxfmt. Only packages distributed to other projects carry release versions. The CLI is a published application. Studio is a private application. A shared private contract can supply several published modules. Mark private packages with `"private": true`, omit `version`, and use `workspace:*` for local dependencies.
 
-Always import a workspace by package name. Its `exports` determine what callers see. Keep that choice consistent across development, type checks, tests and builds. Avoid aliases that redirect imports to another package's `src/`.
+* Compile published libraries, generated clients, and shared protocols to JavaScript and declarations in `dist/`. Compile private libraries when callers use different environments or repeatedly checking their source is expensive.
+* Export source for private code whose callers share a compatible toolchain. Do not redirect a public import to another package's source in tests.
+* Check the packed archive from a clean external consumer. A browser project must be able to use the SDK without Worker globals or Effect. Verify declarations with `skipLibCheck: false` and run the actual JavaScript exports.
 
-| Package | What callers consume | Reason |
-| --- | --- | --- |
-| Published libraries, generated SDKs and shared protocols | JavaScript and `.d.ts` under `dist/` | Exercise the interface an outside consumer installs. |
-| Private libraries used across Worker, Node or browser environments, or expensive to check repeatedly | The same compiled format, still unversioned | The owner checks its implementation with its own compiler settings. Cache the result once. |
-| Private libraries used in one compatible environment, such as UI components shared by Studio and Console | Source when every caller can process it | Edits reach Vite immediately. Each caller checks the source again. |
+Prepare archives from clean output directories. Bundle private implementation code and include the required public dependencies. No installation may require a private workspace. Use Changesets for published packages. Attribute a private fix to the package that ships it.
 
-[TypeScript follows imported files even when excluded](https://www.typescriptlang.org/tsconfig/exclude.html). In a local check, a browser project reading source failed on an internal `D1Database` reference. Compiling the library fixed it. Exposing that type in the declaration broke the consumer again. [Skipping declaration checks](https://www.typescriptlang.org/tsconfig/skipLibCheck.html) even let an invalid string assignment pass.
+## Rebuild only affected consumers
 
-Keep Worker bindings in the adapter. Export portable results through the shared contract. Check the packed SDK in a clean consumer with only its intended types and `skipLibCheck: false`. Exercise the JavaScript exports there too. Declarations alone cannot prove that code runs in a browser.
+Use pnpm catalogs for shared versions. Turbo's `^build` orders compiled dependencies. Transit tasks propagate changes to source dependencies without serialising independent checks. A subscription handler edit can reuse the site package. Changing a shared result type must invalidate both builds.
 
-## Adding a feature
-
-For subscriptions, declare the [Effect contract](/framework/modules#what-a-pakshi-contributor-writes) once. Both builds depend on the private contract package. The site build takes its generated TypeScript declarations. The runtime build takes the executable contract and adds handlers. Changing a billing handler can reuse the SDK build. Changing a public result type rebuilds both.
-
-The site agent installs `@pakshi/subscriptions`. The host resolves a compatible runtime by module ID and contract revision. Local and standalone hosts need reproducible, installable implementations. If we ship a runtime package separately, it gets a public version. Code included inside another distribution follows that distribution's release. Pakshi Cloud selects reviewed implementations from its catalogue.
-
-Choose the split per feature. A payment provider can have one runtime package. A module with several consumers can have private service contracts, Studio views and database adapters. Each package should have [one clear purpose](https://turborepo.dev/docs/crafting-your-repository/creating-an-internal-package).
-
-## Dependency rules
-
-1. **Site.** The public `pakshi` package exports configuration and types. Keep the server client under `pakshi/server`. The starter installs `@pakshi/cli` as a development dependency. Its dependencies can include Effect without pulling Effect into the SDK.
-2. **Runtime.** Modules use the authoring interface in `@pakshi/runtime`. The host assembles a Worker with the selected modules and their Effect layers. The Runtime has no dependency on a feature list, Studio or Pakshi Cloud. Subscriptions asks Payments for recurring billing through its exported service contract.
-3. **Deployment.** The CLI and trusted Cloud job use the same private [deployment library](/hosting/provisioning). Bundle its implementation into the distributed CLI. Managed commands use the Cloud API. The publisher controls credentials and bindings.
-4. **Studio.** The UI calls the staff API. Keep React and optional Studio contributions out of the application backend and Runtime.
-
-Use explicit exports, declared dependencies and restricted imports. Reject cross-package relative imports. Enforce [tenant isolation](/hosting/isolation) through deployed bindings and permissions.
-
-## Building, caching and shipping
-
-* Follow [Turbo's dependency guidance](https://turborepo.dev/docs/crafting-your-repository/managing-dependencies). Install libraries where used. Share versions through pnpm catalogs. Keep repo-wide tools at the root. Run [Oxlint and Oxfmt](https://turborepo.dev/docs/guides/tools/oxc) there. Each package extends a shared [TypeScript config](https://turborepo.dev/docs/guides/tools/typescript) and has its own type check.
-* [Declare task dependencies](https://turborepo.dev/docs/crafting-your-repository/configuring-tasks) with `^build` for tasks that read compiled dependencies. Cache `dist/**`, including declarations and maps. Build the selected app's prerequisites before starting it and watch those packages for changes. Use transit tasks to invalidate consumers of source dependencies without serializing independent checks. Avoid turning a single feature's files into global inputs.
-* Configure the [remote cache](https://turborepo.dev/docs/core-concepts/remote-caching) with a dedicated Pakshi scope and signed artifacts. Keep tokens and signing keys in trusted environments. Untrusted contributions can build with local caching. Keep customer builds separate. Cache deterministic outputs and keep secrets out of logs. Never cache deployments or registry publication.
-* Prepare published archives from clean output directories using [pnpm's publishConfig.directory](https://pnpm.io/package_json#publishconfigdirectory). Include required public dependencies, assets and declarations. Bundle private implementation code that consumers need. Test the packed outputs outside the workspace. A private workspace reference must never be required at installation.
-* Build affected applications from the same commit and lockfile. Promote the tested artifacts as one coordinated release. Record the commit, artifact IDs and rollout progress. An unchanged application can keep its current deployment. Workers can run different builds during rollout or rollback. Preserve [compatibility with active SDKs, workflows and schemas](/data/upgrades).
-
-The [packaging experiment](/experiments/packaging) checks the private contract, public archives and local build cache. The next integration check is a new app outside the monorepo that starts both Workers and submits an enquiry without Cloud credentials.
+Scope the remote cache to this project and sign artifacts in trusted environments. Keep untrusted site builds and their secrets out of that cache. Never cache a deployment or publication. Ship affected applications from the same commit and lockfile, and track their individual rollout progress.

@@ -1,4 +1,0 @@
-allowBuilds:
-  workerd: true
-minimumReleaseAgeExclude:
-  - miniflare@5.20261217.1
