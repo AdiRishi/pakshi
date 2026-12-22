@@ -91,11 +91,8 @@ try {
   const write = (file, data) =>
     writeFileSync(join(scratch, file), JSON.stringify(data))
   const { packageManager } = JSON.parse(readFileSync("package.json", "utf8"))
-  write("package.json", {
-    name: "pakshi-package-map",
-    private: true,
-    packageManager,
-  })
+  const root = { name: "pakshi-package-map", private: true }
+  write("package.json", root)
   writeFileSync(
     join(scratch, "pnpm-workspace.yaml"),
     "packages:\n" + layout.map((pattern) => "  - " + pattern + "\n").join(""),
@@ -118,7 +115,9 @@ try {
       scripts: { build: "node --version" },
     })
   }
+  // Turbo needs the pin. Adding it before install makes pnpm 12 resolve itself against an empty offline cache.
   run("pnpm", "install", "--offline", "--lockfile-only", "--ignore-scripts")
+  write("package.json", { ...root, packageManager })
   const { tasks } = JSON.parse(
     run(
       turbo,
