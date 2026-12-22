@@ -1,9 +1,10 @@
-name: CI
+name: Verify and publish
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: pnpm/setup@v2
         with:
           runtime: node@26
@@ -20,3 +23,28 @@ jobs:
           install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+      - name: Check the proposed workspace graph and folder tree
+        working-directory: experiments/packaging
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run check:map
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist
+          include-hidden-files: true
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

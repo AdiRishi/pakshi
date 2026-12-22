@@ -4,10 +4,39 @@
   "agentGuidance": false,
   "globalDependencies": [".node-version", "pnpm-workspace.yaml"],
   "tasks": {
-    "transit": { "dependsOn": ["^transit"] },
-    "build": { "dependsOn": ["^build", "transit"], "outputs": ["dist/**"] },
-    "typecheck": { "dependsOn": ["^build", "transit"] },
-    "test": { "dependsOn": ["^build", "transit"] },
-    "dev": { "cache": false, "persistent": true }
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "build": {
+      "dependsOn": ["^build", "transit"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build", "transit"]
+    },
+    "test": {
+      "dependsOn": ["^build", "transit"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "//#docs:build": {
+      "inputs": ["docs/**", "blume.config.ts", "package.json", "pnpm-lock.yaml"],
+      "outputs": ["dist/**"]
+    },
+    "//#docs:validate": {
+      "inputs": ["docs/**", "blume.config.ts", "package.json", "pnpm-lock.yaml"]
+    },
+    "//#typecheck:config": {
+      "inputs": [
+        "tsconfig.json",
+        "blume.config.ts",
+        "docs/**/meta.ts",
+        "tooling/typescript-config/**",
+        "package.json",
+        "pnpm-lock.yaml"
+      ]
+    }
   }
 }
