@@ -1,0 +1,243 @@
+---
+title: "Proposed package map"
+description: "Find the proposed workspace that owns a capability, the libraries it imports, and the packages it needs at build time."
+sidebar:
+  label: "Package map"
+---
+
+[View the full folder tree](/contributing/package-tree)
+
+Each row represents a possible workspace. The working documentation site currently lives in `docs/`. The proposed `apps/docs` package would support versioned guides once the product ships. Create each workspace when its first caller needs it. Combine packages that always change together and split packages whose callers need different dependencies. Names describe proposed imports and do not imply npm availability.
+
+Start with [one enquiry](#one-enquiry). For a specific change, jump to [applications](#applications), [the site SDK](#site-sdk-and-build-tools), [the Runtime](#runtime-and-storage), [site features](#accounts-content-and-communication), [commerce](#commerce-and-providers), [deployment](#local-development-and-deployment), [Pakshi Cloud](#pakshi-cloud), or [shared tooling](#studio-and-repository-tools). The [repository conventions](/contributing/workspaces) and [internal layout](/contributing/layout) apply throughout.
+
+## Reading the map
+
+* `@repo/*` means a private workspace with no package version. `pakshi`, `create-pakshi` and `@pakshi/*` are candidates for public distribution. A package published for a runtime host can contain Effect even though the site SDK has no Effect dependency.
+* **Imports** lists direct local dependencies by their unique unscoped names. **Build only** lists additional packages needed to produce the output. A dash means none. Each TypeScript workspace also uses `@repo/typescript-config` for development. Third-party dependencies, incidental test fixtures and root tools are omitted. The reference site also runs outside the workspace using public packages and a local TypeScript configuration.
+* Apps consume libraries. A network call, Worker binding or runtime selection does not create an import of the other app. Only the host loads the selected module implementations. See [assembly](#how-an-environment-comes-together) for those connections.
+* A published package bundles any private code it needs. Its archive must install outside the workspace. The [packaging check](/experiments/packaging) exercises this with a site and a separate runtime consumer.
+
+## One enquiry
+
+1. Create the app with `create-pakshi`. The site enables `@pakshi/forms`, declares its fields and imports the server SDK. The build records the module requirements.
+2. Start with the standalone host. Assemble the Runtime with the forms implementation, local staff login, D1 and a test inbox. The Site Worker receives only the environment's SDK connection.
+3. Submit a group booking request. Forms owns validation and the receipt. Save a single submission and its optional notification together. A retry reuses the same receipt. An authorised staff API can read it with Studio absent.
+4. Change the form and redeploy. Check that staff can still read the old enquiry and a failed notification can resume. Repeat on managed hosting using the same site code. The new concerns are project ownership, isolation, publication and routing.
+
+This is the first complete journey. Course sales, the rest of the commerce suite and a custom Studio screen can arrive independently.
+
+## Applications
+
+Each app is a build or deployment target. Multiple copies of a Worker can use one build. The generated customer site lives in its owner's project.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| apps/create-pakshi | create-pakshi | - | - | Copy the starter and its project instructions with tested dependency versions. |
+| apps/cli | @pakshi/cli | cli-session, cloud-client, staff, local-dev, site-build, standalone, agent-guides, diagnostics | - | Commands for local work, deployment, transfer, recovery and support. |
+| apps/studio | @repo/studio | studio-shell, studio-records, studio-content, studio-inbox, studio-commerce | - | Optional admin app for either host. Load views for enabled features. |
+| apps/console | @repo/console | cloud-client, ui | - | Managed sign-in, projects, invitations, claim links, hosting settings and links to Studio. |
+| apps/docs | @repo/docs | agent-guides, ui | - | Public entry point, versioned guides and contributor documentation. |
+| apps/cloud-api | @repo/cloud-api | cloud-contract, projects, transfers, previews, domains, releases, source, cloud-builds, cloud-operations, cloud-staff, usage | - | Authenticated project and deployment commands. |
+| apps/dispatch | @repo/dispatch | hostnames, limits | - | Select a Site Worker by verified hostname and check preview expiry. |
+| apps/sdk-gateway | @repo/sdk-gateway | protocol, bindings | - | Private SDK connection for one environment. Deploy separately for preview and production. |
+| apps/outbound | @repo/outbound | limits | - | Enforce the outbound HTTP policy for managed site code. |
+| apps/cloud-builder | @repo/cloud-builder | site-build | - | Build one source revision in an isolated job without publisher credentials. |
+| apps/cloud-publisher | @repo/cloud-publisher | deploy, runtime-assembly, catalogue, releases, domains | - | Trusted Node job for provisioning and publishing a checked build. |
+| apps/cloud-jobs | @repo/cloud-jobs | cloud-builds, releases, scheduler, usage, catalogue, cloud-operations | - | Coordinate release workflows, scheduled work, queue delivery and recovery. |
+| apps/workflow-host | @repo/workflow-host | workflow-protocol, bindings, limits | - | Load the pinned site workflow and supply its scoped SDK on each run. |
+| infra | @repo/cloud-infra | bindings, hostnames, limits | - | Alchemy stack for shared namespaces, queues, routes and management infrastructure. |
+| examples/abhyas | @repo/abhyas | pakshi, forms, auth, content, media, payments, access, subscriptions | vite | Reference application and custom booking logic using only public imports. |
+
+## Site SDK and build tools
+
+The developer imports `pakshi` and feature packages. A site's [collection types](/sites/types) follow its local configuration. The public module declarations ship prebuilt.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| packages/pakshi | pakshi | site-config, sdk-client, fields | - | Site configuration, inferred client and server-only SDK entrypoint. |
+| packages/protocol | @repo/protocol | - | - | Wire values, operation identifiers, result envelopes and typed failures. |
+| packages/site-config | @repo/site-config | protocol | - | Module declarations, feature options and site configuration types. |
+| packages/sdk-client | @repo/sdk-client | protocol | - | Promise methods, request context and Worker RPC transport. |
+| packages/fields | @repo/fields | protocol | - | Collection helpers, field identities and inferred record types. |
+| packages/contract-generator | @repo/contract-generator | protocol | - | Produce public declarations and reference data from Effect schemas. |
+| packages/agent-guides | @repo/agent-guides | - | - | Assemble the versioned agent index and search guides shipped with installed features. |
+| packages/vite | @pakshi/vite | site-build | - | Integrate Vite, watch site definitions and report configuration errors. |
+| packages/site-build | @repo/site-build | site-config, release-format, schema-plan, module-plan, workflow-protocol | - | Compile the site, collect assets and handlers, and emit a portable build. |
+| packages/module-plan | @repo/module-plan | site-config | - | Resolve requested capabilities, detect cycles and explain missing requirements. |
+| packages/release-format | @repo/release-format | protocol, site-config | - | Define the immutable manifest, source reference, file digests and compatibility requirements. |
+| packages/staff | @pakshi/staff | protocol | - | Typed management client shared by Studio, the CLI and bespoke staff apps. |
+
+## Runtime and storage
+
+[One Runtime per environment](/hosting/environments) owns the actual bindings. The Runtime Worker entrypoint is generated during assembly. The host selects a database adapter, modules and provider implementations. These runtime and storage packages have no dependency on Cloud management.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| packages/runtime | @pakshi/runtime | protocol, runtime-context | - | Public module authoring API, dependency declarations and operation registration. |
+| packages/runtime-context | @repo/runtime-context | protocol | - | Effect services for the current environment, principal, invocation and delivery. |
+| packages/runtime-worker | @repo/runtime-worker | runtime, module-plan, records, runtime-rpc, staff-api, jobs, diagnostics, migrations, site-callbacks | - | Worker entrypoints and lifetime of the assembled Effect layers. |
+| packages/runtime-rpc | @repo/runtime-rpc | runtime, protocol | - | Validate wire inputs, select exposed handlers and encode results and safe errors. |
+| packages/site-callbacks | @repo/site-callbacks | runtime, protocol | - | Invoke the site's hooks, actions and subscribers with the correct caller and release. |
+| packages/staff-api | @repo/staff-api | runtime-rpc, permissions, diagnostics | - | Authorise and execute the staff operations contributed by enabled modules. |
+| packages/permissions | @repo/permissions | protocol | - | Evaluate current role, target, environment and session scopes for staff operations. |
+| packages/diagnostics | @repo/diagnostics | protocol | - | Redacted diagnostic result types, support references and module inspection interfaces. |
+| packages/jobs | @repo/jobs | runtime, database, site-callbacks, workflow-protocol | - | Durable deliveries, direct queue submissions, outbox recovery, retries and replay. |
+| packages/workflow-protocol | @repo/workflow-protocol | protocol | - | Run identity, signals, step inputs and the retained implementation revision. |
+| packages/database | @repo/database | - | - | Internal storage operations, capabilities and write guarantees shared by the adapters. |
+| packages/d1 | @repo/d1 | database | - | D1 bindings, conditional SQL, atomic batches and explicit result column aliases. |
+| packages/postgres | @repo/postgres | database | - | Postgres connections, transactions, constraints and dialect-specific plans. |
+| packages/schema-plan | @repo/schema-plan | fields | - | Compare stable collection identities and produce an environment-independent change plan. |
+| packages/migrations | @repo/migrations | database, schema-plan, protocol | - | Migration ledger, compatibility checks, backfills and checkpoints for isolated transforms. |
+| packages/queries | @repo/queries | fields, database | - | Typed filters, relationships, stable cursors and index suggestions. |
+| packages/records | @repo/records | runtime, queries, database, fields | - | Collection reads, validated writes, revision conflicts and atomic operations. |
+| packages/editing | @repo/editing | fields, protocol | - | Form state and conservative conflict resolution for staff and custom editors. |
+
+Each module owns its persistence and migrations. The database package does not force specialised modules to use the public collections SDK. [Conditional batches](/data/conditional-batches) stay deferred. Introduce a Durable Object for a specific coordination problem only when it owns that state.
+
+## Accounts, content and communication
+
+Keep [site users, staff and customers](/accounts/identity) distinct. These packages provide a common foundation for code-defined fields, forms and editable content. The CMS can evolve without changing checkout.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| packages/sign-in | @repo/sign-in | - | - | Better Auth setup and session primitives. Each directory supplies its own storage, cookies and keys. |
+| packages/standalone-staff | @repo/standalone-staff | sign-in, permissions, runtime | - | Staff bootstrap and local role lookup without Pakshi Cloud. |
+| modules/auth/contract | @repo/auth-contract | protocol | contract-generator | User IDs, authentication operations and session outcomes. |
+| modules/auth/site | @pakshi/auth | pakshi | auth-contract | Registration, sign-in and typed current-user helpers. |
+| modules/auth/runtime | @pakshi/auth-runtime | auth-contract, runtime, sign-in | - | Customer-site identity directory, session verification and account lifecycle. |
+| modules/forms/contract | @repo/forms-contract | fields, protocol | contract-generator | Form schemas, submission receipts, staff operations and field compatibility. |
+| modules/forms/site | @pakshi/forms | pakshi | forms-contract | Form definitions, typed submissions and optional notification settings. |
+| modules/forms/runtime | @pakshi/forms-runtime | forms-contract, runtime, database, email-service | - | Validate submissions, deduplicate retries, expose the staff inbox and request notifications. |
+| modules/email/service | @pakshi/email-service | runtime | - | Delivery interface for providers. Installing the contract configures no sender. |
+| modules/email/runtime | @pakshi/email-runtime | runtime, email-service | - | Resolve destinations, send mail and report delivery outcomes. |
+| providers/test-inbox | @repo/test-inbox | email-service | - | Capture email in local and preview environments. |
+| providers/email | @repo/email-provider | email-service | - | First production delivery adapter. Choose the vendor when implementing delivery. |
+| modules/media/contract | @repo/media-contract | protocol | contract-generator | Media references, upload requests and delivery permissions. |
+| modules/media/site | @pakshi/media | pakshi | media-contract | Typed uploads and media references. |
+| modules/media/runtime | @pakshi/media-runtime | runtime, media-contract, database | - | Media records, object access and retention. |
+| providers/r2 | @repo/r2 | runtime | - | R2 object access using the environment's bucket. |
+| modules/content/contract | @repo/content-contract | fields, protocol | contract-generator | Structured content, block types and draft revisions. |
+| modules/content/site | @pakshi/content | pakshi | content-contract | Collection, field and block definitions with inferred content types. |
+| modules/content/runtime | @pakshi/content-runtime | runtime, content-contract, records | - | Drafts, publishing and content revisions on top of site records. |
+
+## Commerce and providers
+
+Keep [the checkout entrypoint with Payments](/commerce/checkout#package-boundaries). Offers declare what they deliver. The selected modules contribute the required inputs, capabilities and fulfilment operations. A merchant can sell a recording without carts, manage recurring billing without physical orders, or take guest orders without establishing a login.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| modules/customers/service | @pakshi/customer-service | runtime | - | Customer references and verified account resolution for trusted modules. |
+| modules/customers/runtime | @pakshi/customers-runtime | runtime, database, customer-service | - | Maintain business customer records independently of sign-in. |
+| modules/payments/service | @pakshi/payment-service | runtime | - | One-off charges, recurring billing, provider verification and capability contracts. |
+| modules/payments/contract | @repo/payments-contract | protocol | contract-generator | Offers, money, typed checkout requirements, results and events. |
+| modules/payments/site | @pakshi/payments | pakshi | payments-contract | Checkout configuration, offer inference and dynamic cart preparation. |
+| modules/payments/runtime | @pakshi/payments-runtime | runtime, database, payments-contract, payment-service, checkout, customer-service | - | Own payment attempts, verified transitions, callbacks and reconciliation. |
+| modules/payments/checkout | @repo/checkout | runtime, payments-contract, payment-service, quotes | - | Resolve an offer, validate the recipient, retain the quote and coordinate fulfilment. |
+| modules/payments/quotes | @repo/quotes | payments-contract | - | Price arithmetic, rounding, discount proposals and quote expiry. |
+| providers/test-payments | @repo/test-payments | payment-service | - | Simulate checkout, delayed callbacks and provider failures without charging anyone. |
+| providers/razorpay | @pakshi/provider-razorpay | payment-service | - | Candidate Indian payment adapter with explicit merchant capabilities. |
+| providers/mips | @pakshi/provider-mips | payment-service | - | Candidate Mauritian payment adapter. Confirm account and payment-method support before enabling. |
+| providers/stripe | @pakshi/provider-stripe | payment-service | - | Candidate payment adapter for supported merchants. |
+| modules/access/service | @pakshi/access-service | runtime | - | Read access and issue grants through separate, scoped Effect services. |
+| modules/access/contract | @repo/access-contract | protocol | contract-generator | Resource keys and access-check responses. |
+| modules/access/site | @pakshi/access | pakshi | access-contract | Typed resource checks for a signed-in learner. |
+| modules/access/runtime | @pakshi/access-runtime | runtime, database, access-contract, access-service | - | Store independent sources of access. Revoking one preserves the others. |
+| modules/subscriptions/contract | @repo/subscriptions-contract | protocol | contract-generator | Subscription status, agreement lifecycle and recurring offer definitions. |
+| modules/subscriptions/site | @pakshi/subscriptions | pakshi | subscriptions-contract | Plan definitions, subscriber requirements and typed current membership. |
+| modules/subscriptions/runtime | @pakshi/subscriptions-runtime | runtime, database, subscriptions-contract, payment-service, customer-service, access-service | - | Reconcile agreements and paid periods. Use a membership writer when a plan grants access. |
+| modules/orders/contract | @repo/orders-contract | protocol | contract-generator | Order identity, snapshots, status and staff operations. |
+| modules/orders/site | @pakshi/orders | pakshi | orders-contract | Typed order operations and guest order retrieval. |
+| modules/orders/runtime | @pakshi/orders-runtime | runtime, database, orders-contract, customer-service | - | Create each order once, enforce transitions and verify retrieval rights. |
+| modules/commerce/contract | @repo/commerce-contract | protocol | contract-generator | Product, price, cart and delivery schemas. |
+| modules/commerce/site | @pakshi/commerce | pakshi, payments, orders | commerce-contract | A storefront configuration for sites that need carts and orders. |
+| modules/commerce/catalogue | @repo/product-catalogue | commerce-contract, database | - | Products, variants and price lists. |
+| modules/commerce/inventory | @repo/inventory | database | - | Stock reservations, release and oversell protection. |
+| modules/commerce/carts | @repo/carts | commerce-contract, database, product-catalogue | - | Basket lines, quantity changes and snapshots for checkout. |
+| modules/commerce/fulfilment | @repo/fulfilment | commerce-contract, database | - | Physical delivery state and integration with selected shipping services. |
+| modules/commerce/runtime | @pakshi/commerce-runtime | runtime, commerce-contract, product-catalogue, carts, inventory, fulfilment, payment-service | - | Assemble storefront operations and contribute cart checkout requirements. |
+
+The host can install a payment adapter separately. A change to one payment gateway should require a release of that adapter alone. First-party database, object storage, mail and test adapters are private build inputs of runtime assembly. Ship them as separate compiled files with the CLI and managed publisher. Select the files for one environment when building its Runtime. Keep production credentials out of those files.
+
+The storefront packages describe later work. The table assigns owners for stock and delivery. Country-specific tax, refunds, returns and shipping rules still need product design. The three gateway names are candidates. A provider needs a real merchant test before we advertise support.
+
+## Local development and deployment
+
+The [local environment](/contributing/local-development) runs source or a compiled build. The CLI owns startup and shutdown. End-to-end journeys drive the installed CLI.
+
+The [build](/hosting/releases) is untrusted input to a separate publisher. Both hosts use the same planner and [provisioning code](/hosting/provisioning). Building the site must work without deployment credentials.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| packages/cli-session | @repo/cli-session | permissions, protocol | - | Login, named profiles, project linking, scopes and credential storage. |
+| packages/local-dev | @repo/local-dev | site-build, runtime-assembly, runtime-packages, standalone-staff | - | Start local Workers, reload definitions and expose the test inbox. |
+| packages/runtime-packages | @repo/runtime-packages | module-plan, release-format | - | Resolve and lock approved standalone implementations and compatible upgrades. |
+| packages/runtime-assembly | @repo/runtime-assembly | runtime-worker, module-plan, release-format, bindings | d1, postgres, r2, email-provider, test-inbox, test-payments | Assemble the Worker using only the selected modules and adapters. |
+| packages/bindings | @repo/bindings | protocol | - | Typed binding names, Worker entrypoints and per-environment connection requirements. |
+| packages/deployment-plan | @repo/deployment-plan | release-format, module-plan, schema-plan, bindings | - | Compare a candidate with the active environment, check compatibility and plan recovery. |
+| packages/provision | @repo/provision | bindings, deployment-plan | - | Apply the Alchemy environment stack and preserve durable resources. |
+| packages/publish-worker | @repo/publish-worker | bindings, hostnames, release-format | - | Upload checked bytes and assets, set bindings and reconcile ambiguous responses. |
+| packages/deploy | @repo/deploy | deployment-plan, provision, publish-worker, migrations | - | Execute the ordered plan, migrate, activate and roll back a compatible release. |
+| packages/standalone | @repo/standalone | deploy, runtime-assembly, runtime-packages, standalone-staff, scheduler | - | Run against the owner's account and configure local administration and background work. |
+| packages/hostnames | @repo/hostnames | - | - | Canonical hostnames, deterministic script naming and preview expiry. |
+| packages/scheduler | @repo/scheduler | workflow-protocol, protocol | - | Time-zone schedules, deduplicated occurrences and recovery turns. |
+
+## Pakshi Cloud
+
+Management calls can depend on project metadata. Normal visitor requests must stay independent of the management database. The Cloud packages own platform state. A site's customer records stay in the site's environment.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| cloud/contract | @repo/cloud-contract | protocol, release-format | - | Typed management operations, login scopes and release status. |
+| cloud/client | @repo/cloud-client | cloud-contract | - | Network client for managed CLI commands and console views. |
+| cloud/store | @repo/cloud-store | database, d1 | - | Control database connection and migration history. Each owner supplies its schema. |
+| cloud/projects | @repo/projects | cloud-store, permissions | - | Organizations, project IDs, memberships, project grants and environment ownership. |
+| cloud/staff | @repo/cloud-staff | projects, sign-in, permissions | - | Cloud login, invitation lifecycle and authenticated staff dispatch. |
+| cloud/transfers | @repo/transfers | projects, cloud-store | - | Expiring single-use claim links, atomic ownership change and optional developer access. |
+| cloud/previews | @repo/previews | projects, hostnames, limits, source | - | Temporary environments, separate Studio invitations, saving a draft and expiry. |
+| cloud/domains | @repo/domains | projects, hostnames, cloud-store | - | Domain verification, certificates, aliases and safe reassignment. |
+| cloud/source | @repo/source | projects, release-format | - | Private Artifacts repositories, immutable commit references and authorised pulls. |
+| cloud/builds | @repo/cloud-builds | source, release-format, limits | - | Start isolated jobs or accept uploaded builds. Recompute digests and record origin. |
+| cloud/catalogue | @repo/catalogue | module-plan, release-format | - | Review and pin allowed runtime artifacts and provider combinations. |
+| cloud/releases | @repo/releases | projects, deployment-plan, cloud-store | - | Deployment number, publication lock, release journal and rollback target. |
+| cloud/limits | @repo/limits | - | - | Compute, subrequest, storage and outbound policy by environment class. |
+| cloud/usage | @repo/usage | projects, cloud-store, limits | - | Attribute usage to projects and alert or throttle before exhausting shared capacity. |
+| cloud/telemetry | @repo/telemetry | releases, diagnostics | - | Attribute logs to immutable deployments, redact output and query provider analytics. |
+| cloud/recovery | @repo/recovery | releases, projects | - | Isolated restores, backup inventory and payment or workflow reconciliation. |
+| cloud/operations | @repo/cloud-operations | telemetry, recovery, permissions, usage | - | Enforce operator scopes on support, retry, recovery and access to logs. |
+
+## Studio and repository tools
+
+Either hosting model can consume the staff API directly. Studio is one client. Custom site code runs outside the trusted management origin.
+
+| Directory | Package | Imports | Build only | Responsibility |
+| --- | --- | --- | --- | --- |
+| packages/ui | @repo/ui | - | - | React controls, accessibility and design tokens used by Pakshi apps. |
+| studio/shell | @repo/studio-shell | staff, ui | - | Site selection, login, permitted navigation and trusted view registration. |
+| studio/records | @repo/studio-records | staff, ui, editing | - | Generic table, filters, validation, field editors and conflict review. |
+| studio/content | @repo/studio-content | studio-records, staff, ui | - | Edit structured content, blocks and media. Preview draft changes. |
+| studio/inbox | @repo/studio-inbox | staff, ui | - | Staff review of submissions and notification status. |
+| studio/commerce | @repo/studio-commerce | staff, ui | - | Order, product, subscriber and payment views using authorised operations. |
+| tooling/typescript-config | @repo/typescript-config | - | - | TypeScript presets for Workers, Node, browser code and tests. |
+| tooling/testing | @repo/testing | - | - | Shared in-process fixtures and test utilities with multiple callers. |
+| tooling/package-checks | @repo/package-checks | - | testing | Prepare public archives, inspect exports and run isolated consumer checks. |
+| tooling/journeys | @repo/journeys | testing | - | Run scenarios against built artifacts in independent test environments. |
+
+## How an environment comes together
+
+1. **Build.** Site configuration selects capabilities. The site build emits the [release manifest](/hosting/releases#what-belongs-to-a-release), compiled code and browser assets. Local builds, team CI and Pakshi CI give the same format to the publisher. The Cloud builder holds no provisioning credentials.
+2. **Assemble.** Use the local lock or reviewed Cloud catalogue. Compose the selected runtime packages, staff adapter, database and provider implementations with Effect. Select D1 or Postgres per environment. Register the matching runtime handlers, jobs and migrations. Build a separate Worker for untrusted data transforms when required. A submitted site cannot supply privileged implementation code.
+3. **Connect.** Standalone binds the site directly to the Runtime. Cloud dispatch resolves the site by hostname and connects through a private SDK gateway. Preview and production use different gateways and runtime namespaces. The Runtime calls site hooks and event handlers over scoped connections. These calls can run in both directions without creating circular package imports.
+4. **Operate.** The authenticated staff entrypoint uses local staff identity or a Cloud-issued staff context. A selected provider sends verified payment events to the owning Runtime. The Runtime records the paid transition and any required follow-up work. Queues, schedules and pinned workflows run against the original environment. Logs and recovery use deployment identity.
+5. **Upgrade.** Resolve compatible contracts for existing installations and in-flight jobs. Deploy affected apps from one checked revision. Retain previous compatible artifacts and record each environment's progress. Only published distributions need package versions.
+
+## Check the dependency graph
+
+The [graph check](/experiments/packaging#checking-the-package-map) turns these tables into temporary manifests and asks Turbo for the build plan. It checks the declared dependencies and reports any private library with no consumer. It cannot inspect imports before the packages exist.
+
+## Open implementation choices
+
+* The site SDK stays small. Measure the installed size of the CLI, local simulator and standalone builder before deciding how much tooling to load on demand.
+* The host must supply one compatible instance of each shared Effect service contract. Verify this with independently packed plugins and both hosts. Keep host capabilities separate from implementation imports.
+* Confirm live dispatch properties, outbound policy, Worker size limits, billing and rollback before opening [anonymous hosting](/hosting/isolation). A package graph cannot verify those properties.
+* Keep the [first implementation](/framework/architecture#first-implementation-milestone) focused on an enquiry. Revisit package splits as real callers emerge. The rows above do not prescribe a release schedule.

@@ -1,0 +1,56 @@
+---
+title: "Route requests and callbacks"
+description: "How a verified domain selects a site and how background work reaches the right environment after a domain change."
+sidebar:
+  label: "Routing"
+---
+
+Prefer direct dispatch for managed sites. Give each canonical hostname a stable Site Worker name. Let the publisher and dispatcher derive it independently. Website traffic then needs no query to Pakshi Cloud, even on the first visit to a quiet site. Standalone keeps its existing service binding. Live verification of binding properties and rollback remains open.
+
+## What happens on a request
+
+1. Pakshi verifies control of the domain during setup. A [wildcard route](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/hostname-routing/) sends requests to a shared dispatcher. Use the full hostname from the request URL. Never accept a target script, environment ID, or forwarding header from the visitor.
+2. The dispatcher derives a script name from the canonical hostname and asks the site namespace for that script. The [prototype](https://github.com/AdiRishi/pakshi/blob/main/experiments/platform/direct.ts) uses a fixed-length digest so dots, hyphens, and long hostnames need no special encoding. A missing deployment gives a 404. A dispatch outage should give a 503.
+3. The published script has a [service binding](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/limits/#cf-object) to a private Pakshi SDK entrypoint. Pakshi supplies its environment and runtime target through [binding props](https://developers.cloudflare.com/workers/runtime-apis/context/#props). Only the entrypoint can select that runtime. The runtime still checks the caller's session and permissions for each operation.
+
+The hostname determines where the application runs. The deployed binding determines which environment its SDK can use. Moving a domain leaves the environment and database intact. The site's own data reads can still incur network latency.
+
+Keep the SDK independent of how the gateway reaches the Runtime. Across a dispatch namespace, use the documented [dynamic dispatch](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/dynamic-dispatch/) call `namespace.get(name, { props }).fetch(request)`. Passing a capability to a Worker this way does not require a named RPC method on the namespace result. Use trusted bindings to select the target.
+
+Give each [preview](/hosting/previews) a unique hostname containing its original expiry. Reject expired names before dispatch. Editing the timestamp changes the target name and grants no access to the original deployment. Use [separate namespaces and SDK entrypoints](/hosting/isolation) for previews and production. Never reuse preview addresses. Early revocation requires disabling the deployment.
+
+## Publication and rollback
+
+Build and retain immutable release artifacts. Test a candidate privately. Publish by uploading the selected artifact and binding configuration to the stable name. Roll back by republishing the previous compatible artifact with the correct environment bindings. Keep old assets available during propagation.
+
+One publisher must order changes for each hostname. Check its deployment number before upload. A timeout after sending an upload is ambiguous. Stop new writes for that hostname, inspect what Cloudflare is serving, and reconcile with the latest approved release. A local generation check cannot cancel an upload already in flight.
+
+Keep domain reassignment out of the automatic publish path. Disable the previous deployment, resolve outstanding uploads, verify removal and new ownership, then enable the new binding. Use a redirect for simple aliases. Never silently route a domain to a default site.
+
+Preserve the [deployment identity for historical logs](/hosting/operations#when-a-domain-changes-hands). A stable script name can belong to different sites over time.
+
+## Callbacks to the site
+
+A [discount hook](/commerce/pricing) belongs to the release handling the checkout. Invoke it through a private route to that release. If the route no longer exists, fail the quote and ask the buyer to retry. A public request cannot invoke an internal hook by supplying a header.
+
+For [queued deliveries](/framework/background-work) and schedules, retain the environment ID and required handler contract. Resolve a compatible deployment when the job runs. A job created before Abhyas changed domains must still reach Abhyas. Never send its payload to a hostname saved with the job.
+
+When adding, replacing or removing a domain, verify the callback target against the environment and deployment number before enabling delivery. Pause affected deliveries while ownership is uncertain. Drain calls to an old target before reassigning the name. Keep [provider webhooks](/commerce/payments#one-purchase-across-retries) on a host-controlled address throughout.
+
+## Why a short cache is a poor default for quiet sites
+
+The [traffic model](https://github.com/AdiRishi/pakshi/blob/main/experiments/platform/traffic.mjs) spreads 10,000 visits uniformly over 30 days and three independent caches. With a fixed 30-second lifetime, the median run started 9,626 visits with a cache miss. This models first requests only. Real traffic can cluster.
+
+[Workers KV](https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency) caches old and missing values. A change can take more than a minute to appear. A [Durable Object](https://developers.cloudflare.com/durable-objects/reference/data-location/) can coordinate publication, but each request to that object travels to its location. [Custom hostname metadata](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) requires a paid Enterprise add-on.
+
+## When to choose R2 instead
+
+Use a private route object per hostname if publication requires a conditional release switch or Cloudflare cannot deliver the required binding properties. Point it at immutable site and runtime names. Include the deployment number in the object and use [conditional writes](https://developers.cloudflare.com/r2/reference/consistency/) to reject a stale change. A cold request now needs an R2 read.
+
+The [alternative implementation](https://github.com/AdiRishi/pakshi/blob/main/experiments/platform/routes.ts) uses the [local Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) for up to 30 seconds. A [tag purge](https://developers.cloudflare.com/workers/reference/how-the-cache-works/#purge-assets-stored-with-the-cache-api) can speed up a change. A pending read can still refill the cache after a purge. Start the deadline before reading R2, check it on every hit, and check preview expiry separately. Allow for that window and outstanding requests before reassigning a hostname. A failed refresh after the deadline must stop dispatch.
+
+## What would settle the choice
+
+The [local tests](/experiments/platform) simulate named dispatch with service bindings. Cloudflare recommends passing binding props in its [platform documentation](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/limits/#cf-object). Its [script upload schema](https://developers.cloudflare.com/api/workers-for-platforms/dispatch-namespaces/scripts/methods/update/) lists the service and entrypoint but omits props. The [Alchemy upload test](/experiments/provisioning) confirms that the client serialises the runtime ID. Verify that a real upload preserves it and fails closed if it is missing.
+
+Test a delayed upload against a rollback, measure propagation and first visits across regions, and check the billed calls. Choose R2 if uploads cannot reliably converge on the approved release. No live deployment has verified either design.

@@ -1,0 +1,35 @@
+---
+title: "Workflows across deployments"
+description: "How a booking keeps its original payment terms when staff approve it after a new version of the site has gone live."
+sidebar:
+  label: "Durable workflows"
+---
+
+Offer `defineWorkflow()` for site processes that must resume after waiting, retrying, or restarting. Use Cloudflare's [durable steps](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) directly. A single background operation can still use a [queue](/framework/background-work).
+
+## A booking that outlives a release
+
+Abhyas gives customers 48 hours to pay once staff approve their group booking. While Priya waits for approval, the team shortens the window to 24 hours for new requests.
+
+The [booking workflow](https://github.com/AdiRishi/pakshi/blob/main/experiments/workflows/booking.ts) records the request, waits for a staff decision, and then calls a site action that checks the current booking before offering payment. Priya keeps her original 48 hours. If she cancels, even a delayed approval signal cannot open payment.
+
+The example uses separate code versions to exercise upgrades. In an actual shop, store agreed commercial terms on the booking. The same code can then serve different terms. Pinning the workflow also protects changes to step order, branching, and behaviour.
+
+## One authoring interface
+
+The agent writes a TypeScript function with typed input, the site SDK, and Cloudflare's `step.do`, `step.sleep`, `step.sleepUntil`, and [`step.waitForEvent`](https://developers.cloudflare.com/workflows/build/events-and-parameters/). Keep side effects inside steps and make them safe to retry. A step's saved result reflects the time it ran. When current state matters, recheck it in the operation that changes the record.
+
+Pakshi owns starting and signalling runs. Derive the environment from the authorised caller. Associate each business operation with its run ID and immutable workflow revision at first acceptance. Use that association for retries, staff decisions, and status checks. Keep it separate from the short-lived browser session. The runtime checks current permissions each time. A signal wakes a run. The signal itself grants no authority.
+
+## Two deployment modes
+
+* **Managed.** A trusted host uses [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/). It saves the environment, definition, and revision with the instance. On resume it loads the matching bundle from private storage. Give site code only the operations it needs. Keep the shared Workflow binding and tenant selection in the host. Disable outbound access by default in this runner and set [resource limits](https://developers.cloudflare.com/dynamic-workers/usage/limits/).
+* **Standalone.** Register native Workflow classes alongside the Site Worker. Publish a new class and binding when a workflow changes, leaving older ones available to existing runs. The team can use the same application code without a shared Pakshi service.
+
+Use stable workflow revisions across unrelated website releases. [Dynamic Workers pricing](https://developers.cloudflare.com/dynamic-workers/pricing/) depends on the IDs and code used each day. Reuse a loader ID per environment and workflow revision. [Workflow costs](https://developers.cloudflare.com/workflows/reference/pricing/) include execution, steps, and persisted state. Check [capacity limits](https://developers.cloudflare.com/workflows/reference/limits/) before admitting a burst of starts or retaining many standalone versions.
+
+## Release checks
+
+A new deployment changes which revision new runs start. Existing runs keep their code and continue to use current business data. The deployment check must account for the SDK operations, schema, and bindings an active revision needs. If a revision is unavailable or revoked, stop and surface the affected runs for explicit recovery. Never silently substitute the latest code.
+
+The [local experiment](/experiments/workflows) covers a restart, an upgrade in both modes, cancellation, and two environments. Production rollout, timeout handling, permission revocation, and emergency migration of active runs remain unverified.

@@ -1,0 +1,31 @@
+---
+title: "Prepare a mixed cart"
+description: "Resolve delivery, identity, and payment requirements for a cart whose contents can change after the site ships."
+sidebar:
+  label: "Mixed carts"
+---
+
+An offer declared in code can require a learner at compile time. A cart can acquire the same requirement when someone adds a recording at runtime.
+
+## A mixed cart
+
+Keep [direct checkout](/commerce/checkout) for offers declared in code. For a cart assembled at runtime, the site passes a cart ID. Pakshi resolves the current items, buyer, delivery details, and merchant capabilities. A proposed server call looks like this.
+
+```ts
+const plan = await site.checkout.prepare({ cartId })
+
+switch (plan.status) {
+	case "incomplete":
+		return showRequirements(plan.requirements)
+	case "blocked":
+		return explain(plan.reason)
+	case "ready":
+		return reviewQuote(plan.quote)
+}
+```
+
+The application owns the UI. A workbook may need delivery details. Add a recording and the same cart also needs the signed-in learner. List independent requirements together. If a later choice changes the price or available options, prepare again.
+
+Only the ready result has a quote. Display the terms, then submit the quote ID on confirmation. The runtime verifies that the caller can access the cart and that the [quote](/commerce/pricing) still applies. In the experiment a valid quote retained its price after a catalogue price edit. Changing a product's fulfilment rule at the same price required another review. An expired quote or changed customer also required review.
+
+[Shopify describes cart costs as estimates](https://shopify.dev/docs/api/storefront/latest/objects/Cart). [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) supports one-time items on the initial subscription invoice. A provider supporting both payment modes separately might be unable to combine them. Check the actual combination. Never split a purchase into multiple charges without the buyer's agreement.

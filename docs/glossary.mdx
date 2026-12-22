@@ -1,0 +1,81 @@
+---
+title: "Pakshi terminology"
+description: "Distinguish a project from its environments, a release from its data, and a site user's identity from a customer record."
+sidebar:
+  label: "Glossary"
+  order: 3
+---
+
+## Applications and hosting
+
+### Site
+
+The website or application a team builds with Pakshi. A **project** contains the source and settings for the site.
+
+### Site Worker
+
+The part of a **site** that runs the team's own application code, including its server logic and access rules.
+
+### Pakshi Runtime
+
+The part of Pakshi that runs the **modules** a **site** enables and provides access to that site's data.
+
+### Pakshi Cloud
+
+The optional hosting service that deploys a **site** and operates the **Pakshi Runtime** for its owners.
+
+### Studio
+
+The optional administration application. Studio and a team's own staff interface use the same authorised operations.
+
+## Modules and releases
+
+### Module
+
+A feature a **site** can enable as a unit, such as forms or checkout.
+
+### Provider
+
+The implementation a site uses for a required service. For example, Razorpay can be the payment provider for checkout.
+
+### Action
+
+An operation with a defined input and outcome. A **site** or **module** decides who can perform the actions it owns.
+
+### Release
+
+A version of a **site** that can be previewed or published. A release identifies the code and configuration that belong together. Customer records and editor changes have their own history.
+
+## Identity and ownership
+
+### Account
+
+One person's sign-in for **Pakshi Cloud**. An account can belong to several **organizations**.
+
+### Organization
+
+The owner of a set of **projects** in **Pakshi Cloud**. A personal organization starts with one member.
+
+### Membership
+
+One person's relationship with an **organization**, including their role.
+
+### Project
+
+The source, configuration, deployments, and **environments** for one **site**. Each saved Cloud project has one owning **organization**.
+
+### Environment
+
+An isolated instance of a **site**, such as production or a particular preview. It owns its records, credentials, and active release. Replacing the release preserves the environment.
+
+### Site user
+
+A person who signs in to a particular site. The same email can also identify a staff member with a separate session.
+
+### Customer
+
+A business record that tracks a relationship with the site. A site user can sign in before a customer record exists. A guest order can also exist without a site login.
+
+### Recipient
+
+The person or account that receives what a purchase grants. The buyer and recipient can differ.

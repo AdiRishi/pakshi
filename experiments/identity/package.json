@@ -1,0 +1,13 @@
+{
+  "name": "pakshi-identity-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs tests/integration/*.test.mjs"
+  },
+  "devDependencies": {
+    "better-auth": "1.7.31",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1"
+  }
+}

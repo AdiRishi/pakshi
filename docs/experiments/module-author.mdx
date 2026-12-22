@@ -1,0 +1,51 @@
+---
+title: "Build a module outside the repository"
+description: "Build a subscription module with Effect services and generate TypeScript that a site can use without installing Effect."
+sidebar:
+  label: "Module authoring"
+---
+
+Run the commands in [`experiments/module-author/`](https://github.com/AdiRishi/pakshi/tree/main/experiments/module-author).
+
+This local experiment checks whether contributors can use Effect internally and give site authors ordinary TypeScript methods. It uses Effect 4.0.0, Node 26, and pnpm 12.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+cat generated/basic.d.ts generated/site.d.ts
+```
+
+The [generator](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/generate.ts) reads the [access](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/access/contract.ts) and [subscriptions](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/contract.ts) contracts. It builds one SDK with access alone and one with both modules. The [test host](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/sites.ts) selects the modules explicitly.
+
+The [website](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/site/example.ts) uses the generated declarations. Its [type checks](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/site/contract.types.ts) guard against accidentally publishing internal methods or offering a module the site hasn't enabled. The site's TypeScript project lists all inputs explicitly and disables dependency resolution.
+
+The [runtime tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/module.test.ts) use Effect's in-process RPC client. The access module owns [grant operations](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/access/runtime.ts). A [subscriptions job](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/reconcile-access.ts) reads [recurring billing](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/payments/recurring.ts) and changes the membership grant. When two memberships expire, only the customer with a separate purchase keeps access to the recording.
+
+## Who can change a grant
+
+The SDK handler and renewal job share the [membership status calculation](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/membership-status.ts). The [host](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/sites.ts) supplies the job with a [grant writer](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/access/grant-writer.ts) for membership only. Access sets the grant source when it constructs the writer. The job supplies the customer, resource and desired state.
+
+In a control run, the job selected the purchase source directly. Expiring the membership then removed the purchase too. With the scoped writer, TypeScript rejected an explicit source in the input object. Running the same extra field without a type check left the purchase intact. The [Oxlint configuration](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/.oxlintrc.json) also flags a direct import of the Access runtime from Subscriptions. These are checks for trusted contributors. The host must still configure the right writer.
+
+This example uses one membership per customer. A provider supporting multiple overlapping memberships needs a separate grant identity for each agreement. See [internal code organization](/contributing/layout).
+
+## Public types for transformed fields
+
+The [generator](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/generate.ts) uses the decoded Effect type for each method. The external course library's `nextSession()` uses `Schema.DateFromString`. The site receives `Promise<Date>` and can call `toISOString()` on the result. Its [test](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/external/school.test.ts) runs the handler in process. The [site SDK experiment](/experiments/site-sdk) separately exercises the encoded date and live collection edits.
+
+## External package
+
+The test command also runs [a package installation check](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/external/check.sh). It requires Bash and uses the pnpm store populated during installation. It builds two local archives outside the project and installs them in a temporary host. Nothing is published.
+
+* The [access service](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/access/services.ts) gives runtime modules a way to check the current customer's access.
+* The [course library](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/external/library/index.ts) imports the packed service contract and Effect. Its package has no access to Pakshi source in its build directory.
+* The [host](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/external/sites.ts) registers the library as `courses` and supplies the access layer. It uses the same generator as the two built-in modules.
+* The [test](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/external/school.test.ts) checks that only the buyer sees the purchased recording. Both `site.courses.current()` and `site.subscriptions.current()` work in the same request.
+
+The host selects and wires a known package explicitly. This tests package composition. It does not implement a Cloud catalogue, automated dependency resolution, or isolation for runtime code.
+
+## Limits
+
+The test uses an in-memory store, one membership per customer, a simulated billing provider, and a supplied customer identity. The handler wiring uses Effect. Only the site's declarations and code run without it. The test omits network serialization, Workers, provider verification, and storage durability.
+
+The generator accepts the simple inline schemas used here. It assumes trusted host configuration. It generates a test client alongside the declarations. The production SDK transport, public configuration packages, and hook and event generation remain open. See the [module proposal](/framework/modules).

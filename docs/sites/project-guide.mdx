@@ -1,0 +1,58 @@
+---
+title: "Instructions inside a site"
+description: "The proposed instructions a site generator would install alongside the application, matched to its Pakshi version."
+sidebar:
+  label: "Project instructions"
+---
+
+:::warning
+This example belongs in a generated customer project. The commands describe the planned CLI. For the current repository, see [workspace setup](/contributing/setup).
+:::
+
+Run `pnpm dev`. Open the site and any enabled tools at the addresses it prints. The [local environment](/contributing/local-development) keeps this checkout's records between runs. For a disposable session, run `pnpm exec pakshi dev --fresh`. Use fictional data and simulated payments.
+
+## Make changes
+
+Use the installed versions of TanStack Start, React and Tailwind. Run `pnpm exec pakshi docs` to list the guides bundled with this version. Read the relevant guide before using an unfamiliar feature.
+
+| When you need to | Start here |
+| --- | --- |
+| Change a page or component | `src/routes/` or `src/components/` |
+| Change a record type | `src/collections/` |
+| Add an operation like confirming a booking | `src/actions/` |
+| Configure a Studio view or provide a custom screen | `src/studio/` |
+| Enable a Pakshi module | `pakshi.config.ts` |
+
+Use named fields for fixed content, blocks for sections editors can rearrange and references for shared records. Keep field identifiers stable across redesigns.
+
+Studio renders its own trusted components from your configuration. Run custom React code on a [separate origin or in an isolated frame](/accounts/identity#the-boundary-for-custom-code). The project folder tells the build where to find that code. It grants no access to the management session.
+
+### Protect live data
+
+Use fictional records in previews. Keep live credentials in the owner's environment. Direct the owner to the private setup screen for each service.
+
+Keep the server SDK in server code. It can access the site's custom records. In each server action, verify the caller, check their access, and return only the fields they need. Derive the customer's identity from their session. Reuse the same business logic for staff screens and Studio actions.
+
+For an existing site, preserve record IDs and editor changes. When renaming a field, keep its storage identity. If the release check reports a removal and an addition, resolve the mapping before publishing. Never reset a shared database to fix a schema conflict. Rehearse changes with fictional data. If current content matters, import an approved snapshot of published content into the preview. Keep customer data out of it.
+
+## Check the result
+
+Exercise lists with and without optional filters in tests. Review index suggestions for the queries those tests run. Add useful indexes to the collection definition and rerun the checks.
+
+1. Run `pnpm check` for type checks, tests, build and migration review. Resolve failures. Flag destructive changes for the owner.
+2. Try the main journey on phone and desktop layouts. Check what the recipient sees. Use two test accounts to verify private records stay private.
+3. Edit a disposable record in preview Studio. Verify the change on the site without rebuilding.
+
+## Show the owner
+
+* **Self-hosted site.** Follow the team's preview procedure, even when the owner asks for a link. If none exists, show how to open the site on the development machine.
+* **Local review.** Give the owner the local addresses and explain where they work.
+* **Shareable preview.** Run `pnpm exec pakshi preview`. Use the linked project. For a new, unlinked site, a fresh account starts in its personal organization. If the user belongs to several organizations, check which one should own the project. Signed-out users can preview a new site anonymously. Never create an anonymous copy to bypass a sign-in prompt.
+
+Recheck the main journey on the hosted preview. Share the visitor URL and the exact expiry, including the time zone.
+
+For an unclaimed preview, run `pnpm exec pakshi preview invite` only in a private session with the owner. This creates a one-time Studio invitation. Keep the invitation out of shared transcripts, source files and build logs. If the conversation is shared, move the owner handoff to a private session first.
+
+To save an anonymous preview, direct the owner to **Keep this site** in Studio before expiry. Review [what carries over](/hosting/previews) with them. An existing Cloud project survives preview expiry. Leave publication and live integrations off.
+
+If the owner asks to [transfer an unpublished project](/accounts/transfers), run `pnpm exec pakshi transfer` in the linked project with transfer permission. Give the owner the single-use claim link privately. Ownership changes when the recipient accepts.

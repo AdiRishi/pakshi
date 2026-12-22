@@ -1,0 +1,23 @@
+{
+  "name": "@pakshi-lab/subscriptions",
+  "version": "1.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@repo/subscriptions-contract": "workspace:*"
+  },
+  "publishConfig": {
+    "directory": ".release"
+  }
+}

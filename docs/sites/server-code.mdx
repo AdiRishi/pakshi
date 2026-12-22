@@ -1,0 +1,42 @@
+---
+title: "Site code and business rules"
+description: "How a site verifies who may read an assessment or confirm a booking while the Runtime controls access to its database."
+sidebar:
+  label: "Server code"
+---
+
+The Site Worker is the application's backend. The agent writes ordinary server code and uses the Pakshi SDK for data and enabled features. A new business rule needs no approval from Pakshi and no extension to the runtime.
+
+The server can access its site's custom records. The application decides what a particular visitor can do. An error in that code can expose another customer's data within the site. Keep the SDK on the server and test those decisions under different accounts.
+
+## Two examples at Abhyas
+
+**Score my assessment.** The server gets Priya's identity from her session, checks that she owns the assessment, and calculates her score. It returns only what the dashboard needs. Pakshi supplies identity and storage. Abhyas owns the scoring algorithm and the rules for sharing results.
+
+**Confirm a booking.** The form submits the version the coordinator reviewed. The server checks the staff member's role, reads the booking, and checks the date. A [conditional write](/data/edits) protects the decision if another coordinator changes the booking during those checks.
+
+This example illustrates the proposed server SDK. Abhyas defines the collection and writes the checks. In a Studio action, `requireStaff()` reads the [verified actor supplied by the runtime](/accounts/identity#the-boundary-for-custom-code). The Site Worker never receives the Cloud session cookie.
+
+```ts
+const staff = await site.auth.requireStaff()
+if (!canConfirmBookings(staff)) return "forbidden"
+
+const booking = await site.data.bookings.get(id)
+if (!booking) return "missing"
+if (booking.version !== reviewedVersion) return "conflict"
+if (booking.status !== "pending") return "conflict"
+if (!booking.requestedDates.includes(date)) return "invalid"
+
+return site.data.bookings.update(id, {
+	ifVersion: reviewedVersion,
+	changes: { status: "confirmed", confirmedDate: date },
+})
+```
+
+The runtime checks the version and applies the change in one write. A stale version returns a conflict. The coordinator sees the latest booking before making another decision. This check protects one record. It cannot reserve seats across multiple bookings.
+
+## What the SDK guarantees
+
+Pakshi binds the server to its site and environment. The runtime enforces the custom record schema and the guarantees of its own modules. For example, changing a booking cannot mark a charge as paid. The payments module verifies that independently.
+
+The [earlier experiment](/experiments/module-host) put these custom rules in the runtime. That required Pakshi to understand each kind of decision the application could make. The Site Worker already runs TypeScript and can express the decisions directly.
