@@ -1,0 +1,46 @@
+---
+title: "Transfer a project"
+description: "How a client accepts an unpublished project and decides whether the original developer can keep working on that site."
+sidebar:
+  label: "Project transfers"
+---
+
+Each saved project has one owning organization. The client can take ownership using a private claim link. Individuals can maintain specific projects. Cross-organization delegation stays out of scope.
+
+## From first signup to handoff
+
+1. Priya signs up. Pakshi creates her personal organization and makes her its owner. When she creates Abhyas in Pakshi Cloud, that organization owns the project. Her project persists even after a preview expires.
+2. Priya runs `pakshi transfer` in the linked project with [transfer permission](/accounts/cli-access#login). The proposed command creates a private, single-use claim link. The project stays with Priya until someone accepts. Generating a replacement invalidates the earlier link. Expiration or cancellation leaves ownership unchanged.
+3. The recipient opens the link, signs in, and chooses an organization where they can accept ownership and any associated charges. Pakshi shows the project, the source and history included, and the proposed access change. Opening a link alone changes nothing.
+4. The recipient chooses **Claim project**. Pakshi moves the existing project to the selected organization, preserving its ID. The new owner can retrieve the source, connect production services and [publish](/hosting/releases) independently.
+
+These commands describe a future CLI. Creating a local project still works offline. Signed-out users can [preview a site](/hosting/previews) before creating an account. No special deployment mode is required to transfer a project.
+
+## Who can keep working on it
+
+Default to removing the previous organization's access. Offer the recipient an unchecked **Keep Priya as a project developer** option. Selecting it creates a new, revocable grant for Priya alone. It allows access to source and previews for this project. Production publishing, organization membership, billing and access to other projects require independent permission. The recipient can invite Priya later.
+
+A developer already authorised by the destination organization retains that independent access. Explain this on the claim screen. A developer who leaves an agency can still have direct client invitations. Revisit agency delegation if clients frequently rotate maintenance teams.
+
+## Transfer checks
+
+Start with unpublished projects. Check transfer authority separately from deployment rights. Recheck both parties' roles, the destination, link validity and the offered revision when the recipient accepts. Consume the link and switch ownership atomically. If the project has changed, require a fresh offer. The transfer must survive two recipients racing for the same project.
+
+Revoke old grants, invitations and deployment credentials. Prevent old queued deployments from publishing after a transfer. Never transfer the sender's payment method or provider credentials. Do not expose a claim link in public preview output, shared logs, or a group conversation. The previous owner may still have local copies of the source.
+
+Live transfers need a plan for existing orders, refunds, merchant accounts, active workflows and domains. Moving infrastructure to a different Cloudflare account or standalone hosting is a separate migration.
+
+The [local experiment](/experiments/identity#claiming-a-project) checks the ownership change and project access. It does not transfer hosted resources.
+
+## What other platforms do
+
+| Platform | Client handoff | What matters for Pakshi |
+| --- | --- | --- |
+| [Shopify](https://shopify.dev/docs/apps/build/stores/client-transfer-stores) | A partner builds a private store with test transactions. The client accepts by email. The partner keeps collaborator access by default. Ordinary dev stores cannot transfer. | The [client starts paying](https://help.shopify.com/en/partners/manage-clients-stores/getting-started) when they take ownership and choose a paid plan. The partner's business entity stays with the partner. |
+| [Webflow](https://help.webflow.com/hc/en-us/articles/42697937385747-Guide-for-agency-or-freelancer-guests) | A client can invite an agency workspace, limit its sites and roles, and let the agency assign staff. Removing a person from the agency also removes their guest access. | [Client payments](https://help.webflow.com/hc/en-us/articles/35335039878035-Client-payments) even let the client pay while the agency retains ownership. This is a separate product choice. |
+| [Vercel](https://vercel.com/docs/deployments/claim-deployments) | An agent can share a claim link. The recipient selects the destination team. Supported providers can transfer associated resources. | [Project transfers](https://vercel.com/docs/projects/transferring-projects) have exceptions. Check external integrations, repository access, logs, and storage individually. |
+| [Supabase](https://supabase.com/docs/guides/platform/project-transfer/requirements) | The source owner needs a qualifying role in the destination organization. The project stays on its infrastructure. | [Billing and management access change](https://supabase.com/docs/guides/platform/project-transfer/what-changes) at transfer. Existing API keys and application secrets survive, so former operators can still have credentials. |
+| [Cloudflare](https://developers.cloudflare.com/fundamentals/manage-members/manage/) | Customers can invite people and scope access to resources such as a domain or Worker. [Managed service providers](https://developers.cloudflare.com/fundamentals/organizations/for-mssp-distributors/) have a separate partner programme for managing customer accounts. | [Moving a domain between accounts](https://developers.cloudflare.com/fundamentals/manage-domains/move-domain/) involves DNS and certificate work. A change of owning organization within the same hosting account should leave infrastructure in place. |
+| [Framer](https://www.framer.com/help/articles/how-to-transfer-your-site-to-someone-else/) | The sender can stay on as an editor. The custom domain stays live. The recipient selects a new plan if required. | Offer a clear choice about ongoing help at handoff. |
+| [Wix](https://support.wix.com/en/article/transferring-a-premium-site-to-another-wix-account) | The sender can retain a co-owner role. The transfer can include eligible subscriptions, a domain, and email. | State what moves. Ownership of the site, a domain, and a payment account can differ. |
+| [Netlify](https://docs.netlify.com/manage/projects/transfer-project/) | Some transfers between teams require support. A team owner can block outgoing transfers. | A developer allowed to publish a site should have no implied right to give the site away. |

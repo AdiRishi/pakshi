@@ -1,0 +1,62 @@
+---
+title: "Test strategy and CI"
+description: "Choose a test that catches the regression, run it in isolation, and keep feedback fast for contributors and agents."
+sidebar:
+  label: "Test strategy"
+---
+
+The product test suite starts with [one enquiry](/contributing/package-map#one-enquiry). Choose the least expensive test that reproduces each failure. The [current checks](/contributing/setup) cover the repository and documentation. The [experiments](/experiments) run independently.
+
+## Where a test belongs
+
+| Level | Regression to catch | Run it with |
+| --- | --- | --- |
+| Unit | A whitespace-only enquiry passes validation. | Vitest in Node. Use `@effect/vitest` where an Effect needs a test clock or scoped resources. |
+| Integration | Two retries write two submissions, or a saved enquiry loses its pending notification. | The Forms operation with real local D1 through [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/). Also run the storage contract on local Postgres when the adapter ships. |
+| End to end | A freshly installed site accepts an enquiry that staff cannot retrieve after a release. | Install the archives outside the monorepo. Drive the CLI, site and authenticated staff API. Use Playwright for browser interactions such as completing a form and reopening the staff inbox. |
+
+Name the regression before writing a test. Exercise the owning interface with real collaborators. Substitute a test inbox or payment provider at the external boundary. Base provider responses on documented or recorded examples. Assert outcomes against independently known values. Keep validation permutations in the unit suite and race conditions in integration tests.
+
+Use the [mirrored test folders and separate TypeScript configs](/contributing/layout#file-layout). Keep fixtures local until a second package needs them. [Tooling](/contributing/package-map#studio-and-repository-tools) owns shared setup, clean package consumers and journeys across applications.
+
+## A local run
+
+Use [one launcher](/contributing/local-development) for interactive development, agent verification and end-to-end journeys. The [Abhyas experiment](/experiments/local) exercises both live source and compiled output.
+
+* Use separate [Vitest projects](https://vitest.dev/guide/projects.html) for Node and Worker environments. Import Vitest APIs explicitly. Keep pure tests free of Worker startup.
+* Run Worker integration tests inside local `workerd` with remote bindings disabled. [Cloudflare isolates storage by file](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/). In the enquiry experiment, a blank submission test saw the previous case's row. Awaiting `reset()` after each test and recreating the schema before each fixed it. Run real migrations for the product. Keep concurrent requests inside one test when they must share state.
+* Use Miniflare directly when a scenario must restart Workers or change bindings. Use the project's [Alchemy setup](/experiments/provisioning) for provisioning and recovery scenarios. Keep ordinary form tests independent of the deployment stack.
+* Give each full run its own Worker registry, ports, state directory, inbox and browser profile. Preserve that run's data across a redeploy. Tear down disposable environments on exit. Retain redacted transcripts and [traces](https://playwright.dev/docs/trace-viewer) on failure.
+
+## What to carry over
+
+The current tests belong to experiments. These are representative findings for the first product suite.
+
+| Experiment | Recommendation |
+| --- | --- |
+| [Module host](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/probe.test.mjs) | Split provider selection from Worker isolation. Leave the site's booking rules in the example. |
+| [Checkout](https://github.com/AdiRishi/pakshi/blob/main/experiments/identity/checkout.test.mjs) | Set up the guest or signed-in buyer each case needs. Drive a simulated provider callback through verification. Check access through the SDK. Keep logout and delayed payment together when their sequence is the behaviour. |
+| [Checkout recovery](/hosting/recovery#a-buyer-can-still-pay-after-a-restore) | Leave a provider session payable. Restore to before its creation, sign in again and retry the same purchase. The buyer must reach the original checkout or wait for reconciliation. Paying through the original link must still fulfil the purchase once. |
+| [Last seat](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/atomic.test.mjs) and [delivery](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/delivery.test.mjs) | Keep the single winner and the retry that preserves completed lessons. Leave comparisons of rejected storage designs in the experiments. |
+| [Release](https://github.com/AdiRishi/pakshi/blob/main/experiments/release/release.test.mjs) | Keep the HTTP check for old assets. Add a browser action on an already open page after deploying. Fetching a script alone cannot prove the form still works. |
+
+## Selecting work and caching it
+
+These commands illustrate the planned product suites. Use a [file and name filter](https://vitest.dev/guide/filtering.html) inside a package with its dependencies built. Run the other commands at the root.
+
+```sh
+pnpm exec vitest run --project integration:worker tests/integration/runtime.test.ts -t 'a blank enquiry'
+pnpm exec turbo run typecheck test:unit test:integration --affected --concurrency=2
+pnpm exec turbo run typecheck test:unit test:integration test:e2e --concurrency=2
+```
+
+* On pull requests, run affected packages and dependants. Check changed distributions in [clean consumers](/contributing/workspaces#source-or-compiled-imports). Explicitly select the enquiry journey when the starter, CLI, Forms, Worker bindings or packaging change. Turbo cannot infer a dependency from an HTTP call.
+* Run the full local suite on main. Keep live dispatch, provider sandbox and rollout checks separate on a trusted account. Pull requests need no cloud credentials.
+* Cache deterministic checks locally and in the trusted remote cache. Include dependency builds or source changes, config, fixtures, migrations and relevant environment values in task hashes. Keep watch mode, full stacks, live checks and captured evidence out of the cache.
+* Start with two concurrent package tasks, one Vitest worker per Worker project and one full stack at a time. Measure cold and warm duration, peak memory and cache hits before raising concurrency.
+
+## Agent verification
+
+The [SDK verification skill](https://github.com/AdiRishi/pakshi/blob/main/experiments/site-sdk/.agents/skills/verify-pakshi-sdk/SKILL.md) runs today. It reopens a course, retries a changed form and starts a simulated payment. The library uses in-memory state.
+
+For the product, start the same isolated app used by CI. Run CLI commands directly, call the supported API or use `agent-browser` for the UI. Try a nearby failure such as a lost reply. Verify the receipt against the staff inbox in a separate session. Record the action, outcome and any simulation. Add a focused regression test when exploration exposes a lasting risk.

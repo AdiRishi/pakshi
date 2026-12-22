@@ -1,0 +1,50 @@
+---
+title: "How the SDK follows a schema change"
+description: "What TypeScript infers while a developer edits a field, what Vite reloads, and what a module author generates."
+sidebar:
+  label: "SDK types"
+---
+
+Infer each site's collections directly from its TypeScript configuration. Ship module and field declarations with the packages that define them. Use Vite to refresh saved configuration and Effect Schema to validate the resulting data. The site agent never runs a type generator after editing a field.
+
+## The editor can work before the dev server starts
+
+The starter imports each collection explicitly in `pakshi.config.ts`. The SDK uses one type-only reference to that configuration. A minimal version looks like this.
+
+```ts
+import type config from "./pakshi.config.ts"
+import type { Client } from "pakshi"
+
+export type Site = Client<typeof config>
+```
+
+Keep that wiring in the starter. The agent edits the course definition and reads the catalogue with `site.content.courses.list(...)`. The [publishing option](/data/collections#publishing-is-optional) determines which operations the SDK exposes. The configuration imports definitions only. Keep dependencies on the configured client out of those definitions to avoid circular inference.
+
+The [editor experiment](/experiments/site-sdk) uses a plain course collection to isolate type inference. Renaming `title` to `headline` in an unsaved buffer changed completions and flagged both a read and a create in another file. Flattening the public object types kept field metadata out of the error. This follows [tRPC's type-only import](https://trpc.io/docs/quickstart) and [Drizzle's schema inference](https://orm.drizzle.team/docs/goodies).
+
+The editor follows the TypeScript property name. Preserving stored values requires a [separate identity mapping](/data/upgrades). The [course example](https://github.com/AdiRishi/pakshi/blob/main/experiments/site-sdk/example/src/collections/courses.ts) uses `title: text({ key: "course_title" })`. Its rename keeps the same key under `headline`. If the project has no matching key, resolve the rename explicitly before publishing.
+
+## Use generation where TypeScript lacks information
+
+[TanStack Start](https://tanstack.com/start/latest/docs/framework/react/guide/routing) generates a typed route tree for files discovered on disk. [Nuxt](https://nuxt.com/docs/4.x/guide/concepts/typescript) generates project types for features such as auto-imports. [React Router](https://reactrouter.com/explanation/type-safety) offers type generation independently of its dev server.
+
+Keep those frameworks responsible for their own artifacts. If Pakshi later discovers collections by filename, generate a small typed import list and support fresh checkouts and CI through a preparation step like [Nuxt's](https://nuxt.com/docs/4.x/api/commands/prepare). Explicit registration currently makes that extra step unnecessary.
+
+Generate public [module declarations](/framework/modules) and the built-in field types at package build time. A module author can use Effect throughout. Consumers receive ordinary Promise methods and TypeScript declarations. The generator must use the decoded type. For example, a date can travel as a JSON string while the SDK accepts and returns a Date.
+
+## Changes made in Studio
+
+Infer the supported kinds of [dynamic data](/data/editing) and the fields guaranteed to application code. New products and questions entered by staff can use these kinds without generating declarations for every database row.
+
+## What happens after a save
+
+1. Vite tracks the configuration and its imports. Reuse its [module runner](https://vite.dev/changes/ssr-using-modulerunner) to load the latest definitions in development. Give the runtime a validated, serialisable description. Keep the site's executable configuration outside the trusted runtime.
+2. Compile the description using known Effect schemas. Reject duplicate storage identities, reserved names, and unknown input fields. Use the same field definitions for the installed guide, the runtime validator, and [JSON Schema](https://effect.website/docs/v4/schema/json-schema). Label SDK and JSON types separately.
+3. In local development, refuse stale writes after the contract changes. A documentation edit can refresh without discarding an active client. If the configuration is invalid, report the error and preserve the data. In production, use the [release compatibility rules](/data/upgrades).
+4. Run TypeScript and schema checks on a clean build. [Vite transpiles TypeScript without checking its types](https://vite.dev/guide/features.html#typescript). An editor diagnostic cannot tell us whether a renamed field should preserve old data. Use the site's stable field mapping.
+
+## Local results
+
+The [site experiment](/experiments/site-sdk) uses the TypeScript language server, Vite, and Effect. A fast correction initially left the old error in Vite's module cache. The existing [watcher setting](https://vite.dev/config/server-options.html#server-watch) fixed the reproduction locally. Test the effect on normal hot reload before choosing a project-wide default.
+
+The example covers three field types and one collection. It does not establish performance on large schemas, circular relationships, integration with a running TanStack Start application, or an upgrade across two Workers. If inference degrades on real projects, measure it before introducing per-site declaration generation.

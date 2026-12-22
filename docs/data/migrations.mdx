@@ -1,0 +1,58 @@
+---
+title: "Plan and resume a migration"
+description: "How migration owners coordinate schema changes and resumable application code without giving the site a database binding."
+sidebar:
+  label: "Migration execution"
+---
+
+Keep [Pakshi upgrades and site schema changes](/data/upgrades) independent. Give each site environment one logical database by default. Each module owns its tables and ships its migrations. Pakshi plans changes to the site's [code-defined collections](/data/collections) against the last published schema. The CLI and Pakshi Cloud share the same execution rules.
+
+## An Abhyas release
+
+A reservations update adds an optional room. The site's agent adds dietary requirements to a booking request. Meanwhile an editor corrects a course title.
+
+* Reservations owns the booking and its room. Identity owns the customer. The booking stores an indexed customer ID.
+* The site owns the request details. They reference the booking by its stable ID. The site can add a field without patching the reservations package.
+* The title is live content. Deploying the new site leaves the editor's correction intact.
+
+Use stable storage names for tables, indexes, and fields. A module installation keeps its identity across package upgrades and SDK renames. A label change needs no database migration. Treat an ambiguous rename as a question for the developer. Never guess that a missing field should be dropped.
+
+## References between modules
+
+Use foreign keys inside a module when appropriate. Across independently upgraded modules, default to stable IDs. Ask the owning module to resolve a reference. It can batch lookups and optimise the query internally. A module never needs another module's table layout to migrate.
+
+This gives up automatic referential integrity across modules. Verify references when creating records and define how to handle a later deletion. For Abhyas, preserve booking history when an account closes and show that the account is unavailable. Define how to remove personal data separately. If a relationship needs a hard atomic guarantee, put the coupled data under one owner or explicitly share responsibility for its migrations.
+
+[Medusa's module links](https://docs.medusajs.com/learn/fundamentals/module-links) also store IDs across modules. A single customer on a booking needs just one ID. Reserve a link table for relationships that need it.
+
+## What ships
+
+* Module authors ship immutable migrations for each supported database, along with prerequisites and a compatible runtime version. Use [Drizzle Kit](https://orm.drizzle.team/docs/drizzle-kit-generate) to generate ordinary schema changes. Review database-specific SQL, especially table rebuilds. Reject unsupported databases before touching the site.
+* Site agents declare fields and relationships in TypeScript. Save the candidate schema, stable field identities, and explicit transformations with the source. Compile the release plan against the target environment. For managed deployments, the host derives SQL for those declarations itself. Only trusted runtime releases supply module SQL.
+* Use one migration history per database. Key each entry by stable owner and migration ID. Record its checksum. Two modules can both ship migration 001. Fail before applying changes if recorded history differs from the release's migration history.
+
+## When a change needs JavaScript
+
+Start with two kinds of work. A schema change creates columns, constraints, or indexes. A data migration transforms existing records. SQL can handle both for simple cases. For application logic, run a pinned version of the site's transformation in a separate Worker. The trusted runner selects the records, validates the returned changes, and writes them. Studio editors never have to run migration commands.
+
+For example, Abhyas originally stored an instructor's name as text. It now wants a shared profile per instructor.
+
+1. Add an instructors table and a nullable instructor ID. Retain the old field. Deploy compatible readers and writers first. Every writer of an instructor name must update the ID or clear it for reprocessing. Drain old writers that cannot do this, or briefly pause those edits.
+2. Read a small batch of unmapped courses and their versions. The [site function](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/instructors.mjs) normalises names and matches known aliases. It receives the data for the transformation. No database binding is required. Ask staff to resolve missing or ambiguous matches.
+3. The [runner](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/backfill.mjs) checks that returned IDs are valid and conditionally updates the original records. A course edited meanwhile stays pending. In this example, the indexed set of missing IDs records progress. A retry finds unfinished rows without replaying completed work.
+4. Verify that every required reference resolves and switch reads to IDs. Retire the old field only when previous releases no longer need it. A deployment that still needs an ambiguous match stays incomplete.
+
+Limit each run to a named migration, site, environment, and release. Keep transformations repeatable. The managed host generates and runs the SQL. Never load agent-written JavaScript into the privileged runtime. The site still controls its own application data, so show a change preview and require explicit owner approval for destructive work. A separate database limits the reach of a mistake across sites. It cannot recover a lost record.
+
+For larger jobs, persist progress and retry failed batches. [Convex migrations](https://www.convex.dev/components/migrations) and [GitLab background migrations](https://docs.gitlab.com/development/database/batched_background_migrations/) provide useful precedents. [Cloudflare Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) could schedule this work. The same migration must also run locally.
+
+## What one deployment command does
+
+1. Resolve versions, dependencies, and migration order. Reject cycles and missing prerequisites. Rehearse on disposable data with the old and new readers and writers. Check the live database for data-dependent conflicts without copying customer records into previews.
+2. Serialize deployments for this environment. Recheck the active release and history. Apply only changes compatible with the active code, including jobs. Record each small migration and its history entry together in a [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) or a Postgres transaction. Keep large backfills separate and resumable. Respect [D1 batch limits](https://developers.cloudflare.com/d1/platform/limits/).
+3. Keep the previous release serving if any step fails. Report the failing owner and change. On retry, skip completed steps. After a lost reply, check the database history before deciding whether to retry. The whole deployment can span multiple commits.
+4. Activate the matching site and runtime only after required changes and checks succeed. Keep the prior release available while its data contract is compatible. A [code rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) leaves the database alone.
+
+Adding a unique constraint can succeed today and reject a valid write tomorrow. A required field can break a previous writer. For these changes, ship compatible code first, migrate existing data, then enforce the constraint after older writers and rollback targets have retired. If compatibility is impossible, schedule an explicit cutover. Removing a module stops its work after pending operations finish. Deleting its data requires a separate explicit step.
+
+[Local experiment](/experiments/migrations) · [Module ownership](/framework/modules) · [Abhyas handoff](/sites/abhyas#a-month-later)

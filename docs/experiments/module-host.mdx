@@ -1,0 +1,77 @@
+---
+title: "Connect a site to a Runtime"
+description: "Run two local Workers to check form submission, pricing hooks, delivery retries, and the limits of a site's privileges."
+sidebar:
+  label: "Worker calls and jobs"
+---
+
+Run the commands in [`experiments/module-host/`](https://github.com/AdiRishi/pakshi/tree/main/experiments/module-host).
+
+The [architecture proposal](/framework/architecture) separates the site's custom code from the runtime that owns private data. This experiment runs the two Workers locally with Miniflare. It needs Node 26 and pnpm 12. It uses no cloud account or live credentials.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+```
+
+## Pricing
+
+The [pricing tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/quote.test.mjs) model one offer in INR. The [Site Worker](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/discount.ts) requests a quote for a visitor. The harness requests another directly from the [runtime](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/quote.ts) to represent a staff payment link. Both use the site's partner discount function.
+
+* Ten places at ₹1,000 each cost a partner ₹8,500 through either route. Another buyer pays ₹10,000.
+* Reducing the group to nine invalidates both quotes. The new total is ₹9,000.
+* If the partner lookup fails, a new quote fails. A saved quote still works. Competing quotes can select only one payment attempt for a cart.
+
+The harness supplies the buyer and partner list. It tests local Worker calls and D1 up to selecting the payment attempt. It omits authentication, actual payment links, provider calls, taxes, expiry, and timeouts. See the [proposal](/commerce/pricing) for the intended product behaviour.
+
+## Checkout delivery
+
+The [delivery tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/delivery.test.mjs) start with a simulated verified purchase. The [runtime](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/delivery.ts) records it in local D1 with delivery pending. The [site](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/course.ts) decides which purchases need a study plan and creates one through a records interface. The runtime has no course logic.
+
+* The test drops the reply after the plan is saved. Priya completes two lessons. When the harness retries the pending delivery, her plan still shows two completed lessons.
+* Repeated delivery and duplicate payment notifications leave one plan per checkout. Two purchases by the same learner create separate plans.
+* A recording purchase completes without a study plan.
+
+These tests trigger delivery and retries explicitly. Provider verification, generated SDK types, and deployment changes are outside this experiment.
+
+## Background work
+
+The [background tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/jobs.test.mjs) use two local D1 databases for the sites, one for the schedule, and a shared Miniflare queue. The harness invokes the [scheduled handler](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/scheduler.ts) with a supplied UTC instant. The [runtime](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/jobs.ts) limits each turn to two jobs. The queue delivers notifications through the local consumer.
+
+* A failed outbox insert rolls back the local paid record. Retrying after recovery creates the plan.
+* The scheduler recovers a committed payment that never sent a notification.
+* A failed handler leaves its job pending while later purchases and a second site complete.
+* A simulated two-minute queue delay used to invalidate the notification. Applying the timeout to the running batch lets the late notification deliver the job.
+* Overlapping scheduler ticks and a late tick leave one saved report for each intended Monday.
+
+This fixture checks both sites on every recovery tick. The [hosting proposal](/framework/background-work) would stagger those checks across a fleet. The tests omit live platform routing, calendar time zones, retry exhaustion, manual replay, and throughput measurements.
+
+## Forms
+
+The provider checks use [module declarations](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/modules.ts) to identify missing providers. The form checks pass a submit operation over a service binding to [site code](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/site.ts). The [runtime](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/runtime.ts) holds D1 and exposes a separate inbox to the test harness.
+
+* The site can submit a request. It has no D1 binding and cannot call the inbox method on the form.
+* Two simultaneous submissions with the same key and message produce one record with a pending notification. Different content with the same key returns a conflict.
+* Two deployments use the same site code and retry key. Each staff inbox sees its own submission.
+
+## Production access
+
+The [form tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/probe.test.mjs) replace the running Site Worker. The new code changes the next submission and still cannot list historical enquiries. The harness supplies a submit-only form and keeps the inbox binding private.
+
+The [notification tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/notifications.test.mjs) give the same person a read-only session and a second session that also allows retries. Both use the same [runtime operations](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/notifications.ts). The runtime checks the session scopes against the user's current grants. Removing a grant or expiring the session blocks a later call. The CLI can identify which permission is missing.
+
+The runtime queues one retry when two commands race. Changing the destination or starting another attempt invalidates the previous revision. An uncertain provider outcome requires reconciliation.
+
+The harness supplies trusted session IDs for one site. It uses Worker RPC and local D1. OAuth, live publication, and actual delivery are outside this experiment. See the [production access proposal](/accounts/cli-access).
+
+## Earlier experiment with declarative rules
+
+This experiment tested an earlier design. The [current design](/sites/server-code) puts custom authorization and booking logic in the Site Worker. The checks below show what the earlier runtime could enforce. They do not describe the current SDK.
+
+The [harness](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/probe.test.mjs) supplies the trusted caller and approved rules for a single site per database. The [runtime](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-host/actions.ts) knows how to read one field on an owned record and to save one choice from a stored list. The Abhyas rules live in the fixture. The scoring formula lives in the Site Worker.
+
+* Two customers can score their own answers. A different customer's record looks absent.
+* A coordinator on the public site cannot confirm a booking. An editor in Studio cannot confirm it either.
+* A coordinator in Studio can select a requested date. Concurrent confirmations produce one winner.
+
+These checks assume verified identities and validated release configuration. They do not implement authentication, approval, email delivery, payment processing or managed routing. The local JSON records are fixtures. The experiment makes no claim about the confidentiality of data after site code receives it.

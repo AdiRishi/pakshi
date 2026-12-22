@@ -1,0 +1,40 @@
+---
+title: "Install a packed module"
+description: "Check what goes into an installable package, how Turbo invalidates its cache, and whether the proposed dependency graph resolves."
+sidebar:
+  label: "Package boundaries"
+---
+
+Run the commands in [`experiments/packaging/`](https://github.com/AdiRishi/pakshi/tree/main/experiments/packaging).
+
+Use Node.js 26 and pnpm 12.30.1.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+```
+
+The [test](https://github.com/AdiRishi/pakshi/blob/main/experiments/packaging/packaging.test.mjs) copies the [subscriptions contract](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/contract.ts) and [generator](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/generate.ts) into a temporary pnpm workspace. The [private contract package](https://github.com/AdiRishi/pakshi/blob/main/experiments/packaging/modules/subscriptions/contract/package.json) has no version. Both the [site package](https://github.com/AdiRishi/pakshi/blob/main/experiments/packaging/modules/subscriptions/site/package.json) and [runtime package](https://github.com/AdiRishi/pakshi/blob/main/experiments/packaging/modules/subscriptions/runtime/package.json) declare it as a workspace development dependency. Only those two packages are distributed.
+
+The host loads the executable Effect contract from the runtime archive. A separate site imports the JavaScript package and type-checks the Promise-based client without installing Effect, the Runtime or the private contract package. The test adds a subscription status in the temporary copy and verifies the next site installation includes it. It removes all three build directories and repeats the check after Turbo restores the outputs from local cache.
+
+## Packing with pnpm
+
+In pnpm 12.30.1, packing the source manifest failed with `ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL` when the workspace development dependency had no version. The [beforePacking hook](https://pnpm.io/pnpmfile) runs after workspace rewriting. Instead, the test uses [publishConfig.directory](https://pnpm.io/package_json#publishconfigdirectory) to pack the compiled files with only the required metadata and dependencies. Keep the `files` list so the ignored build folder makes it into the archive.
+
+## Additional local checks
+
+* Change only the runtime build script in the temporary workspace. Turbo 2.11.7 reused the contract and site results. Changing the contract rebuilt all three. An unchanged run restored all three.
+* In a temporary copy, run Changesets 3.2.0 with `privatePackages.version` and `privatePackages.tag` disabled and a patch for the runtime distribution. The runtime advanced to 1.0.1. The site stayed at 1.0.0 and the private contract retained no version.
+
+A separate comparison placed the compiled contract under a runtime subpath in the site archive. With Effect as a normal dependency, pnpm installed Effect even for the site. With an optional peer, the public import and types worked without Effect. The runtime subpath required the host to supply it. See the [packaging recommendation](/contributing/workspaces#adding-a-feature).
+
+This checks package resolution and contract generation. The host loads the contract only. The [module author experiment](/experiments/module-author) covers handlers. The package names are local and unpublished. The test uses only the local Turbo cache. It omits the CLI, runtime installer, catalogue, live SDK transport and actual site bundle.
+
+## Checking the package map
+
+Run `pnpm run check:map` from this directory after installation. After editing the table, run `pnpm run tree:write` to regenerate the [folder tree](/contributing/package-tree). The default check flags stale trees. The [checker](https://github.com/AdiRishi/pakshi/blob/main/experiments/packaging/check-map.mjs) reads the [draft tables](/contributing/package-map), creates temporary workspace manifests and asks the pinned Turbo binary for its [dry-run graph](https://turborepo.dev/docs/reference/run#--dry----dry-run). It uses an offline pnpm lockfile and local caching only. It deletes the temporary workspace on exit.
+
+Every row has a directory, unique package name, direct imports, additional build dependencies and a purpose. The checker models one build task for each row to expose every declared dependency. It checks that Turbo resolves the graph, private libraries have consumers, applications stay at the ends of the graph, and selected site and standalone imports stay independent of the managed platform.
+
+This model checks declared relationships. Host-selected modules, Worker bindings, actual imports and the contents of published packages need separate integration checks. No real package is built or published by this command.

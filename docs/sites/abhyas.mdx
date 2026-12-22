@@ -1,0 +1,60 @@
+---
+title: "A course site for Abhyas"
+description: "Follow a course provider through a first preview, a private handoff, and a redesign that preserves staff edits and bookings."
+sidebar:
+  label: "A course site"
+---
+
+Abhyas is a worked example for the [proposed agent guide](/sites/agent-brief) and [project instructions](/sites/project-guide). The scenario, customer records, dates, and addresses are illustrative. To try the form today, use the [local enquiry experiment](/experiments/local).
+
+This example starts with a signed-out owner. If a developer has already saved Abhyas in their own organization, use a [project transfer](/accounts/transfers) to hand it over.
+
+## What the owner sends
+
+> Use `https://pakshi.example/agents.md` to build a site for Abhyas. We run training courses. Companies should be able to request places for a group and suggest dates. Our team confirms a date later. Customers should sign in and track their requests. I want to edit courses myself. Give me a preview I can share with my team.
+
+## One business decision
+
+**Agent**
+
+When Priya requests five places, should everyone at her company see the request, or just Priya and your staff?
+
+**Owner**
+
+Just Priya and our staff. She can check the confirmed date on the site.
+
+## Proposed starter
+
+The agent runs `pnpm create pakshi abhyas`. It gets one TanStack Start application. The framework packages and Studio ship as dependencies. The agent works in the site without checking out Pakshi's own monorepo.
+
+The agent adds courses and booking requests. Staff can edit course details and confirm a requested date. The customer can see the confirmed date. Another customer cannot see that request.
+
+## Content editing
+
+The site defines a course once. Staff edit its fields and arrange blocks that the site supports. A course title appears in the catalogue and on the detail page. Publishing a correction updates both without a code release. The agent still owns the layout. See [collections and publishing](/data/collections#publishing-is-optional) and [page invalidation](/data/caching).
+
+## What the owner can forward to the team
+
+> **Try the site at `abhyas-preview.example`**
+>
+> Choose a sample course and request five places as a test customer. Your request will show as pending under My requests. You can share this link until 29 December 2026 at 09:00 UTC.
+>
+> This preview uses sample courses and test accounts. No email has gone out. The site is unpublished.
+
+## What the agent sends privately
+
+> Open your one-time Studio invitation. You can edit the preview without a Pakshi account. Confirm a date for the sample request. Check that the customer can see it. Try editing a course title.
+>
+> Choose **Keep this site** before the preview expires to save your work. You'll sign in at that point. The site will still be unpublished.
+
+## Keeping the site
+
+The owner keeps the code and the course descriptions they edited. They can download the source and invite staff. In Studio, they review the drafts and explicitly publish the courses they want. Test accounts and booking requests stay in the [temporary preview](/hosting/previews). A Pakshi address works first. The team can connect a custom domain later.
+
+## A month later
+
+An editor has corrected two course titles. The original developer has left. A second agent starts in an empty directory with `pnpm dlx @pakshi/cli pull abhyas`. An authorized team member signs in to Pakshi. The agent needs no GitHub account or Cloudflare credentials.
+
+Pakshi restores the source, lockfile, migrations and project instructions for the live deployment. It lists newer drafts separately. The agent can resume a specific draft without changing the live site.
+
+The second agent redesigns the catalogue and adds an optional dietary requirements field. The site passes review when both corrected titles survive, older requests still open and staff can see the new answers. Rolling back the design leaves bookings and Studio edits intact.

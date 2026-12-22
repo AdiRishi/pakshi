@@ -1,0 +1,114 @@
+---
+title: "Collections and storage"
+description: "How a TypeScript collection becomes a relational table, when fields use JSON, and how a collection can opt into publishing."
+sidebar:
+  label: "Collections"
+---
+
+Give a site one D1 database per environment by default. Generate a table for each collection in the deployed schema. Give top-level scalar fields and single references their own columns. Store a structured group, rich text field, or ordered set of page blocks as one JSON value. Keep the same SDK on Postgres. Pakshi modules continue to own their own storage.
+
+Choose storage from the declared field type. Agents describe a course, an instructor, and a section of content. They do not select a database layout. Adding an index later leaves the field in place. If a nested value becomes important enough to be a relationship or independently maintained record, move it explicitly using the [upgrade workflow](/data/upgrades).
+
+## Schema changes during development
+
+A table belongs to a collection's persistent identity. Editing a field does not recreate the table. [SQLite can add an unconstrained column](https://www.sqlite.org/lang_altertable.html) without rewriting existing rows. Some constraints and table rebuilds require much more work.
+
+In a [local D1 exercise](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/iteration.mjs), 200 draft changes tried 40 different fields. Keeping every retired field consumed 40 extra columns in the development database. The JSON version kept all 40 trial values inside the record. Applying the final draft to a separate copy of the published schema required one extra column for the optional summary and no trial fields.
+
+Keeping old columns forever would eventually hit [D1's 100-column limit](https://developers.cloudflare.com/d1/platform/limits/). Recreate disposable development databases from fixtures when needed. Preserve any work the team wants to keep. Check the target's actual column count before release and plan explicit cleanup of retired storage. [Marten's table per document type](https://martendb.io/documents/storage) is a useful alternative for highly variable data. JSON still needs a policy for old readers and retired fields.
+
+See [the upgrade workflow](/data/upgrades) for CI, renames, destructive changes, and release compatibility.
+
+## Publishing is optional
+
+A single collection definition describes each business entity. Bookings and assessments are ordinary application records. The Site Worker uses `site.data` and owns their [access rules](/sites/server-code). A collection that opts into publishing requires the Content module.
+
+For a course, keep the same ID across revisions. A booking references that ID. Withdrawing the course from the catalogue preserves existing bookings and their agreed terms.
+
+* The site reads `site.content.courses`. Lists, individual lookups and expanded references see only the published revision. The site has no second raw `site.data.courses` path around that rule. [EmDash's public queries](https://docs.emdashcms.com/guides/querying-content/) follow a similar default.
+* Staff edit a separate draft through an authorised client. A draft preview needs explicit permission. Saving a new title leaves the previous public title visible.
+* [Publishing](/data/edits#what-the-site-agent-writes) promotes the reviewed revision and records the [invalidation work](/data/caching#public-pages-and-caching) in the same commit. Unpublishing withdraws the public revision and records the same work. The Content module owns both operations, even when Studio is absent.
+
+## An instructor teaches several courses
+
+An Abhyas agent defines instructors and courses in TypeScript. The public syntax is illustrative.
+
+```ts
+const instructors = collection({
+	publishing: true,
+	fields: { name: text() },
+})
+
+const courses = collection({
+	publishing: true,
+	fields: {
+		title: text(),
+		slug: text({ unique: true }),
+		instructor: reference(instructors),
+		startsAt: datetime(),
+		overview: object({ description: text() }),
+		body: blocks([intro, testimonials]),
+	},
+	indexes: [["instructor", "startsAt"]],
+})
+```
+
+This illustrative SQL shows the columns used for catalogue reads. Content maintains the indexed values of the live revision and the internal `published` flag. Drafts and revision history live separately and are omitted here. The index planner adds the visibility filter and the ID tie-breaker.
+
+```sql
+CREATE TABLE site_instructors (
+	id TEXT PRIMARY KEY NOT NULL,
+	name TEXT NOT NULL,
+	published INTEGER NOT NULL
+);
+
+CREATE TABLE site_courses (
+	id TEXT PRIMARY KEY NOT NULL,
+	title TEXT NOT NULL,
+	slug TEXT NOT NULL UNIQUE,
+	instructor_id TEXT NOT NULL REFERENCES site_instructors(id),
+	published INTEGER NOT NULL,
+	starts_at INTEGER NOT NULL,
+	overview TEXT NOT NULL,
+	body TEXT NOT NULL
+);
+
+CREATE INDEX site_courses_by_instructor
+	ON site_courses (instructor_id, published, starts_at, id);
+```
+
+The relationship is within one owner, the site's collections. For several instructors per course, generate a join table. Across independently installed modules, use [stable references](/data/migrations#references-between-modules). An identity record represents a login. It only needs an association to an instructor if instructors log in.
+
+The SDK can fetch a course along with its instructor. Studio uses the same collection definitions to label and edit fields. The compiled schema retains stable storage identifiers across label changes.
+
+Declare indexes on the collection. Pakshi adds the record ID to break ties when courses start at the same time. The database chooses which index to use. The [query checks](/data/queries) suggest additions for queries exercised in development. The agent can review the change in source before the normal release process applies it.
+
+For a JSON expression index, generate the index and query from the same schema expression. Emit a fixed path from the compiled schema and bind the comparison value. In local D1, binding the path itself caused a scan. [SQLite requires matching expressions](https://www.sqlite.org/expridx.html). Check the resulting plans with [D1's query plan tools](https://developers.cloudflare.com/d1/best-practices/use-indexes/).
+
+Pakshi validates the contents of `overview` and `body`. Adding an optional `overview.summary` needs a schema revision but no SQL column. Patch only the paths the editor changed. Use a revision check on replacements so an old editor cannot erase newer content. A required field or changed meaning can still require a backfill.
+
+[PocketBase](https://pocketbase.io/docs/collections/) generates SQLite tables for collections. [Payload's SQLite adapter](https://payloadcms.com/docs/database/sqlite) supports storing blocks as JSON. [Marten](https://martendb.io/documents/indexing/duplicated-fields) favours calculated indexes for documents. Our [storage exercise](/experiments/migrations#choosing-where-to-store-a-field) tested those tradeoffs.
+
+## What the local catalogue showed
+
+The [experiment](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/catalogue.mjs) loaded 10,000 courses and requested ten for one instructor. Local D1 and a single SQLite-backed Durable Object both scanned the full catalogue without an index. With a matching index, both the relational query and the JSON expression query reported ten rows read. Each returned the same ten records.
+
+This measures query plans and local row counts. It says nothing about production latency or equal CPU cost. JSON indexing works, but a different query can need a different expression index. A universal records table still needs a strategy for constraints, relationship integrity, and index changes.
+
+The second experiment compared four designs on D1 and Postgres. All supported the same catalogue, a unique slug, and a valid instructor. The deciding case was a later request to sort by title. When the title shared an indexed JSON value with the summary, changing the summary involved the title index too. Keeping title separate avoided that work while still letting the overview evolve. The same approach avoids generating a database column from JSON to enforce a foreign key.
+
+## D1 or Durable Objects?
+
+Start with D1. Remove redundant queries, use joins for related reads and [batch statements](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) when the Runtime knows them all up front. A batch cannot branch in TypeScript between statements. Measure the whole operation on deployed sites before changing the default. The [hosting notes](/hosting/performance#database-latency) describe the options if distance to the database becomes a problem.
+
+[Cloudflare's API](https://developers.cloudflare.com/api/d1/methods/create/) can provision D1 during deployment. Attach the database to a trusted runtime Worker. The Site Worker receives the site SDK. In managed hosting, start with a runtime bound to the right site's database. Avoid customer-selected database IDs. A runtime shared across many databases needs a routing plan because [Worker bindings have limits](https://developers.cloudflare.com/d1/platform/limits/). Creating a database and making it available to a Worker are separate steps.
+
+A [SQLite-backed Durable Object](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) per site is a viable alternative. It provides dynamic routing by name and synchronous transactions over that object's own storage. We would own more database tooling. An object per course would need a second index or calls to many objects for catalogue queries.
+
+For a class with fixed capacity, start with a conditional D1 write or batch. If coordinating holds, expiry, and a waitlist warrants a Durable Object, give one object per class session sole authority over its holds. Its transaction cannot include D1. See [the last-seat experiment](/data/counters).
+
+### Indicative cost on Workers Paid
+
+[D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) includes 100,000 databases per account, then $0.10 per additional database per month. Free accounts support ten. Included storage is shared across the account. [SQLite-backed objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) have the same published SQL row rates, cheaper storage beyond 5 GB, and separate request and duration charges.
+
+For example, assume 10 million standalone object RPC sessions in a month, ten rows read per session, under 5 GB total, no writes, and no other usage. The extra object request charge is $1.35 after the included million. At 10 ms of active time per session, no overlap and no additional idle time, duration is 12,500 GB-s, within the included 400,000 GB-s. D1 query charges would be zero at that read volume. This example excludes the plan, Workers, platform hosting, and other products. Price alone gives little reason to split a small catalogue across objects.

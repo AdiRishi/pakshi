@@ -1,0 +1,52 @@
+---
+title: "Site changes and Pakshi upgrades"
+description: "Keep site schemas, SDK contracts, and Runtime releases compatible when a team upgrades its site independently of the host."
+sidebar:
+  label: "Upgrade paths"
+---
+
+A site team can publish changes on its current Pakshi version. An operator can update Pakshi while the site's code and collection definitions stay unchanged. Both changes pass through the same deployment checks when they affect the same environment.
+
+## What a site agent experiences
+
+Abhyas has a published course with an instructor named Asha. The agent tries several redesigns, calls the field `teacher`, experiments with a dozen fields, then keeps one new optional summary.
+
+* **Development.** A successful TypeScript schema build refreshes local types. Apply compatible additions to a local database. Keep a removed field's storage and patch only named fields. Temporarily hiding the instructor must leave Asha's name intact. For incompatible edits, keep the previous local database and offer a fresh seeded database or a migration rehearsal. Never connect hot reload to production.
+* **Continuous integration.** Build from scratch with fictional data. Also rehearse the upgrade on a temporary database built from the last released schema and representative fixtures. Try old and new reads and writes, including jobs. A fresh install alone misses data conflicts. Use a separate database for each run. Keep a shareable preview with editor changes on its own upgrade path.
+* **Release.** Compare the candidate's complete collection definitions with the active release. Carry forward every explicit data transformation since that release. Ignore intermediate drafts. Recheck live constraints and the release the plan was based on before applying it. Record what actually ran. A branch that has fallen behind must replan.
+
+The site project stores a versioned snapshot of collection and field identities alongside its source. A rename preserves the identity. Pakshi can generate the mapping when the agent explicitly requests a rename. When a field disappears and another appears, don't infer intent from similar names. Report how many saved records the change affects. The mapping below uses an illustrative stored field ID.
+
+```text
+Courses · 312 records
++ summary       Optional text. Existing courses stay valid.
+? instructor    286 saved values. Field missing from draft.
++ teacher       New text field. No existing values.
+
+Publication paused. Map teacher to instructor to keep the existing values,
+or mark instructor as retired and confirm how older releases will work.
+```
+
+After an explicit rename, the proposed release adds one optional column. Mapping the new name to the original storage key preserves old values and old SDK calls. Reusing a retired name for a different purpose gets a fresh identity. Check compatibility for all old writers, especially when an omitted field was required. Only an explicit, separately approved purge removes retired data. Honor agreed retention and privacy requirements.
+
+The same rules apply to collections. A temporary collection can create a table locally. Removing it from a draft does not drop a published table. If the collection never shipped, its creation and removal have no effect on the release database.
+
+## What a Pakshi upgrade changes
+
+A release records the source commit, exact runtime artifact, versions of published packages, SDK contract used by the Site Worker, and site schema revision. [Private workspace packages](/contributing/workspaces#which-packages-get-a-version) ship inside their consumers without independent version numbers. The hosting platform has a separate database for projects and deployments. It has its own internal upgrade history. A standalone site does not need that database.
+
+Imagine Pakshi V2 changes the way identity stores customer data. The V2 runtime can still answer V1 SDK calls during a compatibility window. A site can adopt the V2 SDK later. If the new runtime cannot serve an active site's contract, stop that site's rollout and explain the required SDK or plugin update. No implicit major upgrade on a routine site deployment.
+
+* **Managed.** Pakshi Cloud updates its own infrastructure and control data. It rolls compatible runtime and module upgrades out in small groups. It tracks each site's progress, including failures and resumable backfills. A failed site keeps a compatible release. Pause wider rollout on repeated failures.
+* **Standalone.** The operator chooses a pinned upgrade. The CLI resolves required intermediate steps and executes the same runtime and module migrations against the owner's resources. It checks plugins, backups, and application compatibility before activation. It can resume without contacting Pakshi Cloud.
+* **Both.** Expand storage first. Run compatible code, backfill and verify. Retire old representations after old workers, pending jobs, and rollback targets no longer depend on them. Reverting application code leaves stored records alone. An incompatible downgrade requires a recovery plan.
+
+Serialize release changes per environment. A site deployment prepared on runtime V1 cannot overwrite a V2 upgrade that finished while CI ran. Recompute a stale plan and repeat any affected checks. The [migration runner](/data/migrations) records each owner's changes independently.
+
+## What informed the design
+
+[Prisma](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/prototyping-your-schema) separates experimentation from release history. [PocketBase](https://pocketbase.io/docs/js-migrations/) can import a collection snapshot while retaining omitted fields. [Supabase](https://supabase.com/docs/guides/deployment/branching) uses separate preview databases without production data by default.
+
+[Convex](https://docs.convex.dev/database/schemas) stages stricter validation against existing documents. [Stripe](https://docs.stripe.com/api/versioning) versions the interface a client uses. [GitLab](https://docs.gitlab.com/development/database/required_stops/) defines required intermediate upgrades for long migrations.
+
+The [local experiments](/experiments/migrations) cover selected storage and version conflicts. The CLI behaviour, hosted rollout, compatibility window, and automatic planning remain design proposals.

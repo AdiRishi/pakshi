@@ -1,0 +1,13 @@
+{
+  "name": "pakshi-module-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc && node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "miniflare": "5.20261217.1",
+    "typescript": "7.1.2"
+  }
+}

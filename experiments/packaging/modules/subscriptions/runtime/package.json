@@ -1,0 +1,23 @@
+{
+  "name": "@pakshi-lab/subscriptions-runtime",
+  "version": "1.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./contract": "./dist/contract.js"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  },
+  "publishConfig": {
+    "directory": ".release"
+  },
+  "devDependencies": {
+    "@repo/subscriptions-contract": "workspace:*"
+  }
+}

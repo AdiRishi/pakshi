@@ -1,0 +1,93 @@
+---
+title: "Checkout and entitlements"
+description: "What a site supplies for a guest order, a course purchase, or a subscription, and what the buyer can access afterwards."
+sidebar:
+  label: "Direct checkout"
+---
+
+Give site authors one way to start checkout. Keep one-off payments, recurring agreements and access to purchased content independent inside Pakshi.
+
+## A course recording at Abhyas
+
+Priya buys a recording. Later she joins a membership that includes the same recording. When her membership ends, she should still be able to watch her purchase.
+
+The site chooses what each offer delivers. The module responsible for fulfilment specifies the required inputs, capabilities and result. Each [example](https://github.com/AdiRishi/pakshi/blob/main/experiments/site-sdk/example/src/purchase.ts) uses a key created when the buyer begins that purchase.
+
+```ts
+await site.checkout.start({ offer: "printed-guide", idempotencyKey: guideRequest.id })
+
+const checkout = await site.checkout.start({
+	offer: "guided-course",
+	recipient: await site.auth.requireUser(),
+	idempotencyKey: courseRequest.id,
+	presentation: "embedded",
+})
+
+await site.checkout.start({
+	offer: "library-monthly",
+	subscriber: await site.auth.requireUser(),
+	idempotencyKey: membershipRequest.id,
+})
+```
+
+| Offer in this site | What checkout needs | What successful fulfilment records |
+| --- | --- | --- |
+| Printed guide | Orders and one-off payments. No login required. | An order ID. |
+| Guided course | Access, one-off payments, and a verified learner in this self-service flow. | A grant for the recipient, tied to this checkout. |
+| Monthly library | Subscriptions, recurring billing, and a verified subscriber. | A subscription ID and subscriber ID. |
+
+In this self-service example, `requireUser()` returns a signed-in account. Checkout verifies that account and asks for its customer record, creating one if needed. The paid event carries a stable customer ID. The user ID, customer ID, and provider reference have distinct types and lifetimes. Starting a personal checkout can leave a customer record even if the buyer abandons payment. Only verified payment grants access.
+
+The products are examples. A gift, employer-funded course, or transferable voucher could use a different delivery rule. Installing auth on the site does not force a login on every offer. A payment provider can require billing details or a provider customer reference independently of the site's sign-in policy.
+
+An offer is a named way to buy something. The runtime resolves its price, billing terms and provider references for the current site. For a variable amount, such as a group booking, the runtime uses a [quote](/commerce/pricing). The browser cannot set the amount.
+
+The server protecting the recording asks `await site.access.has("wellbeing-recording")` for the signed-in customer. Each qualifying purchase or membership grants access independently. Ending a membership removes only its grant. Verify the purchase with the provider before granting access. A checkout redirect alone proves nothing.
+
+The [payment adapter](/commerce/payments) translates the selected presentation into a browser action. A checkout can remain pending if the provider accepts the request but loses the reply.
+
+## What the agent can discover
+
+* **While configuring the site.** Infer requirements from the installed modules and the selected offer definitions. A personal plan needs recurring billing. Report a missing capability at the declaration. Verify the merchant's actual configuration before publishing.
+* **While writing the call.** For a known offer, use a [discriminated union](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions) for both the input and the paid event. Selecting the offer narrows the available fields. Include a usage example on the required property. Distinguish checkout, order, customer, and subscription IDs in public types.
+* **At runtime.** Recheck the site, session, and authority to use the recipient before starting payment. A typed value can outlive its session. For a cart or an offer created in Studio, resolve its requirements on the server. Return a typed next step, such as requesting a specific recipient. Revalidate against the current quote at submission. See [the mixed cart proposal and local test](/commerce/carts#a-mixed-cart).
+
+A checkout ID tracks an attempt. Keep it distinct from the final order ID. The latter identifies a guest order. Require separate proof before returning private details, such as a verified order-status link, in line with [OWASP's object access guidance](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html). Never assign earlier purchases to a new login solely because the emails match.
+
+## How the modules communicate
+
+Checkout resolves the offer and saves the intended delivery and validated references before handing the payment request to the provider. Payments owns the financial state and provider identifiers. It can reconcile a verified payment against a checkout without reading the current browser session. The responsible module fulfils the saved purchase using a stable reference, then makes its result available to site code. Keep the module implementation and required configuration available for outstanding purchases across releases.
+
+[Stripe](https://docs.stripe.com/api/checkout/sessions/create) can collect checkout details without creating a provider customer in some modes. [Medusa](https://docs.medusajs.com/resources/commerce-modules/customer/customer-accounts) can keep a guest record and a registered customer with the same email. [Polar](https://polar.sh/docs/integrate/external-ids) accepts application-defined customer references. Keep those differences inside the adapter. Do not require one universal customer object throughout Pakshi.
+
+The [editor experiment](/experiments/site-sdk#discovering-checkout-requirements) and [runtime experiment](/experiments/identity#checkout-after-sign-in) use the same three offer definitions. The runtime uses a simulated payment service.
+
+## When a site needs its own code to run after payment
+
+Pakshi can grant access to a recording on its own. For a guided course, Abhyas also wants a personal study plan for each purchase. The agent adds one server function in the site's repository. This example sketches the SDK.
+
+```ts
+export default on("checkout.paid", async ({ checkout, site }) => {
+	if (checkout.offer !== "guided-course") return
+	await site.data.plans.createIfAbsent(checkout.id, {
+		customerId: checkout.recipientId,
+		completedLessons: 0,
+	})
+})
+```
+
+The [Site Worker](/sites/server-code) runs this function even if Priya closes the tab. It receives the saved checkout and the site's server SDK. There is no browser session. The saved checkout identifies the learner. The payer and learner happen to be the same person in this example.
+
+* Payments verifies the purchase. A webhook and a later reconciliation can both report it. Record the first transition to paid and the pending delivery together. A repeated notification for the same checkout leaves that delivery alone.
+* The runtime calls the Site Worker after the write commits. It marks delivery complete only after the handler succeeds. Retry failures and make unresolved deliveries visible to staff. A broken handler leaves payment and ordinary recording access intact.
+* Delivery can repeat. Abhyas keys each plan by checkout ID. If the first reply gets lost, the next attempt preserves the learner's progress. A second purchase gets its own plan. External effects need their own retry protection.
+
+Keep this first interface narrow. The application can check eligibility before it starts checkout. A handler receives a completed event and cannot veto it. The [background execution proposal](/framework/background-work) describes retries and handler changes. Refund behaviour remains open.
+
+This borrows [Medusa's subscribers](https://docs.medusajs.com/learn/fundamentals/events-and-subscribers). [Stripe's fulfillment guide](https://docs.stripe.com/checkout/fulfillment) covers closed tabs and concurrent calls. [Razorpay](https://razorpay.com/docs/webhooks/validate-test/) explains duplicate and out-of-order webhooks. The [local experiment](/experiments/module-host) starts after verification.
+
+The [provider comparison](/commerce/providers) explains the common checkout interface and the differences that remain inside each adapter.
+
+## Package boundaries
+
+Keep the checkout entry point with payments initially. Let orders, access, and subscriptions contribute their own contracts through the site's composition step. The provider adapter has no dependency on those modules. Enable subscriptions for recurring offers. Add commerce when a site needs a cart, order processing or fulfilment. Physical purchases can use checkout without access grants. Keep the access check independent of the billing provider. Defer deciding whether it needs its own package.

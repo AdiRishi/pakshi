@@ -1,0 +1,29 @@
+---
+title: "Provision resources and resume deployment"
+description: "Which resources Alchemy manages for an environment and what the publisher can reuse when resuming an interrupted deployment."
+sidebar:
+  label: "Provisioning"
+---
+
+Use Alchemy for provisioning in both hosting modes. Keep it out of the public SDK and the request path.
+
+Use one Effect program to plan a deployment. Alchemy manages the resources an environment owns. The [publisher](/hosting/releases) manages the Site Worker, the Runtime Worker, and which resources each can access. Give each cloud resource one owner.
+
+A layout change should need only a Site Worker upload. Adding media to Abhyas for the first time needs an R2 bucket and a runtime binding. Disabling media later removes the binding and preserves the bucket. Re-enabling it reconnects the same files.
+
+## What runs where
+
+* **Shared code.** Pakshi resolves enabled modules into resource requirements. Compare those with the environment's recorded allocations. Use stable project and environment IDs for stack identity. Domain changes, module renames, and new releases must preserve those IDs. Keep the resources already allocated in the stack even when a release no longer needs access.
+* **Standalone.** The CLI or the team's CI runs the planner and [Alchemy's programmatic API](https://alchemy.run/cli/api/) under the owner's account. For shared deployments, bootstrap [Cloudflare state](https://alchemy.run/state-store/) once before CI. Its Worker and SQLite-backed Durable Object serve multiple stacks in the account. They hold deployment state and stay off the website request path.
+* **Managed.** A Cloudflare Workflow coordinates retries and records progress. When resources change, run the same Alchemy program in a trusted Node job. Alchemy's [platform services](https://github.com/alchemy-run/alchemy/blob/main/packages/alchemy/src/Util/PlatformServices.ts) target Node or Bun. Keep this job separate from the customer's build. It loads Pakshi's stack definition and accepts validated requirements. Only Pakshi chooses the account, stage, names, and credentials.
+
+Manage shared infrastructure such as the dispatcher and [platform namespaces](https://alchemy.run/cloudflare/compute/workers-for-platforms/) in a separate operations stack. A site release cannot remove those resources.
+
+## What survives an interruption
+
+1. Check authorisation, the current deployment number, and required provider setup. If the site lacks a live merchant connection, explain what is missing before changing infrastructure.
+2. Record the intended allocation under the environment's deployment lock. Plan from the latest state and reject unexpected replacements and deletions. Apply [deletion protection](https://alchemy.run/infrastructure-as-code/resource-lifecycle/) to durable production data. A deliberate purge and an expired preview have separate cleanup paths.
+3. If the runner stops, replan against the same stage. Verify ownership before reusing an existing resource. An ambiguous create needs reconciliation. Never adopt another site's resource on a name match alone. [Workflow steps can repeat](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
+4. Run [compatible migrations](/data/upgrades), prepare the runtime, and check the candidate. Keep the old site operational. If activation fails, retain newly allocated storage for the next attempt. A timed-out upload needs [publication recovery](/hosting/routing#publication-and-rollback) before another writer proceeds.
+
+The [experiment](/experiments/provisioning) covers a stop after successful local provisioning. A crash during an external API call, concurrent publishers, live service binding delivery, and the hosted runner remain unverified.

@@ -1,0 +1,5 @@
+minimumReleaseAgeExclude:
+  - miniflare@5.20261217.1
+allowBuilds:
+  '@embedded-postgres/linux-x64': true
+  workerd: true

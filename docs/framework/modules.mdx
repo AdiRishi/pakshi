@@ -1,0 +1,126 @@
+---
+title: "Modules, providers, and extensions"
+description: "Trace a subscription module through its public contract, its generated site SDK, and the services supplied by its host."
+sidebar:
+  label: "Module contracts"
+---
+
+Third parties must be able to build and distribute Pakshi modules independently. Use the same authoring tools and contracts for built-in and external modules. A new module that uses existing capabilities should require no change to Pakshi core.
+
+A module owns a business feature. Keep [requirements with the operation that needs them](/framework/architecture#where-a-rule-belongs). A Worker is a deployment choice. Several modules can run together, and one module can contribute both request handlers and scheduled jobs.
+
+## Extending Pakshi
+
+Choose an extension by where its code runs and what authority it needs.
+
+* A reusable site feature runs in the Site Worker. It can use the normal SDK and ship as an ordinary package. An Abhyas assessment library can take this route.
+* A module adds a feature to the runtime, such as a course library. It can contribute SDK methods, migrations, jobs, and Studio views.
+* A provider implements a capability another module already consumes. A payment gateway can support one-off charges while sites keep calling `site.checkout.start`. Only advertise recurring billing if the provider implements it.
+
+The latter two use the same runtime packaging and installation process. A provider can ship alongside a module. A new provider need not add a new SDK namespace.
+
+### What a third party can depend on
+
+Publish supported extension contracts for third-party authors with the package that owns them. Keep [internal packages](/contributing/workspaces#which-packages-get-a-version) unversioned. For example, the library asks the access module whether the current customer can watch a recording. Both the built-in SDK method and the library use the same underlying check. Access owns grant storage and changes to its tables.
+
+Keep the package name, the module's persistent identity, and the site's SDK name separate. The package `@example/course-library` can appear as `site.courses`. Renaming that property must leave existing data and pending jobs attached to the same installation.
+
+The [external package experiment](/experiments/module-author#external-package) tests this composition using an independently packed module. The experiment covers SDK names and shared access checks. The [migration proposal](/data/migrations) explains how the installation keeps its data across releases.
+
+### Who installs runtime code?
+
+The standalone operator chooses and pins the runtime packages they trust. Pakshi Cloud can build its runtime from a catalogue of reviewed releases. A managed site can request a release by ID. Only the host selects the executable artifact. An unsupported release should fail the deployment check before a live site changes.
+
+Code installed in the runtime shares its privileges. Typed services help contributors use stable interfaces. They provide no isolation against malicious code. Teams can distribute ordinary Site Worker packages privately in either hosting model without joining a catalogue.
+
+## Configuration, deployment, and execution
+
+| Question | Who answers it | Example |
+| --- | --- | --- |
+| What does this site offer? | The site author, in plain TypeScript | Enable subscriptions. |
+| What can this deployment provide? | The CLI or Pakshi Cloud | Resolve a merchant account that supports recurring billing. |
+| How does the feature run? | The trusted runtime, using Effect | Give the subscription service a billing implementation and its own storage. |
+
+The site imports a small definition with options and public action types. The host resolves the approved implementation separately. Site configuration cannot supply privileged code.
+
+Keep each external requirement beside the code that adapts it. For instance, payments defines what recurring billing means, how to check a provider and how to supply its implementation. Subscriptions imports that contract. Avoid a second list of feature dependencies in the CLI.
+
+Effect checks whether the assembled program has the services it needs. The host still needs explicit deployment information. TypeScript cannot tell whether a merchant has enabled recurring billing.
+
+## What a Pakshi contributor writes
+
+Keep each feature in one directory. For subscriptions, the [site and runtime builds](/contributing/workspaces#adding-a-feature) depend on a private contract package. The site package, `@pakshi/subscriptions`, contains configuration and generated types. The runtime package includes the executable contract, handlers and Effect dependencies. The host selects the matching implementation for each enabled feature.
+
+| File | What belongs here |
+| --- | --- |
+| `site/src/index.ts` | A plain site configuration helper, such as `subscriptions()`. Include generated public types. |
+| `contract/src/subscriptions.ts` | The operations, hooks, and events that cross between Pakshi and the site. Declare the input and result schemas once. |
+| `runtime/src/handlers.ts` | Effect handlers and layers that implement those operations. Keep internal services and jobs private to the runtime. |
+
+Add migrations, jobs, provider adapters, and Studio views as a feature needs them. Keep module registration explicit. Resolve a module ID and compatible contract version against the host's trusted implementations. Report an unsupported combination before deployment.
+
+### Add a method
+
+For example, in the [subscriptions contract](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/contract.ts), a contributor describes the customer-facing result.
+
+```ts
+export const Status = Schema.Literals(["active", "expired", "none"])
+export const api = RpcGroup.make(Rpc.make("current", { success: Status }))
+```
+
+In the [runtime experiment](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/runtime.ts), the site integration has already resolved a billing customer for this request. The handler uses that customer and asks the recurring billing provider about coverage. The provider's vocabulary stays internal.
+
+```ts
+export const handlers = api.toLayer({
+	current: () => Customer.use(({ id }) => membershipStatus(id)),
+})
+```
+
+Pakshi generates the site's method, `site.subscriptions.current(): Promise<"active" | "expired" | "none">`. Only explicitly published contracts feed the generator. The [reconciliation job](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/subscriptions/reconcile-access.ts) uses a writer supplied by the host. It can change membership grants. Purchases remain independent. The [organization proposal](/contributing/layout) explains how to assign that responsibility.
+
+Build each module's public declarations with its release. Infer the [site SDK](/sites/types) from the selected declarations and the site's own schemas. An ordinary site build should require only published packages. Keep the generator inside Pakshi so [Effect RPC](https://effect.website/docs/v4/api/effect/rpc/RpcGroup) can evolve without changing site code.
+
+### Add a hook or event
+
+The module owns the timing and meaning of each call. A common tool can generate types for all three directions. It cannot decide when to charge a card or when a retry is safe.
+
+| Contract | Who starts it | Who supplies the result |
+| --- | --- | --- |
+| SDK method | Site calls `checkout.start` | Pakshi returns the checkout. |
+| [Synchronous hook](/commerce/pricing) | Pakshi asks for a discount while preparing a quote. | The site returns an adjustment or explicitly declines. A failure stops the quote. |
+| [Event](/commerce/checkout#when-a-site-needs-its-own-code-to-run-after-payment) | Pakshi reports that payment succeeded. | The site acknowledges delivery. Failure leaves the event available for retry. |
+
+The [module author experiment](/experiments/module-author) tests method generation and composition. Its [generator](https://github.com/AdiRishi/pakshi/blob/main/experiments/module-author/generate.ts) accepts inline schemas and rejects references, recursion and typed errors. Hooks and events remain untested. A richer contract must also preserve the SDK's distinct ID types and editor guidance in a clean consumer without Effect.
+
+Keep the current approach for now. When a real module exceeds the generator's capabilities, compare native TypeScript declarations checked against the runtime schemas with extending generation. Preserve one authoritative contract and a plain TypeScript SDK. This choice is independent of how the site and runtime packages ship.
+
+## Adding subscriptions to a site with checkout
+
+A module can contribute [a checkout contract](/commerce/checkout#how-the-modules-communicate). Declare the capabilities needed to provide it, the input the site must supply, and the result it produces. The site SDK combines the contracts for enabled offers. Payment adapters only need the financial request and applicable provider references. Keep caller identity, payment details, and the recipient of the service separate.
+
+A site can offer subscriptions without a cart or product catalogue. A working one-off checkout tells us little about whether the merchant can renew an agreement. See [the Abhyas recording example](/commerce/checkout) for how both purchase types can grant access to the same content.
+
+| Owner | Responsibility |
+| --- | --- |
+| Subscriptions | Plans, agreement references, paid periods, membership grants, migrations, staff actions and reconciliation jobs. |
+| Payments | Provider credentials, billing agreements, verified callbacks and payment status. Expose recurring billing separately from one-off payments. |
+| Identity | Verify the current account. Staff, jobs and verified provider callbacks have distinct permissions. |
+| Customer records | Resolve a verified account to a customer ID when the operation requires a customer. |
+| Email | Deliver receipts when enabled. A delivery failure leaves paid access intact. |
+
+For the first integration, choose provider-managed renewals. The provider charges on schedule. Pakshi reconciles missed updates. A delayed callback must never cause another charge.
+
+When a callback and a scheduled check report the same paid invoice, apply its covered period once. Use the site, provider, merchant and invoice as the identity. Record the receipt request with the change. An older observation cannot shorten an already credited period.
+
+Before removing subscriptions, require cancellation or transfer of active agreements. Removing site code alone can leave customers paying for a feature they can no longer use.
+
+## What existing code should change?
+
+Add the subscriptions package, register its trusted release and enable it on the site. If payments only handles one-off charges, extend the relevant payment provider. Leave checkout, identity, the scheduler, Studio's shell and the core unchanged when their existing interfaces suffice.
+
+## Host responsibilities
+
+* Declare infrastructure and bindings together. Keep Alchemy in deployment tooling. The standalone CLI and Pakshi Cloud consume the same resource requirements.
+* Give each caller a limited set of operations. Keep contracts with the feature that owns them. Build the runtime's caller context per invocation.
+* Use [Effect services](https://effect.website/docs/v4/requirements-management/services) for dependencies and [layers](https://effect.website/docs/v4/requirements-management/layers) to supply them. Keep pure business rules in ordinary functions. Site authors use Promise-based methods.
+The [workspace conventions](/contributing/workspaces) describe which dependencies belong to the public package and which stay in the host.
