@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "ui": "stream",
+  "agentGuidance": false,
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml"],
+  "tasks": {
+    "transit": { "dependsOn": ["^transit"] },
+    "build": { "dependsOn": ["^build", "transit"], "outputs": ["dist/**"] },
+    "typecheck": { "dependsOn": ["^build", "transit"] },
+    "test": { "dependsOn": ["^build", "transit"] },
+    "dev": { "cache": false, "persistent": true }
+  }
+}
