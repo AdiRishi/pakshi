@@ -5,7 +5,7 @@ description: "Use the caller and the data owner to place a change. Package bound
 
 A contributor adding a question to the group enquiry needs to know whether the site, the Forms module, or Studio has to change. Start with the behaviour.
 
-* A new question that uses an existing control belongs in the site's form definition. An editor may already be able to add it.
+* Staff can add a question with an existing control through the [form editor API](/capabilities/forms#declare-the-first-revision). Change the site's declaration when application logic needs a stable field.
 * A new field type needs a shared declaration, runtime validation, and support in each client that renders it. A custom site can supply its own UI.
 * A rule that prevents duplicate enquiries belongs in Forms. A provider retry policy belongs in the Email adapter. Neither rule can live only in Studio.
 

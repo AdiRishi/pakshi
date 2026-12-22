@@ -14,7 +14,7 @@ Priya edits courses for one school and buys a recording from it. She uses the sa
 | Publish a course | Content checks a current staff grant for the operation in this environment. |
 | Deploy a site | The host checks project authority and the credentials used for deployment. |
 
-Better Auth supplies sign-in and sessions. `site.auth.requireUser()` returns a user in this site's environment. A site can install Auth without any commerce tables. For an external identity, use the issuer and subject to locate the login.
+Better Auth supplies sign-in and sessions. `site.auth.requireUser()` returns the user the Runtime verified for [this request](/system#how-a-request-carries-its-caller). A site can install Auth without any commerce tables. For an external identity, use the issuer and subject to locate the login.
 
 A customer is a separate business record. Checkout can resolve or create that record on the first purchase that needs it. Never link a purchase to an account solely because the emails match. The saved recipient survives sign-out and subsequent [payment confirmation](/capabilities/checkout).
 

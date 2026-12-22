@@ -9,7 +9,7 @@ Pakshi must be able to answer that question independently of the gateway. [Check
 
 ## The adapter contract
 
-Before starting a payment, tell the host which operations the target merchant supports. One-off orders, recurring agreements, and mixed purchases can have different restrictions. Validate the actual combination of merchant, operation, currency, and presentation. Flag incompatibility before creating anything payable.
+When an owner [connects a merchant](/operations/hosting#connect-a-provider), the adapter reports the operations that account supports. One-off orders, recurring agreements, and mixed purchases can have different restrictions. Validate the actual combination of merchant, operation, currency, and presentation before creating anything payable.
 
 The site can request `presentation: "hosted"` or `"embedded"`. The configured default applies when the site omits it.
 
@@ -22,7 +22,7 @@ Support regional providers without making the site responsible for payment verif
 
 Generate a key once for a deliberate purchase. Preserve it through a double-click, a timeout, or a resumed form. A genuinely new purchase gets a fresh key. An accepted quote already identifies an attempt.
 
-1. Verify the buyer or guest context. Atomically claim the purchase key within the environment. Save the checkout ID, parties, agreed terms, presentation, and merchant connection before any outbound request.
+1. Verify the [buyer or guest credential](/system#how-a-request-carries-its-caller). Atomically claim the purchase key within the environment. Save the checkout ID, parties, agreed terms, presentation, and merchant connection before any outbound request.
 2. Only the winning caller starts a provider operation. Derive its durable merchant reference from the saved checkout. Persist the original endpoint and any provider session ID.
 3. On every retry, verify the caller again. Reject a key reused with different inputs. An old key alone never grants access to the checkout.
 
@@ -60,7 +60,7 @@ An expired provider key cannot resolve an uncertain charge. Keep the attempt pen
 
 ## Confirm settlement without the browser
 
-Give each provider a host-controlled callback address that survives domain and release changes. Verify the event using the merchant connection for the intended environment. Match the payment reference, amount, currency, and purchase. A browser redirect, closed dialog, or client success message cannot establish settlement.
+Give each provider a host-controlled callback address that survives domain and release changes. Verify the event using the [connection saved with the purchase](/operations/releases#check-outstanding-obligations), even if the site now uses a different merchant. Match the payment reference, amount, currency, and purchase. A browser redirect, closed dialog, or client success message cannot establish settlement.
 
 A webhook and a later status lookup can report the same payment under different IDs. They must converge on one verified transition. An older notification cannot move a paid checkout back to pending. Commit the transition and any required [delivery obligations](/architecture/execution) together. Acknowledge an incoming event only after durable acceptance.
 

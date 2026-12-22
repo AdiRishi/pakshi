@@ -10,17 +10,21 @@ Enabling Forms lets a site collect submissions. It need not install a mail servi
 ```ts
 import { defineSite } from "pakshi"
 import { forms } from "@pakshi/forms"
+import { groupEnquiry } from "./src/forms/group-enquiry"
 
 export default defineSite({
 	modules: {
-		forms: forms({ notify: "admissions" }),
+		forms: forms({
+			definitions: { "group-enquiry": groupEnquiry },
+			notify: "admissions",
+		}),
 	},
 })
 ```
 
 The configuration key names `site.forms`. The package name tells the package manager what to install. A persistent module ID identifies the owner of records, migrations, and pending work. Renaming an SDK property cannot detach the old data.
 
-The notification setting names a configured destination. In a preview the host binds a test inbox. In production it must resolve an authorised recipient and email provider. Report an unresolved requirement at the declaration before activating the release.
+The [form declaration](/capabilities/forms#declare-the-first-revision) describes the questions. The notification setting names a destination. In a preview the host binds a test inbox. Production needs an authorised recipient and a [provider connection](/operations/hosting#connect-a-provider). Report an unresolved requirement at the declaration before activating the release.
 
 ## A module defines the contract
 
@@ -53,7 +57,13 @@ After a save, Vite refreshes the validated definition, runtime metadata, and ins
 
 A declared course purchase requires a recipient. Keep the offer visible to TypeScript and put the requirement on the selected input. An agent should see the missing `recipient` and how to obtain it. Hiding the offer would leave the agent guessing why a valid product name failed.
 
-Use tagged results for decisions that depend on live data. A compiler cannot know tomorrow's catalogue or establish that a session is still valid. The Runtime rechecks authority and validates external input when the operation runs.
+The Runtime rechecks authority and validates external input when the operation runs. A compiler cannot know tomorrow's catalogue or establish that a session is still valid.
+
+### Return outcomes the caller can handle
+
+Use a plain value for a successful read and `null` for an absent optional record. When the caller must choose a next step, return a discriminated union keyed by `status`. For example, [Forms](/capabilities/forms#submit-the-displayed-revision) exposes a receipt only on acceptance and the replacement definition only when a form has changed. Preserve those distinctions in the wire contract and the inferred types.
+
+Reject the Promise for unexpected failures such as a lost connection. A rejected call can still have committed. A retry of the same intent must use the original key. An explicit guard such as `requireUser()` stops the current action when sign-in is required. Site code never needs to catch an internal Effect error.
 
 ## The host supplies the implementation
 

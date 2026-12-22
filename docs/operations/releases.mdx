@@ -25,9 +25,15 @@ Treat package installation, build plugins, project configuration, and uploaded o
 
 The standalone CLI and the managed publisher use the same deployment plan. The CLI runs it with the operator's authority. Pakshi Cloud coordinates resumable stages through Workflows and a trusted provisioning job.
 
+## Check outstanding obligations
+
+An open checkout can outlive the code that created it. A merchant can still collect payment even when no delivery job exists yet. Before a deployment, rollback, or [provider change](/operations/hosting#connect-a-provider), check open and uncertain attempts, pending fulfilment, and active subscriptions.
+
+The target must retain a way to verify callbacks against the original merchant, reconcile payments, and deliver the saved terms to the original recipient. If it cannot, block the switch and report the affected operations. Coordinate the change with new starts so a last-minute checkout cannot slip past this check.
+
 ## Activate a build
 
-1. Resolve the target project and environment. Check the caller, current ownership, deployment number, file digests, provider capabilities, and compatibility with active site code and jobs.
+1. Resolve the target project and environment. Check the caller, current ownership, deployment number, file digests, provider capabilities, and compatibility with active code, jobs, and outstanding purchases.
 2. Provision any missing resources. Alchemy manages the environment's durable resources. A layout edit can skip provisioning. Disabling media disconnects the bucket while preserving its files. On retry, verify ownership before reusing a resource.
 3. Apply [compatible migrations](/architecture/migrations). Assemble the trusted Runtime with the selected implementations. Keep the previous release usable until the new one can take traffic.
 4. Stage the public, content-hashed browser assets for both builds. Exclude private files, drafts, and source maps. A page open before deployment must still load its scripts afterwards. Verify older clients can call the new server functions.

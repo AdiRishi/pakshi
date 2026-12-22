@@ -30,13 +30,21 @@ The arrows show logical connections. In managed hosting, the dispatcher and priv
 
 **Staff clients.** Studio is optional. Every supported administrative operation has an authenticated API, including invitations, publishing, inbox access, provider setup, and retrying a failed job. Studio and bespoke admin tools use the same operations. Removing Studio cannot disable an operation or weaken its permission checks.
 
-## Follow one request
+## How a request carries its caller
 
-1. A visitor opens a public page. The site can render static content without an SDK call. A catalogue page requests the public revisions it needs in one query.
-2. To add personal progress, the site resolves the visitor's session and asks Access about the visible recordings in bulk. The Runtime derives authority from the current invocation. The site decides which results to return to this visitor.
-3. A staff member using Studio follows a different path. The staff API checks the role and target before returning drafts. When an action needs site code, the Runtime forwards only its scoped actor and inputs. The management session stays on the trusted origin.
+The binding identifies the environment. The Runtime still needs to establish who is acting inside it. In the examples, `site` is the server client from `pakshi/server`, bound to the current request. The separate `staff` client calls the authenticated management API. Never reuse a client carrying one visitor's credentials for another visitor.
 
-One site bug can expose its own records. The platform must still prevent a second site or preview from reading them. A site's custom `paid` field can never grant a payment-backed entitlement.
+**Public reads.** A static page needs no SDK call. A catalogue can fetch public revisions without creating a session. Personal progress requires a separate, authenticated read.
+
+**Signed-in visitors.** The Site Worker forwards the site's sign-in routes to the Runtime's Auth handler. The handler issues a session cookie through the site response. On a protected call, the SDK forwards the current request's site credential over the private binding. Auth verifies the session for this environment. A `userId` supplied by site code cannot establish identity.
+
+**Guests.** Before a guest submits a form or starts checkout, the starter obtains an opaque guest credential from the Runtime in a separate, uncached exchange. The browser must have it before the first write, or a lost reply could also lose the only proof of who submitted. Use a secure, host-only, HTTP-only cookie in production. This needs no user account or Auth installation. The guest credential identifies the caller for retries. It grants no general record access.
+
+An attempt stays bound to its original caller. A user can sign in again as the same account. A guest who loses the credential cannot reclaim a result with the request key alone. If ownership cannot be established, deny access and leave the attempt intact. Never treat that retry as a new submission or purchase.
+
+**Staff and background work.** The [staff API](/capabilities/identity#keep-staff-authority-off-the-public-site) checks the session and current grant. It forwards only the authorised action and site-specific actor. A [background delivery](/architecture/execution) gets a fresh service context limited to its environment and operation. It uses the saved business identity, such as a checkout recipient, without replaying a browser session.
+
+Site code can misuse credentials it receives and expose its own records. The host must still prevent it from inventing a staff grant, selecting another environment, or certifying payment.
 
 ## Keep business rules with their owners
 
