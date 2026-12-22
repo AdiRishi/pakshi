@@ -1,0 +1,44 @@
+---
+title: "Jobs, queues, and schedules"
+description: "Choose how to deliver a job based on what must survive a failed write, a lost reply, or an interrupted deployment."
+sidebar:
+  label: "Background work"
+---
+
+An enquiry and its notification have different failure conditions. A slow mail provider can delay the notification, but the staff inbox must show the enquiry as soon as the site confirms it. Choose the delivery mechanism by identifying the first durable record of the work.
+
+## When to enqueue directly
+
+For a standalone task, send a typed message with a stable ID, environment, type, version, and payload or record reference. The runtime supplies the environment. Wait for [send or sendBatch](https://developers.cloudflare.com/queues/configuration/javascript-apis/) to succeed before acknowledging acceptance. Use native retries and a [dead-letter queue](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/) for failed deliveries.
+
+For an external webhook, Pakshi can [queue the verified event first](https://developers.cloudflare.com/workflows/examples/trigger-from-webhook/). A consumer can handle it directly or start a Workflow with a stable, environment-scoped ID. The sender gets confirmation of receipt. The local payment and access grant can still be pending. Once the Workflow starts, its steps own retries. Keep business operations idempotent across redelivery and replay.
+
+Use an outbox when a database change must commit together with the promise of follow-up work. A crash after the commit and before the queue send leaves no message for Cloudflare to retry. The same gap exists if the second call starts a Workflow. A small outbox can track just the handoff until Queues confirms the send. The experiment below also tracks handler completion in D1 to support bounded turns per site and staff replay. That extra bookkeeping is a separate design choice.
+
+## A purchase after the browser closes
+
+1. After provider verification, the runtime records the paid transition and a pending delivery for each registered handler together. Use a [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) or a Postgres transaction. This is the [transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html). A failed local write still needs payment reconciliation. It cannot reverse an external charge.
+2. The runtime asks the queue to wake this environment. A message carries only the immutable environment ID. Only trusted Pakshi code can send it. A separate periodic check recovers pending work if execution stops between the commit and the send.
+3. The consumer asks the runtime to claim a bounded batch. The runtime calls Abhyas's [study plan handler](/commerce/checkout#when-a-site-needs-its-own-code-to-run-after-payment) with the saved checkout and a scoped SDK. It records success after the reply. A failed study plan leaves the payment and the recording grant intact.
+
+Cloudflare provides [at-least-once delivery](https://developers.cloudflare.com/queues/reference/delivery-guarantees/). Expose a stable delivery ID across retries. Use a business key such as the checkout ID for one plan per purchase. Pass an idempotency key to external services that support one. A lost reply from a provider without retry protection may need reconciliation.
+
+Retry individual failures with backoff. After a bounded number of attempts, retain the error and offer an authorised replay through the administration API. Save the handler ID and event schema version. Run the current compatible handler so a fix can repair queued work. Pause incompatible deliveries and report them during deployment. Never silently discard them.
+
+## Shared scheduling
+
+Managed hosting uses one [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) to find due schedules by indexed time. The regular Workers Paid [account limit](https://developers.cloudflare.com/workers/platform/limits/) is 1,000 cron triggers. A site can define multiple schedules without creating additional triggers. Standalone can run the same check in its Runtime Worker.
+
+For a Monday report, save the site's time zone and the next UTC occurrence. Key the delivery by environment, schedule ID, and intended instant. Advance the schedule only after the runtime has saved the delivery. A repeated tick can safely request the same occurrence. Use a maintained calendar library for daylight saving rules. The experiment covers weekly UTC schedules only.
+
+Separate the normal schedule scan from recovery. Stagger recovery checks across environments with background work enabled. Checking 1,000 environments once every ten minutes would mean 100 checks per minute on average. This is a sizing example. The interval sets how long a missed notification can delay work under normal conditions.
+
+## Keeping a busy site in check
+
+Start with a shared queue for customer jobs and a separate path for platform operations. Coalesce notifications while an environment has work queued. Limit each turn by job count and execution time, then notify again if more work is due. A late notification can still claim work. Expire the claim on the running batch so another attempt can recover from a crash.
+
+This limits bursts. It gives no strict fairness guarantee. Measure queue delays by environment and move sustained high-volume sites to a dedicated queue if needed. [Queue retention and retry limits](https://developers.cloudflare.com/queues/platform/limits/) apply to notifications. The environment database retains the outstanding work.
+
+Use [Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) for processes that need durable checkpoints, including provisioning and multi-step application operations. The [site workflow proposal](/framework/workflows) gives agents a typed TypeScript function for cases such as a group booking waiting for staff approval. Keep ordinary site handlers in the Site Worker. Anonymous previews use test services and manual schedule runs by default.
+
+The [local tests](/experiments/module-host#background-work) cover selected failures and two sites. Fleet scheduling, live dispatch, and handler compatibility remain unverified.

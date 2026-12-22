@@ -1,0 +1,130 @@
+---
+title: "Core architecture"
+description: "How the Site Worker and Pakshi Runtime divide responsibility for application code, credentials, data, and business rules."
+sidebar:
+  label: "Architecture"
+---
+
+A team writes a complete TypeScript application. Its **Site Worker** handles requests and decides which visitor can read a booking. A separate **Pakshi Runtime** checks the site's identity and runs the enabled modules. It holds the database bindings and provider credentials.
+
+The typed SDK connects the two Workers. Application code calls ordinary asynchronous functions. Inside the Runtime, Effect services supply dependencies and manage resources. The same boundary applies on [both hosts](/hosting/environments).
+
+For a concrete request, follow [a group enquiry](/framework/enquiry).
+
+## Where a rule belongs
+
+Give each operation one owner. That module defines its inputs, checks its preconditions, and owns the outcome. When several modules participate, put the coordination in the module that promises the outcome. For behaviour specific to one business, the Site Worker can coordinate the calls itself.
+
+Pakshi core connects the enabled services, supplies the site and request context, and exposes typed operations to authorised callers. The site chooses its features and policies. Each module decides how to implement them. Keep concepts such as page blocks, shopping carts, and payment states in the modules that understand them.
+
+| Site operation | Who does the work |
+| --- | --- |
+| Sign in to a private site | Auth verifies the session and supplies a user ID. The site can run with auth alone. |
+| Buy a printed guide as a guest | Checkout requests payment. The orders module records the purchase and returns an order ID. This offer needs no account. |
+| Buy a course for the signed-in learner | Checkout verifies the learner against the session and resolves a customer record. The payments module verifies the charge. The access module grants the recording to the saved recipient. |
+
+There are two different questions behind "requires auth".
+
+* **Can this site support the operation?** Selecting the self-service course offer requires an identity service. Check the declared dependency when the agent configures the site. Verify the environment can supply it before activation.
+* **Can this caller perform it now?** TypeScript shows the required recipient in the SDK. At execution, the owning module checks the current session and permission. An expired session invalidates the call even if the code still compiles.
+
+Keep the rule with the [operation](/commerce/checkout#what-the-agent-can-discover). Derive agent-facing types and diagnostics from its contract. Use ordinary code for live checks. A site that wants every buyer to sign in can choose that policy explicitly. Enabling auth alone leaves guest checkout available.
+
+## Studio is optional
+
+A site must remain fully operable without Studio. Every supported staff operation needs an authorised API, including provider setup and invitations. Studio, the CLI, and a bespoke admin interface can call the same operation with their own credentials. A staff API does not automatically become available to the public site. The module checks permissions and enforces the same rules for every entry point.
+
+Removing Studio must leave configuration, content publishing, staff management, purchases, callbacks, and jobs functional. Run the same administration checks against that API with Studio absent. The [local identity and checkout checks](/experiments/identity) cover sign-in and selected purchases. Full headless administration remains a release criterion.
+
+Use [editable blocks and fields](/data/editing) where people compose content. A checkout calculating what a cart needs is ordinary checkout code. Core needs no shared workflow language for the two.
+
+## Deployment modes
+
+Pakshi Cloud depends on the Pakshi Runtime. The runtime must work without a Pakshi Cloud account or connection. Both deployment modes use the same site source and SDK.
+
+The **Site Worker** runs the team's full application, including its backend. The team controls its code, external integrations, and business rules. The **Pakshi Runtime** runs the enabled modules and scopes the server SDK to the site's resources in one environment. Both modes keep site code separate from the runtime and present a single deployment command.
+
+* **Standalone.** The CLI provisions resources and deploys two Workers in the owner's Cloudflare account. A [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/) connects the Site Worker and the runtime Worker. The CLI manages them as one release.
+* **Managed.** Pakshi Cloud deploys the Site Worker and operates the runtime. It also manages project ownership, provisioning, [previews and source history](/hosting/previews). Each environment starts with a dedicated Runtime and database. The dispatcher and deployment services can serve several projects.
+
+The [local experiment](/experiments/platform) covers service bindings, request-scoped SDK operations and release changes. Live Workers for Platforms dispatch remains unverified.
+
+## Proposed module configuration
+
+An illustrative `pakshi.config.ts` for a site with enquiries and paid checkout would look like this.
+
+```ts
+import { defineSite } from "pakshi"
+import { forms } from "@pakshi/forms"
+import { checkout } from "@pakshi/payments"
+
+export default defineSite({
+	modules: {
+		forms: forms({ notify: "admissions" }),
+		checkout: checkout(),
+	},
+})
+```
+
+Installing a package makes it available. Registering it here enables it. The keys give the site SDK its names, such as `site.forms.submit`. An agent adding a contact form can omit checkout and its package entirely.
+
+| Enabled feature | Needs | Local and anonymous previews | Live site |
+| --- | --- | --- | --- |
+| `forms()` | Storage for submissions | Isolated test records | Site database |
+| `forms({ notify: "admissions" })` | Storage and email | Test inbox | Owner-approved recipient and mail provider |
+| `checkout()` | Storage and payments | Simulated gateway | Configured merchant account and payment provider |
+
+The site declares the need for payments. The owner connects the provider privately. A missing provider blocks publication with a specific remedy. The agent can still build and verify the preview. [Direct checkout](/commerce/checkout) also works for a site that needs no cart or order management.
+
+## How the parts fit
+
+The [package map](/contributing/package-map) assigns these responsibilities to workspaces. The [repository proposal](/contributing/workspaces) explains distribution and [internal organization](/contributing/layout) covers individual files.
+
+| Part | Responsibility |
+| --- | --- |
+| Core | Compose enabled modules, resolve their requirements, and scope calls to the right site and environment. |
+| Feature packages | Own their records, migrations, actions, background work and Studio contributions. Modules can use specialized SQL and provider libraries internally. |
+| Site application | Handle requests, decide who can use custom features, and use the SDK for site data and Pakshi features. |
+| CLI and build tools | Build the site, check the [inferred SDK types](/sites/types), and describe what the release needs. Check missing dependencies, conflicting registrations and migration compatibility. |
+| Hosting | Provision resources, bind providers and activate a matched release. |
+
+### How a module connects
+
+Third parties can author and distribute [modules](/framework/modules) using the same tools as Pakshi contributors. Teams can also extend a Site Worker directly with ordinary packages.
+
+Give each module its own contracts, implementation, migrations and background work. Studio contributions are optional. Derive the plain TypeScript SDK from the enabled public actions.
+
+At build time, resolve explicit imports and check for missing or circular dependencies. During deployment, match each requirement to a provider in that environment. The trusted runtime uses Effect services and layers to connect implementations. It supplies the caller separately for each request or job.
+
+Use the owning module's narrowest operation. A form notification asks the email provider to deliver a message. It never writes to another module's tables. A module can [notify the Site Worker after a change](/commerce/checkout#when-a-site-needs-its-own-code-to-run-after-payment). Start without a global plugin registry or event bus.
+
+For [background work](/framework/background-work) that must survive a database commit, save the pending delivery with that change. The runtime handles retries, and the Site Worker runs custom handlers. One managed scheduler can serve many sites.
+
+## Who decides what the site can do?
+
+The Site Worker reads and writes ordinary application records through the server SDK. Each application decides what a visitor can see and change. [Abhyas's booking example](/sites/server-code) shows how these responsibilities fit together. For collections that [opt into publishing](/data/collections#publishing-is-optional), Content exposes public revisions to the site and checks staff authority for drafts and publication.
+
+Use D1 by default and generate a [SQL table per deployed collection](/data/collections). The SDK hides database bindings and SQL. The host runs migrations, with a separate path for [site-defined data transformations](/data/migrations#when-a-change-needs-javascript).
+
+The host binds the SDK to a site and environment independently of browser input. A preview cannot use production resources. The SDK gives the application no authority over another site, the hosting account, or the owner's organization. The [identity proposal](/accounts/identity) separates Studio access from customer logins and organization permissions.
+
+Each Pakshi module protects the guarantees it offers. For instance, payments verifies a charge before recording it as paid. Only the payments implementation needs the merchant credentials. A site's custom booking status cannot establish payment.
+
+The extra Worker call keeps these responsibilities separate. Pakshi Cloud builds the site without live platform credentials and assembles the runtime from approved module versions. The team can change application logic without changing the runtime.
+
+## What happens on failure
+
+Treat a [Pakshi upgrade and a site release](/data/upgrades) as independent changes. Check that the selected runtime can serve the site's SDK contract and schema before activation.
+
+* **Email is down.** Save the submission and its pending delivery together. Retry delivery against the saved submission. Replaying a request with the same key and inputs returns the original receipt.
+* **Checkout times out.** Keep the attempt pending. Reconcile it with the provider before starting another charge. The payment module owns this rule.
+* **A module is removed.** Reject unresolved dependencies. Stop routing new calls to the module after outstanding work is handled. Retain its data until an explicit migration removes it.
+* **A release fails.** Keep the previous release active. Apply only [compatible migrations](/data/migrations) before switching traffic. Rolling back code must preserve live records.
+
+## First implementation milestone
+
+Use one Abhyas enquiry form. A visitor submits once, staff retrieve it through an authorised API without Studio, and an optional notification survives a delivery failure. A second agent changes the form and deploys it without losing earlier enquiries.
+
+Prove standalone deployment first with no Pakshi Cloud credentials or network access to Pakshi Cloud. Repeat on managed hosting with the same site source. Only the deployment target and its provider settings should change.
+
+[Local experiment](/experiments/module-host) · [Terminology](/glossary) · [Abhyas scenario](/sites/abhyas)

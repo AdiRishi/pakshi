@@ -1,6 +1,6 @@
 ---
 title: Work on this repository
-description: Install the workspace tools, run the documentation locally, and check a change before committing.
+description: "Install the workspace dependencies, run the Blume site locally, and check a documentation change before it reaches GitHub Pages."
 sidebar:
   label: Repository setup
   order: 0
@@ -44,3 +44,22 @@ Run `pnpm verify` from the repository root. CI uses the same command. To investi
 | `pnpm build` | Workspace builds and the static documentation site |
 
 Blume writes the site to `dist/`. Keep that output and the generated `.blume/` directory out of Git.
+
+## Check the workspace map
+
+CI also runs a separate check for the [package map](/contributing/package-map) and its [folder tree](/contributing/package-tree). After editing the map, run these commands from the repository root.
+
+```sh
+cd experiments/packaging
+pnpm install --frozen-lockfile
+pnpm run tree:write
+pnpm run check:map
+```
+
+The check uses temporary manifests. It can catch a cycle in a proposed dependency before the package exists.
+
+## Publish the documentation
+
+A pull request runs verification. A successful push to `main` uploads the verified `dist/` directory to GitHub Pages. Only the deployment job can publish the artifact. To repeat a deployment, run **Verify and publish** on `main` in GitHub Actions.
+
+Blume adds the repository prefix `/pakshi` at build time. Keep it out of links in source pages. Check the [site overview](/) and the generated `llms.txt` agent index after a change to routing or navigation.

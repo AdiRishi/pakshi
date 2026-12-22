@@ -1,0 +1,33 @@
+---
+title: Run a local experiment
+description: "Reproduce a design decision using a small application, a controlled failure, or an isolated package build on your machine."
+sidebar:
+  label: Choose an experiment
+---
+
+Each experiment has its own directory, dependencies, and lockfile. Run its commands from that directory with Node.js 26 and pnpm 12. The two experiments that start PostgreSQL also need Linux x86-64 and a non-root user.
+
+The examples exercise parts of the design independently. They can use different stages of an API. For instance, the query experiment filters a publication flag to measure indexes. The [Content design](/data/collections#publishing-is-optional) gives the Runtime responsibility for visibility.
+
+## Start with an application
+
+* [Local enquiry](/experiments/local) runs a TanStack Start form against a separate Runtime and staff inbox.
+* [Site SDK](/experiments/site-sdk) changes a field and checks what an editor, validator, and local guide report.
+* [Identity and payments](/experiments/identity) exercises sign-in, role changes, and lost provider replies. The payment provider is simulated.
+
+## Investigate a failure
+
+* [Booking contention](/experiments/booking-probe) removes a lock to demonstrate double booking.
+* [Data and migrations](/experiments/migrations) exercises schema changes, stale edits, interrupted backfills, and transaction boundaries.
+* [Worker calls and jobs](/experiments/module-host) checks delivery after a response goes missing.
+* [Workflow versions](/experiments/workflows) keeps the original deadline for a booking that spans a release.
+
+## Check a boundary
+
+* [Module authoring](/experiments/module-author) tests a separately installed module and its access to another module.
+* [Package boundaries](/experiments/packaging) inspects the dependencies that reach a site outside the monorepo.
+* [Routing](/experiments/platform) separates two managed projects and a preview using local bindings.
+* [Resource provisioning](/experiments/provisioning) interrupts an Alchemy deployment and recovers its data.
+* [Build and rollback](/experiments/release) keeps older browser assets available across releases.
+
+Local results cannot establish production latency, account limits, merchant behaviour, or billing. The [live Cloudflare checks](/hosting/environments#what-to-verify-on-cloudflare) describe what still needs evidence.

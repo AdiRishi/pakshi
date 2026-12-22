@@ -1,0 +1,165 @@
+---
+title: "Proposed workspace tree"
+description: "Locate each proposed application, library, and module in the directory tree generated from the workspace dependency map."
+sidebar:
+  label: "Folder tree"
+---
+
+Each leaf is a proposed workspace. The [package map](/contributing/package-map) lists what each one owns. See [inside a package](/contributing/layout#file-layout) for source and test folders.
+
+```text
+pakshi/
+├── apps/
+│   ├── cli/
+│   ├── cloud-api/
+│   ├── cloud-builder/
+│   ├── cloud-jobs/
+│   ├── cloud-publisher/
+│   ├── console/
+│   ├── create-pakshi/
+│   ├── dispatch/
+│   ├── docs/
+│   ├── outbound/
+│   ├── sdk-gateway/
+│   ├── studio/
+│   └── workflow-host/
+├── cloud/
+│   ├── builds/
+│   ├── catalogue/
+│   ├── client/
+│   ├── contract/
+│   ├── domains/
+│   ├── limits/
+│   ├── operations/
+│   ├── previews/
+│   ├── projects/
+│   ├── recovery/
+│   ├── releases/
+│   ├── source/
+│   ├── staff/
+│   ├── store/
+│   ├── telemetry/
+│   ├── transfers/
+│   └── usage/
+├── examples/
+│   └── abhyas/
+├── infra/
+├── modules/
+│   ├── access/
+│   │   ├── contract/
+│   │   ├── runtime/
+│   │   ├── service/
+│   │   └── site/
+│   ├── auth/
+│   │   ├── contract/
+│   │   ├── runtime/
+│   │   └── site/
+│   ├── commerce/
+│   │   ├── carts/
+│   │   ├── catalogue/
+│   │   ├── contract/
+│   │   ├── fulfilment/
+│   │   ├── inventory/
+│   │   ├── runtime/
+│   │   └── site/
+│   ├── content/
+│   │   ├── contract/
+│   │   ├── runtime/
+│   │   └── site/
+│   ├── customers/
+│   │   ├── runtime/
+│   │   └── service/
+│   ├── email/
+│   │   ├── runtime/
+│   │   └── service/
+│   ├── forms/
+│   │   ├── contract/
+│   │   ├── runtime/
+│   │   └── site/
+│   ├── media/
+│   │   ├── contract/
+│   │   ├── runtime/
+│   │   └── site/
+│   ├── orders/
+│   │   ├── contract/
+│   │   ├── runtime/
+│   │   └── site/
+│   ├── payments/
+│   │   ├── checkout/
+│   │   ├── contract/
+│   │   ├── quotes/
+│   │   ├── runtime/
+│   │   ├── service/
+│   │   └── site/
+│   └── subscriptions/
+│       ├── contract/
+│       ├── runtime/
+│       └── site/
+├── packages/
+│   ├── agent-guides/
+│   ├── bindings/
+│   ├── cli-session/
+│   ├── contract-generator/
+│   ├── d1/
+│   ├── database/
+│   ├── deploy/
+│   ├── deployment-plan/
+│   ├── diagnostics/
+│   ├── editing/
+│   ├── fields/
+│   ├── hostnames/
+│   ├── jobs/
+│   ├── local-dev/
+│   ├── migrations/
+│   ├── module-plan/
+│   ├── pakshi/
+│   ├── permissions/
+│   ├── postgres/
+│   ├── protocol/
+│   ├── provision/
+│   ├── publish-worker/
+│   ├── queries/
+│   ├── records/
+│   ├── release-format/
+│   ├── runtime/
+│   ├── runtime-assembly/
+│   ├── runtime-context/
+│   ├── runtime-packages/
+│   ├── runtime-rpc/
+│   ├── runtime-worker/
+│   ├── scheduler/
+│   ├── schema-plan/
+│   ├── sdk-client/
+│   ├── sign-in/
+│   ├── site-build/
+│   ├── site-callbacks/
+│   ├── site-config/
+│   ├── staff/
+│   ├── staff-api/
+│   ├── standalone/
+│   ├── standalone-staff/
+│   ├── ui/
+│   ├── vite/
+│   └── workflow-protocol/
+├── providers/
+│   ├── email/
+│   ├── mips/
+│   ├── r2/
+│   ├── razorpay/
+│   ├── stripe/
+│   ├── test-inbox/
+│   └── test-payments/
+├── studio/
+│   ├── commerce/
+│   ├── content/
+│   ├── inbox/
+│   ├── records/
+│   └── shell/
+└── tooling/
+    ├── journeys/
+    ├── package-checks/
+    ├── testing/
+    └── typescript-config/
+```
+
+132 proposed workspaces. [Regenerate the tree](/experiments/packaging#checking-the-package-map) after editing the map.

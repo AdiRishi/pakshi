@@ -1,0 +1,71 @@
+---
+title: "Staff, users, and customers"
+description: "How staff sessions, site logins, and customer records stay separate when one person manages a site and buys a course."
+sidebar:
+  label: "Identity"
+---
+
+Use Better Auth for sign-in and sessions. Hosted Studio shares the Pakshi Cloud staff login. Each site's customers sign in separately. Standalone Studio uses its own local staff login and requires no Cloud account.
+
+## Managed site ownership
+
+Signing up creates an account and a personal organization with that account as owner. [Supabase](https://supabase.com/docs/guides/platform/access-control) and [Neon](https://neon.com/docs/manage/organizations) use a similar default. A personal organization is an ordinary organization with one member. That person can invite colleagues or join other organizations.
+
+A fresh account's first Cloud project belongs to its personal organization automatically. If several organizations are available, use the explicit target or ask once when linking a new project. Remember the project's stable ID. Never switch an existing project's owner because a different user signs in, the active organization changes, or access is lost.
+
+Give the creator the first project admin role. Keep the creator's identity for history. Check current grants for access. A local project and a standalone deployment remain independent of Pakshi Cloud.
+
+[Keeping an anonymous preview](/hosting/previews) saves a project under an organization for the first time. [Transferring a project](/accounts/transfers) moves an existing project to another organization. Neither action publishes the site.
+
+| Role | Proposed authority |
+| --- | --- |
+| Organization owner | Manage all sites, membership, billing, and ownership. Keep at least one owner. |
+| Organization admin | Manage all existing and future sites, including deployment and replacing project admins. A project admin cannot remove these inherited rights. |
+| Organization member | Create sites and work on assigned sites. Other sites stay private by default. |
+| Project admin | Manage a specific site and its deployments. The organization retains ownership. |
+
+An external developer can receive a project role without joining the organization. An editor can receive a Studio invitation for one site. Managing a deployment gives no automatic Studio role. Keep the distinction visible even though publishers can change what live code does.
+
+The [CLI login](/accounts/cli-access) can narrow the person's authority further. An admin can manage five sites in the console and sign the CLI into just one. Check the target site's actual organization, the current membership and site grants, and the session's allowed targets and actions. Treat the active organization in the UI as a convenience. [OWASP describes the same tenant selection rule](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html#1-tenant-identification-context-management).
+
+If a creator leaves, the organization keeps the source, deployments, and data. An admin can assign a replacement. Tie site grants to the membership so a fresh invitation cannot revive previous permissions. Offboarding must also clear any separate staff invitations and grants for that organization and invalidate delegated credentials. Preserve unrelated memberships and independent customer purchases. Treat already issued external credentials separately until revoked or expired.
+
+[Vercel](https://vercel.com/docs/rbac/access-roles) and [Supabase](https://supabase.com/docs/guides/platform/access-control) both distinguish organization-wide authority from access to specific projects. Use [Better Auth](https://better-auth.com/docs/plugins/organization) for memberships and organization roles. Pakshi owns the site assignments. Defer nested groups until a team needs to grant the same set of sites to several people.
+
+The [local experiment](/experiments/identity#organization-ownership) checks deployment authority when staff leave or a project changes hands. Separate Studio grants, external tokens, and outstanding deployment jobs still need an end-to-end offboarding test.
+
+## Priya works at Abhyas and buys a course
+
+Priya uses the same email for work and for a purchase. Abhyas invites her to edit courses. When she leaves the team, removing her Abhyas grant should end that access on her next request. She can still watch the recording she bought and edit another site that invited her.
+
+| Question | Where Pakshi checks it |
+| --- | --- |
+| Can Priya deploy the project? | A current organization role or site assignment that allows deployment, within the session's permissions. |
+| Can she edit Abhyas courses? | The site's staff grant for that action and environment. |
+| Can she watch the recording? | The site's customer login, its link to a customer record, and the [access grants](/commerce/checkout) on that customer. |
+
+Invite an editor to a single site without adding them to the organization. Keep deployment, billing, and staff administration distinct. An owner can deliberately assign a Studio role. Record that change. Someone who can deploy arbitrary site code already has substantial power over site data, even without a Studio role. Internal Pakshi support staff receive no default access.
+
+Keep the customer record independent of sign-in methods. Bookings, orders, and purchase grants refer to a customer ID. A matching email alone must never transfer access. Keep login links scoped to the directory that issued the user ID. For an external OpenID Connect identity, use [issuer and subject](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
+
+Auth can run alone. Its `requireUser()` operation returns the current account. For [self-service checkout](/commerce/checkout#what-the-agent-can-discover), the site supplies that user in the role required by the offer. Checkout verifies the current account and resolves the separate customer ID. A verified payment can arrive after sign-out. Fulfil it for the customer recorded at checkout.
+
+## Deployment
+
+* **Managed.** Host the trusted console and Studio together. Use Better Auth's [organization plugin](https://better-auth.com/docs/plugins/organization) for organizations and custom permissions. Keep site roles in a separate grant table. The management API checks the session and site grant on each protected request. Keep the site's customers and credentials in that site's environment.
+* **Standalone.** Serve the management API and optional Studio UI on a separate trusted host. One runtime can use two Better Auth configurations with different origins, secrets, cookies, and table names in the site's single D1 database. Bootstrap the first staff member through the authenticated deployment process. When moving a site between hosts, re-establish staff access explicitly. An email match does not map an owner.
+* **Preview.** Keep [anonymous Studio invitations](/hosting/previews) scoped to the temporary environment. A review link grants no staff rights. Test customers, sessions, and grants cannot become production identities. Claiming a project revokes the temporary editor session.
+
+## The boundary for custom code
+
+Staff permissions belong to the [management API](/framework/architecture#studio-is-optional). They apply even when a team replaces Studio. Only trusted Pakshi UI runs on the management origin. A site-authored React screen needs a separate origin or an isolated frame with a narrow, origin-checked interface. Start with trusted Studio components configured by site code. A script running in the console could act as the logged-in staff member even if the cookie is HTTP-only.
+
+For a [staff action](/sites/server-code), check the target site and action before dispatch. Resolve the destination from trusted deployment configuration. Pass a site-specific staff ID and the necessary action context over a private [Worker service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/). Keep management sessions and credentials out of the Site Worker. Recheck protected module operations inside the runtime. Browser-supplied staff IDs grant no authority.
+
+## Better Auth integration
+
+Use [native D1 support](https://better-auth.com/blog/1-5). Ship reviewed migrations with the auth module. Better Auth's [admin plugin](https://better-auth.com/docs/plugins/admin) includes user administration and impersonation powers that course editors do not need. Avoid a global admin flag for Studio.
+
+Pin trusted origins. Use secure, HTTP-only, host-only cookies and prefer the [host cookie prefix](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) for production. Disable [cookie session caching](https://better-auth.com/docs/concepts/session-management) for staff. Check current permissions at the authority that owns them. Route browser authentication through the library handler. Direct server API calls need their own [origin and CSRF controls](https://better-auth.com/docs/reference/security).
+
+The [local test](/experiments/identity) used email codes to exercise the integration. Choose production sign-in, recovery, and stronger authentication for sensitive operations separately. Public registration is appropriate only where the site enables it.

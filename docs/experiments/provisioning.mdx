@@ -1,0 +1,30 @@
+---
+title: "Recover an interrupted deployment"
+description: "Inspect a local Alchemy plan, stop a release after provisioning, and check whether a disabled module retains its stored data."
+sidebar:
+  label: "Resource provisioning"
+---
+
+Run the commands in [`experiments/provisioning/`](https://github.com/AdiRishi/pakshi/tree/main/experiments/provisioning).
+
+Use Node 26 and pnpm 12. The runner uses Alchemy's local providers and temporary state. No cloud credentials are needed.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+```
+
+The [stack](https://github.com/AdiRishi/pakshi/blob/main/experiments/provisioning/stack.ts) uses Alchemy 2.0.0-beta.88, its separate Cloudflare provider, and Effect 4.2.1. This version includes `RemovalPolicy.protect()`. The starter pins beta.80, which has `retain()` and `destroy()`. Retaining a removed resource leaves the cloud object behind but drops its state entry. Protection stops deletion or replacement during planning.
+
+The [tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/provisioning/probe.test.mjs) run each Alchemy operation in a fresh Node process against the same local state directory. Miniflare uses the resulting resource IDs as keys for its own local D1 and R2 stores. It runs the [test runtime](https://github.com/AdiRishi/pakshi/blob/main/experiments/provisioning/runtime.mjs) independently of the provisioning process.
+
+* Pause after adding the media bucket. The old release accepts an enquiry. A second process finds the same allocations, and the new release reads the enquiry.
+* Detach the media binding. The file becomes inaccessible. Restore it and read the same file.
+* Remove the protected bucket declaration. Planning stops. Restore the declaration and recover the original allocation.
+* Provision a preview with the same modules. It gets its own database and bucket.
+
+The [upload check](https://github.com/AdiRishi/pakshi/blob/main/experiments/provisioning/binding.test.mjs) sends prepared metadata through the provider's script upload function. A local HTTP substitute reads the multipart body. The service binding contains the expected runtime ID, despite a comment in the pinned provider saying the client drops props. This checks serialisation only. It does not exercise an entire Worker deployment or contact Cloudflare.
+
+The dependency tree reports peer version mismatches for Effect, TypeScript, and unenv. The frozen install, type check, and five local checks passed. Recheck dependency compatibility before selecting production versions.
+
+[Provisioning proposal](/hosting/provisioning)

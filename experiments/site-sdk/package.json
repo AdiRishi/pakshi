@@ -1,0 +1,16 @@
+{
+  "name": "pakshi-site-sdk-experiment",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "docs": "node dev.mjs",
+    "build:fields": "node contracts.mjs > example/field-values.d.ts",
+    "test": "tsc -p example && node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "effect": "4.0.0",
+    "typescript": "7.1.2",
+    "vite": "8.3.8",
+    "vscode-jsonrpc": "8.2.0"
+  }
+}

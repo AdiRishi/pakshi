@@ -1,11 +1,42 @@
 ---
-title: Pakshi
-description: An application platform for teams building websites with coding agents on Cloudflare.
+title: Pakshi platform design
+description: "Design and implementation guides for an application platform that lets teams build and run TypeScript websites on Cloudflare with coding agents."
 sidebar:
   label: Overview
   order: 0
 ---
 
-Pakshi is in design. This repository contains the development workspace and the architecture documentation. The product CLI and SDK are planned.
+A site owner gives an agent a brief. The agent writes a TanStack Start application, including its server code. Pakshi supplies services such as sign-in, forms, content editing, and checkout through a typed SDK. Staff can run the finished site without the agent.
 
-[Set up the workspace](/contributing/setup) to read and verify the documentation locally.
+:::note[Project status]
+The architecture and local experiments are available today. The product CLI, SDK, Studio, and managed hosting are still in development. Commands in the site guides illustrate the intended experience. Use the [repository setup](/contributing/setup) and [experiments](/experiments) for commands you can run now.
+:::
+
+<CardGroup cols={2}>
+  <Card title="See a site take shape" href="/sites/abhyas" icon="book-open">
+    Follow a course provider through a first preview, staff edits, and a redesign.
+  </Card>
+  <Card title="Run the enquiry example" href="/experiments/local" icon="terminal">
+    Submit a form and check its receipt in a staff inbox on your machine.
+  </Card>
+  <Card title="Understand the architecture" href="/framework/architecture" icon="network">
+    See where the application ends and the trusted Runtime begins.
+  </Card>
+  <Card title="Build Pakshi" href="/roadmap" icon="map">
+    Start with a working enquiry and follow the implementation roadmap.
+  </Card>
+</CardGroup>
+
+## One application, two hosting options
+
+In a standalone deployment, the team runs the Site Worker and the Pakshi Runtime in its own Cloudflare account. In a managed deployment, Pakshi Cloud operates the same pair and handles builds, previews, and project ownership. Both use the same site source and SDK.
+
+[Trace an enquiry](/framework/enquiry) to see how the two Workers cooperate. [Compare hosting models](/hosting/environments) for the infrastructure each option requires.
+
+## Find a design decision
+
+The [decision record](/decisions) explains the starting choices and what evidence could change them.
+
+* **Data and publishing.** [Collections](/data/collections) separate ordinary site records from content that goes through draft review. [Upgrades](/data/upgrades) preserve those records across releases.
+* **Accounts and payments.** [Identity](/accounts/identity) distinguishes staff, site users, and customers. [Checkout](/commerce/checkout) connects a purchase to the person who should receive access.
+* **Contributing.** Use the [folder tree](/contributing/package-tree) for a proposed layout, the [package map](/contributing/package-map) for ownership, and the [glossary](/glossary) for shared terminology.

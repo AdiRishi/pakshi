@@ -1,0 +1,28 @@
+---
+title: "Recover a site after data loss"
+description: "Protect sessions, staff approvals, and open payment attempts when a database restore brings back an older version of site data."
+sidebar:
+  label: "Data recovery"
+---
+
+Start with the smallest repair that preserves current records. A bad release usually needs a [code rollback](/hosting/releases). A whole database restore changes what the Runtime remembers about people and external operations.
+
+## Recover data
+
+On a database restore, issue a fresh recovery identifier before reopening the environment. Keep the recovery record outside the state being rewound and install the new identifier in the restored store. Reject old [version tokens](/data/edits), approvals and queued write authority. Stop earlier writers and reconcile pending deliveries against their original business IDs. Preserve evidence of completed payments and notifications so a restore cannot cause a second charge or send.
+
+Invalidate restored sessions and outstanding sign-in tokens. Reconcile grants and revocations with the current authority before admitting users. If that evidence is unavailable, keep affected access disabled until re-established. In a local recovery simulation, a signed-out staff cookie became valid again when the earlier session row returned. An approval for a price of 120 published 160 after a version number repeated. Clearing the sessions and checking a fresh generation prevented both failures.
+
+For an accidental edit, restore the affected content revision. Keep immutable media keys and delay deletion to cover the recovery window. [R2 bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/) can protect retained backup objects.
+
+[D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) provides seven days on Free and 30 days on Paid. It overwrites the database in place. For production sites that need independent recovery, schedule protected exports to separate storage and rehearse importing them into an isolated environment with outbound effects disabled. Set backup frequency and retention from the data loss the owner can accept. Check the Postgres provider's restore procedures separately.
+
+Before a whole database restore, isolate the environment, stop writes and consumers, and preserve incoming callbacks outside the database being restored. Record a recovery bookmark and preserve the latest data. Restore compatible code and schema together. Reconcile later submissions, payments, grants, jobs, and external workflow instances before allowing retries.
+
+### A buyer can still pay after a restore
+
+Suppose Priya opens a payment page at 10:05. At 10:10 the operator restores the database to 10:00. The provider still accepts payment on Priya's page. A search for completed charges alone would miss it.
+
+Preserve [purchase keys and checkout IDs](/commerce/payments#one-purchase-across-retries) outside the data being rewound, including open attempts and calls whose replies were lost. Keep the original buyer, recipient, terms, merchant connection and provider references needed to match each attempt. Reconcile these records with the provider and delayed callbacks before reopening checkout. Require fresh authorisation to return a saved action to a buyer.
+
+Reuse the existing session when possible. Before issuing a replacement, confirm the original can no longer accept payment and no payment is in flight or already successful. For example, [Stripe sessions](https://docs.stripe.com/api/checkout/sessions/create) can remain open for 24 hours and [can be expired](https://docs.stripe.com/api/checkout/sessions/expire) while open. If the evidence is incomplete, keep affected starts blocked for manual reconciliation.

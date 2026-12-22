@@ -1,0 +1,44 @@
+---
+title: Design decisions
+description: Which constraints shape the first implementation, which choices can change later, and what evidence would justify a change.
+sidebar:
+  label: Decisions
+  order: 1
+---
+
+A site owner should be able to change agents without changing platforms. An editor should be able to fix a course title without an agent. A team should be able to operate the site in its own account. These requirements explain most of the boundaries in Pakshi.
+
+## What the site can rely on
+
+**The site owns its backend.** A coding agent writes ordinary TypeScript for assessments, bookings, and other business rules. The [Site Worker](/sites/server-code) can call external services. The Runtime limits access to the environment's data and checks the operations it owns. A direct record edit cannot certify a payment.
+
+**Administration works without Studio.** A staff member can use an authorised API to publish a revision or retrieve an enquiry. Studio calls that API. It can add a useful editing experience without becoming a dependency of a production site.
+
+**Both hosting models use one SDK.** A standalone deployment installs the application and Runtime under the operator's account. [Managed hosting](/hosting/environments) adds routing and project management. A self-hosted site can keep serving traffic without contacting Pakshi Cloud.
+
+**Data outlives code.** Reverting a design must preserve new bookings and editorial changes. [Schema evolution](/data/upgrades) and [release rollback](/hosting/releases) follow different procedures. A [database restore](/hosting/recovery) needs additional safeguards because a payment provider can still hold a valid checkout.
+
+## Why start here
+
+### Storage and latency
+
+Start with a D1 database per environment. Keep individual references and indexed fields in columns. Use JSON for content a site reads and edits together. The [catalogue comparison](/experiments/migrations#choosing-where-to-store-a-field) showed that a JSON index can make a lookup cheap while adding work to unrelated edits.
+
+Use bulk SDK operations and batch known writes. A lock around separate D1 calls can serialize bookings but cannot undo the first write after the second one fails. The [last-seat exercise](/data/counters) explains when to put the coordinated state inside a Durable Object instead.
+
+### SDK and extensions
+
+Infer a site's collections from its configuration. Module authors can use Effect services and schemas internally. A site installs a plain TypeScript interface. The [packaging experiment](/experiments/packaging) checks the actual archive with a clean consumer. Revisit declaration generation if a real contract exceeds its capabilities.
+
+### Commerce
+
+A recorded course can sell without a cart. A membership can grant access to that same recording. The [access check](/commerce/checkout) evaluates the grants independently so cancelling the membership preserves the purchase. [Payment adapters](/commerce/payments) handle provider differences, including what to do after a lost response.
+
+## What could change
+
+* **Routing.** Try direct dispatch first. If the host loses binding properties or a delayed upload can reverse a rollback, test the [conditional R2 route](/hosting/routing#when-to-choose-r2-instead).
+* **Database placement.** If an optimised operation remains slow across regions, measure [HTTP placement and other storage options](/hosting/performance#database-latency) on the same workload.
+* **Multi-record writes.** Keep [conditional batches](/data/conditional-batches) experimental until a real site needs them. Avoid extending the API to promise transactions across arbitrary application code.
+* **Package boundaries.** The [workspace map](/contributing/package-map) describes ownership. Combine packages that change together and split them when callers need different dependencies.
+
+The [roadmap](/roadmap) starts with one enquiry. The [hosting checks](/hosting/environments#what-to-verify-on-cloudflare) identify which assumptions require a live deployment.

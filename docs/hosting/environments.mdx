@@ -1,0 +1,46 @@
+---
+title: "Standalone and managed hosting"
+description: "How one application runs on two hosts, what belongs to an environment, and which costs need a live measurement."
+sidebar:
+  label: "Hosting models"
+---
+
+Give each environment a dedicated Pakshi Runtime Worker and its own D1 database by default. Share the deployment service and request router across managed sites. A new release of Abhyas reuses its production resources. A preview gets separate resources.
+
+## One site in two accounts
+
+**Standalone.** One CLI command provisions the Site Worker, the Runtime Worker, and the database in the owner's account. Bind the site to the runtime's [site SDK entrypoint](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/). The runtime holds provider credentials and storage bindings. Add object storage when a module requires it. Standalone has no dependency on Pakshi Cloud, Studio, or Workers for Platforms.
+
+**Managed.** Pakshi Cloud saves the [reviewed source](/hosting/previews) and provisions the environment. The [dispatcher](/hosting/routing) derives the Site Worker name from the verified hostname. Pakshi sets the runtime target on the site's SDK binding at deployment. Unknown hosts fail closed. Staff actions and provider callbacks have separate authenticated paths.
+
+Use separate [dispatch namespaces](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/how-workers-for-platforms-works/) for site scripts and runtime scripts. The [isolation proposal](/hosting/isolation) separates preview and production for both, including the private SDK entrypoints that can reach each runtime namespace. Only Pakshi selects bindings and assembles approved runtime code.
+
+Dedicated runtimes let one site upgrade a plugin or use Postgres without changing another site's deployment. A shared runtime with static D1 bindings would need new configuration each time a site joins. The trade-off is that Pakshi must roll out runtime patches across many scripts. Queue those updates in small groups and respect [Cloudflare API limits](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/limits/#api-rate-limits).
+
+The [provisioning proposal](/hosting/provisioning) gives both modes one implementation for managing resources. With Alchemy's Cloudflare state store, a standalone team also has a management Worker shared across its deployments. The two application Workers serve requests independently of that store.
+
+## Publish and recover
+
+The [build and publication proposal](/hosting/releases) separates compiling the application from assigning production resources. An authorised caller can deploy directly or publish a reviewed build. A later commit cannot replace the selected build during publication.
+
+Cloudflare [applies user Worker updates to all traffic](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/limits/#gradual-deployments). Stage candidates under private names. Publish the approved artifact at the stable hostname-derived name. Ordinary standalone Workers support [uploading versions ahead of deployment](https://developers.cloudflare.com/workers/versions-and-deployments/).
+
+1. Test the candidate against isolated data. Check the [runtime, SDK, and schema](/data/upgrades) against production. Apply compatible migrations. Keep old writers and jobs working.
+2. Deploy the reviewed build with production settings. Keep the database and provider secrets on the production runtime. Never promote a preview database, test identities, or provider settings. For managed sites, switch the active release only if the environment still has the deployment number the plan started with. Increment that number on every switch, including rollback and runtime upgrades.
+3. To recover, switch to the last compatible release. Keep enquiries received while the newer code was live. Retain earlier scripts and assets until in-flight requests, jobs, and the rollback window allow removal.
+
+An old deployment can start under version one, stall through version two, and resume after a rollback to version one. Checking the deployment number catches it even though the code version matches again.
+
+Use the [cost and latency model](/hosting/performance) to choose representative requests and compare the two hosts.
+
+## What to verify on Cloudflare
+
+Study [EmDash's fleet proposal](https://github.com/emdash-cms/emdash/blob/main/proposals/fleet-tooling.md) for how a central tool can manage independently deployed sites. Compare the work to patch the whole fleet with the ability to pause an upgrade for one site.
+
+Use the [same application](/experiments/platform) on both hosts. Compare two managed projects and a preview with distinct test data.
+
+* **Routing and isolation.** Verify binding properties after upload, rejection of missing or mismatched targets, outbound restrictions and preview isolation. Race a delayed upload against rollback. If bindings or publication order prove unreliable, test the [R2 alternative](/hosting/routing#when-to-choose-r2-instead) against the same cases.
+* **Callbacks.** Change domains with a pending job and verify [where it lands](/hosting/routing#callbacks-to-the-site). Run a checkout whose discount hook calls the SDK to read a partner record. Measure the full round trip and the catalogue's bulk reads against the [32-invocation limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits). Count HTTP service bindings too. Confirm the local estimates against actual dispatch.
+* **Latency.** Measure cold and warm visits from India, the UK and Mauritius with the assembled Runtime and realistic data. Separate startup, Worker calls and database time.
+* **Cost.** Replay an asset-heavy visit with and without [Workers Cache](https://developers.cloudflare.com/workers/cache/). Compare billed requests and CPU. Include the [managed dispatcher](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) even when an asset bypasses the Site Worker. [Standalone asset pricing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) alone cannot predict that bill.
+* **Cached pages.** Publish a change and check the public page, draft preview and second project. Verify invalidation on the [owning entrypoint](/data/caching#public-pages-and-caching). If a routing alternative passes per-request capabilities, recheck isolation and hit rates. Cloudflare includes service binding properties in its [cache key](https://developers.cloudflare.com/workers/cache/cache-keys/).

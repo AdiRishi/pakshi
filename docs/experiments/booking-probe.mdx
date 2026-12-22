@@ -1,0 +1,29 @@
+---
+title: "Compete for one seat"
+description: "Compare Drizzle and Kysely on local D1 and PostgreSQL, then remove a lock to demonstrate two customers claiming one seat."
+sidebar:
+  label: "Booking contention"
+---
+
+Run the commands in [`experiments/booking-probe/`](https://github.com/AdiRishi/pakshi/tree/main/experiments/booking-probe).
+
+Use Bash, Node.js 26, and pnpm 12 on Linux x86-64 as a regular user. The probe starts Miniflare and a temporary PostgreSQL server on a private Unix socket. It removes the server data on exit.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+```
+
+## Expected results
+
+Each implementation should report `OK`. The final control deliberately lets two callers claim the same last seat.
+
+The four implementations in [probe.ts](https://github.com/AdiRishi/pakshi/blob/main/experiments/booking-probe/probe.ts) all accept an existing booking ID and return whether it is confirmed. Each booking requests one place. Course dates and capacity stay fixed during the test.
+
+* Two bookings compete for one place. Exactly one succeeds. A retry returns the same outcome.
+* Two concurrent confirmations for the same booking on a two-place course both report success. A second booking still fits. A third does not.
+* The final line demonstrates the race on Postgres. It deliberately omits the course date lock and waits until both transactions have written before either commits. Both report success for the same last place.
+
+The D1 implementations combine a conditional update and a status read in one batch. Drizzle uses the D1 query builder. Kysely compiles SQLite queries and passes them to the D1 binding. Postgres locks the course date before checking capacity. Every operation that changes occupancy would need to follow this rule.
+
+This is a local correctness experiment. It covers neither live Cloudflare behavior nor payments, performance, migrations or the cost of maintaining either library. The Drizzle version tested was 0.45.4. A separate attempt to pass parameterized raw run and get queries to its D1 batch failed at runtime when binding parameters. The query builder version here passed.

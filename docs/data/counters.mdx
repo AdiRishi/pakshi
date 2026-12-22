@@ -1,0 +1,48 @@
+---
+title: "Counters and reservations"
+description: "Compare conditional writes, D1 batches, and Durable Objects when several people try to book the last seat in a class."
+sidebar:
+  label: "Atomic operations"
+---
+
+Support atomic counter changes in the collection SDK. Use the database that owns the affected records to enforce the operation. Keep coordination inside Pakshi modules. Avoid exposing a mutex or a transaction callback across Workers.
+
+## What an agent writes
+
+For a counter, add a signed integer to the stored value in one statement. Check the field's bounds in that statement and advance the [record version](/data/edits). Return the updated value or report that the write did not apply. Each call counts separately. Never silently retry an increment after an uncertain result.
+
+```ts
+await site.data.articles.increment(id, { views: 1 })
+```
+
+A booking needs its own identity. An illustrative reservations module might offer this operation.
+
+```ts
+await site.reservations.reserve({
+	classId,
+	quantity: 2,
+	idempotencyKey: bookingRequestId,
+})
+```
+
+Generate the key once per booking attempt and keep it across retries. Derive the student from the authenticated request. Scope the key to the site, environment, class, and operation. Compare the student and quantity on reuse. Reject a mismatch. Remember an unsuccessful capacity decision too. Trying again after more seats open is a new request.
+
+## Why the class sold twice
+
+The [local experiment](/experiments/migrations#atomic-operations-and-the-last-seat) used a class with one seat. Two requests in a single Durable Object read D1 before either wrote. Both accepted the seat. [Delivery order](https://developers.cloudflare.com/durable-objects/api/stub/) applies to calls through the same stub. An external await can let another handler run.
+
+Wrapping the D1 calls in [`blockConcurrencyWhile`](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile) kept the second buyer waiting. Then we forced the capacity update to fail after the booking was recorded. The first booking remained. The next buyer saw one free seat and got it too.
+
+A mutex only coordinates writers that use it. Cloudflare [advises against holding it across external I/O](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/). Waiting blocks other callers and can incur [duration charges](https://developers.cloudflare.com/durable-objects/platform/pricing/). The callback has a 30-second timeout. Never hold it while a customer pays.
+
+## Which storage owns availability?
+
+* **A counter.** A conditional update can consume the last seat once. A retry can still consume a second seat if capacity remains.
+* **A fixed booking rule.** Use a [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch). The prototype records the decision and the current version, decrements capacity only for an accepted request matching that version, then reads the stored result. Replaying an accepted request sees a version the first write already consumed. This assumes permanent record IDs and increasing versions. A zero-row update is a successful statement. Check conditions explicitly and use constraints to abort invalid writes.
+* **A class with expiring holds, a waitlist, and custom allocation rules.** Consider one Durable Object per class session. Keep its decisions and capacity together in its own SQLite storage. [`transactionSync`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transactionsync) lets TypeScript branch between local SQL statements and roll the changes back together. If D1 supplies reporting, treat it as a copy. Only the object grants a seat.
+
+With 20 competing requests for one seat, both the D1 batch and the object with local SQLite granted one booking. Each rolled back an injected failure and recognised a repeated request after a lost reply. This establishes local behaviour only. Expiry, replication, and payment reconciliation remain separate design work.
+
+## When a site needs several records
+
+For a transfer between two known classes, the site can prepare changes in TypeScript and submit one [conditional batch](/data/conditional-batches). The experiment checks the versions of the exact records the transfer depends on. It leaves arbitrary query results and external side effects outside the guarantee.

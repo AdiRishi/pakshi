@@ -1,0 +1,100 @@
+---
+title: "Rehearse schema changes and writes"
+description: "Exercise D1 and PostgreSQL storage, schema evolution, concurrency, and migration failure cases on disposable data."
+sidebar:
+  label: "Data and migrations"
+---
+
+Run the commands in [`experiments/migrations/`](https://github.com/AdiRishi/pakshi/tree/main/experiments/migrations).
+
+Use Bash, Node 26, and pnpm 12 on Linux x86-64 as a regular user. The tests use Miniflare and a temporary PostgreSQL server that listens only on a private Unix socket. They need no Cloudflare account.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run check
+node cascade.mjs
+node catalogue.mjs
+node iteration.mjs
+node lifecycle.mjs
+```
+
+## What the checks cover
+
+The [release tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/migration.test.mjs) run the same SQL through two [database adapters](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/databases.mjs). The [runner](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/migrate.mjs) commits one migration and its history entry together.
+
+* A new uniqueness constraint succeeds with one booking. The previous booking form then fails on a second legitimate request with the same reference.
+* With duplicate references present, a later step fails. Its new column rolls back. Earlier module and site changes survive. The previous code accepts a new booking and saves an editor's correction. A corrected plan applies a fresh migration ID and can run twice. Older writes preserve new room and dietary fields.
+* D1 also rejects a changed migration that has already run before applying a new one.
+
+The separate [D1 demonstration](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/cascade.mjs) rebuilds a customer table with deferred foreign key checks. It recreates the same customer ID. The booking with a cascading foreign key disappears while the plain ID reference survives. The foreign key check reports no violations. [Cloudflare documents this behaviour](https://developers.cloudflare.com/d1/sql-api/foreign-keys/).
+
+## Course storage and JavaScript backfills
+
+The [catalogue comparison](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/catalogue.mjs) loads the same courses into a regular table and a collection of JSON records. It tries the same lookup with and without matching indexes in Miniflare's D1 simulator and [one SQLite-backed Durable Object](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/catalogue-object.mjs). It verifies the IDs and reports query plans and row reads. The object's SQL methods are local test instrumentation.
+
+The [backfill tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/backfill.test.mjs) run a [JavaScript transform](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/instructors.mjs) in a separate local Worker without database access. The [runner](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/backfill.mjs) uses a local D1 database. The tests replay a batch after an editor changes a name and require manual review for ambiguous matches. They cover the transformation phase only. They do not simulate a rollout of compatible writers or a production job scheduler.
+
+## Site edits and runtime upgrades
+
+The [iteration exercise](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/iteration.mjs) simulates 200 field changes on local D1. It uses stable IDs supplied by the fixture. It writes the trial fields, temporarily hides and restores the instructor, and verifies that an older writer preserves the new summary. A separate database receives only the final schema. This compares storage effects, without timing the development loop or implementing a schema compiler.
+
+The [required field example](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/lifecycle.mjs) removes an instructor from the writer. The relational constraint rejects the insert. A JSON document can be saved but fails the previous reader's requirement.
+
+The [release tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/releases.test.mjs) apply real SQL with a simulated release selector. They exercise both upgrade orders on D1 and Postgres, including a stale queued release, an unsupported SDK, and a runtime that supports two contract versions. The host is assumed to serialize deployments. No live versions or hosted infrastructure are changed.
+
+## Choosing where to store a field
+
+The [storage tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/storage.test.mjs) exercise [four layouts](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/storage.mjs) on local D1 and PostgreSQL. Each table holds 10,000 courses taught by 100 instructors. The read joins instructors, filters by instructor and publication, and sorts by date. Every variant returned the expected courses and fee total, rejected an invalid instructor and a duplicate slug, and preserved a new summary through an old client's title edit.
+
+* **Columns** uses a separate column for every field. It needs a new nullable column to add a summary.
+* **Document** uses JSON with expression indexes. A generated instructor column supports the foreign key. The summary is another JSON property.
+* **Mixed** keeps the initially indexed fields and instructor in columns. Title, description, and summary share JSON.
+* **Grouped** also keeps the title in a column. The JSON overview contains the description and summary.
+
+### Index maintenance after a title change
+
+The test edited the title, added a reviewer relationship, indexed the title, and then edited only the summary. Six fresh runs alternated model order. All six produced identical counters. The test reports them as diagnostics because query plans can change.
+
+| Layout | SQLite planned index insert instructions for title edit | Same for later summary edit | PostgreSQL HOT update for title, then summary | Postgres table file changed on adding reviewer |
+| --- | ---: | ---: | --- | --- |
+| Columns | 0 | 0 | Yes, yes | No |
+| Document | 3 | 4 | No, no | Yes |
+| Mixed | 0 | 1 | Yes, no | No |
+| Grouped | 0 | 0 | Yes, yes | No |
+
+All plans used the catalogue index. SQLite's `EXPLAIN` shows instructions in the program. Miniflare reported one row written per edit in every case. Do not interpret the instruction count as a live bill. PostgreSQL's [heap-only update](https://www.postgresql.org/docs/current/storage-hot.html) can avoid new index entries when indexed columns stay unchanged and the page has enough space. All Postgres tables used a fill factor of 75 to allow room.
+
+D1 accepted a [virtual generated column](https://www.sqlite.org/gencol.html) for the reviewer foreign key. The local PostgreSQL build rejected a virtual foreign key, so the document test uses a stored one. [Adding a stored generated column rewrites the table](https://www.postgresql.org/docs/current/sql-altertable.html). An ordinary nullable reviewer column avoided the rewrite. These are storage observations, not estimates of production speed or cost.
+
+## Course queries and index suggestions
+
+`pnpm run check` type-checks the [course example](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/contract.types.ts) and runs the [index check](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/check.ts). The [fixture](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/sample.ts) builds 10,000 synthetic courses with 100 instructors. Both calls ask for ten published courses and their instructors. One filters by instructor 7. The other searches the whole catalogue.
+
+The [prototype](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/catalogue.ts) derives filter and course types from a [small collection definition](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/schema.ts). It implements one relationship and one sort field. It uses numeric fixture IDs, a fixed date and an in-process cursor. The experiment supplies the query runner directly. It has no RPC, production cursor encoding or general SDK generator.
+
+The checker replays a local read on a fresh copy with a proposed index. It compares ordered IDs including the extra row used to detect another page. It reports the fields and read counts only when they improve. The [tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/query.test.ts) cover both index choices, equivalent indexes, missing filters, pagination and diagnostic output. See [the SDK proposal](/data/queries) for the findings.
+
+## Concurrent staff edits
+
+`pnpm test` runs the [editing tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/edits.test.mjs) with two local D1 sessions and then with two independent Postgres connections. The [record operations](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/edits.ts) update or delete only the version the caller supplies. The [draft form](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/course-form.ts) combines independent changes over one intervening save. The [type checks](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/edits.types.ts) cover missing versions and attempts to publish through the draft form.
+
+The tests use a separate course fixture with a title, an integer price in one currency, and a publication status. They exercise conflicting and disjoint edits, all-or-nothing patches, competing retries, a lost reply, a deliberate price reversal, stale approval, and deletion. Calls run in process. The experiment assumes an authorised caller with a trusted original record. It omits form transport, authentication, SDK generation, and live D1 replication. See the [mutation proposal](/data/edits).
+
+## Atomic operations and the last seat
+
+Run `pnpm test` for the [counter and reservation tests](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/atomic.test.mjs). They exercise the [typed counter](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/queries/counter.ts) on local D1 and Postgres, plus a [D1 booking batch](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/atomic/seats.mjs) and a [SQLite-backed Durable Object](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/atomic/worker.mjs) in Miniflare.
+
+Two controls deliberately reproduce overbooking. The first pauses two requests after both read availability. The second serialises callers through one object and forces the second D1 write to fail. The first write survives. Keep these controls out of application code.
+
+The transactional implementations test contention, group sizes, repeated requests, changed inputs, and failure between writes. For a lost reply, the test discards the first result and sends the same request again. It does not kill a live Worker or simulate network performance. The Postgres test covers only the guarded counter. See [the design and tradeoffs](/data/counters).
+
+## Conditional batches
+
+Run `pnpm test` to compile the [site example](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/commits/site.ts) and exercise [two local Workers and a separate Postgres adapter](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/commits.test.mjs). The [test harness](https://github.com/AdiRishi/pakshi/blob/main/experiments/migrations/commits/harness.mjs) hands server snapshots to the test driver so another editor can intervene. It simulates a trusted site caller and has no authentication. Never expose that transport to visitors.
+
+The tests cover competing transfers, revoked membership, a late write failure, retrying an identical request, and detecting a reused key. Two controls deliberately demonstrate a stale write that affected zero rows and a decision based on an empty list. See [the conditional batch proposal](/data/conditional-batches) for what the SDK can guarantee. The three collections use hand-written types. The example updates existing rows only. It does not provision a hosted service or measure production costs.
+
+## Limits
+
+The experiments supply a preordered plan and simulate application versions with SQL reads and writes. Cross-table reads in the tests inspect outcomes. They do not define the site SDK. The experiments omit concurrent deployers, real Worker rollouts, large backfills, schema generation, and automatic compatibility checks. See the [proposal](/data/migrations).
