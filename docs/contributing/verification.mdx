@@ -7,9 +7,9 @@ Use a standalone installation and two managed projects with distinct data. Give 
 
 ## Before accepting the managed publisher
 
-**Establish the binding on a deployed Worker.** The publisher assigns trusted target properties. Check that the SDK gateway receives them after upload. Reject missing properties, a mismatched environment, and an uploaded build that requests different bindings. Verify the actual staff inbox in each project. A successful HTTP response proves only that something answered.
+**Establish the binding on a deployed Worker.** Check that the SDK gateway receives the trusted target properties after upload. Reject missing properties, a mismatched environment, and an uploaded build that requests different bindings. Verify the actual staff inbox in each project. Every routing strategy must prove this private connection independently.
 
-**Recover from an ambiguous upload.** Interrupt publication after sending the upload. Compare the build actually serving traffic with the deployment record. Race a delayed completion against rollback. The approved build must win and pages open on either side must still load their assets. If direct dispatch cannot establish a reliable binding or switch, apply the same checks to the conditional route described in [hosting](/operations/hosting).
+**Recover from an ambiguous upload.** Interrupt publication after sending the upload. Compare the build actually serving traffic with the deployment record. Race a delayed completion against rollback. The approved build must win and pages open on either side must still load their assets. If in-place replacement cannot guarantee ordering, repeat the checks with the [conditional R2 switch](/operations/hosting#verify-two-independent-routing-guarantees).
 
 **Move a domain with work pending.** Queue a job, move the domain, and deliver the job. The original environment must receive it. Logs for an earlier deployment must stay with its owner. Exercise a synchronous pricing hook that calls the site SDK again, including a missing or superseded target.
 
@@ -28,6 +28,8 @@ Compare measured calls with the deployed invocation limit. Verify the estimate s
 ## Before accepting live payments
 
 Use the [adapter requirements](/capabilities/payments) for each enabled merchant operation. Verify access for a buyer who closed the tab. Recover a checkout still payable during a [database restore](/operations/recovery). Prove that a second payment attempt cannot start while the first outcome remains unknown.
+
+Open a checkout, deploy a release with a different default merchant, then pay through the original link. The old account must settle the original purchase exactly once. A release that removes the only way to verify or fulfil it must stop before activation. Exercise the agreed refund procedure and verify the resulting order and access state.
 
 ## Before rolling out an upgrade
 

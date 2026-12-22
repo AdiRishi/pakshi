@@ -11,25 +11,68 @@ This is the first complete feature to build. It exercises the site SDK, the trus
 
 The site owns the form's presentation and any customer-specific rules. Forms owns the active definition, validated answers, original submission, and receipt. Email owns delivery. If the company later needs a booking calendar, the site can create a booking that references the submission. Forms never interprets a preferred date as a reservation.
 
-Here is the intended shape of the call inside a site server function. The field names come from this site's group enquiry form.
+## Declare the first revision
+
+The site defines which controls it can render and which fields its logic requires. The [module configuration](/architecture/modules#a-site-declares-capabilities) registers this definition under `group-enquiry`.
 
 ```ts
-const receipt = await site.forms.submit("group-enquiry", {
+import { defineForm } from "@pakshi/forms"
+
+export const groupEnquiry = defineForm({
+	controls: ["text", "integer", "date", "choice"],
+	required: { name: "text", places: "integer" },
+	initialQuestions: [
+		{ id: "name", control: "text", label: "Your name" },
+		{ id: "places", control: "integer", label: "How many places?" },
+		{ id: "preferredDate", control: "date", label: "Preferred date" },
+	],
+})
+```
+
+On first activation, Forms validates these questions and seeds the published revision in that environment. From then on, the environment owns its revisions. Deploying new code checks the live form against the proposed contract. It never reapplies the seed. If the site drops a control the form uses, block activation and identify the affected question.
+
+Staff can save a draft, relabel questions, and add choices through the staff API from the first milestone. Publishing checks the reviewed version and compatibility with all serving releases. Removing `places` or making it optional breaks the contract. Preserve the draft and the last working revision on failure. Studio uses these same operations when it becomes available.
+
+## Submit the displayed revision
+
+On the first request, the site reads the published questions. The response includes the stable field IDs, controls, labels, choices, constraints, and revision. It excludes drafts and delivery settings.
+
+```ts
+const form = await site.forms.get("group-enquiry")
+if (!form) return showUnavailable()
+return renderQuestions(form.questions, form.revision)
+```
+
+On submission, pass the revision that the visitor saw. Send answers keyed by field ID, including answers to questions added by staff. Never fetch a new revision to put on old answers.
+
+```ts
+const result = await site.forms.submit("group-enquiry", {
 	revision: displayedRevision,
 	idempotencyKey: submissionKey,
-	answers: { name, places, preferredDate },
+	answers,
 })
+
+switch (result.status) {
+	case "accepted":
+		return showConfirmation(result.receipt)
+	case "changed":
+		return reviewQuestions(result.form, answers)
+	case "invalid":
+		return showFieldErrors(result.errors)
+	case "conflict":
+		return explainReusedKey()
+	case "forbidden":
+		return showAccessDenied()
+}
 ```
 
 The service binding identifies the environment. The site cannot pass a database, a notification recipient, or a project ID to redirect this request. Site code must still check the caller's authority for a private form.
 
 ## Decide what to accept
 
-A site author declares supported controls and any fields application logic relies on. Staff can change labels, choices, and other questions within that contract. Publishing a form that removes a required business field or needs an unsupported control must fail while preserving both the draft and the last working revision.
+Establish the [caller or guest credential](/system#how-a-request-carries-its-caller) and generate a key before the first write. Keep that key across a double-click, a timeout, and a retry of unchanged answers. Once the Runtime verifies the caller, resolve the request in this order.
 
-Give each attempt a key before sending it. Keep that key across a double-click, a timeout, and a retry of unchanged answers. Once the Runtime verifies the caller, resolve the request in this order.
-
-1. Look for an accepted attempt in this environment and form, scoped to the submitting principal or guest context. An exact retry returns the original receipt, even if staff have since changed the form. A reused key with different input is a conflict.
+1. Look up the key within this environment and form. If the caller cannot prove ownership of an existing attempt, return `forbidden` without its details. An exact retry returns the original receipt, even if staff have since changed the form. A reused key with different input is a conflict.
 2. For a new attempt, check the displayed revision against the current published definition. If it changed, return the new questions. Keep compatible answers in the form for the visitor to review. A revised submission is a new attempt.
 3. Validate answers on the server. Return field errors without creating a submission. At commit, guard the revision and claim the key atomically so two simultaneous requests cannot both create a receipt.
 
@@ -43,6 +86,6 @@ Email runs through [background delivery](/architecture/execution). An unavailabl
 
 ## Prove the first implementation
 
-Install the packed CLI and SDK outside the monorepo. Start the two Workers locally with test providers. Submit the form in a visitor session, drop the reply after commit, and retry. In an independent staff session, find exactly one record with the original answers and the matching reference. The visitor cannot open it through the staff API.
+Install the packed CLI and SDK outside the monorepo. Start the two Workers locally with test providers. Submit as a guest, drop the reply after commit, and retry. In an independent staff session, find exactly one record with the original answers and the matching reference. The guest cannot open it through the staff API. Another browser replaying the key must receive neither a receipt nor a new submission.
 
-Then change the form while another visitor is filling it out. The visitor must get a chance to review the new questions. Staff can still read the earlier submission. Turn off email and repeat the request in a site with no email provider configured.
+Use the staff API to publish a location question while another visitor is filling out the form. Redeploy the original site code. The new question must survive. The visitor must get a chance to review it. Staff can still read the earlier submission. Turn off email and repeat the request in a site with no email provider configured.
