@@ -2,14 +2,15 @@ import { defineConfig } from "blume";
 
 export default defineConfig({
   title: "Pakshi",
-  description: "Architecture, design decisions, and implementation roadmap for Pakshi.",
+  description: "Technical specification for engineers and coding agents building Pakshi.",
   deployment: { site: "https://adirishi.github.io", base: "/pakshi" },
   github: { owner: "AdiRishi", repo: "pakshi" },
-  banner: {
-    content: "Pakshi is in development. The product APIs are proposals.",
-    link: { text: "Run the local experiments", href: "/experiments" },
-    dismissible: true,
-  },
+  redirects: [
+    { from: "/framework/architecture", to: "/system" },
+    { from: "/framework/enquiry", to: "/capabilities/forms" },
+    { from: "/decisions", to: "/system" },
+    { from: "/contributing/package-tree", to: "/contributing/package-map" },
+  ],
   theme: {
     accent: { light: "#086356", dark: "#5eead4" },
     mode: "system",

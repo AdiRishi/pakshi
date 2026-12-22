@@ -1,0 +1,61 @@
+---
+title: "Schema changes and upgrades"
+description: "A site release and a Pakshi upgrade can change the same database. Each must preserve the contracts still in use by the other."
+---
+
+A developer renames `instructor` to `teacher`. Meanwhile, the hosting team upgrades the Runtime. The instructor's name must survive both changes, in either order. A deployed application still using `instructor` must continue to work for its supported lifetime.
+
+## Track three versions
+
+* **Site schema revision.** The site's source records collection and field identities. The site controls the meaning of its fields and supplies any required transformations.
+* **SDK contract.** A build records the operations and encodings it expects. Jobs and active workflow revisions can retain earlier dependencies.
+* **Runtime artifact.** The host records the exact implementation and module migrations installed in each environment. A Runtime upgrade can support an older SDK.
+
+A plan targets one environment and one observed deployment number. Replan if either a site release or a Runtime upgrade changes the target first.
+
+## Turn edits into one release plan
+
+During development, apply compatible additions only to the local database. Retain hidden fields and their values. Offer disposable fixtures for incompatible changes. An invalid save must leave the last usable data intact.
+
+At release time, compare the final schema with the deployed schema. A field added and removed entirely during development needs no production migration. Carry forward explicit transformations since the deployed revision. Rehearse both a clean install and the upgrade with representative data, including writes from old code.
+
+Field names alone cannot establish a rename. When identity is ambiguous, the release check should give the site author a decision they can resolve in source.
+
+```text
+Courses, 312 records
+  summary      New optional field
+  instructor   Removed field with 286 stored values
+  teacher      New field
+
+Publication paused. Preserve instructor's identity for a rename,
+or retire it explicitly and provide a compatibility plan.
+```
+
+A rename keeps the storage identity. Reusing a retired name for a different meaning creates a new one. Retiring a field or disabling a module does not delete its records. Destruction requires a separate, authorised operation subject to retention obligations.
+
+## Replace a field with a relationship
+
+Suppose the site now wants instructor profiles instead of names. Preserve the old field until every supported writer can maintain the new relationship.
+
+1. Add the instructors collection and a nullable reference. Update writers to set the reference or mark the row for reprocessing. Drain incompatible writers or pause the affected edits.
+2. Let the Runtime select a bounded batch of courses and their versions. Run the site's pinned TypeScript transformation in an isolated Worker. Give it the relevant inputs and scoped lookups. Keep database bindings with the Runtime.
+3. Resolve unambiguous names. Surface ambiguous records for review. Validate each returned change against the target schema. Write only if the source version still matches. Reprocess a record that an editor changed in the meantime.
+4. Persist checkpoints with committed work. A crash cannot skip an unresolved record. Check for remaining gaps before switching readers or enforcing the constraint.
+
+A migration can succeed on today's rows and still break tomorrow's write. For example, making a column required strands an older writer that omits it. Enforce tighter constraints only once old writers, active jobs, and supported rollback targets can comply. If overlap is impossible, plan an explicit cutover.
+
+## Protect references during a rebuild
+
+A D1 table rebuild can trigger `ON DELETE CASCADE` when the old table is dropped, even with foreign key checks deferred. Recreating the same parent ID will not restore the child rows. Review the affected relationships before rebuilding a table and check that dependent records survive. Across independent owners, store stable IDs and handle deletion explicitly.
+
+## Apply and resume
+
+Each module ships its own ordered changes. The site supplies its collection changes. Check prerequisites, reject cycles, and verify the applied history before changing storage. A completed migration is immutable. Fix it with a new change.
+
+Use SQL for work that fits a bounded operation. Commit each change with its history record in one D1 batch or Postgres transaction. After a timeout, inspect that history before replaying work. Report the owner and failed change. Earlier completed steps stay committed.
+
+## Upgrade the platform independently
+
+A routine site deploy must not silently adopt a new major Runtime. For example, a version 2 Runtime can change its internal identity schema while preserving version 1 SDK calls for a stated compatibility period. Cloud manages the separate history of its own project database independently.
+
+The standalone CLI runs this plan for site publication and `pakshi upgrade`. Pakshi Cloud runs the same checks, rolls out compatible Runtime upgrades across environments in groups, and can pause one environment independently. Block an incompatible upgrade and identify the contract, job, or required intermediate release. [Rolling back code](/operations/releases) leaves live records in place.

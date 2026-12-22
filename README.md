@@ -1,36 +1,26 @@
 # Pakshi
 
-Pakshi is an application platform for teams that build websites with coding agents. The team owns a TypeScript application, including its server code. A separate Runtime provides content editing, forms, sign-in, payments, and storage through a typed SDK. The design supports the team's own Cloudflare account and managed hosting.
+Pakshi is a platform for teams that build websites with coding agents. A team owns a full TypeScript application. A separate Runtime provides content editing, forms, identity, storage, and payments. The same application can run in the team's Cloudflare account or on Pakshi Cloud.
 
-**Project status.** The design and local experiments are ready to explore. The product CLI, SDK, Studio, and hosting service are still in development.
+This repository contains the **technical specification** and the workspace for implementing it. Product development starts with a group enquiry that reaches staff even if the visitor loses their connection.
 
-[Documentation](https://adirishi.github.io/pakshi/) · [Architecture](https://adirishi.github.io/pakshi/framework/architecture/) · [Roadmap](https://adirishi.github.io/pakshi/roadmap/) · [Local experiments](https://adirishi.github.io/pakshi/experiments/)
+## Read the specification
 
-## Run the documentation
+1. [The product contract](https://adirishi.github.io/pakshi/product/) follows a site owner, a developer, and the staff who run the finished site.
+2. [System architecture](https://adirishi.github.io/pakshi/system/) defines the responsibilities of site code, the Runtime, and the host.
+3. [The implementation roadmap](https://adirishi.github.io/pakshi/roadmap/) explains how the first enquiry grows into a complete platform.
 
-Use Node.js 26 and the pnpm version in `package.json`. No Cloudflare account is required.
+For a particular feature, start with the [task index](https://adirishi.github.io/pakshi/). Coding agents can use the [machine-readable index](https://adirishi.github.io/pakshi/llms.txt).
+
+## Work locally
+
+Use Node.js 26 and the pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm docs:dev
 ```
 
-Open the address Blume prints. Run `pnpm verify` to check the workspace, validate internal links, and build the site in `dist/`. A successful build on `main` publishes that same output to GitHub Pages.
+See [Contributing](CONTRIBUTING.md) for verification and publishing. The workspace tooling is based on [Application Platform Starter](https://github.com/AdiRishi/application-platform-starter).
 
-## Try a working example
-
-The [enquiry experiment](docs/experiments/local.mdx) runs a TanStack Start form, a second Worker, and local D1. Use a separate install inside the experiment.
-
-```sh
-cd experiments/local
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-Submit a request, then follow the guide to find its receipt in the staff inbox.
-
-## Contribute
-
-Read the [design decisions](docs/decisions.mdx) and the [implementation roadmap](docs/roadmap.mdx). The [package map](docs/contributing/package-map.mdx) describes a proposed structure. Add workspaces when their first callers need them.
-
-The initial tooling comes from [Application Platform Starter](https://github.com/AdiRishi/application-platform-starter). The [MIT license](LICENSE) applies to Pakshi. The vendored Oxlint rules include their [upstream license](tooling/oxlint/anti-slop/LICENSE).
+Pakshi uses the [MIT license](LICENSE). The vendored Oxlint rules include their [upstream license](tooling/oxlint/anti-slop/LICENSE).

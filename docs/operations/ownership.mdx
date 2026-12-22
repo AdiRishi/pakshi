@@ -1,0 +1,40 @@
+---
+title: "Previews and project handoff"
+description: "A reviewer can try a site, an editor can change it, and an organization can take ownership. Each action requires a different grant."
+---
+
+A developer sends a preview to a client. Forwarding that link to twenty colleagues must give all twenty the same ability to try the site and none of them the ability to claim it. A client who accepts ownership can later replace the developer without losing the source.
+
+## Share a preview
+
+A local site works without a Cloud account. For a requested Cloud preview, use the existing project if one is linked. A signed-in creator can save a new project in an organization they control. A signed-out user can preview a new, unlinked project anonymously. Never bypass a failed permission check on a linked project by making an anonymous copy.
+
+The proposed default lifetime is seven days. Show the deadline and time zone. A replacement build preserves the visitor URL, draft edits, and original expiry. If an edit cannot be carried forward safely, leave the current preview available.
+
+* The **visitor URL** opens the site with fictional records, test customers, and simulated services.
+* A **private invitation** grants a one-time entry to Studio for the unclaimed preview. The originating CLI session can replace a lost invitation and revoke the old session. Keep invitations out of public build output.
+* At **expiry**, stop routing requests and clean up temporary resources. Remove source and draft data only if the project remains unclaimed. The local checkout is unaffected.
+
+## Keep an anonymous project
+
+The editor chooses **Keep this site**, signs in, and selects an organization where they can create projects. Claiming saves the source and eligible editorial drafts, revokes temporary editor access, and names the first project admin. Protect this operation against a concurrent expiry.
+
+The result is an unpublished project. The team can review the saved drafts and connect real services. The original test environment still expires. Test accounts, messages, payments, and submissions never become production records.
+
+## Transfer an existing project
+
+A project already has an owner. A developer with separate transfer authority runs `pakshi transfer` to create a private, single-use claim link for the current revision. Opening the link changes nothing. The recipient signs in, chooses a destination organization, and reviews what will move, who will retain access, and any charges.
+
+At acceptance, recheck both parties' authority, project revision, destination, and link validity. Consume the link and change ownership atomically. Two recipients cannot both succeed. A cancelled, superseded, expired, or stale offer leaves the sender in control.
+
+Keep the project ID. Revoke old grants, pending invitations, and deployment credentials. Reject publication jobs queued under the previous owner. Leave the sender's provider credentials and payment methods behind. The recipient can opt to grant the individual developer source and preview access. Production publishing needs a separate grant.
+
+The first transfer flow covers unpublished Cloud projects. A live merchant transfer or migration between Cloudflare accounts requires separate handling for domains, orders, payment accounts, and outstanding work.
+
+## Recover the source for a new agent
+
+Pakshi Cloud gives each project a private Cloudflare Artifacts repository. Record the source revision with each [recoverable build](/operations/releases). Protect release references from replacement. Include the lockfile, project instructions, and migrations. Exclude secrets, local Git history, generated dependencies, uploaded media, and personal records.
+
+With source permission, a new agent can run `pakshi pull abhyas` to retrieve the live revision using a short-lived credential for that project. Verify the selected commit ID. Report newer drafts separately. A developer who wants to continue a draft can select one without changing the deployed site.
+
+The handoff succeeds when a second agent can add a field, rebuild, and publish without access to the original developer's machine. Current bookings and published corrections must survive. A standalone team retains its own source control and release history.

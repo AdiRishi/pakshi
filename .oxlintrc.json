@@ -96,7 +96,6 @@
     ]
   },
   "ignorePatterns": [
-    "experiments/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",

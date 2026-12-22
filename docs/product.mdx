@@ -1,0 +1,86 @@
+---
+title: "The product contract"
+description: "Follow the contract between the owner, the coding agent, and the installed application through a first delivery and a later redesign."
+sidebar:
+  label: "Product contract"
+  order: 1
+---
+
+A training company asks for a course catalogue. A visitor should be able to request places for a group and suggest dates. Staff will confirm a date later. The owner needs to edit the catalogue. A second developer may take over the project next month.
+
+That is enough to start. The owner should not have to choose a database, a framework, a payment integration, or a hosting plan to see a working site.
+
+## What the product delivers
+
+**For the owner**, the deliverable is an application they control. They can try it before connecting live services, keep the editable content, and recover its source without the original developer.
+
+**For staff**, Studio opens the operations their role permits. A coordinator sees requests. An editor sees drafts and publication controls. A permission-aware record browser covers custom collections. The site can supply a specialised view for more complex work. Every staff action remains available to an authorised client without Studio.
+
+**For the visitor**, the site explains what happened. Submitting a preferred date produces a request. Confirmation produces a booking. A purchase gives the named recipient access even when payment completes after the browser closes.
+
+**For the site author**, Pakshi is a set of capabilities inside a full application. The team can build a private assessment or a new booking rule entirely in site code. It needs no platform release for a new business idea.
+
+## From a brief to a project
+
+Pakshi supplies one public entry point for site-building agents. Its job is to recognise an existing project or create a new one, then direct the agent to the guide for the installed version. Exact CLI names below illustrate the intended workflow.
+
+```sh
+pnpm create pakshi abhyas
+cd abhyas
+pnpm dev
+```
+
+A new site is a conventional TanStack Start application using React, TypeScript, Vite, and Tailwind. A versioned guide in the project tells the agent how to run, check, and hand back this site. The owner gets the source and lockfile. The application consumes installable packages. It needs no checkout of the platform repository and no Cloud account for local work.
+
+```text
+abhyas/
+├── AGENTS.md          Instructions for this installed version
+├── pakshi.config.ts   Enabled modules and site definitions
+├── package.json
+├── pnpm-lock.yaml
+├── vite.config.ts
+└── src/
+    ├── routes/        Pages and server functions
+    ├── components/    Site-owned rendering
+    ├── collections/   Typed data definitions
+    ├── actions/       Business operations
+    └── studio/        Optional staff views
+```
+
+Include a working editable page in the starter. Add feature directories as the site grows. An existing site keeps its installed version and deployment target. An agent working in it can ask the local CLI for documentation matching its installed modules. A redesigned component must continue to display staff edits.
+
+## Draw the business boundary
+
+The agent can choose a layout. It cannot infer whether an employee may see colleagues' requests. For this site, the owner chooses to show a request only to its creator and authorised coordinators.
+
+The site reads [published courses](/capabilities/content) and accepts a [group enquiry](/capabilities/forms). Later, its own server code can create and manage private bookings. A staff action might look like this.
+
+```ts
+const actor = await site.auth.requireStaff()
+if (!canConfirmBookings(actor)) return "forbidden"
+
+const booking = await site.data.bookings.get(id)
+if (!booking) return "missing"
+if (booking.version !== reviewedVersion) return "conflict"
+if (booking.status !== "pending") return "conflict"
+if (!booking.requestedDates.includes(date)) return "invalid"
+
+return site.data.bookings.update(id, {
+	ifVersion: reviewedVersion,
+	changes: { status: "confirmed", confirmedDate: date },
+})
+```
+
+The business defines the role and acceptable dates. Pakshi verifies the [staff identity](/capabilities/identity) and the [conditional write](/architecture/data). A second coordinator cannot overwrite the decision with an earlier copy. A site that also promises a fixed number of seats needs a separate capacity guarantee.
+
+## Make a review useful to the owner
+
+The agent should verify both sides of the task. Submit as one visitor. Find the request in the staff inbox. Sign in as another visitor and verify the request stays private. Correct the title as an editor and publish it without rebuilding the site.
+
+The starter supplies a project check covering types, tests, a production build, and schema changes. For a shareable preview the agent gives the owner a visitor URL, an expiry, and the steps to try. Explain which services use test data. Deliver editor access privately. The [handoff contract](/operations/ownership) keeps sharing, ownership, and publishing separate.
+
+## Change the site with a different agent
+
+A month later, the owner asks for a redesigned catalogue and a new dietary requirements field. The new agent recovers the source behind the live release and sees newer drafts separately. It adds the field without resetting storage and submits a new build for review.
+
+The old requests still open. Two titles corrected by staff still appear. An existing booking still belongs to the same customer. If the owner rolls back the design, the request received during the rollout remains in the inbox. This is the acceptance criterion for the complete handoff.

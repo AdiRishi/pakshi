@@ -1,0 +1,66 @@
+---
+title: "The system boundary"
+description: "Two Workers serve each site. One runs the application the team wrote. The other runs the modules entrusted with its data and credentials."
+sidebar:
+  label: "System architecture"
+  order: 2
+---
+
+The most useful question when adding a feature is **who can make this promise?** The training company can promise to accept a date suggested by a learner. Only Forms can issue a receipt for a stored submission. Only Payments can say that a charge cleared.
+
+## What runs where
+
+```mermaid
+flowchart TB
+  visitor[Visitor] --> site[Site Worker]
+  site -->|Server SDK| runtime[Pakshi Runtime]
+  editor[Studio or custom admin] -->|Staff API| runtime
+  provider[Payment provider] -->|Verified callback| runtime
+  runtime -->|Private hook or event| site
+  runtime --> records[(Environment database)]
+  runtime --> media[Media storage]
+  runtime --> queue[Background delivery]
+```
+
+The arrows show logical connections. In managed hosting, the dispatcher and private SDK gateway select the right Workers. The caller never selects a database.
+
+**Site Worker.** The team owns a full application backend. It can call external services, calculate a wellbeing score, enforce its own booking policy, or use packages of its choice. It operates on its own data through a server-only client. Treat site code as trusted with the capabilities of that application and untrusted with the host's infrastructure.
+
+**Pakshi Runtime.** The host assembles the modules enabled in one environment. Each module owns its operations, storage, migrations, and failure handling. The Runtime supplies the current caller and environment. It holds database and object storage bindings, managed provider credentials, and background execution authority. No raw storage API crosses the site SDK.
+
+**Staff clients.** Studio is optional. Every supported administrative operation has an authenticated API, including invitations, publishing, inbox access, provider setup, and retrying a failed job. Studio and bespoke admin tools use the same operations. Removing Studio cannot disable an operation or weaken its permission checks.
+
+## Follow one request
+
+1. A visitor opens a public page. The site can render static content without an SDK call. A catalogue page requests the public revisions it needs in one query.
+2. To add personal progress, the site resolves the visitor's session and asks Access about the visible recordings in bulk. The Runtime derives authority from the current invocation. The site decides which results to return to this visitor.
+3. A staff member using Studio follows a different path. The staff API checks the role and target before returning drafts. When an action needs site code, the Runtime forwards only its scoped actor and inputs. The management session stays on the trusted origin.
+
+One site bug can expose its own records. The platform must still prevent a second site or preview from reading them. A site's custom `paid` field can never grant a payment-backed entitlement.
+
+## Keep business rules with their owners
+
+A site that sells one course should not have to model an entire storefront. A team that wants only sign-in should not need a customer directory. Each module declares only the capabilities needed for the operations the site enables.
+
+The same distinction applies inside Pakshi. Content needs fields, blocks, and draft revisions. Payments needs durable attempts and verified transitions. The two modules share a hosting and contract model, but each controls its own storage and implementation. The public SDK can stay small even when a module needs specialised infrastructure.
+
+## What changes between hosts
+
+<Tabs>
+  <Tab title="Standalone">
+    The team's CLI or CI provisions the Site Worker and Runtime in its Cloudflare account. A private service binding connects them. The team controls deployments, staff access, and source history. Serving and upgrading the site require no Pakshi Cloud account.
+  </Tab>
+  <Tab title="Managed">
+    Pakshi Cloud adds organizations, source custody, isolated builds, previews, domains, and fleet operations. A dispatcher routes visitors to the Site Worker. A private gateway connects the site's SDK to the assigned Runtime. Existing traffic stays independent of the project management database.
+  </Tab>
+</Tabs>
+
+The Runtime and the public SDK cannot depend on Cloud. Given equivalent configuration, providers, and data, an application must work under either host without source changes. Moving live records, credentials, and domains between accounts is a separate migration.
+
+## State that must outlive a deployment
+
+A **project** holds source and settings. An **environment** is one running instance, such as production or a preview. It owns its database, media, credentials, and outstanding work. A **release** selects code and compatible contracts for that environment.
+
+A new release can replace both Workers. It cannot erase a form submission, undo an editor's correction, or redirect a payment callback to another project. The [release protocol](/operations/releases) enforces this across deployments. The [recovery protocol](/operations/recovery) applies when the data itself must change.
+
+Continue with [module contracts](/architecture/modules) to add a feature, or [hosting and isolation](/operations/hosting) to connect the Workers.

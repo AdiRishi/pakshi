@@ -1,0 +1,58 @@
+---
+title: "Diagnostics and recovery"
+description: "Identify which part of a live operation failed, choose the smallest repair, and preserve authority and payment history during a restore."
+---
+
+A learner reports that they paid but cannot watch a recording. Resending a receipt is harmless in some cases. Granting access to the account that filed the report could give someone else's purchase away.
+
+## Diagnose before changing anything
+
+When the learner reports a denied visit, the Runtime checks the session and issues a short-lived support reference. An operator with diagnostic access can inspect the reference for the selected environment. The reference grants no access on its own.
+
+```text
+$ pakshi inspect pk_8f32 --env production
+Payment               Verified
+Access for recipient  Granted
+Reported visit        Denied
+Account at report     Different from recipient
+```
+
+Here the learner should sign in with the account used for the purchase. The operator can identify that mismatch without seeing either account's email. A checkout ID alone cannot establish which account tried to watch. Report an unknown account when no visit supplies that evidence.
+
+Report payment, delivery, and current access independently. A prior purchase can grant access while a new payment remains pending. Read these facts from the owning modules so the answer survives log expiry. Require separate permission to retry a delivery, change a grant, or restore data. Audit those actions and recheck current state before acting.
+
+## Attribute a failure to the right release
+
+Give each request an opaque reference. Link attempts through the business operation, delivery, or workflow ID. Record the actual site build, Runtime version, and environment. Keep private source maps with the build.
+
+Cloud scopes log queries to the authorised deployment. A hostname can change owners. Match provider-assigned Worker versions to a retained deployment history before showing an event. Withhold events whose owner cannot be established. Site-supplied labels are insufficient.
+
+Limit raw log access, redact sensitive inputs, and expire detailed traces. Track failed releases, backup failures, exhausted deliveries, and the age of unresolved payments. One overdue purchase on a quiet site is actionable even if the overall error rate stays low.
+
+## Choose a repair
+
+| Failure | First action |
+| --- | --- |
+| Broken application build | Activate a [compatible release](/operations/releases) against today's data. |
+| Incorrect course title | Publish a corrected content revision. |
+| Email delivery failed | Retry the saved delivery without resubmitting the form. |
+| Provider accepted a request but its result is unknown | Reconcile the [original purchase](/capabilities/checkout) before sending another request. |
+| Data loss beyond a targeted repair | Isolate the environment and recover the database. |
+
+## Restore an environment
+
+A database restore rewinds local records. It cannot rewind a bank, an email provider, a workflow host, or a staff member's browser.
+
+1. **Stop writes.** Isolate the affected environment. Stop earlier writers, jobs, and consumers. Preserve incoming callbacks outside the store being restored. Take a recovery bookmark and preserve the latest available state.
+2. **Recover a compatible release and schema.** Use D1 Time Travel or a protected backup. Retain immutable media objects through the recovery window. Rehearse on isolated storage with outbound effects disabled. A Postgres deployment needs an equivalent recovery procedure.
+3. **Invalidate old authority.** Issue a new recovery generation outside the rewind and install it in the recovered environment before admitting writers. Reject old version tokens, approvals, and queued write authority. Invalidate restored sessions and sign-in tokens. Reconcile grants and revocations with current authority. Keep access disabled wherever that evidence is missing.
+4. **Reconcile external work.** Match later submissions, payments, messages, grants, and workflow runs by their original business identities. Recover outstanding obligations without repeating completed effects.
+5. **Reopen only reconciled operations.** Reauthorise each replay. Keep affected operations paused for manual review when the outcome is uncertain.
+
+### A checkout can still be payable
+
+A buyer opens a provider page at 10:05. At 10:10 the operator restores the database to 10:00. The provider can still accept payment through that original page. Checking for completed charges would miss it.
+
+Preserve the purchase key, checkout ID, buyer, recipient, agreed terms, merchant connection, and known provider references outside the rewind. Include attempts whose replies never arrived. Resume the original session after fresh authorisation. A replacement requires evidence that the first session cannot accept payment and no payment is pending or successful.
+
+A recovery drill must cover a payment through that original link, a revoked staff session, and a stale approval whose numeric revision happens to match a restored record.

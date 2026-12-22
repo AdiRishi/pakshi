@@ -1,0 +1,54 @@
+---
+title: "Editing and publication"
+description: "Staff can correct one field, arrange a page, or withdraw an entry. The same publishing rules apply in Studio and a custom admin client."
+---
+
+An editor corrects the title of a course. The catalogue and detail page must keep showing the existing title until the correction goes live. Once published, both read the new title. Next month's redesign must preserve the correction.
+
+## What the site defines
+
+The site author declares structured fields for fixed content, references for shared entries, and the block types the application knows how to render. Staff fill those fields and arrange instances of supported blocks. A new testimonial needs no build. A new kind of interactive exercise needs rendering code.
+
+Keep the layout and rendering in application code. A bespoke staff screen can offer a richer way to edit a course. It calls the same authorised operations as Studio. The product does not require a visual page builder.
+
+## What the Runtime exposes
+
+A [collection](/architecture/data) with `publishing: true` requires Content. It has one stable entry ID and separate draft and public revisions. Enabling it changes which SDK operations exist.
+
+| Caller | Authority |
+| --- | --- |
+| Site server | Read public courses through `site.content.courses`. No raw `site.data.courses` operation can reveal drafts. |
+| Editor | Save a draft and preview it through an authorised staff context. |
+| Publisher | Promote a reviewed revision or withdraw a public entry. |
+
+Apply visibility to list results, direct lookups, expanded relationships, and media. An authorised preview may use draft references. The public representation never falls back to one.
+
+Media owns uploads and immutable object keys. The host supplies object storage through an adapter such as R2. Serve restricted media only after checking access. Keep referenced objects while versions that need them remain recoverable. A deployment that disables uploads must leave the stored files intact.
+
+## Publish a specific revision
+
+```ts
+await staff.content.courses.publish(courseId, {
+	ifVersion: reviewedVersion,
+})
+```
+
+Check the publisher's current permission and the exact version they reviewed. Verify that every active reader can render the proposed field and block types. If another editor has changed the draft, keep the public revision intact and return the conflict.
+
+Commit the new public revision and its cache invalidation work together. Withdrawal performs the inverse visibility change with the same safeguards. A generic field update cannot change publication state. Neither operation needs an application deployment.
+
+## Serve a page after publication
+
+A static page makes no Pakshi data calls. Installing Content or Auth must not cause a session or catalogue lookup on every visit.
+
+A learner dashboard can reuse public course data while calculating private progress separately. Cache only results that tolerate staleness. Scope public data keys by project, environment, locale, query, and representation. Never reuse a shared result for private access checks, draft previews, or a final checkout price.
+
+A route must explicitly opt into shared page caching. A cache hit can skip site code. If the same URL can show a signed-in learner's progress, keep the rendered response private unless the request can bypass shared caching before lookup.
+
+### Invalidate all affected views
+
+Track the entries and references used by a detail page. Track the collection for a catalogue so a newly published course invalidates lists that never included it. A draft save invalidates neither.
+
+Deliver invalidation through the [outbox](/architecture/execution). With Workers Cache, an authenticated callback must reach the **Site Worker entrypoint that cached the page**. The Runtime and a separate admin entrypoint cannot purge it directly. Group tags, invalidate any dependent data cache, and retry failed purges.
+
+If the Runtime cannot save the job, publication fails. If a purge fails after commit, the new revision stays live. Bound staleness with expiry, including late renders and KV propagation. Content requiring immediate withdrawal must bypass shared caching.
