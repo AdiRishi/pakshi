@@ -1,0 +1,48 @@
+---
+title: "Forms and the staff inbox"
+description: "A submission creates a durable receipt. Follow a group enquiry through validation, a lost reply, staff retrieval, and email delivery."
+---
+
+A visitor asks a training company for five places on a preferred date. The site's success screen says **Request received** and shows a reference. Staff see one enquiry in their inbox. Only a coordinator can promise a date.
+
+This is the first complete feature to build. It exercises the site SDK, the trusted Runtime, a database, and an authorised staff operation. Email is optional. The flow works before Studio exists.
+
+## Define the boundary
+
+The site owns the form's presentation and any customer-specific rules. Forms owns the active definition, validated answers, original submission, and receipt. Email owns delivery. If the company later needs a booking calendar, the site can create a booking that references the submission. Forms never interprets a preferred date as a reservation.
+
+Here is the intended shape of the call inside a site server function. The field names come from this site's group enquiry form.
+
+```ts
+const receipt = await site.forms.submit("group-enquiry", {
+	revision: displayedRevision,
+	idempotencyKey: submissionKey,
+	answers: { name, places, preferredDate },
+})
+```
+
+The service binding identifies the environment. The site cannot pass a database, a notification recipient, or a project ID to redirect this request. Site code must still check the caller's authority for a private form.
+
+## Decide what to accept
+
+A site author declares supported controls and any fields application logic relies on. Staff can change labels, choices, and other questions within that contract. Publishing a form that removes a required business field or needs an unsupported control must fail while preserving both the draft and the last working revision.
+
+Give each attempt a key before sending it. Keep that key across a double-click, a timeout, and a retry of unchanged answers. Once the Runtime verifies the caller, resolve the request in this order.
+
+1. Look for an accepted attempt in this environment and form, scoped to the submitting principal or guest context. An exact retry returns the original receipt, even if staff have since changed the form. A reused key with different input is a conflict.
+2. For a new attempt, check the displayed revision against the current published definition. If it changed, return the new questions. Keep compatible answers in the form for the visitor to review. A revised submission is a new attempt.
+3. Validate answers on the server. Return field errors without creating a submission. At commit, guard the revision and claim the key atomically so two simultaneous requests cannot both create a receipt.
+
+## Commit the result
+
+Store the answers and the form revision needed to interpret them. If notifications are enabled, record the delivery obligation in the same commit. A failed commit leaves neither an accepted enquiry nor a pending email. Return the receipt after commit. It identifies the submission without granting permission to read its contents.
+
+The authorised staff API lists submissions and opens one by its receipt. The public form operation exposes neither capability. The inbox must show the original answers after a field is relabelled or a site release is rolled back.
+
+Email runs through [background delivery](/architecture/execution). An unavailable provider leaves the enquiry readable. An authorised operator can retry that notification without submitting a second enquiry.
+
+## Prove the first implementation
+
+Install the packed CLI and SDK outside the monorepo. Start the two Workers locally with test providers. Submit the form in a visitor session, drop the reply after commit, and retry. In an independent staff session, find exactly one record with the original answers and the matching reference. The visitor cannot open it through the staff API.
+
+Then change the form while another visitor is filling it out. The visitor must get a chance to review the new questions. Staff can still read the earlier submission. Turn off email and repeat the request in a site with no email provider configured.

@@ -1,11 +1,9 @@
 # Working on Pakshi
 
-For a local design handoff, check `$(git rev-parse --git-common-dir)/pakshi-context.md`. When present, read and follow it before continuing work, including after compaction and in delegated tasks. Keep private discussions out of Git and the published documentation.
+Check `$(git rev-parse --git-common-dir)/pakshi-context.md` for a local design handoff. When present, read and follow it before continuing work, including after compaction and in delegated tasks. Keep private discussions outside the repository.
 
-The Blume site lives in `docs/`. Run `pnpm docs:dev` to read it and `pnpm verify` before committing. Mark proposed APIs and commands as examples until an external site can run them.
+Read `docs/product.mdx` and `docs/system.mdx` to establish the product and trust boundaries. For implementation sequencing use `docs/roadmap.mdx`. Find the relevant operation in `docs/index.mdx` before changing its contract. Follow `docs/contributing/workspaces.mdx` for package boundaries and `docs/contributing/development.mdx` for test placement and verification.
 
-Read `docs/roadmap.mdx` and `docs/decisions.mdx` before choosing an implementation path. Use `docs/contributing/package-map.mdx` to find owners and `docs/contributing/testing.mdx` to choose a test level. Keep the local experiments independent of product code.
+Use `CONTRIBUTING.md` for working commands. The product examples in the specification describe the target interfaces. Run `pnpm verify` before committing.
 
-Use the installed versions' documentation for tooling changes. Start with `node_modules/turbo/docs/README.md` for task configuration and `node_modules/blume/skills/blume/SKILL.md` for documentation.
-
-Create packages when they have a caller. Keep private workspaces unversioned. Use package exports across workspace boundaries and keep tests under a separate `tests/` directory that mirrors `src/`.
+For Turbo changes start with `node_modules/turbo/docs/README.md`. For Blume changes start with `node_modules/blume/skills/blume/SKILL.md`. Keep the specification focused on what a new contributor needs to build. Describe a failure through its effect on a caller and the required recovery.

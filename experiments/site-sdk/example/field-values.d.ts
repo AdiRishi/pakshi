@@ -1,2 +1,0 @@
-export type FieldValues = { readonly "text": string, readonly "boolean": boolean, readonly "datetime": globalThis.Date }
-export type FormField = { readonly "id": string, readonly "label": string, readonly "required": boolean, readonly "kind": "text" } | { readonly "id": string, readonly "label": string, readonly "required": boolean, readonly "kind": "choice", readonly "options": readonly [string, ...Array<string>] }

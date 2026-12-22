@@ -1,0 +1,47 @@
+---
+title: "Identity and permissions"
+description: "Separate site users, customers, and staff so a change of employment cannot revoke a purchase or revive an old deployment grant."
+---
+
+Priya edits courses for one school and buys a recording from it. She uses the same email address for both. When she leaves the school, her next attempt to edit a course must fail. She keeps her recording and her staff role at another school.
+
+## Which identity answers the question?
+
+| Operation | Authority |
+| --- | --- |
+| Read my booking | The site verifies the signed-in user and checks the booking's owner. |
+| Watch my recording | Access evaluates grants for the customer linked to the verified account. |
+| Publish a course | Content checks a current staff grant for the operation in this environment. |
+| Deploy a site | The host checks project authority and the credentials used for deployment. |
+
+Better Auth supplies sign-in and sessions. `site.auth.requireUser()` returns a user in this site's environment. A site can install Auth without any commerce tables. For an external identity, use the issuer and subject to locate the login.
+
+A customer is a separate business record. Checkout can resolve or create that record on the first purchase that needs it. Never link a purchase to an account solely because the emails match. The saved recipient survives sign-out and subsequent [payment confirmation](/capabilities/checkout).
+
+## Keep staff authority off the public site
+
+Serve the staff API and trusted Studio UI on a management origin separate from site code. Managed staff use their Cloud account and an explicit project grant. Standalone installations bootstrap the first staff member through the authenticated deployment. Use separate origins, secret material, host-only cookies, and tables for staff and site users even if both directories use the same database.
+
+The management API verifies the session, request origin, project, environment, and current grant on every protected call. Use the authentication handler's browser protections. Cover direct server endpoints with equivalent origin and request forgery checks. A cached role must not keep a revoked privilege alive.
+
+A team can invite an editor without granting source or deployment access. A custom screen runs on a separate origin or in an isolated frame. A site-defined staff action receives a verified site-specific actor and the authorised action context through a private connection. Neither the staff session cookie nor a host credential reaches the Site Worker. Protected Runtime operations recheck their own authority.
+
+## Assign a Cloud project
+
+Each Cloud account starts as the sole owner of a personal organization. A saved project belongs to one organization. Its creator becomes its first project admin. When several organizations are available, choose the destination at project creation. Keep subsequent commands linked to the stable project ID.
+
+* An organization owner controls membership, billing, ownership, and all projects. Keep at least one owner.
+* An organization admin manages existing and future projects, including replacing a project admin. A project grant cannot remove inherited authority.
+* A member can create projects and work on assigned projects. The organization can grant an external developer access to just one project.
+
+Tie inherited assignments to the current membership. On departure, revoke the applicable assignments, staff invitations, and delegated credentials. Rejoining creates a new membership without the previous grants. The organization retains the project and source. A [project transfer](/operations/ownership) changes the owning organization.
+
+## Limit a CLI session
+
+Developers and coding agents use the same OAuth grant. The CLI offers a project-scoped login, a read-only preset, and a way to list current scopes. Show the selected project, environments, and requested permissions in the browser. Preselect the ordinary development permissions allowed by the current role. Allow the user to deselect them. The grant covers subsequent calls without prompting for each operation.
+
+Check the intersection of current authority and the session grant. Losing a permission takes effect on the next call. Gaining a role never silently widens an existing session. CI can hold narrower credentials. Treat project transfer, billing, and organization administration separately.
+
+Make a denial actionable. For example, a session may inspect an email failure but lack permission to retry it. Identify the missing permission and target. A new login can request only rights the person holds. Use `pakshi login --read-only` for investigation and `pakshi auth scopes` to inspect the grant. Exclude raw logs from the read-only preset by default.
+
+**Publishing is powerful.** Someone who can change production application code can use every capability available to that application, including its own integration secrets. It confers no automatic staff session, access to unrelated projects, or access to payment credentials held by the Runtime.

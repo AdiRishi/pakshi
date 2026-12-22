@@ -1,0 +1,40 @@
+---
+title: "Local development and verification"
+description: "Build one local launcher for site developers, agents, and CI. Use it to check both sides of a request without live provider credentials."
+---
+
+Start two copies of the same site. Send the same submission key to each with different answers. The staff inbox in each copy must contain its own answers and reject the other copy's credentials. Receiving two successful HTTP responses would miss the most important failure.
+
+## One launcher, three lifetimes
+
+The site project and the Pakshi monorepo have different commands. This page specifies the launcher an agent will get in a **generated site**. For the current repository, follow [the contributor guide](https://github.com/AdiRishi/pakshi/blob/main/CONTRIBUTING.md).
+
+| Caller | Code | State |
+| --- | --- | --- |
+| A developer running `pnpm dev` | Vite with hot reload | Keep local edits and records across restarts. |
+| An agent requesting `pakshi dev --fresh` | Vite with isolated providers | Seed a disposable environment. Remove its state on exit. |
+| CI verifying a build | The actual compiled candidate | Start clean or upgrade the previous release in place for a migration test. |
+
+Use the standalone assembly to resolve locked Runtime packages and local bindings. Run the Runtime in Miniflare and the Site Worker through the Cloudflare Vite integration. Provide a separate authorised staff endpoint even without Studio. Select local adapters for enabled services only. Reserve Alchemy for work that exercises actual provisioning.
+
+Allocate a Worker registry, storage directory, ports, and credentials per run. Set `CLOUDFLARE_DEV_REGISTRY_PATH` to a directory shared only within that run. Identical Worker names are valid in separate registries. Bind to loopback. Give site and staff clients different hostnames and host-only cookies. Changing ports alone does not isolate cookies. Use separate browser profiles for independent actors.
+
+Expose readiness after a site read reaches its own Runtime and an authorised staff request succeeds. Print available URLs. Supply a machine-readable event with run ID, addresses, and build identity without embedding credentials. Preserve a persistent environment on errors. A second invocation for that checkout can reuse the running address or start an isolated run.
+
+## Put each regression at the right level
+
+**Unit tests** check a decision in isolation. A blank answer fails a required field. A price cannot silently change when a discount hook fails. Use Vitest and real in-process collaborators. Use Effect's test facilities for scopes and controlled time.
+
+**Integration tests** check a feature through its exported interface. Race two submissions against local D1 through Cloudflare's Vitest integration. Check one receipt and one pending notification through supported reads. Run shared storage contracts against local Postgres too. Give tests independent data so a single selected case and the full suite agree.
+
+**End-to-end tests** install the packed product outside the monorepo. Use Playwright for journeys that cross a browser, server, and staff session. Exercise the CLI directly where a browser adds nothing. Keep a site open across a deployment and submit through the old page. Fetching the old JavaScript alone cannot establish that the action still works.
+
+Use controlled adapters at external boundaries. Test real provider semantics in a separate trusted environment. Check the [live hosting conditions](/operations/hosting) before exposing managed services.
+
+## Give agents a short feedback loop
+
+Provide file, test name, project, and affected-workspace selection. A change to a binding or the starter can break a journey without changing its imports. Include those relationships in CI selection explicitly.
+
+Cache deterministic tasks against sources, dependency builds, configuration, fixtures, migrations, and relevant environment inputs. Keep live services, complete running stacks, and captured evidence out of the cache. Start full-stack jobs conservatively and measure memory, run time, and cache reuse before raising concurrency.
+
+For exploratory verification, give the agent a fresh run, the actor it can use, the action to try, and an independently observable result. Have it try an adjacent failure and verify the recipient's view. Record what happened, which services were simulated, and what remains unverified. Turn repeatable regressions into focused tests.

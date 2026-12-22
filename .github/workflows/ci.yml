@@ -23,11 +23,6 @@ jobs:
           install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
-      - name: Check the proposed workspace graph and folder tree
-        working-directory: experiments/packaging
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run check:map
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

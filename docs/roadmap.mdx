@@ -1,45 +1,44 @@
 ---
 title: "Implementation roadmap"
-description: "What to build first, which work can proceed in parallel, and how to tell when a team can take over a running site."
+description: "Build the whole platform through working customer journeys. The first useful release is a checkpoint on the way to a complete handoff."
 sidebar:
-  label: "Roadmap"
-  order: 2
+  label: "Implementation roadmap"
+  order: 3
 ---
 
-A site owner gives a coding agent [one link](/sites/agent-brief) and a short brief. Staff take over the resulting website. A month later, a second agent can change the design without losing a booking or overwriting a corrected title.
+The first deliverable is a form that a visitor can submit and a staff member can open. The end goal is a team running a business on a site that another agent can maintain. Use the stages below to choose dependencies and divide work. They do not prescribe a package count, a sprint plan, or the order of every task.
 
-The roadmap covers the framework, the standalone deployment tools, Studio, and Pakshi Cloud. Teams can change the sequence as they learn. Use the [package map](/contributing/package-map) to find related work and create packages as their first callers appear.
+## 1. Deliver one enquiry
 
-## Start with one enquiry
+Start with a site outside the monorepo. Install the packed generator, CLI, and SDK. The generated application runs locally against a real Runtime. One form takes a request for five places. A staff member retrieves the same receipt through an authenticated API before Studio exists.
 
-Use [Abhyas](/sites/abhyas) as the reference site. An agent working outside the monorepo creates a TanStack Start site with the packaged CLI and SDK. A visitor requests five places. Staff retrieve the enquiry through the authorised API before Studio exists. If email fails, staff can still see the request and retry the notification.
+Use that request to establish the [module contract](/architecture/modules), trusted SDK connection, D1 storage, and [local launcher](/contributing/development). Add optional notification delivery. A site with no email provider can still collect submissions.
 
-Build the [framework](/framework/architecture), [module interfaces](/framework/modules) and [local environment](/contributing/local-development) around that interaction. It connects typed configuration, the Site Worker, the trusted Runtime, D1 and [background delivery](/framework/background-work). Use the same local environment for development, [agent verification and CI](/contributing/testing).
+The milestone is complete when the [Forms acceptance case](/capabilities/forms#prove-the-first-implementation) passes from a clean installation. A lost reply leaves one record. An email outage leaves that record readable. A change to the form preserves earlier answers.
 
-The [local enquiry experiment](/experiments/local) already exercises the browser, two Workers, and a staff inbox. The milestone adds package installation, the real CLI, staff authentication, and reliable notification delivery.
+## 2. Run the same application on both hosts
 
-## Run the same site on both hosts
+Produce an immutable application build and deploy it in the team's own Cloudflare account. Redeploy it, take an enquiry, and roll back the code. Keep the enquiry and the browser assets required by open pages. A standalone site must operate without a Cloud account.
 
-Once the CLI produces a [portable build](/hosting/releases), prove [standalone deployment](/hosting/provisioning) in the team's Cloudflare account. Change the form, deploy again and roll back the code while preserving enquiries. Repeat with [Pakshi Cloud](/hosting/environments) using the same site source and SDK. This order keeps self-hosting independent of Cloud.
+Start [managed isolation checks](/contributing/verification) alongside the standalone work. Use a private managed deployment to repeat the same journey with the same site source and SDK. The control plane needs project ownership, scoped authority, and source recovery as soon as it accepts builds. Resolve [routing and publication](/operations/hosting) before opening hosting to other teams.
 
-Investigate [managed routing](/hosting/routing) and [isolation](/hosting/isolation) early, alongside standalone work. Use [two projects and a preview on Cloudflare](/hosting/environments#what-to-verify-on-cloudflare) to check where requests land, what each Worker can reach and what the traffic costs. Local experiments leave those questions open. Use the results to settle the publisher design.
+## 3. Put staff in control
 
-## Give a team a site it can run
+Give a training company a course catalogue, an inbox, and its own domain. An editor can manage media, compose supported page sections, correct a course title, preview the draft, and publish it without involving an agent. Build Studio on the authenticated operations used by other clients.
 
-Once the staff API works, Studio and content editing can progress alongside hosting. Let staff manage an inbox, edit a course, upload media and publish pages built from [structured fields and blocks](/data/editing). Keep those operations available to custom admin clients.
+The first useful release is a site the team can operate. A coordinator can find an enquiry even if email failed. A developer can redesign the catalogue without erasing a correction. An operator can [diagnose a problem and recover the site](/operations/recovery).
 
-**A useful first release** lets a team run its course catalogue and enquiries on its own domain. Staff can publish a correction without an agent. A redesign leaves the correction intact. Operators can diagnose a missed notification and [recover the site's data](/hosting/operations). Use the team's experience to guide the wider build.
+## 4. Expand independent capabilities
 
-## Grow the rest of the platform in parallel
+Several tracks can progress as soon as their underlying contracts work.
 
-**Custom applications.** Use [collections](/data/collections), [typed queries](/data/queries) and [customer sign-in](/accounts/identity) to turn the enquiry into a private booking history. Abhyas owns the [confirmation rules](/sites/server-code). Give its agent the tools to add bespoke staff views, scheduled actions and [workflows](/framework/workflows) that survive deployments.
+* **Custom applications.** Combine site login, private records, and staff actions into a booking history. Add time-zone-aware schedules and a durable approval flow that can outlive a release.
+* **Commerce.** Start with one recording and one merchant. Verify the learner gets access after leaving checkout. Add regional providers, subscriptions, carts, inventory, orders, and fulfilment. A recurring membership and a direct purchase must coexist.
+* **Managed delivery.** Accept local builds and both forms of CI. Add anonymous previews once the isolation and abuse controls hold. Complete project claims, transfers, and source recovery by another agent.
+* **Portability.** Ship an independently authored module and provider using the same extension contracts as built-in features. Run the same site on Postgres. Upgrade Pakshi and the site's schema independently on both hosts.
 
-**Managed hosting and handoff.** Give hosted projects an owning organization, [scoped access](/accounts/cli-access) and recoverable source from the outset. Accept local builds, customer CI and Pakshi CI. Let a client [take ownership](/accounts/transfers) and invite a developer back. Open [anonymous previews](/hosting/previews) once isolation, expiry, abuse controls and cost limits hold in practice.
+## Accept the handoff
 
-**Commerce.** Start with [one paid recording](/commerce/checkout). A learner closes the tab after paying and still receives access. Choose the first provider around a team's merchant account. Expand to regional providers and recurring memberships. Cancelling a membership must leave a separate purchase intact. Stores can add [pricing rules](/commerce/pricing), carts, inventory, orders and fulfilment independently of direct checkout.
+An owner starts with a brief and the public agent guide. Staff edit the result. Customers make bookings and purchases. A different agent recovers the live source, adds a field, and publishes a new build. Check today's data, tomorrow's scheduled work, and the effect of rolling back.
 
-**Extensions and upgrades.** Exercise the public contracts with an independently distributed module and provider as the first-party features grow. Run the same site against Postgres as well as D1. Evolve [site data](/data/migrations) and [Pakshi itself](/data/upgrades) independently on both hosts, including sites with pending work.
-
-## Keep returning to the handoff
-
-Try the product as a site team would, starting with the [owner's brief](/sites/abhyas) and the public guide. Once staff have edited courses and customers have made bookings, have a different site agent recover the deployed source and add a field. The new version should show both the corrected titles and the old bookings. Repeat with another business to catch assumptions specific to Abhyas.
+Repeat with another business whose workflow differs from a course provider's. Business-specific decisions should stay in that business's site code.

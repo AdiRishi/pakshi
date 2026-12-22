@@ -1,0 +1,44 @@
+---
+title: "Build, publish, and roll back"
+description: "Define what a team reviews, what the publisher can change, and what must remain available when a deployment fails or rolls back."
+---
+
+A team reviews build 42. The next commit produces build 43. Choosing 42 must publish the application the team saw, even if the preview URL now shows 43. If the files for 42 have expired, ask for another review. An authorised team can also deploy directly without a separate approval step.
+
+## Three identities in a release
+
+| Identity | What it fixes | What can change independently |
+| --- | --- | --- |
+| Source revision | Files, project instructions, migrations, and dependency lockfile | New drafts and commits |
+| Build ID | Worker modules, public browser assets, and release manifest | Target environment and provider connections |
+| Deployment number | One activation of a build, Runtime, and bindings in an environment | Editorial revisions, submissions, and transactions |
+
+Each environment advances its deployment number on every switch, including a rollback or Runtime upgrade. Reusing a previous build ID does not revive an old publishing job.
+
+Local builds, customer CI, and Pakshi CI produce the same build format. A prebuilt upload can go to preview or production. Promote the saved bytes without rebuilding. Capture the source used for the build, including relevant uncommitted files for a local build. Record whether Pakshi built the source or the caller supplied the pair. A supplied snapshot alone cannot prove its origin.
+
+The manifest identifies the source revision, file digests, toolchain, compatibility settings, SDK contract, modules, handlers, workflow revisions, and schema changes. Environment settings belong in the Runtime. A test value embedded by Vite or prerendering requires a new build to change it.
+
+## Separate the builder from the publisher
+
+Treat package installation, build plugins, project configuration, and uploaded output as untrusted. The managed builder runs in isolation without deployment credentials. Only the publisher can choose production bindings. Validate incoming files and requirements and construct a fresh binding set. Reject a build that asks to select a database or another site's Runtime.
+
+The standalone CLI and the managed publisher use the same deployment plan. The CLI runs it with the operator's authority. Pakshi Cloud coordinates resumable stages through Workflows and a trusted provisioning job.
+
+## Activate a build
+
+1. Resolve the target project and environment. Check the caller, current ownership, deployment number, file digests, provider capabilities, and compatibility with active site code and jobs.
+2. Provision any missing resources. Alchemy manages the environment's durable resources. A layout edit can skip provisioning. Disabling media disconnects the bucket while preserving its files. On retry, verify ownership before reusing a resource.
+3. Apply [compatible migrations](/architecture/migrations). Assemble the trusted Runtime with the selected implementations. Keep the previous release usable until the new one can take traffic.
+4. Stage the public, content-hashed browser assets for both builds. Exclude private files, drafts, and source maps. A page open before deployment must still load its scripts afterwards. Verify older clients can call the new server functions.
+5. Recheck permission, ownership, and the expected deployment number under the environment's publication coordination. Activate the selected build with the target's bindings. Confirm what is serving before marking the release live.
+
+Production keeps its own records and secrets. Publishing application code never copies a preview database. Editors can publish reviewed content through a separate operation without rebuilding the site.
+
+## Recover an interrupted publication
+
+If preparation fails, leave the current release active. Record completed steps and retain allocated storage for retry. If an upload times out, its outcome is unknown. Pause conflicting changes for that target and reconcile the actual deployment with the last authorised intent. A number checked locally cannot cancel an upload already in flight.
+
+Rollback follows the same activation path with a prior compatible build. Keep the current database, editorial revisions, and provider connections. Retain public assets for open pages in both directions. Keep [workflow code](/architecture/execution) and its dependencies for the lifetime of existing runs, even beyond the normal rollback window.
+
+Before accepting a publisher implementation, interrupt an upgrade after provisioning, submit an enquiry through the previous release, and retry. Then roll back with a page from the new release open. Staff must still find the enquiry and the open page must remain usable.

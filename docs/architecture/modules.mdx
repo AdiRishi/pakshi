@@ -1,0 +1,78 @@
+---
+title: "Modules and the site SDK"
+description: "Trace one capability through a site declaration, a checked deployment plan, and a Runtime handler. Keep Effect and provider details inside Pakshi."
+---
+
+Enabling Forms lets a site collect submissions. It need not install a mail service. Enabling a notification adds a requirement for email. The site author chooses the behaviour, the host supplies the implementation, and the module defines what success means.
+
+## A site declares capabilities
+
+```ts
+import { defineSite } from "pakshi"
+import { forms } from "@pakshi/forms"
+
+export default defineSite({
+	modules: {
+		forms: forms({ notify: "admissions" }),
+	},
+})
+```
+
+The configuration key names `site.forms`. The package name tells the package manager what to install. A persistent module ID identifies the owner of records, migrations, and pending work. Renaming an SDK property cannot detach the old data.
+
+The notification setting names a configured destination. In a preview the host binds a test inbox. In production it must resolve an authorised recipient and email provider. Report an unresolved requirement at the declaration before activating the release.
+
+## A module defines the contract
+
+Each public operation declares its input, result, and expected failures. Separate site operations, staff operations, and internal services. A site's submission method must not expose the staff inbox. Neither client needs a method for changing the status of a delivery. A module can use SQL directly inside its implementation. It does not have to model every operation as a content edit.
+
+For a module with both public and trusted code, keep the parts together by feature.
+
+| Part | Forms example | Consumer |
+| --- | --- | --- |
+| `modules/forms/contract` | Field identities, submission and receipt schemas, staff operations | Site build and Runtime |
+| `modules/forms/site` | `forms()`, configuration options, generated client types | Customer application |
+| `modules/forms/runtime` | Submission handler, database changes, inbox, notification handoff | Trusted host |
+
+The contract drives validation and the public declarations. Use Effect v4 schemas, services, and layers inside Pakshi. Generate module declarations when releasing the package. Expose ordinary TypeScript values and Promise-returning methods to site authors. Preserve distinct IDs, field documentation, and the difference between an encoded timestamp and a decoded `Date`.
+
+### Infer the site-specific client
+
+```ts
+import type { Client } from "pakshi"
+import type config from "./pakshi.config"
+
+export type Site = Client<typeof config>
+```
+
+The compiler can see explicitly imported declarations while the developer edits them. A field rename should immediately invalidate stale reads and writes. Generate files for resources the build discovers, such as file-based handlers. Avoid a generation command for each field edit.
+
+After a save, Vite refreshes the validated definition, runtime metadata, and installed guide together. Preserve local records and surface an invalid definition at its source. A failed refresh must recover on the next valid save. Check a clean external consumer to ensure neither the Effect dependency nor Worker globals leak into site types.
+
+### Make requirements discoverable
+
+A declared course purchase requires a recipient. Keep the offer visible to TypeScript and put the requirement on the selected input. An agent should see the missing `recipient` and how to obtain it. Hiding the offer would leave the agent guessing why a valid product name failed.
+
+Use tagged results for decisions that depend on live data. A compiler cannot know tomorrow's catalogue or establish that a session is still valid. The Runtime rechecks authority and validates external input when the operation runs.
+
+## The host supplies the implementation
+
+1. Resolve explicit registrations and detect duplicate names, cycles, unsupported contract versions, and missing dependencies. A capability can be narrower than a provider. For instance, Subscriptions requires recurring billing even if Checkout can accept one-off payments.
+2. Match each requirement to an implementation and verify the target environment can supply it. The merchant must actually have the requested payment capability.
+3. Assemble Effect layers for the selected services. Give each invocation its own environment and caller context. Keep credentials out of shared mutable state. Run Effects at the host boundary and translate expected errors into the caller's contract.
+
+A module owns its storage and can use specialised SQL or infrastructure. It calls another module through a service operation. Subscriptions can change the access grant for a membership. It cannot delete a separately purchased recording by writing to Access tables.
+
+## Make bulk calls the natural path
+
+A page with twenty course cards needs one catalogue query and one access check over the set of recording IDs. The client should offer a bulk operation for that task. Show repeated SDK calls during development with a specific alternative. Distinguish observed calls from estimated Worker invocations on the selected host.
+
+The initial transport uses private Worker RPC. Keep request lifetime and disposal internal. The application never has to open an RPC session, manage a returned object, or depend on placement to use the SDK.
+
+## Choose the extension point
+
+A team can ship ordinary application libraries in the Site Worker. Use a **module** for a new capability with its own contract and lifecycle. Use a **provider** to implement an existing service, such as regional payment processing. Third parties use the same supported interfaces as first-party authors.
+
+A synchronous hook returns a decision before an operation commits. An event reports a fact after commit. The owning module decides which extension points exist. A pricing hook can affect a quote. A paid-event subscriber cannot veto a settled payment.
+
+Runtime extensions share the Runtime's privileges. Standalone operators select and lock implementations they trust. Pakshi Cloud selects reviewed versions from its catalogue. A customer build can request a capability but cannot inject executable code into the trusted Runtime.

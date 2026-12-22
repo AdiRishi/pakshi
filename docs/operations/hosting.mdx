@@ -1,0 +1,43 @@
+---
+title: "Hosting and isolation"
+description: "Run the same application on a team account or on Pakshi Cloud. Keep the environment and its credentials fixed for the lifetime of each request."
+---
+
+A preview and production can serve the same compiled code and receive the same enquiry key. Each staff inbox must contain only its own submission. No browser header, SDK argument, or uploaded manifest can select another environment.
+
+## Standalone
+
+One deployment command provisions two application Workers in the operator's Cloudflare account. A private service binding connects the Site Worker to its Runtime. The Runtime holds the environment database and the bindings its modules require. The staff API has a trusted address separate from the site.
+
+The CLI manages both Workers as one release. The deployment can use additional resources, including Alchemy state, without depending on Pakshi Cloud or Workers for Platforms. Site traffic must continue when provisioning tools are unavailable.
+
+## Managed
+
+Pakshi Cloud runs a dedicated Site Worker and Runtime per environment. A shared dispatcher handles public traffic. The management service holds projects, deployment records, and allocations. Serving a page requires no management database lookup.
+
+1. **Resolve the site.** Verify domain control and certificate readiness before activation. The dispatcher uses the canonical request hostname to derive a stable script name. Reject an expired preview before dispatch. An unknown site has no fallback tenant. Distinguish an unknown address from an unavailable service.
+2. **Invoke customer code.** Dispatch to the site's untrusted namespace. Set per-invocation CPU and subrequest limits. A site with no SDK reads need not contact the Runtime.
+3. **Resolve the Runtime.** The publisher binds the Site Worker to a private SDK gateway with trusted target properties. The gateway can reach the Runtime namespace for that environment class. Reject missing or inconsistent configuration. The site receives no namespace binding, database handle, or management token.
+4. **Apply the operation.** The Runtime checks the caller and invokes the enabled module with that environment's resources. Keep this direct connection independent of Cloud's deployment service.
+
+A custom domain can require a DNS change by the owner. Start with a verified subdomain and a CNAME where supported. Keep aliases and root-domain setup explicit. Claiming a project does not prove control of its domain.
+
+### Preview restrictions
+
+Separate production and preview namespaces for both sites and Runtimes. Give their SDK gateways disjoint targets. An outbound network policy cannot protect a misconfigured service binding. Enforce both boundaries.
+
+Use test adapters throughout a preview, including schedules and workflows. Restrict anonymous builds and outbound calls. Cap creation rate, compute, storage, and side effects. Make it possible to suspend one project without affecting other sites. Limit sensitive operations where they occur, even if hosting also enforces invocation limits.
+
+### Call the site from the Runtime
+
+A synchronous discount hook runs against the release preparing the quote. If that target is unavailable, stop the calculation. A trusted gateway supplies the invocation context. A public header cannot select a hook or confer internal authority.
+
+A queued event or schedule records the environment and required handler contract. Resolve a compatible release when the work runs. A domain can change owners between enqueue and delivery. Verify callback targets when activating or removing a domain, pause uncertain deliveries, and drain outstanding requests and uploads before reassignment. Keep payment webhooks on a separate host-controlled address.
+
+## When direct dispatch is insufficient
+
+The publisher must prove that the platform delivers the binding properties it assigns. It must also [reconcile a timed-out upload](/operations/releases#recover-an-interrupted-publication) before another writer can activate a different build.
+
+If either property fails on the live path, use immutable script names and one private R2 route per hostname. Switch by conditional write against the expected deployment number. Verify expiry independently on every hit. Bound any route cache lifetime from the start of the read so a late result cannot extend an old route. Wait out stale reads before reassigning a domain. An expired entry with no successful refresh cannot serve traffic.
+
+Both designs must pass the same [managed launch checks](/contributing/verification).
