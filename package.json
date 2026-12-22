@@ -1,0 +1,35 @@
+{
+  "name": "pakshi-workspace",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build && pnpm docs:build",
+    "check": "oxlint --disable-nested-config && oxfmt --check",
+    "docs:build": "blume build",
+    "docs:dev": "blume dev",
+    "docs:doctor": "blume doctor",
+    "fix": "oxlint --disable-nested-config --fix && oxfmt",
+    "prepare": "effect-tsgo patch --typescript --oxlint",
+    "test": "pnpm docs:validate && turbo run test",
+    "typecheck": "tsc --noEmit && turbo run typecheck",
+    "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm docs:doctor && pnpm build",
+    "docs:validate": "blume validate --strict"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "catalog:",
+    "@oxlint/plugins": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "blume": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "^26"
+  },
+  "packageManager": "pnpm@12.30.1"
+}
