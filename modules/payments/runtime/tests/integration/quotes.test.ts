@@ -123,6 +123,35 @@ it.effect("a fully funded basket settles once after confirmation without a merch
   }),
 );
 
+it.effect("reversing a gift-only sale restores credit, access and goods without issuing cash", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, options } = yield* storefront();
+    const claim = yield* basket(checkout, 3000);
+    const confirmed = yield* checkout.confirm(claim);
+    if (confirmed.status !== "paid") throw new Error(confirmed.status);
+    const { checkoutId } = confirmed;
+    yield* checkout.drain();
+    const request = { checkoutId, idempotencyKey: "reverse", amount: 0 };
+    expect(yield* checkout.refund(request)).toEqual({ status: "succeeded", refunded: 0 });
+    const resumed = makeCheckout({ ...options, provider: new Merchant("replacement") });
+    yield* resumed.drain();
+    expect(yield* resumed.refund(request)).toEqual({ status: "succeeded", refunded: 0 });
+    expect(yield* resumed.refund({ ...request, idempotencyKey: "again" })).toEqual({
+      status: "excess",
+    });
+    yield* resumed.drain();
+    expect(yield* orderFor(resumed, checkoutId)).toMatchObject({
+      status: "cancelled",
+      refunded: 0,
+    });
+    expect(yield* resumed.access.read.resources("kim")).toEqual(new Set());
+    const inventory = yield* resumed.commerce.staff.overview();
+    expect(inventory.stock).toMatchObject([{ onHand: 5 }]);
+    expect(inventory.giftCards).toMatchObject([{ balance: 3000 }]);
+    expect(merchant.issued.size).toBe(0);
+  }),
+);
+
 it.effect(
   "a failed checkout start resumes with the saved merchant and holds until verified expiry",
   () =>

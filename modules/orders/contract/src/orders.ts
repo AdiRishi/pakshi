@@ -95,7 +95,7 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: positive });
+export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: Schema.Natural });
 export type RefundEvidence = typeof RefundEvidence.Type;
 
 export const StaffOrder = Schema.Struct({
