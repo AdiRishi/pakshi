@@ -411,3 +411,27 @@ it("does not refund a different checkout or replay an old refund", async () => {
 it("does not advertise refunds without explicit account support", () => {
   expect(stripeProvider({ ...config, enableRefunds: false }).refunds).toBeUndefined();
 });
+
+it("finds a lost refund by reference after Stripe's idempotency window without issuing another refund", async () => {
+  const { provider, responses, submitted } = testAccount();
+  if (!provider.refunds) throw new Error("Missing Stripe refunds.");
+  const settled = { ...pendingRefund, status: "succeeded" };
+  responses.set(
+    "/v1/refunds",
+    Response.json({
+      object: "list",
+      has_more: false,
+      url: "/v1/refunds",
+      data: [{ ...settled, id: "re_other", metadata: { refund_reference: "different" } }, settled],
+    }),
+  );
+  responses.set("/v1/refunds/re_walks", Response.json(settled));
+  expect(await provider.refunds.start({ ...refund, createdAt: Date.now() - 86_400_000 })).toEqual({
+    id: "re_walks",
+    paymentId: "pi_walks",
+    amount: 250,
+    currency: "GBP",
+    status: "succeeded",
+  });
+  expect(submitted).toEqual([]);
+});

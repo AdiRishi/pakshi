@@ -271,6 +271,16 @@ export function razorpayProvider({
         const session = payment.id.startsWith("plink_")
           ? await linkSession(payment, payment.id)
           : await orderSession(payment, payment.id);
+        // A completed full refund changes the payment status from captured to refunded.
+        if (session.status === "pending") {
+          const { items } = await request(
+            "payments/" + encodeURIComponent(payment.paymentId) + "/refunds?count=100",
+            api.refunds,
+          );
+          const matches = items.filter((item) => item.receipt === reference);
+          const [existing] = matches;
+          if (existing && matches.length === 1) return readRefund(input, existing.id);
+        }
         if (session.status !== "paid" || session.paymentId !== payment.paymentId) {
           throw new Error("Razorpay payment mismatch.");
         }

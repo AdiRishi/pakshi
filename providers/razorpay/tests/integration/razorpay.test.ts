@@ -469,3 +469,30 @@ it.each([
 it("omits refunds when the merchant has not enabled them", () => {
   expect(razorpayProvider({ ...settings, enableRefunds: false }).refunds).toBeUndefined();
 });
+
+it("recovers a lost full refund even after the payment is already refunded", async () => {
+  const { provider, routes, writes } = testAccount();
+  if (!provider.refunds) throw new Error("No refunds for account.");
+  routes.set(orderPath, Response.json(paid));
+  routes.set(
+    paymentsPath,
+    Response.json({
+      ...payments,
+      items: [{ ...captured, status: "refunded", amount_refunded: 75000 }],
+    }),
+  );
+  const processed = { ...pendingRefund, amount: 75000, status: "processed" };
+  routes.set(
+    "GET /v1/payments/pay_Walks/refunds?count=100",
+    Response.json({ entity: "collection", count: 1, items: [processed] }),
+  );
+  routes.set("GET /v1/refunds/rfnd_Walks", Response.json(processed));
+  expect(await provider.refunds.start({ ...refund, amount: 75000 })).toEqual({
+    status: "succeeded",
+    id: "rfnd_Walks",
+    paymentId: "pay_Walks",
+    amount: 75000,
+    currency: "INR",
+  });
+  expect(writes).toEqual([]);
+});

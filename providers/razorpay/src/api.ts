@@ -59,6 +59,9 @@ export const payment = Schema.Struct({
   captured: Schema.Boolean,
 });
 export const payments = Schema.Struct({ items: Schema.Array(payment) });
+export const refunds = Schema.Struct({
+  items: Schema.Array(Schema.Struct({ id: refundId, receipt: Schema.NullOr(Schema.String) })),
+});
 export const refund = Schema.Struct({
   id: refundId,
   entity: Schema.Literal("refund"),

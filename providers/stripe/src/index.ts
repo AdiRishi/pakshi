@@ -282,10 +282,23 @@ export function stripeProvider({
             !Number.isSafeInteger(amount) ||
             amount <= 0 ||
             amount > payment.amount ||
-            !reference ||
-            !withinReplayWindow(request.createdAt)
+            !reference
           ) {
             throw new Error("Invalid Stripe refund.");
+          }
+          if (!withinReplayWindow(request.createdAt)) {
+            const page = await stripe.refunds.list({
+              payment_intent: payment.paymentId,
+              limit: 100,
+            });
+            const matches = page.data.filter(
+              (item) => item.metadata?.refund_reference === reference,
+            );
+            const [existing] = matches;
+            if (!existing || matches.length !== 1 || page.has_more) {
+              throw new Error("Unresolved Stripe refund.");
+            }
+            return readRefund(request, existing.id);
           }
           const refund = await stripe.refunds.create(
             {
