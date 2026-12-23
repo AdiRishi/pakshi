@@ -1,5 +1,5 @@
 import { makeCommerce } from "@pakshi/commerce-runtime";
-import type { Permission } from "@pakshi/staff";
+import type { Permission, StaffPayment } from "@pakshi/staff";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
@@ -142,11 +142,16 @@ it("rejects malformed JSON, invalid values and extra fields before applying chan
     expect(rejected.status).toBe(400);
     expect(await rejected.text()).not.toContain("private");
   }
+  const review = await send(
+    request("payments/get", member("payments.refund"), JSON.stringify({ checkoutId })),
+  );
+  expect(review.headers.get("Cache-Control")).toBe("no-store");
+  const { balance } = await review.json<StaffPayment>();
   const approved = await send(
     request(
       "payments/refund",
       member("payments.refund"),
-      JSON.stringify({ ...refund, amount: 100 }),
+      JSON.stringify({ ...refund, amount: 100, idempotencyKey: balance.nextKey }),
     ),
   );
   expect(await approved.json()).toEqual({ status: "succeeded", refunded: 100 });

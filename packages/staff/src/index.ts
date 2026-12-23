@@ -127,6 +127,7 @@ export interface PaymentList {
 
 export interface RefundInput {
   readonly checkoutId: string;
+  /** Use balance.nextKey from the order or payment being refunded. */
   readonly idempotencyKey: string;
   readonly amount: number;
 }

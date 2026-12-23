@@ -143,8 +143,8 @@ export const routeShop = Effect.fnUntraced(function* (
         return yield* post(
           refund,
           Effect.fnUntraced(function* (input) {
-            if (yield* payments.staff.hasPendingRefund(input)) return { status: "conflict" };
-            return yield* payments.refund(input);
+            const problem = yield* payments.staff.reviewRefund(input);
+            return problem ? { status: problem } : yield* payments.refund(input);
           }),
         );
     }

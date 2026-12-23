@@ -97,6 +97,9 @@ it("keeps a lost partial refund visible after sign-in, then lets staff refund th
     status: "conflict",
   });
   expect(await api.payments.refund(partial)).toEqual({ status: "succeeded", refunded: 100 });
+  expect(await api.payments.refund({ ...partial, idempotencyKey: "another" })).toEqual({
+    status: "conflict",
+  });
   await settle();
   const remaining = await api.orders.get({ orderId });
   assert(remaining?.balance?.nextKey);
@@ -134,10 +137,14 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     lines: [{ kind: "physical" }, { kind: "access" }],
   });
   const payment = await api.payments.get({ checkoutId });
+  assert(payment?.balance.nextKey);
   expect(payment).toMatchObject({ kind: "cart", giftCard: 300, amount: 1000 });
   expect(JSON.stringify(payment)).not.toContain(giftCardCode);
   const request = { checkoutId, idempotencyKey: order.balance.nextKey, amount: 200 };
-  await Promise.all([api.payments.refund(request), api.payments.refund(request)]);
+  await Promise.all([
+    api.payments.refund(request),
+    api.payments.refund({ ...request, idempotencyKey: payment.balance.nextKey }),
+  ]);
   await settle();
   const partial = await api.orders.get({ orderId });
   assert(partial?.balance?.nextKey);

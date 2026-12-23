@@ -40,6 +40,9 @@ const row = Schema.Struct({
 type Row = typeof row.Type;
 const decode = Schema.decodeUnknownSync(Schema.NullOr(row));
 const decodeRows = Schema.decodeUnknownSync(Schema.Array(row));
+const decodeReview = Schema.decodeUnknownSync(
+  Schema.NullOr(Schema.Struct({ ...row.fields, retry: Schema.BooleanFromBit })),
+);
 
 const columns = `c.checkout_id AS checkoutId, c.created_at AS createdAt, c.buyer, c.terms,
   CASE WHEN c.status = 'creating' THEN 'pending' ELSE c.status END AS status,
@@ -188,21 +191,26 @@ export function staffPayments(db: Database, review?: CheckoutModules["commerce"]
     return new Map(decodeRows(rows.results).map((item) => [item.checkoutId, balance(item)]));
   });
 
-  const hasPendingRefund = Effect.fnUntraced(function* ({
+  const reviewRefund = Effect.fnUntraced(function* ({
     checkoutId,
     idempotencyKey,
-  }: RefundInput) {
-    const existing = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT 1 FROM payments_refunds WHERE checkout_id = ?1
-        AND status = 'pending' AND NOT EXISTS (
-          SELECT 1 FROM payments_refunds WHERE checkout_id = ?1 AND idempotency_key = ?2
-        ) LIMIT 1`)
-        .bind(checkoutId, idempotencyKey)
-        .first(),
+  }: Pick<RefundInput, "checkoutId" | "idempotencyKey">) {
+    const item = decodeReview(
+      yield* Effect.promise(() =>
+        db
+          .prepare(`SELECT ${columns}, EXISTS (
+          SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id AND r.idempotency_key = ?
+        ) AS retry FROM payments_checkouts c WHERE c.checkout_id = ?`)
+          .bind(idempotencyKey, checkoutId)
+          .first(),
+      ),
     );
-    return existing !== null;
+    if (item?.status !== "paid") return "unpaid" as const;
+    if (item.retry) return null;
+    const { full, nextKey } = history(item);
+    if (full) return "excess" as const;
+    return nextKey === idempotencyKey ? null : ("conflict" as const);
   });
 
-  return { list, get, balances, hasPendingRefund };
+  return { list, get, balances, reviewRefund };
 }

@@ -107,21 +107,28 @@ it("refunds through Payments and applies verified totals to the order without do
   >();
   const { orders, payments, checkoutId } = await paidOrder();
   const api = await studio({ orders, payments }, ["payments.refund", "orders.read"]);
-  const partial = { checkoutId, amount: 200, idempotencyKey: "partial" };
+  const payment = await api.payments.get({ checkoutId });
+  assert(payment?.balance.nextKey);
+  const partial = { checkoutId, amount: 200, idempotencyKey: payment.balance.nextKey };
+  expect(await api.payments.refund({ ...partial, idempotencyKey: "unreviewed" })).toEqual({
+    status: "conflict",
+  });
   const result = await api.payments.refund(partial);
   expect(result).toEqual({ status: "succeeded", refunded: 200 });
   expect(await api.payments.refund(partial)).toEqual(result);
   expect(await api.payments.refund({ ...partial, amount: 300 })).toEqual({ status: "conflict" });
-  expect(
-    await api.payments.refund({ checkoutId, amount: 800, idempotencyKey: "too-much" }),
-  ).toEqual({ status: "excess" });
   await Effect.runPromise(payments.drain());
+  const updated = await api.payments.get({ checkoutId });
+  assert(updated?.balance.nextKey);
+  const balance = { checkoutId, idempotencyKey: updated.balance.nextKey };
+  expect(await api.payments.refund({ ...balance, amount: 800 })).toEqual({ status: "excess" });
   expect((await api.orders.list()).items).toMatchObject([
     { checkoutId, refunded: 200, status: "placed" },
   ]);
-  expect(await api.payments.refund({ checkoutId, amount: 600, idempotencyKey: "balance" })).toEqual(
-    { status: "succeeded", refunded: 800 },
-  );
+  expect(await api.payments.refund({ ...balance, amount: 600 })).toEqual({
+    status: "succeeded",
+    refunded: 800,
+  });
   await Effect.runPromise(payments.drain());
   expect((await api.orders.list()).items).toMatchObject([
     { checkoutId, refunded: 800, status: "cancelled" },
