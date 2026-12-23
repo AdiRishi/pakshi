@@ -7,6 +7,7 @@
     "build": "turbo run compile build",
     "check:boundaries": "turbo boundaries && pnpm --filter @repo/package-checks check:boundaries",
     "compile": "turbo run compile",
+    "demo": "turbo run preview-packages --filter=@repo/journeys && node tooling/package-checks/src/demo.ts",
     "deploy": "turbo run compile --filter=@repo/cloud-infra && pnpm --filter @repo/cloud-infra run deploy",
     "dev": "turbo run dev --filter=@repo/cloud-infra",
     "dev:destroy": "pnpm --filter @repo/cloud-infra dev:destroy",

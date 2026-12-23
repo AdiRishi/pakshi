@@ -639,6 +639,9 @@ importers:
 
   apps/create-pakshi:
     devDependencies:
+      '@pakshi/content':
+        specifier: workspace:*
+        version: link:../../modules/content/site
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -654,6 +657,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     linkDirectory: false
     publishDirectory: dist
 
@@ -1297,6 +1303,9 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
 
   examples/weekend-walks:
     dependencies:

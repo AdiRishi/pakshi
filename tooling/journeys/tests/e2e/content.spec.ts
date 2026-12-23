@@ -3,7 +3,7 @@ import { Decision, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
 import { authenticatedResponse } from "../http.ts";
-import { launch, test } from "../installed-site.ts";
+import { launch, launchDemo, test } from "../installed-site.ts";
 import { photo } from "./photo.ts";
 
 const walk = {
@@ -42,6 +42,35 @@ async function grant(staff: APIRequestContext, draft: Decision) {
   const response = await authenticatedResponse(action(staff, "preview", draft));
   return readGrant(await response.json());
 }
+
+test("running a demo leaves a workshop's saved service list alone", async ({
+  createSite,
+  page,
+}) => {
+  const cwd = await createSite("demo-workshop");
+  {
+    await using run = await launch(cwd);
+    const draft = await saved(
+      run.staff.post("content/services", {
+        data: { locale: "en", data: { name: "Gold leaf restoration", price: 140 } },
+      }),
+    );
+    await saved(run.staff.post(`content/services/${draft.id}/publish`, { data: draft }));
+  }
+  const restored = page.getByRole("heading", { name: "Gold leaf restoration" });
+  const gallery = page.getByRole("heading", { name: "Gallery frames" });
+  {
+    await using demo = await launchDemo(cwd);
+    await page.goto(demo.site);
+    await expect(gallery).toBeVisible();
+    await expect(page.getByText("From £48")).toBeVisible();
+    await expect(restored).toHaveCount(0);
+  }
+  await using run = await launch(cwd);
+  await page.goto(run.site);
+  await expect(restored).toBeVisible();
+  await expect(gallery).toHaveCount(0);
+});
 
 test("the default site publishes a service without installing the club's other modules", async ({
   createSite,

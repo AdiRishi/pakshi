@@ -4,6 +4,8 @@ Good Nick is a fictional repair shop. Staff edit services and prices in Studio. 
 
 ## Try it
 
+Run `pnpm demo` to start with four repair services and prices. Book a puncture repair, check in the bike in Studio and issue the £42 estimate for a tyre and tube. Ctrl+C discards the demo data. To keep your own changes, start with the steps below.
+
 1. Start the site with your email address.
 
    ```sh

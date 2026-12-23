@@ -29,6 +29,7 @@ function template(name: string) {
   cpSync("starter", directory, { recursive: true });
   for (const entry of [
     "README.md",
+    "scripts",
     "src",
     "public",
     ...(site.scripts.test ? ["tests"] : []),
@@ -49,7 +50,13 @@ function template(name: string) {
     ...site,
     packageManager: workspace.packageManager,
     engines: workspace.engines,
-    scripts: { ...site.scripts, build: "pakshi build", dev: "pakshi dev", check: "pakshi check" },
+    scripts: {
+      ...site.scripts,
+      build: "pakshi build",
+      dev: "pakshi dev",
+      demo: "node scripts/demo.ts",
+      check: "pakshi check",
+    },
     dependencies: installedVersions(example, site.dependencies),
     devDependencies: {
       ...installedVersions(example, site.devDependencies),
