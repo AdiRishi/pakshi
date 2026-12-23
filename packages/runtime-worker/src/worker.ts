@@ -102,7 +102,7 @@ function assemble(env: Bindings) {
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
-    const extensions = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
+    const initialization = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
     yield* initializeGuests(env.DB);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
@@ -119,10 +119,13 @@ function assemble(env: Bindings) {
     const commit = plans.length
       ? yield* collectionChange(() => prepareCollectionChanges(env.DB, ...plans))
       : undefined;
-    for (const initialize of extensions.before) yield* initialize;
-    if (commit) yield* collectionChange(commit);
-    if (initialForms) yield* initialForms.seed;
-    for (const initialize of extensions.after) yield* initialize;
+    for (const step of initialization) {
+      if (step === "collections") {
+        if (commit) yield* collectionChange(commit);
+      } else if (step === "forms") {
+        if (initialForms) yield* initialForms.seed;
+      } else yield* step;
+    }
     return env.RUN_ID;
   });
   return {

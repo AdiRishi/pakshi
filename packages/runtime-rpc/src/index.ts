@@ -39,31 +39,42 @@ export class ModuleCatalogue {
 
   #plan(db: D1Database, config: RuntimeConfig) {
     const requested = new Map(config.extensions?.map((item) => [item.name, item]));
-    const ordered = new Set<string>();
-    const afterStorage = new Set(["data", "content", "forms"]);
+    type Storage = "collections" | "forms";
+    const remaining = new Set<Storage>(["collections", "forms"]);
+    const ordered = new Map<string, Set<Storage>>();
     const before: Effect.Effect<void>[] = [];
-    const after: Effect.Effect<void>[] = [];
+    const after: (Storage | Effect.Effect<void>)[] = [];
     const pending = new Set<string>();
-    const visit = (item: Extension) => {
-      if (ordered.has(item.name)) return;
+    const visit = (item: Extension): Set<Storage> => {
+      const visited = ordered.get(item.name);
+      if (visited) return visited;
+      const required = new Set<Storage>();
       if (pending.has(item.name))
         throw new InvalidModule({ message: `Circular module dependency: ${item.name}.` });
       pending.add(item.name);
       const module = this.#implementation(item);
       for (const dependency of module.requires) {
         const other = requested.get(dependency);
-        if (other) visit(other);
-        else if (dependency === "extensions" || !Object.hasOwn(config, dependency))
+        if (other) {
+          for (const storage of visit(other)) required.add(storage);
+          continue;
+        }
+        if (dependency === "extensions" || !Object.hasOwn(config, dependency))
           throw new InvalidModule({ message: `${item.name} requires ${dependency}.` });
+        if (dependency === "forms") required.add("forms");
+        if (dependency === "content" || dependency === "data") required.add("collections");
       }
       pending.delete(item.name);
-      ordered.add(item.name);
-      if (module.requires.some((name) => afterStorage.has(name))) afterStorage.add(item.name);
+      ordered.set(item.name, required);
       const { initialize } = module.connect(db, item.options);
-      if (initialize) (afterStorage.has(item.name) ? after : before).push(initialize);
+      if (initialize) {
+        for (const storage of required) if (remaining.delete(storage)) after.push(storage);
+        (required.size ? after : before).push(initialize);
+      }
+      return required;
     };
     for (const item of requested.values()) visit(item);
-    return { before, after };
+    return [...before, ...after, ...remaining];
   }
 
   plan(db: D1Database, config: RuntimeConfig) {
