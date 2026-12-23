@@ -10,7 +10,7 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/protocol": "workspace:*"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

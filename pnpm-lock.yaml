@@ -1915,6 +1915,9 @@ importers:
 
   modules/content/contract:
     dependencies:
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../../packages/fields
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1950,6 +1953,9 @@ importers:
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../../packages/fields
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2764,6 +2770,9 @@ importers:
       '@repo/deployment-plan':
         specifier: workspace:*
         version: link:../deployment-plan
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/migrations':
         specifier: workspace:*
         version: link:../migrations
@@ -2855,9 +2864,9 @@ importers:
 
   packages/fields:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../protocol
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -3190,6 +3199,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/schema-plan':
         specifier: workspace:*
         version: link:../schema-plan

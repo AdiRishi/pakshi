@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@repo/deployment-plan": "workspace:*",
+    "@repo/fields": "workspace:*",
     "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
