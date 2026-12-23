@@ -117,7 +117,7 @@ interface Reader<C extends Options, N extends Name<C>, F extends Fields = Fields
 }
 
 export type Preview<C extends Options> = {
-  [N in Name<C>]: ContentEntry<C, N, never, true>;
+  [N in Name<C>]: ContentEntry<C, N, never, true> & Pick<Entry, "previewImages">;
 }[Name<C>];
 
 export type ContentClient<C extends Options> = {

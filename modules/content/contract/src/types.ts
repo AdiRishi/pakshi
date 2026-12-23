@@ -57,6 +57,7 @@ export interface Query {
 }
 
 export type Entry = {
+  readonly previewImages?: Readonly<Record<string, { readonly src: string; readonly alt: string }>>;
   readonly collection: string;
   readonly id: string;
   readonly locale: string;

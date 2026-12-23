@@ -83,3 +83,18 @@ export function validateConfig(config: ContentConfig) {
     }
   }
 }
+
+export function hasMediaFields(fields: Fields): boolean {
+  return Object.values(fields).some((field) => {
+    switch (field.type) {
+      case "media":
+        return true;
+      case "group":
+        return hasMediaFields(field.fields);
+      case "blocks":
+        return Object.values(field.blocks).some(hasMediaFields);
+      default:
+        return false;
+    }
+  });
+}
