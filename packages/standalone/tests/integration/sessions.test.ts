@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
+import { access } from "@pakshi/access";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
 import { simulatedWorker } from "@repo/runtime-assembly";
-import { deploy, reconcile, rollback, upgrade } from "@repo/standalone";
+import type { SiteApi } from "@repo/runtime-worker";
+import { deploy, readStandalone, reconcile, rollback, upgrade } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig, type Response as WorkerResponse } from "miniflare";
 
@@ -62,6 +64,7 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
     runId: release.runId,
     token: authorization.slice("Bearer ".length),
     siteOrigin: site,
+    paymentUrl: staff + "/",
     ...(config?.auth && {
       siteAuthSecret: readFileSync(release.stateDirectory + "/site-auth.secret", "utf8"),
     }),
@@ -92,8 +95,156 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
     });
     return new Response(await response.text(), { status: response.status });
   };
-  return { host, options, release, initial, runtime, env, staff, site, operator };
+  async function login(email: string) {
+    const requested = await runtime.dispatchFetch(
+      site + "/__pakshi/auth/request-code",
+      post(site, { email, locale: "en" }),
+    );
+    assert.deepEqual(await requested.json(), { ok: true });
+    const inbox = await runtime.dispatchFetch(staff + "/test-auth-inbox", operator);
+    const { messages } = Schema.decodeUnknownSync(
+      Schema.Struct({
+        messages: Schema.Array(Schema.Struct({ email: Schema.String, code: Schema.String })),
+      }),
+    )(await inbox.json());
+    const message = messages.find((item) => item.email === email);
+    assert.ok(message);
+    const visitor = await runtime.dispatchFetch(
+      site + "/__pakshi/auth/verify-code",
+      post(site, { email, code: message.code }),
+    );
+    return { cookie: cookies(visitor), identity: await visitor.json() };
+  }
+  return { host, options, release, initial, runtime, env, staff, site, operator, login };
 }
+
+async function audioShop(context: TestContext) {
+  const { login, runtime, host, staff } = await installed(context, {
+    auth: { id: "auth" },
+    access: { id: "access" },
+    payments: {
+      id: "payments",
+      presentation: "hosted",
+      returnPath: "/checkout",
+      offers: {
+        audio: {
+          title: "Harbour Loop",
+          amount: 800,
+          currency: "GBP",
+          fulfilment: { kind: "access", resource: "harbour-loop" },
+        },
+      },
+    },
+  });
+  const { PAKSHI } = await runtime.getBindings<{ PAKSHI: SiteApi }>("site");
+  const db = await runtime.getD1Database("DB");
+  const query = Schema.decodeUnknownSync(
+    Schema.Struct({ sql: Schema.String, params: Schema.Array(Schema.String) }),
+  );
+  const send: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    assert.equal(
+      new URL(request.url).pathname,
+      `/client/v4/accounts/${target.accountId}/d1/database/db-1/query`,
+    );
+    const { sql, params } = query(await request.json());
+    const { results } = await db
+      .prepare(sql)
+      .bind(...params)
+      .all();
+    return Response.json({ success: true, result: [{ success: true, results }] });
+  };
+  context.mock.method(globalThis, "fetch", send);
+  async function inspect(reference: string) {
+    const result = await readStandalone(target, { action: "inspect", reference }, host);
+    assert.ok("purchase" in result);
+    return result.purchase;
+  }
+  return { login, runtime, staff, PAKSHI, inspect };
+}
+
+await test("a support reference preserves the denied visit when the recipient's payment clears", async (context) => {
+  const { login, runtime, staff, PAKSHI, inspect } = await audioShop(context);
+  const { cookie } = await login("camille@example.com");
+  const recipient = await PAKSHI.authUser(cookie);
+  assert.ok(recipient);
+  const checkout = await PAKSHI.shop(
+    "start",
+    { offer: "audio", recipient: recipient.id, idempotencyKey: randomUUID() },
+    { cookie },
+  );
+  assert.ok(checkout.status === "ready" && checkout.action.kind === "hosted");
+  const problem = { resource: "harbour-loop", checkoutId: checkout.checkoutId };
+  const recipientAccess = access().client(PAKSHI, { cookie });
+  const other = access().client(PAKSHI, { cookie: (await login("sam@example.com")).cookie });
+  const first = await recipientAccess.reportProblem(problem);
+  const second = await other.reportProblem(problem);
+  assert.ok(first.status === "reported" && second.status === "reported");
+  assert.notEqual(first.reference, second.reference);
+
+  assert.deepEqual(await inspect(first.reference), {
+    payment: "pending",
+    grant: "missing",
+    recipientAccess: "denied",
+    listenerAccess: "denied",
+    reportedVisit: "denied",
+    accountAtReport: "recipient",
+  });
+  const decision = await runtime.dispatchFetch(checkout.action.url, {
+    method: "POST",
+    redirect: "manual",
+    headers: { origin: staff, "Content-Type": "application/x-www-form-urlencoded" },
+    body: "decision=pay",
+  });
+  assert.equal(decision.status, 303);
+  await (await runtime.getWorker()).scheduled();
+  assert.equal(await recipientAccess.has(problem.resource), true);
+  assert.equal(await other.has(problem.resource), false);
+  const paid = { payment: "verified", grant: "granted", recipientAccess: "granted" };
+  assert.deepEqual(await inspect(first.reference), {
+    ...paid,
+    listenerAccess: "granted",
+    reportedVisit: "denied",
+    accountAtReport: "recipient",
+  });
+  assert.deepEqual(await inspect(second.reference), {
+    ...paid,
+    listenerAccess: "denied",
+    reportedVisit: "denied",
+    accountAtReport: "different",
+  });
+  assert.deepEqual(await inspect(checkout.checkoutId), {
+    ...paid,
+    listenerAccess: "unknown",
+    reportedVisit: "unknown",
+    accountAtReport: "unknown",
+  });
+});
+
+await test("a report without a checkout records only the visit and expires before cleanup", async (context) => {
+  const { login, PAKSHI, inspect } = await audioShop(context);
+  const { cookie } = await login("sam@example.com");
+  const listener = access().client(PAKSHI, { cookie });
+  const report = await listener.reportProblem({ resource: "harbour-loop" });
+  assert.equal(report.status, "reported");
+  const unknown = {
+    payment: "unknown",
+    grant: "unknown",
+    recipientAccess: "unknown",
+    accountAtReport: "unknown",
+  };
+  assert.deepEqual(await inspect(report.reference), {
+    ...unknown,
+    listenerAccess: "denied",
+    reportedVisit: "denied",
+  });
+  context.mock.timers.enable({ apis: ["Date"], now: report.expiresAt });
+  assert.deepEqual(await inspect(report.reference), {
+    ...unknown,
+    listenerAccess: "unknown",
+    reportedVisit: "unknown",
+  });
+});
 
 await test("reconciling an unsent collection change reopens Studio on the prior schema", async (context) => {
   const walks = { publishing: true, fields: { title: { type: "text" } } } as const;
@@ -157,10 +308,8 @@ await test("an interrupted switch keeps the editor paused until the live site ca
 });
 
 await test("Studio and visitor cookies survive activation of an upgraded Runtime on the same D1 database", async (context) => {
-  const { host, options, release, initial, runtime, env, staff, site, operator } = await installed(
-    context,
-    { auth: { id: "auth" } },
-  );
+  const { host, options, release, initial, runtime, env, staff, site, operator, login } =
+    await installed(context, { auth: { id: "auth" } });
   const invitation = await runtime.dispatchFetch(staff + "/bootstrap", {
     ...operator,
     method: "POST",
@@ -176,24 +325,7 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
   const staffCookie = cookies(owner);
   const staffIdentity = await owner.json();
 
-  const email = "visitor@example.com";
-  const requested = await runtime.dispatchFetch(
-    site + "/__pakshi/auth/request-code",
-    post(site, { email, locale: "en" }),
-  );
-  assert.deepEqual(await requested.json(), { ok: true });
-  const inbox = await runtime.dispatchFetch(staff + "/test-auth-inbox", operator);
-  const {
-    messages: [{ code }],
-  } = Schema.decodeUnknownSync(
-    Schema.Struct({ messages: Schema.Tuple([Schema.Struct({ code: Schema.String })]) }),
-  )(await inbox.json());
-  const visitor = await runtime.dispatchFetch(
-    site + "/__pakshi/auth/verify-code",
-    post(site, { email, code }),
-  );
-  const visitorCookie = cookies(visitor);
-  const visitorIdentity = await visitor.json();
+  const { cookie: visitorCookie, identity: visitorIdentity } = await login("visitor@example.com");
 
   const next = randomUUID();
   const versions = "/workers/workers/walks-runtime/versions";

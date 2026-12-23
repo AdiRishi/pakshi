@@ -253,6 +253,62 @@ function databaseSource(db: DatabaseSync | undefined, exported: string) {
   });
 }
 
+await test("a rollback keeps customer records and distinguishes empty modules from absent ones", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "customers-"));
+  using db = new DatabaseSync(":memory:");
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const exported =
+    previousForms +
+    retention +
+    `
+    CREATE TABLE customers(id TEXT PRIMARY KEY, user_id TEXT UNIQUE) STRICT;
+    INSERT INTO customers VALUES('listener', 'visitor');
+    CREATE TABLE subscription_agreements(agreement_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL,
+      plan TEXT NOT NULL, non_renewing_at INTEGER, cancelled_at INTEGER) STRICT;
+    CREATE TABLE subscription_periods(checkout_id TEXT PRIMARY KEY,
+      agreement_id TEXT NOT NULL REFERENCES subscription_agreements(agreement_id),
+      starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL CHECK(ends_at > starts_at), refunded_at INTEGER) STRICT;`;
+  db.exec(exported);
+  const report = await createBackup({
+    directory: archive,
+    identity,
+    build: formsOnly,
+    source: databaseSource(db, exported),
+  });
+  assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
+    format: 5,
+  });
+  assert.equal(report.counts.customers, 1);
+  assert.equal(report.counts.subscription_periods, 0);
+  assert.equal(report.counts.payments_checkouts, undefined);
+  assert.equal(report.counts.evidence_payments_paid_events, undefined);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+});
+
+await test("a missing gift ledger prevents publication of a partial store backup", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "partial-store-"));
+  using db = new DatabaseSync(":memory:");
+  const exported =
+    previousForms +
+    retention +
+    `
+    CREATE TABLE commerce_gift_cards(id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL,
+      currency TEXT NOT NULL, balance INTEGER NOT NULL, held INTEGER NOT NULL,
+      active INTEGER NOT NULL, expires_at INTEGER, revision TEXT NOT NULL) STRICT;`;
+  db.exec(exported);
+  await assert.rejects(
+    createBackup({
+      directory: join(temp.path, "archive"),
+      identity,
+      build: formsOnly,
+      source: databaseSource(db, exported),
+    }),
+    /incomplete/,
+  );
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
 await test("a live Runtime with the previous Forms schema still produces a restorable format 2 backup", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-forms-"));
   using db = new DatabaseSync(":memory:");

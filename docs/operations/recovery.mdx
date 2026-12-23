@@ -31,6 +31,56 @@ Check `receipt.delivery` for email and `receipt.webhook` for the webhook. Either
 
 The report identifies the current build and Runtime. It counts retained requests, pending and failed emails and webhooks, publications due and incomplete uploads at least 24 hours old. A missing delivery table gives `null` counts. An empty queue gives zero. The report omits answers, guest identifiers, retry fingerprints, destinations and provider error messages.
 
+## Explain a problem before changing anything
+
+A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Ask them to [report the locked walk](/audio-walks#report-a-locked-walk) while signed in. Set `REFERENCE` to the code they give you, such as `pk_8f3221e9b70cb843`.
+
+Use the same deployment state and permissions as for a [form receipt](#inspect-a-form-receipt). A reference grants no access to the site, the purchase or the report.
+
+For standalone hosting, run this command in the site directory.
+
+```sh
+pnpm exec pakshi inspect "$REFERENCE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+For managed hosting, run this command as the project owner in the Pakshi checkout.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" inspect walks "$REFERENCE"
+```
+
+Read the `purchase` field in the JSON report.
+
+```json title="A listener signed in with a different account"
+{
+	"payment": "verified",
+	"grant": "granted",
+	"recipientAccess": "granted",
+	"listenerAccess": "denied",
+	"reportedVisit": "denied",
+	"accountAtReport": "different"
+}
+```
+
+The payment cleared and the recipient has access. Ask the listener to sign in with the account that received the recording. On sites that support gifts, that account can differ from the buyer's. The report omits both email addresses, account IDs, credentials and payment details.
+
+| Field | What to check |
+| --- | --- |
+| `payment` | Payments verified the charge, is still checking it (`pending`), or recorded an `expired` checkout. A `covered` checkout had nothing to pay. |
+| `grant` | This checkout's grant for the recording is `granted`, `missing` or `inactive`. Check for a refund or a membership outside its paid period before replacing a grant. |
+| `recipientAccess` | Can the saved recipient listen now? An earlier purchase or a pass can still grant access while another payment is pending. |
+| `listenerAccess` | Can the account that reported the visit listen now? Access can change after the report. |
+| `reportedVisit` | Did Access grant or deny playback when the listener asked for help? Ordinary playback checks leave no support record. |
+| `accountAtReport` | The listener's account matches the `recipient`, is `different` or is `unknown`. |
+
+If the listener omitted the checkout ID or the checkout did not include this recording, the visit still has its own result. The purchase and account comparison stay `unknown`. References expire after 24 hours. An expired reference or a reference from another environment returns `unknown` for every field. Scheduled work removes expired reports.
+
+You can also set `REFERENCE` to the checkout UUID. The visit, listener and account comparison stay `unknown`. A checkout for several recordings needs a report to identify which recording to check. A UUID with a Forms record still returns the form receipt.
+
+Inspection reads the saved agreements and grants in D1, even after the request logs expire. It does not contact the provider or change access.
+
+Keep [repairs](#choose-the-smallest-repair) separate from every diagnostic report. Retrying a delivery, changing access and restoring data each require their own permission. Check the current state before each repair and record who made it.
+
 ## Rehearse a recovery
 
 Choose a private destination outside the source tree. Each run needs a new directory. Schedule the export for a quiet period because [D1 can temporarily block queries during export](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/). The operator needs permission to export D1 and read the site's R2 objects.
@@ -63,31 +113,22 @@ For Records and Content, format 4 includes the field definitions in `collection_
 
 For a site with Auth, check that the archive includes both `site_user` and `site_factor`. Keep the original site secret separately. It protects the enrolled authenticator and recovery codes. Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Passwords are excluded.
 
-This command creates an isolated local copy. It cannot rewind a production database. The remaining sections describe the requirements for production recovery and for modules that handle payments and access.
+The restore command creates an isolated local copy. It cannot rewind a production database or reconcile a payment.
 
-A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Before issuing a second grant, the operator needs to distinguish an unverified payment, a missing grant, and a listener signed in with a different account.
+### Check checkout and store data
 
-## Explain a problem before changing anything
+Format 5 includes installed checkout tables even after a rollback hides the shop. Compare `counts` with the modules the site has used. Zero means the table was empty. A missing entry means the archive contains no evidence for that table. Older backups can lack checkout data even in format 5.
 
-When the player denies access, the site can offer a **Report a problem** button. The Runtime then checks their session and issues a short-lived support reference. An operator, or an agent helping them, looks it up.
+| Check | Where to look |
+| --- | --- |
+| Original buyer, agreed terms, merchant and payment status | Match `payments_checkouts` and `payments_refunds` by checkout ID. A pending attempt can still be payable. |
+| Recipient and access | Follow `customers` to `access_purchases` and `access_memberships`. Check revocations, `subscription_agreements` and `subscription_periods`. |
+| Order and physical handover | Compare `orders`, `orders_actions` and `orders_refunds` with the latest dispatches, collections and returns. |
+| Price and reservation | Check `commerce_carts`, `commerce_quotes` and `commerce_purchases` against the saved catalogue, tax, shipping and discount rules. Use the accepted quote for fulfilment. |
+| Stock and gift credit | Compare balances and holds in `commerce_stock` and `commerce_gift_cards` with `commerce_stock_changes` and `commerce_gift_changes`. Keep `commerce_writes` so retries recognise earlier adjustments. |
+| Pending site events | Inspect `evidence_payments_paid_events`. These records cannot deliver `checkout.paid`. Check which events the site already accepted before any replay. |
 
-```text title="Diagnostic report"
-$ pakshi inspect pk_8f32 --env production
-Payment               Verified
-Access for recipient  Granted
-Reported visit        Denied
-Account at report     Different from recipient
-```
-
-The payment cleared and the recipient has access. The walker opened the player with a different account. The operator can suggest signing in with the account that received access without seeing either email address. On sites that support gifts, that can differ from the account that paid.
-
-These rules apply to every diagnostic report.
-
-- **A reference is not a password.** The operator still needs permission to read diagnostics for that environment.
-- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can listen. The diagnostic report uses those records even after the request logs expire.
-- **Report each fact separately.** Someone can have access from an earlier purchase while a new payment is still pending.
-- **Say when something is unknown.** A checkout ID does not show who tried to play the recording. If nobody recorded that visit, say so.
-- **Keep repairs separate.** Retrying a delivery, changing someone's access, and restoring data each need their own permission. Check the current state again before each one, and keep a record of who did it.
+The archive keeps provider references and gift code hashes. It excludes order links, payment actions, merchant secrets and the simulated merchant's private tables. Keep the original private R2 bucket and its entire `payments/` history separately. **Never rewind that history with D1.** The backup and restore commands leave it untouched.
 
 ## Trace an error to the release that caused it
 
@@ -129,6 +170,8 @@ Before contacting the provider, Payments must preserve an independent copy of th
 
 After recovery, the Runtime verifies the caller again. A user signs in again. A guest presents the original guest credential. If the caller is authorised and the original session is still payable, Payments returns it. If identity or payment status is uncertain, Payments keeps the attempt pending for review. A replacement requires evidence that the original can no longer be paid and has no pending or successful charge.
 
+For a cart, the payment attempt points to the accepted quote and cart revision in private R2 storage. Checkout checks the original buyer, recipient, prices, physical items and gift credit before rebuilding missing holds. It never calculates a replacement quote. If stock, credit or fulfilment records conflict, Checkout withholds the payment action. A verified payment stays paid with fulfilment pending while the operator reconciles the records.
+
 ### Operator procedure
 
 <Steps>
@@ -139,17 +182,39 @@ After recovery, the Runtime verifies the caller again. A user signs in again. A 
     The operator loads a separate backup into an isolated environment with outbound email and payments disabled. They verify that the selected release works with the restored schema. [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) restores in place, so the rehearsal needs a separate export. Sites on Postgres need an equivalent rehearsal.
   </Step>
   <Step title="Restore and invalidate stale access">
-    The operator restores the production database from the selected recovery point or backup. The host advances the recovery generation and invalidates restored sessions and sign-in links before admitting users. The operator checks current permissions against the restored grants.
+    The operator restores the production database from the selected recovery point or backup. The host advances the recovery generation and invalidates restored sessions, sign-in links and order links before admitting users. The operator checks current permissions against the restored grants.
   </Step>
   <Step title="Reconcile outside activity">
-    The operator compares the restored records with later submissions, provider records, saved webhooks, and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.
+    The operator compares the restored records with later submissions, [payment attempts](#reconcile-payment-attempts), saved webhooks and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.
   </Step>
   <Step title="Resume verified operations">
     The Runtime rechecks permissions and current state before each replay. The operator reopens the site only when unresolved operations can remain paused for review.
   </Step>
 </Steps>
 
+### Reconcile payment attempts
+
+Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored working database. Keep the inspection directory read-only.
+
+1. Verify the original R2 bucket and the accounts that opened the payment sessions. Configure earlier merchants through `previousProviders`. Stop if the history is incomplete. Keep account credentials, signed notices and browser actions out of logs.
+2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Run `checkout.initialize()` to create missing tables, indexes and triggers. It does not scan R2.
+3. Read the checkout ID in each R2 object under `payments/keys/`. Match its `payments/attempts/<checkoutId>` record with the merchant's records. Include open sessions.
+4. For a direct offer, call `checkout.recover({ buyer, idempotencyKey })` with the original application key. For a cart, call `checkout.recover({ buyer, quoteId })`. Omit the storage prefix `direct:` or `quote:` from the saved key. Check the returned checkout ID. Never start a replacement to resolve an uncertain payment.
+5. Verify stored notices through `checkout.webhook` with the original merchant, body and headers. If a signature has expired, request a fresh notice or check with the merchant.
+6. Review reservations and refunds before calling `checkout.drain()`. A drain can open a reserved session or retry a refund. Check stock, credit, orders and grants after each batch. Deduplicate site events by checkout ID.
+
+For a cart, R2 preserves the payment terms and quote ID. If D1 lost the accepted quote or its holds, a verified payment can still show `fulfilment: "pending"`. Recover the original records before fulfilment. Repricing today's cart could change the buyer's order. A sale paid entirely with gift credit has no merchant session. Reconcile those sales and reversals against the latest store records.
+
 ### Practise the restore
+
+Run the checkout rehearsal at the workspace root. It uses a local D1 export, the surviving R2 attempts and a simulated merchant.
+
+```sh
+pnpm exec turbo run compile --filter=@repo/recovery-kit
+pnpm --filter @repo/recovery-kit exec node --test tests/commerce.test.ts
+```
+
+The tests cover payment after restore, a missing quote, gift credit, refunds and inactive deliveries. Before launch, verify the hosted export and restore procedure, webhook capture, access invalidation and recovery with [each configured provider](/contributing/verification#before-accepting-live-payments).
 
 Rehearse the whole procedure before a site depends on it. The rehearsal must include these three cases.
 

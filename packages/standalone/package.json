@@ -26,6 +26,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@pakshi/access": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

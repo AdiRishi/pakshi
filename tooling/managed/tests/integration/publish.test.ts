@@ -417,6 +417,7 @@ function operator(t: TestContext, buckets = false) {
     output,
     builds,
     assets,
+    database,
     ledger,
     withoutProviderRecord,
     credentials,
@@ -448,6 +449,40 @@ await test("a managed discount hook stays on its exact site across rollback and 
   assert.equal(sites.get(next.site)?.props.discountSite, next.site);
   assert.equal(sites.get(first.site)?.props.discountSite, first.site);
   assert.equal(cloud.deployment, installed);
+});
+
+await test("only the managed project owner can diagnose a paid purchase with a missing grant", async (t) => {
+  const { save, publish, run, current, output, database } = operator(t);
+  await publish(save("walks").file);
+  const reference = "pk_c0632c63cfd7582a";
+  database.exec(`
+    CREATE TABLE customers(id TEXT, user_id TEXT);
+    CREATE TABLE access_reports(reference TEXT, user_id TEXT, resource TEXT, checkout_id TEXT, granted INTEGER, expires_at INTEGER);
+    CREATE TABLE payments_checkouts(checkout_id TEXT, status TEXT, buyer TEXT, terms TEXT);
+    CREATE TABLE access_purchases(checkout_id TEXT, customer_id TEXT, resource TEXT, refunded_at INTEGER);
+    CREATE TABLE access_memberships(checkout_id TEXT, customer_id TEXT, resource TEXT, starts_at INTEGER, ends_at INTEGER, revoked_at INTEGER);
+    INSERT INTO customers VALUES ('recipient', 'listener');
+    INSERT INTO access_reports VALUES ('${reference}', 'listener', 'harbour', 'second', 0, 9999999999999);
+    INSERT INTO payments_checkouts VALUES ('second', 'paid', 'user:payer', '{
+      "amount":800,"fulfilment":{"kind":"access","resource":"harbour","customerId":"recipient"}
+    }');
+    INSERT INTO access_memberships VALUES ('pass', 'recipient', 'harbour', 0, 9999999999999, NULL);
+  `);
+  current.role = "publisher";
+  await assert.rejects(run("inspect", reference), /Only the project owner/u);
+  current.role = "owner";
+  await run("inspect", reference);
+  const report = z
+    .object({ receipt: z.null(), purchase: z.record(z.string(), z.string()) })
+    .parse(JSON.parse(z.string().parse(output.at(-1))));
+  assert.deepEqual(report.purchase, {
+    payment: "verified",
+    grant: "missing",
+    recipientAccess: "granted",
+    listenerAccess: "granted",
+    reportedVisit: "denied",
+    accountAtReport: "recipient",
+  });
 });
 
 await test("a managed release cannot silently retain the previous webhook for a reused destination", async (t) => {

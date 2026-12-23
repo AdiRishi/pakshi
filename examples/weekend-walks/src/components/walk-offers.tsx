@@ -10,6 +10,7 @@ import { type OfferId, offers } from "../offers";
 import { useOffer } from "../use-purchase";
 import { TextButton } from "./account-fields";
 import { BuyButton } from "./buy-button";
+import { ReportProblem } from "./report-problem";
 import { SignInStep } from "./sign-in-step";
 
 interface WalkOffersProps {
@@ -90,6 +91,14 @@ export function WalkOffers({ walk, visitor, locale }: WalkOffersProps) {
           </>
         )}
       </p>
+      {visitor && (
+        <ReportProblem
+          key={walk}
+          walk={walk}
+          locale={locale}
+          onSignedOut={() => setSigningIn("listen")}
+        />
+      )}
     </div>
   );
 }

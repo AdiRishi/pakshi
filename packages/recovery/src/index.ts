@@ -23,7 +23,7 @@ import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
 import { inspectDeployment } from "./inspect.ts";
-import { backupTables, importSnapshot, inspectSnapshot } from "./snapshot.ts";
+import { backupTables, checkoutTables, importSnapshot, inspectSnapshot } from "./snapshot.ts";
 export { cloudflareSource, inspectDeployment };
 
 export interface BackupSource {
@@ -163,18 +163,17 @@ export async function createBackup(options: {
     const file = join(path, database);
     const { forms, content, data: records } = build.config;
     let format: Manifest["format"] = forms && (await source.hasFormRetention?.()) === false ? 2 : 3;
-    const moduleTables =
-      content || records || build.config.extensions ? await source.moduleTables?.() : undefined;
+    const moduleTables = await source.moduleTables?.();
     if (build.config.extensions && !moduleTables) throw new Error("Cannot list module tables.");
+    const checkout = moduleTables?.some((table) => checkoutTables.has(table));
     const revisions =
       moduleTables?.includes("collection_revisions") ||
       moduleTables?.includes("collection_release");
-    if (
-      (content || records) &&
-      (revisions || !moduleTables || moduleTables.includes(schemaTable))
-    ) {
-      if (format === 2) throw new Error("Collection metadata requires a complete Forms schema.");
-      format = revisions ? currentFormat : 4;
+    const collections =
+      (content || records) && (revisions || !moduleTables || moduleTables.includes(schemaTable));
+    if (checkout || collections) {
+      if (format === 2) throw new Error("This backup requires a complete Forms schema.");
+      format = checkout || revisions ? currentFormat : 4;
     }
     const tables = backupTables(build, format, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
@@ -227,9 +226,10 @@ export async function restoreBackup({
     const file = join(path, database);
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
+    const inventory = Object.keys(expected.counts).map((name) => name.replace(/^evidence_/u, ""));
     const { counts, objects } = inspectSnapshot(
       file,
-      backupTables(build, expected.format, Object.keys(expected.counts)),
+      backupTables(build, expected.format, inventory),
     );
     if (!isDeepStrictEqual(counts, expected.counts) || objects.size !== expected.objects)
       throw new Error("The restored counts differ from the manifest.");

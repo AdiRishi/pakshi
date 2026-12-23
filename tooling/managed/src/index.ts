@@ -50,7 +50,7 @@ export async function runOperator(argv: string[]) {
     ].includes(action)
   )
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | upgrade-runtime <project> | pull <project> <build-id> <directory> | invite-owner <project> <email> | reset-password <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | upgrade-runtime <project> | pull <project> <build-id> <directory> | invite-owner <project> <email> | reset-password <project> <email> | inspect <project> [reference] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
     );
   const issueLink = action === "invite-owner" || action === "reset-password";
   if (issueLink && (!project || args.length !== 1))
@@ -147,7 +147,7 @@ export async function runOperator(argv: string[]) {
     if (role !== "owner" || actor !== owner)
       throw new Error("Only the project owner can inspect or back up this environment.");
     if (!route) throw new Error("Publish a site before inspecting or backing it up.");
-    if (args.length > 1) throw new Error("Expected one receipt or backup destination.");
+    if (args.length > 1) throw new Error("Expected one reference or backup destination.");
     const { build } = await api.get(project, route.buildId);
     const installation = route.installationBuild
       ? (await api.get(project, route.installationBuild)).build

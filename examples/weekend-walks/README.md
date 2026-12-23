@@ -20,4 +20,6 @@ Then try the audio walks and the shop. Payments are simulated.
 
 Each paid recording starts a journal in a background job. On Mondays at 09:00 London time, `check-calendar` checks for an upcoming walk in each language. Both handlers and the postcard discount are in `pakshi.config.ts`.
 
+To try a missing purchase, copy the **Checkout ID** on the purchase page. Sign in with a different account on `/fr/audio/harbour-loop`. Open **Signaler un problème**, paste the ID and choose **Obtenir une référence**. The club can use the reference for 24 hours. The recording stays locked for that account.
+
 Run `pnpm dev` next time to keep your data. Use `pnpm exec pakshi dev --fresh` for an empty, disposable environment. Keep the staff header, invitation, and preview links private.

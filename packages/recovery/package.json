@@ -11,6 +11,8 @@
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
+    "@repo/access-contract": "workspace:*",
+    "@repo/diagnostics": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",
@@ -18,8 +20,12 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@pakshi/payments-runtime": "workspace:*",
+    "@repo/test-payments": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "effect": "catalog:",
+    "miniflare": "catalog:",
     "typescript": "catalog:"
   }
 }
