@@ -1,5 +1,6 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import {
+  contentMediaTable,
   MediaId,
   MediaIds,
   MediaQuery,
@@ -87,9 +88,7 @@ export function makeMedia(db: D1Database, bucket: R2Bucket) {
       db.prepare(
         "CREATE INDEX IF NOT EXISTS media_abandoned ON media_assets(created_at) WHERE status<>'ready'",
       ),
-      db.prepare(`CREATE TABLE IF NOT EXISTS content_media (
-        asset TEXT NOT NULL, id TEXT NOT NULL, locale TEXT NOT NULL, PRIMARY KEY(id,locale,asset)
-      ) STRICT`),
+      db.prepare(contentMediaTable),
       db.prepare("CREATE INDEX IF NOT EXISTS content_media_asset ON content_media(asset)"),
     ]);
   }

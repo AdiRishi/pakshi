@@ -5,6 +5,7 @@ import {
   decode,
   encode,
   findProblems,
+  imageFields,
   imagesIn,
   readRejections,
   sameInputs,
@@ -117,6 +118,18 @@ describe("images in an entry", () => {
       body: [{ type: "photo", data: { image: "pier" } }],
     });
     expect(Object.values(inputs).flatMap(imagesIn)).toEqual(["harbour", "ferry", "pier"]);
+  });
+
+  it("keeps the second picture in place when the first is cleared", () => {
+    const fields = {
+      cover: { type: "group", fields: { front: { type: "media" }, back: { type: "media" } } },
+    } satisfies Fields;
+    const pictures = (cover: Values) => imageFields(decode(fields, { cover }).cover!);
+    const before = pictures({ front: "ferry", back: "pier" });
+    const after = pictures({ back: "pier" });
+    expect([...before].filter(([path, id]) => after.get(path) !== id).map(([, id]) => id)).toEqual([
+      "ferry",
+    ]);
   });
 
   it("explains that a chosen image has gone", () => {

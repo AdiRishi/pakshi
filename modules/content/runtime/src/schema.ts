@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { isScalar, Values, type Collection, type ContentConfig } from "@repo/content-contract";
+import { contentMediaTable } from "@repo/media-contract";
 import * as Schema from "effect/Schema";
 
 export const decodeValues = Schema.decodeUnknownSync(Schema.fromJsonString(Values));
@@ -85,6 +86,7 @@ export async function initialize(db: D1Database, config: ContentConfig) {
       due INTEGER NOT NULL, PRIMARY KEY (id,locale)
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_due ON content_schedule(due)",
+    contentMediaTable,
     `CREATE TABLE IF NOT EXISTS content_links (
       collection TEXT NOT NULL, id TEXT NOT NULL REFERENCES content_entries(id),
       locale TEXT NOT NULL, field TEXT NOT NULL, position INTEGER NOT NULL,

@@ -60,7 +60,6 @@ export async function missingReferences(db: D1Database, collection: Collection, 
 }
 
 interface Mutation {
-  mediaEnabled: boolean;
   db: D1Database;
   collection: Collection;
   name: string;
@@ -72,16 +71,7 @@ interface Mutation {
 
 // D1 does not roll a batch back when an UPDATE matches zero rows. Only a
 // successful compare-and-set installs the fresh version that gates all writes.
-export function changes({
-  db,
-  mediaEnabled,
-  collection,
-  name,
-  id,
-  previous,
-  actor,
-  shared,
-}: Mutation) {
+export function changes({ db, collection, name, id, previous, actor, shared }: Mutation) {
   const version = crypto.randomUUID();
   const now = Date.now();
   const guard = "EXISTS (SELECT 1 FROM content_entries WHERE version=?)";
@@ -183,23 +173,19 @@ export function changes({
       db
         .prepare(`DELETE FROM content_links WHERE collection=? AND id=? AND locale=? AND ${guard}`)
         .bind(name, id, locale, version),
+      db
+        .prepare(`DELETE FROM content_media WHERE id=? AND locale=? AND ${guard}`)
+        .bind(id, locale, version),
     );
-    if (mediaEnabled) {
-      statements.push(
-        db
-          .prepare(`DELETE FROM content_media WHERE id=? AND locale=? AND ${guard}`)
-          .bind(id, locale, version),
-      );
-      if (!withdrawn) {
-        const ids = new Set(mediaReferences(collection.fields, data).values());
-        if (ids.size)
-          statements.push(
-            db
-              .prepare(`INSERT INTO content_media(asset,id,locale)
+    if (!withdrawn) {
+      const ids = new Set(mediaReferences(collection.fields, data).values());
+      if (ids.size)
+        statements.push(
+          db
+            .prepare(`INSERT INTO content_media(asset,id,locale)
             SELECT value,?,? FROM json_each(?) WHERE ${guard}`)
-              .bind(id, locale, JSON.stringify([...ids]), version),
-          );
-      }
+            .bind(id, locale, JSON.stringify([...ids]), version),
+        );
     }
     const links = references(collection, data).filter((link) => link.many);
     if (!withdrawn && links.length) {

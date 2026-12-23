@@ -76,16 +76,13 @@ it("revokes live links after a local schema reload removes the last image field"
   const draft = await saved(content.save(name, { locale: "en", data: { map: image.id } }, actor));
   const live = await publish(draft);
   expect((await media.read(image.id, "small")).status).toBe(200);
-  const updated = makeContent(
-    env.DB,
-    {
-      ...config,
-      collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
-    },
-    media,
-  );
+  const updated = makeContent(env.DB, {
+    ...config,
+    collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
+  });
   await updated.initialize();
   await saved(updated.withdraw(name, live, actor));
+  await media.initialize();
   expect((await media.read(image.id, "small")).status).toBe(404);
   expect(await media.getMany([image.id])).toEqual([]);
 });

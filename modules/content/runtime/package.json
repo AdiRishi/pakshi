@@ -24,6 +24,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@pakshi/media-runtime": "workspace:*",
     "@repo/content-contract": "workspace:*",
+    "@repo/media-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

@@ -6,7 +6,7 @@ import { imageQuery } from "../images/data.ts";
 import { Thumbnail } from "../images/photo.tsx";
 import { entryQuery, useConfig } from "./data.ts";
 import { changedFields, describeTextChange, fieldLabel, titleOf } from "./entries.ts";
-import { imagesIn, type Input, type InputOf, type Inputs } from "./inputs.ts";
+import { imageFields, type Input, type InputOf, type Inputs } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
 
 interface FieldChangesProps {
@@ -55,9 +55,9 @@ export function ValueChange({ from, to, locale }: { from: Input; to: Input; loca
 
 function OtherChange({ from, to }: { from: Input; to: Input }) {
   const { t } = useTranslation();
-  const previous = imagesIn(from);
-  const next = imagesIn(to);
-  const ids = [...new Set([...previous, ...next])];
+  const previous = imageFields(from);
+  const next = imageFields(to);
+  const ids = [...new Set([...previous.values(), ...next.values()])];
   const names = useQueries({
     queries: ids.map(imageQuery),
     combine: (results) => new Map(results.map(({ data }, index) => [ids[index], data?.name])),
@@ -65,11 +65,11 @@ function OtherChange({ from, to }: { from: Input; to: Input }) {
   const plainText = usePlainText((id) => names.get(id) ?? t("content.image"));
   const before = plainText(from);
   const after = plainText(to);
-  const changes = Array.from({ length: Math.max(previous.length, next.length) }, (_, index) => {
-    const removed = previous[index] ?? "";
-    const added = next[index] ?? "";
+  const changes = Array.from(new Set([...previous.keys(), ...next.keys()]), (path) => {
+    const removed = previous.get(path) ?? "";
+    const added = next.get(path) ?? "";
     if (removed === added) return null;
-    return <ImageChange key={index} from={removed} to={added} />;
+    return <ImageChange key={path} from={removed} to={added} />;
   });
   if (!changes.some(Boolean)) return <TextChange from={before} to={after} />;
   return (

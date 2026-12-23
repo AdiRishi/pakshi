@@ -88,7 +88,6 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     }
     const transaction = changes({
       db,
-      mediaEnabled: media !== undefined,
       collection,
       name,
       id,

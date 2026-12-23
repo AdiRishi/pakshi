@@ -222,20 +222,25 @@ export function findProblems(inputs: Inputs, goingLive: boolean) {
   return problems;
 }
 
-/** Every image in a value, including those inside its groups and blocks. */
-export function imagesIn(input: Input): string[] {
-  switch (input.type) {
-    case "media":
-      return input.value ? [input.value] : [];
-    case "group":
-      return Object.values(input.value).flatMap(imagesIn);
-    case "blocks":
-      return input.value.flatMap((block) =>
-        block.known ? Object.values(block.data).flatMap(imagesIn) : [],
-      );
-    default:
-      return [];
+export function imageFields(input: Input) {
+  const images = new Map<string, string>();
+  function visit(field: Input, path: string) {
+    if (field.type === "media" && field.value) images.set(path, field.value);
+    if (field.type === "group") fields(field.value, path);
+    if (field.type === "blocks")
+      field.value.forEach((block, index) => {
+        if (block.known) fields(block.data, `${path}.${index}.${block.type}`);
+      });
   }
+  function fields(group: Inputs, path: string) {
+    for (const [name, field] of Object.entries(group)) visit(field, `${path}.${name}`);
+  }
+  visit(input, "");
+  return images;
+}
+
+export function imagesIn(input: Input) {
+  return [...imageFields(input).values()];
 }
 
 /** Whether a problem sits at this path or anywhere inside it. */

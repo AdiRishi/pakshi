@@ -1563,6 +1563,9 @@ importers:
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
