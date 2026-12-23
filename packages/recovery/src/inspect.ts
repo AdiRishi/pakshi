@@ -9,57 +9,79 @@ interface Inspection extends DatabaseTarget {
   readonly send?: typeof fetch;
 }
 
+const present = z.literal([0, 1]);
 const count = z.int().nonnegative().nullable();
+const status = z.enum(["pending", "failed", "sent", "unknown"]);
 const report = z.object({
   submissions: count,
   pendingEmails: count,
   failedEmails: count,
+  pendingWebhooks: count,
+  failedWebhooks: count,
   dueSchedules: count,
   staleUploads: count,
-  submission: z.enum(["accepted", "unknown"]),
-  delivery: z.enum(["pending", "failed", "sent", "unknown"]),
+  submission: z.enum(["accepted", "erased", "unknown"]),
+  delivery: status,
+  webhook: status,
 });
+
+function deliveries(table: "email_deliveries" | "forms_webhook_deliveries" | null) {
+  if (!table) return { pending: "NULL", failed: "NULL", status: "'unknown'" };
+  return {
+    pending: `(SELECT count(*) FROM ${table} WHERE status='pending')`,
+    failed: `(SELECT count(*) FROM ${table} WHERE status='failed')`,
+    status: `coalesce((SELECT status FROM ${table} WHERE receipt=input.ref), 'unknown')`,
+  };
+}
 
 export async function inspectDeployment(options: Inspection) {
   const { build, reference, send = fetch } = options;
-  const { forms, content, media } = build.config;
+  const { content, media } = build.config;
   if (reference !== undefined && !z.uuidv4().safeParse(reference).success) {
     throw new Error("Provide a valid form receipt.");
   }
   const query = databaseQuery(options, send);
 
-  // Email retains delivery history when a later release disables notifications.
-  let email = Boolean(forms?.notify);
-  if (forms && !email) {
-    const history = await query(
-      z.object({ available: z.union([z.literal(0), z.literal(1)]) }),
-      "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='email_deliveries') AS available",
-    );
-    email = history.available === 1;
-  }
+  // Older databases can lack tables, and delivery history can outlive its configuration.
+  const tables = await query(
+    z.object({ submissions: present, tombstones: present, email: present, webhook: present }),
+    `SELECT
+       count(*) FILTER (WHERE name='forms_submissions') AS submissions,
+       count(*) FILTER (WHERE name='forms_tombstones') AS tombstones,
+       count(*) FILTER (WHERE name='email_deliveries') AS email,
+       count(*) FILTER (WHERE name='forms_webhook_deliveries') AS webhook
+     FROM sqlite_schema WHERE type='table'`,
+  );
+  const email = deliveries(tables.email ? "email_deliveries" : null);
+  const webhooks = deliveries(tables.webhook ? "forms_webhook_deliveries" : null);
+  const accepted = tables.submissions
+    ? "(SELECT 'accepted' FROM forms_submissions WHERE receipt=input.ref)"
+    : "NULL";
+  const erased = tables.tombstones
+    ? "(SELECT 'erased' FROM forms_tombstones WHERE receipt=input.ref)"
+    : "NULL";
 
   const now = Date.now();
   const staleBefore = now - 24 * 60 * 60 * 1000;
-  const accepted = `CASE WHEN EXISTS(SELECT 1 FROM forms_submissions WHERE receipt=input.ref)
-    THEN 'accepted' ELSE 'unknown' END`;
-  const notification =
-    "coalesce((SELECT status FROM email_deliveries WHERE receipt=input.ref), 'unknown')";
   const stale =
     "(SELECT count(*) FROM media_assets WHERE status<>'ready' AND created_at<=input.cutoff)";
-  const { submission, delivery, ...counts } = await query(
+  const { submission, delivery, webhook, ...counts } = await query(
     report,
     `
     SELECT
-      ${forms ? "(SELECT count(*) FROM forms_submissions)" : "NULL"} AS submissions,
-      ${email ? "(SELECT count(*) FROM email_deliveries WHERE status='pending')" : "NULL"} AS pendingEmails,
-      ${email ? "(SELECT count(*) FROM email_deliveries WHERE status='failed')" : "NULL"} AS failedEmails,
+      ${tables.submissions ? "(SELECT count(*) FROM forms_submissions)" : "NULL"} AS submissions,
+      ${email.pending} AS pendingEmails,
+      ${email.failed} AS failedEmails,
+      ${webhooks.pending} AS pendingWebhooks,
+      ${webhooks.failed} AS failedWebhooks,
       ${content ? "(SELECT count(*) FROM content_schedule WHERE due<=input.now)" : "NULL"} AS dueSchedules,
       ${media ? stale : "NULL"} AS staleUploads,
-      ${forms && reference ? accepted : "'unknown'"} AS submission,
-      ${email && reference ? notification : "'unknown'"} AS delivery
+      coalesce(${accepted}, ${erased}, 'unknown') AS submission,
+      ${email.status} AS delivery,
+      ${webhooks.status} AS webhook
     FROM (SELECT ? AS ref, CAST(? AS INTEGER) AS now, CAST(? AS INTEGER) AS cutoff) AS input
   `,
     [reference ?? "", String(now), String(staleBefore)],
   );
-  return { ...counts, receipt: reference === undefined ? null : { submission, delivery } };
+  return { ...counts, receipt: reference === undefined ? null : { submission, delivery, webhook } };
 }
