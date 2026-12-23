@@ -1,10 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { FormDefinition } from "@repo/forms-contract";
+import type { FormDefinition, Retention } from "@repo/forms-contract";
 import { Clock, Effect } from "effect";
 
 import { fingerprints, type Candidate } from "./replay.js";
 
-type Days = 30 | 90 | 365;
+type Days = NonNullable<Retention["days"]>;
 const day = 86_400_000;
 
 export const policies = `CREATE TABLE IF NOT EXISTS forms_retention (

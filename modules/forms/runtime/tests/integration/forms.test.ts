@@ -283,6 +283,7 @@ it.effect(
           controls: definition.controls,
           required: definition.required,
           notification: null,
+          operations: ["export"],
         },
       ]);
       yield* forms.publish(name, reviewed);

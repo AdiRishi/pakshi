@@ -210,6 +210,7 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
           controls: definition.controls,
           required: definition.required,
           notification: options.notify ?? null,
+          operations: replaySecret ? ["export", "retention"] : ["export"],
         },
       ];
     });

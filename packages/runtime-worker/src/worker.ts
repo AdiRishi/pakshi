@@ -75,7 +75,7 @@ function assemble(env: Bindings) {
       db: env.DB,
       options: env.CONFIG.forms,
       files: env.FORM_FILES,
-      ...(env.FORM_REPLAY_SECRET && { replaySecret: env.FORM_REPLAY_SECRET }),
+      replaySecret: env.FORM_REPLAY_SECRET,
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
