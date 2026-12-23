@@ -1378,9 +1378,15 @@ importers:
       '@fontsource-variable/dm-sans':
         specifier: 'catalog:'
         version: 5.3.1
+      '@pakshi/access':
+        specifier: workspace:*
+        version: link:../../modules/access/site
       '@pakshi/auth':
         specifier: workspace:*
         version: link:../../modules/auth/site
+      '@pakshi/commerce':
+        specifier: workspace:*
+        version: link:../../modules/commerce/site
       '@pakshi/content':
         specifier: workspace:*
         version: link:../../modules/content/site
@@ -1390,6 +1396,15 @@ importers:
       '@pakshi/media':
         specifier: workspace:*
         version: link:../../modules/media/site
+      '@pakshi/orders':
+        specifier: workspace:*
+        version: link:../../modules/orders/site
+      '@pakshi/payments':
+        specifier: workspace:*
+        version: link:../../modules/payments/site
+      '@pakshi/subscriptions':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/site
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

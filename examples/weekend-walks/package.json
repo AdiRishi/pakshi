@@ -4,14 +4,20 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
     "build": "cf build"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "catalog:",
+    "@pakshi/access": "workspace:*",
     "@pakshi/auth": "workspace:*",
+    "@pakshi/commerce": "workspace:*",
     "@pakshi/content": "workspace:*",
     "@pakshi/forms": "workspace:*",
     "@pakshi/media": "workspace:*",
+    "@pakshi/orders": "workspace:*",
+    "@pakshi/payments": "workspace:*",
+    "@pakshi/subscriptions": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",
