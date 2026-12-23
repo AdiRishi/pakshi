@@ -33,7 +33,7 @@ Use the ordinary [standalone release commands](../../README.md). Grant the opera
 
 The CLI gives each revision its own private Worker. Its only binding calls `WorkflowOperations` on the installed Runtime. New bindings can change the Runtime version ID. The CLI reads the installed code and inherits the credentials and storage from that exact version. Only `pakshi upgrade` selects new Runtime code.
 
-If activation loses its reply, retry the same release. The CLI checks the exact pending version before switching the site. Use [standalone reconciliation](../../docs/operations/releases.mdx#recover-a-standalone-activation) for unresolved requests. A trusted operator can send `POST workflow-catalogue/recover` to run one recovery turn.
+If activation loses its reply, retry the same release. The CLI checks the exact pending version before switching the site. While a site switch is unresolved, new starts return HTTP 409. Staff can still send decisions and retry existing keys. Use [standalone reconciliation](../../docs/operations/releases.mdx#recover-a-standalone-activation) for unresolved requests. A trusted operator can send `POST workflow-catalogue/recover` to run one recovery turn.
 
 ### Managed
 

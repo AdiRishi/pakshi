@@ -99,7 +99,7 @@ Try a rollback after entering a duration. The old calendar or price list no long
 
 The CLI seals each workflow separately from the Site Worker. Keep the [workflow SDK and code for open runs](/architecture/execution#keeping-old-workflow-code-available) when publishing or rolling back.
 
-On standalone hosting, a new workflow binding requires a new Cloudflare version of the Runtime. The CLI reuses the installed source, run ID, storage and credentials. The Runtime version ID can change without a Pakshi upgrade. If the binding change stops during activation, retry the interrupted site release. The CLI confirms the exact pending Runtime version before switching the site.
+On standalone hosting, a new workflow binding requires a new Cloudflare version of the Runtime. The CLI reuses the installed source, run ID, storage and credentials. The Runtime version ID can change without a Pakshi upgrade. If the binding change stops during activation, retry the interrupted site release. The CLI confirms the exact pending Runtime version before switching the site. While the site switch is unresolved, a fresh workflow start returns HTTP 409. Retries with an existing business key, staff decisions and running steps can continue.
 
 On managed hosting, the control Worker stores the selected revisions in the R2 route and confirms them in D1. A new start can return HTTP 409 while those records differ. Retry the same build or wait for scheduled recovery. Keep earlier Runtime scripts while open runs still use their SDK connections.
 

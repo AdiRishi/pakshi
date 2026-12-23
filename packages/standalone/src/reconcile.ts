@@ -52,7 +52,8 @@ export async function reconcile(
     ledger.save({ ...clear, siteTarget: null, siteBinding: liveSite });
   } else {
     verifyDeployment(name, liveSite, current ?? siteBinding ?? undefined);
-    if (switching?.schema) await (await connect(ledger, host)).schema("cancel");
+    if (switching && (switching.schema || runtime?.workflows))
+      await (await connect(ledger, host)).transition("cancel");
     ledger.save(clear);
   }
   return { status: "cleared", ...activation } as const;

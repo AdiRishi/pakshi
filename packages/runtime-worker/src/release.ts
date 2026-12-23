@@ -96,13 +96,13 @@ export async function planInstallation(
       db.prepare(`CREATE TABLE IF NOT EXISTS collection_revisions (
         id TEXT PRIMARY KEY, definition TEXT NOT NULL
       ) STRICT`),
-      db
-        .prepare("INSERT OR IGNORE INTO collection_revisions (id,definition) VALUES (?,?)")
-        .bind(revision.id, revision.definition),
       db.prepare(`CREATE TABLE IF NOT EXISTS collection_release (
         version TEXT PRIMARY KEY, deployment INTEGER NOT NULL,
         revision TEXT NOT NULL, status TEXT NOT NULL
       ) STRICT`),
+      db
+        .prepare("INSERT OR IGNORE INTO collection_revisions (id,definition) VALUES (?,?)")
+        .bind(revision.id, revision.definition),
     ]);
   }
   return { commit: await prepareCollectionChanges(env.DB, ...plans), revision };
@@ -150,12 +150,23 @@ export async function projectRelease<T extends AuthBindings>(env: T, id?: string
   return { ...env, CONFIG: withRelease(env.CONFIG, decode(definition)) };
 }
 
+export function currentRelease(db: D1Database, activeOnly = false) {
+  return db
+    .prepare(`SELECT revision,status,deployment FROM collection_release
+    WHERE ${activeOnly ? "status='active'" : "status<>'cancelled'"} ORDER BY deployment DESC LIMIT 1`)
+    .first<{
+      revision: string;
+      status: "active" | "pending";
+      deployment: number;
+    }>();
+}
+
 const transition = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       deployment: Schema.Int.check(Schema.isGreaterThan(0)),
       version: Schema.NonEmptyString,
-      revision: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
+      revision: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u))),
     }),
   ),
   { onExcessProperty: "error" },
@@ -167,19 +178,21 @@ export async function handleSchema(env: ReleaseBindings, request: Request) {
   if (!env.STAFF_PROJECT || !env.STAFF_ORIGIN) return new Response(null, { status: 404 });
   const input = transition(await request.text());
   if (input._tag === "None") return new Response("Invalid release", { status: 400 });
-  const { deployment, version, revision } = input.value;
+  const { deployment, version, revision = "" } = input.value;
+  if (!revision && !env.WORKFLOW_ENVIRONMENT)
+    return new Response("Missing revision", { status: 400 });
   const db = env.DB;
   let write: D1PreparedStatement;
   if (pathname === "/schema/begin") {
+    const prepared = revision ? "EXISTS (SELECT 1 FROM collection_revisions WHERE id=?3)" : "1";
     write = db
       .prepare(`INSERT INTO collection_release
-      SELECT ?,?,?,'pending'
-      WHERE EXISTS (SELECT 1 FROM collection_revisions WHERE id=?)
-        AND NOT EXISTS (SELECT 1 FROM collection_release WHERE
-          (status='pending' AND version<>?) OR (status='active' AND deployment>=?))
+      SELECT ?1,?2,?3,'pending'
+      WHERE ${prepared} AND NOT EXISTS (SELECT 1 FROM collection_release WHERE
+          (status='pending' AND version<>?1) OR (status='active' AND deployment>=?2))
       ON CONFLICT(version) DO UPDATE SET status='pending'
         WHERE status='pending' AND revision=excluded.revision AND deployment=excluded.deployment`)
-      .bind(version, deployment, revision, revision, version, deployment);
+      .bind(version, deployment, revision);
   } else if (pathname === "/schema/cancel") {
     // A delayed begin must not close staff access again after an unsent activation is cleared.
     write = db
@@ -201,7 +214,7 @@ export async function handleSchema(env: ReleaseBindings, request: Request) {
       runtimeJobs(next, { deployment, preview: false }).configure(deployment),
     );
   }
-  return new Response(revision);
+  return new Response(revision || version);
 }
 
 export async function activeRelease<T extends AuthBindings>(
@@ -215,16 +228,9 @@ export async function activeRelease<T extends AuthBindings>(
       release: managedRevision ? managedJobs : undefined,
     };
   if (!env.STAFF_ORIGIN) return { env };
-  const read = () =>
-    env.DB.prepare(`SELECT revision,status,deployment FROM collection_release
-      WHERE status<>'cancelled' ORDER BY deployment DESC LIMIT 1`).first<{
-      revision: string;
-      status: string;
-      deployment: number;
-    }>();
   let current;
   try {
-    current = await read();
+    current = await currentRelease(env.DB);
   } catch (error) {
     if (!(error instanceof Error && error.message.includes("no such table: collection_release")))
       throw error;
@@ -233,9 +239,13 @@ export async function activeRelease<T extends AuthBindings>(
       "SELECT 1 FROM sqlite_schema WHERE name IN ('collection_release','collection_revisions')",
     ).first();
     if (!installed) return { env };
-    current = await read();
+    current = await currentRelease(env.DB);
   }
-  if (current?.status === "pending") return;
+  if (current?.status === "pending") {
+    const previous = await currentRelease(env.DB, true);
+    if ((previous?.revision ?? "") !== current.revision) return;
+    current = previous;
+  }
   if (!current) return { env };
   return {
     env: await projectRelease(env, current.revision),

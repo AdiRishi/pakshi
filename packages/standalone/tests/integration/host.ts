@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { deploy, type upgrade } from "@repo/standalone";
 import { workflowSelectionSchema, type WorkflowRevision } from "@repo/workflow-protocol";
+import * as Schema from "effect/Schema";
 import { build } from "esbuild";
 import type { MiniflareOptions, MiniflareWorkerConfig } from "miniflare";
 
@@ -146,6 +147,15 @@ export function cloud(context: TestContext) {
           return new Response(
             request.headers.has("X-Pakshi-Version") ? runId + ":" + version : runId,
           );
+        }
+        if (url.pathname.startsWith("/schema/")) {
+          const { version, revision } = Schema.decodeUnknownSync(
+            Schema.Struct({
+              version: Schema.String,
+              revision: Schema.optionalKey(Schema.String),
+            }),
+          )(await request.json());
+          return new Response(revision ?? version);
         }
         if (url.pathname.startsWith("/workflow-catalogue")) {
           const live = active.get("walks-runtime");

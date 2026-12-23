@@ -1,4 +1,5 @@
 import type { ModuleBinding } from "@repo/protocol";
+import type { StaffBindings } from "@repo/staff-api";
 import {
   sameWorkflowRevision,
   workflowBindingName,
@@ -19,9 +20,12 @@ import {
 import { standaloneWorkflows } from "@repo/workflow-protocol/worker";
 import { z } from "zod";
 
-export interface WorkflowBindings {
-  readonly DB: D1Database;
-  readonly WORKFLOW_ENVIRONMENT?: string;
+import { currentRelease } from "./release.ts";
+
+export interface WorkflowBindings extends Pick<
+  StaffBindings,
+  "DB" | "WORKFLOW_ENVIRONMENT" | "STAFF_ORIGIN"
+> {
   readonly WORKFLOW_HOST?: ManagedWorkflowHost;
   readonly WORKFLOW_REVISIONS?: readonly WorkflowRevision[];
   readonly [name: `WF_${string}`]: Workflow<WorkflowRun> | undefined;
@@ -50,6 +54,11 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
 
   async function select(request: Request, activate: boolean) {
     const { active, deployment } = workflowSelectionSchema.parse(await request.json());
+    if (activate && env.STAFF_ORIGIN) {
+      const release = await currentRelease(env.DB);
+      if (release?.status !== "active" || release.deployment !== deployment)
+        return new Response("Confirm the site release first.", { status: 409 });
+    }
     const current = await runs.selection();
     if (
       current.deployment > deployment ||
@@ -100,7 +109,9 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
             .int()
             .positive()
             .parse(request.headers.get("X-Pakshi-Workflow-Deployment"))
-        : undefined;
+        : env.STAFF_ORIGIN
+          ? (await currentRelease(env.DB))?.deployment
+          : undefined;
       return result(await runs.start(await request.json(), deployment));
     }
     const [, resource, id, action, extra] = pathname.split("/");

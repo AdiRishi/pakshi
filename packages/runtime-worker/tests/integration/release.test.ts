@@ -18,13 +18,14 @@ const expanded = {
   walks: { ...walks, fields: { title, distance: { type: "number" } } },
 } as const;
 
-async function launch(installed: ContentConfig = content) {
+async function launch(installed: ContentConfig = content, workflows = false) {
   const bindings = {
     DB: env.DB,
     RUN_ID: "walking-club",
     CONFIG: { content: installed },
     SITE_ORIGIN: "https://walks.example",
     STAFF_PROJECT: "walks",
+    ...(workflows && { WORKFLOW_ENVIRONMENT: "walks-runtime" }),
     STAFF_ORIGIN: "https://staff.example",
     STAFF_TOKEN: "operator",
     STAFF_SECRET: crypto.randomUUID(),
@@ -133,4 +134,24 @@ it("recognizes the original build when its installation binding reordered field 
   expect(original.status).toBe(200);
   const id = await original.text();
   expect((await client(id).contentList("walks", {})).items).toEqual([]);
+});
+
+it("keeps the editor on the same fields while a workflow-only release is pending", async () => {
+  const { staff } = await launch(content, true);
+  const first = { deployment: 1, version: "initial-workflow" };
+  expect((await staff("/schema/begin", first)).ok).toBe(true);
+  expect(await (await staff("/content")).json()).toEqual(content);
+  expect((await staff("/schema/confirm", first)).ok).toBe(true);
+
+  const revision = await (await staff("/schema/prepare", { content: expanded })).text();
+  const edit = { deployment: 2, version: "expanded", revision };
+  expect((await staff("/schema/begin", edit)).ok).toBe(true);
+  expect((await staff("/content")).status).toBe(503);
+  expect((await staff("/schema/confirm", edit)).ok).toBe(true);
+  const workflow = { deployment: 3, version: "shorter-offer", revision };
+  expect((await staff("/schema/begin", workflow)).ok).toBe(true);
+  expect(await (await staff("/content")).json()).toMatchObject({ collections: expanded });
+  expect((await staff("/schema/cancel", workflow)).ok).toBe(true);
+  expect((await staff("/schema/begin", workflow)).status).toBe(409);
+  expect(await (await staff("/content")).json()).toMatchObject({ collections: expanded });
 });

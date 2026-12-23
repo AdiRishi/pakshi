@@ -190,7 +190,9 @@ const route = Effect.fnUntraced(function* (
   const body = Effect.promise(() => request.text());
   const version = request.headers.get("X-Pakshi-Version");
   if (
-    (pathname === "/initialize" || pathname.startsWith("/workflow-catalogue")) &&
+    (pathname === "/initialize" ||
+      pathname.startsWith("/schema/") ||
+      pathname.startsWith("/workflow-catalogue")) &&
     version &&
     env.PAKSHI_VERSION?.id !== version
   )

@@ -68,17 +68,24 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     return live;
   }
 
-  async function schema(action: "begin" | "confirm" | "cancel") {
-    const { switching, releases } = ledger.state;
-    const revision = switching?.schema;
-    if (!revision || releases.at(-1)?.schema === revision) return;
+  async function transition(action: "begin" | "confirm" | "cancel") {
+    const { switching, releases, runtime } = ledger.state;
+    if (!switching) return;
+    const revision = switching.schema;
+    if (!runtime?.workflows && (!revision || releases.at(-1)?.schema === revision)) return;
     const version = switching.versionId;
     const body = JSON.stringify({ version, revision, deployment: ledger.deployment + 1 });
     await probe(
       host.fetch,
       new URL("/schema/" + action, staff),
-      { method: "POST", headers, body },
-      revision,
+      {
+        method: "POST",
+        headers: runtime?.workflows
+          ? { ...headers, "X-Pakshi-Version": runtime.versionId }
+          : headers,
+        body,
+      },
+      revision ?? version,
     );
   }
 
@@ -137,7 +144,7 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     resolveActivation,
     initialize,
     confirmRuntime,
-    schema,
+    transition,
     confirm,
   };
 }

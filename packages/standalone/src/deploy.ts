@@ -91,7 +91,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
         release,
       );
     }
-    await workers.schema("confirm");
+    await workers.transition("confirm");
   }
 
   const verified =
@@ -254,11 +254,11 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     const pending = { versionId, ...selection };
     ledger.save({ switching: "build" in options ? pending : { ...pending, rollback: true } });
     async function cancel() {
-      await workers.schema("cancel");
+      await workers.transition("cancel");
       ledger.save({ switching: null });
     }
     try {
-      await workers.schema("begin");
+      await workers.transition("begin");
     } catch (error) {
       await cancel();
       throw error;
