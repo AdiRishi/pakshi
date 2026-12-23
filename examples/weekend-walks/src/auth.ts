@@ -41,10 +41,8 @@ export async function requestCode(email: string, locale: Locale) {
   await post("request-code", { email, locale });
 }
 
-/** Resolves to null when the code was right but the browser refused the session cookie. */
 export async function verifyCode(email: string, code: string) {
   await post("verify-code", { email, code });
-  return getVisitor();
 }
 
 export async function signOut() {

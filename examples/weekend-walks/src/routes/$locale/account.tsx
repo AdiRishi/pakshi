@@ -20,7 +20,7 @@ export const Route = createFileRoute("/$locale/account")({
 });
 
 type Session =
-  | { status: "checking" | "unavailable" | "signed-out" }
+  | { status: "checking" | "unavailable" | "signed-out"; verified?: boolean }
   | { status: "signed-in"; visitor: Visitor };
 
 function sessionOf(visitor: Visitor | null): Session {
@@ -43,8 +43,12 @@ function Account() {
     if (session.status !== "checking") return;
     let current = true;
     getVisitor()
-      .then((visitor) => current && setSession(sessionOf(visitor)))
-      .catch(() => current && setSession({ status: "unavailable" }));
+      .then(
+        (visitor) =>
+          current &&
+          setSession(visitor ? sessionOf(visitor) : { ...session, status: "signed-out" }),
+      )
+      .catch(() => current && setSession({ ...session, status: "unavailable" }));
     return () => {
       current = false;
     };
@@ -111,7 +115,11 @@ function Account() {
             </div>
             <div className="lg:pt-4">
               {session.status === "signed-out" && (
-                <SignIn locale={locale} onSignedIn={(visitor) => moveTo(sessionOf(visitor))} />
+                <SignIn
+                  locale={locale}
+                  cookiesBlocked={session.verified === true}
+                  onVerified={() => moveTo({ status: "checking", verified: true })}
+                />
               )}
               {session.status === "signed-in" && (
                 <SignedIn
@@ -127,7 +135,7 @@ function Account() {
                     type="button"
                     pending={false}
                     className="mt-8"
-                    onClick={() => moveTo({ status: "checking" })}
+                    onClick={() => moveTo({ ...session, status: "checking" })}
                   >
                     {t.retry}
                   </Button>

@@ -1,6 +1,6 @@
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { type Visitor, refusal, requestCode, verifyCode } from "../auth";
+import { refusal, requestCode, verifyCode } from "../auth";
 import type { Locale } from "../locale";
 import { type Messages, messages } from "../messages";
 import { Button } from "./button";
@@ -80,16 +80,19 @@ function Stop({ state, children }: { state: "here" | "ahead" | "passed"; childre
 
 interface SignInProps {
   locale: Locale;
-  onSignedIn: (visitor: Visitor) => void;
+  onVerified: () => void;
+  cookiesBlocked: boolean;
 }
 
-export function SignIn({ locale, onSignedIn }: SignInProps) {
+export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
   const t = messages[locale];
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"start" | "code" | "change-email">("start");
   const [pending, setPending] = useState<"send" | "verify" | null>(null);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(
+    cookiesBlocked ? { message: "cookiesBlocked" } : null,
+  );
   const [resent, setResent] = useState(false);
 
   function begin(action: "send" | "verify") {
@@ -113,14 +116,7 @@ export function SignIn({ locale, onSignedIn }: SignInProps) {
   function verify() {
     begin("verify");
     verifyCode(email, code)
-      .then((visitor) => {
-        if (visitor) {
-          onSignedIn(visitor);
-          return;
-        }
-        setCode("");
-        setProblem({ message: "cookiesBlocked" });
-      })
+      .then(onVerified)
       .catch((error: Error) => {
         const reason = refusal(error);
         // Pasting into a full field would keep the refused digits.

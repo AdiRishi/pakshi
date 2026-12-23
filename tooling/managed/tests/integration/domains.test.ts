@@ -70,6 +70,13 @@ function installation(context: TestContext) {
       );
     const change = domainChangeSchema.parse(await request.json());
     assert.equal(change.hostname, name);
+    if (
+      change.action === "detach" &&
+      [...claims.values()].some(
+        (alias) => alias.state === "active" && alias.primary?.hostname === name,
+      )
+    )
+      return new Response("Disconnect the alias first", { status: 409 });
     const { generation, providerId } = change;
     if (change.action === "activate" || !claim)
       assert.equal(change.previousGeneration, claim?.generation);
@@ -224,6 +231,8 @@ await test("a SaaS alias records a verified primary and uses the configured CNAM
   await prove(args);
   await run(["verify", alias]);
   assert.deepEqual([...origins], [hostname]);
+  await assert.rejects(run(["detach", hostname]), /Disconnect the alias first/u);
+  assert.ok(origins.has(hostname));
   const claim = claims.get(alias);
   assert.deepEqual(claim?.primary, { hostname, generation: claims.get(hostname)?.generation });
   assert.deepEqual(bindings.get(alias), {
@@ -248,7 +257,7 @@ await test("the owner can retry an Auth origin write and must revoke it before r
   assert.ok(origins.has(hostname));
   network.databaseOffline = true;
   await assert.rejects(run(["detach", hostname]), /D1 unavailable/u);
-  assert.equal(claims.get(hostname)?.state, "active");
+  assert.equal(claims.get(hostname)?.state, "detached");
   assert.ok(bindings.has(hostname));
   network.databaseOffline = false;
   await run(["detach", hostname]);
