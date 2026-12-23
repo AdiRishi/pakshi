@@ -318,3 +318,28 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
     items: [{ places: 5, requestedDates: dates, confirmedDate }],
   });
 });
+
+test("opening a password reset in a dirty editor keeps the draft until staff leave", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await page.getByRole("link", { name: "Walks", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  const title = page.getByLabel("Title", { exact: true });
+  await title.fill("Clifftop circuit");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  const editor = page.url();
+  const reset = new URL("studio/#reset=example", run.staffURL).href;
+  await page.goto(reset);
+  const stay = page.getByRole("button", { name: "Keep editing" });
+  await expect(stay).toBeVisible();
+  await stay.click();
+  await expect(page).toHaveURL(editor);
+  await expect(title).toHaveValue("Clifftop circuit");
+  await page.goto(reset);
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reset your Studio password" })).toBeVisible();
+  expect(page.url()).not.toContain("reset=");
+});

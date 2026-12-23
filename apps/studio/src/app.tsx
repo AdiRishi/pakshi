@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { sessionQuery } from "./api.ts";
 import { AcceptInvitation } from "./auth/accept-invitation.tsx";
 import { AuthFrame } from "./auth/frame.tsx";
-import { takeAuthLink, type AuthLink } from "./auth/link.ts";
+import { AuthLinkGuard, takeAuthLink, type AuthLink, type LinkGuard } from "./auth/link.ts";
 import { ResetPassword, SignIn, SignInAgain } from "./auth/sign-in.tsx";
 import { LoadFailed } from "./components/states.tsx";
 import { ToastProvider } from "./components/toasts.tsx";
@@ -21,6 +21,7 @@ import { SessionProvider } from "./session.ts";
 
 export function App({ link }: { link: AuthLink | undefined }) {
   const [client] = useState(createClient);
+  const [guards] = useState(() => new Set<LinkGuard>());
   const [access, setAccess] = useState<AuthLink | { kind: "changed"; email: string } | undefined>(
     link,
   );
@@ -29,14 +30,16 @@ export function App({ link }: { link: AuthLink | undefined }) {
   // listener precedes the router's, which would otherwise rewrite the token as a path.
   useEffect(() => {
     function onPopState(event: PopStateEvent) {
-      const next = takeAuthLink();
+      const current = guards.values().next().value;
+      const next = takeAuthLink(current?.location());
       if (next === undefined) return;
       event.stopImmediatePropagation();
-      setAccess(next);
+      if (current) current.confirm(() => setAccess(next));
+      else setAccess(next);
     }
     addEventListener("popstate", onPopState);
     return () => removeEventListener("popstate", onPopState);
-  }, []);
+  }, [guards]);
 
   function screen() {
     if (access?.kind === "invite")
@@ -64,7 +67,9 @@ export function App({ link }: { link: AuthLink | undefined }) {
 
   return (
     <QueryClientProvider client={client}>
-      <ToastProvider>{screen()}</ToastProvider>
+      <AuthLinkGuard value={guards}>
+        <ToastProvider>{screen()}</ToastProvider>
+      </AuthLinkGuard>
     </QueryClientProvider>
   );
 }
