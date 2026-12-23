@@ -596,8 +596,25 @@ it.effect("requests accepted by an earlier Runtime stay visible across an upgrad
 );
 
 it.effect(
-  "an upgrade counts untouched requests and applies the default locale only to new submissions",
+  "an incompatible installation identifies the Forms migration and leaves the inbox readable",
   () =>
+    Effect.gen(function* () {
+      const { forms } = yield* setup;
+      yield* forms.submit(name, input, "visitor");
+      yield* Effect.promise(() =>
+        env.DB.prepare(
+          "UPDATE module_migrations SET checksum='different' WHERE owner='forms' AND id=2",
+        ).run(),
+      );
+      const error = yield* Effect.flip(forms.initialize());
+      expect(error).toMatchObject({ _tag: "MigrationError", owner: "forms", id: 2 });
+      expect(yield* forms.unreadCount()).toBe(1);
+    }),
+);
+
+it.effect.each(["before locales", "with French receipts"])(
+  "an upgrade preserves submissions saved %s and applies the default locale only to new ones",
+  (installation) =>
     Effect.gen(function* () {
       const db = env.DB;
       const receipt = crypto.randomUUID();
@@ -623,17 +640,42 @@ it.effect(
             .bind(receipt, name, input.idempotencyKey),
         ]),
       );
+      const french = installation === "with French receipts";
+      if (french) {
+        yield* Effect.promise(() =>
+          db.batch([
+            db.prepare("ALTER TABLE forms_submissions ADD COLUMN locale TEXT"),
+            db.prepare("UPDATE forms_submissions SET locale='fr'"),
+            db.prepare(`CREATE TABLE forms_inbox (
+              receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),
+              read INTEGER NOT NULL, archived INTEGER NOT NULL
+            ) STRICT`),
+            db.prepare("INSERT INTO forms_inbox VALUES (?, 1, 0)").bind(receipt),
+            db.prepare(
+              "CREATE INDEX forms_unread ON forms_inbox(read) WHERE read=0 AND archived=0",
+            ),
+          ]),
+        );
+      }
 
       const forms = makeForms({ db, options: multilingual });
       yield* Effect.all([forms.initialize(), forms.initialize()], { concurrency: 2 });
-      expect(yield* forms.unreadCount()).toBe(1);
+      expect(yield* forms.unreadCount()).toBe(french ? 0 : 1);
       const previous = { ...input, answers: { custom: false } };
       expect(yield* forms.submit(name, previous, "visitor")).toEqual({
         status: "accepted",
         receipt,
       });
       expect(yield* forms.list()).toStrictEqual([
-        { form: name, revision: 1, receipt, answers: previous.answers, submittedAt: 1, questions },
+        {
+          form: name,
+          revision: 1,
+          receipt,
+          answers: previous.answers,
+          submittedAt: 1,
+          questions,
+          ...(french && { locale: "fr" }),
+        },
       ]);
       const next = yield* forms.submit(name, { ...previous, idempotencyKey: "fresh" }, "visitor");
       if (next.status !== "accepted") throw new Error(next.status);
