@@ -2,7 +2,7 @@ import type { FormSummary, InboxItem } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import clsx from "clsx";
-import { MailWarning } from "lucide-react";
+import { MailWarning, WebhookOff } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -220,12 +220,20 @@ function Request({ item, form, selected }: RequestProps) {
             ))
           : displayName(item.form)}
       </span>
-      {(item.notification === "failed" || (search.status === "all" && item.archived)) && (
-        <span className="mt-1.5 flex gap-3">
+      {(item.notification === "failed" ||
+        item.webhook === "failed" ||
+        (search.status === "all" && item.archived)) && (
+        <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
           {item.notification === "failed" && (
             <span className="text-beak-ink flex items-center gap-1.5 font-medium">
               <MailWarning aria-hidden className="size-4" />
-              {t("inbox.failedMark")}
+              {t("inbox.notification.failedMark")}
+            </span>
+          )}
+          {item.webhook === "failed" && (
+            <span className="text-beak-ink flex items-center gap-1.5 font-medium">
+              <WebhookOff aria-hidden className="size-4" />
+              {t("inbox.webhook.failedMark")}
             </span>
           )}
           {search.status === "all" && item.archived && (

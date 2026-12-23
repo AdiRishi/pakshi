@@ -17,7 +17,7 @@ import {
   Reply,
   RotateCw,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, can, formsQuery, submissionQuery } from "../api.ts";
@@ -38,13 +38,20 @@ import { fileTypeNames } from "../forms/files.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { DeleteRequest } from "./delete-request.tsx";
-import { desktop, useInbox, useMark, useOpenNext, useRetryNotification } from "./inbox-data.ts";
+import {
+  desktop,
+  useInboxFilters,
+  useMark,
+  useOpenNext,
+  useRetryDelivery,
+  type Channel,
+} from "./inbox-data.ts";
 import { contactOf } from "./summary.ts";
 
 export function SubmissionPage() {
   const { t } = useTranslation();
   const { receipt } = useParams({ from: "/inbox/$receipt" });
-  const { search } = useInbox();
+  const { search } = useInboxFilters();
   const submission = useQuery(submissionQuery(receipt));
   // Someone else, or the schedule, can delete a request that is still in the cache.
   const gone = submission.error instanceof StaffError && submission.error.status === 404;
@@ -79,7 +86,7 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
   const { mutate: mark } = useMark();
   const heading = useRef<HTMLHeadingElement>(null);
   const opened = useRef(false);
-  const { receipt, answers, questions, notification, read, submittedAt } = submission;
+  const { receipt, answers, questions, notification, webhook, read, submittedAt } = submission;
   const canManage = can(session, "inbox.manage");
   const form = forms.find(({ id }) => id === submission.form);
   const formName = displayName(submission.form);
@@ -145,7 +152,28 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
         </div>
       </header>
 
-      {notification?.status === "failed" && <FailedNotification submission={submission} />}
+      <div className="mt-6 grid gap-3 empty:hidden">
+        {notification?.status === "failed" && (
+          <FailedDelivery
+            receipt={receipt}
+            channel="notification"
+            title={t("inbox.notification.failedTitle")}
+            delivery={notification}
+          />
+        )}
+        {webhook?.status === "failed" && (
+          <FailedDelivery
+            receipt={receipt}
+            channel="webhook"
+            title={
+              form?.webhook
+                ? t("inbox.webhook.failedTitleTo", { destination: form.webhook })
+                : t("inbox.webhook.failedTitle")
+            }
+            delivery={webhook}
+          />
+        )}
+      </div>
 
       {foreign && languages.size > 1 && language !== undefined && (
         <div className="mt-6 sm:max-w-72">
@@ -200,12 +228,17 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
           <Fact label={t("inbox.language")}>{capitalize(languageName(submission.locale))}</Fact>
         )}
         {notification && notification.status !== "failed" && (
-          <Fact label={t("inbox.notification")}>
-            {notification.status === "pending"
-              ? t("inbox.pending")
-              : form?.notification
-                ? t("inbox.sent", { destination: form.notification })
-                : t("inbox.sentPlain")}
+          <Fact label={t("inbox.notification.label")}>
+            <DeliveryStatus
+              channel="notification"
+              status={notification.status}
+              destination={form?.notification}
+            />
+          </Fact>
+        )}
+        {webhook && webhook.status !== "failed" && (
+          <Fact label={t("inbox.webhook.label")}>
+            <DeliveryStatus channel="webhook" status={webhook.status} destination={form?.webhook} />
           </Fact>
         )}
         <Fact label={t("inbox.reference")}>
@@ -313,7 +346,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function Marks({ submission: { receipt, read, archived } }: { submission: SubmissionDetail }) {
   const { t } = useTranslation();
-  const { search } = useInbox();
+  const { search } = useInboxFilters();
   const mark = useMark();
   const openNext = useOpenNext(receipt);
 
@@ -350,24 +383,46 @@ function Marks({ submission: { receipt, read, archived } }: { submission: Submis
   );
 }
 
-function FailedNotification({ submission }: { submission: SubmissionDetail }) {
+type Delivery = NonNullable<SubmissionDetail["notification"]>;
+
+interface DeliveryStatusProps {
+  channel: Channel;
+  status: Exclude<Delivery["status"], "failed">;
+  destination: string | null | undefined;
+}
+
+function DeliveryStatus({ channel, status, destination }: DeliveryStatusProps) {
+  const { t } = useTranslation();
+  if (status === "pending") return t("inbox.pending");
+  return destination
+    ? t(`inbox.${channel}.sent`, { destination })
+    : t(`inbox.${channel}.sentPlain`);
+}
+
+interface FailedDeliveryProps {
+  receipt: string;
+  channel: Channel;
+  title: string;
+  delivery: Delivery;
+}
+
+function FailedDelivery({ receipt, channel, title, delivery }: FailedDeliveryProps) {
   const { t } = useTranslation();
   const session = useSession();
-  const retry = useRetryNotification(submission.receipt);
-  const { notification } = submission;
-  if (!notification) return null;
+  const retry = useRetryDelivery(receipt, channel);
+  const titleId = useId();
   return (
-    <section className="bg-beak-wash mt-6 flex flex-wrap items-start gap-x-6 gap-y-3 rounded-xl p-4">
+    <section className="bg-beak-wash flex flex-wrap items-start gap-x-6 gap-y-3 rounded-xl p-4">
       <div className="min-w-0 flex-1 basis-60">
-        <h2 className="text-beak-ink text-sm">{t("inbox.failedTitle")}</h2>
-        <p className="mt-1 text-pretty">
-          {t("inbox.failedHelp", { count: notification.attempts })}
-        </p>
-        {notification.error && (
+        <h2 id={titleId} className="text-beak-ink text-sm wrap-anywhere">
+          {title}
+        </h2>
+        <p className="mt-1 text-pretty">{t("inbox.failedHelp", { count: delivery.attempts })}</p>
+        {delivery.error && (
           <p className="text-muted mt-2 wrap-anywhere">
-            {t("inbox.failedReason")}
+            {t(`inbox.${channel}.failedReason`)}
             <br />
-            {notification.error}
+            {delivery.error}
           </p>
         )}
       </div>
@@ -375,6 +430,7 @@ function FailedNotification({ submission }: { submission: SubmissionDetail }) {
         <Button
           icon={<RotateCw aria-hidden />}
           pending={retry.isPending}
+          aria-describedby={titleId}
           onClick={() => retry.mutate()}
         >
           {t("inbox.resend")}
