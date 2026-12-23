@@ -22,6 +22,7 @@ import {
 } from "@repo/forms-contract";
 import { Clock, Effect, Schema, SchemaTransformation } from "effect";
 
+import * as Csv from "./export.js";
 import * as Inbox from "./inbox.js";
 import * as Replay from "./replay.js";
 import * as Retention from "./retention.js";
@@ -411,6 +412,7 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
     list,
     open,
     inbox,
+    exportCsv: Csv.makeExportCsv(db, get, decodeRows),
     mark,
   };
 }

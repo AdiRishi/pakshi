@@ -103,6 +103,27 @@ it.effect("only the claimed receipt and question can download the original file"
   }),
 );
 
+it.effect("CSV searches and exports only the attachment filename", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const upload = yield* forms.upload(
+      "trip",
+      { ...input, filename: "+Café.png" },
+      request(),
+      "guest",
+    );
+    if (upload.status !== "uploaded") throw new Error(upload.status);
+    const result = yield* forms.submit("trip", submission(upload.id), "guest");
+    if (result.status !== "accepted") throw new Error(result.status);
+    const response = yield* forms.exportCsv({ form: "trip", q: "Café" });
+    if (!response) throw new Error("Missing CSV");
+    expect(yield* Effect.promise(() => response.text())).toBe(
+      '"receipt","form","revision","locale","submittedAt","read","archived","answer.bring","answer.photo","answer.waiver"\r\n' +
+        `"${result.receipt}","trip",1,,"1970-01-01T00:00:00.000Z",false,false,,"'+Café.png",\r\n`,
+    );
+  }),
+);
+
 it.effect("checks the live question, name, type and size before reading the stream", () =>
   Effect.gen(function* () {
     const { forms } = yield* setup;
