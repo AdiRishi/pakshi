@@ -23,9 +23,9 @@ Locally, the Runtime applies simple additions straight away. When a field disapp
 
 ### What you can change in a local run
 
-With `pakshi dev`, you can add a collection or an optional top-level Content field. In a [private collection](/architecture/data#private-records), add an optional visitor field under `fields` or a staff field under `managed`. You can also change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding or hiding a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
+With `pakshi dev`, you can add a collection or an optional top-level Content field. In a [private collection](/architecture/data#private-records), add an optional visitor field under `fields` or a staff field under `managed`. You can also [rename a field](#ask-before-guessing-at-a-rename), change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding, hiding, or renaming a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
 
-Remove an optional field to hide it. Restore the same name and definition to see its values again. An owner or staff edit preserves hidden private fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
+Remove an optional field to hide it. Restore the same storage key and definition to see its values again. An owner or staff edit preserves hidden private fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
 
 The Runtime checks Records and Content together before switching configurations. It rejects changes to field types, required fields, ownership, localisation, uniqueness, and reference targets or cardinality. It treats a group or list of blocks as one field. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
 
@@ -33,11 +33,11 @@ When upgrading an older local database, start once with the original definitions
 
 ### What reaches a release
 
-On D1, a site release can add a collection to an installed module, an optional Content field, an optional visitor field in `fields` or a staff field in `managed`. It can also change labels, reorder fields and add Content indexes. Keep the enabled modules, locales and provider settings unchanged. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) first if it predates collection revisions.
+On D1, a site release can add a collection to an installed module, an optional Content field, an optional visitor field in `fields` or a staff field in `managed`. It can also rename fields, change labels, reorder fields, and add Content indexes. Keep the enabled modules, locales, and provider settings unchanged. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) before using storage keys on an older installation.
 
 Each Site Worker reads the collection definitions from its own build. Studio and scheduled publication use the active release. A rollback to a previously installed schema hides newer fields and collections while retaining their drafts, published values and private records. Releasing the newer build makes them visible again.
 
-If a collection or field disappears and the requested schema is unknown, the publisher stops. Keep the stored name and change the label for a display-only edit. Explicit storage keys and transformations described below are separate migration steps.
+If a collection or storage key disappears and the requested schema is unknown, the publisher and the Runtime stop the release. To change only the text staff see in Studio, edit the label.
 
 At release time, only the difference between the deployed schema and the final version matters. A field that was added and removed during development never reaches production. Any data transformations the author wrote since the last release still have to run, in order, because comparing the two schemas does not reveal them.
 
@@ -57,28 +57,41 @@ While redesigning the calendar, the new agent adds a distance field and renames 
 `}
 />
 
-This might be a rename, or it might be one field removed and an unrelated one added. The code alone does not say which. If Pakshi guesses wrongly, the club could lose 286 meeting points, including the correction to Harbour Loop. The release check must stop and explain.
+This might be a rename, or it might be one field removed and an unrelated one added. The code alone does not say which. A wrong guess could hide 286 meeting points, including the correction to Harbour Loop.
 
-```text title="Release check"
+```text title="Schema changes for Weekend Walks"
 Walks, 286 records
   distanceKm      New optional field
   meetingPoint    Removed field with 286 stored values
   startLocation   New field
-
-Publication paused. If startLocation is the new name for
-meetingPoint, set key: "meetingPoint" on it to keep the values.
-Otherwise, retire meetingPoint and explain how older releases will work.
 ```
 
-Existing walks can omit `distanceKm`, so that addition needs no decision.
+Existing walks can omit `distanceKm`, so that addition needs no decision. The publisher stops before the new calendar goes live and names the missing key.
 
-Every field has a permanent identity in storage that is separate from its name in the code. To confirm a rename, the author gives the new field the old field's key.
+```text title="Release check"
+content.walks.meetingPoint disappeared. If you renamed it, set
+key: "meetingPoint" on the new field. Otherwise restore the field
+or roll back to an installed schema.
+```
+
+Each top-level field has a storage key. The key defaults to the field name. To rename a field, keep its original key and its existing type and constraints.
 
 ```ts title="Confirm a rename"
 startLocation: text({ key: "meetingPoint" }),
 ```
 
-Harbour Loop now returns `"Clock tower"` in `startLocation`. The previous release still asks for `meetingPoint` while the new one is being deployed, so the Runtime has to accept both names and store them in the same place. If the author later reuses an old name for something different, it gets a new identity.
+Harbour Loop now returns `"Clock tower"` in `startLocation`. Use `startLocation` in the new build's queries, indexes, and Studio forms. A previous build still reads `meetingPoint`. Both builds use the same stored value. The rename leaves drafts, publications, and scheduled snapshots in place and uses no extra column.
+
+Keep `key: "meetingPoint"` on later renames too. To reuse `meetingPoint` for a separate field, give that field a new key, such as `meetingPoint: text({ key: "assemblyArea" })`. Two fields in the same collection cannot share a key. A group or a list of blocks has one key for the whole value. Its nested fields cannot declare keys.
+
+For [private records](/architecture/data#private-records), use the object form of a field to keep the key. In the repair shop, the visitor field `bike` becomes `model` and the staff field `estimate` becomes `quote`.
+
+```ts title="Rename two fields in repairs"
+fields: { model: { type: "text", key: "bike" } },
+managed: { quote: { type: "integer", key: "estimate" } },
+```
+
+Keep visitor fields under `fields` and staff fields under `managed`. Update the site and its staff actions to use the new names. Older builds can still submit changes and retry requests with their own field names.
 
 Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
 
@@ -94,6 +107,45 @@ A rename preserves the value as it stands. Creating [shared leader profiles](/ar
 2. **Process existing records in small batches.** The Runtime picks a batch of walks, notes their versions, and passes them to the site's transformation function, along with a way to look up the leaders it needs. That function runs in a separate Worker with no direct database access, because the site author wrote it. Every batch must use the same saved version of the function, even if the site is deployed again halfway through.
 3. **Check and save each result.** The Runtime validates what the function returns and saves it only if the walk has not changed in the meantime. If an editor changed the walk, it is processed again later. If a name matches two leaders, staff have to choose.
 4. **Record progress along with the work.** If the job crashes, it continues from where it stopped and never skips an unresolved record. Switch the site to the new reference only when no walk is left without one.
+
+### Backfill a Content reference on standalone D1
+
+Suppose `walks.guide` holds a name. Add an optional, single `walks.leader` reference to `leaders`. Each leader needs a text field called `name`. All three fields must be shared across locales.
+
+Save a self-contained JavaScript Worker in the site source. Use a job ID of up to 64 lowercase letters, digits and hyphens, starting with a letter. The file must fit in 65,536 UTF-16 code units.
+
+The Worker receives the job ID and up to ten records. Each record contains only the draft ID and the selected source value. Return one lookup per ID. A null match asks staff to choose.
+
+```js title="migrations/walk-leaders.mjs"
+import { WorkerEntrypoint } from "cloudflare:workers";
+
+export default class WalkLeaders extends WorkerEntrypoint {
+  transform({ records }) {
+    return records.map(({ id, value }) => ({
+      id,
+      match: value?.trim() || null,
+    }));
+  }
+}
+```
+
+Publish the build with both fields and the Worker. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) if it predates backfills. Create the leader profiles in Studio. While the job runs, update the reference whenever you change a guide's name, or clear it so the job revisits that draft.
+
+Run the command from the directory with the standalone deployment ledger.
+
+```sh
+pnpm exec pakshi backfill walk-leaders \
+  --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" \
+  --collection walks --source guide --reference leader --match name
+```
+
+Each run processes one batch. The Runtime loads the Worker without bindings or outbound network access. It checks the results, looks up exact matches in the target drafts and writes only if the source draft version and the unique match still hold. The draft revision names `migration:walk-leaders` as the author.
+
+- For `pending`, repeat the command. You can also repeat it after a timeout.
+- For `paused`, check the listed draft IDs. Create missing profiles, resolve duplicate names or set the reference in Studio. Then repeat the command.
+- For `complete`, review the drafts and publish them separately. The job leaves live and scheduled revisions unchanged.
+
+Keep the private deployment ledger and the saved build identified by `buildId`. The ledger selects that same build after a new release. D1 keeps the Worker checksum, field mapping and checkpoint. If the original file needs a correction, use a new migration ID and filename. A new job only fills missing references.
 
 ### Tighten rules last
 
@@ -114,6 +166,8 @@ Before a migration rebuilds a table, check what refers to it, and test on a copy
 Each module ships numbered migrations for its own tables. The host derives the site's SQL from validated collection definitions. An uploaded build cannot supply arbitrary SQL. Before applying changes, the migration runner checks prerequisites, rejects cycles, and verifies the recorded history by owner, migration ID, and checksum.
 
 The runner records each migration in the history table within the same batch or transaction as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
+
+Forms records its table definitions, submission locale and inbox upgrade in `module_migrations`. Earlier installations can already have the unread index. The upgrade keeps staff marks, fills missing inbox rows and installs the trigger that handles submissions from older code.
 
 Never edit a migration after it has run somewhere. Fix a mistake with a new migration. On failure, the runner identifies the owner and the change that failed.
 

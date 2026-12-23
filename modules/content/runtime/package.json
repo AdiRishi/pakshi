@@ -4,7 +4,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./backfill": "./dist/backfill.js"
   },
   "publishConfig": {
     "access": "public",
@@ -24,6 +25,8 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/content-contract": "workspace:*",
+    "@repo/fields": "workspace:*",
+    "@repo/migrations": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/schema-plan": "workspace:*",
     "@repo/testing": "workspace:*",

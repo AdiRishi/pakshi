@@ -1,5 +1,6 @@
 import { AuthConfig } from "@repo/auth-contract";
 import { ContentConfig, hasMediaFields, validateConfig } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
 import { FormsConfig, initialQuestions, validateQuestions } from "@repo/forms-contract";
 import { MediaConfig } from "@repo/media-contract";
 import {
@@ -9,7 +10,7 @@ import {
   PaymentsConfig,
   SubscriptionsConfig,
 } from "@repo/payments-contract";
-import { DataConfig } from "@repo/records";
+import { DataConfig, validateRecords } from "@repo/records";
 import { Callbacks } from "@repo/site-callbacks";
 import * as Schema from "effect/Schema";
 
@@ -94,12 +95,7 @@ export function validateModules(config: RuntimeConfig) {
     names.add(name);
   }
   if (config.data && !config.auth) throw new Error("Private records require Auth.");
-  for (const [name, definition] of Object.entries(config.data?.collections ?? {})) {
-    for (const key of Object.keys(definition.fields)) {
-      if (Object.hasOwn(definition.managed, key))
-        throw new Error(`${name}.${key} cannot be both visitor and staff managed.`);
-    }
-  }
+  if (config.data) validateRecords(config.data);
   if (config.content) {
     validateConfig(config.content);
     if (!config.media) {
@@ -159,6 +155,36 @@ export const ReleaseSchema = Schema.Struct({
   callbacks: Schema.optionalKey(Callbacks),
 });
 export type ReleaseSchema = typeof ReleaseSchema.Type;
+
+type Fields = Readonly<Record<string, Parameters<typeof storageKey>[1]>>;
+
+function missingField(before: Fields, after: Fields) {
+  const keys = new Set(Object.entries(after).map(([name, field]) => storageKey(name, field)));
+  for (const [name, field] of Object.entries(before)) {
+    const key = storageKey(name, field);
+    if (!keys.has(key)) return { name, key };
+  }
+}
+
+export function collectionRemoval(current: RuntimeConfig, next: RuntimeConfig) {
+  for (const area of ["data", "content"] as const) {
+    const before = current[area]?.collections;
+    const after = next[area]?.collections;
+    if (!before || !after) continue;
+    for (const [name, definition] of Object.entries(before)) {
+      const path = area + "." + name;
+      const candidate = after[name];
+      if (!candidate || !Object.hasOwn(after, name))
+        return `${path} disappeared. Restore the collection or roll back to an installed schema.`;
+      const field =
+        missingField(definition.fields, candidate.fields) ??
+        ("managed" in definition &&
+          missingField(definition.managed, "managed" in candidate ? candidate.managed : {}));
+      if (field)
+        return `${path}.${field.name} disappeared. If you renamed it, set key: "${field.key}" on the new field. Otherwise restore the field or roll back to an installed schema.`;
+    }
+  }
+}
 
 export function installationSettings(config: RuntimeConfig) {
   return {

@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Caller, RuntimeModule } from "@pakshi/runtime";
+import { migrationEffect, prepareModuleMigrations, type ModuleMigration } from "@repo/migrations";
 import type { Extension, RuntimeConfig } from "@repo/module-plan";
 import type { ModuleRequest } from "@repo/protocol";
 import * as Effect from "effect/Effect";
@@ -42,8 +43,10 @@ export class ModuleCatalogue {
     type Storage = "collections" | "forms";
     const remaining = new Set<Storage>(["collections", "forms"]);
     const ordered = new Map<string, Set<Storage>>();
-    const before: Effect.Effect<void>[] = [];
-    const after: (Storage | Effect.Effect<void>)[] = [];
+    type Installer = { owner: string; initialize: Effect.Effect<void> | undefined };
+    const before: Installer[] = [];
+    const after: (Storage | Installer)[] = [];
+    const migrations: ModuleMigration[] = [];
     const pending = new Set<string>();
     const visit = (item: Extension): Set<Storage> => {
       const visited = ordered.get(item.name);
@@ -67,23 +70,37 @@ export class ModuleCatalogue {
       pending.delete(item.name);
       ordered.set(item.name, required);
       const { initialize } = module.connect(db, item.options);
-      if (initialize) {
+      for (const change of module.migrations ?? [])
+        migrations.push({ ...change, owner: item.name });
+      if (initialize || module.migrations?.length) {
         for (const storage of required) if (remaining.delete(storage)) after.push(storage);
-        (required.size ? after : before).push(initialize);
+        (required.size ? after : before).push({ owner: item.name, initialize });
       }
       return required;
     };
     for (const item of requested.values()) visit(item);
-    return [...before, ...after, ...remaining];
+    return { steps: [...before, ...after, ...remaining], migrations, owners: requested.keys() };
   }
 
   plan(db: D1Database, config: RuntimeConfig) {
-    return Effect.try({
+    const plan = Effect.try({
       try: () => this.#plan(db, config),
       catch: (error) =>
         error instanceof InvalidModule
           ? error
           : new InvalidModule({ message: "Invalid module settings." }),
+    });
+    return Effect.gen(function* () {
+      const { steps, migrations, owners } = yield* plan;
+      const pending = yield* migrationEffect(() => prepareModuleMigrations(db, migrations, owners));
+      const changes = Map.groupBy(pending, ({ owner }) => owner);
+      return steps.map((step) => {
+        if (step === "collections" || step === "forms") return step;
+        return Effect.gen(function* () {
+          for (const change of changes.get(step.owner) ?? []) yield* migrationEffect(change.run);
+          if (step.initialize) yield* step.initialize;
+        });
+      });
     });
   }
 

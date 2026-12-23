@@ -12,6 +12,7 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/runtime": "workspace:*",
+    "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/protocol": "workspace:*",
     "effect": "catalog:"

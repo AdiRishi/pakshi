@@ -23,7 +23,16 @@ import {
   staffGuide,
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
-import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
+import {
+  backfill,
+  build,
+  catalogue,
+  deploy,
+  publish,
+  reconcile,
+  rollback,
+  upgrade,
+} from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: {
@@ -273,6 +282,7 @@ Command.make("pakshi").pipe(
     deploy,
     publish,
     upgrade,
+    backfill,
     rollback,
     reconcile,
     resetPassword,

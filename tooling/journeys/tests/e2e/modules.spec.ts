@@ -95,6 +95,27 @@ test("an independently installed module keeps its reservations when the SDK name
     await using first = await launch({ directory: cwd, catalogue }, "--built");
     expect(await reserve(first.site, "alice")).toBe("reserved");
   }
+  const changed = join(host.path, "changed.json");
+  await writeFile(changed, JSON.stringify({ "reservations@1.0.0": "./changed.ts" }));
+  await writeFile(
+    join(host.path, "changed.ts"),
+    `import { defineRuntimeModule } from "@pakshi/runtime";
+    import { Schema } from "effect";
+    export default defineRuntimeModule({
+      name: "reservations",
+      version: "1.0.0",
+      options: Schema.Struct({ capacity: Schema.Int }),
+      migrations: () => [{ id: 1, statements: ["SELECT 1"] }],
+      setup: () => ({ site: {} }),
+    });`,
+  );
+  await expect(
+    run(join(cwd, "node_modules/.bin/pakshi"), ["dev", "--built"], {
+      cwd,
+      env: { ...process.env, PAKSHI_CATALOGUE: changed },
+      timeout: 30_000,
+    }),
+  ).rejects.toThrow("Migration reservations:1");
   await configure("tickets");
   await run("pnpm", ["check"], { cwd, env: { ...process.env, PAKSHI_CATALOGUE: catalogue } });
   await using next = await launch({ directory: cwd, catalogue }, "--built");

@@ -24,6 +24,139 @@ async function saved(change: Promise<Change>) {
   return result.draft;
 }
 
+it("uses each build's name for the same draft, live value, history and index", async () => {
+  const point = { type: "text", localized: true, required: true } as const;
+  const original = open({ meetingPoint: point }, [["meetingPoint"]]);
+  await original.initialize();
+  const draft = await saved(
+    original.save("walks", { locale: "en", data: { meetingPoint: "Clock tower" } }, actor),
+  );
+  const live = await saved(original.publish("walks", draft, actor));
+  assert(live.live);
+  const renamed = open({ startLocation: { ...point, key: "meetingPoint" } }, [["startLocation"]]);
+  await renamed.initialize();
+  const current = await renamed.draft("walks", live.id, "en");
+  assert(current);
+  expect(current.data).toEqual({ startLocation: "Clock tower" });
+  expect(current.live).toEqual({ ...live.live, data: { startLocation: "Clock tower" } });
+  expect(await renamed.publish("walks", live, actor)).toEqual({ status: "conflict" });
+  const data = { startLocation: "Pier" };
+  const edited = await saved(renamed.save("walks", { ...current, data }, actor));
+  const search = await renamed.drafts("walks", { locale: "en", q: "Pier" });
+  expect(search.items).toEqual([edited]);
+  const grant = await renamed.issuePreview("walks", edited);
+  assert(grant);
+  expect((await renamed.preview(grant.token))?.data).toEqual(data);
+  expect((await original.get("walks", live.id, {}))?.data).toEqual({ meetingPoint: "Clock tower" });
+  const published = await saved(renamed.publish("walks", edited, actor));
+  const page = await renamed.list("walks", { where: data, orderBy: { startLocation: "asc" } });
+  expect(page.items).toEqual([published.live]);
+  expect(
+    (await original.list("walks", { where: { meetingPoint: "Pier" } })).items[0]?.data,
+  ).toEqual({ meetingPoint: "Pier" });
+  const history = await renamed.history("walks", live.id, "en");
+  expect(history.at(-1)?.data).toEqual({ startLocation: "Clock tower" });
+  const restored = await saved(
+    renamed.restore("walks", { ...published, revision: live.live.revision }, actor),
+  );
+  expect(restored.data).toEqual({ startLocation: "Clock tower" });
+  expect((await original.draft("walks", live.id, "en"))?.data).toEqual({
+    meetingPoint: "Clock tower",
+  });
+});
+
+it("publishes a reviewed snapshot after a rename and keeps a reused name independent", async () => {
+  const original = open({ title, meetingPoint: { type: "text" } });
+  await original.initialize();
+  const first = await saved(
+    original.save(
+      "walks",
+      {
+        locale: "en",
+        data: { title: "Harbour", meetingPoint: "Clock tower" },
+      },
+      actor,
+    ),
+  );
+  const at = Date.now() + 60_000;
+  await saved(original.schedule("walks", { ...first, at }, actor));
+  const renamed = open({
+    title,
+    startLocation: { type: "text", key: "meetingPoint" },
+    meetingPoint: { type: "text", key: "assemblyArea" },
+  });
+  await renamed.initialize();
+  const current = await renamed.draft("walks", first.id, "en");
+  assert(current);
+  const data = { title: "Harbour", startLocation: "Pier", meetingPoint: "Park" };
+  await saved(renamed.save("walks", { ...current, data }, actor));
+  vi.setSystemTime(at);
+  await renamed.drain(async () => true);
+  const reviewed = await renamed.draft("walks", first.id, "en");
+  assert(reviewed);
+  expect(reviewed.live?.data).toEqual({ title: "Harbour", startLocation: "Clock tower" });
+  expect(reviewed.data).toEqual(data);
+  await saved(renamed.publish("walks", reviewed, actor));
+  const earlier = await original.draft("walks", first.id, "en");
+  assert(earlier);
+  expect(earlier.data).toEqual({ title: "Harbour", meetingPoint: "Pier" });
+  const cleared = await saved(
+    original.save("walks", { ...earlier, data: { title: "Loop" } }, actor),
+  );
+  await saved(original.publish("walks", cleared, actor));
+  expect((await renamed.get("walks", first.id, {}))?.data).toEqual({
+    title: "Loop",
+    meetingPoint: "Park",
+  });
+});
+
+it("keeps uniqueness on the stored field and reports violations under the editor's name", async () => {
+  const original = open({ slug: { type: "text", unique: true } });
+  await original.initialize();
+  const first = await saved(
+    original.save("walks", { locale: "en", data: { slug: "loop" } }, actor),
+  );
+  await saved(original.publish("walks", first, actor));
+  await expect(open({ path: { type: "text", key: "slug" } }).initialize()).rejects.toThrow(
+    /uniqueness|constraints/u,
+  );
+  const renamed = open({ path: { type: "text", unique: true, key: "slug" } });
+  await renamed.initialize();
+  const second = await saved(
+    renamed.save("walks", { locale: "en", data: { path: "loop" } }, actor),
+  );
+  expect(await renamed.publish("walks", second, actor)).toEqual({
+    status: "invalid",
+    errors: { path: "unique" },
+  });
+  expect(await renamed.get("walks", second.id, {})).toBeNull();
+});
+
+it("requires a new review when the same field names refer to different values", async () => {
+  const original = open({ start: { type: "text" }, end: { type: "text" } });
+  await original.initialize();
+  const first = await saved(
+    original.save(
+      "walks",
+      {
+        locale: "en",
+        data: { start: "Pier", end: "Cove" },
+      },
+      actor,
+    ),
+  );
+  const reverse = open({
+    start: { type: "text", key: "end" },
+    end: { type: "text", key: "start" },
+  });
+  await reverse.initialize();
+  expect(await reverse.publish("walks", first, actor)).toEqual({ status: "conflict" });
+  expect((await reverse.draft("walks", first.id, "en"))?.data).toEqual({
+    start: "Cove",
+    end: "Pier",
+  });
+});
+
 it("requires a fresh review when an indexed field appears without changing the stored draft", async () => {
   const original = open({ title });
   await original.initialize();
@@ -171,6 +304,9 @@ it("counts hidden and system columns against the D1 limit", async () => {
   const previous = await saved(first.publish("walks", initial, actor));
   const last = phase("added", 15);
   await last.initialize();
+  const renamed = open({ distance: { type: "number", key: "original0" } }, [["distance"]]);
+  await renamed.initialize();
+  expect((await renamed.get("walks", previous.id, {}))?.data).toEqual({ distance: 10 });
   await expect(phase("overflow", 1).initialize()).rejects.toThrow(/walks.*100/u);
   const current = await last.draft("walks", previous.id, "en");
   assert(current);

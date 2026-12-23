@@ -1,4 +1,4 @@
-import type { Change, ContentConfig } from "@repo/content-contract";
+import type { Change, ContentConfig, Draft } from "@repo/content-contract";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -58,6 +58,62 @@ it("keeps Studio and scheduled work available before an older installation finis
   await runtime.drain();
   expect((await staff("/initialize", {})).ok).toBe(true);
   expect(await (await staff("/content")).json()).toEqual(content);
+});
+
+it("shows the active name in Studio while retained pages keep reading the same publication", async () => {
+  const point = { type: "text" } as const;
+  const original = { walks: { ...walks, fields: { meetingPoint: point } } };
+  const { staff, client } = await launch({ ...content, collections: original });
+  const saved = await (
+    await staff("/content/walks?field=meetingPoint", {
+      locale: "en",
+      data: { meetingPoint: "Clock tower" },
+    })
+  ).json<Change>();
+  assert(saved.status === "saved");
+  const { id, locale } = saved.draft;
+  const path = "/content/walks/" + id;
+  const changed = {
+    walks: { ...walks, fields: { startLocation: { ...point, key: "meetingPoint" } } },
+  };
+  const prepared = await staff("/schema/prepare", { content: changed });
+  assert(prepared.ok);
+  const revision = await prepared.text();
+  const next = { version: "next", deployment: 2, revision };
+  assert((await staff("/schema/begin", next)).ok);
+  assert((await staff("/schema/confirm", next)).ok);
+  const current = await (await staff(path + "?locale=en")).json<Draft>();
+  expect(current.data).toEqual({ startLocation: "Clock tower" });
+  const review = { id, locale, version: current.version };
+  expect((await staff(path + "/publish?field=meetingPoint", review)).status).toBe(412);
+  const published = await staff(path + "/publish?field=startLocation", review);
+  expect(await published.json()).toMatchObject({ status: "saved" });
+  expect((await client().contentGet("walks", id, {}))?.data).toEqual({
+    meetingPoint: "Clock tower",
+  });
+  expect((await client(revision).contentGet("walks", id, {}))?.data).toEqual({
+    startLocation: "Clock tower",
+  });
+});
+
+it("rejects an unknown omission and accepts a rollback to a confirmed release", async () => {
+  const { staff } = await launch();
+  async function activate(collections: JsonObject, deployment: number) {
+    const prepared = await staff("/schema/prepare", { content: collections });
+    assert(prepared.ok);
+    const next = { version: "version-" + deployment, deployment, revision: await prepared.text() };
+    assert((await staff("/schema/begin", next)).ok);
+    assert((await staff("/schema/confirm", next)).ok);
+  }
+  await activate(expanded, 2);
+  const fields = expanded.walks.fields;
+  await activate({ walks: { ...walks, fields: { ...fields, duration: { type: "number" } } } }, 3);
+  const changed = { walks: { ...walks, fields: { ...fields, minutes: { type: "number" } } } };
+  const unknown = await staff("/schema/prepare", { content: changed });
+  expect(unknown.status).toBe(409);
+  expect((await staff("/schema/prepare?existing=1", { content: changed })).status).toBe(409);
+  await activate(expanded, 4);
+  expect(await (await staff("/content")).json()).toEqual({ ...content, collections: expanded });
 });
 
 it("keeps old pages on their own fields while staff follow the confirmed release", async () => {

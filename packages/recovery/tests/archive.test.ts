@@ -47,8 +47,8 @@ const build = sealBuild({
       collections: {
         bookings: {
           label: "Bookings",
-          fields: { places: "integer", requestedDates: "dates" },
-          managed: { confirmedDate: "date" },
+          fields: { partySize: { type: "integer", key: "places" }, requestedDates: "dates" },
+          managed: { date: { type: "date", key: "confirmedDate" } },
         },
       },
     },
@@ -172,7 +172,11 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(report.counts.records_626f6f6b696e6773, 1);
   assert.equal(report.counts.collection_fields, 4);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
-  assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, build.id);
+  const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
+  assert.equal(restored.id, build.id);
+  const bookings = restored.config.data?.collections.bookings;
+  assert.deepEqual(bookings?.fields.partySize, { type: "integer", key: "places" });
+  assert.deepEqual(bookings?.managed.date, { type: "date", key: "confirmedDate" });
   assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
   assert.equal(readFileSync(join(directory, "media", archived, "large"), "utf8"), "big");
   const file = join(directory, "database.sqlite");
@@ -180,10 +184,10 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(statSync(file).mode & 0o777, 0o400);
   using db = new DatabaseSync(file, { readOnly: true });
   const booking = db
-    .prepare(`SELECT field_706c61636573 AS places, field_657374696d617465 AS estimate
+    .prepare(`SELECT field_706c61636573 AS places, field_636f6e6669726d656444617465 AS confirmedDate, field_657374696d617465 AS estimate
     FROM records_626f6f6b696e6773 WHERE owner='visitor'`)
     .get();
-  assert.deepEqual({ ...booking }, { places: 3, estimate: 95 });
+  assert.deepEqual({ ...booking }, { places: 3, confirmedDate: "2027-01-03", estimate: 95 });
   assert.equal(
     db.prepare("SELECT definition FROM collection_fields WHERE name='estimate'").get()?.definition,
     "integer",
@@ -335,6 +339,36 @@ await test("a failed schema query cannot downgrade a Forms backup", async () => 
     /deployment diagnostics/,
   );
   assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("a Forms-only archive preserves migration checksums and rejects an omitted journal", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "forms-history-"));
+  using installed = new DatabaseSync(":memory:");
+  const journal = `CREATE TABLE module_migrations (
+    owner TEXT NOT NULL, id INTEGER NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY(owner,id)
+  ) STRICT;
+  INSERT INTO module_migrations VALUES ('forms',1,'${"a".repeat(64)}');`;
+  const sql = previousForms + retention;
+  installed.exec(sql + journal);
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const exportForms = (dump: string) =>
+    createBackup({
+      directory: archive,
+      identity,
+      build: formsOnly,
+      source: databaseSource(installed, dump),
+    });
+  await assert.rejects(exportForms(sql), /incomplete/);
+  const report = await exportForms(sql + journal);
+  assert.equal(report.counts.module_migrations, 1);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(
+    copy.prepare("SELECT checksum FROM module_migrations WHERE owner='forms' AND id=1").get()
+      ?.checksum,
+    "a".repeat(64),
+  );
 });
 
 await test("an incomplete Forms schema or export cannot pass as a legacy backup", async () => {
@@ -599,7 +633,43 @@ await test("an export cannot omit installed collection metadata", async () => {
   );
 });
 
-await test("content projections follow the release and schedules remain inert", async () => {
+await test("a Content archive retains the pinned transformation and its draft checkpoint", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "content-backfill-"));
+  using installed = new DatabaseSync(":memory:");
+  const sql =
+    previousContent +
+    contentMetadata +
+    `
+    CREATE TABLE migration_backfills (
+      id TEXT PRIMARY KEY, revision TEXT NOT NULL, definition TEXT NOT NULL, cursor TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO migration_backfills VALUES
+      ('walk-leaders','december','["walks","guide","leader","leaders","name","en"]','1');`;
+  installed.exec(sql);
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const report = await createBackup({
+    directory: archive,
+    identity,
+    build: contentRelease,
+    source: databaseSource(installed, sql),
+  });
+  assert.equal(report.counts.migration_backfills, 1);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  const job = copy.prepare("SELECT * FROM migration_backfills WHERE id='walk-leaders'").get();
+  assert.deepEqual(
+    { ...job },
+    {
+      id: "walk-leaders",
+      revision: "december",
+      definition: '["walks","guide","leader","leaders","name","en"]',
+      cursor: "1",
+    },
+  );
+});
+
+await test("a restored release binds renamed Content fields to the saved projections and leaves schedules inert", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "content-"));
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
@@ -624,8 +694,26 @@ await test("content projections follow the release and schedules remain inert", 
     }),
     /database differ/,
   );
-  await createBackup({ directory: archive, identity, build: contentRelease, source });
+  const { content } = contentRelease.config;
+  assert.ok(content);
+  const selected = sealBuild({
+    ...contentRelease,
+    config: {
+      content: {
+        ...content,
+        collections: {
+          walks: {
+            publishing: true,
+            fields: { headline: { type: "text", key: "title", localized: true } },
+          },
+        },
+      },
+    },
+  });
+  await createBackup({ directory: archive, identity, build: selected, source });
   await restoreBackup({ archive, directory });
+  const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
+  assert.equal(restored.config.content?.collections.walks?.fields.headline?.key, "title");
   using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
   assert.equal(
     db.prepare("SELECT f_7469746c65 FROM content_live_77616c6b73 WHERE locale='fr'").get()

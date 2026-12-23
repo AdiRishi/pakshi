@@ -4,25 +4,6 @@ import type { InboxItem, InboxQuery } from "@repo/forms-contract";
 export const pageSize = 25;
 const activeUnread = "read = 0 AND archived = 0";
 
-export const schema = [
-  `CREATE TABLE IF NOT EXISTS forms_inbox (
-    receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),
-    read INTEGER NOT NULL CHECK (read IN (0, 1)),
-    archived INTEGER NOT NULL CHECK (archived IN (0, 1))
-  ) STRICT`,
-  // Older Runtimes only wrote staff marks. Run the backfill and install the trigger
-  // together. CROSS JOIN skips the submissions scan on later initializations.
-  `INSERT OR IGNORE INTO forms_inbox (receipt, read, archived)
-    SELECT receipt, 0, 0 FROM (
-      SELECT 1 WHERE NOT EXISTS (
-        SELECT 1 FROM sqlite_schema WHERE type = 'trigger' AND name = 'forms_add_to_inbox'
-      )
-    ) CROSS JOIN forms_submissions`,
-  `CREATE TRIGGER IF NOT EXISTS forms_add_to_inbox AFTER INSERT ON forms_submissions
-    BEGIN INSERT INTO forms_inbox (receipt, read, archived) VALUES (NEW.receipt, 0, 0); END`,
-  `CREATE INDEX IF NOT EXISTS forms_unread ON forms_inbox(read) WHERE ${activeUnread}`,
-];
-
 const staffAnswers = `json_patch(s.answers, (SELECT json_group_object(question, filename)
   FROM forms_uploads WHERE receipt = s.receipt))`;
 const columns = `s.form, s.receipt, s.revision, s.locale, ${staffAnswers} AS answers, s.submitted_at AS submittedAt`;

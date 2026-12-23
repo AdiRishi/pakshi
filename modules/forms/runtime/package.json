@@ -29,6 +29,7 @@
     "@pakshi/email-runtime": "workspace:*",
     "@repo/delivery": "workspace:*",
     "@repo/forms-contract": "workspace:*",
+    "@repo/migrations": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/static-image": "workspace:*",
     "@repo/test-inbox": "workspace:*",

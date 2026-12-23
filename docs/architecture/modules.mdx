@@ -197,8 +197,25 @@ See the [reservations example](https://github.com/AdiRishi/pakshi/tree/main/exam
 3. The host operator maps each approved `name@version` to its trusted entry file. For local or standalone use, set `PAKSHI_CATALOGUE` to the file containing this JSON map. The private managed operator reads `modules.json` in the host state directory. Keep the catalogue and its implementations outside the site.
 4. The host bundles the selected implementations and rehearses initialization against temporary storage before deploying the Runtime. Initialization rejects missing dependencies, version mismatches, and cycles. It runs each module's initializer after its dependencies. Make initialization safe to repeat.
 
-Declare `content`, `data`, or `forms` in `requires` if the initializer reads those modules. The Runtime validates the field changes first, runs independent initializers, then installs the collections and initial questions before any dependent initializer runs. A failed dependent initializer stops activation. Its dependencies stay installed. An initializer can run more than once, so use a stable key for each write.
+Declare `content`, `data`, or `forms` in `requires` if a migration or initializer reads those modules. The Runtime validates the field changes first, runs independent initializers, then installs the collections and initial questions before any dependent initializer runs. A failed dependent initializer stops activation. Its dependencies stay installed. An initializer can run more than once, so use a stable key for each write.
 
 A module exposes operations on `site`. Each `operation` has an input schema, a result schema, and a handler. The Runtime resolves the visitor and guest identities for the request. A handler that needs a signed-in visitor must check `caller.user`. A missing or invalid credential provides no identity. Keep internal operations out of `site`.
 
-Use `dataTable("seats")` in `setup` to name a D1 table for a module's application data. The name stays stable across releases and SDK aliases. The backup command includes these tables for enabled modules. Keep provider secrets and transient credentials out of them. The operator must preserve the trusted implementations and catalogue separately.
+### Change a module's tables
+
+Declare [numbered migrations](/architecture/migrations#apply-migrations-safely) in the trusted implementation. The `migrations` function receives only the table naming helper. Use the same helper in `setup` to query the table.
+
+```ts
+migrations: ({ dataTable }) => [
+  {
+    id: 1,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS ${dataTable("seats")} (reference TEXT PRIMARY KEY) STRICT`,
+    ],
+  },
+],
+```
+
+Start at 1. Append each new change and keep the earlier statements intact. The Runtime checks the enabled modules' history before it runs their migrations. Each module's changes run after its dependencies and before its own `initialize` effect. Use that effect for repeatable setup that depends on site options.
+
+The module name owns the migration history and determines the table prefix. Both stay stable across releases and SDK aliases. The backup command includes these tables for enabled modules. Keep provider secrets and transient credentials out of them. The operator must preserve the trusted implementations and catalogue separately.

@@ -1,3 +1,5 @@
+import { storageKey } from "@repo/fields";
+
 import type { ContentConfig, Field, Fields } from "./types.ts";
 
 const reserved = new Set(["constructor", "prototype", "__proto__"]);
@@ -30,9 +32,17 @@ export function isScalar(field: Field) {
 function checkFields(config: ContentConfig, fields: Fields, path: string, nested: boolean) {
   const names = Object.keys(fields);
   checkNames(names, path);
+  const entries = Object.entries(fields);
+  if (!nested)
+    checkNames(
+      entries.map(([name, field]) => storageKey(name, field)),
+      path,
+    );
   const declared = new Set(names.map((name) => name.toLowerCase()));
-  for (const [name, field] of Object.entries(fields)) {
+  for (const [name, field] of entries) {
     const key = path + "." + name;
+    if (nested && field.key !== undefined)
+      throw new Error(`Only top-level fields can have storage keys. Check ${key}.`);
     if (nested && field.localized) throw new Error(`Localize the parent of ${key} instead.`);
     if (field.unique && (nested || !isScalar(field))) {
       throw new Error(`Only top-level scalar fields can be unique. Check ${key}.`);

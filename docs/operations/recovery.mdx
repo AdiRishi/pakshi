@@ -111,6 +111,10 @@ For Forms, format 3 includes retention periods and the records used to recognise
 
 For Records and Content, format 4 includes the field definitions in `collection_fields`, including hidden fields. Format 5 adds the collection revisions and the standalone release history. It also keeps data for entire collections hidden by a rollback. For example, a backup of the earlier repair shop can still contain newer workshop bays. Check the table counts for those collections too. You can still back up older installations and restore earlier archive formats.
 
+When you inspect a [renamed field](/architecture/migrations#ask-before-guessing-at-a-rename), look up its storage key in the saved build. For example, `startLocation: text({ key: "meetingPoint" })` still appears as `meetingPoint` in `collection_fields` and in the stored Content snapshots.
+
+When the database has migration journals, check `module_migrations` for each owner's numbered changes and checksums. The `migration_backfills` table holds the Worker revision, field mapping and last checkpoint. Keep the original [backfill build and deployment ledger](/architecture/migrations#backfill-a-content-reference-on-standalone-d1) separately. Restoring an archive for inspection never runs a migration.
+
 For a site with Auth, check that the archive includes both `site_user` and `site_factor`. Keep the original site secret separately. It protects the enrolled authenticator and recovery codes. Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Passwords are excluded.
 
 The restore command creates an isolated local copy. It cannot rewind a production database or reconcile a payment.

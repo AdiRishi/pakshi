@@ -9,6 +9,7 @@ import {
   Field,
   type Fields,
 } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
 import {
   IncompatibleSchema,
   legacyRows,
@@ -20,7 +21,7 @@ import {
 } from "@repo/schema-plan";
 import * as Schema from "effect/Schema";
 
-import { missingReferences } from "./values.js";
+import { missingReferences, requireField } from "./values.js";
 
 export const decodeValues = Schema.decodeUnknownSync(Schema.fromJsonString(Values));
 
@@ -33,18 +34,28 @@ export function reviewedFields(fields: Fields, reviewed: string | null) {
   return Object.fromEntries(Object.entries(fields).filter(([key]) => names.has(key)));
 }
 
+export function collectionByKey({ fields, indexes = [] }: Collection): Collection {
+  return {
+    publishing: true,
+    fields: Object.fromEntries(
+      Object.entries(fields).map(([name, field]) => [storageKey(name, field), field]),
+    ),
+    indexes: indexes.map((index) =>
+      index.map((name) => storageKey(name, requireField(fields, name))),
+    ),
+  };
+}
+
 export async function storedCollection(
   db: D1Database,
   name: string,
-  collection: Collection,
   reviewed: string | null = null,
-) {
+): Promise<Collection> {
   const stored = await storedFields(db, table(name));
-  const hidden = stored.filter(({ name }) => !Object.hasOwn(collection.fields, name));
   const fields = Object.fromEntries(
-    hidden.map(({ name, definition }) => [name, decodeField(definition)]),
+    stored.map(({ name, definition }) => [name, decodeField(definition)]),
   );
-  return { ...collection, fields: reviewedFields({ ...collection.fields, ...fields }, reviewed) };
+  return { publishing: true, fields: reviewedFields(fields, reviewed) };
 }
 
 // SQLite identifiers are case insensitive, even when quoted.
@@ -297,7 +308,7 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
   const projections = await planCollections(
     db,
     Object.entries(config.collections).map(([name, collection]) =>
-      projection(db, name, collection),
+      projection(db, name, collectionByKey(collection)),
     ),
   );
   return [

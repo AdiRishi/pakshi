@@ -1915,6 +1915,9 @@ importers:
 
   modules/content/contract:
     dependencies:
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../../packages/fields
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1950,6 +1953,12 @@ importers:
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../../packages/fields
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../../../packages/migrations
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2176,6 +2185,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../../../packages/migrations
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2855,9 +2867,9 @@ importers:
 
   packages/fields:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../protocol
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2976,22 +2988,28 @@ importers:
 
   packages/migrations:
     dependencies:
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../database
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      '@repo/schema-plan':
-        specifier: workspace:*
-        version: link:../schema-plan
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/module-plan:
     dependencies:
@@ -3001,6 +3019,9 @@ importers:
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
@@ -3190,6 +3211,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/schema-plan':
         specifier: workspace:*
         version: link:../schema-plan
@@ -3287,6 +3311,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../migrations
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -3400,6 +3427,9 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../migrations
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3884,6 +3914,9 @@ importers:
       '@repo/hostnames':
         specifier: workspace:*
         version: link:../hostnames
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../migrations
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan

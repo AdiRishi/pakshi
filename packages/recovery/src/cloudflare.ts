@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import type { BackupSource } from "./index.ts";
-import { formTables, isBackupTable, retentionTables } from "./snapshot.ts";
+import { isBackupTable } from "./snapshot.ts";
 
 export interface DatabaseTarget {
   readonly accountId: string;
@@ -106,7 +106,7 @@ export function databaseQuery(target: DatabaseTarget, send: typeof fetch) {
 export function cloudflareSource(
   { accountId, token, databaseId, mediaBucketName, formFilesBucketName }: CloudflareTarget,
   send: typeof fetch = fetch,
-): BackupSource {
+): Required<BackupSource> {
   async function download(operation: string, url: string, init: RequestInit) {
     const signal = AbortSignal.timeout(15 * 60_000);
     const response = await request(send, operation, url, signal, init);
@@ -140,20 +140,6 @@ export function cloudflareSource(
       } catch {
         throw new Error("D1 could not list application tables.");
       }
-    },
-    async hasFormRetention() {
-      const query = databaseQuery({ accountId, token, databaseId }, send);
-      const { forms, retention } = await query(
-        z.object({ forms: z.int(), retention: z.int() }),
-        `SELECT
-           count(*) FILTER (WHERE name IN (${formTables.map(() => "?").join(",")})) AS forms,
-           count(*) FILTER (WHERE name IN (${retentionTables.map(() => "?").join(",")})) AS retention
-         FROM sqlite_schema WHERE type='table'`,
-        [...formTables, ...retentionTables],
-      );
-      if (forms !== formTables.length || (retention !== 0 && retention !== retentionTables.length))
-        throw new Error("Cannot back up an incomplete Forms schema.");
-      return retention > 0;
     },
     async exportDatabase(tables) {
       // D1 interprets an empty filter as an export of the entire database.

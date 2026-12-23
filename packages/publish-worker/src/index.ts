@@ -12,6 +12,7 @@ import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from
 import { uploadAssets } from "./assets.ts";
 import {
   activeDeployment,
+  backfillLoader,
   compatibility,
   configureWorker,
   ensureWorker,
@@ -413,6 +414,7 @@ export async function stageRuntime(
   // A later site release can add callbacks without replacing the installed Runtime.
   await ensureWorker(auth, runtime.project, runtime.owner);
   bindings.push({ name: "SITE", type: "service", service: runtime.project });
+  if (runtime.config.content) bindings.push(backfillLoader);
   const body = trustedBody(runtime.source, [
     ...bindings,
     { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },

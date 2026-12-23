@@ -13,13 +13,21 @@ import {
   type Values,
   type Write,
 } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
 import { initializeCollections } from "@repo/schema-plan";
 
 import { changes } from "./changes.js";
 import { draftQueries, draftValues, readDraft, versionOf, type DraftRow } from "./drafts.js";
 import { publicQueries } from "./queries.js";
-import { column, decodeValues, digest, planSchema, storedCollection } from "./schema.js";
-import { missingReferences, visibleValues } from "./values.js";
+import {
+  collectionByKey,
+  column,
+  decodeValues,
+  digest,
+  planSchema,
+  storedCollection,
+} from "./schema.js";
+import { missingReferences, storedValues, visibleValues } from "./values.js";
 
 export { InvalidDraftCursor } from "./drafts.js";
 
@@ -68,7 +76,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
 
     // A missing reviewed value is a removal. Unreviewed fields inherit the live value.
     const collection =
-      action === "due" ? await storedCollection(db, name, visible, operation.reviewed) : visible;
+      action === "due" ? await storedCollection(db, name, operation.reviewed) : visible;
     let data: Values = current?.draft.data ?? {};
     if (action === "save") data = input.data;
     if ((action === "cancel" || action === "withdraw") && current) data = draftValues(current.row);
@@ -90,10 +98,11 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       if (Object.keys(errors).length) return { status: "invalid", errors };
       const missing = await missingReferences(db, collection, data);
       if (Object.keys(missing).length) return { status: "invalid", errors: missing };
+      data = storedValues(collection.fields, data);
     }
     const transaction = changes({
       db,
-      collection,
+      collection: collectionByKey(collection),
       name,
       id,
       previous: current?.row,
@@ -118,8 +127,8 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       if (error instanceof Error) {
         const duplicate = /content_unique_(f_[0-9a-f]+)/u.exec(error.message)?.[1];
         if (duplicate) {
-          for (const key of Object.keys(collection.fields)) {
-            if (column(key) === duplicate) return invalid(key, "unique");
+          for (const [name, field] of Object.entries(collection.fields)) {
+            if (column(storageKey(name, field)) === duplicate) return invalid(name, "unique");
           }
         }
       }

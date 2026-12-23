@@ -21,6 +21,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@repo/migrations": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/runtime-context": "workspace:*",

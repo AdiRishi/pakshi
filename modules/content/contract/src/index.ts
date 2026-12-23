@@ -16,7 +16,13 @@ export type DraftQuery = Content.DraftQuery;
 
 const flag = Schema.optionalKey(Schema.Boolean);
 const label = Schema.optionalKey(Schema.NonEmptyString.check(Schema.isTrimmed()));
-const options = { label, required: flag, localized: flag, unique: flag };
+const options = {
+  key: Schema.optionalKey(Schema.NonEmptyString),
+  label,
+  required: flag,
+  localized: flag,
+  unique: flag,
+};
 const fields = Schema.Record(
   Schema.String,
   Schema.suspend((): Schema.Codec<Content.Field> => Field),

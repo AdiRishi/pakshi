@@ -209,6 +209,44 @@ const installed = "36ff6c30-6734-4594-953f-a46a74515890";
 const upgraded = "160ae71a-ae77-4953-bc2e-f9366b32ee77";
 const versions = "/workers/walks-runtime/versions";
 
+test("new and upgraded standalone Content installations can load isolated transforms", async () => {
+  const content = {
+    id: "content",
+    defaultLocale: "en",
+    locales: ["en"],
+    collections: { walks: { publishing: true, fields: { title: { type: "text" } } } },
+  } as const;
+  const loader = { name: "BACKFILL_LOADER", type: "worker_loader" };
+  let metadata = "";
+  let upload: unknown;
+  api(async (request, path, body) => {
+    if (path === "/workers/walks-runtime" || path === "/workers/walks")
+      return success({ tags: [owner] });
+    if (path === "/scripts/walks-runtime/versions") {
+      metadata = readMetadata(body?.get("metadata"));
+      return success({ id: "staged" });
+    }
+    if (path === versions + "/" + installed)
+      return success({ id: installed, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] });
+    if (path === versions && request.method === "POST") {
+      upload = await request.json();
+      return success({ id: upgraded });
+    }
+    return new Response(null, { status: 403 });
+  });
+  await stageRuntime(auth, { ...standaloneRuntime, config: { content } });
+  expect(JSON.parse(metadata)).toMatchObject({ bindings: expect.arrayContaining([loader]) });
+  await stageRuntimeUpgrade(auth, {
+    name: "walks-runtime",
+    versionId: installed,
+    source: "export default {}",
+    project: "walks",
+    forms: false,
+    hasContent: true,
+  });
+  expect(upload).toMatchObject({ bindings: expect.arrayContaining([loader]) });
+});
+
 test("an upgrade inherits the deployed Runtime bindings even after another version was uploaded", async () => {
   const bindings = [
     { name: "STAFF_SECRET", type: "secret_text" },
@@ -241,6 +279,7 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
     versionId: installed,
     source: "export default {}",
     forms: true,
+    hasContent: false,
   });
   expect(result).toBe(upgraded);
   expect(deploy).toBe("false");
@@ -271,6 +310,7 @@ test("a Forms upgrade needs the installed replay secret", async () => {
       source: "new",
       project: "walks",
       forms: true,
+      hasContent: false,
     }),
   ).rejects.toThrow(/Forms replay secret/);
 });
@@ -290,6 +330,7 @@ test("an upgrade cannot replace a missing staff secret or inherit from a differe
         versionId: installed,
         source: "new",
         forms: false,
+        hasContent: false,
       }),
     ).rejects.toThrow(/Runtime bindings/);
   }
@@ -769,6 +810,7 @@ test("a binding-only Runtime version keeps the deployed secrets and targets each
     source: "trusted",
     project: "walks",
     forms: false,
+    hasContent: false,
     workflows: [old, updated],
   });
   expect(upload).toMatchObject({
