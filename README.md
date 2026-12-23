@@ -34,7 +34,7 @@ In the generated project, `pnpm exec pakshi docs` shows the installed form contr
 3. Review and publish the entry. Open `/fr/walks` to see the English fallback. Switch the entry to French in Studio and publish a translated title and meeting point.
 4. Correct the start time in English. Publishing that shared field updates both calendars. A pending French translation stays private. Withdraw French to hide the entry on that calendar while keeping English live.
 
-Studio accepts times in your local time zone. The example calendar shows UK time. The [publication guide](docs/capabilities/content.mdx) covers scheduling, history and preview access.
+Compare the [English draft in Studio](docs/screenshots/studio-walk.png) with the [published French page](docs/screenshots/translated-walk.png). Studio accepts times in your local time zone. The example calendar shows UK time. The [publication guide](docs/capabilities/content.mdx) covers scheduling, history and preview access.
 
 ## Test a failed notification
 
