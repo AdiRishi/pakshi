@@ -1,0 +1,220 @@
+import type { Field, Fields, Value, Values } from "@pakshi/staff";
+import { z } from "zod/mini";
+
+import { isBlankDocument, RichText } from "./document.ts";
+
+export type Block =
+  | { key: string; type: string; known: true; data: Inputs }
+  /** The site no longer declares this block type, so Studio keeps its data untouched. */
+  | { key: string; type: string; known: false; data: Values };
+
+interface InputValues {
+  text: string;
+  media: string;
+  /** An ISO 8601 instant, or an empty string. */
+  datetime: string;
+  /** Exactly what the author typed, so a half-typed number survives. */
+  number: string;
+  boolean: boolean;
+  /** `unreadable` holds a document with formatting this editor would destroy. */
+  richText: { document?: RichText; unreadable?: Value };
+  reference: readonly string[];
+  group: Inputs;
+  blocks: readonly Block[];
+}
+
+type InputType = keyof InputValues;
+export type InputOf<Type extends InputType> = {
+  readonly type: Type;
+  readonly field: Extract<Field, { type: Type }>;
+  readonly value: InputValues[Type];
+};
+
+/** A field's definition together with what the author has entered in it. */
+export type Input = { [Type in InputType]: InputOf<Type> }[InputType];
+export interface Inputs {
+  readonly [name: string]: Input;
+}
+
+const Text = z.catch(z.string(), "");
+const Flag = z.catch(z.boolean(), false);
+const NumberText = z.catch(z.pipe(z.number(), z.transform(String)), "");
+const Ids = z.catch(
+  z.union([
+    z.array(z.string()),
+    z.pipe(
+      z.string(),
+      z.transform((id) => [id]),
+    ),
+  ]),
+  [],
+);
+const Group = z.catch(z.record(z.string(), z.json()), {});
+const Blocks = z.catch(z.array(z.object({ type: z.string(), data: Group })), []);
+
+function decodeRichText(value: Value | undefined): InputValues["richText"] {
+  if (value === undefined || value === null) return {};
+  const parsed = RichText.safeParse(value);
+  return parsed.success ? { document: parsed.data } : { unreadable: value };
+}
+
+function decodeInput(field: Field, value: Value | undefined): Input {
+  switch (field.type) {
+    case "text":
+      return { type: field.type, field, value: Text.parse(value) };
+    case "media":
+      return { type: field.type, field, value: Text.parse(value) };
+    case "datetime":
+      return { type: field.type, field, value: Text.parse(value) };
+    case "number":
+      return { type: field.type, field, value: NumberText.parse(value) };
+    case "boolean":
+      return { type: field.type, field, value: Flag.parse(value) };
+    case "richText":
+      return { type: field.type, field, value: decodeRichText(value) };
+    case "reference":
+      return { type: field.type, field, value: Ids.parse(value) };
+    case "group":
+      return { type: field.type, field, value: decode(field.fields, Group.parse(value)) };
+    case "blocks":
+      return {
+        type: field.type,
+        field,
+        value: Blocks.parse(value).map(({ type, data }) => {
+          const fields = Object.hasOwn(field.blocks, type) ? field.blocks[type] : undefined;
+          const key = crypto.randomUUID();
+          return fields
+            ? { key, type, known: true, data: decode(fields, data) }
+            : { key, type, known: false, data };
+        }),
+      };
+  }
+}
+
+export function decode(fields: Fields, values: Values): Inputs {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, field]) => [name, decodeInput(field, values[name])]),
+  );
+}
+
+function parseNumber(text: string) {
+  const entered = text.trim().replace(",", ".");
+  return entered ? Number(entered) : undefined;
+}
+
+export function isBlank(input: Input): boolean {
+  switch (input.type) {
+    case "boolean":
+      return !input.value;
+    case "richText":
+      return (
+        input.value.unreadable === undefined &&
+        (!input.value.document || isBlankDocument(input.value.document))
+      );
+    case "reference":
+    case "blocks":
+      return input.value.length === 0;
+    case "group": {
+      const inner = Object.values(input.value);
+      // A group of checkboxes is complete even when nothing is checked.
+      return inner.some(({ type }) => type !== "boolean") && inner.every(isBlank);
+    }
+    default:
+      return !input.value.trim();
+  }
+}
+
+function encodeInput(input: Input): Value | undefined {
+  if (input.type === "boolean") return input.value;
+  if (isBlank(input)) return undefined;
+  switch (input.type) {
+    case "number": {
+      const value = parseNumber(input.value);
+      return Number.isFinite(value) ? value : undefined;
+    }
+    case "richText":
+      return input.value.unreadable ?? input.value.document;
+    case "reference":
+      return input.field.many ? input.value : input.value[0];
+    case "group":
+      return encode(input.value);
+    case "blocks":
+      return input.value.map((block) => ({
+        type: block.type,
+        data: block.known ? encode(block.data) : block.data,
+      }));
+    case "media":
+      return input.value.trim();
+    default:
+      return input.value;
+  }
+}
+
+/** Leaves blank fields out, so an untouched field and a cleared one are the same. */
+export function encode(inputs: Inputs): Values {
+  const values: Record<string, Value> = {};
+  for (const [name, input] of Object.entries(inputs)) {
+    const value = encodeInput(input);
+    if (value !== undefined) values[name] = value;
+  }
+  return values;
+}
+
+export function sameInput(a: Input | undefined, b: Input | undefined) {
+  return JSON.stringify(a && encodeInput(a)) === JSON.stringify(b && encodeInput(b));
+}
+
+export function sameInputs(a: Inputs, b: Inputs) {
+  return JSON.stringify(encode(a)) === JSON.stringify(encode(b));
+}
+
+/** Copies a value under fresh block keys, so two languages never share an identity. */
+export function copyInput(input: Input): Input {
+  return decodeInput(input.field, encodeInput(input));
+}
+
+export function blankInputs(fields: Fields) {
+  return decode(fields, {});
+}
+
+export type Problem = "required" | "number" | "invalid" | "unique" | "reference" | "other";
+export type Problems = ReadonlyMap<string, Problem>;
+
+const Rejection = z.catch(z.enum(["required", "invalid", "unique", "reference", "other"]), "other");
+
+export function readRejections(errors: Readonly<Record<string, string>>): Problems {
+  return new Map(Object.entries(errors).map(([path, code]) => [path, Rejection.parse(code)]));
+}
+
+/** A draft may be incomplete, so missing answers only count when it is about to go live. */
+export function findProblems(inputs: Inputs, goingLive: boolean) {
+  const problems = new Map<string, Problem>();
+
+  function visit(entries: Inputs, prefix: string) {
+    for (const [name, input] of Object.entries(entries)) {
+      const path = prefix + name;
+      const blank = isBlank(input);
+      if (goingLive && blank && input.field.required && input.type !== "boolean") {
+        problems.set(path, "required");
+        continue;
+      }
+      if (input.type === "number" && !blank && !Number.isFinite(parseNumber(input.value))) {
+        problems.set(path, "number");
+      }
+      if (input.type === "group" && !blank) visit(input.value, `${path}.`);
+      if (input.type === "blocks") {
+        for (const [index, block] of input.value.entries()) {
+          if (block.known) visit(block.data, `${path}.${index}.data.`);
+        }
+      }
+    }
+  }
+
+  visit(inputs, "");
+  return problems;
+}
+
+/** Whether a problem sits at this path or anywhere inside it. */
+export function hasProblem(problems: Problems, path: string) {
+  return problems.keys().some((key) => key === path || key.startsWith(`${path}.`));
+}

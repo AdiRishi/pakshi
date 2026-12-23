@@ -1,4 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import clsx from "clsx";
 import type { ReactNode } from "react";
 
 interface DialogProps {
@@ -8,10 +9,19 @@ interface DialogProps {
   description?: ReactNode;
   /** Requires an explicit choice, so pressing outside the dialog does nothing. */
   modal?: "alert";
+  size?: "medium" | "large";
   children: ReactNode;
 }
 
-export function Dialog({ open, onClose, title, description, modal, children }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  description,
+  modal,
+  size = "medium",
+  children,
+}: DialogProps) {
   return (
     <BaseDialog.Root
       open={open}
@@ -25,7 +35,10 @@ export function Dialog({ open, onClose, title, description, modal, children }: D
         <BaseDialog.Viewport className="fixed inset-0 grid overflow-y-auto overscroll-contain sm:place-items-center sm:p-6">
           <BaseDialog.Popup
             role={modal === "alert" ? "alertdialog" : "dialog"}
-            className="shadow-pop mt-auto w-full max-w-full rounded-t-2xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition duration-200 ease-out data-ending-style:translate-y-3 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0 sm:mt-0 sm:max-w-lg sm:rounded-2xl"
+            className={clsx(
+              "shadow-pop mt-auto w-full max-w-full rounded-t-2xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition duration-200 ease-out data-ending-style:translate-y-3 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0 sm:mt-0 sm:rounded-2xl",
+              size === "large" ? "sm:max-w-2xl" : "sm:max-w-lg",
+            )}
           >
             <BaseDialog.Title className="text-lg">{title}</BaseDialog.Title>
             {description && (
