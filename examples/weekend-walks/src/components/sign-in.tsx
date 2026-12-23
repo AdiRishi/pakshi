@@ -42,15 +42,12 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
   const [focus, setFocus] = useState<"email" | "password" | null>(null);
   const [resent, setResent] = useState(false);
   const { pending, problem, attempt, reject, clearProblem } = useAttempt<
-    "send" | "verify" | "password" | "factor"
+    "send" | "verify" | "password" | "factor" | "cancel"
   >({
     startsWith: cookiesBlocked
       ? { field: "email", message: "cookiesBlocked", wrongEntry: false }
       : null,
-    onSignedOut: () => {
-      returnToEmail();
-      reject("email", "signInExpired");
-    },
+    onSignedOut: returnToEmail,
   });
 
   function returnToEmail() {
@@ -209,9 +206,15 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
         <TextButton
           pending={pending !== null}
           onClick={() => {
-            // An abandoned challenge expires by itself if this doesn't arrive.
-            if (step === "factor") signOut().catch(() => {});
-            returnToEmail();
+            if (step !== "factor") return returnToEmail();
+            attempt(
+              "cancel",
+              { field: factor.kind, invalid: "cancelFailed", unavailable: "cancelFailed" },
+              async () => {
+                await signOut();
+                returnToEmail();
+              },
+            );
           }}
         >
           {step === "factor" ? account.startAgain : t.changeEmail}
@@ -267,7 +270,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
               t={account}
             />
             <Button pending={pending !== null} className="mt-4 w-full">
-              {pending ? t.signingIn : t.signIn}
+              {pending === "factor" ? t.signingIn : t.signIn}
             </Button>
           </form>
         </Stop>

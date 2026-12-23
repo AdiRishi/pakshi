@@ -105,9 +105,10 @@ export function makeSiteSignIn(directory: Directory) {
     primary: () => Promise<{
       response: { token: string };
       headers: Headers;
-    }>,
+    } | null>,
   ) {
     const result = await proof(primary);
+    if (!result) return "invalid";
     if (result === "invalid" || result === "limited") return result;
     const { response, headers } = result;
     const cookie = headers.getSetCookie().find((value) => value.startsWith(`${sessionCookie}=`));
@@ -116,6 +117,7 @@ export function makeSiteSignIn(directory: Directory) {
     if (user) return { user, headers };
     // Withhold the signed cookie until the second factor has been consumed.
     const pending = await mfa.challenge(response.token, cookie);
+    if (!pending) return "invalid";
     const secure = settings.advanced.defaultCookieAttributes.secure ? "; Secure" : "";
     return {
       mfaRequired: true,
@@ -137,7 +139,14 @@ export function makeSiteSignIn(directory: Directory) {
       return signIn(() => api.signInEmailOTP({ body: { email, otp }, returnHeaders: true }));
     },
     signInPassword(email: string, password: string) {
-      return signIn(() => api.signInEmail({ body: { email, password }, returnHeaders: true }));
+      return signIn(async () => {
+        const before = await mfa.passwordHash(email);
+        const result = await api.signInEmail({ body: { email, password }, returnHeaders: true });
+        // A reset can finish revoking sessions between password verification and session creation.
+        if (before && before === (await mfa.passwordHash(email))) return result;
+        await mfa.discardSession(result.response.token);
+        return null;
+      });
     },
     async verifyMfa(cookie: string, code: string, reserve: (email: string) => Promise<boolean>) {
       const pending = sessionToken(cookie);
@@ -175,6 +184,7 @@ export function makeSiteSignIn(directory: Directory) {
         api.resetPasswordEmailOTP({ body: { email, otp, password } }),
       );
       if (reset === "invalid" || reset === "limited") return reset;
+      await mfa.finishPasswordChange(visitor);
       return { ok: true };
     },
     async enrollMfa({ visitor, security }: Session, otp: string) {

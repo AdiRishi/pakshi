@@ -62,6 +62,18 @@ export function factors({ db, secret: key, origin }: Directory) {
   const open = (data: string) => symmetricDecrypt({ key, data });
   const digest = (token: string) => makeSignature(`site-challenge:${token}`, key);
 
+  function passwordHash(email: string) {
+    return db
+      .prepare(`SELECT a.password FROM site_account a JOIN site_user u ON a.userId = u.id
+        WHERE u.email = ? AND a.providerId = 'credential' AND a.accountId = u.id`)
+      .bind(email.toLowerCase())
+      .first<string>("password");
+  }
+
+  async function discardSession(token: string) {
+    await db.prepare("DELETE FROM site_session WHERE token = ?").bind(token).run();
+  }
+
   async function beginPasswordChange({ id, sessionId }: Visitor, enrolled: boolean) {
     // Better Auth writes the password outside D1's batch. Revoke first so a failed
     // revocation cannot leave a changed credential with active old sessions.
@@ -78,6 +90,14 @@ export function factors({ db, secret: key, origin }: Directory) {
         .bind(...params),
     ]);
     return check?.results.length === 1;
+  }
+
+  async function finishPasswordChange({ id, sessionId }: Visitor) {
+    // A sign-in may have completed while Better Auth was writing the new password.
+    await db
+      .prepare("DELETE FROM site_session WHERE userId = ? AND id <> ?")
+      .bind(id, sessionId)
+      .run();
   }
 
   async function status({ id, sessionId }: Visitor) {
@@ -104,8 +124,7 @@ export function factors({ db, secret: key, origin }: Directory) {
         SELECT id, ?, ?, 0 FROM site_session WHERE token = ?`)
         .bind(await digest(pending), expiresAt(), token),
     ]);
-    if (!inserted?.meta.changes) throw new Error("Session no longer active.");
-    return pending;
+    return inserted?.meta.changes ? pending : null;
   }
 
   async function cancel(pending: string) {
@@ -156,15 +175,16 @@ export function factors({ db, secret: key, origin }: Directory) {
 
   async function confirm(visitor: Visitor, code: string) {
     const { id, sessionId } = visitor;
-    const encrypted = await db
+    const enrollment = await db
       .prepare(`UPDATE site_enrollment SET attempts = attempts + 1
-      WHERE sessionId = ? AND expiresAt > ? AND attempts < 3 RETURNING secret`)
+      WHERE sessionId = ? AND expiresAt > ? AND attempts < 3 RETURNING secret, attempts`)
       .bind(sessionId, Date.now())
-      .first<string>("secret");
-    if (!encrypted) return "invalid";
+      .first<{ secret: string; attempts: number }>();
+    if (!enrollment) return "expired";
+    const encrypted = enrollment.secret;
     const secret = await open(encrypted);
     const lastStep = await matchStep(secret, code);
-    if (lastStep < 0) return "invalid";
+    if (lastStep < 0) return enrollment.attempts === 3 ? "expired" : "invalid";
     const factor = { secret, lastStep, recoveryCodes: recoveryCodes() };
     const state = await seal(JSON.stringify(factor));
     // Each changes() checks the preceding statement within the same atomic D1 batch.
@@ -253,7 +273,10 @@ export function factors({ db, secret: key, origin }: Directory) {
     enroll,
     confirm,
     verify,
+    passwordHash,
+    discardSession,
     beginPasswordChange,
+    finishPasswordChange,
     sessionCookie: (pending: string) => open(pending.slice("pending-".length)),
   };
 }

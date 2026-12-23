@@ -50,6 +50,7 @@ const en = {
   setUp: "Set up",
   continue: "Continue",
   checking: "Checking…",
+  setupExpired: "This setup key has expired. Cancel and start setup again to get a new key.",
   linkApp: "Link your authenticator app",
   linkAppHint: "Scan this with an authenticator app, or enter the key by hand.",
   enterKeyHint: "Enter this key in an authenticator app.",
@@ -90,7 +91,7 @@ const en = {
     passwordMissing: "Enter your password.",
     passwordRefused: "That email and password don't match. Try again, or use an emailed code.",
     passwordUnchecked: "We couldn't sign you in. Check your connection and try again.",
-    signInExpired: "That took too long, so your sign-in expired. Start with your email again.",
+    cancelFailed: "We couldn't cancel this sign-in. Check your connection and try Start again.",
     appCodeRefused: "That code didn't work. Wait for your app to show a new one, then enter it.",
     secondStepRefused:
       "That code didn't work. Wait for your app to show a new one, or start again if you've tried a few times.",
@@ -167,6 +168,8 @@ const fr: AccountMessages = {
   setUp: "Configurer",
   continue: "Continuer",
   checking: "Vérification…",
+  setupExpired:
+    "Cette clé a expiré. Annulez la configuration et recommencez pour obtenir une nouvelle clé.",
   linkApp: "Associez votre application d'authentification",
   linkAppHint: "Scannez ce code avec une application d'authentification, ou saisissez la clé.",
   enterKeyHint: "Saisissez cette clé dans une application d'authentification.",
@@ -212,8 +215,7 @@ const fr: AccountMessages = {
     passwordRefused:
       "L'adresse et le mot de passe ne correspondent pas. Réessayez ou utilisez un code reçu par e-mail.",
     passwordUnchecked: "La connexion a échoué. Vérifiez votre connexion internet, puis réessayez.",
-    signInExpired:
-      "Le délai est dépassé et votre connexion a expiré. Recommencez avec votre adresse e-mail.",
+    cancelFailed: "La connexion n'a pas pu être annulée. Vérifiez votre réseau et réessayez.",
     appCodeRefused:
       "Ce code n'a pas fonctionné. Attendez que votre application en affiche un nouveau, puis saisissez-le.",
     secondStepRefused:

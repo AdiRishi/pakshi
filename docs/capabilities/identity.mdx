@@ -80,7 +80,7 @@ A signed-in visitor can read `passwordEnabled` and `mfaEnabled` with `GET /__pak
 | `rotate-recovery-codes` | Authenticator or backup `code` | Returns replacement `recoveryCodes`. |
 | `disable-mfa` | Authenticator or backup `code` | Removes the second factor and its backup codes. |
 
-An incorrect or expired code returns HTTP 400. Three wrong guesses exhaust the code. During a rolling five-minute window each address can request three messages and attempt ten verifications. The whole environment allows 60 messages and 300 verification attempts in that window. A limit returns HTTP 429. A delivery failure returns HTTP 503. Ask the visitor to retry later.
+An incorrect or expired code usually returns HTTP 400. Three wrong guesses exhaust the code. For `confirm-mfa`, the third wrong guess or a setup key older than five minutes returns HTTP 410. Cancel setup and start again with a new key. During a rolling five-minute window each address can request three messages and attempt ten verifications. The whole environment allows 60 messages and 300 verification attempts in that window. A limit returns HTTP 429. A delivery failure returns HTTP 503. Ask the visitor to retry later.
 
 The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes, pending enrollments and the simulated inbox.
 

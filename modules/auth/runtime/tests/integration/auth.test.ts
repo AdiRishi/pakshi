@@ -476,10 +476,10 @@ it("restricts confirmation to the initiating session and expires unfinished enro
   const otp = await startEnrollment();
   const other = await auth.login();
   const request = post("confirm-mfa", { code: await otp.totp() }, origin, other.cookie);
-  expect((await auth.handle(request)).status).toBe(400);
+  expect((await auth.handle(request)).status).toBe(410);
   try {
     vi.setSystemTime(Date.now() + 301000);
-    expect((await submit("confirm-mfa", { code: await otp.totp() })).status).toBe(400);
+    expect((await submit("confirm-mfa", { code: await otp.totp() })).status).toBe(410);
     expect(await (await auth.handle(get("security", cookie))).json()).toEqual({
       passwordEnabled: false,
       mfaEnabled: false,

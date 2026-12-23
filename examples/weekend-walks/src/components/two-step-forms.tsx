@@ -170,6 +170,7 @@ export function TwoStepSetup({
   const t = accountMessages[locale];
   const [sent, setSent] = useState(false);
   const [emailedCode, setEmailedCode] = useState("");
+  const [expired, setExpired] = useState(false);
   const [authenticator, setAuthenticator] = useState<Authenticator | null>(null);
   const [appCode, setAppCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
@@ -203,8 +204,13 @@ export function TwoStepSetup({
       },
       async () => {
         try {
-          setCodes(await confirmTwoStep(appCode));
+          const confirmed = await confirmTwoStep(appCode);
           setAuthenticator(null);
+          if (!confirmed) {
+            setExpired(true);
+            return;
+          }
+          setCodes(confirmed);
           onEnabled();
         } catch (error) {
           if (!(error instanceof Error) || !(await reachedAnyway(error, true))) throw error;
@@ -214,6 +220,15 @@ export function TwoStepSetup({
     );
   }
 
+  if (expired)
+    return (
+      <div>
+        <p role="alert">{t.setupExpired}</p>
+        <QuietButton className="mt-4" onClick={onCancel}>
+          {t.cancel}
+        </QuietButton>
+      </div>
+    );
   const verified = authenticator !== null || codes !== null;
   return (
     <ol className="route trail sign-in">

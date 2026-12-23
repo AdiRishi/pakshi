@@ -226,7 +226,8 @@ export function makeAuth({ db, origin, secret, send }: AuthOptions) {
           const input = verifyDigits.safeParse(body);
           if (!input.success) return failure(400);
           if (!(await reserve(db, "factor", email))) return failure(429);
-          return result(await directory.confirmMfa(session, input.data.code));
+          const confirmed = await directory.confirmMfa(session, input.data.code);
+          return confirmed === "expired" ? failure(410) : result(confirmed);
         }
         case "/__pakshi/auth/disable-mfa":
         case "/__pakshi/auth/rotate-recovery-codes": {

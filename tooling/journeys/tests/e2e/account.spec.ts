@@ -93,6 +93,13 @@ test("a password alone cannot open an account protected by an authenticator", as
   await expect(page.getByLabel("Code from your authenticator app")).toBeVisible();
   const securityURL = new URL("/__pakshi/auth/security", site).href;
   expect((await page.request.get(securityURL)).status()).toBe(401);
+  await page.route("**/__pakshi/auth/sign-out", (route) => route.abort(), { times: 1 });
+  await click("Start again");
+  await expect(page.getByRole("alert")).toContainText("couldn't cancel");
+  await click("Start again");
+  await click("Use a password");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await click("Sign in");
   await click("Use a backup code");
   await page.getByLabel("Backup code", { exact: true }).fill(code);
   await page.getByLabel("Backup code", { exact: true }).press("Enter");

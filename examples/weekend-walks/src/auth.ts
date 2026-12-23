@@ -99,8 +99,13 @@ export async function startTwoStep(code: string) {
 }
 
 export async function confirmTwoStep(code: string) {
-  const response = await post("confirm-mfa", { code });
-  return backup.parse(await response.json()).recoveryCodes;
+  try {
+    const response = await post("confirm-mfa", { code });
+    return backup.parse(await response.json()).recoveryCodes;
+  } catch (error) {
+    if (error instanceof Refused && error.status === 410) return null;
+    throw error;
+  }
 }
 
 export async function replaceBackupCodes(code: string) {
