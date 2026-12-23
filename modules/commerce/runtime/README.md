@@ -36,6 +36,8 @@ A gift code is a bearer credential. Use a fresh random value of at least 16 char
 
 `site.saveCart` replaces the cart's lines, market, currency, delivery selection, and promotion code. Use a single line per variant and a positive quantity. An empty list clears the cart. The limit is 100 distinct variants. Omit `giftCardCode` to keep the existing card, pass a code to apply one, or pass `null` to remove it. Reads expose only `hasGiftCard`.
 
+For `site.claimCart({ guest, buyer, cartId, revision })`, the host verifies both the guest credential and the signed-in buyer. Only a nonempty guest cart with the reviewed revision and no active purchase can move. The destination must be empty of carts with that ID. Earlier guest quotes expire when the cart moves. A retry with the same identities and revision returns the original result without changing the cart.
+
 `site.prepare({ buyer, cartId, customerId?, recipientId?, idempotencyKey? })` recalculates the requirements for the current cart. Access needs a recipient. Physical goods need a delivery method. Shipping also needs an address in the configured country.
 
 - `incomplete` lists the missing requirements.

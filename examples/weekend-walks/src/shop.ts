@@ -25,17 +25,8 @@ async function readBasket({ site, guestSite }: Record<"site" | "guestSite", Site
   const left = await guestSite.commerce.cart({ cartId });
   // Only the guest can finish a payment they already opened.
   if (!left || left.acceptedQuoteId) return left;
-  const { lines, delivery, discountCode } = left;
-  await site.commerce.saveCart({
-    ...market,
-    cartId,
-    lines,
-    ...(delivery && { delivery }),
-    ...(discountCode && { discountCode }),
-    revision: null,
-    idempotencyKey: `sign-in:${cartId}`,
-  });
-  return site.commerce.cart({ cartId });
+  await site.commerce.claimCart({ cartId, revision: left.revision });
+  return (await site.commerce.cart({ cartId })) ?? guestSite.commerce.cart({ cartId });
 }
 
 const cartId = z.uuidv4();

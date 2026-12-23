@@ -147,6 +147,30 @@ it("withdraws a refunded recording without waiting for the next scheduled run", 
   expect(await site.shop("resources", null, { cookie })).toEqual([]);
 });
 
+it("requires both the guest and the signed-in buyer to move a basket", async () => {
+  const { site, login } = await shop();
+  const guest = await site.guest();
+  const cart = {
+    cartId: "departure",
+    market: "GB",
+    currency: "GBP",
+    lines: [{ variantId: "map", quantity: 1 }],
+    idempotencyKey: "save",
+    revision: null,
+  };
+  const saved = await site.shop("saveCart", cart, { guest });
+  assert(saved.status === "saved");
+  const query = { cartId: cart.cartId };
+  const claim = { ...query, revision: saved.revision };
+  const cookie = await login("guest@example.com");
+  for (const visitor of [{ guest }, { cookie }, { guest: crypto.randomUUID(), cookie }])
+    expect(await site.shop("claimCart", claim, visitor)).toEqual({ status: "forbidden" });
+  expect(await site.shop("cart", query, { cookie })).toBeNull();
+  expect(await site.shop("claimCart", claim, { guest, cookie })).toMatchObject({ status: "saved" });
+  expect(await site.shop("cart", query, { cookie })).toMatchObject({ lines: cart.lines });
+  expect(await site.shop("cart", query, { guest })).toMatchObject({ lines: [] });
+});
+
 it("issues a guest order once and keeps the receipt private across checkout retries", async () => {
   const { runtime, site, context } = await shop();
   const guest = await site.guest();

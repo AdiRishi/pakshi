@@ -18,6 +18,8 @@ export type CartLine = typeof CartLine.Type;
 const lines = Schema.Array(CartLine).check(Schema.isMaxLength(100));
 export const CartQuery = Schema.Struct({ cartId: name });
 export type CartQuery = typeof CartQuery.Type;
+export const ClaimCart = Schema.Struct({ ...CartQuery.fields, revision });
+export type ClaimCart = typeof ClaimCart.Type;
 const cart = {
   cartId: name,
   ...market,

@@ -100,9 +100,13 @@ export async function visitShop<K extends keyof Shop>(
   const { commerce, orders, access, customers, subscriptions } = checkout;
   const config = env.CONFIG;
 
-  const guest =
-    !user && visitor.guest && (await Effect.runPromise(identifyGuest(env.DB, visitor.guest)));
-  const buyer = user ? "user:" + user.id : guest ? "guest:" + guest : null;
+  const guestId =
+    (!user || operation === "claimCart") &&
+    visitor.guest &&
+    (await Effect.runPromise(identifyGuest(env.DB, visitor.guest)));
+  const guest = guestId ? "guest:" + guestId : null;
+  const account = user && "user:" + user.id;
+  const buyer = account ?? guest;
   async function participants() {
     if (!user) return {};
     const customerId = await Effect.runPromise(customers.resolve(user.id));
@@ -146,6 +150,11 @@ export async function visitShop<K extends keyof Shop>(
       return config.commerce && buyer
         ? Effect.runPromise(commerce.site.cart({ ...query, buyer }))
         : null;
+    },
+    async claimCart(input) {
+      return config.commerce && account && guest
+        ? Effect.runPromise(commerce.site.claimCart({ ...input, buyer: account, guest }))
+        : denied;
     },
     async saveCart(edit) {
       return config.commerce && buyer

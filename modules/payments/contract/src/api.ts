@@ -5,6 +5,7 @@ import type {
   CartQuery,
   Catalogue,
   CatalogueQuery,
+  ClaimCart,
   Prepare,
   PrepareResult,
   SaveCart,
@@ -35,6 +36,7 @@ export type CheckoutOperations = {
 export type CommerceOperations = {
   catalogue: Operation<CatalogueQuery, Catalogue | null>;
   cart: Operation<CartQuery, Cart | null>;
+  claimCart: Operation<ClaimCart, SaveResult | Unauthenticated>;
   saveCart: Operation<SaveCart, SaveResult | Unauthenticated>;
 };
 
