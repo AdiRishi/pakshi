@@ -20,6 +20,7 @@
     "@repo/media-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/permissions": "workspace:*",
+    "@repo/records": "workspace:*",
     "@repo/runtime-rpc": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "@repo/test-inbox": "workspace:*",

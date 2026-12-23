@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { bookingMessages } from "../../../booking-messages";
 import { MonthGrid } from "../../../components/month-grid";
 import { PrivateWalksLink } from "../../../components/private-walks-link";
 import { SiteHeader } from "../../../components/site-header";
@@ -98,12 +99,20 @@ function Calendar() {
                 <h2 id={`month-${month}`} className="mb-6 first-letter:uppercase">
                   {formatDay(`${month}-01`, locale, { month: "long", year: "numeric" })}
                 </h2>
-                <MonthGrid
-                  month={month}
-                  days={new Set(days?.keys())}
-                  locale={locale}
-                  labelledBy={`month-${month}`}
-                />
+                <MonthGrid month={month} locale={locale} aria-labelledby={`month-${month}`}>
+                  {(day) => {
+                    const number = Number(day.slice(-2));
+                    if (!days?.has(day)) return number;
+                    return (
+                      <a
+                        href={`#${day}`}
+                        aria-label={formatDay(day, locale, { day: "numeric", month: "long" })}
+                      >
+                        {number}
+                      </a>
+                    );
+                  }}
+                </MonthGrid>
               </div>
               {days ? (
                 <ol className="grid gap-4 lg:pt-16">
@@ -129,8 +138,11 @@ function Calendar() {
                 <div className="lg:pt-16">
                   <h3 className="text-2xl font-bold tracking-tight">{t.noWalks}</h3>
                   <p className="mt-3 text-lg text-slate-700">{t.noWalksHint}</p>
-                  <p className="mt-6 text-lg font-bold">
+                  <p className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-lg font-bold">
                     <PrivateWalksLink locale={locale}>{t.planPrivateWalk}</PrivateWalksLink>
+                    <Link to="/$locale/request-a-date" params={{ locale }} className="link">
+                      {bookingMessages[locale].title}
+                    </Link>
                   </p>
                 </div>
               )}

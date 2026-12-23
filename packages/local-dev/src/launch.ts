@@ -51,6 +51,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
             },
             env: {
               DB: { type: "d1", id: "site" },
+              ...(config.data && { SITE: { type: "worker", worker: "pakshi-site" } }),
               ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
               ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),
               MODE: { type: "text", value: "simulated" },

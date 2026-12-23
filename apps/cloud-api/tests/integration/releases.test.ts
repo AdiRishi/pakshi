@@ -135,6 +135,9 @@ function namespace(environment: string, pending = new Set<string>()) {
             permissions: request.headers.get("X-Pakshi-Permissions"),
           });
         },
+        async managedRecords() {
+          return new Response(null, { status: 404 });
+        },
         async drain() {
           pending.delete(environment);
         },
@@ -150,6 +153,9 @@ function sites(hostname: string, body: string, status = 200, pageStatus = 200) {
   return {
     get() {
       return {
+        async staffAction() {
+          return { status: "forbidden" } as const;
+        },
         async fetch(request: Request) {
           if (
             request.method !== "GET" ||

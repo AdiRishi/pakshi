@@ -16,6 +16,7 @@ import {
   getSubdomain,
   stageRuntime,
   stageSite,
+  stageSiteTarget,
   type WebhookSettings,
 } from "@repo/publish-worker";
 import type { ReleaseBuild } from "@repo/release-format";
@@ -35,6 +36,7 @@ const cloudflareHost = {
   getSubdomain,
   stageRuntime,
   stageSite,
+  stageSiteTarget,
   fetch,
 };
 
@@ -151,7 +153,19 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (previous) checkCompatibility(previous, build);
   else if (runtime && runtime.buildId !== build.id)
     checkCompatibility(await loadBuild(runtime.buildId), build);
-  await verify(name, current);
+  let siteTarget = ledger.state.siteTarget;
+  if (!current && !siteTarget && build.config.data) {
+    await verify(name);
+    await verify(runtimeName);
+    const versionId = await host.stageSiteTarget(auth, name, owner);
+    await verify(name);
+    ledger.save({ siteTarget: versionId });
+    await activate(name, versionId, () => ledger.save({ siteTarget: null }));
+    siteTarget = versionId;
+  }
+  const expectedSite =
+    current ?? (siteTarget ? await resolveActivation(name, siteTarget) : undefined);
+  await verify(name, expectedSite);
   if (!runtime) await verify(runtimeName);
   const { stateDirectory, headerFile, staffToken } = ledger;
   let database = ledger.state.database;
@@ -230,7 +244,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       previous ? { ...siteOptions, previous } : siteOptions,
     );
     await verify(runtimeName, deployedRuntime);
-    await verify(name, current);
+    await verify(name, expectedSite);
     // An interrupted activation can still go live. Keep its version pinned until readback.
     const pending = { versionId, buildId: build.id };
     ledger.save({ switching: "build" in options ? pending : { ...pending, rollback: true } });
@@ -254,7 +268,11 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       release,
     );
   }
-  ledger.save({ switching: null, releases: [...history, { ...live, buildId: build.id }] });
+  ledger.save({
+    siteTarget: null,
+    switching: null,
+    releases: [...history, { ...live, buildId: build.id }],
+  });
   return {
     accountId,
     name,

@@ -11,6 +11,7 @@
     "@repo/cloud-contract": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/permissions": "workspace:*",
+    "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "@repo/studio-assets": "workspace:*",

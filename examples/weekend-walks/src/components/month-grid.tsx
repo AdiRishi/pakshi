@@ -1,16 +1,17 @@
+import type { ComponentProps, ReactNode } from "react";
+
 import { formatDay, weekdays, weeksOf } from "../dates";
 import type { Locale } from "../locale";
 
-interface MonthGridProps {
+interface MonthGridProps extends Omit<ComponentProps<"table">, "children"> {
   month: string;
-  days: ReadonlySet<string>;
   locale: Locale;
-  labelledBy: string;
+  children: (day: string) => ReactNode;
 }
 
-export function MonthGrid({ month, days, locale, labelledBy }: MonthGridProps) {
+export function MonthGrid({ month, locale, children, ...props }: MonthGridProps) {
   return (
-    <table aria-labelledby={labelledBy} className="month-grid">
+    <table {...props} className="month-grid">
       <thead>
         <tr>
           {weekdays.map((day) => (
@@ -29,19 +30,7 @@ export function MonthGrid({ month, days, locale, labelledBy }: MonthGridProps) {
         {weeksOf(month).map((week, index) => (
           <tr key={index}>
             {week.map((day, weekday) => (
-              <td key={weekday}>
-                {day &&
-                  (days.has(day) ? (
-                    <a
-                      href={`#${day}`}
-                      aria-label={formatDay(day, locale, { day: "numeric", month: "long" })}
-                    >
-                      {Number(day.slice(-2))}
-                    </a>
-                  ) : (
-                    Number(day.slice(-2))
-                  ))}
-              </td>
+              <td key={weekday}>{day && children(day)}</td>
             ))}
           </tr>
         ))}

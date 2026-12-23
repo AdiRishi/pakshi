@@ -1,0 +1,230 @@
+import type { D1Database } from "@cloudflare/workers-types";
+import { DateTime, Option, Schema } from "effect";
+
+import type {
+  Collection,
+  DataConfig,
+  PrivateRecord,
+  RecordPage,
+  Values,
+  WriteResult,
+} from "./types.js";
+
+const pageSize = 25;
+const text = Schema.String.check(Schema.isPattern(/\S/u));
+const isText = Schema.is(text);
+const isId = Schema.is(Schema.String.check(Schema.isUUID(4)));
+const date = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+  Schema.makeFilter((value) => {
+    const parsed = DateTime.make(value);
+    return Option.isSome(parsed) && DateTime.formatIsoDateUtc(parsed.value) === value;
+  }),
+);
+const dates = Schema.Array(date).check(Schema.isNonEmpty(), Schema.isUnique());
+const decodeDates = Schema.decodeUnknownSync(Schema.fromJsonString(dates));
+const schemas = { text, integer: Schema.Int, date, dates };
+
+interface Row {
+  id: string;
+  version: string;
+  owner: string;
+  created_at: number;
+  [column: string]: string | number | null;
+}
+
+// SQLite identifiers are case insensitive even when quoted.
+export function recordTable(name: string) {
+  return "records_" + new TextEncoder().encode(name).toHex();
+}
+
+function column(name: string) {
+  return "field_" + new TextEncoder().encode(name).toHex();
+}
+
+function fields(definition: Collection["fields"], managed: boolean) {
+  return Object.entries(definition).map(([name, type]) => ({
+    name,
+    column: column(name),
+    type,
+    managed,
+  }));
+}
+
+function collection(name: string, definition: Collection) {
+  const table = recordTable(name);
+  const visitor = fields(definition.fields, false);
+  const staff = fields(definition.managed, true);
+  const all = [...visitor, ...staff];
+  const create = Schema.Struct(
+    Object.fromEntries(visitor.map(({ name, type }) => [name, schemas[type]])),
+  );
+  const update = Schema.Struct(
+    Object.fromEntries(staff.map(({ name, type }) => [name, Schema.optionalKey(schemas[type])])),
+  ).check(Schema.isMinProperties(1));
+
+  function record(row: Row): PrivateRecord {
+    const values = new Map<string, Values[string]>();
+    for (const field of all) {
+      const value = row[field.column];
+      if (value != null)
+        values.set(field.name, field.type === "dates" ? decodeDates(value) : value);
+    }
+    return {
+      id: row.id,
+      owner: row.owner,
+      version: row.version,
+      createdAt: row.created_at,
+      values: Object.fromEntries(values),
+    };
+  }
+
+  const columns = all.map(
+    ({ column, type, managed }) =>
+      `${column} ${type === "integer" ? "INTEGER" : "TEXT"}${managed ? "" : " NOT NULL"}`,
+  );
+  return {
+    table,
+    record,
+    decodeCreate: Schema.decodeUnknownOption(create, { onExcessProperty: "error" }),
+    decodeUpdate: Schema.decodeUnknownOption(update, { onExcessProperty: "error" }),
+    schema: [
+      `CREATE TABLE IF NOT EXISTS ${table} (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        version TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        ${columns.join(", ")},
+        UNIQUE (owner, idempotency_key)
+      ) STRICT`,
+      `CREATE INDEX IF NOT EXISTS ${table}_recent ON ${table}(created_at DESC, id DESC)`,
+      `CREATE INDEX IF NOT EXISTS ${table}_owner ON ${table}(owner, created_at DESC, id DESC)`,
+    ],
+  };
+}
+
+function encode(values: Partial<Values>) {
+  return Object.entries(values).map(([name, value]) => ({
+    column: column(name),
+    value: Array.isArray(value) ? JSON.stringify(value) : value,
+  }));
+}
+
+export function makeRecords(db: D1Database, config: DataConfig) {
+  const collections = new Map(
+    Object.entries(config.collections).map(([name, definition]) => [
+      name,
+      collection(name, definition),
+    ]),
+  );
+
+  async function initialize() {
+    const statements = [...collections.values()].flatMap(({ schema }) => schema);
+    await db.batch(statements.map((sql) => db.prepare(sql)));
+  }
+
+  async function create(
+    owner: string,
+    name: string,
+    key: string,
+    values: Values,
+    retryOnly = false,
+  ): Promise<WriteResult> {
+    if (!isText(owner)) return { status: "forbidden" };
+    const target = collections.get(name);
+    if (!target) return { status: "missing" };
+    const input = target.decodeCreate(values);
+    if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
+    const entries = encode(input.value);
+    if (!retryOnly) {
+      const columns = entries.map((entry) => entry.column);
+      const row = await db
+        .prepare(`INSERT INTO ${target.table}
+        (id, owner, idempotency_key, version, created_at, ${columns.join(", ")})
+        VALUES (?, ?, ?, ?, ?, ${columns.map(() => "?").join(", ")})
+        ON CONFLICT (owner, idempotency_key) DO NOTHING RETURNING *`)
+        .bind(
+          crypto.randomUUID(),
+          owner,
+          key,
+          crypto.randomUUID(),
+          Date.now(),
+          ...entries.map((entry) => entry.value),
+        )
+        .first<Row>();
+      if (row) return { status: "saved", record: target.record(row) };
+    }
+    const existing = await db
+      .prepare(`SELECT * FROM ${target.table} WHERE owner = ? AND idempotency_key = ?`)
+      .bind(owner, key)
+      .first<Row>();
+    if (!existing) return { status: "invalid" };
+    if (entries.some((entry) => existing[entry.column] !== entry.value)) {
+      return { status: "conflict" };
+    }
+    return { status: "saved", record: target.record(existing) };
+  }
+
+  async function list(
+    name: string,
+    owner: string | null,
+    cursor?: string,
+  ): Promise<RecordPage | null> {
+    const target = collections.get(name);
+    if (!target || (owner !== null && !isText(owner))) return null;
+    const conditions: string[] = [];
+    const params: string[] = [];
+    if (owner !== null) {
+      conditions.push("owner = ?");
+      params.push(owner);
+    }
+    if (cursor !== undefined) {
+      if (!isId(cursor)) return null;
+      conditions.push(`(created_at, id) < (
+        SELECT created_at, id FROM ${target.table} WHERE id = ?${owner === null ? "" : " AND owner = ?"}
+      )`);
+      params.push(cursor);
+      if (owner !== null) params.push(owner);
+    }
+    const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
+    const query = db.prepare(`SELECT * FROM ${target.table} ${where}
+      ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1}`);
+    const { results } = await query.bind(...params).all<Row>();
+    const items = results.slice(0, pageSize).map(target.record);
+    return { items, nextCursor: results.length > pageSize ? (items.at(-1)?.id ?? null) : null };
+  }
+
+  async function get(name: string, id: string): Promise<PrivateRecord | null> {
+    const target = collections.get(name);
+    if (!target || !isId(id)) return null;
+    const row = await db
+      .prepare(`SELECT * FROM ${target.table} WHERE id = ?`)
+      .bind(id)
+      .first<Row>();
+    return row && target.record(row);
+  }
+
+  async function update(
+    name: string,
+    id: string,
+    version: string,
+    changes: Values,
+  ): Promise<WriteResult> {
+    const target = collections.get(name);
+    if (!target || !isId(id)) return { status: "missing" };
+    const input = target.decodeUpdate(changes);
+    if (!isText(version) || Option.isNone(input)) return { status: "invalid" };
+    const entries = encode(input.value);
+    const assignments = entries.map((entry) => entry.column + " = ?");
+    const saved = await db
+      .prepare(`UPDATE ${target.table} SET version = ?, ${assignments.join(", ")}
+        WHERE id = ? AND version = ? RETURNING *`)
+      .bind(crypto.randomUUID(), ...entries.map((entry) => entry.value), id, version)
+      .first<Row>();
+    if (saved) return { status: "saved", record: target.record(saved) };
+    return { status: (await get(name, id)) ? "conflict" : "missing" };
+  }
+
+  return { initialize, create, list, get, update };
+}

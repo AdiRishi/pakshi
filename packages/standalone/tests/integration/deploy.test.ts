@@ -74,7 +74,12 @@ function cloud(context: TestContext) {
     async activeDeployment(_auth, name) {
       return active.get(name) ?? null;
     },
+    async stageSiteTarget() {
+      return randomUUID();
+    },
     async stageRuntime(_auth, runtime) {
+      if (runtime.config.data && !active.has(runtime.project))
+        throw new Error("The Site Worker has no deployment for the binding.");
       runId = runtime.runId;
       authorization = "Bearer " + runtime.staffToken;
       return randomUUID();
@@ -114,6 +119,35 @@ function cloud(context: TestContext) {
   };
   return { host, active, builds };
 }
+
+await test("a lost Site binding activation still produces just one public release", async (context) => {
+  const { host, active } = cloud(context);
+  const build = save("calendar", {
+    auth: { id: "auth" },
+    data: {
+      id: "data",
+      collections: {
+        bookings: {
+          label: "Bookings",
+          fields: { places: "integer" },
+          managed: { confirmedDate: "date" },
+        },
+      },
+    },
+  });
+  const activate = host.activateWorker;
+  host.activateWorker = async (auth, worker) => {
+    await activate(auth, worker);
+    throw new Error("Lost reply");
+  };
+  await assert.rejects(deploy(publish(build), host), /Lost reply/);
+  host.activateWorker = activate;
+  const release = await deploy(publish(build), host);
+  assert.equal(release.deployment, 1);
+  assert.equal(release.buildId, build.id);
+  assert.ok(active.has(target.name));
+  await assert.rejects(rollback(target, host), /earlier build/);
+});
 
 await test("a retry keeps its provisioned database and rollback uses the sealed build and current Runtime", async (context) => {
   const { host, builds } = cloud(context);

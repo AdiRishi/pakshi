@@ -18,6 +18,7 @@ import { ContentPage } from "./content/content-page.tsx";
 import { FormsPage } from "./forms/forms-page.tsx";
 import { InboxPage } from "./inbox/inbox-page.tsx";
 import { SubmissionPage } from "./inbox/submission.tsx";
+import { RecordsPage } from "./records/records-page.tsx";
 import { useSession } from "./session.ts";
 import { areasFor, type Area } from "./shell/areas.ts";
 import { Shell } from "./shell/shell.tsx";
@@ -82,6 +83,21 @@ const formRoute = createRoute({
       <FormEditorPage />
     </Allow>
   ),
+});
+
+const recordsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/records",
+  component: () => (
+    <Allow area="records">
+      <RecordsPage />
+    </Allow>
+  ),
+});
+
+const recordCollectionRoute = createRoute({
+  getParentRoute: () => recordsRoute,
+  path: "$collection",
 });
 
 const contentRoute = createRoute({
@@ -149,6 +165,7 @@ const teamRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   homeRoute,
   inboxRoute.addChildren([submissionRoute]),
+  recordsRoute.addChildren([recordCollectionRoute]),
   contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
   imagesRoute.addChildren([imageRoute]),
   formsRoute,

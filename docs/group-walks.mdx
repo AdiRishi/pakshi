@@ -86,48 +86,48 @@ The club now wants groups to propose several dates and come back to check which 
 
 > Just the person who made it and our coordinators. Only a coordinator can confirm a date, and it must be one the group offered.
 
-The club keeps **Ask a question** available to guests. A new **Request a date** button takes visitors through sign-in. The agent enables Auth and adds a private `bookings` collection to the club's application.
+The club keeps guest enquiries available. Choose **Request a date** to sign in and propose up to five future dates for a group of 1 to 100 people. The starter checks the date in London, where the club meets. Open **Account** and look under **My bookings** to see the pending request. Signing in with the same email as an earlier guest enquiry gives the visitor no access to that enquiry.
 
-A visitor requests five places and proposes Tuesday or Friday. The site's server code records the visitor's verified user ID in `requestedBy`, the two dates in `requestedDates`, and a status of `pending`. The original guest enquiries stay in the staff inbox. Signing in with a matching email address grants no access to them.
+The starter registers a private collection alongside Auth. The site sends the visitor's verified email address as the contact. The Runtime gets the owner ID from the visitor session and records a new version on each write.
 
-When the visitor returns, **My bookings** shows the pending request. The server takes the user ID from the session so visitors cannot request a different group's bookings by changing the URL.
-
-```ts title="Load the group's bookings"
-const user = await site.auth.requireUser()
-const { items } = await site.data.bookings.list({
-	where: { requestedBy: user.id },
+```ts title="Inside modules in pakshi.config.ts"
+data: data({
+  collections: {
+    bookings: {
+      label: "Bookings",
+      fields: { contact: "text", places: "integer", requestedDates: "dates" },
+      managed: { confirmedDate: "date" },
+    },
+  },
 })
-
-return items.map(({ requestedDates, status, confirmedDate }) => ({
-	requestedDates,
-	status,
-	confirmedDate,
-}))
 ```
+
+Import `data` from `pakshi`. Private collections support text, whole numbers, ISO calendar dates and lists of dates. A visitor can supply the fields in `fields` at creation. The SDK has no visitor operation to change a managed field. Reuse the same key and values when retrying a lost response.
+
+```ts title="Request a date and read the current visitor's bookings"
+const user = await site.auth.requireUser()
+const result = await site.data.bookings.create({
+  key,
+  values: { contact: user.email, places, requestedDates },
+})
+const page = await site.data.bookings.list()
+```
+
+Each page contains up to 25 records, newest first. Pass `page.nextCursor` to `list` for the next page if it exists. Recheck sign-in if `list` returns `null`.
 
 ## Confirm a date in Studio
 
-At first, coordinators can find pending bookings in Studio's record browser. Once several groups want the same week, a calendar is more useful. The agent adds a [custom staff screen](/capabilities/identity#custom-staff-screens-and-actions) that groups requests by proposed date.
+The owner grants **Manage private records** to coordinators in Team. This grants access to all private collections in that environment. A deployment token cannot confirm a booking.
 
-A walk leader is free on Friday. A coordinator clicks **Confirm Friday** on the pending request. The calendar calls a server action the agent wrote for the club.
+Open **Bookings** and choose the date a walk leader can take. Studio sends the record ID, the version the coordinator saw and the selected date. The Runtime checks the staff session and permission, then calls the Site Worker's private `staffAction` method with the project-specific staff identity. The site returns a proposed change. Only the Runtime can write the managed fields.
 
-```ts src/actions/confirm-booking.ts
-const actor = await site.auth.requireStaff()
-if (!canConfirmBookings(actor)) return { status: "forbidden" }
+The club decides which dates to offer and which choices to accept. The booking stays pending until someone confirms a date.
 
-const booking = await site.data.bookings.get(id)
-if (!booking) return { status: "missing" }
-if (booking.version !== reviewedVersion) return { status: "conflict" }
-if (booking.status !== "pending") return { status: "conflict" }
-if (!booking.requestedDates.includes(date)) return { status: "invalid" }
-
-return site.data.bookings.update(id, {
-	ifVersion: reviewedVersion,
-	changes: { status: "confirmed", confirmedDate: date },
-})
+```ts title="The site's decision for an offered date"
+if (values.confirmedDate) return { status: "conflict" }
+if (!values.requestedDates.includes(input.value)) return { status: "invalid" }
+return { status: "update", changes: { confirmedDate: input.value } }
 ```
-
-Pakshi verifies the staff member's identity. The club's `canConfirmBookings` function decides whether that person is a coordinator. The club also decides which dates are valid. Another site could let staff propose a third date without changing Pakshi.
 
 If another coordinator has just confirmed Tuesday, the [version check](/architecture/data#save-against-the-version-the-person-saw) prevents Friday from overwriting that choice. Otherwise, the visitor sees **Confirmed for Friday** under **My bookings**.
 

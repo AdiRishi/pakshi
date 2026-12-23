@@ -12,7 +12,8 @@
     "@repo/content-contract": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/forms-contract": "workspace:*",
-    "@repo/media-contract": "workspace:*"
+    "@repo/media-contract": "workspace:*",
+    "@repo/records": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

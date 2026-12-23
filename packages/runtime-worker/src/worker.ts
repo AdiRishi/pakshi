@@ -14,6 +14,13 @@ import {
   type UploadResult,
 } from "@repo/forms-contract";
 import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
+import {
+  makeRecords,
+  type RecordsApi,
+  type InvokeStaff,
+  type Values,
+  type WriteResult,
+} from "@repo/records";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -69,6 +76,7 @@ function assemble(env: Bindings) {
   const delivery = notifications(env);
   const signIn = siteAuth(env);
   const media = mediaService(env);
+  const records = env.CONFIG.data && makeRecords(env.DB, env.CONFIG.data);
   const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content, media);
   const forms =
     env.CONFIG.forms &&
@@ -91,12 +99,14 @@ function assemble(env: Bindings) {
       yield* Effect.promise(() => signIn.auth.initialize());
       if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
     }
+    if (records) yield* Effect.promise(() => records.initialize());
     if (forms) yield* forms.initialize();
     if (media) yield* Effect.promise(() => media.initialize());
     if (content) yield* Effect.promise(() => content.initialize());
     return env.RUN_ID;
   });
   return {
+    records,
     forms,
     content,
     media,
@@ -139,7 +149,7 @@ const isMediaSize = Schema.is(MediaSize);
 
 export class SiteApi
   extends WorkerEntrypoint<Bindings>
-  implements SiteContract, ContentApi, MediaApi, AuthApi
+  implements SiteContract, ContentApi, MediaApi, AuthApi, RecordsApi
 {
   async authHandle(request: Request): Promise<Response> {
     const service = siteAuth(this.env);
@@ -156,6 +166,26 @@ export class SiteApi
     } catch {
       throw new Error("Could not read the visitor session.");
     }
+  }
+
+  async recordCreate(
+    collection: string,
+    key: string,
+    values: Values,
+    cookie?: string,
+    retryOnly?: boolean,
+  ): Promise<WriteResult> {
+    const user = await this.authUser(cookie);
+    const config = this.env.CONFIG.data;
+    if (!config || !user) return { status: "forbidden" };
+    return makeRecords(this.env.DB, config).create(user.id, collection, key, values, retryOnly);
+  }
+
+  async recordList(collection: string, cursor?: string, cookie?: string) {
+    const user = await this.authUser(cookie);
+    const config = this.env.CONFIG.data;
+    if (!config || !user) return null;
+    return makeRecords(this.env.DB, config).list(collection, user.id, cursor);
   }
 
   async mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]> {
@@ -257,6 +287,11 @@ export class SiteApi
 export default class Runtime extends SiteApi {
   async ready() {
     return this.env.RUN_ID;
+  }
+
+  async managedRecords(request: Request, invoke: InvokeStaff) {
+    if (this.env.STAFF_PROJECT) return new Response(null, { status: 403 });
+    return handleStaff(request, this.env, () => assemble(this.env), invoke);
   }
 
   override async fetch(request: Request) {

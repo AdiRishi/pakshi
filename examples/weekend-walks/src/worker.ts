@@ -1,10 +1,12 @@
 import { fileTypes } from "@pakshi/forms";
 import start from "@tanstack/react-start/server-entry";
+import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Client } from "pakshi";
-import { createClient, type RuntimeBinding } from "pakshi/server";
+import { createClient, type RuntimeBinding, type StaffInvocation } from "pakshi/server";
 import { z } from "zod";
 
 import config from "../pakshi.config";
+import { bookingRequest, decideBooking } from "./bookings.server";
 import { photoPath } from "./photo";
 import { previewDraft } from "./preview";
 
@@ -54,8 +56,13 @@ const enquiry = z.object({
     .catchall(z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
 });
 
-export default {
-  async fetch(request: Request, env: Bindings) {
+export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
+  async staffAction(input: StaffInvocation) {
+    return decideBooking(input);
+  }
+
+  override async fetch(request: Request) {
+    const env = this.env;
     const url = new URL(request.url);
     if (url.pathname === "/api/ready" && request.method === "GET") {
       const ready = await env.PAKSHI.fetch("https://runtime/ready");
@@ -89,6 +96,7 @@ export default {
       guest,
       cookie: request.headers.get("Cookie") ?? undefined,
     });
+    if (url.pathname === "/api/bookings") return bookingRequest(request, site);
     if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (!["/api/guest", "/api/group-enquiry", "/api/group-enquiry/upload"].includes(url.pathname)) {
       return start.fetch(request, { context: { site } });
@@ -127,5 +135,5 @@ export default {
 
     const result = await site.forms.submit("group-enquiry", input.data);
     return Response.json(result, { headers });
-  },
-};
+  }
+}

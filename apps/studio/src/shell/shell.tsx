@@ -3,7 +3,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
-import { contentQuery, unreadQuery } from "../api.ts";
+import { contentQuery, recordCollectionsQuery, unreadQuery } from "../api.ts";
 import mark from "../assets/pakshi.svg?inline";
 import { collectionLabel } from "../content/entries.ts";
 import { siteName } from "../format.ts";
@@ -43,9 +43,12 @@ export function Shell() {
                 className="group text-river-muted aria-[current=page]:not-has-[+ul]:bg-river-hover flex h-9 items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white"
               >
                 <Icon aria-hidden className="group-aria-[current=page]:text-mint size-4" />
-                <span className="flex-1">{t(`shell.${label}`)}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {label === "records" ? <RecordsLabel /> : t(`shell.${label}`)}
+                </span>
                 {label === "inbox" && <UnreadCount />}
               </Link>
+              {label === "records" && <RecordCollections />}
               {label === "content" && <Collections />}
             </Fragment>
           ))}
@@ -65,16 +68,18 @@ export function Shell() {
 
       <nav
         aria-label={t("shell.nav")}
-        className="on-river grid auto-cols-auto grid-flow-col pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="on-river grid auto-cols-[minmax(0,auto)] grid-flow-col pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {allowed.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
             to={to}
-            className="text-river-muted relative grid justify-items-center gap-1 px-0.5 py-2 text-xs aria-[current=page]:text-white max-[22.5rem]:text-[0.6875rem]"
+            className="text-river-muted relative grid grid-cols-[minmax(0,1fr)] justify-items-center gap-1 px-0.5 py-2 text-xs aria-[current=page]:text-white max-[22.5rem]:text-[0.6875rem]"
           >
             <Icon aria-hidden className="size-5" />
-            {t(`shell.${label}`)}
+            <span className="max-w-full truncate">
+              {label === "records" ? <RecordsLabel /> : t(`shell.${label}`)}
+            </span>
             {label === "inbox" && (
               <span className="absolute top-1 left-[calc(50%+0.5rem)]">
                 <UnreadCount />
@@ -88,6 +93,9 @@ export function Shell() {
   );
 }
 
+const collectionClass =
+  "text-river-muted aria-[current=page]:bg-river-hover flex min-h-8 items-center rounded-lg py-1 pr-2.5 pl-9 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white";
+
 function Collections() {
   const { t } = useTranslation();
   const { data: config } = useQuery(contentQuery);
@@ -100,9 +108,35 @@ function Collections() {
             to="/content/$collection"
             params={{ collection }}
             activeOptions={{ includeSearch: false }}
-            className="text-river-muted aria-[current=page]:bg-river-hover flex min-h-8 items-center rounded-lg py-1 pr-2.5 pl-9 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white"
+            className={collectionClass}
           >
             <span className="truncate">{collectionLabel(config, collection)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A site with one collection sees its name in place of the area's. */
+function RecordsLabel() {
+  const { t } = useTranslation();
+  const { data: collections, isPending } = useQuery(recordCollectionsQuery);
+  if (isPending) return <span className="opacity-0">{t("shell.records")}</span>;
+  const [only, another] = collections ?? [];
+  return only && !another ? only.label : t("shell.records");
+}
+
+function RecordCollections() {
+  const { t } = useTranslation();
+  const { data: collections = [] } = useQuery(recordCollectionsQuery);
+  if (collections.length < 2) return null;
+  return (
+    <ul aria-label={t("shell.records")} className="mb-1.5 grid gap-0.5">
+      {collections.map(({ id, label }) => (
+        <li key={id}>
+          <Link to="/records/$collection" params={{ collection: id }} className={collectionClass}>
+            <span className="truncate">{label}</span>
           </Link>
         </li>
       ))}
