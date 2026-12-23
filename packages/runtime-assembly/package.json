@@ -6,14 +6,18 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "test": "node --test tests/*.test.ts",
     "compile": "tsc"
   },
   "dependencies": {
     "@repo/bindings": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
-    "@repo/runtime-worker": "workspace:*"
+    "@repo/runtime-worker": "workspace:*",
+    "effect": "catalog:",
+    "esbuild": "catalog:",
+    "miniflare": "catalog:"
   },
   "devDependencies": {
     "@repo/d1": "workspace:*",

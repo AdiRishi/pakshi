@@ -13,6 +13,7 @@
     "@repo/domains": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/records": "workspace:*"
   },
   "devDependencies": {

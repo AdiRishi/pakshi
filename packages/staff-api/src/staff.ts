@@ -3,7 +3,7 @@ import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
 import type { makeMedia } from "@pakshi/media-runtime";
 import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/forms-contract";
-import type { RuntimeConfig } from "@repo/module-plan";
+import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import type { makeRecords } from "@repo/records";
@@ -118,7 +118,7 @@ async function authenticate(
       secret,
       project,
       trusted,
-      modules: Object.keys(env.CONFIG),
+      modules: moduleNames(env.CONFIG),
     });
     return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
@@ -175,7 +175,7 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
-  if (pathname === "/modules" && method === "GET") return Response.json(Object.keys(env.CONFIG));
+  if (pathname === "/modules" && method === "GET") return Response.json(moduleNames(env.CONFIG));
   if (pathname === "/records" || pathname.startsWith("/records/")) {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
       return new Response("Forbidden", { status: 403 });

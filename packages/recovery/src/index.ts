@@ -27,6 +27,7 @@ export { cloudflareSource, inspectDeployment };
 
 export interface BackupSource {
   readonly databaseId?: string;
+  moduleTables?(): Promise<string[]>;
   hasFormRetention?(): Promise<boolean>;
   exportDatabase(
     tables: readonly string[],
@@ -161,7 +162,10 @@ export async function createBackup(options: {
     const file = join(path, database);
     const format =
       build.config.forms && (await source.hasFormRetention?.()) === false ? 2 : currentFormat;
-    const tables = backupTables(build, format);
+    if (build.config.extensions && !source.moduleTables)
+      throw new Error("Cannot list module tables.");
+    const moduleTables = build.config.extensions ? await source.moduleTables?.() : [];
+    const tables = backupTables(build, format, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
@@ -212,7 +216,10 @@ export async function restoreBackup({
     const file = join(path, database);
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
-    const { counts, objects } = inspectSnapshot(file, backupTables(build, expected.format));
+    const { counts, objects } = inspectSnapshot(
+      file,
+      backupTables(build, expected.format, Object.keys(expected.counts)),
+    );
     if (!isDeepStrictEqual(counts, expected.counts) || objects.size !== expected.objects)
       throw new Error("The restored counts differ from the manifest.");
     const copied = await copyObjects(path, objects, async (key) =>

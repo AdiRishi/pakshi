@@ -13,14 +13,14 @@ import * as Effect from "effect/Effect";
 import { version } from "../package.json";
 import { domain } from "./domain.js";
 import { backup, inspect, restore } from "./recovery.js";
-import { build, deploy, publish, rollback } from "./release.js";
+import { build, catalogue, deploy, publish, rollback } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
   return Effect.acquireRelease(
     Effect.tryPromise(async () => {
       const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
-      return launch({ runtimeSource, fresh: options.fresh, built: options.built });
+      return launch({ runtimeSource, catalogue, fresh: options.fresh, built: options.built });
     }),
     (session) => Effect.promise(() => session.close()),
   );
@@ -92,6 +92,10 @@ const docs = Command.make("docs", {}, () =>
     );
     for (const [name, module] of Object.entries(config.modules)) {
       const operation = `site[${JSON.stringify(name)}]`;
+      if (module.id === "extension") {
+        yield* Console.log(`${operation} · ${module.name}@${module.version}`);
+        continue;
+      }
       if (module.id === "auth") {
         yield* Console.log(
           [

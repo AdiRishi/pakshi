@@ -21,6 +21,7 @@ import {
 } from "@repo/publish-worker";
 import { readDeployment } from "@repo/recovery-kit";
 import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
+import { deploymentRuntime } from "@repo/runtime-assembly";
 import { restoreSource } from "@repo/site-build";
 
 import { lockOperator, manageDomain } from "./domains.ts";
@@ -186,6 +187,11 @@ async function main() {
   if (!stored.success) await api.upload(project, build);
 
   if (!previous) {
+    const source = await deploymentRuntime(
+      await bundle("packages/runtime-worker/src/index.ts"),
+      build.config,
+      join(host.stateDirectory, "modules.json"),
+    );
     const { databaseId } = await provisionDatabase(environmentTarget);
     const {
       PAKSHI_EMAIL_FROM: from,
@@ -194,7 +200,7 @@ async function main() {
     } = process.env;
     const options = {
       name: runtime,
-      source: await bundle("packages/runtime-worker/src/index.ts"),
+      source,
       namespace: namespace.runtimes,
       databaseId,
       ...(await provisionBuckets(environmentTarget, build.config)),

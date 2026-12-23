@@ -28,12 +28,33 @@ const allowed = new Set([
   "site_factor",
 ]);
 
-export function isBackupTable(name: string) {
-  return allowed.has(name) || /^(?:content_live|records)_(?:[a-f0-9]{2})+$/u.test(name);
+export function isModuleData(name: string) {
+  return /^ext_(?:[a-f0-9]{2})+_[a-z][a-z0-9_]*$/u.test(name);
 }
 
-export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
+export function isBackupTable(name: string) {
+  return (
+    allowed.has(name) ||
+    isModuleData(name) ||
+    /^(?:content_live|records)_(?:[a-f0-9]{2})+$/u.test(name)
+  );
+}
+
+export function backupTables(
+  { config }: ReleaseBuild,
+  format: 1 | 2 | 3,
+  moduleTables: string[] = [],
+) {
   const tables: string[] = [];
+  if (config.extensions) {
+    const prefixes = config.extensions.map(
+      ({ name }) => "ext_" + Buffer.from(name).toString("hex") + "_",
+    );
+    for (const name of moduleTables) {
+      if (isModuleData(name) && prefixes.some((prefix) => name.startsWith(prefix)))
+        tables.push(name);
+    }
+  }
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_factor");
@@ -61,7 +82,9 @@ export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
 }
 
 function checkTables(db: DatabaseSync, tables: string[]) {
-  const actual = db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
+  const actual = db
+    .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name<>'sqlite_sequence'")
+    .all();
   const names = z.array(z.object({ name: z.string() })).parse(actual);
   if (
     names.length !== tables.length ||
@@ -83,6 +106,14 @@ export async function importSnapshot(
   using db = new DatabaseSync(path, { enableForeignKeyConstraints: false });
   db.exec("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; BEGIN");
   const permits = (table: string | null) => table !== null && tables.includes(table);
+  // SQLITE_INNOCUOUS is the SQLite flag for functions allowed in an untrusted schema.
+  const innocuous = 0x200000;
+  const functions = new Set(
+    db
+      .prepare("SELECT name FROM pragma_function_list WHERE builtin=1 AND flags & ?")
+      .all(innocuous)
+      .map(({ name }) => name),
+  );
   db.setAuthorizer((action, name, arg, database, source) => {
     if (source || (database && database !== "main")) return sqlite.SQLITE_DENY;
     switch (action) {
@@ -91,7 +122,7 @@ export async function importSnapshot(
           return sqlite.SQLITE_OK;
         break;
       case sqlite.SQLITE_CREATE_TABLE:
-        if (permits(name)) return sqlite.SQLITE_OK;
+        if (permits(name) || name === "sqlite_sequence") return sqlite.SQLITE_OK;
         break;
       case sqlite.SQLITE_CREATE_INDEX:
         if (permits(arg)) return sqlite.SQLITE_OK;
@@ -106,7 +137,7 @@ export async function importSnapshot(
         if (name === "sqlite_master" || permits(name)) return sqlite.SQLITE_OK;
         break;
       case sqlite.SQLITE_FUNCTION:
-        if (arg === "replace" || arg === "char") return sqlite.SQLITE_OK;
+        if (arg && functions.has(arg.toLowerCase())) return sqlite.SQLITE_OK;
         break;
     }
     return sqlite.SQLITE_DENY;
