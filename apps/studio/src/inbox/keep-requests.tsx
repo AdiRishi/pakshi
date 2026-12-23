@@ -64,12 +64,12 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
       toasts.add({ title: t("inbox.keep.saved"), description: displayName(form) });
       onClose();
     },
-    onError: (error) => {
+    onError: async (error) => {
       const conflict = error instanceof StaffError && error.status === 409;
       if (conflict) {
         setConfirming(false);
         setChosen(undefined);
-        void retention.refetch();
+        await retention.refetch();
       }
       toasts.add({
         type: "error",
