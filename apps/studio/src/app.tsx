@@ -27,17 +27,10 @@ export function App({ link }: { link: AuthLink | undefined }) {
 
   function screen() {
     if (access?.kind === "invite")
-      return (
-        <AcceptInvitation
-          key={access.token}
-          token={access.token}
-          onDone={() => setAccess(undefined)}
-        />
-      );
+      return <AcceptInvitation token={access.token} onDone={() => setAccess(undefined)} />;
     if (access?.kind === "reset")
       return (
         <ResetPassword
-          key={access.token}
           token={access.token}
           onDone={(email) => {
             client.clear();
