@@ -445,3 +445,58 @@ it.effect(
       expect(merchant.sessions.size).toBe(1);
     }),
 );
+
+it.effect(
+  "a surviving stock movement without its purchase cannot be counted as a second hold",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, options, merchant } = yield* storefront();
+      const claim = yield* basket(checkout);
+      const { checkoutId } = yield* ready(checkout.confirm(claim));
+      const restored = yield* backup(options);
+      yield* Effect.promise(() =>
+        env.RESTORED.prepare("DELETE FROM commerce_purchases WHERE quote_id=?")
+          .bind(claim.quoteId)
+          .run(),
+      );
+      merchant.pay(checkoutId);
+      expect(yield* restored.recover(claim)).toMatchObject({ status: "paid" });
+      yield* restored.drain();
+      expect(yield* restored.inspectCart(claim)).toBe("movements");
+      expect(yield* restored.commerce.staff.overview()).toMatchObject({
+        stock: [{ held: 2, onHand: 5 }],
+        giftCards: [{ held: 300, balance: 300 }],
+      });
+      expect(yield* restored.orders.site.byCheckout({ checkoutId }, buyer)).toBeNull();
+    }),
+);
+
+it.effect(
+  "a sale with missing stock history pauses its later refund before any credit changes",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, options, merchant } = yield* storefront();
+      const claim = yield* basket(checkout);
+      const { checkoutId } = yield* ready(checkout.confirm(claim));
+      merchant.pay(checkoutId);
+      yield* checkout.drain();
+      const restored = yield* backup(options);
+      yield* Effect.promise(() =>
+        env.RESTORED.prepare("DELETE FROM commerce_stock_changes WHERE quote_id=? AND kind='sale'")
+          .bind(claim.quoteId)
+          .run(),
+      );
+      yield* checkout.refund({ checkoutId, amount: 2220, idempotencyKey: "reverse" });
+      expect(yield* restored.recover(claim)).toMatchObject({ status: "paid", refunded: 2220 });
+      yield* restored.drain();
+      expect(yield* restored.inspectCart(claim)).toBe("movements");
+      expect(yield* restored.commerce.staff.overview()).toMatchObject({
+        stock: [{ held: 0, onHand: 3 }],
+        giftCards: [{ held: 0, balance: 0 }],
+      });
+      expect(yield* orderFor(restored, checkoutId)).toMatchObject({
+        status: "placed",
+        stockPending: false,
+      });
+    }),
+);

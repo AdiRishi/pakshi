@@ -44,6 +44,20 @@ const inspect = `WITH saved(buyer,cart_id,revision,details,gift_hash,quote_id,te
     SELECT json_extract(value,'$.variantId') AS id,json_extract(value,'$.quantity') AS quantity,
       json_extract(value,'$.productId') AS product_id,json_extract(value,'$.variantRevision') AS revision
     FROM saved,json_each(terms,'$.lines') WHERE json_extract(value,'$.fulfilment.kind')='physical'
+  ),
+  expected AS (
+    SELECT 'stock' AS source,id,quantity FROM units
+    UNION ALL
+    SELECT 'gift',gift_card_id,json_extract(terms,'$.giftCard') FROM saved WHERE json_extract(terms,'$.giftCard')>0
+  ),
+  history AS (
+    SELECT 'stock' AS source,m.variant_id AS id,m.revision,m.kind,m.delta,m.held_delta,st.held
+    FROM commerce_stock_changes m JOIN commerce_stock st ON st.variant_id=m.variant_id
+    WHERE m.quote_id=(SELECT quote_id FROM saved)
+    UNION ALL
+    SELECT 'gift',m.gift_card_id,m.revision,m.kind,m.delta,m.held_delta,g.held
+    FROM commerce_gift_changes m JOIN commerce_gift_cards g ON g.id=m.gift_card_id
+    WHERE m.quote_id=(SELECT quote_id FROM saved)
   )
   SELECT CASE
     WHEN p.state='released' THEN 'released'
@@ -60,20 +74,17 @@ const inspect = `WITH saved(buyer,cart_id,revision,details,gift_hash,quote_id,te
       THEN 'claim'
     WHEN s.gift_card_id IS NOT NULL AND (g.code_hash IS NOT s.gift_hash OR g.currency!=json_extract(s.terms,'$.currency'))
       THEN 'giftCard'
-    WHEN p.state='paid' THEN 'paid'
-    WHEN EXISTS (SELECT 1 FROM commerce_stock_changes WHERE quote_id=s.quote_id AND revision IS NOT p.transition)
-      OR EXISTS (SELECT 1 FROM commerce_gift_changes WHERE quote_id=s.quote_id AND revision IS NOT p.transition)
-      THEN 'movements'
-    WHEN p.state='held' THEN CASE
-      WHEN EXISTS (SELECT 1 FROM units u WHERE NOT EXISTS (
-        SELECT 1 FROM commerce_stock_changes m JOIN commerce_stock st ON st.variant_id=m.variant_id
-        WHERE m.quote_id=s.quote_id AND m.variant_id=u.id AND m.kind='hold'
-          AND m.held_delta=u.quantity AND st.held>=u.quantity)) THEN 'movements'
-      WHEN json_extract(s.terms,'$.giftCard')>0 AND NOT EXISTS (
-        SELECT 1 FROM commerce_gift_changes m WHERE m.quote_id=s.quote_id AND m.gift_card_id=g.id
-          AND m.kind='hold' AND m.held_delta=json_extract(s.terms,'$.giftCard') AND g.held>=m.held_delta)
+    WHEN p.state IS NOT 'paid' AND EXISTS (
+      SELECT 1 FROM history WHERE revision IS NOT p.transition) THEN 'movements'
+    WHEN p.state IN ('held','paid') THEN CASE
+      WHEN (SELECT count(*) FROM history WHERE kind=CASE p.state WHEN 'held' THEN 'hold' ELSE 'sale' END)
+        !=(SELECT count(*) FROM expected) THEN 'movements'
+      WHEN EXISTS (SELECT 1 FROM expected e WHERE NOT EXISTS (
+        SELECT 1 FROM history h WHERE h.source=e.source AND h.id=e.id AND h.revision=p.transition
+          AND ((p.state='held' AND h.kind='hold' AND h.delta=0 AND h.held_delta=e.quantity AND h.held>=e.quantity)
+            OR (p.state='paid' AND h.kind='sale' AND h.delta=-e.quantity AND h.held_delta=-e.quantity))))
         THEN 'movements'
-      ELSE 'held' END
+      ELSE p.state END
     WHEN EXISTS (SELECT 1 FROM units u JOIN commerce_variants v ON v.id=u.id WHERE
       v.product_id!=u.product_id OR v.revision!=u.revision OR json_extract(v.fulfilment,'$.kind')!='physical')
       THEN 'fulfilment'
