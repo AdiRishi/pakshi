@@ -11,11 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@pakshi/auth-runtime": "workspace:*",
     "@pakshi/content-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/media-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
+    "@repo/auth-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
     "@repo/email-provider": "workspace:*",

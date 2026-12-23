@@ -39,10 +39,12 @@ function installation(context: TestContext) {
   const claims = new Map<string, DomainClaim>();
   const bindings = new Map<string, DomainTarget>();
   const dns = new Set<string>();
+  const origins = new Set<string>();
   const network = {
     ready: false,
     loseProof: false,
     unavailable: false,
+    databaseOffline: false,
     role: "owner",
   };
   const api = createControl("https://api.example.com", "owner-session", async (request) => {
@@ -68,6 +70,13 @@ function installation(context: TestContext) {
       );
     const change = domainChangeSchema.parse(await request.json());
     assert.equal(change.hostname, name);
+    if (
+      change.action === "detach" &&
+      [...claims.values()].some(
+        (alias) => alias.state === "active" && alias.primary?.hostname === name,
+      )
+    )
+      return new Response("Disconnect the alias first", { status: 409 });
     const { generation, providerId } = change;
     if (change.action === "activate" || !claim)
       assert.equal(change.previousGeneration, claim?.generation);
@@ -108,6 +117,12 @@ function installation(context: TestContext) {
       async activeDeployment() {
         return { id: "dispatch", versionId: "version" };
       },
+      async syncOrigin({ hostname, active, buildId }) {
+        assert.equal(buildId, release.buildId);
+        if (network.databaseOffline) throw new Error("D1 unavailable");
+        if (active) origins.add(hostname);
+        else origins.delete(hostname);
+      },
       provider: {
         async verifyOwnership(name, generation) {
           return dns.has(`_pakshi.${name} pakshi=${generation}`);
@@ -146,7 +161,7 @@ function installation(context: TestContext) {
     dns.add(record.name + " " + record.value);
     return record.value;
   }
-  return { run, network, bindings, claims, prove };
+  return { run, network, bindings, claims, prove, origins };
 }
 
 await test("the owner can resume attachment after a lost status response without routing until the certificate and DNS proof are current", async (context) => {
@@ -197,7 +212,7 @@ await test("provider failure leaves a revoked route and a retryable detach, then
 });
 
 await test("a SaaS alias records a verified primary and uses the configured CNAME", async (context) => {
-  const { run, network, prove, claims, bindings } = installation(context);
+  const { run, network, prove, claims, bindings, origins } = installation(context);
   const alias = "walks.example.net";
   const args = [
     "attach",
@@ -215,6 +230,9 @@ await test("a SaaS alias records a verified primary and uses the configured CNAM
   await run(["verify", hostname]);
   await prove(args);
   await run(["verify", alias]);
+  assert.deepEqual([...origins], [hostname]);
+  await assert.rejects(run(["detach", hostname]), /Disconnect the alias first/u);
+  assert.ok(origins.has(hostname));
   const claim = claims.get(alias);
   assert.deepEqual(claim?.primary, { hostname, generation: claims.get(hostname)?.generation });
   assert.deepEqual(bindings.get(alias), {
@@ -225,6 +243,25 @@ await test("a SaaS alias records a verified primary and uses the configured CNAM
     zoneId: zone,
     generation: claim?.generation,
   });
+});
+
+await test("the owner can retry an Auth origin write and must revoke it before releasing the domain", async (context) => {
+  const { run, network, prove, origins, claims, bindings } = installation(context);
+  await prove(attach);
+  network.ready = true;
+  network.databaseOffline = true;
+  await assert.rejects(run(["verify", hostname]), /D1 unavailable/u);
+  assert.equal(origins.size, 0);
+  network.databaseOffline = false;
+  assert.equal((await run(["status", hostname])).status, "active");
+  assert.ok(origins.has(hostname));
+  network.databaseOffline = true;
+  await assert.rejects(run(["detach", hostname]), /D1 unavailable/u);
+  assert.equal(claims.get(hostname)?.state, "detached");
+  assert.ok(bindings.has(hostname));
+  network.databaseOffline = false;
+  await run(["detach", hostname]);
+  assert.equal(origins.size, 0);
 });
 
 await test("a revoked owner session cannot complete a pending connection", async (context) => {

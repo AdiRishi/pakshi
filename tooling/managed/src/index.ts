@@ -8,15 +8,18 @@ import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/depl
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
 import { installedStorage, provisionDatabase, provisionMedia } from "@repo/provision";
+import { siteAuthSecret } from "@repo/provision/site-secret";
 import {
   activeDeployment,
+  checkAuthSender,
   publishRuntime,
   stageSite,
+  syncAuthOrigin,
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
 import { readDeployment } from "@repo/recovery-kit";
-import { decodeBuild } from "@repo/release-format";
+import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
 import { lockOperator, manageDomain } from "./domains.ts";
@@ -53,6 +56,25 @@ async function main() {
   if (!control.operators.some((o) => o.id === actor)) throw new Error("Unknown operator.");
   const token = secret("operator-" + actor);
   const api = createControl(url, token);
+  const runtime = runtimeName(target);
+  const namespace = resources[environment];
+  const runId = runtime + "-" + host.host;
+  const environmentTarget = {
+    accountId: auth.accountId,
+    stateDirectory,
+    name: host.host + "-" + runtime,
+  };
+  async function verifiedStorage(build: ReleaseBuild) {
+    const storage = await installedStorage(environmentTarget, Boolean(build.config.media));
+    const runtimeVersion = await verifyRuntimeStorage(auth, {
+      ...storage,
+      name: runtime,
+      namespace: namespace.runtimes,
+      runId,
+      config: build.config,
+    });
+    return { storage, runtimeVersion };
+  }
   if (action === "domain") {
     const result = await manageDomain(args, {
       project,
@@ -66,6 +88,12 @@ async function main() {
       api,
       provider: createDomainProvider(auth),
       activeDeployment,
+      async syncOrigin({ buildId, hostname, active }) {
+        const { build } = await api.get(project, buildId);
+        if (!build.config.auth) return;
+        const { storage } = await verifiedStorage(build);
+        await syncAuthOrigin(auth, { databaseId: storage.databaseId, hostname, active });
+      },
       db: lock,
     });
     console.log(JSON.stringify(result));
@@ -87,28 +115,13 @@ async function main() {
     hostname !== control.projects.find((p) => p.project === project)?.hostname
   )
     throw new Error("Project ownership, hosting or permissions changed.");
-  const runtime = runtimeName(target);
-  const namespace = resources[environment];
-  const runId = runtime + "-" + host.host;
-  const environmentTarget = {
-    accountId: auth.accountId,
-    stateDirectory,
-    name: host.host + "-" + runtime,
-  };
   if (action === "inspect" || action === "backup") {
     if (role !== "owner" || actor !== owner)
       throw new Error("Only the project owner can inspect or back up this environment.");
     if (!route) throw new Error("Publish a site before inspecting or backing it up.");
     if (args.length > 1) throw new Error("Expected one receipt or backup destination.");
     const { build } = await api.get(project, route.buildId);
-    const storage = await installedStorage(environmentTarget, Boolean(build.config.media));
-    const runtimeVersion = await verifyRuntimeStorage(auth, {
-      ...storage,
-      name: runtime,
-      namespace: namespace.runtimes,
-      runId,
-      config: build.config,
-    });
+    const { storage, runtimeVersion } = await verifiedStorage(build);
     const deployment = {
       host: "managed" as const,
       project,
@@ -155,6 +168,11 @@ async function main() {
     : decodeBuild(readFileSync(selection));
   const previous = route ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);
+  const authEmailFrom = checkAuthSender({
+    mode,
+    config: build.config,
+    authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
+  });
   if (!stored.success) await api.upload(project, build);
 
   if (!previous) {
@@ -172,6 +190,10 @@ async function main() {
       mediaBucketName: build.config.media ? await provisionMedia(environmentTarget) : undefined,
       config: build.config,
       siteOrigin: "https://" + hostname,
+      siteAuthSecret: build.config.auth
+        ? siteAuthSecret(join(host.credentials, "site-auth-" + runtime))
+        : undefined,
+      authEmailFrom,
       staffToken: secret("runtime-" + project),
       runId,
       mode,

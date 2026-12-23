@@ -2,6 +2,7 @@ import { makeContent } from "@pakshi/content-runtime";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms } from "@pakshi/forms-runtime";
 import { makeMedia } from "@pakshi/media-runtime";
+import type { AuthApi, SiteUser } from "@repo/auth-contract/site";
 import type { ContentApi, Entry, Page, Query } from "@repo/content-contract";
 import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
 import {
@@ -11,7 +12,7 @@ import {
   type SubmitResult,
 } from "@repo/forms-contract";
 import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
-import { handleStaff, type StaffBindings } from "@repo/staff-api";
+import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { makeTestInbox } from "@repo/test-inbox";
@@ -21,13 +22,13 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { siteAuth, type AuthBindings } from "./auth.ts";
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 
-interface Bindings extends StaffBindings {
+interface Bindings extends AuthBindings {
   readonly RUN_ID: string;
   readonly STAFF_ORIGIN?: string;
   readonly MEDIA?: R2Bucket;
-  readonly MODE?: string;
   readonly EMAIL?: SendEmail;
   readonly EMAIL_FROM?: string;
   readonly EMAIL_TO?: string;
@@ -61,6 +62,7 @@ function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
 
 function assemble(env: Bindings) {
   const delivery = notifications(env);
+  const signIn = siteAuth(env);
   const media = mediaService(env);
   const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content, media);
   const forms =
@@ -77,12 +79,23 @@ function assemble(env: Bindings) {
       if (delivery.inbox) yield* delivery.inbox.initialize();
       yield* delivery.email.initialize();
     }
+    if (signIn) {
+      yield* Effect.promise(() => signIn.auth.initialize());
+      if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
+    }
     if (forms) yield* forms.initialize();
     if (media) yield* Effect.promise(() => media.initialize());
     if (content) yield* Effect.promise(() => content.initialize());
     return env.RUN_ID;
   });
-  return { forms, content, media, notifications: delivery, initialize };
+  return {
+    forms,
+    content,
+    media,
+    notifications: delivery,
+    initialize,
+    testCodes: signIn?.mailbox?.list,
+  };
 }
 
 async function runSite<A>(operation: Effect.Effect<A>) {
@@ -117,8 +130,25 @@ const isMediaSize = Schema.is(MediaSize);
 
 export class SiteApi
   extends WorkerEntrypoint<Bindings>
-  implements SiteContract, ContentApi, MediaApi
+  implements SiteContract, ContentApi, MediaApi, AuthApi
 {
+  async authHandle(request: Request): Promise<Response> {
+    const service = siteAuth(this.env);
+    if (!service) return new Response(null, { status: 404 });
+    return service.auth.handle(request);
+  }
+
+  async authUser(cookie?: string): Promise<SiteUser | null> {
+    if (cookie !== undefined && !isIdentifier(cookie)) return null;
+    const service = siteAuth(this.env);
+    if (!service) return null;
+    try {
+      return await service.auth.currentUser(cookie);
+    } catch {
+      throw new Error("Could not read the visitor session.");
+    }
+  }
+
   async mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]> {
     if (!isMediaIds(ids)) throw new Error("Invalid media IDs.");
     const media = mediaService(this.env);

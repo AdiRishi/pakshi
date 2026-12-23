@@ -1,3 +1,4 @@
+import { AuthConfig } from "@repo/auth-contract";
 import { ContentConfig, hasMediaFields, validateConfig } from "@repo/content-contract";
 import { FormsConfig, initialQuestions, validateQuestions } from "@repo/forms-contract";
 import { MediaConfig } from "@repo/media-contract";
@@ -6,12 +7,13 @@ import * as Schema from "effect/Schema";
 export const SiteConfig = Schema.Struct({
   modules: Schema.Record(
     Schema.NonEmptyString,
-    Schema.Union([FormsConfig, ContentConfig, MediaConfig]),
+    Schema.Union([AuthConfig, FormsConfig, ContentConfig, MediaConfig]),
   ).check(Schema.isMinProperties(1)),
 });
 export type SiteConfig = typeof SiteConfig.Type;
 
 export const RuntimeConfig = Schema.Struct({
+  auth: Schema.optionalKey(AuthConfig),
   forms: Schema.optionalKey(FormsConfig),
   content: Schema.optionalKey(ContentConfig),
   media: Schema.optionalKey(MediaConfig),

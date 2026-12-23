@@ -31,6 +31,22 @@
   html {
     scroll-behavior: smooth;
   }
+
+  .sign-in li[data-stop="passed"]::before {
+    animation: walk 0.45s ease-out;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes walk {
+  from {
+    clip-path: inset(0 0 100%);
+  }
 }
 
 @layer components {
@@ -84,6 +100,39 @@
   .month-grid a:hover {
     color: white;
     background: var(--color-ink);
+  }
+
+  /* The way to the next stop is dashed until the visitor gets there. */
+  .sign-in li {
+    padding-bottom: 3rem;
+  }
+
+  .sign-in li:not(:last-child)::before {
+    background: repeating-linear-gradient(var(--color-ink) 0 0.375rem, transparent 0 0.75rem);
+  }
+
+  .sign-in li[data-stop="ahead"]::after {
+    background: var(--color-foam);
+  }
+
+  .sign-in li[data-stop="passed"]::before {
+    background: var(--color-ink);
+  }
+
+  .sign-in li[data-stop="passed"]::after {
+    background: var(--color-ink);
+  }
+
+  .sign-in input {
+    border: 2px solid var(--color-ink);
+  }
+
+  .sign-in [aria-invalid="true"] {
+    border-color: var(--color-red-800);
+  }
+
+  .late {
+    animation: appear 0.2s 0.5s both;
   }
 
   .day {

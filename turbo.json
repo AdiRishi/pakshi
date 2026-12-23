@@ -46,6 +46,7 @@
       "dependsOn": [
         "@pakshi/cli#build",
         "create-pakshi#build",
+        "@pakshi/auth#compile",
         "@pakshi/forms#compile",
         "@pakshi/content#compile",
         "@pakshi/media#compile",

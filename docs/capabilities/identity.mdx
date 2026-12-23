@@ -7,6 +7,58 @@ A walk leader edits the club's calendar and buys an audio walk using the same em
 
 Pakshi records staff permissions and purchase grants separately. A matching email address establishes neither.
 
+## Sign in to Weekend Walks
+
+Choose **Account** on the walk calendar, or visit `/en/account` or `/fr/account`. Enter an email address and request a six-digit code. In development, use a fictional address. The launcher prints a command for reading the simulated inbox. The command uses the private operator header.
+
+```sh
+curl --fail --silent --header "@$headerFile" "${staff%/}/test-auth-inbox"
+```
+
+Enter the code in the original tab. It expires after five minutes. Sign out, reload the page and check that the browser asks you to sign in again. Signing out leaves Studio access and guest enquiry receipts alone.
+
+The test inbox requires an operator credential. Managed projects restrict it to the project owner. Keep the codes and credentials out of logs. In production, configure `PAKSHI_AUTH_EMAIL_FROM` on the publisher with a sender on a domain configured for Cloudflare Email Service. The Runtime has a [separate sender binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) for visitor codes. Form notifications still go to their configured recipient.
+
+## Enable visitor accounts
+
+Install `@pakshi/auth` and add `auth: auth()` to `modules` in the site config. Deploy a fresh Runtime when changing the list of modules. A site can enable Auth without Forms or Commerce.
+
+```ts
+import { auth } from "@pakshi/auth"
+import { defineSite } from "pakshi"
+
+export default defineSite({ modules: { auth: auth() } })
+```
+
+Create the SDK client for each request. In the starter, `guest` is the existing guest credential. If the site has no guest operations, omit that option.
+
+```ts
+const site = createClient(config, env.PAKSHI, {
+  guest,
+  cookie: request.headers.get("Cookie") ?? undefined,
+})
+if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) {
+  return site.auth.handle(request)
+}
+```
+
+Use `await site.auth.currentUser()` on a page that also works for anonymous visitors. It returns a user with an ID, email address and name, or `null`. Use `await site.auth.requireUser()` where sign-in is required. It throws `SignInRequired` for an anonymous visitor. Use the verified ID when checking who owns a private record. Never cache a personalised response in a shared cache.
+
+### Browser requests
+
+Send JSON to the site's own origin. Keep session cookies in the browser. The Runtime accepts the configured site origin and the current verified primary custom domain. Aliases cannot forward sign-in requests.
+
+| Path under `/__pakshi/auth/` | Method | Body | Success |
+| --- | --- | --- | --- |
+| `request-code` | POST | `email` and `locale`, either `en` or `fr` | The email provider accepted the code. |
+| `verify-code` | POST | `email` and a six-digit `code` string | Returns the visitor and sets an HTTP-only session cookie. |
+| `session` | GET | None | Returns the visitor or `null` in the `user` field. |
+| `sign-out` | POST | Empty JSON object | Revokes the session and clears the cookie. |
+
+An incorrect or expired code returns HTTP 400. Three wrong guesses exhaust the code. During a rolling five-minute window each address can request three messages and attempt ten verifications. The whole environment allows 60 messages and 300 verification attempts in that window. A limit returns HTTP 429. A delivery failure returns HTTP 503. Ask the visitor to retry later.
+
+The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and excludes sessions, sign-in codes, account credentials and the simulated inbox.
+
 ## Where each permission is checked
 
 | Question | Who answers it |

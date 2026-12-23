@@ -5,6 +5,7 @@ import type {
   FormsConfig,
   SubmitInput as SubmitRequest,
 } from "@repo/forms-contract/site";
+import type { ClientOptions } from "pakshi/server";
 
 export type { SiteApi as FormsBinding } from "@repo/forms-contract";
 export type {
@@ -38,13 +39,13 @@ export function forms<const Options extends Omit<FormsConfig, "id">>(options: Op
   return {
     ...options,
     id: "forms" as const,
-    client(binding: SiteApi, credential?: string) {
+    client(binding: SiteApi, { guest }: ClientOptions = {}) {
       return {
         async get(formId: Name) {
           return binding.get(formId);
         },
         async submit<Form extends Name>(formId: Form, input: SubmitInput<Definitions[Form]>) {
-          return binding.submit(formId, input, credential);
+          return binding.submit(formId, input, guest);
         },
       };
     },

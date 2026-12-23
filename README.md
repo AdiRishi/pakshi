@@ -27,6 +27,10 @@ The printed curl command uses a separate credential with full staff access. The 
 
 In the generated project, `pnpm exec pakshi docs` shows the installed form contract. Use `pnpm exec pakshi dev --fresh` for a disposable session. Run `pnpm check` to build, typecheck and start the compiled site against an empty database. The local `--built` flag checks the compiled output against the saved build and uses that build's configuration.
 
+## Try visitor sign-in
+
+Open **Account** on the walk calendar. Enter a fictional address such as `camille@example.com`. Use the launcher's simulated sign-in inbox command and enter the six-digit code on the site. Reload the page, switch to French and sign out. This account has no access to Studio. See the [visitor sign-in guide](docs/capabilities/identity.mdx) for the server API.
+
 ## Publish a walk
 
 1. Open **Content**, then **Walks** in Studio. Create an English entry with a title, meeting point and future start time. Add a route block and save the draft.
@@ -77,7 +81,7 @@ pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 
 Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged module configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
 
-The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
+The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 
 ## Verify the packaged site
 

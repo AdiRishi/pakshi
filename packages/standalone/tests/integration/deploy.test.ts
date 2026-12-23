@@ -140,6 +140,38 @@ await test("a retry keeps its provisioned database and rollback uses the sealed 
   assert.notEqual(restored.siteVersion, initial.siteVersion);
 });
 
+await test("production Auth needs its own sender and reuses its private secret across interrupted deployments", async (context) => {
+  const { host } = cloud(context);
+  const build = save("members", { auth: { id: "auth" } });
+  const options = { ...publish(build), mode: "production" as const };
+  await assert.rejects(deploy(options, host), /PAKSHI_AUTH_EMAIL_FROM/u);
+  assert.equal(existsSync(".pakshi/deployments"), false);
+  const authEmailFrom = "members@example.com";
+  const release = { ...options, authEmailFrom };
+  const stage = host.stageRuntime;
+  let firstSecret: string | undefined;
+  host.stageRuntime = async (auth, runtime) => {
+    assert.equal(runtime.authEmailFrom, authEmailFrom);
+    assert.ok(runtime.siteAuthSecret);
+    assert.notEqual(runtime.siteAuthSecret, runtime.staffToken);
+    if (!firstSecret) {
+      firstSecret = runtime.siteAuthSecret;
+      throw new Error("interrupted");
+    }
+    assert.equal(runtime.siteAuthSecret, firstSecret);
+    return stage(auth, runtime);
+  };
+  await assert.rejects(deploy(release, host), /interrupted/u);
+  const live = await deploy(release, host);
+  const file = join(live.stateDirectory, "site-auth.secret");
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(readFileSync(file, "utf8"), firstSecret);
+  await assert.rejects(
+    deploy({ ...release, authEmailFrom: "another@example.com" }, host),
+    /provider settings/u,
+  );
+});
+
 await test("a delayed activation blocks other releases until Cloudflare reports its version", async (context) => {
   const { host, active } = cloud(context);
   await deploy(publish(save("map")), host);
@@ -280,6 +312,15 @@ await test("a standalone hostname survives a lost status response and republish,
   let available = false;
   const domainHost: NonNullable<Parameters<typeof manageDomain>[1]> = {
     ...host,
+    async installedStorage() {
+      throw new Error("This site does not use Auth");
+    },
+    async verifyRuntimeStorage() {
+      throw new Error("This site does not use Auth");
+    },
+    async syncAuthOrigin() {
+      throw new Error("This site does not use Auth");
+    },
     createDomainProvider() {
       return {
         async attach(binding) {
@@ -331,6 +372,63 @@ await test("a standalone hostname survives a lost status response and republish,
     manageDomain({ ...target, action: "status", hostname }, domainHost),
     /no connected domain/u,
   );
+});
+
+await test("site sign-in follows certificate status and a storage mismatch blocks domain release", async (context) => {
+  const { host } = cloud(context);
+  await deploy(publish(save("members", { auth: { id: "auth" } })), host);
+  const hostname = "members.example.com";
+  let attached = false;
+  let active = false;
+  let databaseId = "db-1";
+  const origins = new Set<string>();
+  const domainHost: NonNullable<Parameters<typeof manageDomain>[1]> = {
+    ...host,
+    async installedStorage() {
+      return { databaseId };
+    },
+    async verifyRuntimeStorage() {
+      return "runtime-version";
+    },
+    async syncAuthOrigin(auth, change) {
+      assert.equal(auth.token, "token");
+      assert.equal(change.databaseId, "db-1");
+      if (change.active) origins.add(change.hostname);
+      else origins.delete(change.hostname);
+    },
+    createDomainProvider() {
+      return {
+        async attach() {
+          attached = true;
+          return "b".repeat(32);
+        },
+        async status() {
+          return {
+            active,
+            hostnameStatus: "active",
+            certificateStatus: active ? "active" : "pending",
+            records: [],
+          };
+        },
+        async detach() {
+          attached = false;
+        },
+      };
+    },
+  };
+  await manageDomain({ ...target, action: "attach", hostname, zoneId: "c".repeat(32) }, domainHost);
+  assert.equal(origins.size, 0);
+  active = true;
+  await manageDomain({ ...target, action: "status", hostname }, domainHost);
+  assert.ok(origins.has(hostname));
+  databaseId = "another-db";
+  const detach = { ...target, action: "detach" as const, hostname };
+  await assert.rejects(manageDomain(detach, domainHost), /provisioned database/u);
+  assert.ok(attached);
+  databaseId = "db-1";
+  await manageDomain(detach, domainHost);
+  assert.equal(origins.size, 0);
+  assert.equal(attached, false);
 });
 
 await test("inspection rejects a replaced Runtime even when the site deployment is unchanged", async (context) => {

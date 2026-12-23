@@ -1,6 +1,11 @@
+export interface ClientOptions {
+  readonly guest?: string | undefined;
+  readonly cookie?: string | undefined;
+}
+
 interface SiteModule<Binding> {
   readonly id: string;
-  readonly client: (binding: Binding, credential?: string) => object;
+  readonly client: (binding: Binding, options?: ClientOptions) => object;
 }
 
 export interface SiteConfig<Binding = never> {
@@ -20,17 +25,14 @@ export type RuntimeBinding<Config extends SiteConfig> =
 export function createClient<Config extends SiteConfig>(
   config: Config,
   binding: RuntimeBinding<Config>,
-  credential?: string,
+  options?: ClientOptions,
 ): Client<Config>;
 export function createClient<Binding>(
   config: SiteConfig<Binding>,
   binding: Binding,
-  credential?: string,
+  options?: ClientOptions,
 ) {
   return Object.fromEntries(
-    Object.entries(config.modules).map(([name, module]) => [
-      name,
-      module.client(binding, credential),
-    ]),
+    Object.entries(config.modules).map(([name, module]) => [name, module.client(binding, options)]),
   );
 }
