@@ -1,8 +1,11 @@
+import { DatabaseSync } from "node:sqlite";
+
 import {
   activeDeployment,
   cloudflare,
   publishRuntime,
   stageSite,
+  syncAuthOrigin,
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
@@ -182,6 +185,92 @@ test("a private Runtime gets host secrets and can send only to the approved addr
       { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
     ]),
   });
+});
+
+test("Auth restricts the production sender and gives simulated Runtimes no mail binding", async () => {
+  const runtime = {
+    name: "walks",
+    namespace: "runtimes",
+    databaseId: "database",
+    source: "export default {}",
+    runId: "test",
+    staffToken: "staff-secret",
+    siteAuthSecret: "a".repeat(64),
+    config: { auth: { id: "auth" } },
+    siteOrigin: "https://walks.example.org",
+    authEmailFrom: "login@example.org",
+  } as const;
+  let metadata = "";
+  api((_request, _path, body) => {
+    metadata = readMetadata(body?.get("metadata"));
+    return success({});
+  });
+  await publishRuntime(auth, { ...runtime, mode: "production" });
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([
+      { name: "SITE_AUTH_SECRET", type: "secret_text", text: runtime.siteAuthSecret },
+      { name: "AUTH_EMAIL", type: "send_email", allowed_sender_addresses: ["login@example.org"] },
+      { name: "AUTH_EMAIL_FROM", type: "secret_text", text: "login@example.org" },
+    ]),
+  });
+  await publishRuntime(auth, { ...runtime, mode: "simulated" });
+  expect(metadata).toContain("SITE_AUTH_SECRET");
+  expect(metadata).not.toContain("send_email");
+  expect(metadata).not.toContain(runtime.authEmailFrom);
+});
+
+test("a delayed activation cannot revive a detached sign-in origin or revoke its replacement", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE site_auth_origin (singleton INTEGER PRIMARY KEY CHECK(singleton=1), origin TEXT, revision INTEGER NOT NULL); INSERT INTO site_auth_origin VALUES (1,NULL,0)",
+  );
+  const pending = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let delayed = true;
+  const query = Schema.decodeUnknownSync(
+    Schema.Struct({
+      sql: Schema.String,
+      params: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
+    }),
+  );
+  api(async (request) => {
+    if (
+      request.headers.get("Authorization") !== "Bearer management-token" ||
+      new URL(request.url).pathname !==
+        `/client/v4/accounts/${auth.accountId}/d1/database/walks/query`
+    )
+      return new Response(null, { status: 403 });
+    const { sql, params } = query(await request.json());
+    const statement = db.prepare(sql);
+    if (delayed && sql.startsWith("UPDATE")) {
+      delayed = false;
+      pending.resolve();
+      await resume.promise;
+    }
+    return success([
+      {
+        success: true,
+        results: statement.all(...params).map((row) => ({ revision: Number(row.revision) })),
+      },
+    ]);
+  });
+  const previous = { databaseId: "walks", hostname: "old.example.org" };
+  const next = { databaseId: "walks", hostname: "maps.example.org" };
+  const late = syncAuthOrigin(auth, { ...previous, active: true });
+  await pending.promise;
+  await syncAuthOrigin(auth, { ...previous, active: false });
+  resume.resolve();
+  await expect(late).rejects.toThrow(/D1/);
+  const current = db.prepare("SELECT origin FROM site_auth_origin WHERE origin IS NOT NULL");
+  expect(current.all()).toEqual([]);
+  await syncAuthOrigin(auth, { ...previous, active: true });
+  await syncAuthOrigin(auth, { ...next, active: true });
+  await syncAuthOrigin(auth, { ...previous, active: false });
+  expect(current.all()).toEqual([{ origin: "https://maps.example.org" }]);
+  await syncAuthOrigin(auth, { ...next, active: false });
+  expect(current.all()).toEqual([]);
+  api(() => success([{ success: false }]));
+  await expect(syncAuthOrigin(auth, { ...next, active: true })).rejects.toThrow(/D1/);
 });
 
 test("a missing or mismatched gateway identity blocks activation", async () => {

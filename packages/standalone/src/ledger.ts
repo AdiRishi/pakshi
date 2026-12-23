@@ -23,6 +23,7 @@ const release = Schema.Struct({
   buildId: Schema.NonEmptyString,
 });
 const runtime = Schema.Struct({
+  siteAuth: Schema.optionalKey(Schema.Literal(true)),
   versionId: Schema.NonEmptyString,
   id: Schema.NullOr(Schema.NonEmptyString),
   runId: Schema.NonEmptyString,

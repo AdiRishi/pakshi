@@ -2408,6 +2408,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/provision':
+        specifier: workspace:*
+        version: link:../provision
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build

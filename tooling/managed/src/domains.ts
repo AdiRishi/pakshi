@@ -23,6 +23,7 @@ interface Operator extends Target {
   api: Pick<ReturnType<typeof createControl>, "current" | "readDomain" | "setDomain">;
   provider: DomainProvider;
   activeDeployment: typeof activeDeployment;
+  syncOrigin(change: { buildId: string; hostname: string; active: boolean }): Promise<void>;
   db: DatabaseSync;
 }
 
@@ -175,18 +176,19 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
   )
     throw new Error("The domain moved after this ownership challenge was issued.");
 
-  return { binding, save, routed: claim?.state === "active" };
+  return { binding, save, buildId: route.buildId, routed: claim?.state === "active" };
 }
 
 export async function manageDomain(args: string[], host: Operator) {
   const input = command(args);
   const { hostname, action } = input;
   const { project, auth, api, provider, activationToken, db, installation } = host;
-  const { binding, save, routed } = await prepare(input, host);
+  const { binding, save, buildId, routed } = await prepare(input, host);
   const { target, generation, primary, previousGeneration } = binding;
   let { providerId } = binding;
   if (action === "detach") {
     if (providerId) {
+      if (!primary) await host.syncOrigin({ buildId, hostname, active: false });
       // Revoke the generation even if an activation timed out before writing its claim.
       await api.setDomain(
         project,
@@ -215,7 +217,10 @@ export async function manageDomain(args: string[], host: Operator) {
   }
   if (!providerId) return challenge;
   const { active, ...details } = await provider.status(target, providerId);
-  if (!active) return { hostname, status: "pending", ...details };
+  if (!active) {
+    if (routed && !primary) await host.syncOrigin({ buildId, hostname, active });
+    return { hostname, status: "pending", ...details };
+  }
   if (!routed) {
     if (action !== "verify") return { hostname, status: "verification-required", ...details };
     if (!(await provider.verifyOwnership(hostname, generation))) return challenge;
@@ -232,5 +237,6 @@ export async function manageDomain(args: string[], host: Operator) {
       activationToken,
     );
   }
+  if (!primary) await host.syncOrigin({ buildId, hostname, active });
   return { hostname, primary, status: "active", ...details };
 }

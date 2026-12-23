@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
 
 import { checkCompatibility, probe, verifyAssets } from "@repo/deploy";
 import { checkEmail, type EmailRoute } from "@repo/email-provider";
 import { hasScheduledWork } from "@repo/module-plan";
 import { cloudflareToken, provisionDatabase, provisionMedia } from "@repo/provision";
+import { siteAuthSecret } from "@repo/provision/site-secret";
 import {
   activeDeployment,
   activateWorker,
+  checkAuthSender,
   cloudflare,
   CloudflareError,
   configureWorker,
@@ -39,6 +42,7 @@ interface Publish extends Target {
   runtimeSource: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
+  authEmailFrom?: string | undefined;
 }
 interface Rollback extends Target {
   buildId?: string;
@@ -46,7 +50,8 @@ interface Rollback extends Target {
 
 export async function deploy(options: Publish, host = cloudflareHost) {
   checkEmail({ ...options, notify: options.build.config.forms?.notify });
-  return release(options, host);
+  const authEmailFrom = checkAuthSender({ ...options, config: options.build.config });
+  return release({ ...options, authEmailFrom }, host);
 }
 
 export function rollback(options: Rollback, host = cloudflareHost) {
@@ -55,9 +60,9 @@ export function rollback(options: Rollback, host = cloudflareHost) {
 
 function fingerprint(options: Publish) {
   const { runtimeSource, mode, email } = options;
-  return createHash("sha256")
-    .update(JSON.stringify([runtimeSource, mode, email?.from, email?.to, email?.destination]))
-    .digest("hex");
+  const settings = [runtimeSource, mode, email?.from, email?.to, email?.destination];
+  if (options.authEmailFrom) settings.push(options.authEmailFrom);
+  return createHash("sha256").update(JSON.stringify(settings)).digest("hex");
 }
 
 const parseDatabase = Schema.decodeUnknownSync(
@@ -171,6 +176,10 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
         ? await host.provisionMedia({ accountId, name, stateDirectory })
         : undefined,
       config: build.config,
+      siteAuthSecret: build.config.auth
+        ? siteAuthSecret(join(stateDirectory, "site-auth.secret"))
+        : undefined,
+      authEmailFrom: options.authEmailFrom,
       staffToken,
       runId,
     };
@@ -179,7 +188,14 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       options.email ? { ...trusted, email: options.email } : trusted,
     );
     await verify(runtimeName);
-    runtime = { id: null, versionId, runId, buildId: build.id, fingerprint: fingerprint(options) };
+    runtime = {
+      id: null,
+      versionId,
+      runId,
+      buildId: build.id,
+      fingerprint: fingerprint(options),
+      ...(build.config.auth && { siteAuth: true }),
+    };
     ledger.save({ runtime });
     await activate(runtimeName, versionId, () => ledger.save({ runtime: null }));
   }

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
+import { siteAuthSecret } from "@repo/provision/site-secret";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -23,7 +24,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   const siteConfig = built ? await loadPreview() : await loadSiteConfig();
   const buildId = "id" in siteConfig ? siteConfig.id : runId;
   let current = siteConfig.runtime;
-  let siteOrigin: string | undefined;
+  let siteOrigin = "http://localhost";
   let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
@@ -52,7 +53,13 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
               ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
               MODE: { type: "text", value: "simulated" },
               CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
-              ...(siteOrigin && { SITE_ORIGIN: { type: "text", value: siteOrigin } }),
+              SITE_ORIGIN: { type: "text", value: siteOrigin },
+              ...(config.auth && {
+                SITE_AUTH_SECRET: {
+                  type: "text",
+                  value: siteAuthSecret(resolve(storage, "site-auth.secret")),
+                },
+              }),
               RUN_ID: { type: "text", value: runId },
               STAFF_PROJECT: { type: "text", value: "local" },
               STAFF_SECRET: { type: "text", value: staffSecret },

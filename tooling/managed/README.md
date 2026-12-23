@@ -42,6 +42,10 @@ Setup generates credentials in `$STATE/credentials`. A grant change takes effect
 
 Build the site in its own directory, without deployment credentials, using `pnpm build`. Transfer the file `.pakshi/builds/<build-id>` to the operator. Use a trusted channel and check the selected ID. The file contains source as well as executable code. Keep secrets out of source and public files.
 
+If the build enables Auth and the project uses `"mode": "production"`, set `PAKSHI_AUTH_EMAIL_FROM` to a Cloudflare Email Service sender before publishing. Keep that address for subsequent releases. The first deployment restricts the Auth email binding to this sender and saves a separate site secret in `$STATE/credentials`.
+
+Use `"mode": "simulated"` to test sign-in without sending mail. To retrieve unexpired codes, send a GET request to `test-auth-inbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
+
 ```sh
 pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE"
 pnpm --filter @repo/managed operator "$STATE" publish walks "$PREVIOUS_BUILD_ID"
@@ -106,6 +110,8 @@ Pick one of these configurations.
 
 The primary hostname has its own visitor session. To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias temporarily redirects GET and HEAD requests without credentials to the verified primary. Send visitor access requests directly to the primary.
 
+For sites with Auth, give the operator permission to query and write the project's D1 database. The operator checks the Runtime bindings before recording the active primary as a sign-in origin. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
+
 ### Disconnect or move a hostname
 
 Disconnect aliases before you disconnect their primary.
@@ -114,7 +120,7 @@ Disconnect aliases before you disconnect their primary.
 pnpm --filter @repo/managed operator "$STATE" domain walks detach walks.example.com
 ```
 
-Detach revokes routing before removing the Cloudflare binding. If removal fails, repeat the command with the same state directory. Remove any DNS records you created for that attachment. A new attachment requires a new TXT value, even for a hostname the project previously used.
+Detach revokes site sign-in and routing before removing the Cloudflare binding. If removal fails, repeat the command with the same state directory. Remove any DNS records you created for that attachment. A new attachment requires a new TXT value, even for a hostname the project previously used.
 
 Keep `operator.sqlite` with the rest of the private host state. It stores each ownership challenge and provider ID. If Cloudflare created a binding but the operator lost the response before saving the ID, inspect the binding in Cloudflare. The operator refuses to adopt or delete an unrecorded binding.
 

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@repo/module-plan": "workspace:*",
+    "@repo/provision": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/site-config": "workspace:*",
     "effect": "catalog:",

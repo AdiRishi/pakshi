@@ -1,25 +1,27 @@
 import { createDomainProvider, type DomainProvider, normalizeHostname } from "@repo/hostnames";
 import { cloudflareToken } from "@repo/provision";
-import { activeDeployment, type CloudflareAuth } from "@repo/publish-worker";
+import { syncAuthOrigin, type CloudflareAuth } from "@repo/publish-worker";
+import { loadBuild } from "@repo/site-build";
 
 import { openLedger, verifyDeployment, type Target } from "./ledger.ts";
+import { storageHost, verifiedStorage } from "./storage.ts";
 
 type DomainCommand = Target & { hostname: string } & (
     | { action: "attach"; zoneId: string }
     | { action: "status" | "detach" }
   );
 
-interface Host {
+type Host = typeof storageHost & {
   cloudflareToken: typeof cloudflareToken;
-  activeDeployment: typeof activeDeployment;
+  syncAuthOrigin: typeof syncAuthOrigin;
   createDomainProvider: (
     auth: CloudflareAuth,
   ) => Pick<DomainProvider, "attach" | "status" | "detach">;
-}
+};
 
 export async function manageDomain(
   input: DomainCommand,
-  host: Host = { cloudflareToken, activeDeployment, createDomainProvider },
+  host: Host = { cloudflareToken, ...storageHost, createDomainProvider, syncAuthOrigin },
 ) {
   const { accountId, name } = input;
   const hostname = normalizeHostname(input.hostname);
@@ -43,11 +45,19 @@ export async function manageDomain(
   const target = { kind: "worker" as const, hostname, service: name, zoneId };
   const providerId = domain?.providerId ?? (await provider.attach(target));
   if (!domain) ledger.save({ domain: { hostname, zoneId, providerId } });
+  const sync = async (active: boolean) => {
+    if (!ledger.state.runtime?.siteAuth) return;
+    const build = await loadBuild(current.buildId);
+    const { storage } = await verifiedStorage(auth, ledger, build.config, host);
+    await host.syncAuthOrigin(auth, { databaseId: storage.databaseId, hostname, active });
+  };
   if (input.action === "detach") {
+    await sync(false);
     await provider.detach(target, providerId);
     ledger.save({ domain: null });
     return { hostname, status: "detached" };
   }
   const { active, ...details } = await provider.status(target, providerId);
+  await sync(active);
   return { hostname, status: active ? "active" : "pending", ...details };
 }

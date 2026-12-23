@@ -25,8 +25,8 @@ export function startSession(resources: AsyncDisposableStack, fresh: boolean) {
     cleanup();
   });
 
+  mkdirSync(storage, { recursive: true, mode: 0o700 });
   if (!fresh) {
-    mkdirSync(storage, { recursive: true, mode: 0o700 });
     // The OS releases SQLite's lock even if the launcher is killed.
     const lock = resources.use(new DatabaseSync(join(storage, "session.sqlite")));
     try {

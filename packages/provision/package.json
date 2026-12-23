@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./site-secret": "./dist/site-secret.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
