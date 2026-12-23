@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 
 import { changes } from "./changes.js";
 import { readDraft, selectDraft, type DraftRow } from "./drafts.js";
-import { missingReferences } from "./values.js";
+import { collectionByKey } from "./schema.js";
+import { missingReferences, storedValues } from "./values.js";
 
 export interface ReferenceBackfill extends Backfill {
   readonly collection: string;
@@ -90,6 +91,7 @@ export async function backfillReferences(
   const locale = config.defaultLocale;
   const referenceKey = storageKey(reference, field);
   const matchKey = storageKey(match, lookupField);
+  const storage = collectionByKey(collection);
   const scope = [name, storageKey(source, input), referenceKey, target, matchKey, locale];
   return runBackfillBatch(db, job, scope, async ({ revision, after, limit }) => {
     const { results: rows } = await db
@@ -144,12 +146,12 @@ export async function backfillReferences(
         throw new Error(`Invalid draft for ${job.id} record ${id}.`);
       const { statements } = changes({
         db,
-        collection,
+        collection: storage,
         name,
         id,
         previous,
         actor: "migration:" + job.id,
-        edit: { locale, action: "save", data },
+        edit: { locale, action: "save", data: storedValues(collection.fields, data) },
         match: { collection: target, field: matchKey, value: result.value, id: result.id },
       });
       edits.push({ kind: "save", id, statements });

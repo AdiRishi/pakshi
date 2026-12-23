@@ -267,6 +267,42 @@ it("does not let a different lookup reuse a saved checkpoint", async () => {
   ).rejects.toThrow(/different definition/iu);
 });
 
+it("resumes after the source, reference and lookup field change names", async () => {
+  await content.initialize();
+  const walk = await create("walks", { guide: { name: " Jo " }, title: "Coast" });
+  expect(await backfillReferences(env.DB, config, job, invoke)).toEqual({
+    status: "paused",
+    records: [{ id: walk.id, reason: "missing" }],
+  });
+  const renamed: ContentConfig = {
+    ...config,
+    collections: {
+      walks: {
+        publishing: true,
+        fields: {
+          host: { ...fields.guide, key: "guide" },
+          profile: { type: "reference", collection: "leaders", key: "leader" },
+        },
+      },
+      leaders: { publishing: true, fields: { displayName: { type: "text", key: "name" } } },
+    },
+  };
+  const next = makeContent(env.DB, renamed);
+  await next.initialize();
+  const leader = await create("leaders", { name: "Jo" });
+  const resume = { ...job, source: "host", reference: "profile", match: "displayName" };
+  await backfillReferences(env.DB, renamed, resume, invoke);
+  expect((await next.draft("walks", walk.id, "en"))?.data).toEqual({
+    host: { name: " Jo " },
+    profile: leader.id,
+  });
+  expect((await content.draft("walks", walk.id, "en"))?.data).toEqual({
+    ...walk.data,
+    leader: leader.id,
+  });
+  expect(await backfillReferences(env.DB, renamed, resume, invoke)).toEqual({ status: "complete" });
+});
+
 it("resumes an interrupted multi-page job with the retained Worker and checks behind the cursor", async () => {
   await content.initialize();
   const jo = await create("leaders", { name: "Jo" });
