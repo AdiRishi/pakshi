@@ -11,8 +11,8 @@ import {
   authorizeProject,
   cloudInput,
   CloudError,
+  createAccountProject,
   findAccount,
-  linkCreatedProject,
   organizationMembers,
   organizations,
   projectMembers,
@@ -66,9 +66,7 @@ export async function accounts(
       const session = await requireAccount(request, env, "projects.create", input.organization);
       if (config.projects.some((item) => item.project === input.project))
         throw new CloudError(409, "This project ID is reserved by the host.");
-      const project = await projects.create({ account: session.account, ...input });
-      if (session.kind === "cli") await linkCreatedProject(db, session, project.project);
-      return projectInfo(project);
+      return projectInfo(await createAccountProject(db, session, input));
     }
   }
 

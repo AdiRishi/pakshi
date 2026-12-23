@@ -311,3 +311,64 @@ it("keeps organization membership management separate from project administratio
   expect((await send(grants, other)).status).toBe(403);
   expect(await (await send("/cloud/projects", other)).json()).toEqual([]);
 });
+
+it("uses an existing Studio account and revokes its CLI sessions when the password is reset", async () => {
+  const { send, bindings, login } = controlWorker();
+  const base = "/projects/walks/staff/";
+  bindings.CONTROL.projects.push(target);
+  bindings.CLOUD_ACCOUNTS = false;
+  const invitation = await send(base + "bootstrap", owner, JSON.stringify({ email: admin }));
+  const { token } = await invitation.json<{ token: string }>();
+  const session = await send(
+    base + "invitations/accept",
+    { Origin: origin },
+    JSON.stringify({ token, name: "Lee", password }),
+  );
+  const Cookie = session.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .join("; ");
+  const headers = { Origin: origin, Cookie };
+  bindings.CLOUD_ACCOUNTS = true;
+  const initialize = await send("/cloud/auth/bootstrap", host, JSON.stringify({ email: editor }));
+  assert(initialize.ok);
+  const result = await send("/cloud/organizations", headers);
+  const [personal] = await result.json<{ organization: string; personal: boolean }[]>();
+  assert(personal?.personal);
+  const cli = await login(headers, personal.organization, ["projects.create"], null);
+  expect((await send(base + "inbox", headers)).status).toBe(200);
+  const recovery = await send(base + "password-resets", host, JSON.stringify({ email: admin }));
+  const reset = await recovery.json<{ token: string }>();
+  const changed = await send(
+    base + "password-resets/complete",
+    headers,
+    JSON.stringify({
+      email: admin,
+      token: reset.token,
+      password: "a different walking trail",
+    }),
+  );
+  expect(changed.status).toBe(204);
+  expect((await send("/cloud/auth/scopes", cli)).status).toBe(401);
+  expect((await send("/cloud/organizations", headers)).status).toBe(401);
+});
+
+it("spends approval on one new project and keeps it after a rejected name", async () => {
+  const { send, join, login } = controlWorker();
+  const { headers, organization } = await join(admin);
+  await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
+  const cli = await login(headers, organization, ["projects.create", "preview"], null);
+  const create = (name: string) =>
+    send("/cloud/projects", cli, JSON.stringify({ project: name, organization }));
+  expect((await create(project)).status).toBe(409);
+  const attempts = await Promise.all([create("mountain"), create("harbour")]);
+  const created = attempts.filter((response) => response.ok);
+  expect(created).toHaveLength(1);
+  const success = created[0];
+  assert(success);
+  const result = await success.json<{ project: string }>();
+  expect(await (await send("/cloud/auth/scopes", cli)).json()).toMatchObject({
+    project: result.project,
+    scopes: ["preview"],
+  });
+});

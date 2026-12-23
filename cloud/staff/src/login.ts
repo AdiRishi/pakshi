@@ -5,11 +5,11 @@ import {
   type ProjectRole,
   type SessionScope,
 } from "@repo/cloud-contract";
-import { createProjects } from "@repo/projects";
+import { createProjects, RegistryError } from "@repo/projects";
 import { roleScopes, token, tokenHash } from "@repo/projects/database";
 import { directory } from "@repo/staff-directory";
 
-import { cliAccount, CloudError } from "./access.ts";
+import { cliAccount, CloudError, type requireAccount } from "./access.ts";
 
 const loginLifetime = 10 * 60_000;
 const sessionLifetime = 7 * 24 * 60 * 60_000;
@@ -208,6 +208,42 @@ export async function revokeLogin(db: D1Database, secret: string) {
     db.prepare("DELETE FROM cloud_login WHERE token_hash = ?").bind(digest),
     db.prepare("DELETE FROM cloud_cli_session WHERE token_hash = ?").bind(digest),
   ]);
+}
+
+export async function createAccountProject(
+  db: D1Database,
+  session: Awaited<ReturnType<typeof requireAccount>>,
+  input: { project: string; organization: string },
+) {
+  const projects = createProjects(db);
+  const destination = { ...input, account: session.account };
+  if (session.kind === "browser") return projects.create(destination);
+  const reserved = await db
+    .prepare(`UPDATE cloud_cli_session SET scopes = '[]'
+    WHERE token_hash = ? AND project IS NULL AND organization = ? AND expires_at > ?
+      AND 'projects.create' IN (SELECT value FROM json_each(scopes))`)
+    .bind(session.hash, input.organization, Date.now())
+    .run();
+  if (!reserved.meta.changes)
+    throw new CloudError(
+      409,
+      "This project approval is no longer available. Check pakshi projects list.",
+    );
+  let project;
+  try {
+    project = await projects.create(destination);
+  } catch (error) {
+    // A transport error can arrive after the registry committed the project.
+    if (error instanceof RegistryError) {
+      await db
+        .prepare("UPDATE cloud_cli_session SET scopes = ? WHERE token_hash = ? AND project IS NULL")
+        .bind(JSON.stringify(session.scopes), session.hash)
+        .run();
+    }
+    throw error;
+  }
+  await linkCreatedProject(db, session, project.project);
+  return project;
 }
 
 export async function linkCreatedProject(
