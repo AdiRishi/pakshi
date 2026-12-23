@@ -143,19 +143,21 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     if (!found) return { status: "blocked", reason: "missing" };
     const { cart, giftHash } = found;
     if (cart.acceptedQuoteId) return { status: "blocked", reason: "changed" };
-    const now = yield* Clock.currentTimeMillis;
 
-    async function replay(): Promise<PrepareResult | null> {
+    const replay = Effect.fnUntraced(function* (): Effect.fn.Return<PrepareResult | null> {
       if (idempotencyKey === undefined) return null;
       const previous = decodeQuote(
-        await db
-          .prepare(`SELECT terms,customer_id AS customerId FROM commerce_quotes
+        yield* Effect.promise(() =>
+          db
+            .prepare(`SELECT terms,customer_id AS customerId FROM commerce_quotes
         WHERE buyer=? AND idempotency_key=?`)
-          .bind(buyer, idempotencyKey)
-          .first(),
+            .bind(buyer, idempotencyKey)
+            .first(),
+        ),
       );
       if (!previous) return null;
       const quote = previous.terms;
+      const now = yield* Clock.currentTimeMillis;
       return quote.cartId === cartId &&
         quote.revision === cart.revision &&
         quote.recipientId === recipientId &&
@@ -163,9 +165,9 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
         quote.expiresAt > now
         ? { status: "ready", quote }
         : { status: "blocked", reason: "changed" };
-    }
+    });
 
-    const previous = yield* Effect.promise(replay);
+    const previous = yield* replay();
     if (previous) return previous;
     const catalogue = yield* Effect.promise(() => terms(db, cart));
     const gift = giftHash ? yield* Effect.promise(() => findCard(db, giftHash)) : null;
@@ -176,7 +178,6 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
       catalogue,
       gift,
       hooks,
-      now,
       id: crypto.randomUUID(),
     });
     if (result.status !== "ready") return result;
@@ -202,7 +203,7 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
         .first(),
     );
     if (inserted) return result;
-    return (yield* Effect.promise(replay)) ?? { status: "blocked", reason: "changed" };
+    return (yield* replay()) ?? { status: "blocked", reason: "changed" };
   });
 
   return { cart, saveCart, prepare };

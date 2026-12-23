@@ -12,13 +12,18 @@ import {
 } from "@repo/commerce-contract";
 import { charges, delivery, portion } from "@repo/fulfilment";
 import type { Offer, terms } from "@repo/product-catalogue";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 
 export type DiscountHook = (input: DiscountInput) => DiscountProposal | Promise<DiscountProposal>;
 const proposal = Schema.decodeUnknownSync(DiscountProposal, { onExcessProperty: "error" });
 
 export function distinct(lines: readonly CartLine[]) {
   return new Set(lines.map((item) => item.variantId)).size === lines.length;
+}
+
+interface Item {
+  readonly offer: Offer;
+  readonly quantity: number;
 }
 
 interface Calculation {
@@ -28,7 +33,6 @@ interface Calculation {
   readonly catalogue: Awaited<ReturnType<typeof terms>>;
   readonly gift: GiftCard | null;
   readonly hooks: ReadonlyMap<string, DiscountHook>;
-  readonly now: number;
   readonly id: string;
 }
 
@@ -47,13 +51,12 @@ export const calculate = Effect.fnUntraced(function* ({
   catalogue,
   gift,
   hooks,
-  now,
   id,
 }: Calculation): Effect.fn.Return<PrepareResult> {
   const { offers, tax, method, discount } = catalogue;
   const { market, currency } = cart;
   let subtotal = 0;
-  const items: Array<{ offer: Offer; quantity: number }> = [];
+  const items: Item[] = [];
   for (const { variantId, quantity } of cart.lines) {
     const offer = offers.get(variantId);
     if (!offer) return { status: "blocked", reason: "unavailable" };
@@ -78,49 +81,31 @@ export const calculate = Effect.fnUntraced(function* ({
   }
   if (Array.isArrayNonEmpty(requirements)) return { status: "incomplete", requirements };
 
-  const priced = yield* Effect.option(
-    Effect.forEach(items, ({ offer, quantity }) =>
-      Effect.tryPromise(async (): Promise<QuoteLine> => {
-        const {
-          productId,
-          variantId,
-          variantRevision,
-          title,
-          variantTitle,
-          fulfilment,
-          unitPrice,
-        } = offer;
-        const hook = hooks.get(variantId);
-        const adjustment = hook
-          ? proposal(
-              await hook({
-                market,
-                currency,
-                productId,
-                variantId,
-                unitPrice,
-                quantity,
-                customerId,
-              }),
-            )
-          : null;
-        return {
-          productId,
-          variantId,
-          variantRevision,
-          title,
-          variantTitle,
-          fulfilment,
-          unitPrice,
-          quantity,
-          discount: adjustment ? portion(unitPrice * quantity, adjustment.percentOff * 100) : 0,
-          discountLabel: adjustment?.label ?? null,
-        };
-      }),
-    ),
-  );
+  const price = Effect.fnUntraced(function* ({ offer, quantity }: Item) {
+    const { productId, variantId, variantRevision, title, variantTitle, fulfilment, unitPrice } =
+      offer;
+    const hook = hooks.get(variantId);
+    const input = { market, currency, productId, variantId, unitPrice, quantity, customerId };
+    const adjustment = hook
+      ? yield* Effect.tryPromise(async () => proposal(await hook(input)))
+      : null;
+    return {
+      productId,
+      variantId,
+      variantRevision,
+      title,
+      variantTitle,
+      fulfilment,
+      unitPrice,
+      quantity,
+      discount: adjustment ? portion(unitPrice * quantity, adjustment.percentOff * 100) : 0,
+      discountLabel: adjustment?.label ?? null,
+    } satisfies QuoteLine;
+  });
+  const priced = yield* Effect.option(Effect.forEach(items, price));
   if (Option.isNone(priced)) return { status: "blocked", reason: "hook" };
   const lines = priced.value;
+  const now = yield* Clock.currentTimeMillis;
   let savings = lines.reduce((sum, item) => sum + item.discount, 0);
   let promotion: Quote["promotion"] = null;
   if (cart.discountCode) {

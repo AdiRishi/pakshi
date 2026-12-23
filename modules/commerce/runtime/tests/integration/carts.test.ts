@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { env } from "cloudflare:workers";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
 import { makeCommerce } from "../../src/index.ts";
@@ -381,5 +381,52 @@ it.effect("a personal discount follows the verified buyer when the listener is s
     expect(yield* fresh.accept(accept)).toEqual({ status: "changed" });
     const original = { ...accept, customerId: "member" };
     expect(yield* fresh.accept(original)).toEqual({ status: "accepted", quote: member });
+  }),
+);
+
+function pauseDiscount() {
+  const calculating = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const { site } = makeCommerce({
+    db: env.DB,
+    discounts: {
+      folded: async () => {
+        calculating.resolve();
+        await resume.promise;
+        return { label: "Group", percentOff: 10 };
+      },
+    },
+  });
+  return { site, calculating: calculating.promise, resume: resume.resolve };
+}
+
+it.effect("a delayed discount cannot issue a quote for a cart the buyer has since edited", () =>
+  Effect.gen(function* () {
+    const { site } = yield* setup();
+    const revision = yield* saved(site.saveCart(cart));
+    const paused = pauseDiscount();
+    const request = { ...owner, idempotencyKey: "one-review" };
+    const preparation = yield* Effect.forkChild(paused.site.prepare(request));
+    yield* Effect.promise(() => paused.calculating);
+    yield* saved(
+      site.saveCart({ ...cart, revision, idempotencyKey: "two", lines: [{ ...map, quantity: 2 }] }),
+    );
+    paused.resume();
+    expect(yield* Fiber.join(preparation)).toEqual({ status: "blocked", reason: "changed" });
+    expect((yield* ready(paused.site.prepare(request))).amount).toBe(900);
+  }),
+);
+
+it.effect("a gift card that expires during calculation cannot fund a new quote", () =>
+  Effect.gen(function* () {
+    const { staff, site } = yield* setup();
+    yield* saved(staff.issueGiftCard({ ...gift, expiresAt: 1000 }));
+    yield* saved(site.saveCart({ ...cart, giftCardCode: gift.code }));
+    const paused = pauseDiscount();
+    const preparation = yield* Effect.forkChild(paused.site.prepare(owner));
+    yield* Effect.promise(() => paused.calculating);
+    yield* TestClock.adjust("1 second");
+    paused.resume();
+    expect(yield* Fiber.join(preparation)).toEqual({ status: "blocked", reason: "giftCard" });
   }),
 );
