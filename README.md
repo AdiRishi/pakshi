@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm preview:local
 ```
 
-The command packs the generator, CLI and SDK, then creates a temporary project outside this repository. Run the printed `cd` command and `pnpm dev --owner owner@example.com`. Keep the parent directory with the package archives while you use that project.
+The command packs the generator, CLI and SDK, then creates a temporary project outside this repository. Run the printed `cd` command and `pnpm dev --owner owner@example.com`. The project includes the unpublished packages in `pakshi-packages`. Keep that directory with the lockfile when moving the site.
 
 1. Open the site address and request five places. Copy the receipt.
 2. Open the link in the private file named by `inviteFile`. Choose a name and a password of at least 12 characters. Find the receipt in Studio and archive the enquiry.

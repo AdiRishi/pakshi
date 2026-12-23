@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 import {
   assetPath,
@@ -11,6 +11,7 @@ import {
 } from "@repo/release-format";
 import { loadSiteConfig } from "@repo/site-config";
 import * as Schema from "effect/Schema";
+import { getExtendsChain } from "get-tsconfig";
 
 import { rejectLinks } from "./files.ts";
 import { loadBuild, saveBuild } from "./storage.ts";
@@ -74,10 +75,27 @@ function readOutput() {
   };
 }
 
-export async function captureBuild() {
+export async function captureBuild(projectFiles: readonly string[] = []) {
   const output = readOutput();
   const source = collect(".", "source");
-  const { runtime } = await loadSiteConfig("build");
+  const { runtime, dependencies } = await loadSiteConfig("build");
+  const captured = new Set(source.map((file) => file.path));
+  const configs = captured.has("tsconfig.json")
+    ? getExtendsChain("tsconfig.json").map((entry) => entry.path)
+    : [];
+  for (const file of [...projectFiles, ...dependencies, ...configs]) {
+    const path = relative(".", file).split(sep).join("/");
+    if (
+      path.split("/").includes("node_modules") ||
+      path.startsWith(".cloudflare/types/") ||
+      path === "src/routeTree.gen.ts"
+    )
+      continue;
+    if (!captured.has(path))
+      throw new Error(
+        `The source snapshot excludes ${path}. Move site code under src/ or lib/ and keep private settings out of imports.`,
+      );
+  }
   const build = sealBuild({ ...output, source, config: runtime });
   await saveBuild(build);
   return build;

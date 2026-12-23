@@ -12,7 +12,7 @@ import { Option, Schema } from "effect";
 
 const run = promisify(execFile);
 
-async function generate(directory: string) {
+export async function generate(directory: string) {
   const preview = await installPreview(directory);
   return async (name: string) => {
     const cwd = join(directory, name);

@@ -3063,6 +3063,9 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      get-tsconfig:
+        specifier: 5.0.0-beta.7
+        version: 5.0.0-beta.7
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -3632,6 +3635,12 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../package-checks
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../../packages/release-format
+      '@repo/site-build':
+        specifier: workspace:*
+        version: link:../../packages/site-build
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
