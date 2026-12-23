@@ -234,6 +234,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   return {
     byId,
     byKey,
+    lookup,
     reservation,
     insert,
     claim,

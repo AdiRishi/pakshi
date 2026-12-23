@@ -12,12 +12,13 @@ import {
 } from "@repo/checkout";
 import { Clock, DateTime, Effect, Option, Schema } from "effect";
 
-import { cartRecovery } from "./carts.js";
+import { cartRecovery, type CartInspection } from "./carts.js";
 import { fulfilment, type CheckoutModules, type FulfilmentOptions } from "./fulfilment.js";
 import { paymentRuntime, type Payments, type PaymentsOptions } from "./payments.js";
 import * as Recovery from "./recovery.js";
 
 export type { CheckoutPaid } from "./paid-events.js";
+export type { CartInspection } from "./carts.js";
 
 const name = Schema.NonEmptyString.check(Schema.isTrimmed());
 const label = name.check(Schema.isMaxLength(256));
@@ -63,6 +64,7 @@ export interface Checkout
   recover(
     input: PurchaseKey | Pick<ConfirmQuote, "buyer" | "quoteId">,
   ): Effect.Effect<CheckoutStatus | null>;
+  inspectCart(input: Pick<ConfirmQuote, "buyer" | "quoteId">): Effect.Effect<CartInspection | null>;
 }
 
 const directKey = ({ buyer, idempotencyKey }: PurchaseKey) => ({
@@ -91,16 +93,13 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const returnUrl = new URL(returnOrigin).href;
   const { customers, access, subscriptions, commerce, orders, events, fulfil, onRefund } =
     fulfilment(options);
+  const carts = cartRecovery({ commerce, customers, attempts: options.attempts });
   const { payments, checkouts, attempt, resume } = paymentRuntime({
     ...options,
-    carts: cartRecovery({ commerce, customers }),
+    carts,
     fulfil,
     onRefund,
     review: commerce.review,
-    onExpired: ({ buyer, terms: { fulfilment } }) =>
-      fulfilment.kind === "order" && !fulfilment.collection
-        ? Effect.asVoid(commerce.release({ buyer, quoteId: fulfilment.reference }))
-        : Effect.void,
   });
 
   const initialize = Effect.fnUntraced(function* () {
@@ -247,9 +246,17 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     yield* orders.drain();
     for (const hold of yield* commerce.dueHolds()) {
       const row = yield* Effect.promise(() => checkouts.byKey(quoteKey(hold)));
-      if (row?.status === "expired") yield* commerce.release(hold);
+      if (row?.status === "expired") yield* carts.release(row);
     }
     yield* events.drain();
+  });
+
+  const inspectCart = Effect.fnUntraced(function* (input: Pick<ConfirmQuote, "buyer" | "quoteId">) {
+    const key = quoteKey(input);
+    const row = yield* Effect.promise(() => checkouts.lookup(key));
+    const original =
+      row ?? (yield* Effect.promise(() => Recovery.byKey(options.attempts, key)))?.attempt;
+    return original ? yield* carts.reconcile(original, "inspect") : null;
   });
 
   return {
@@ -261,6 +268,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     initialize,
     start,
     confirm,
+    inspectCart,
     drain,
     status: payments.status,
     recover: (input) => payments.recover("quoteId" in input ? quoteKey(input) : directKey(input)),

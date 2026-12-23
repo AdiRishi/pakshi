@@ -1,8 +1,10 @@
-import { AcceptedCart } from "@pakshi/commerce-runtime";
+import { AcceptedCart, type CartState } from "@pakshi/commerce-runtime";
 import type { Attempt } from "@repo/checkout";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
+import type { Checkout } from "./checkouts.js";
 import type { CheckoutModules } from "./fulfilment.js";
+import * as Recovery from "./recovery.js";
 
 const Cart = Schema.Struct({
   ...AcceptedCart.fields,
@@ -11,6 +13,8 @@ const Cart = Schema.Struct({
   recipientUserId: Schema.NullOr(Schema.NonEmptyString),
 });
 const encode = Schema.encodeSync(Schema.fromJsonString(Cart));
+const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Cart));
+export type CartInspection = CartState | "evidence" | "customer" | "recipient";
 
 function matches({ buyer, idempotencyKey, terms }: Attempt, cart: AcceptedCart) {
   const { quote } = cart;
@@ -33,7 +37,8 @@ function matches({ buyer, idempotencyKey, terms }: Attempt, cart: AcceptedCart) 
 export function cartRecovery({
   commerce,
   customers,
-}: Pick<CheckoutModules, "commerce" | "customers">) {
+  attempts,
+}: Pick<CheckoutModules, "commerce" | "customers"> & { attempts: Recovery.Attempts }) {
   const capture = Effect.fnUntraced(function* (attempt: Attempt) {
     const {
       buyer,
@@ -43,6 +48,7 @@ export function cartRecovery({
     if (fulfilment.kind !== "order" || fulfilment.collection) return;
     const saved = yield* commerce.capture({ buyer, quoteId: fulfilment.reference });
     if (!saved || !matches(attempt, saved)) return null;
+    if ((yield* commerce.reconcile({ ...saved, checkoutId }, "inspect")) !== "held") return null;
     const {
       customerId,
       quote: { cartId, revision, recipientId },
@@ -57,5 +63,42 @@ export function cartRecovery({
     };
   });
 
-  return { capture };
+  const reconcile = Effect.fnUntraced(function* (
+    attempt: Attempt | Checkout,
+    mode: "inspect" | "restore",
+  ): Effect.fn.Return<CartInspection> {
+    const body = yield* Effect.orElseSucceed(
+      Effect.tryPromise(() => Recovery.cartEvidence(attempts, attempt)),
+      () => null,
+    );
+    const data = decode(body);
+    if (Option.isNone(data)) return "evidence";
+    const cart = data.value;
+    if (cart.checkoutId !== attempt.checkoutId || !matches(attempt, cart)) return "evidence";
+    const {
+      customerId,
+      quote: { recipientId },
+    } = cart;
+    if (customerId && (yield* customers.userId(customerId)) !== cart.customerUserId)
+      return "customer";
+    if (recipientId && (yield* customers.userId(recipientId)) !== cart.recipientUserId)
+      return "recipient";
+    return yield* commerce.reconcile(cart, mode);
+  });
+
+  const prepare = Effect.fnUntraced(function* (row: Checkout) {
+    const item = row.terms.fulfilment;
+    if (item.kind !== "order" || item.collection) return true;
+    const state = yield* reconcile(row, "restore");
+    return state === "held" || (state === "paid" && row.status === "paid");
+  });
+
+  const release = Effect.fnUntraced(function* (row: Checkout) {
+    const item = row.terms.fulfilment;
+    if (item.kind !== "order" || item.collection) return;
+    if ((yield* reconcile(row, "restore")) === "held")
+      yield* commerce.release({ buyer: row.buyer, quoteId: item.reference });
+  });
+
+  return { capture, reconcile, prepare, release };
 }

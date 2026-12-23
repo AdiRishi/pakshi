@@ -3,6 +3,8 @@ import type { PaymentSession } from "@pakshi/payment-service";
 import { Amount, Attempt, type PurchaseKey } from "@repo/checkout";
 import { Schema } from "effect";
 
+import type { Checkout } from "./checkouts.js";
+
 export type Attempts = Pick<R2Bucket, "get" | "put">;
 const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const ArchivedAttempt = Schema.Struct({
@@ -83,7 +85,27 @@ function cartKey(buyer: string, { cartId, revision }: CartRevision) {
 }
 
 export async function claimedCart(bucket: Attempts, buyer: string, cart: CartRevision) {
-  return (await bucket.get("payments/carts/" + (await cartKey(buyer, cart)))) !== null;
+  return (await read(bucket, "payments/carts/" + (await cartKey(buyer, cart)))) !== null;
+}
+
+export async function cartEvidence(bucket: Attempts, attempt: Attempt | Checkout) {
+  const saved = await byId(bucket, attempt.checkoutId);
+  if (!saved || !sameAttempt(saved.attempt, attempt)) return null;
+  if ("status" in attempt && attempt.status === "paid") {
+    const { checkoutId, sessionId, paymentId, terms } = attempt;
+    if (terms.amount === 0) {
+      if (paymentId !== "credit:" + checkoutId || sessionId !== paymentId) return null;
+    } else if (
+      sessionId !== saved.sessionId ||
+      paymentId !== (await read(bucket, "payments/charges/" + checkoutId))
+    ) {
+      return null;
+    }
+  }
+  const { cart } = saved.attempt;
+  if (!cart) return null;
+  const body = await read(bucket, "payments/carts/" + cart.key);
+  return body && (await digest(body)) === cart.digest ? body : null;
 }
 
 export async function preserve(

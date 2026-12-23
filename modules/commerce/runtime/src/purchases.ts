@@ -1,9 +1,9 @@
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
-import { Accept, DiscountInput, GiftCard, Quote, type AcceptResult } from "@repo/commerce-contract";
+import { Accept, DiscountInput, Quote, type AcceptResult } from "@repo/commerce-contract";
 import { movements } from "@repo/inventory";
 import { Clock, Effect, Option, Schema } from "effect";
 
-import { buyer, CartDetails, customers, details, quoteTerms } from "./carts.js";
+import { buyer, customers, quoteTerms } from "./carts.js";
 import type { Database } from "./writes.js";
 
 const Claim = Schema.Struct({ buyer, ...Accept.fields });
@@ -26,20 +26,6 @@ const Review = Schema.Struct({
   customerId: DiscountInput.fields.customerId,
 });
 const decodeReview = Schema.decodeUnknownSync(Schema.NullOr(Review));
-export const AcceptedCart = Schema.Struct({
-  buyer,
-  customerId: DiscountInput.fields.customerId,
-  quote: Quote,
-  details: CartDetails,
-  giftCardId: Schema.NullOr(GiftCard.fields.id),
-  giftHash: Schema.NullOr(Schema.NonEmptyString),
-  preparationKey: Schema.NullOr(Schema.NonEmptyString),
-  heldUntil: Schema.Natural,
-});
-export type AcceptedCart = typeof AcceptedCart.Type;
-const decodeCart = Schema.decodeUnknownSync(
-  Schema.NullOr(Schema.Struct({ ...AcceptedCart.fields, quote: quoteTerms, details })),
-);
 const result = Schema.decodeUnknownSync(
   Schema.Struct({
     ...Review.fields,
@@ -83,25 +69,6 @@ const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,state,hel
   ON CONFLICT DO NOTHING`;
 
 export function purchaseOperations(db: Database) {
-  const capture = Effect.fnUntraced(function* ({ buyer, quoteId }: typeof Claim.Type) {
-    return decodeCart(
-      yield* Effect.promise(() =>
-        db
-          .prepare(`SELECT q.buyer,q.customer_id AS customerId,q.terms AS quote,c.details,
-          q.gift_card_id AS giftCardId,c.gift_hash AS giftHash,q.idempotency_key AS preparationKey,
-          p.held_until AS heldUntil
-          FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
-          JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
-          LEFT JOIN commerce_gift_cards g ON g.id=q.gift_card_id
-          WHERE p.quote_id=? AND p.buyer=? AND p.state='held'
-            AND p.buyer=q.buyer AND p.cart_id=q.cart_id AND c.gift_hash IS g.code_hash
-            AND c.revision=json_extract(q.terms,'$.revision')`)
-          .bind(quoteId, buyer)
-          .first(),
-      ),
-    );
-  });
-
   const review = Effect.fnUntraced(function* (
     input: typeof Claim.Type,
   ): Effect.fn.Return<typeof Review.Type | null> {
@@ -238,5 +205,5 @@ export function purchaseOperations(db: Database) {
     return batch.at(-1)?.results.length === 1;
   });
 
-  return { review, accept, accepted, capture, settle, dueHolds, release };
+  return { review, accept, accepted, settle, dueHolds, release };
 }

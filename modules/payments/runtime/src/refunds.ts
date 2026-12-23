@@ -124,6 +124,7 @@ export function makeRefunds(
   { db, attempts, onRefund }: Options,
   findCheckout: (checkoutId: string) => Promise<Checkout | null>,
   account: (attempt: Attempt) => PaymentProvider | undefined,
+  prepare?: (row: Paid) => Effect.Effect<boolean>,
 ) {
   async function total(checkoutId: string) {
     const row = await db
@@ -279,7 +280,7 @@ export function makeRefunds(
       );
       if (!claim?.refundId) break;
       const row = yield* Effect.promise(() => findCheckout(claim.checkoutId));
-      if (row?.status !== "paid") continue;
+      if (row?.status !== "paid" || (prepare && !(yield* prepare(row)))) continue;
       const refunded = yield* Effect.promise(() => total(row.checkoutId));
       const delivered = yield* Effect.isSuccess(
         onRefund({

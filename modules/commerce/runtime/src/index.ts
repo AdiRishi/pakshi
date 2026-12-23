@@ -6,12 +6,14 @@ import { Effect, Option, Schema } from "effect";
 
 import * as Carts from "./carts.js";
 import { purchaseOperations } from "./purchases.js";
+import { recovery } from "./recovery.js";
 import { reversalOperations } from "./reversals.js";
 import { staffOperations } from "./staff.js";
 import { table, type Database } from "./writes.js";
 
 export type { DiscountHook } from "@repo/carts";
-export { AcceptedCart, type Settlement } from "./purchases.js";
+export type { Settlement } from "./purchases.js";
+export { AcceptedCart, type CartState } from "./recovery.js";
 export type * from "@repo/commerce-contract/site";
 
 export interface CommerceOptions {
@@ -43,6 +45,7 @@ export function makeCommerce({ db, discounts = {} }: CommerceOptions) {
     site: { catalogue, ...Carts.cartOperations(db, new Map(Object.entries(discounts))) },
     staff: staffOperations(db),
     ...purchaseOperations(db),
+    ...recovery(db),
     ...reversalOperations(db),
   };
 }
