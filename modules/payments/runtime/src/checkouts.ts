@@ -61,6 +61,20 @@ export const table = `CREATE TABLE IF NOT EXISTS payments_checkouts (
 export const due = `CREATE INDEX IF NOT EXISTS payments_due
   ON payments_checkouts(status, due_at) WHERE fulfilled_at IS NULL`;
 
+export const renewals = `CREATE INDEX IF NOT EXISTS payments_renewals
+  ON payments_checkouts(json_extract(terms, '$.fulfilment.agreementId'), json_extract(terms, '$.fulfilment.startsAt'))
+  WHERE status != 'expired' AND json_extract(terms, '$.fulfilment.agreementId') IS NOT NULL`;
+
+const availablePeriod = `NOT EXISTS (
+  SELECT 1 FROM payments_checkouts c WHERE c.status != 'expired'
+    AND json_extract(c.terms, '$.fulfilment.agreementId') = json_extract(?6, '$.fulfilment.agreementId')
+    AND json_extract(c.terms, '$.fulfilment.startsAt') = json_extract(?6, '$.fulfilment.startsAt')
+    AND json_extract(c.terms, '$.amount') > (
+      SELECT coalesce(sum(amount), 0) FROM payments_refunds
+      WHERE checkout_id = c.checkout_id AND status = 'succeeded'
+    )
+)`;
+
 export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   async function find(checkoutId: string) {
     return decodeRow(
@@ -86,10 +100,12 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
     const { checkoutId, buyer, idempotencyKey, provider, merchant, terms, createdAt } = attempt;
     const restored = source === "hold" ? null : source;
     const receipt = terms.amount === 0 ? "credit:" + checkoutId : null;
+    const renewal = !source && terms.fulfilment.kind === "pass" && terms.fulfilment.agreementId;
+    const guard = source === "hold" ? "changes() = 1" : renewal ? availablePeriod : "true";
     return db
       .prepare(`INSERT INTO payments_checkouts
       (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, status, session_id, payment_id)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${source === "hold" ? "changes() = 1" : "true"}
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
       ON CONFLICT (buyer, idempotency_key) DO NOTHING`)
       .bind(
         checkoutId,
@@ -107,9 +123,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
 
   async function insert(attempt: Attempt, restored?: Recovery.Snapshot) {
     await reservation(attempt, restored).run();
-    const row = await lookup(attempt);
-    if (!row) throw new Error("Missing checkout after reservation.");
-    return row;
+    return lookup(attempt);
   }
 
   async function byKey(scope: PurchaseKey) {
@@ -125,7 +139,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
     const saved = await Recovery.byId(attempts, checkoutId);
     if (!saved || !authorized(saved.attempt)) return null;
     const restored = await insert(saved.attempt, saved);
-    return restored.checkoutId === checkoutId && authorized(restored) ? restored : null;
+    return restored?.checkoutId === checkoutId && authorized(restored) ? restored : null;
   }
 
   async function claim(checkoutId: string, now: number) {

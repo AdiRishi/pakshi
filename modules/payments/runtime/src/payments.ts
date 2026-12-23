@@ -88,6 +88,7 @@ export function paymentRuntime({
         db.batch([
           db.prepare(Checkouts.table),
           db.prepare(Checkouts.due),
+          db.prepare(Checkouts.renewals),
           db.prepare(Refunds.table),
           db.prepare(Refunds.due),
         ]),
@@ -201,7 +202,7 @@ export function paymentRuntime({
       if (!original) return { status: "unsupported" };
       row = yield* Effect.promise(() => checkouts.insert(original));
     }
-    if (!sameTerms(terms, row.terms)) return { status: "conflict" };
+    if (!row || !sameTerms(terms, row.terms)) return { status: "conflict" };
     return yield* refresh(row, "start");
   });
 

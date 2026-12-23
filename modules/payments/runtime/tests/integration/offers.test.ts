@@ -216,3 +216,37 @@ it.effect("invalid fulfilment choices and calendar periods cannot open a payment
     expect(merchant.sessions.size).toBe(0);
   }),
 );
+
+it.effect("two tabs cannot open separate charges for the same renewal period", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(january);
+    const { checkout, merchant, options } = yield* storefront();
+    const subscriberId = yield* checkout.customers.resolve("kim");
+    const { checkoutId: agreementId } = yield* ready(
+      checkout.start({ ...membership, subscriberId }),
+    );
+    merchant.pay(agreementId);
+    yield* checkout.drain();
+    const renewal = { buyer, offer: "library", agreementId, subscriberId };
+    const results = yield* Effect.forEach(
+      ["left-tab", "right-tab"],
+      (idempotencyKey) => makeCheckout(options).start({ ...renewal, idempotencyKey }),
+      { concurrency: 2 },
+    );
+    expect(results.map((result) => result.status).sort()).toEqual(["conflict", "ready"]);
+    const open = results.find((result) => result.status === "ready");
+    if (!open) throw new Error("No active renewal");
+    const session = merchant.session(open.checkoutId);
+    session.current = { ...session.current, status: "expired" };
+    yield* checkout.drain();
+    const active = yield* ready(checkout.start({ ...renewal, idempotencyKey: "retry" }));
+    merchant.pay(active.checkoutId);
+    yield* checkout.drain();
+    yield* TestClock.setTime(february);
+    expect(yield* checkout.subscriptions.get(agreementId)).toMatchObject({
+      status: "active",
+      startsAt: february,
+      endsAt: march,
+    });
+  }),
+);

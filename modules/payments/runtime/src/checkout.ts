@@ -178,7 +178,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       if (!fresh) return { status: "unsupported" };
       row = yield* Effect.promise(() => checkouts.insert(fresh));
     }
-    if (!sameSelection(input, row.terms)) return { status: "conflict" };
+    if (!row || !sameSelection(input, row.terms)) return { status: "conflict" };
     return yield* resume(row);
   });
 
@@ -210,7 +210,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       row = yield* Effect.promise(() => checkouts.byKey(key));
       if (!row) row = yield* Effect.promise(() => checkouts.insert(fresh));
     }
-    if (requested !== undefined && requested !== row.terms.presentation)
+    if (!row || (requested !== undefined && requested !== row.terms.presentation))
       return { status: "conflict" };
     const result = yield* resume(row);
     if (result.status === "expired") yield* commerce.release(claim);
