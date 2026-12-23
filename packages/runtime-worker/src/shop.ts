@@ -193,13 +193,14 @@ export async function visitShop<K extends keyof Shop>(
     async subscriptions() {
       if (!config.subscriptions || !user) return [];
       const passes = await Effect.runPromise(subscriptions.list(user.id));
-      return passes.map(({ agreementId, plan, status, renews, startsAt, endsAt }) => ({
+      return passes.map(({ agreementId, plan, status, renews, startsAt, endsAt, paidThrough }) => ({
         agreementId,
         plan,
         status,
         renews,
         startsAt,
         endsAt,
+        paidThrough,
       }));
     },
     async stopRenewals(agreementId) {

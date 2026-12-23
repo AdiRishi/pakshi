@@ -77,6 +77,7 @@ it.effect("the whole library opens at the first millisecond and closes at the en
         renews: true,
         startsAt: january,
         endsAt: february,
+        paidThrough: february,
       },
     ]);
     expect(yield* subscriptions.list("visitor")).toEqual([]);
@@ -91,6 +92,7 @@ it.effect("the whole library opens at the first millisecond and closes at the en
     expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({
       status: "expired",
       renews: false,
+      paidThrough: null,
     });
     expect(yield* restarted.read.resources("listener")).toEqual(new Set());
   }),
@@ -105,6 +107,7 @@ it.effect("a renewal arriving before the first period never hides current access
     expect(yield* subscriptions.get("pass-1")).toMatchObject({
       status: "active",
       endsAt: february,
+      paidThrough: march,
     });
 
     yield* TestClock.setTime(february);
@@ -284,6 +287,10 @@ it.effect("renewals follow the last prepaid period of an eligible agreement", ()
     yield* subscriptions.refund(renewal);
     expect(yield* subscriptions.renewalStart(renewal)).toBe(february);
     yield* subscriptions.cancelAtPeriodEnd(pass.checkoutId);
+    expect(yield* subscriptions.get(pass.checkoutId)).toMatchObject({
+      paidThrough: february,
+      renews: false,
+    });
     expect(yield* subscriptions.renewalStart(renewal)).toBeNull();
   }),
 );

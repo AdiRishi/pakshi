@@ -142,17 +142,10 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
     customerId,
     plan,
   }: Pick<Membership, "agreementId" | "customerId" | "plan">) {
-    const now = yield* Clock.currentTimeMillis;
-    return yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT max(ends_at) AS paidThrough FROM subscription_periods
-          JOIN subscription_agreements USING (agreement_id)
-          WHERE agreement_id = ? AND customer_id = ? AND plan = ?
-            AND non_renewing_at IS NULL AND cancelled_at IS NULL AND refunded_at IS NULL
-            AND ends_at > ?`)
-        .bind(agreementId, customerId, plan, now)
-        .first<number>("paidThrough"),
-    );
+    const pass = yield* get(agreementId);
+    return pass?.renews && pass.customerId === customerId && pass.plan === plan
+      ? pass.paidThrough
+      : null;
   });
 
   const list = Effect.fnUntraced(function* (

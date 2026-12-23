@@ -18,7 +18,7 @@ export interface Listening {
 export interface Library {
   visitor: Visitor | null;
   unlocked: WalkId[];
-  passes: Pass[];
+  passes: (Pass & { paidThrough: number })[];
 }
 
 export const getListening = createServerFn()
@@ -47,7 +47,9 @@ export const getLibrary = createServerFn().handler(
     return {
       visitor: { id: user.id, email: user.email },
       unlocked: walkIds.filter((id) => unlocked.has(id)),
-      passes: passes.filter(({ status }) => status === "active" || status === "scheduled"),
+      passes: passes.filter(
+        (pass): pass is Pass & { paidThrough: number } => pass.paidThrough !== null,
+      ),
     };
   },
 );

@@ -8,6 +8,7 @@ export const Membership = Schema.Struct({
   renews: Schema.BooleanFromBit,
   startsAt: Schema.Natural,
   endsAt: Schema.Natural,
+  paidThrough: Schema.NullOr(Schema.Natural),
 });
 
 export type Membership = typeof Membership.Type;

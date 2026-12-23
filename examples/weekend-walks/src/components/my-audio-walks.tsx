@@ -1,4 +1,3 @@
-import type { Pass } from "@pakshi/subscriptions";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useState } from "react";
 
@@ -98,7 +97,7 @@ export function MyAudioWalks({ visitor, locale, onSessionEnded }: MyAudioWalksPr
 }
 
 interface PassItemProps extends MyAudioWalksProps {
-  pass: Pass;
+  pass: Library["passes"][number];
   onEnded: () => void;
 }
 
@@ -108,7 +107,7 @@ function PassItem({ pass, visitor, locale, onEnded, onSessionEnded }: PassItemPr
   const [ending, setEnding] = useState<"idle" | "asking" | "pending" | "failed">("idle");
   const { agreementId, renews } = pass;
   const day = (at: number) => formatDay(dayKey(new Date(at)), locale, { dateStyle: "long" });
-  const until = day(pass.endsAt);
+  const until = day(pass.paidThrough);
 
   function end() {
     if (ending === "pending") return;

@@ -33,11 +33,14 @@ export const memberships = Effect.fnUntraced(function* (
           PARTITION BY agreementId
           ORDER BY status = 'active' DESC, status = 'scheduled' DESC,
             CASE WHEN status = 'scheduled' THEN startsAt END, endsAt DESC, startsAt DESC
-        ) AS priority
+        ) AS priority,
+        max(endsAt) FILTER (WHERE status IN ('active','scheduled')) OVER (
+          PARTITION BY agreementId
+        ) AS paidThrough
         FROM periods
       )
-      SELECT agreementId, customerId, plan, status, startsAt, endsAt,
-        non_renewing_at IS NULL AND status IN ('active', 'scheduled') AS renews
+      SELECT agreementId, customerId, plan, status, startsAt, endsAt, paidThrough,
+        non_renewing_at IS NULL AND paidThrough IS NOT NULL AS renews
       FROM ranked WHERE priority = 1 ORDER BY agreementId`)
       .bind(now, id)
       .all(),
