@@ -1,0 +1,1 @@
+{ "extends": ["@repo/typescript-config/library.json", "@repo/typescript-config/worker.json"] }

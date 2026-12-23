@@ -1,0 +1,133 @@
+import type { Draft, FormSummary } from "@pakshi/staff";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { api, describeError, formsQuery } from "../api.ts";
+import { toasts } from "../components/toasts.tsx";
+import {
+  changesBetween,
+  editable,
+  findProblems,
+  missingQuestions,
+  sameQuestions,
+  trimQuestions,
+  type EditableQuestion,
+} from "./questions.ts";
+
+export function useFormEditor(form: FormSummary, initial: Draft) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const [base, setBase] = useState(initial);
+  const [items, setItems] = useState(() => editable(initial.questions));
+  const [rejections, setRejections] = useState<ReadonlyMap<string, string>>(new Map());
+  const [conflict, setConflict] = useState<Draft>();
+
+  const questions = trimQuestions(items.map(({ question }) => question));
+  const dirty = !sameQuestions(trimQuestions(base.questions), questions);
+  const problems = findProblems(form, items);
+  for (const { key, question } of items) {
+    const reason = rejections.get(question.id);
+    if (reason) problems.set(key, [...(problems.get(key) ?? []), { kind: "server", reason }]);
+  }
+
+  function edit(next: EditableQuestion[]) {
+    setItems(next);
+    setRejections(new Map());
+  }
+
+  /** Undo can run after later edits, so it reads the latest questions instead of a stale copy. */
+  function restoreAt(index: number, item: EditableQuestion) {
+    setItems((current) => current.toSpliced(index, 0, item));
+  }
+
+  function adopt(draft: Draft) {
+    setBase(draft);
+    setConflict(undefined);
+    if (!sameQuestions(draft.questions, questions)) edit(editable(draft.questions));
+  }
+
+  async function store(version: number): Promise<number | undefined> {
+    const result = await api.saveDraft(form.id, { version, questions });
+    if (result.status === "saved") {
+      setBase(result.draft);
+      setConflict(undefined);
+      return result.draft.version;
+    }
+    const latest = await api.draft(form.id);
+    // Publishing also advances the version. Only different questions need a person to decide.
+    if (sameQuestions(latest.questions, base.questions)) return store(latest.version);
+    setConflict(latest);
+    return undefined;
+  }
+
+  const save = useMutation({
+    mutationFn: store,
+    onSuccess: (version) => version !== undefined && toasts.add({ title: t("forms.saved") }),
+    onError: (error) =>
+      toasts.add({
+        type: "error",
+        title: t("forms.saveFailed"),
+        description: describeError(t, error),
+      }),
+  });
+
+  const publish = useMutation({
+    mutationFn: async () => {
+      const version = dirty ? await store(base.version) : base.version;
+      if (version === undefined) return;
+      const result = await api.publish(form.id, version);
+      if (result.status === "invalid") {
+        setRejections(new Map(Object.entries(result.errors)));
+        return result;
+      }
+      const latest = await api.draft(form.id);
+      if (result.status === "conflict" && !sameQuestions(latest.questions, questions)) {
+        setConflict(latest);
+        return undefined;
+      }
+      adopt(latest);
+      return result;
+    },
+    onSuccess: async (result) => {
+      if (result?.status === "published") {
+        client.setQueryData(formsQuery.queryKey, (forms) =>
+          forms?.map((item) => (item.id === form.id ? { ...item, ...result.form } : item)),
+        );
+        toasts.add({ title: t("forms.published", { revision: result.form.revision }) });
+      }
+      if (result?.status === "conflict") {
+        toasts.add({ type: "error", title: t("forms.superseded") });
+        await client.invalidateQueries({ queryKey: formsQuery.queryKey });
+      }
+    },
+    onError: (error) =>
+      toasts.add({
+        type: "error",
+        title: t("forms.publishFailed"),
+        description: describeError(t, error),
+      }),
+  });
+
+  return {
+    items,
+    edit,
+    restoreAt,
+    dirty,
+    problems,
+    missing: missingQuestions(form, items),
+    changes: changesBetween(form.questions, questions),
+    save: () => save.mutate(base.version),
+    saving: save.isPending,
+    publish: publish.mutateAsync,
+    publishing: publish.isPending,
+    discard: () => edit(editable(base.questions)),
+    conflict: conflict && {
+      changes: changesBetween(conflict.questions, questions),
+      keepMine: () => save.mutate(conflict.version),
+      takeTheirs: () => adopt(conflict),
+    },
+  };
+}
+
+export type FormEditor = ReturnType<typeof useFormEditor>;
