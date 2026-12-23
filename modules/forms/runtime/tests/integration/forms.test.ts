@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
-import type { FormDefinition, FormsConfig, Question } from "@repo/forms-contract";
+import type { FormDefinition, FormsConfig, Question, SubmitInput } from "@repo/forms-contract";
 import { makeTestInbox } from "@repo/test-inbox";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
@@ -392,4 +392,186 @@ it.effect("the inbox keeps earlier delivery statuses after notifications are dis
       ],
     });
   }),
+);
+
+const routes: Question = {
+  id: "routes",
+  label: "Pick walks",
+  control: "multiChoice",
+  options: ["bay", "ridge", "park"],
+  optionLabels: { ridge: "High ridge" },
+  translations: { fr: { step: "Itinéraire", label: "Balades", optionLabels: { ridge: "Crête" } } },
+  required: true,
+  step: "Itinerary",
+  showWhen: { question: "custom", equals: true },
+};
+const itinerary: FormDefinition = {
+  controls: ["checkbox", "multiChoice", "number"],
+  locales: ["en", "fr"],
+  features: ["conditions", "steps"],
+  required: {},
+  initialQuestions: [
+    { id: "custom", label: "Custom route?", control: "checkbox" },
+    { id: "hours", label: "Hours", control: "number", min: 0.5 },
+    routes,
+  ],
+};
+const multilingual: FormsConfig = { id: "forms", definitions: { [name]: itinerary } };
+
+it.effect("the Runtime refuses hidden answers, unsupported locales and invalid selections", () =>
+  Effect.gen(function* () {
+    const forms = makeForms({ db: env.DB, options: multilingual });
+    yield* forms.initialize();
+    const submit = (answers: SubmitInput["answers"], locale = "fr") =>
+      forms.submit(name, { ...input, answers, locale }, "visitor");
+
+    expect(yield* submit({ custom: false, routes: ["bay"], hours: 0, departed: true })).toEqual({
+      status: "invalid",
+      errors: { routes: "hidden", hours: "min", departed: "unknown" },
+    });
+    expect(yield* submit({ custom: true, routes: ["bay", "bay"] })).toEqual({
+      status: "invalid",
+      errors: { routes: "multiChoice" },
+    });
+    expect(yield* submit({ custom: true })).toEqual({
+      status: "invalid",
+      errors: { routes: "required" },
+    });
+    expect(yield* submit({ custom: false }, "es")).toEqual({
+      status: "invalid",
+      errors: { locale: "locale" },
+    });
+    expect(yield* submit({ custom: false })).toMatchObject({ status: "accepted" });
+    expect(yield* forms.list()).toMatchObject([{ answers: { custom: false }, locale: "fr" }]);
+  }),
+);
+
+it.effect("a site must support the steps used in a draft before staff can publish it", () =>
+  Effect.gen(function* () {
+    const restricted = makeForms({
+      db: env.DB,
+      options: {
+        ...multilingual,
+        definitions: {
+          [name]: {
+            ...itinerary,
+            features: ["conditions"],
+            initialQuestions: itinerary.initialQuestions.filter((q) => q.id !== "routes"),
+          },
+        },
+      },
+    });
+    yield* restricted.initialize();
+    const draft = yield* restricted.draft(name);
+    if (!draft) throw new Error("Missing draft");
+    const saved = yield* restricted.saveDraft(name, {
+      version: draft.version,
+      questions: itinerary.initialQuestions,
+    });
+    if (saved?.status !== "saved") throw new Error("Draft was not saved");
+    expect(yield* restricted.publish(name, saved.draft)).toMatchObject({
+      status: "invalid",
+      errors: { routes: expect.any(String) },
+    });
+    expect(yield* restricted.get(name)).toMatchObject({ revision: 1 });
+    expect(yield* restricted.draft(name)).toEqual(saved.draft);
+
+    const forms = makeForms({ db: env.DB, options: multilingual });
+    yield* forms.initialize();
+    const revision = { revision: 2, features: ["conditions", "steps"], locales: ["en", "fr"] };
+    expect(yield* forms.publish(name, saved.draft)).toMatchObject({
+      status: "published",
+      form: revision,
+    });
+    expect(yield* forms.get(name)).toMatchObject(revision);
+    expect(yield* forms.overview()).toMatchObject([revision]);
+    expect(yield* forms.submit(name, input, "visitor")).toMatchObject({
+      status: "changed",
+      form: revision,
+    });
+    const error = yield* Effect.flip(restricted.initialize());
+    expect(error.message).toContain("group-enquiry.routes");
+  }),
+);
+
+it.effect(
+  "a retry compares selections as a set and preserves the original translated questions",
+  () =>
+    Effect.gen(function* () {
+      const forms = makeForms({ db: env.DB, options: multilingual });
+      yield* forms.initialize();
+      const answers = { custom: true, hours: 1.5, routes: ["ridge", "bay"] };
+      const request = { ...input, answers, locale: "fr" };
+      const first = yield* forms.submit(name, request, "visitor");
+      if (first.status !== "accepted") throw new Error(first.status);
+
+      const draft = yield* forms.draft(name);
+      if (!draft) throw new Error("Missing draft");
+      const saved = yield* forms.saveDraft(name, {
+        version: draft.version,
+        questions: draft.questions.filter((question) => question.id !== "routes"),
+      });
+      if (saved?.status !== "saved") throw new Error("Draft was not saved");
+      const published = yield* forms.publish(name, saved.draft);
+      if (published?.status !== "published") throw new Error("Draft was not published");
+
+      const reordered = {
+        ...request,
+        answers: { routes: ["bay", "ridge"], hours: 1.5, custom: true },
+      };
+      expect(yield* forms.submit(name, reordered, "visitor")).toEqual(first);
+      expect(yield* forms.submit(name, reordered, "stranger")).toEqual({ status: "forbidden" });
+      const different = { ...request, answers: { ...answers, routes: ["bay"] } };
+      expect(yield* forms.submit(name, different, "visitor")).toEqual({ status: "conflict" });
+      const summary = { receipt: first.receipt, revision: 1, locale: "fr", answers };
+      expect(yield* forms.inbox({})).toMatchObject({ items: [summary] });
+      const historic = { ...summary, questions: itinerary.initialQuestions };
+      expect(yield* forms.list()).toMatchObject([historic]);
+      expect(yield* forms.open(first.receipt)).toMatchObject(historic);
+    }),
+);
+
+it.effect(
+  "upgrading keeps old receipts unlocalized and records the default for new submissions",
+  () =>
+    Effect.gen(function* () {
+      const db = env.DB;
+      const receipt = crypto.randomUUID();
+      const questions = [{ id: "custom", label: "Custom route?", control: "checkbox" }];
+      yield* Effect.promise(() =>
+        db.batch([
+          db.prepare(`CREATE TABLE forms_revisions (
+            form TEXT NOT NULL, revision INTEGER NOT NULL, questions TEXT NOT NULL,
+            PRIMARY KEY (form, revision)
+          ) STRICT`),
+          db
+            .prepare("INSERT INTO forms_revisions VALUES (?, 1, ?)")
+            .bind(name, JSON.stringify(questions)),
+          db.prepare(`CREATE TABLE forms_submissions (
+            receipt TEXT PRIMARY KEY, form TEXT NOT NULL, revision INTEGER NOT NULL,
+            idempotency_key TEXT NOT NULL, owner TEXT NOT NULL, answers TEXT NOT NULL, submitted_at INTEGER NOT NULL,
+            UNIQUE (form, idempotency_key), FOREIGN KEY (form, revision) REFERENCES forms_revisions(form, revision)
+          ) STRICT`),
+          db
+            .prepare(
+              `INSERT INTO forms_submissions VALUES (?, ?, 1, ?, 'visitor', '{"custom":false}', 1)`,
+            )
+            .bind(receipt, name, input.idempotencyKey),
+        ]),
+      );
+
+      const forms = makeForms({ db, options: multilingual });
+      yield* Effect.all([forms.initialize(), forms.initialize()], { concurrency: 2 });
+      const previous = { ...input, answers: { custom: false } };
+      expect(yield* forms.submit(name, previous, "visitor")).toEqual({
+        status: "accepted",
+        receipt,
+      });
+      expect(yield* forms.list()).toStrictEqual([
+        { form: name, revision: 1, receipt, answers: previous.answers, submittedAt: 1, questions },
+      ]);
+      const next = yield* forms.submit(name, { ...previous, idempotencyKey: "fresh" }, "visitor");
+      if (next.status !== "accepted") throw new Error(next.status);
+      expect(yield* forms.open(next.receipt)).toMatchObject({ locale: "en" });
+    }),
 );
