@@ -500,3 +500,56 @@ it.effect(
       });
     }),
 );
+
+it.effect(
+  "two paid carts cannot consume the same gift balance while a later top-up is missing",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, options, merchant } = yield* storefront();
+      const first = yield* basket(checkout);
+      const restored = yield* backup(options);
+      const one = yield* ready(checkout.confirm(first));
+      const [held] = (yield* checkout.commerce.staff.overview()).giftCards;
+      if (!held) throw new Error("Missing card");
+      const topUp = {
+        giftCardId: "card",
+        idempotencyKey: "top-up",
+        active: true,
+        reason: "Birthday gift",
+        delta: 300,
+      };
+      expect(
+        (yield* checkout.commerce.staff.adjustGiftCard({ ...topUp, revision: held.revision }))
+          .status,
+      ).toBe("saved");
+      const second = yield* mixedCart(checkout, "guest:order-22");
+      const two = yield* ready(checkout.confirm(second));
+      for (const { checkoutId } of [one, two]) {
+        merchant.pay(checkoutId);
+        expect(yield* restored.webhook(merchant.notice(checkoutId))).toBe(true);
+      }
+      yield* Effect.all([restored.drain(), restored.drain()], { concurrency: 2 });
+      const states = [yield* restored.inspectCart(first), yield* restored.inspectCart(second)];
+      expect(new Set(states)).toEqual(new Set(["giftCard", "paid"]));
+      const { staff } = restored.commerce;
+      const saved = yield* staff.overview();
+      expect(saved).toMatchObject({
+        stock: [{ held: 0, onHand: 3 }],
+        giftCards: [{ held: 0, balance: 0 }],
+      });
+      expect((yield* restored.orders.staff.list()).items).toHaveLength(1);
+      const [card] = saved.giftCards;
+      if (!card) throw new Error("Missing card");
+      expect((yield* staff.adjustGiftCard({ ...topUp, revision: card.revision })).status).toBe(
+        "saved",
+      );
+      yield* TestClock.adjust("1 minute");
+      yield* restored.drain();
+      expect(yield* staff.overview()).toMatchObject({
+        stock: [{ held: 0, onHand: 1 }],
+        giftCards: [{ held: 0, balance: 0 }],
+      });
+      expect((yield* restored.orders.staff.list()).items).toHaveLength(2);
+      expect(merchant.sessions.size).toBe(2);
+    }),
+);
