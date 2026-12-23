@@ -41,7 +41,8 @@ export const routeContent = Effect.fnUntraced(function* ({
   const [, , name, target, action, extra] = pathname.split("/");
   if (!name || extra !== undefined) return notFound();
   const collection = yield* decodeId(name);
-  if (!Object.hasOwn(config.collections, collection)) return notFound();
+  const definition = config.collections[collection];
+  if (!definition || !Object.hasOwn(config.collections, collection)) return notFound();
 
   if (request.method === "GET") {
     const query = yield* decodeQuery(Object.fromEntries(searchParams));
@@ -68,6 +69,12 @@ export const routeContent = Effect.fnUntraced(function* ({
   }
 
   if (request.method !== "POST") return notFound();
+  // A tab can refetch the new draft version while still showing the old fields.
+  const shown = searchParams.getAll("field");
+  const expected = Object.keys(definition.fields);
+  if (shown.length !== expected.length || !expected.every((field) => shown.includes(field))) {
+    return new Response("The collection fields changed. Reload Studio.", { status: 412 });
+  }
   const body = yield* Effect.promise(() => request.text());
   if (target === undefined) {
     const input = yield* decodeWrite(body);

@@ -237,7 +237,7 @@ test("previewing a new walk preserves its identity and shared fields when starti
   const previewButton = page.getByRole("button", { name: "Preview", exact: true });
   const finishPreview = Promise.withResolvers<void>();
   await page.route(
-    "**/content/walks",
+    "**/content/walks?*",
     async (route) => {
       await finishPreview.promise;
       await route.continue();
@@ -259,7 +259,7 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await page.getByLabel("Title", { exact: true }).fill("Le bac");
   const finishSave = Promise.withResolvers<void>();
   await page.route(
-    "**/content/walks",
+    "**/content/walks?*",
     async (route) => {
       await finishSave.promise;
       await route.continue();
@@ -277,6 +277,69 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /English/ }).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
+});
+
+test("tabs with old fields cannot save or publish a newer draft and keep their unsaved work", async ({
+  createSite,
+  page,
+  context,
+}) => {
+  const cwd = await createSite("framing");
+  await using run = await launch(cwd, "--fresh", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await expect(page.getByLabel("Search entries")).toBeVisible();
+  await using reviewer = await context.newPage();
+  await reviewer.goto(page.url());
+  await expect(reviewer.getByLabel("Search entries")).toBeVisible();
+
+  const collection = join(cwd, "src/collections/services.ts");
+  const source = await readFile(collection, "utf8");
+  await writeFile(
+    collection,
+    source.replace("fields: {", 'fields: { turnaround: text({ label: "Turnaround" }),'),
+  );
+  await expect(async () => {
+    const config = await authenticatedResponse(run.staff.get("content"));
+    expect(await config.text()).toContain('"turnaround"');
+  }).toPass({ timeout: 20_000 });
+  await using author = await context.newPage();
+  await author.goto(page.url());
+  await author.getByRole("link", { name: "New entry" }).click();
+  await author.getByLabel("Name", { exact: true }).fill("Canvas repairs");
+  await author.getByLabel("Starting price in pounds").fill("52");
+  await author.getByLabel("Turnaround").fill("Allow three days");
+  await author.getByRole("button", { name: "Save draft" }).click();
+  await expect(author.getByText("Draft saved", { exact: true })).toBeVisible();
+
+  for (const tab of [page, reviewer]) {
+    await tab.getByLabel("Search entries").fill("Canvas");
+    await tab.getByRole("link", { name: /Canvas repairs/u }).click();
+    await expect(tab.getByLabel("Name", { exact: true })).toHaveValue("Canvas repairs");
+    await expect(tab.getByLabel("Turnaround")).toHaveCount(0);
+  }
+  await reviewer.getByRole("button", { name: "Review and publish" }).click();
+  await reviewer.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(reviewer.getByRole("alert").getByRole("link", { name: "Reload" })).toBeVisible();
+
+  const description = page.getByLabel("Description");
+  await description.fill("Repair a torn canvas");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  const reload = page.getByRole("alert").getByRole("link", { name: "Reload" });
+  await expect(reload).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review and publish" })).toBeDisabled();
+
+  const opened = context.waitForEvent("page");
+  await reload.click();
+  await using fresh = await opened;
+  await expect(fresh.getByLabel("Turnaround")).toHaveValue("Allow three days");
+  await expect(fresh.getByText("Not live", { exact: true })).toBeVisible();
+  await expect(fresh.getByLabel("Description")).toHaveValue("");
+  await expect(description).toHaveValue("Repair a torn canvas");
+  await fresh.getByLabel("Turnaround").clear();
+  await fresh.getByRole("button", { name: "Save draft" }).click();
+  await expect(fresh.getByText("Draft saved", { exact: true })).toBeVisible();
+  await fresh.reload();
+  await expect(fresh.getByLabel("Turnaround")).toHaveValue("");
 });
 
 test("staff can confirm bookings with different development and built Worker names", async ({

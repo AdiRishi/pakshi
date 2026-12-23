@@ -23,7 +23,7 @@ Locally, the Runtime applies simple additions straight away. When a field disapp
 
 ### What you can change in a local run
 
-With `pakshi dev`, you can add a collection or an optional top-level Content field. In a [private collection](/architecture/data#private-records), add an optional visitor field under `fields` or a staff field under `managed`. You can also change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their versions and published revisions stay the same.
+With `pakshi dev`, you can add a collection or an optional top-level Content field. In a [private collection](/architecture/data#private-records), add an optional visitor field under `fields` or a staff field under `managed`. You can also change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding or hiding a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
 
 Remove an optional field to hide it. Restore the same name and definition to see its values again. An owner or staff edit preserves hidden private fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
 

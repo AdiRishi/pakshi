@@ -97,7 +97,9 @@ it("keeps only live images when hidden fields are republished and revokes them o
     collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
   });
   await updated.initialize();
-  const edit = await saved(updated.save(name, { ...draft, data: { note: "Pier" } }, actor));
+  const current = await updated.draft(name, draft.id, "en");
+  assert(current);
+  const edit = await saved(updated.save(name, { ...current, data: { note: "Pier" } }, actor));
   const published = await saved(updated.publish(name, edit, actor));
   const ids = [shared.id, translated.id, pending.id];
   expect(await media.getMany(ids)).toMatchObject([{ id: shared.id }, { id: translated.id }]);

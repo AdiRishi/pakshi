@@ -21,11 +21,17 @@ export type {
   DraftPage,
   PreviewGrant,
   Draft as ContentDraft,
-  Write as ContentWrite,
-  Decision,
-  Schedule,
-  Restore,
 } from "@repo/content-contract/site";
+
+interface EditorFields {
+  /** Every top-level field shown by the editor, including blank fields. */
+  readonly fields: readonly string[];
+}
+
+export type ContentWrite = Content.Write & EditorFields;
+export type Decision = Content.Decision & EditorFields;
+export type Schedule = Content.Schedule & EditorFields;
+export type Restore = Content.Restore & EditorFields;
 
 export type {
   MediaConfig,
@@ -116,6 +122,13 @@ function contentPath(collection: string, id?: string) {
   return id === undefined ? path : path + "/" + segment(id);
 }
 
+// Older Runtimes reject extra JSON properties but ignore query parameters on POST.
+function editorPath(path: string, fields: readonly string[]) {
+  const params = new URLSearchParams();
+  for (const field of fields) params.append("field", field);
+  return path + "?" + params;
+}
+
 function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -149,10 +162,10 @@ export function createStaffClient(base: URL) {
   function decide<T = Content.Change>(
     collection: string,
     action: string,
-    { id, locale, version }: Content.Decision,
+    { id, locale, version, fields }: Decision,
     extra?: Pick<Content.Schedule, "at"> | Pick<Content.Restore, "revision">,
   ) {
-    return request<T>(contentPath(collection, id) + "/" + action, "POST", {
+    return request<T>(editorPath(contentPath(collection, id) + "/" + action, fields), "POST", {
       id,
       locale,
       version,
@@ -217,30 +230,30 @@ export function createStaffClient(base: URL) {
           contentPath(collection, id) + "/history?" + search({ locale }),
         );
       },
-      save(collection: string, { id, locale, version, data }: Content.Write) {
-        return request<Content.Change>(contentPath(collection), "POST", {
+      save(collection: string, { id, locale, version, data, fields }: ContentWrite) {
+        return request<Content.Change>(editorPath(contentPath(collection), fields), "POST", {
           ...(id !== undefined && { id }),
           ...(version !== undefined && { version }),
           locale,
           data,
         });
       },
-      publish(collection: string, input: Content.Decision) {
+      publish(collection: string, input: Decision) {
         return decide(collection, "publish", input);
       },
-      withdraw(collection: string, input: Content.Decision) {
+      withdraw(collection: string, input: Decision) {
         return decide(collection, "withdraw", input);
       },
-      schedule(collection: string, input: Content.Schedule) {
+      schedule(collection: string, input: Schedule) {
         return decide(collection, "schedule", input, { at: input.at });
       },
-      cancel(collection: string, input: Content.Decision) {
+      cancel(collection: string, input: Decision) {
         return decide(collection, "cancel", input);
       },
-      restore(collection: string, input: Content.Restore) {
+      restore(collection: string, input: Restore) {
         return decide(collection, "restore", input, { revision: input.revision });
       },
-      preview(collection: string, input: Content.Decision) {
+      preview(collection: string, input: Decision) {
         return decide<Content.PreviewGrant>(collection, "preview", input);
       },
     },

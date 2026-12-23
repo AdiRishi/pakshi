@@ -75,15 +75,22 @@ Media retains files referenced by any recoverable revision. Disabling uploads pr
 
 ## Publish the revision that was reviewed
 
-An organiser corrects the meeting point on Harbour Loop. Saving the draft leaves the public calendar unchanged. When the organiser chooses **Publish**, Studio sends the version the organiser reviewed.
+An organiser corrects the meeting point on Harbour Loop. Saving the draft leaves the public calendar unchanged. When the organiser chooses **Publish**, Studio sends the version the organiser reviewed and the names of the fields on the form.
 
 ```ts title="Staff client"
 await staff.content.publish("walks", {
 	id: walkId,
 	locale: "en",
 	version: reviewedVersion,
+	fields: Object.keys(editorFields),
 })
 ```
+
+An open tab can fetch a newer draft while it still shows an older set of fields. If the fields have changed, Studio stops the save or publication. Choose **Reload** to open the current form in a new tab. The original tab keeps your unsaved work so you can copy it across.
+
+Custom editors using `@pakshi/staff` must pass `fields` on every Content write, decision and preview request. Use the top-level field names that built the form, including blank fields. A save replaces the visible values, so leaving a field out of `data` clears it.
+
+The client sends one `field` query parameter per name on each Content POST. The staff API returns HTTP 412 if the list is missing or differs from the collection. Keep the edit and reload the form before trying again.
 
 Before publishing, Content checks three things.
 
