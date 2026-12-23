@@ -11,9 +11,11 @@ export type Client<Config extends SiteConfig> = {
   readonly [Name in keyof Config["modules"]]: ReturnType<Config["modules"][Name]["client"]>;
 };
 
-export type RuntimeBinding<Config extends SiteConfig> = Parameters<
-  Config["modules"][keyof Config["modules"]]["client"]
->[0];
+// Infer from all client parameters at once so the binding must satisfy every module.
+export type RuntimeBinding<Config extends SiteConfig> =
+  Config["modules"][keyof Config["modules"]]["client"] extends (binding: infer Binding) => object
+    ? Binding
+    : never;
 
 export function createClient<Config extends SiteConfig>(
   config: Config,
