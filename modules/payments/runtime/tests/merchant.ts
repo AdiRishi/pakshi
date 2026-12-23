@@ -1,8 +1,10 @@
 import type {
   PaymentNotice,
   PaymentProvider,
+  PaymentRefund,
   PaymentRequest,
   PaymentSession,
+  RefundRequest,
 } from "@pakshi/payment-service";
 import { env } from "cloudflare:workers";
 import { Effect, Equal } from "effect";
@@ -113,8 +115,46 @@ export class Merchant implements PaymentProvider {
   }
 }
 
-export const setup = Effect.fnUntraced(function* (options: Partial<Payments.PaymentsOptions> = {}) {
-  const merchant = new Merchant();
+export class RefundingMerchant extends Merchant {
+  readonly issued = new Map<string, { request: RefundRequest; result: PaymentRefund }>();
+  nextStatus: PaymentRefund["status"] = "succeeded";
+  loseRefundReply = false;
+  reported: Partial<PaymentRefund> = {};
+
+  readonly refunds = {
+    start: async (request: RefundRequest) => {
+      const previous = this.issued.get(request.reference);
+      if (previous) {
+        if (!Equal.equals(previous.request, request)) throw new Error("Different refund terms");
+        return previous.result;
+      }
+      const result: PaymentRefund = {
+        id: crypto.randomUUID(),
+        paymentId: request.payment.paymentId,
+        amount: request.amount,
+        currency: request.payment.currency,
+        status: this.nextStatus,
+      };
+      this.issued.set(request.reference, { request, result });
+      if (this.loseRefundReply) throw new Error("Reply lost");
+      return result;
+    },
+    read: async (request: RefundRequest, refundId: string) => {
+      const item = this.issued.get(request.reference);
+      if (!item || item.result.id !== refundId || !Equal.equals(request, item.request)) {
+        throw new Error("Missing refund");
+      }
+      return { ...item.result, ...this.reported };
+    },
+  };
+}
+
+type FixtureOptions = Partial<Pick<Payments.PaymentsOptions, "fulfil" | "onRefund">> & {
+  provider?: Merchant;
+};
+
+export const setup = Effect.fnUntraced(function* (options: FixtureOptions = {}) {
+  const merchant = options.provider ?? new Merchant();
   const grants = new Map<string, Payments.PaidCheckout>();
   const reversals = new Map<string, Payments.RefundedCheckout>();
   const config: Payments.PaymentsOptions = {
