@@ -1,9 +1,38 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { isScalar, Values, type Collection, type ContentConfig } from "@repo/content-contract";
+import {
+  isScalar,
+  validateValues,
+  Values,
+  type Collection,
+  type ContentConfig,
+  Field,
+  type Fields,
+} from "@repo/content-contract";
 import { contentMediaTable } from "@repo/media-contract";
+import {
+  IncompatibleSchema,
+  legacyRows,
+  planCollections,
+  storedFields,
+  type CollectionTable,
+  type StorageField,
+} from "@repo/schema-plan";
 import * as Schema from "effect/Schema";
 
+import { missingReferences } from "./values.js";
+
 export const decodeValues = Schema.decodeUnknownSync(Schema.fromJsonString(Values));
+
+const decodeField = Schema.decodeUnknownSync(Schema.fromJsonString(Field));
+
+export async function storedCollection(db: D1Database, name: string, collection: Collection) {
+  const stored = await storedFields(db, table(name));
+  const hidden = stored.filter(({ name }) => !Object.hasOwn(collection.fields, name));
+  const fields = Object.fromEntries(
+    hidden.map(({ name, definition }) => [name, decodeField(definition)]),
+  );
+  return { ...collection, fields: { ...collection.fields, ...fields } };
+}
 
 // SQLite identifiers are case insensitive, even when quoted.
 export function table(collection: string) {
@@ -18,25 +47,118 @@ export function scalarFields({ fields }: Collection) {
   return Object.entries(fields).filter(([, field]) => isScalar(field));
 }
 
-function projection(name: string, collection: Collection) {
+function storageFields(fields: Fields): Fields {
+  return Object.fromEntries(
+    Object.entries(fields)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([name, field]) => [name, storageField(field)]),
+  );
+}
+
+function storageField(field: Field): Field {
+  const options = {
+    required: Boolean(field.required),
+    localized: Boolean(field.localized),
+    unique: Boolean(field.unique),
+  };
+  switch (field.type) {
+    case "reference":
+      return {
+        ...options,
+        type: field.type,
+        collection: field.collection,
+        many: Boolean(field.many),
+      };
+    case "group":
+      return { ...options, type: field.type, fields: storageFields(field.fields) };
+    case "blocks":
+      return {
+        ...options,
+        type: field.type,
+        blocks: Object.fromEntries(
+          Object.entries(field.blocks)
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([name, fields]) => [name, storageFields(fields)]),
+        ),
+      };
+    default:
+      return { ...options, type: field.type };
+  }
+}
+
+async function checkLegacy(
+  db: D1Database,
+  config: ContentConfig,
+  name: string,
+  collection: Collection,
+  columns: ReadonlySet<string>,
+) {
   const source = table(name);
-  const fields = scalarFields(collection);
-  const columns = fields.map(([key, field]) => {
-    const type = field.type === "number" || field.type === "boolean" ? "REAL" : "TEXT";
-    return `${column(key)} ${type}`;
-  });
-  const ddl = [
-    `CREATE TABLE IF NOT EXISTS ${source} (
-     id TEXT NOT NULL REFERENCES content_entries(id),
-     locale TEXT NOT NULL,
-     revision TEXT NOT NULL REFERENCES content_revisions(revision),
-     data TEXT NOT NULL,
-     withdrawn INTEGER NOT NULL,
-     ${columns.length ? columns.join(", ") + "," : ""}
-     PRIMARY KEY (id,locale)
-   ) STRICT`,
-  ];
-  for (const [key, field] of fields) {
+  const { results: triggers } = await db
+    .prepare("SELECT name FROM sqlite_schema WHERE type='trigger' AND tbl_name=?")
+    .bind(source)
+    .all<{ name: string }>();
+  for (const [key, field] of scalarFields(collection)) {
+    if (!columns.has(column(key))) continue;
+    const unique = triggers.some((trigger) => trigger.name === `${source}_check_${column(key)}`);
+    if (unique !== Boolean(field.unique))
+      throw new IncompatibleSchema(`content.${name}.${key}`, "cannot change its uniqueness rule");
+    if (unique) {
+      const { results } = await db
+        .prepare("SELECT name FROM pragma_index_info(?) ORDER BY seqno")
+        .bind(`${source}_unique_${column(key)}`)
+        .all<{ name: string }>();
+      const expected = field.localized ? ["locale", column(key)] : [column(key)];
+      if (results.map((row) => row.name).join() !== expected.join())
+        throw new IncompatibleSchema(
+          `content.${name}.${key}`,
+          "cannot change the scope of uniqueness",
+        );
+    }
+  }
+  const snapshots = legacyRows<{ kind: string; data: string }>(
+    db,
+    `SELECT 'shared' AS kind, shared AS data FROM content_entries WHERE collection=?1
+    UNION ALL SELECT 'translation', t.data FROM content_translations t
+      JOIN content_entries e ON e.id=t.id WHERE e.collection=?1
+    UNION ALL SELECT r.action, r.data FROM content_revisions r
+      JOIN content_entries e ON e.id=r.id WHERE e.collection=?1
+    UNION ALL SELECT 'publish', data FROM ${source} WHERE withdrawn=0`,
+    name,
+  );
+  for await (const row of snapshots) {
+    const values = decodeValues(row.data);
+    const errors = validateValues(
+      config,
+      name,
+      values,
+      row.kind === "publish" || row.kind === "schedule",
+    );
+    const invalid =
+      Object.keys(errors)[0] ?? Object.keys(await missingReferences(db, collection, values))[0];
+    if (invalid)
+      throw new IncompatibleSchema(`content.${name}.${invalid}`, "has incompatible stored content");
+    if (row.kind === "shared" || row.kind === "translation") {
+      for (const key of Object.keys(values)) {
+        if (Boolean(collection.fields[key]?.localized) !== (row.kind === "translation"))
+          throw new IncompatibleSchema(
+            `content.${name}.${key}`,
+            "cannot change how translations are stored",
+          );
+      }
+    }
+  }
+}
+
+function projection(
+  db: D1Database,
+  config: ContentConfig,
+  name: string,
+  collection: Collection,
+): CollectionTable {
+  const source = table(name);
+  const ddl: string[] = [];
+  for (const [key, field] of scalarFields(collection)) {
     if (!field.unique) continue;
     const col = column(key);
     const locale = field.localized ? "locale = NEW.locale AND " : "";
@@ -57,10 +179,33 @@ function projection(name: string, collection: Collection) {
     ddl.push(`CREATE INDEX IF NOT EXISTS ${source}_idx_${cols.join("_")}
       ON ${source} (locale, ${cols.join(", ")}, id) WHERE withdrawn = 0`);
   }
-  return ddl;
+  return {
+    name: `content.${name}`,
+    table: source,
+    fields: Object.entries(collection.fields).map(([name, field]): StorageField => {
+      const base = {
+        name,
+        definition: JSON.stringify(storageField(field)),
+        required: Boolean(field.required),
+      };
+      if (!isScalar(field)) return base;
+      const type = field.type === "number" || field.type === "boolean" ? "REAL" : "TEXT";
+      return { ...base, column: { name: column(name), type, notNull: false } };
+    }),
+    checkLegacy: (columns) => checkLegacy(db, config, name, collection, columns),
+    systemColumns: [
+      "id TEXT NOT NULL REFERENCES content_entries(id)",
+      "locale TEXT NOT NULL",
+      "revision TEXT NOT NULL REFERENCES content_revisions(revision)",
+      "data TEXT NOT NULL",
+      "withdrawn INTEGER NOT NULL",
+    ],
+    constraint: "PRIMARY KEY (id,locale)",
+    indexes: ddl,
+  };
 }
 
-export async function initialize(db: D1Database, config: ContentConfig) {
+export async function planSchema(db: D1Database, config: ContentConfig) {
   const statements = [
     `CREATE TABLE IF NOT EXISTS content_environment (
       singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL
@@ -102,11 +247,14 @@ export async function initialize(db: D1Database, config: ContentConfig) {
       locale TEXT NOT NULL, version TEXT NOT NULL, expires_at INTEGER NOT NULL
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_expiry ON content_previews(expires_at)",
-    ...Object.entries(config.collections).flatMap(([name, collection]) =>
-      projection(name, collection),
-    ),
   ];
-  await db.batch(statements.map((statement) => db.prepare(statement)));
+  const projections = await planCollections(
+    db,
+    Object.entries(config.collections).map(([name, collection]) =>
+      projection(db, config, name, collection),
+    ),
+  );
+  return [...statements.map((statement) => db.prepare(statement)), ...projections];
 }
 
 export async function digest(text: string) {

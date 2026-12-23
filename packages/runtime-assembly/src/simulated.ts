@@ -52,8 +52,14 @@ export function simulatedWorker(
   };
 }
 
-export async function initializeRuntime(runtime: Miniflare, token: string, runId: string) {
-  const response = await runtime.dispatchFetch("http://127.0.0.1/initialize", {
+export async function initializeRuntime(
+  runtime: Miniflare,
+  token: string,
+  runId: string,
+  target?: string,
+) {
+  const worker = await runtime.getWorker(target);
+  const response = await worker.fetch("http://127.0.0.1/initialize", {
     method: "POST",
     headers: { authorization: "Bearer " + token },
   });

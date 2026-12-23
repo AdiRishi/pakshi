@@ -29,6 +29,7 @@ export interface BackupSource {
   readonly databaseId?: string;
   moduleTables?(): Promise<string[]>;
   hasFormRetention?(): Promise<boolean>;
+  hasCollectionFields?(): Promise<boolean>;
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
@@ -46,9 +47,9 @@ const identity = z.strictObject({
 export type BackupIdentity = z.infer<typeof identity>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
-const currentFormat = 3;
+const currentFormat = 4;
 const manifest = z.strictObject({
-  format: z.literal([1, 2, currentFormat]),
+  format: z.literal([1, 2, 3, currentFormat]),
   identity,
   buildId: digest,
   bookmark: z.string().min(1),
@@ -160,8 +161,12 @@ export async function createBackup(options: {
     const build = decodeBuild(data);
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
-    const format =
-      build.config.forms && (await source.hasFormRetention?.()) === false ? 2 : currentFormat;
+    const { forms, content, data: records } = build.config;
+    let format: Manifest["format"] = forms && (await source.hasFormRetention?.()) === false ? 2 : 3;
+    if ((content || records) && (await source.hasCollectionFields?.()) !== false) {
+      if (format === 2) throw new Error("Collection metadata requires a complete Forms schema.");
+      format = currentFormat;
+    }
     if (build.config.extensions && !source.moduleTables)
       throw new Error("Cannot list module tables.");
     const moduleTables = build.config.extensions ? await source.moduleTables?.() : [];

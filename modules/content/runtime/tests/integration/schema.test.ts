@@ -1,0 +1,293 @@
+import type { Change, Collection, Fields } from "@repo/content-contract";
+import { env } from "cloudflare:workers";
+import { assert, expect, it } from "vitest";
+
+import { makeContent } from "../../src/index.ts";
+
+const title = { type: "text", localized: true, required: true } as const;
+const actor = "publisher";
+
+function open(fields: Fields, indexes?: NonNullable<Collection["indexes"]>) {
+  return makeContent(env.DB, {
+    id: "content",
+    defaultLocale: "en",
+    locales: ["en", "fr"],
+    collections: { walks: { publishing: true, fields, indexes: indexes ?? [] } },
+  });
+}
+
+async function saved(change: Promise<Change>) {
+  const result = await change;
+  assert(result.status === "saved", JSON.stringify(result));
+  return result.draft;
+}
+
+it("adds an indexed field to published walks without changing the reviewed draft or live revision", async () => {
+  const original = open({ title });
+  await original.initialize();
+  const first = await saved(
+    original.save("walks", { locale: "en", data: { title: "Pier" } }, actor),
+  );
+  const live = await saved(original.publish("walks", first, actor));
+  const next = open(
+    { distance: { type: "number" }, title: { ...title, label: "Name", multiline: true } },
+    [["distance"]],
+  );
+  await next.initialize();
+  await next.initialize();
+  expect(await next.draft("walks", first.id, "en")).toEqual(live);
+  const query = { where: { distance: 5 } };
+  expect((await next.list("walks", query)).items).toEqual([]);
+  const edit = await saved(
+    next.save("walks", { ...live, data: { ...live.data, distance: 5 } }, actor),
+  );
+  expect(await next.get("walks", first.id, {})).toEqual(live.live);
+  const published = await saved(next.publish("walks", edit, actor));
+  expect((await next.list("walks", query)).items).toEqual([published.live]);
+});
+
+it("keeps hidden shared and translated draft values separate from their published values", async () => {
+  const full = open({
+    title,
+    distance: { type: "number" },
+    note: { type: "text", localized: true },
+  });
+  await full.initialize();
+  const data = { title: "Pier", distance: 5, note: "Live note" };
+  const first = await saved(full.save("walks", { locale: "en", data }, actor));
+  const live = await saved(full.publish("walks", first, actor));
+  const pending = { title: "Pier", distance: 9, note: "Draft note" };
+  const draft = await saved(full.save("walks", { ...live, data: pending }, actor));
+  const limited = open({ title });
+  await limited.initialize();
+  const visible = { title: "Pier" };
+  expect((await limited.get("walks", draft.id, {}))?.data).toEqual(visible);
+  expect((await limited.draft("walks", draft.id, "en"))?.data).toEqual(visible);
+  expect((await limited.drafts("walks", { locale: "en", q: "Draft note" })).items).toEqual([]);
+  expect((await limited.history("walks", draft.id, "en"))[0]?.data).toEqual(visible);
+  const grant = await limited.issuePreview("walks", draft);
+  assert(grant);
+  expect((await limited.preview(grant.token))?.data).toEqual(visible);
+  const edit = await saved(limited.save("walks", { ...draft, data: { title: "Harbour" } }, actor));
+  await saved(limited.publish("walks", edit, actor));
+
+  await full.initialize();
+  const restored = await full.draft("walks", draft.id, "en");
+  expect(restored?.data).toEqual({ ...pending, title: "Harbour" });
+  expect(restored?.live?.data).toEqual({ ...data, title: "Harbour" });
+  expect((await full.list("walks", { where: { distance: 5 } })).items).toEqual([restored?.live]);
+});
+
+it("rejects changes to field meaning and new requirements before replacing a working definition", async () => {
+  const original = open({ title, distance: { type: "number" } });
+  await original.initialize();
+  const first = await saved(
+    original.save("walks", { locale: "en", data: { title: "Pier" } }, actor),
+  );
+  for (const fields of [
+    { title: { ...title, type: "datetime" } },
+    { title: { ...title, localized: false } },
+    { title: { ...title, unique: true } },
+    { title, distance: { type: "boolean" } },
+    { title, distance: { type: "number", required: true } },
+    { title, startsAt: { type: "datetime", required: true } },
+  ] satisfies Fields[]) {
+    await expect(open(fields).initialize()).rejects.toThrow(/walks\..*--fresh/u);
+  }
+  const published = await saved(original.publish("walks", first, actor));
+  expect(published.live?.data).toEqual({ title: "Pier" });
+});
+
+it("adopts older content only when both the saved translations and live values match", async () => {
+  const setup = [
+    "CREATE TABLE content_entries(id TEXT PRIMARY KEY, collection TEXT NOT NULL, shared TEXT NOT NULL, version TEXT NOT NULL UNIQUE, updated_at INTEGER NOT NULL) STRICT",
+    "CREATE TABLE content_translations(id TEXT NOT NULL, locale TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(id,locale)) STRICT",
+    "CREATE TABLE content_revisions(revision TEXT PRIMARY KEY, id TEXT NOT NULL, locale TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT",
+    "CREATE TABLE content_live_77616c6b73(id TEXT NOT NULL, locale TEXT NOT NULL, revision TEXT NOT NULL, data TEXT NOT NULL, withdrawn INTEGER NOT NULL, f_7469746c65 TEXT, PRIMARY KEY(id,locale)) STRICT",
+    "INSERT INTO content_entries VALUES ('one', 'walks', '{}', 'v1', 10)",
+    `INSERT INTO content_translations VALUES ('one','en','{"title":"New pier"}')`,
+    `INSERT INTO content_revisions VALUES ('first','one','en','publish','editor','{"title":"Pier"}',9)`,
+    `INSERT INTO content_live_77616c6b73 VALUES ('one','en','first','{"title":"Pier"}',0,'Pier')`,
+  ];
+  await env.DB.batch(setup.map((statement) => env.DB.prepare(statement)));
+  for (const field of [
+    { type: "number", localized: true },
+    { type: "datetime", localized: true },
+    { type: "reference", collection: "walks", localized: true },
+    { type: "text" },
+    { ...title, unique: true },
+  ] as const) {
+    await expect(open({ title: field }).initialize()).rejects.toThrow(/walks\.title/u);
+  }
+  const upgraded = open({ title, estimate: { type: "number" } });
+  await upgraded.initialize();
+  const draft = await upgraded.draft("walks", "one", "en");
+  assert(draft);
+  expect(draft.data).toEqual({ title: "New pier" });
+  expect(draft.live?.data).toEqual({ title: "Pier" });
+  const edited = await saved(
+    upgraded.save("walks", { ...draft, data: { ...draft.data, estimate: 12 } }, actor),
+  );
+  const published = await saved(upgraded.publish("walks", edited, actor));
+  expect(published.live?.data).toEqual({ title: "New pier", estimate: 12 });
+});
+
+it("counts hidden and system columns against the D1 limit", async () => {
+  function phase(prefix: string, count: number) {
+    return open(
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [prefix + index, { type: "number" }]),
+      ),
+    );
+  }
+  const first = phase("original", 80);
+  await first.initialize();
+  const initial = await saved(
+    first.save("walks", { locale: "en", data: { original0: 10 } }, actor),
+  );
+  const previous = await saved(first.publish("walks", initial, actor));
+  const last = phase("added", 15);
+  await last.initialize();
+  await expect(phase("overflow", 1).initialize()).rejects.toThrow(/walks.*100/u);
+  const draft = await saved(last.save("walks", { ...previous, data: { added0: 6 } }, actor));
+  const live = await saved(last.publish("walks", draft, actor));
+  expect(live.live?.data).toEqual({ added0: 6 });
+  expect((await first.get("walks", draft.id, {}))?.data).toEqual({ original0: 10 });
+});
+
+it("remembers the shape of hidden references and grouped fields", async () => {
+  const route = {
+    type: "group",
+    fields: { name: { type: "text" }, length: { type: "number" } },
+  } as const;
+  const related = { type: "reference", collection: "walks", many: true } as const;
+  await open({ title, route, related }).initialize();
+  await open({ title }).initialize();
+  await expect(open({ title, related: { ...related, many: false } }).initialize()).rejects.toThrow(
+    /walks\.related/u,
+  );
+  await expect(
+    open({
+      title,
+      route: { type: "group", fields: { name: { type: "text" }, length: { type: "boolean" } } },
+    }).initialize(),
+  ).rejects.toThrow(/walks\.route/u);
+  const reordered = open({
+    title,
+    related,
+    route: {
+      type: "group",
+      fields: {
+        length: { type: "number", label: "Length" },
+        name: { type: "text", multiline: true },
+      },
+    },
+  });
+  await reordered.initialize();
+  const draft = await saved(
+    reordered.save("walks", { locale: "en", data: { title: "Pier", route: { length: 6 } } }, actor),
+  );
+  expect(draft.data.route).toEqual({ length: 6 });
+});
+
+it("a new translation inherits only the live value of a hidden shared field", async () => {
+  const full = open({
+    title,
+    distance: { type: "number" },
+    note: { type: "text", localized: true },
+  });
+  await full.initialize();
+  const first = await saved(
+    full.save(
+      "walks",
+      {
+        locale: "en",
+        data: { title: "Pier", distance: 5, note: "English only" },
+      },
+      actor,
+    ),
+  );
+  const live = await saved(full.publish("walks", first, actor));
+  await saved(full.save("walks", { ...live, data: { ...live.data, distance: 9 } }, actor));
+
+  const limited = open({ title });
+  await limited.initialize();
+  const french = await limited.draft("walks", first.id, "fr");
+  assert(french);
+  const edit = await saved(limited.save("walks", { ...french, data: { title: "Quai" } }, actor));
+  await saved(limited.publish("walks", edit, actor));
+
+  await full.initialize();
+  const restored = await full.draft("walks", first.id, "fr");
+  expect(restored?.data).toEqual({ title: "Quai", distance: 9 });
+  expect(restored?.live?.data).toEqual({ title: "Quai", distance: 5 });
+});
+
+it("keeps a French schedule when an English edit reorders an unchanged group", async () => {
+  const name = { type: "text" } as const;
+  const length = { type: "number" } as const;
+  const original = open({ title, route: { type: "group", fields: { name, length } } });
+  await original.initialize();
+  const route = { name: "Shore", length: 6 };
+  const first = await saved(
+    original.save("walks", { locale: "fr", data: { title: "Quai", route } }, actor),
+  );
+  const at = Date.now() + 600_000;
+  await saved(original.schedule("walks", { ...first, at }, actor));
+  const reordered = open({ title, route: { type: "group", fields: { length, name } } });
+  await reordered.initialize();
+  const english = await reordered.draft("walks", first.id, "en");
+  assert(english);
+  const edited = await saved(
+    reordered.save(
+      "walks",
+      {
+        ...english,
+        data: { title: "Pier", route: { length: 6, name: "Shore" } },
+      },
+      actor,
+    ),
+  );
+  await saved(reordered.publish("walks", edited, actor));
+  expect((await original.draft("walks", first.id, "fr"))?.scheduledAt).toBe(at);
+});
+
+it("preserves the locale scope of a legacy unique field before the first slug is used", async () => {
+  const slug = { type: "text", unique: true, localized: true } as const;
+  const original = open({ title, slug });
+  await original.initialize();
+  await env.DB.prepare("DROP TABLE collection_fields").run();
+  await expect(open({ title, slug: { ...slug, localized: false } }).initialize()).rejects.toThrow(
+    /walks\.slug/u,
+  );
+  await original.initialize();
+});
+
+it("restoring a cancellation or withdrawal recovers hidden draft values", async () => {
+  const full = open({
+    title,
+    length: { type: "number" },
+    notes: { type: "text", localized: true },
+  });
+  await full.initialize();
+  const data = { title: "Pier", length: 6, notes: "Low tide" };
+  const first = await saved(full.save("walks", { locale: "en", data }, actor));
+  const live = await saved(full.publish("walks", first, actor));
+  await saved(full.schedule("walks", { ...live, at: Date.now() + 600_000 }, actor));
+  const limited = open({ title });
+  await limited.initialize();
+  const current = await limited.draft("walks", first.id, "en");
+  assert(current);
+  const canceled = await saved(limited.cancel("walks", current, actor));
+  await saved(limited.withdraw("walks", canceled, actor));
+  await full.initialize();
+  const history = await full.history("walks", first.id, "en");
+  for (const action of ["cancel", "withdraw"]) {
+    const revision = history.find((item) => item.action === action);
+    assert(revision);
+    const draft = await full.draft("walks", first.id, "en");
+    assert(draft);
+    const restored = await saved(full.restore("walks", { ...draft, revision: revision.id }, actor));
+    expect(restored.data).toEqual(data);
+  }
+});

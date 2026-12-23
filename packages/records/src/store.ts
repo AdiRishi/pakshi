@@ -1,4 +1,11 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import {
+  IncompatibleSchema,
+  initializeCollections,
+  legacyRows,
+  planCollections,
+  type CollectionTable,
+} from "@repo/schema-plan";
 import { DateTime, Option, Schema } from "effect";
 
 import type {
@@ -22,7 +29,8 @@ const date = Schema.String.check(
   }),
 );
 const dates = Schema.Array(date).check(Schema.isNonEmpty(), Schema.isUnique());
-const decodeDates = Schema.decodeUnknownSync(Schema.fromJsonString(dates));
+const storedDates = Schema.fromJsonString(dates);
+const decodeDates = Schema.decodeUnknownSync(storedDates);
 const schemas = { text, integer: Schema.Int, date, dates };
 
 interface Row {
@@ -51,7 +59,7 @@ function fields(definition: Collection["fields"], managed: boolean) {
   }));
 }
 
-function collection(name: string, definition: Collection) {
+function collection(db: D1Database, name: string, definition: Collection) {
   const table = recordTable(name);
   const visitor = fields(definition.fields, false);
   const staff = fields(definition.managed, true);
@@ -79,28 +87,53 @@ function collection(name: string, definition: Collection) {
     };
   }
 
-  const columns = all.map(
-    ({ column, type, managed }) =>
-      `${column} ${type === "integer" ? "INTEGER" : "TEXT"}${managed ? "" : " NOT NULL"}`,
-  );
+  async function checkLegacy() {
+    const validators = all.map(({ name, column, type }) => ({
+      name,
+      column,
+      decode: Schema.decodeUnknownOption(type === "dates" ? storedDates : schemas[type]),
+    }));
+    for await (const row of legacyRows<Row>(db, `SELECT * FROM ${table} ORDER BY id`)) {
+      for (const field of validators) {
+        const value = row[field.column];
+        if (value != null && Option.isNone(field.decode(value))) {
+          throw new IncompatibleSchema(
+            `data.${name}.${field.name}`,
+            "has incompatible stored values",
+          );
+        }
+      }
+    }
+  }
+
   return {
     table,
     record,
     decodeCreate: Schema.decodeUnknownOption(create, { onExcessProperty: "error" }),
     decodeUpdate: Schema.decodeUnknownOption(update, { onExcessProperty: "error" }),
-    schema: [
-      `CREATE TABLE IF NOT EXISTS ${table} (
-        id TEXT PRIMARY KEY,
-        owner TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL,
-        version TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        ${columns.join(", ")},
-        UNIQUE (owner, idempotency_key)
-      ) STRICT`,
-      `CREATE INDEX IF NOT EXISTS ${table}_recent ON ${table}(created_at DESC, id DESC)`,
-      `CREATE INDEX IF NOT EXISTS ${table}_owner ON ${table}(owner, created_at DESC, id DESC)`,
-    ],
+    schema: {
+      name: `data.${name}`,
+      table,
+      fields: all.map(({ name, type, column, managed }) => ({
+        name,
+        definition: type,
+        required: !managed,
+        column: { name: column, type: type === "integer" ? "INTEGER" : "TEXT", notNull: !managed },
+      })),
+      checkLegacy,
+      systemColumns: [
+        "id TEXT PRIMARY KEY",
+        "owner TEXT NOT NULL",
+        "idempotency_key TEXT NOT NULL",
+        "version TEXT NOT NULL",
+        "created_at INTEGER NOT NULL",
+      ],
+      constraint: "UNIQUE (owner, idempotency_key)",
+      indexes: [
+        `CREATE INDEX IF NOT EXISTS ${table}_recent ON ${table}(created_at DESC, id DESC)`,
+        `CREATE INDEX IF NOT EXISTS ${table}_owner ON ${table}(owner, created_at DESC, id DESC)`,
+      ],
+    } satisfies CollectionTable,
   };
 }
 
@@ -115,13 +148,15 @@ export function makeRecords(db: D1Database, config: DataConfig) {
   const collections = new Map(
     Object.entries(config.collections).map(([name, definition]) => [
       name,
-      collection(name, definition),
+      collection(db, name, definition),
     ]),
   );
 
-  async function initialize() {
-    const statements = [...collections.values()].flatMap(({ schema }) => schema);
-    await db.batch(statements.map((sql) => db.prepare(sql)));
+  function plan() {
+    return planCollections(
+      db,
+      [...collections.values()].map(({ schema }) => schema),
+    );
   }
 
   async function create(
@@ -226,5 +261,5 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     return { status: (await get(name, id)) ? "conflict" : "missing" };
   }
 
-  return { initialize, create, list, get, update };
+  return { plan, initialize: () => initializeCollections(db, plan), create, list, get, update };
 }

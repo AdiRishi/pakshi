@@ -3,6 +3,7 @@ import { constants as sqlite, DatabaseSync } from "node:sqlite";
 import { hasFormFiles } from "@repo/module-plan";
 import { recordTable } from "@repo/records";
 import type { ReleaseBuild } from "@repo/release-format";
+import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
 export const formTables = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
@@ -21,6 +22,7 @@ const allowed = new Set([
   ...formTables,
   ...retentionTables,
   ...content,
+  schemaTable,
   ...media,
   "forms_uploads",
   ...deliveries,
@@ -42,7 +44,7 @@ export function isBackupTable(name: string) {
 
 export function backupTables(
   { config }: ReleaseBuild,
-  format: 1 | 2 | 3,
+  format: 1 | 2 | 3 | 4,
   moduleTables: string[] = [],
 ) {
   const tables: string[] = [];
@@ -69,6 +71,7 @@ export function backupTables(
     if (format < 3) throw new Error("A Forms webhook requires a complete retention schema.");
     tables.push("forms_webhook_deliveries");
   }
+  if (format >= 4 && (config.content || config.data)) tables.push(schemaTable);
   if (config.content) {
     tables.push(...content);
     for (const name of Object.keys(config.content.collections)) {

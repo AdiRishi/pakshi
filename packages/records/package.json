@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/schema-plan": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
