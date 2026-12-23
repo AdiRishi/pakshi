@@ -31,6 +31,56 @@ Check `receipt.delivery` for email and `receipt.webhook` for the webhook. Either
 
 The report identifies the current build and Runtime. It counts retained requests, pending and failed emails and webhooks, publications due and incomplete uploads at least 24 hours old. A missing delivery table gives `null` counts. An empty queue gives zero. The report omits answers, guest identifiers, retry fingerprints, destinations and provider error messages.
 
+## Explain a problem before changing anything
+
+A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Ask them to [report the locked walk](/audio-walks#report-a-locked-walk) while signed in. Set `REFERENCE` to the code they give you, such as `pk_8f3221e9b70cb843`.
+
+Use the same deployment state and permissions as for a [form receipt](#inspect-a-form-receipt). A reference grants no access to the site, the purchase or the report.
+
+For standalone hosting, run this command in the site directory.
+
+```sh
+pnpm exec pakshi inspect "$REFERENCE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+For managed hosting, run this command as the project owner in the Pakshi checkout.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" inspect walks "$REFERENCE"
+```
+
+Read the `purchase` field in the JSON report.
+
+```json title="A listener signed in with a different account"
+{
+	"payment": "verified",
+	"grant": "granted",
+	"recipientAccess": "granted",
+	"listenerAccess": "denied",
+	"reportedVisit": "denied",
+	"accountAtReport": "different"
+}
+```
+
+The payment cleared and the recipient has access. Ask the listener to sign in with the account that received the recording. On sites that support gifts, that account can differ from the buyer's. The report omits both email addresses, account IDs, credentials and payment details.
+
+| Field | What to check |
+| --- | --- |
+| `payment` | Payments verified the charge, is still checking it (`pending`), or recorded an `expired` checkout. A `covered` checkout had nothing to pay. |
+| `grant` | This checkout's grant for the recording is `granted`, `missing` or `inactive`. Check for a refund or a membership outside its paid period before replacing a grant. |
+| `recipientAccess` | Can the saved recipient listen now? An earlier purchase or a pass can still grant access while another payment is pending. |
+| `listenerAccess` | Can the account that reported the visit listen now? Access can change after the report. |
+| `reportedVisit` | Did Access grant or deny playback when the listener asked for help? Ordinary playback checks leave no support record. |
+| `accountAtReport` | The listener's account matches the `recipient`, is `different` or is `unknown`. |
+
+If the listener omitted the checkout ID or the checkout did not include this recording, the visit still has its own result. The purchase and account comparison stay `unknown`. References expire after 24 hours. An expired reference or a reference from another environment returns `unknown` for every field. Scheduled work removes expired reports.
+
+You can also set `REFERENCE` to the checkout UUID. The visit, listener and account comparison stay `unknown`. A checkout for several recordings needs a report to identify which recording to check. A UUID with a Forms record still returns the form receipt.
+
+Inspection reads the saved agreements and grants in D1, even after the request logs expire. It does not contact the provider or change access.
+
+Keep [repairs](#choose-the-smallest-repair) separate from every diagnostic report. Retrying a delivery, changing access and restoring data each require their own permission. Check the current state before each repair and record who made it.
+
 ## Rehearse a recovery
 
 Choose a private destination outside the source tree. Each run needs a new directory. Schedule the export for a quiet period because [D1 can temporarily block queries during export](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/). The operator needs permission to export D1 and read the site's R2 objects.

@@ -176,7 +176,10 @@ const docs = Command.make("docs", {}, () =>
       if (module.id === "access") {
         yield* Console.log(`Access
   Check await ${operation}.has(resource) before returning private files.
-  Use ${operation}.hasMany(resources) for a list. Disable shared caching.`);
+  Use ${operation}.hasMany(resources) for a list. Disable shared caching.
+  When a signed-in listener asks for help, call await ${operation}.reportProblem({ resource, checkoutId }).
+  Omit checkoutId if unknown. Give the listener the reference when status is "reported".
+  An authorised operator can look up the reference with pakshi inspect.`);
         continue;
       }
       if (module.id === "subscriptions") {

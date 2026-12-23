@@ -66,6 +66,23 @@ return streamPrivateAudio(stop)
 
 Here `stop` comes from the site's own Harbour Loop track list. The site chooses the free sample and implements the player. Pakshi checks the signed-in customer's grants. A private file must pass the same check even when requested directly.
 
+## Report a locked walk
+
+Suppose the listener signs in on the phone but still sees a locked second stop. In Weekend Walks they can open **Report a problem** and copy the **Checkout ID** from the purchase page on the laptop. They can also leave the field blank to report just the visit.
+
+When the listener chooses **Get a support reference**, the site calls Access in a server function.
+
+```ts title="Report this visit"
+const result = await site.access.reportProblem({
+	resource: "harbour-loop",
+	...(checkoutId && { checkoutId }),
+})
+```
+
+The Runtime checks the session and the listener's access again. A `reported` result contains a `reference` and an `expiresAt` time in Unix milliseconds. Ask the listener to give the reference to the club within 24 hours. If the result is `forbidden`, ask them to sign in again. For `invalid`, ask them to check the ID or leave it blank.
+
+The ID can refer to a purchase on a different account. The site receives no information about that account or its payment. Only an [authorised operator can inspect the reference](/operations/recovery#explain-a-problem-before-changing-anything). Keep using `site.access.has` to decide whether to play the recording.
+
 ## Remember the last stop
 
 The club wants each purchase to come with a fresh field journal. Pakshi knows that a payment cleared. Only the club knows what a walker should find in a journal.
