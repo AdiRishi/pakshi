@@ -10,9 +10,11 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@repo/hostnames": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:"

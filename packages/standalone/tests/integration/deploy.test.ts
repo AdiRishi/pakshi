@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempDisposableSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
-import { deploy, rollback } from "@repo/standalone";
+import { deploy, manageDomain, readStandalone, rollback } from "@repo/standalone";
 
 const target = { accountId: "a".repeat(32), name: "walks" };
 
@@ -260,4 +267,86 @@ await test("retrying a rollback after the activation reply is lost keeps the res
   const recovered = await rollback(target, host);
   assert.equal(recovered.buildId, original.buildId);
   assert.equal(recovered.deployment, 3);
+});
+
+await test("a standalone hostname survives a lost status response and republish, and detach only removes its recorded binding", async (context) => {
+  const { host, active } = cloud(context);
+  const hostname = "walks.example.com";
+  const zoneId = "b".repeat(32);
+  const attach = { ...target, action: "attach" as const, hostname, zoneId };
+  const detach = { ...target, action: "detach" as const, hostname };
+  const resourceId = "c".repeat(32);
+  let connected = false;
+  let available = false;
+  const domainHost: NonNullable<Parameters<typeof manageDomain>[1]> = {
+    ...host,
+    createDomainProvider() {
+      return {
+        async attach(binding) {
+          assert.deepEqual(binding, { kind: "worker", hostname, zoneId, service: target.name });
+          if (connected) throw new Error("Existing binding.");
+          connected = true;
+          return resourceId;
+        },
+        async status(binding, id) {
+          assert.equal(binding.hostname, hostname);
+          assert.equal(id, resourceId);
+          if (!available) throw new Error("Timeout");
+          return {
+            active: connected,
+            hostnameStatus: "active",
+            certificateStatus: "active",
+            records: [],
+          };
+        },
+        async detach(binding, id) {
+          assert.equal(binding.service, target.name);
+          assert.equal(id, resourceId);
+          connected = false;
+        },
+      };
+    },
+  };
+
+  await assert.rejects(manageDomain(attach, domainHost), /No deployment ledger/u);
+  assert.equal(existsSync(".pakshi/deployments"), false);
+  await deploy(publish(save("map")), host);
+  await assert.rejects(manageDomain(attach, domainHost), /Timeout/u);
+  available = true;
+  await deploy(publish(save("grid")), host);
+  assert.equal((await manageDomain(attach, domainHost)).status, "active");
+  await assert.rejects(
+    manageDomain({ ...detach, hostname: "other.example.com" }, domainHost),
+    /already connected/u,
+  );
+  const live = active.get(target.name);
+  assert.ok(live);
+  active.set(target.name, { ...live, id: "another-deployment" });
+  await assert.rejects(manageDomain(detach, domainHost), /outside this ledger/u);
+  assert.ok(connected);
+  active.set(target.name, live);
+  await manageDomain(detach, domainHost);
+  assert.equal(connected, false);
+  await assert.rejects(
+    manageDomain({ ...target, action: "status", hostname }, domainHost),
+    /no connected domain/u,
+  );
+});
+
+await test("inspection rejects a replaced Runtime even when the site deployment is unchanged", async (context) => {
+  const { host, active } = cloud(context);
+  await deploy(publish(save("map")), host);
+  active.set("walks-runtime", { id: "unexpected", versionId: "replacement" });
+  await assert.rejects(
+    readStandalone(
+      target,
+      { action: "inspect" },
+      {
+        ...host,
+        installedStorage: async () => ({ databaseId: "db-1" }),
+        verifyRuntimeStorage: async () => "replacement",
+      },
+    ),
+    /outside this ledger/u,
+  );
 });

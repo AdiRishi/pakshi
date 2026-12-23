@@ -68,7 +68,9 @@ These platform limits are not enough by themselves. A single cheap request can s
 
 ### Connect a custom domain
 
-Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/) to connect customer domains. Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
+For [standalone hosting](/operations/domains), the CLI attaches a single unused subdomain directly to the Site Worker. On a private managed installation, the operator can attach an unused subdomain in the host's account to the dispatcher. Managed projects must publish a fresh TXT proof for each assignment. Keep the original `workers.dev` address for deployment checks and draft previews.
+
+For domains in other accounts, Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/) to connect customer domains. Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
 
 The owner proves control of the domain and adds a CNAME for a subdomain such as `www.example.com`. Pakshi Cloud activates the hostname only after Cloudflare verifies ownership and the certificate is ready. For a root domain such as `example.com`, the host must check the DNS provider's capabilities or arrange a redirect. The default design requires neither Enterprise apex proxying nor custom hostname metadata.
 

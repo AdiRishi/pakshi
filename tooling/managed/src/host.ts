@@ -6,7 +6,13 @@ import { fileURLToPath } from "node:url";
 import { controlConfigSchema, projectAccessSchema } from "@repo/cloud-client";
 import { projectSchema } from "@repo/domains";
 import { cloudflareToken, provisionControl, provisionDatabase } from "@repo/provision";
-import { getSubdomain, uploadWorker } from "@repo/publish-worker";
+import {
+  activeDeployment,
+  cloudflare,
+  getSubdomain,
+  uploadWorker,
+  type CloudflareAuth,
+} from "@repo/publish-worker";
 import { build } from "esbuild";
 import { z } from "zod";
 
@@ -50,7 +56,56 @@ export async function bundle(entry: string) {
   return file.text;
 }
 
-export async function openHost(directory: string, setup: boolean) {
+const provider = { cloudflareToken, getSubdomain, activeDeployment, cloudflare, provisionControl };
+
+async function installedControl(
+  client: typeof provider,
+  auth: CloudflareAuth,
+  api: string,
+  owner: string,
+): ReturnType<typeof provisionControl> {
+  const live = await client.activeDeployment(auth, api, owner);
+  if (!live) throw new Error("No active control Worker. Run setup first.");
+  const version = await client.cloudflare(
+    auth,
+    `/workers/workers/${encodeURIComponent(api)}/versions/${encodeURIComponent(live.versionId)}`,
+  );
+  const { bindings } = z
+    .object({
+      bindings: z.array(
+        z.object({
+          name: z.string(),
+          type: z.string(),
+          namespace: z.string().nullish(),
+          bucket_name: z.string().nullish(),
+        }),
+      ),
+    })
+    .parse(version);
+  function resource(name: string, type: "dispatch_namespace" | "r2_bucket") {
+    const matches = bindings.filter((binding) => binding.name === name);
+    const [binding] = matches;
+    const value = type === "r2_bucket" ? binding?.bucket_name : binding?.namespace;
+    if (matches.length !== 1 || binding?.type !== type || !value)
+      throw new Error(`Missing or invalid ${name} on the control Worker.`);
+    return value;
+  }
+  function namespaces(stage: "PREVIEW" | "PRODUCTION") {
+    return {
+      sites: resource(stage + "_SITES", "dispatch_namespace"),
+      runtimes: resource(stage + "_RUNTIMES", "dispatch_namespace"),
+    };
+  }
+  return {
+    bucketName: resource("RELEASES", "r2_bucket"),
+    ticketBucketName: resource("DRAFT_PREVIEWS", "r2_bucket"),
+    production: namespaces("PRODUCTION"),
+    preview: namespaces("PREVIEW"),
+  };
+}
+
+export async function openHost(directory: string, action: string, client = provider) {
+  const setup = action === "setup";
   const stateDirectory = resolve(directory);
   const config = settings.parse(
     JSON.parse(readFileSync(join(stateDirectory, "host.json"), "utf8")),
@@ -69,9 +124,9 @@ export async function openHost(directory: string, setup: boolean) {
       .parse(readFileSync(file, "utf8"));
   }
 
-  const auth = { accountId, token: await cloudflareToken(accountId) };
+  const auth = { accountId, token: await client.cloudflareToken(accountId) };
   const host = name + "-" + secret("installation").slice(0, 8);
-  const subdomain = await getSubdomain(auth);
+  const subdomain = await client.getSubdomain(auth);
   const suffix = "." + subdomain + ".workers.dev";
   const ids = new Set(
     config.projects.flatMap(({ owner, grants }) => [owner, ...grants.map((g) => g.operator)]),
@@ -92,7 +147,15 @@ export async function openHost(directory: string, setup: boolean) {
     throw new Error("Shorten the installation or project name.");
   const api = host + "-api";
   const url = "https://" + api + suffix;
-  const resources = await provisionControl({ accountId, name, stateDirectory });
+  const resources =
+    setup || action === "publish"
+      ? await client.provisionControl({ accountId, name, stateDirectory })
+      : await installedControl(client, auth, api, host);
+  const { production, preview } = resources;
+  if (new Set([production.sites, production.runtimes, preview.sites, preview.runtimes]).size !== 4)
+    throw new Error(
+      "Sites and Runtimes require separate production and preview dispatch namespaces.",
+    );
   const activationToken = secret("activation");
   const staff = Object.fromEntries(
     control.projects.map(({ project }) => [project, secret("runtime-" + project)]),

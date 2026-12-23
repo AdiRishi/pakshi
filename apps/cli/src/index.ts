@@ -11,6 +11,8 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 
 import { version } from "../package.json";
+import { domain } from "./domain.js";
+import { backup, inspect, restore } from "./recovery.js";
 import { build, deploy, publish, rollback } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
@@ -131,7 +133,19 @@ const docs = Command.make("docs", {}, () =>
 ).pipe(Command.withDescription("Show the SDK operations for this site's enabled modules"));
 
 Command.make("pakshi").pipe(
-  Command.withSubcommands([dev, check, docs, build, deploy, publish, rollback]),
+  Command.withSubcommands([
+    dev,
+    check,
+    docs,
+    build,
+    deploy,
+    publish,
+    rollback,
+    domain,
+    inspect,
+    backup,
+    restore,
+  ]),
   Command.run({ version }),
   Effect.catchTag("UnknownError", ({ cause }) =>
     Effect.gen(function* () {

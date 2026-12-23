@@ -37,6 +37,15 @@ const ledger = Schema.Struct({
     Schema.Struct({ databaseId: Schema.NonEmptyString, databaseName: Schema.NonEmptyString }),
   ),
   runtime: Schema.NullOr(runtime),
+  domain: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        hostname: Schema.NonEmptyString,
+        zoneId: Schema.NonEmptyString,
+        providerId: Schema.NonEmptyString,
+      }),
+    ),
+  ),
   switching: Schema.NullOr(
     Schema.Struct({ rollback, versionId: Schema.NonEmptyString, buildId: Schema.NonEmptyString }),
   ),
@@ -50,7 +59,22 @@ export interface Target {
   name: string;
 }
 
-export function openLedger(resources: DisposableStack, { accountId, name }: Target) {
+export function verifyDeployment(
+  worker: string,
+  deployed: Deployment | null,
+  expected?: Deployment,
+) {
+  if (deployed?.id !== expected?.id || deployed?.versionId !== expected?.versionId)
+    throw new Error(
+      `Deployment changed outside this ledger for ${worker}. Refusing to overwrite it.`,
+    );
+}
+
+export function openLedger(
+  resources: DisposableStack,
+  { accountId, name }: Target,
+  mode: "create" | "existing" = "create",
+) {
   if (!/^[0-9a-f]{32}$/u.test(accountId)) throw new Error("Specify a Cloudflare account ID.");
   if (!/^[a-z0-9](?:[a-z0-9-]{0,53}[a-z0-9])?$/u.test(name)) {
     throw new Error(
@@ -58,16 +82,23 @@ export function openLedger(resources: DisposableStack, { accountId, name }: Targ
     );
   }
   const stateDirectory = resolve(".pakshi/deployments", accountId, name);
-  mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
+  const path = join(stateDirectory, "ledger.sqlite");
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (file && !file.isFile()) throw new Error("The deployment ledger must be a regular file.");
+  if (!file && mode === "existing")
+    throw new Error(`No deployment ledger for ${name} in this directory.`);
+  if (mode === "create") mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
   if (realpathSync(stateDirectory) !== stateDirectory)
     throw new Error("Deployment state cannot use symbolic links.");
-  const db = resources.use(new DatabaseSync(join(stateDirectory, "ledger.sqlite")));
+  const db = resources.use(new DatabaseSync(path));
   try {
     // Keep the same OS lock across durable checkpoints, even while awaiting Cloudflare.
-    db.exec(`PRAGMA locking_mode=EXCLUSIVE;
-      BEGIN EXCLUSIVE;
-      CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;
-      COMMIT;`);
+    db.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;");
+    if (mode === "create")
+      db.exec(
+        "CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;",
+      );
+    db.exec("COMMIT;");
   } catch (error) {
     if (error instanceof Error && "errcode" in error && error.errcode === 5) {
       throw new Error(`Another deployment is running for ${name}.`);
@@ -75,6 +106,7 @@ export function openLedger(resources: DisposableStack, { accountId, name }: Targ
     throw error;
   }
   const row = db.prepare("SELECT state FROM ledger WHERE id=1").get();
+  if (!row && mode === "existing") throw new Error(`No saved deployment for ${name}.`);
   let state: Ledger = row
     ? decode(row.state)
     : {
@@ -96,8 +128,8 @@ export function openLedger(resources: DisposableStack, { accountId, name }: Targ
     renameSync(temporary, headerFile);
     save({});
   }
-  const file = lstatSync(headerFile);
-  if (!file.isFile() || (file.mode & 0o777) !== 0o600)
+  const header = lstatSync(headerFile);
+  if (!header.isFile() || (header.mode & 0o777) !== 0o600)
     throw new Error("The staff header must be a private file with mode 0600.");
   const staffToken = /^Authorization: Bearer ([a-f0-9-]{36})$/u.exec(
     readFileSync(headerFile, "utf8"),

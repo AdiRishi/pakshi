@@ -18,7 +18,7 @@ import type { ReleaseBuild } from "@repo/release-format";
 import { loadBuild } from "@repo/site-build";
 import * as Schema from "effect/Schema";
 
-import { openLedger, type Deployment, type Target } from "./ledger.ts";
+import { openLedger, verifyDeployment, type Deployment, type Target } from "./ledger.ts";
 
 const cloudflareHost = {
   cloudflareToken,
@@ -83,12 +83,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   const staff = `https://${runtimeName}.${subdomain}.workers.dev/`;
 
   async function verify(worker: string, expected?: Deployment) {
-    const deployed = await host.activeDeployment(auth, worker, owner);
-    if (deployed?.id !== expected?.id || deployed?.versionId !== expected?.versionId) {
-      throw new Error(
-        `Deployment changed outside this ledger for ${worker}. Refusing to overwrite it.`,
-      );
-    }
+    verifyDeployment(worker, await host.activeDeployment(auth, worker, owner), expected);
   }
 
   async function activate(worker: string, versionId: string, rejected: () => void) {

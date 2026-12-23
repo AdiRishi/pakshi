@@ -3,6 +3,54 @@ title: "Diagnostics and recovery"
 description: "Operators need enough evidence to diagnose a failure, choose a repair, and restore data without repeating payments or reviving revoked access."
 ---
 
+## Inspect a form receipt
+
+Run these commands on the machine that holds the deployment state. Standalone operators need the original site directory, its saved builds and its private deployment ledger. Managed operators need the host state and the project owner's identity. Both need Cloudflare access to read Workers and query D1.
+
+For a standalone site, run the following command in the site directory. Set `RECEIPT` to the UUID on the enquiry confirmation. Omit the receipt to check the whole deployment.
+
+```sh
+pnpm exec pakshi inspect "$RECEIPT" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+For a managed project named `walks`, run this command in the Pakshi checkout.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" inspect walks "$RECEIPT"
+```
+
+A submission can be `accepted` even if delivery is `failed`. Find the saved answers in Studio's Inbox. A delivery marked `sent` means the configured provider accepted the message. In a simulated environment, the test inbox receives it. A status of `unknown` means the database has no matching evidence.
+
+The report identifies the current build and Runtime. It counts submissions, pending and failed notifications, publications due and incomplete uploads at least 24 hours old. A disabled capability can return `null`. A receipt lookup never prints answers or email addresses.
+
+## Rehearse a recovery
+
+Choose a private destination outside the source tree. Each run needs a new directory. Schedule the export for a quiet period because [D1 can temporarily block queries during export](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/). The operator needs permission to export D1 and read the site's R2 objects.
+
+Use one backup command for your host.
+
+```sh
+pnpm exec pakshi backup "$ARCHIVE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" backup walks "$ARCHIVE"
+```
+
+The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the originals and responsive files for ready images, including archived ones. An incomplete export leaves no finished archive.
+
+Treat the archive as private customer data. It includes form answers, content revisions and source code. Keep an encrypted copy in separate storage. Keep the host credentials, deployment state and staff access records separately. The archive excludes staff sessions, guest credentials and preview grants.
+
+Use the site CLI to restore an archive from either host. Use a trusted archive. The checksums detect corruption, but anyone with write access can replace both a file and its checksum.
+
+```sh
+pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"
+```
+
+Compare the returned build ID, bookmark, table counts and media counts with the backup report. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered media. The command runs no site code. It keeps delivery and schedule records in separate evidence tables so inspecting them cannot send mail or publish a draft.
+
+This command creates an isolated local copy. It cannot rewind a production database. The remaining sections describe the requirements for production recovery and for modules that handle payments and access.
+
 A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Before issuing a second grant, the operator needs to distinguish an unverified payment, a missing grant, and a listener signed in with a different account.
 
 ## Explain a problem before changing anything

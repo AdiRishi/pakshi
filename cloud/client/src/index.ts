@@ -1,15 +1,21 @@
 import {
   type Activation,
   type Current,
+  type DomainStatus,
   buildListSchema,
   currentSchema,
+  domainStatusSchema,
   maxUploadBytes,
 } from "@repo/cloud-contract";
 import {
+  customHostnameSchema,
   digestSchema,
+  domainClaimSchema,
   operatorSchema,
   projectSchema,
   routeSchema,
+  type DomainChange,
+  type DomainClaim,
   type Route,
 } from "@repo/domains";
 import { decodeBuild, encodeBuild, type ReleaseBuild } from "@repo/release-format";
@@ -55,6 +61,32 @@ export function createControl(
     async current(project: string): Promise<Current> {
       const response = await request(project, "");
       return currentSchema.parse(await response.json());
+    },
+    async readDomain(
+      project: string,
+      hostname: string,
+      activationToken: string,
+    ): Promise<DomainStatus> {
+      const response = await request(project, `/domains/${customHostnameSchema.parse(hostname)}`, {
+        headers: { "X-Pakshi-Activation": activationToken },
+      });
+      return domainStatusSchema.parse(await response.json());
+    },
+    async setDomain(
+      project: string,
+      change: DomainChange,
+      activationToken: string,
+    ): Promise<DomainClaim> {
+      const response = await request(
+        project,
+        `/domains/${customHostnameSchema.parse(change.hostname)}`,
+        {
+          method: "PUT",
+          headers: { "X-Pakshi-Activation": activationToken },
+          body: JSON.stringify(change),
+        },
+      );
+      return domainClaimSchema.parse(await response.json());
     },
     async upload(project: string, build: ReleaseBuild) {
       const bytes = encodeBuild(build);

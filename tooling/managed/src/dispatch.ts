@@ -23,18 +23,6 @@ interface Sources {
 
 export async function installDispatch(auth: CloudflareAuth, platform: Platform, sources: Sources) {
   const { name, production, preview, bucketName, ingresses } = platform;
-  const namespaces = new Set([
-    production.runtimes,
-    production.sites,
-    preview.runtimes,
-    preview.sites,
-  ]);
-  if (namespaces.size !== 4) {
-    throw new Error(
-      "Sites and Runtimes require separate production and preview dispatch namespaces.",
-    );
-  }
-
   const workers = {
     production: `${name}-gateway-production`,
     preview: `${name}-gateway-preview`,

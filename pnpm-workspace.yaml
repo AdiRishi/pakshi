@@ -69,6 +69,7 @@ catalog:
   react: 19.3.1
   tailwindcss: 4.3.5
   tsdown: 0.23.11
+  tldts: 7.6.10
   turbo: 2.11.17
   typescript: 7.1.2
   vite: 8.4.4

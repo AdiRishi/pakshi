@@ -1,0 +1,300 @@
+import assert from "node:assert/strict";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+
+import { createBackup, restoreBackup, type BackupSource } from "@repo/recovery-kit";
+import { decodeBuild, sealBuild } from "@repo/release-format";
+
+const identity = {
+  host: "managed",
+  project: "walks",
+  environment: "production",
+  databaseId: "walks-db",
+  runtimeVersion: "runtime-2",
+  deployment: 5,
+} as const;
+const file = (path: string) => ({ path, bytes: Buffer.from('throw new Error("Site executed")') });
+const build = sealBuild({
+  config: {
+    media: { id: "media" },
+    forms: {
+      id: "forms",
+      notify: "events@example.com",
+      definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+    },
+  },
+  mainModule: "site.js",
+  modules: [file("site.js")],
+  assets: [],
+  source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
+    file,
+  ),
+});
+const active = "790e11fd-b452-4a4a-9078-cdf06c549f17";
+const archived = "ebe8f937-f750-49ee-8839-f905af928bd5";
+const dump = `PRAGMA defer_foreign_keys=TRUE;
+CREATE TABLE forms_revisions(form TEXT,revision INTEGER,questions TEXT,PRIMARY KEY(form,revision)) STRICT;
+INSERT INTO "forms_revisions" ("form","revision","questions") VALUES('walk',1,'[]');
+CREATE TABLE forms_drafts(form TEXT PRIMARY KEY,version INTEGER,questions TEXT) STRICT;
+INSERT INTO forms_drafts VALUES('walk',3,'[{"label":"It''s 5; \u00e9t\u00e9"}]');
+CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY,form TEXT,revision INTEGER,idempotency_key TEXT,
+  owner TEXT,answers TEXT,submitted_at INTEGER, FOREIGN KEY(form,revision) REFERENCES forms_revisions(form,revision)) STRICT;
+INSERT INTO forms_submissions VALUES('r','walk',1,'k','guest-digest',replace('very;\\nnice','\\n',char(10)),1780000000000);
+CREATE INDEX forms_recent ON forms_submissions(submitted_at DESC,receipt DESC);
+CREATE TABLE forms_inbox(receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),read INTEGER,archived INTEGER) STRICT;
+INSERT INTO forms_inbox VALUES('r',0,0);
+CREATE TABLE email_deliveries(delivery_id TEXT PRIMARY KEY,receipt TEXT,form TEXT,destination TEXT,
+  status TEXT,attempts INTEGER,previous_attempts INTEGER,due_at INTEGER,lease TEXT,error TEXT) STRICT;
+INSERT INTO email_deliveries VALUES('delivery','r','walk','events@example.com','pending',1,0,12,'active-lease',NULL);
+CREATE TABLE media_assets(id TEXT PRIMARY KEY,status TEXT,name TEXT,type TEXT,width INTEGER,height INTEGER,bytes INTEGER,
+  variants TEXT,small_bytes INTEGER,created_at INTEGER,folder TEXT,alt TEXT,archived INTEGER,version TEXT) STRICT;
+INSERT INTO media_assets VALUES('${active}','ready','a.png','image/png',200,100,5,
+  '[{"size":"small","type":"image/png","width":100,"height":50}]',2,3,'','',0,'v');
+INSERT INTO media_assets VALUES('${archived}','ready','b.png','image/png',200,100,5,
+  '[{"size":"small","type":"image/png","width":100,"height":50},{"size":"large","type":"image/png","width":200,"height":100}]',2,2,'','',1,'v');
+INSERT INTO media_assets VALUES('staged','staging','c.png','image/png',200,100,5,'[]',2,1,'','',0,'v');
+CREATE TABLE content_media(asset TEXT,id TEXT,locale TEXT,PRIMARY KEY(id,locale,asset)) STRICT;
+INSERT INTO content_media VALUES('${active}','walk','en');
+`;
+
+function stream(value: string) {
+  const data = Buffer.from(value);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < data.length; i += 17) controller.enqueue(data.subarray(i, i + 17));
+      controller.close();
+    },
+  });
+}
+
+function backup(directory: string, sql = dump, missing?: string) {
+  const source: BackupSource = {
+    async exportDatabase(tables) {
+      assert.deepEqual(
+        new Set(tables),
+        new Set([
+          "forms_revisions",
+          "forms_drafts",
+          "forms_submissions",
+          "forms_inbox",
+          "email_deliveries",
+          "media_assets",
+          "content_media",
+        ]),
+      );
+      return { bookmark: "d1-checkpoint", sql: stream(sql) };
+    },
+    async readObject(key) {
+      if (key === missing) throw new Error("Missing R2 object");
+      return stream(key.endsWith("/original") ? "photo" : key.endsWith("/small") ? "sm" : "big");
+    },
+  };
+  return createBackup({ directory, identity, build, source });
+}
+
+await test("rehearsal preserves the build, submission, draft, ready media and inert notification history", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "rehearsal-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const report = await backup(archive);
+  assert.equal(report.bookmark, "d1-checkpoint");
+  assert.deepEqual(report.identity, identity);
+  assert.equal(report.objects, 5);
+  assert.equal(report.bytes, 17);
+  assert.equal(report.counts.media_assets, 2);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, build.id);
+  assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
+  assert.equal(readFileSync(join(directory, "media", archived, "large"), "utf8"), "big");
+  const file = join(directory, "database.sqlite");
+  assert.equal(statSync(archive).mode & 0o777, 0o700);
+  assert.equal(statSync(file).mode & 0o777, 0o400);
+  using db = new DatabaseSync(file, { readOnly: true });
+  assert.equal(db.prepare("SELECT answers FROM forms_submissions").get()?.answers, "very;\nnice");
+  assert.equal(
+    db.prepare("SELECT questions FROM forms_drafts").get()?.questions,
+    '[{"label":"It\'s 5; été"}]',
+  );
+  assert.equal(db.prepare("SELECT lease FROM evidence_email_deliveries").get()?.lease, null);
+  assert.equal(db.prepare("SELECT status FROM evidence_email_deliveries").get()?.status, "pending");
+  assert.equal(
+    db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions')",
+      )
+      .get(),
+    undefined,
+  );
+});
+
+await test("a failed R2 read of archived media leaves no partial backup", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "incomplete-"));
+  await assert.rejects(
+    backup(join(temp.path, "archive"), dump, `media/${archived}/large`),
+    /Missing R2/,
+  );
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("the export cannot attach databases, inject triggers or include credentials", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "restricted-"));
+  for (const extra of [
+    `ATTACH DATABASE '${join(temp.path, "outside.db")}' AS other;`,
+    "CREATE TABLE guests(id TEXT PRIMARY KEY);",
+    "CREATE TRIGGER erase AFTER INSERT ON forms_inbox BEGIN DELETE FROM forms_submissions; END;",
+  ]) {
+    await assert.rejects(backup(join(temp.path, "archive"), dump + extra), /unsupported SQL/);
+    assert.deepEqual(readdirSync(temp.path), []);
+  }
+});
+
+await test("a missing application table or broken reference prevents publication", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "broken-"));
+  const archive = join(temp.path, "archive");
+  await assert.rejects(backup(archive, dump.split("CREATE TABLE content_media")[0]), /incomplete/);
+  await assert.rejects(backup(archive, dump.replace("('r',0,0)", "('missing',0,0)")), /incomplete/);
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("the rehearsal refuses existing destinations, symlinks and changed object bytes", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "damaged-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  await backup(archive);
+  mkdirSync(directory);
+  await assert.rejects(restoreBackup({ archive, directory }), /new directory/);
+  const fresh = join(temp.path, "other");
+  const object = join(archive, "media", archived, "original");
+  unlinkSync(object);
+  symlinkSync(join(archive, "media", active, "original"), object);
+  await assert.rejects(restoreBackup({ archive, directory: fresh }), /ordinary archive file/);
+  unlinkSync(object);
+  writeFileSync(object, "other");
+  await assert.rejects(restoreBackup({ archive, directory: fresh }), /media checksums/);
+  assert.equal(existsSync(fresh), false);
+});
+
+await test("manifest corruption invalidates the environment identity", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "manifest-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  await backup(archive);
+  const path = join(archive, "manifest.json");
+  chmodSync(path, 0o600);
+  writeFileSync(path, readFileSync(path, "utf8").replace("walks-db", "other-db"));
+  await assert.rejects(restoreBackup({ archive, directory }), /manifest checksum/);
+  assert.equal(existsSync(directory), false);
+});
+
+await test("recovery cannot write inside the archive through another path", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "nested-"));
+  const archive = join(temp.path, "archive");
+  await backup(archive);
+  const alias = join(temp.path, "alias");
+  symlinkSync(archive, alias);
+  await assert.rejects(
+    restoreBackup({ archive, directory: join(alias, "nested", "copy") }),
+    /outside the archive/,
+  );
+  assert.equal(existsSync(join(archive, "nested")), false);
+});
+
+await test("content projections follow the release and schedules remain inert", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "content-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const release = sealBuild({
+    ...build,
+    config: {
+      content: {
+        id: "content",
+        locales: ["en", "fr"],
+        defaultLocale: "en",
+        collections: {
+          walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
+        },
+      },
+    },
+  });
+  const sql = `CREATE TABLE content_environment(singleton INTEGER PRIMARY KEY,id TEXT) STRICT;
+    INSERT INTO content_environment VALUES(1, 'environment');
+    CREATE TABLE content_entries(id TEXT PRIMARY KEY,collection TEXT,shared TEXT,version TEXT,updated_at INTEGER) STRICT;
+    INSERT INTO content_entries VALUES('1','walks','{}','v1',123);
+    CREATE TABLE content_translations(id TEXT,locale TEXT,data TEXT,PRIMARY KEY(id,locale)) STRICT;
+    INSERT INTO content_translations VALUES('1','fr','{"title":"Plage"}');
+    CREATE TABLE content_revisions(revision TEXT PRIMARY KEY,id TEXT,locale TEXT,action TEXT,actor TEXT,data TEXT,created_at INTEGER) STRICT;
+    INSERT INTO content_revisions VALUES('v1','1','fr','publish','editor','{"title":"Plage"}',67);
+    CREATE TABLE content_schedule(id TEXT,locale TEXT,revision TEXT,due INTEGER,PRIMARY KEY(id,locale)) STRICT;
+    INSERT INTO content_schedule VALUES('1','fr','v1',200);
+    CREATE TABLE content_links(collection TEXT,id TEXT,locale TEXT,field TEXT,position INTEGER,target TEXT) STRICT;
+    CREATE TABLE content_live_77616c6b73(id TEXT,locale TEXT,revision TEXT,data TEXT,withdrawn INTEGER,f_7469746c65 TEXT) STRICT;
+    INSERT INTO content_live_77616c6b73 VALUES('1','fr','v1','{"title":"Plage"}',0,'Plage');`;
+  const source: BackupSource = {
+    databaseId: identity.databaseId,
+    async exportDatabase(tables) {
+      assert.ok(tables.includes("content_live_77616c6b73"));
+      assert.ok(!tables.includes("content_previews"));
+      return { bookmark: "bookmark", sql: stream(sql) };
+    },
+    async readObject() {
+      throw new Error("No media configured");
+    },
+  };
+  await assert.rejects(
+    createBackup({
+      directory: archive,
+      identity,
+      build: release,
+      source: { ...source, databaseId: "other" },
+    }),
+    /database differ/,
+  );
+  await createBackup({ directory: archive, identity, build: release, source });
+  await restoreBackup({ archive, directory });
+  using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(
+    db.prepare("SELECT f_7469746c65 FROM content_live_77616c6b73 WHERE locale='fr'").get()
+      ?.f_7469746c65,
+    "Plage",
+  );
+  assert.equal(db.prepare("SELECT revision FROM evidence_content_schedule").get()?.revision, "v1");
+  assert.equal(
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='content_schedule'").get(),
+    undefined,
+  );
+});
+
+await test("a truncated D1 stream or invalid media identity leaves nothing to restore", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "truncated-"));
+  const directory = join(temp.path, "archive");
+  await assert.rejects(backup(directory, dump.trimEnd().slice(0, -1)), /unsupported SQL/);
+  await assert.rejects(backup(directory, dump.replaceAll(archived, "../../private")), /UUID/i);
+  await assert.rejects(backup(directory, dump.replace("200,100,5", "200,100,8")), /incomplete/);
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("the rehearsal rejects database corruption before opening a copy", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "corrupt-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  await backup(archive);
+  const path = join(archive, "database.sqlite");
+  chmodSync(path, 0o600);
+  writeFileSync(path, "damaged");
+  await assert.rejects(restoreBackup({ archive, directory }), /database checksum/);
+  assert.equal(existsSync(directory), false);
+});

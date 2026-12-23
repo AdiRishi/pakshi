@@ -68,4 +68,10 @@ On 23 December 2026 we deployed the same two Weekend Walks builds to a standalon
 
 A first standalone rollout exposed a propagation delay. An HTTP success and a reachable Runtime could both come from the previous build. The publisher now checks the site build ID, Runtime identity and the bytes of browser scripts and styles before reporting success. These checks cannot rule out transient differences between regions.
 
-The managed test also retrieved the original source and verified that staff and another project's owner could not download it. See the [routing decision](/decisions#route-managed-sites-by-hostname) for the binding checks. These results apply to private Forms sites only. We have not verified production email delivery, custom domains, payment hooks, anonymous previews, or fleet costs.
+The managed test also retrieved the original source and verified that staff and another project's owner could not download it. See the [routing decision](/decisions#route-managed-sites-by-hostname) for the binding checks. These results apply to private Forms sites only.
+
+### Custom domains and recovery
+
+The next test connected temporary subdomains in the host account to standalone and managed Weekend Walks installations. The managed project required a new TXT proof and denied anonymous access. On each domain the test retried an enquiry with the original guest cookie and key, received the same receipt, then checked acceptance and simulated delivery through the operator. Both bindings and the TXT proof were removed.
+
+Both installations exported D1 and private R2 images. The restored directories matched the archives byte for byte. Each recovered database contained one submission and one notification record. External SaaS domains, production email delivery, in-place recovery, payment hooks, anonymous previews and fleet costs still need live verification.
