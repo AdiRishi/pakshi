@@ -1,44 +1,57 @@
 ---
 title: "Implementation roadmap"
-description: "Build the whole platform through working customer journeys. The first useful release is a checkpoint on the way to a complete handoff."
+description: "The order to build Pakshi in, what each stage has to prove, and which parts can be built at the same time."
 sidebar:
   label: "Implementation roadmap"
-  order: 3
+  order: 4
 ---
 
-The first deliverable is a form that a visitor can submit and a staff member can open. The end goal is a team running a business on a site that another agent can maintain. Use the stages below to choose dependencies and divide work. They do not prescribe a package count, a sprint plan, or the order of every task.
+The goal is the whole product, including Pakshi Cloud. This page suggests an order for building it. The stages show which parts depend on others and what each stage has to prove. How you divide the work, how many packages you create, and what you do in parallel are up to you.
 
-## 1. Deliver one enquiry
+The first three stages follow one feature, a form submission, through the whole system. That forces the difficult connections between the parts to exist before we add more features on top of them.
 
-Start with a site outside the monorepo. Install the packed generator, CLI, and SDK. The generated application runs locally against a real Runtime. One form takes a request for five places. A staff member retrieves the same receipt through an authenticated API before Studio exists.
+## Stage 1. Deliver one form submission
 
-Use that request to establish the [module contract](/architecture/modules), trusted SDK connection, D1 storage, and [local launcher](/contributing/development). Add optional notification delivery. A site with no email provider can still collect submissions.
+Build enough of Pakshi that a visitor can request five places on a course and a staff member can read that request.
 
-The milestone is complete when the [Forms acceptance case](/capabilities/forms#prove-the-first-implementation) passes from a clean installation. A lost reply leaves one record. An email outage leaves that record readable. A change to the form preserves earlier answers.
+Start outside the Pakshi repository, as a customer would. Install the packaged project generator, CLI, and SDK, and create a site with them. Run it locally with a real Runtime and database. Staff read the request through the staff API, because Studio does not exist yet.
 
-## 2. Run the same application on both hosts
+This stage establishes the [module design](/architecture/modules), the connection between the two Workers, D1 storage, and the [local launcher](/contributing/development). Email notification is optional at this stage, and a site without an email provider must still accept submissions.
 
-Produce an immutable application build and deploy it in the team's own Cloudflare account. Redeploy it, take an enquiry, and roll back the code. Keep the enquiry and the browser assets required by open pages. A standalone site must operate without a Cloud account.
+**This stage is done when** a clean installation passes the [acceptance test for Forms](/capabilities/forms#acceptance-test). In short, losing a reply leaves exactly one submission, an email failure leaves the submission readable, and changing the form leaves earlier answers intact.
 
-Start [managed isolation checks](/contributing/verification) alongside the standalone work. Use a private managed deployment to repeat the same journey with the same site source and SDK. The control plane needs project ownership, scoped authority, and source recovery as soon as it accepts builds. Resolve [routing and publication](/operations/hosting) before opening hosting to other teams.
+## Stage 2. Run the same site on both hosts
 
-## 3. Put staff in control
+Take the site from stage 1 and deploy it to a team's own Cloudflare account. Publish a new question through the staff API, deploy a new version of the site, submit a request, and then roll back the code. The request must still be there, and pages that were open during the change must still work.
 
-Give a training company a course catalogue, an inbox, and its own domain. An editor can manage media, compose supported page sections, correct a course title, preview the draft, and publish it without involving an agent. Build Studio on the authenticated operations used by other clients.
+Then run the same source code on a private version of Pakshi Cloud. Do this second, so that standalone hosting never comes to depend on it. As soon as Pakshi Cloud accepts builds, it also needs project ownership, permissions, and a stored copy of each project's source.
 
-The first useful release is a site the team can operate. A coordinator can find an enquiry even if email failed. A developer can redesign the catalogue without erasing a correction. An operator can [diagnose a problem and recover the site](/operations/recovery).
+Start [testing managed hosting on Cloudflare](/contributing/verification) while the standalone work is still under way. Several [assumptions about Cloudflare](/decisions#what-still-needs-testing) have only been tested locally, and the results decide how deployment and routing should work. Settle those questions before you let other teams use Pakshi Cloud.
 
-## 4. Expand independent capabilities
+**This stage is done when** the same site source passes the same tests on both hosts.
 
-Several tracks can progress as soon as their underlying contracts work.
+## Stage 3. Let a team run its site
 
-* **Custom applications.** Combine site login, private records, and staff actions into a booking history. Add time-zone-aware schedules and a durable approval flow that can outlive a release.
-* **Commerce.** Start with one recording and one merchant. Verify the learner gets access after leaving checkout. Add regional providers, subscriptions, carts, inventory, orders, and fulfilment. A recurring membership and a direct purchase must coexist.
-* **Managed delivery.** Accept local builds and both forms of CI. Add anonymous previews once the isolation and abuse controls hold. Complete project claims, transfers, and source recovery by another agent.
-* **Portability.** Ship an independently authored module and provider using the same extension contracts as built-in features. Run the same site on Postgres. Upgrade Pakshi and the site's schema independently on both hosts.
+Add content editing, media uploads, Studio, and custom domains. An editor should be able to correct a course title, preview the change, and publish it without an agent. Build Studio on the staff API, so that a custom admin app can do everything Studio can.
 
-## Accept the handoff
+**This stage is done when** a real team can run a course catalogue and an inbox on its own domain. A coordinator can find a request even if the notification email failed. A developer can redesign the catalogue without losing an editor's corrections. An operator can [investigate a problem and recover the data](/operations/recovery).
 
-An owner starts with a brief and the public agent guide. Staff edit the result. Customers make bookings and purchases. A different agent recovers the live source, adds a field, and publishes a new build. Check today's data, tomorrow's scheduled work, and the effect of rolling back.
+This is the first release worth giving to other people. What that team learns should guide the rest of the work.
 
-Repeat with another business whose workflow differs from a course provider's. Business-specific decisions should stay in that business's site code.
+## Stage 4. Build the remaining features in parallel
+
+These four areas are mostly independent, so they can progress at the same time.
+
+**Custom applications.** Add sign-in for site users, private records, and staff actions, so that Abhyas can offer each customer a booking history. Then add scheduled jobs with time zones, and workflows that keep running across releases.
+
+**Commerce.** Start with one recording for sale through one payment provider. Prove that a buyer who closes the browser after paying still gets access. Then add regional providers, subscriptions, carts, stock, orders, and shipping. A customer who both buys a recording and subscribes to a membership that includes it must keep the recording when the membership ends.
+
+**Managed hosting.** Accept builds from a developer's machine, the team's CI, and Pakshi's own CI. Add project transfer and source recovery. Open anonymous previews only when isolation, expiry, and spending limits have been shown to work.
+
+**Extensions and upgrades.** Have someone outside the core project build a module and a payment adapter using only the public interfaces. Run the same site on Postgres. Upgrade Pakshi and a site's own schema independently, on both hosts, while the site has work in progress.
+
+## The final test
+
+Follow the complete story in [What Pakshi does](/product). An owner starts with a brief and the public link. Staff edit the site, and customers make bookings and purchases. A different agent then recovers the source, adds a field, and publishes. Check that existing data, scheduled work, and a rollback all behave correctly.
+
+Then repeat it with a business that works differently from a training company. If you have to change Pakshi to support that business's rules, one of Abhyas's rules has probably leaked into the framework.

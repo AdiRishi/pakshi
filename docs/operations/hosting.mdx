@@ -1,19 +1,23 @@
 ---
 title: "Hosting and isolation"
-description: "Run the same application on a team account or on Pakshi Cloud. Keep the environment and its credentials fixed for the lifetime of each request."
+description: "How a site runs in a team's own Cloudflare account or on Pakshi Cloud, and how each environment is kept apart from every other one."
 ---
 
-A preview and production can serve the same compiled code and receive the same enquiry key. Each staff inbox must contain only its own submission. No browser header, SDK argument, or uploaded manifest can select another environment.
+This page specifies how the two Workers for each site are deployed and connected on each kind of host. The most important requirement is isolation. A call from one environment must never reach the data of another.
 
-## Standalone
+That is easy to get wrong without noticing. A preview and the live site can run exactly the same code and receive a submission with the same idempotency key. If they are connected to the wrong Runtime, both submissions return a valid receipt while one of them sits in the wrong inbox. So nothing in a browser request, an SDK call, or an uploaded build may influence which environment is used.
 
-One deployment command provisions two application Workers in the operator's Cloudflare account. A private service binding connects the Site Worker to its Runtime. The Runtime holds the environment database and the bindings its modules require. The staff API has a trusted address separate from the site.
+## Standalone hosting
 
-The CLI manages both Workers as one release. The deployment can use additional resources, including Alchemy state, without depending on Pakshi Cloud or Workers for Platforms. Site traffic must continue when provisioning tools are unavailable.
+One command creates the Site Worker, the Runtime, and the database in the team's Cloudflare account, and joins the two Workers with a private service binding. The staff API gets its own address, separate from the site. The CLI deploys both Workers together as one release.
 
-## Managed
+We use Alchemy to create the Cloudflare resources. It keeps a record of what it created, which may need a small extra Worker in the account. That record is only used during deployment. The site must keep serving visitors when Alchemy's store is unavailable, and it never needs Pakshi Cloud or Workers for Platforms.
 
-Pakshi Cloud runs a dedicated Site Worker and Runtime per environment. A shared dispatcher handles public traffic. The management service holds projects, deployment records, and allocations. Serving a page requires no management database lookup.
+## Managed hosting
+
+Pakshi Cloud runs on [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). This Cloudflare product runs Workers that belong to other people inside a **dispatch namespace**, which is a private group of Workers that cannot be reached directly from the internet.
+
+Every environment has its own Site Worker, Runtime, and database. The dispatcher is shared by all sites. The SDK gateway is shared too, with one deployment for production and another for previews.
 
 ```mermaid
 ---
@@ -26,7 +30,7 @@ config:
 ---
 flowchart TB
   accTitle: Separate request paths for production and preview
-  accDescr: Only the dispatcher is shared. The production site reaches the production database through its gateway and Runtime. The preview has its own gateway, Runtime, and database.
+  accDescr: Only the dispatcher is shared between production and preview. The production site reaches the production database through the production gateway and its Runtime. The preview uses a different gateway, Runtime, and database.
   router[Shared dispatcher] --> live[Production site]
   router --> preview[Preview site]
   live --> liveSDK[Production gateway]
@@ -37,41 +41,78 @@ flowchart TB
   previewRuntime --> previewDB[(Preview database)]
 ```
 
-Each column follows an SDK request. A static response can stop at the Site Worker.
+Staff calls and payment webhooks don't take this route. They arrive at addresses that belong to Pakshi Cloud, which checks them and passes them to the right Runtime.
 
-1. **Resolve the site.** Verify domain control and certificate readiness before activation. The dispatcher uses the canonical request hostname to derive a stable script name. Reject an expired preview before dispatch. An unknown site has no fallback tenant. Distinguish an unknown address from an unavailable service.
-2. **Invoke customer code.** Dispatch to the site's untrusted namespace. Set per-invocation CPU and subrequest limits. A site with no SDK reads need not contact the Runtime.
-3. **Resolve the Runtime.** The publisher binds the Site Worker to a private SDK gateway with trusted target properties. The gateway can reach the Runtime namespace for that environment class. Reject missing or inconsistent configuration. The site receives no namespace binding, database handle, or management token.
-4. **Apply the operation.** The Runtime checks the caller and invokes the enabled module with that environment's resources. Keep this direct connection independent of Cloud's deployment service.
+A request from a visitor goes through these steps.
 
-A custom domain can require a DNS change by the owner. Start with a verified subdomain and a CNAME where supported. Keep aliases and root-domain setup explicit. Claiming a project does not prove control of its domain.
+1. **The dispatcher finds the site.** It works out the Site Worker's name from the hostname, without a database lookup. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. A preview's hostname includes its expiry time, so the dispatcher can reject an expired one without a lookup. Editing the time in the address only leads to a site that does not exist.
+2. **The Site Worker runs.** It has limits on CPU time and on the number of requests it can make. Always run customer sites in Cloudflare's untrusted mode, which keeps them isolated from each other. If the page needs no data, the request ends here.
+3. **The SDK gateway finds the Runtime.** When Pakshi deploys the site, the publisher gives it a private connection to the gateway. That connection carries the identity of the site's Runtime, which the site cannot see or change. If the identity is missing or inconsistent, the gateway rejects the call.
+4. **The Runtime does the work.** It checks who is calling, and then runs the operation against its own database.
 
-### Preview restrictions
+The control plane, which manages projects and deployments, plays no part in this. If it goes down, existing sites keep working.
 
-Separate production and preview namespaces for both sites and Runtimes. Give their SDK gateways disjoint targets. An outbound network policy cannot protect a misconfigured service binding. Enforce both boundaries.
+The site's code never receives access to a dispatch namespace, a database connection, or a Pakshi management token.
 
-Use test adapters throughout a preview, including schedules and workflows. Restrict anonymous builds and outbound calls. Cap creation rate, compute, storage, and side effects. Make it possible to suspend one project without affecting other sites. Limit sensitive operations where they occur, even if hosting also enforces invocation limits.
+### Keep previews away from production
+
+Production and previews use separate dispatch namespaces, both for Site Workers and for Runtimes. Each has its own SDK gateway, which can only reach Runtimes of the same kind. This means that a mistake in one preview's configuration cannot connect it to live data.
+
+Blocking outgoing network requests is not enough by itself. Workers for Platforms can filter the `fetch()` calls that a site makes, but that filter does not apply to service bindings. In a local prototype, a preview with all its network access blocked still saved a submission in the live inbox through a wrong binding. Both protections are needed.
+
+Inside a preview, everything uses test services, including scheduled jobs and workflows. Anonymous previews also need limits on how often they can be created, and on computing time, storage, and outgoing requests. Pakshi must be able to stop one project without affecting any other. To stop a preview before it expires, remove its deployment.
+
+These platform limits are not enough by themselves. A single cheap request can still send an email or start a checkout. The module that performs an expensive or sensitive operation has to apply its own limit too.
+
+### Connect a custom domain
+
+The owner proves control of the domain and adds a DNS record. Start with subdomains such as `www.example.com`, which only need a CNAME record. A root domain such as `example.com` depends on what the DNS provider supports, so handle that as a separate, explicit step. Don't activate the domain until its ownership and certificate are both ready.
+
+Each site has one main hostname, and the Site Worker is named after it. Redirect any other hostname to the main one.
+
+Claiming a project does not prove that someone controls its domain. Check them separately.
 
 ## Connect a provider
 
-A site declares the service it needs. A person with provider setup permission connects an account to **one environment** through Studio, the CLI, or another authorised staff client. The host accepts credentials privately and checks the account through the selected adapter. The staff API can report the account reference, available capabilities, and setup status. It never returns the secret.
+A site says which kind of service it needs, such as payments. Someone with permission to set up providers then connects a real account to **one environment**, using Studio, the CLI, or another staff client.
 
-Only the trusted Runtime and its adapter receive managed service credentials. Keep them out of source, build inputs, logs, and the Site Worker. A site that needs a live merchant can still run in preview with a simulated provider. Missing production capabilities block activation with an instruction for the owner to connect a suitable account.
+The host receives the credentials privately and uses the adapter to check that the account works. The staff API can then show which account is connected, what it can do, and whether setup is complete. It never shows the secret again. Only the Runtime and its adapter can use these credentials, and they must never appear in source code, build inputs, logs of any kind, or the Site Worker.
 
-Changing the default connection affects new operations. Keep each outstanding operation tied to its original account. Rotate credentials without losing the ability to verify events, reconcile attempts, and service existing agreements. [Block incompatible changes](/operations/releases#check-outstanding-obligations) until the work finishes or transfers safely.
+A site that needs payments can still run in a preview with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
 
-For an integration written entirely by the team, the standalone operator or Cloud project administrator can set a separate application secret for the target environment. The host binds that secret to the Site Worker. Anyone able to publish site code can use it. Never copy a managed connection into that channel.
+When someone changes the default account, only new operations use it. A purchase that has already started stays with the account it began with, even after credentials are rotated, because the buyer may still pay. When credentials are rotated, keep the ability to verify incoming messages, look up earlier payments, and manage existing subscriptions on the old account. [Unfinished payments](/operations/releases#check-for-unfinished-payments) can also block the change.
+
+### Secrets for a team's own integrations
+
+A team may write its own integration with a service that Pakshi doesn't support. The operator can set a secret for the site's code in one environment. Anyone who can publish the site can then read that secret, so never put the credentials for a Pakshi-managed provider there.
 
 ## Call the site from the Runtime
 
-A synchronous discount hook runs against the release preparing the quote. If that target is unavailable, stop the calculation. A trusted gateway supplies the invocation context. A public header cannot select a hook or confer internal authority.
+The Runtime sometimes calls the site, either for a hook or to deliver an event.
 
-A queued event or schedule records the environment and required handler contract. Resolve a compatible release when the work runs. A domain can change owners between enqueue and delivery. Verify callback targets when activating or removing a domain, pause uncertain deliveries, and drain outstanding requests and uploads before reassignment. Keep payment webhooks on a separate host-controlled address.
+A **hook** needs an answer right away, so it goes to the release that is handling the current checkout. A deployment can replace that release at any moment. If it is no longer available, stop the calculation and ask the buyer to try again, which uses the new release. The call uses a private connection, and nothing in a public request can trigger a hook or imitate one.
 
-## Verify two independent routing guarantees
+An **event** or **scheduled job** may run much later. Save the environment ID and the version of the event with the delivery, and never the hostname. A domain can move to another customer while a job is waiting, and the job's data must not follow it. When the job runs, call the release that is live in the original environment. If its handler can't accept the event, [pause the delivery](/architecture/execution#rules-for-running-deliveries).
 
-**Runtime identity.** The SDK gateway must obtain its target from trusted host configuration. If deployment loses the binding properties, reject the call. Block managed launch until a private connection demonstrably binds each site to its own Runtime. A hostname lookup cannot establish the authority of an SDK caller.
+Before a domain moves to a different project, pause any deliveries whose destination is in doubt, and wait for current requests and uploads to finish. Payment webhooks use an address that belongs to the host, so a change of domain never affects them.
 
-**Release ordering.** The publisher must [reconcile a timed-out upload](/operations/releases#recover-an-interrupted-publication) before another writer can activate a different build. If replacing a script in place cannot guarantee ordering, publish immutable scripts and switch a private R2 route per hostname by conditional write against the expected deployment number.
+## Prove these two things on Cloudflare first
 
-With R2, check preview expiry on every hit. Bound cache lifetime from the start of the read so a late response cannot extend an old route. Wait out stale reads before reassigning a domain. Stop serving an expired route if refresh fails. Both publishing strategies must pass the same [isolation and release checks](/contributing/verification).
+The design depends on two behaviours that have only been tested locally. Don't open managed hosting to other teams until both are proven. [Launch requirements](/contributing/verification#before-opening-managed-hosting) has the detailed checks.
+
+**Each site reaches only its own Runtime.** The SDK gateway relies on Cloudflare to deliver the Runtime's identity through the service binding. If a deployment loses that value, every call must fail. Looking up the Runtime by hostname is not a safe replacement, because it does not prove which site is calling.
+
+**A slow upload cannot undo a rollback.** Suppose the publisher uploads release 8, and the upload times out. An operator then rolls back to release 7. If the first upload finishes late, release 8 could go live again. The publisher must [find out what is actually live](/operations/releases#recover-from-an-interrupted-deployment) before it allows another change to the same site.
+
+### The fallback: route records in R2
+
+If Cloudflare cannot guarantee the order of uploads, use a different way of switching releases. Give every release its own Worker name that is never reused. Store a small private record in R2 for each hostname that says which release is live. Update that record only if the deployment number is still the expected one, so that an old deployment cannot overwrite a newer one.
+
+This costs an extra read for visitors whose location has no cached record. It also adds these rules.
+
+- Check a preview's expiry on every request, even when the record came from a cache.
+- Count the cache time from when the read started. A slow read could otherwise keep an old release alive for longer than intended.
+- If the record cannot be refreshed after it expires, stop serving the site instead of using the old one.
+- Before giving a hostname to another project, wait until every cached copy has expired.
+
+R2 only replaces the way releases are switched. The connection from each site to its own Runtime still has to be proven.

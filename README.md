@@ -1,16 +1,19 @@
 # Pakshi
 
-Pakshi is a platform for teams that build websites with coding agents. A team owns a full TypeScript application. A separate Runtime provides content editing, forms, identity, storage, and payments. The same application can run in the team's Cloudflare account or on Pakshi Cloud.
+Pakshi lets someone give a coding agent one link and a description, and get back a working website that their team can run.
 
-This repository contains the **technical specification** and the workspace for implementing it. Product development starts with a group enquiry that reaches staff even if the visitor loses their connection.
+A coding agent can already write a good-looking site. Pakshi supplies everything behind it, including content editing, forms, sign-in, storage, and payments, through one TypeScript SDK. The same site can run in the team's own Cloudflare account or on Pakshi Cloud, our optional hosting service.
+
+**Pakshi has not been built yet.** This repository contains its technical specification and the workspace we will build it in. The first feature will be a form that a visitor can submit and a staff member can read.
 
 ## Read the specification
 
-1. [The product contract](https://adirishi.github.io/pakshi/product/) follows a site owner, a developer, and the staff who run the finished site.
-2. [System architecture](https://adirishi.github.io/pakshi/system/) defines the responsibilities of site code, the Runtime, and the host.
-3. [The implementation roadmap](https://adirishi.github.io/pakshi/roadmap/) explains how the first enquiry grows into a complete platform.
+1. [What Pakshi does](https://adirishi.github.io/pakshi/product/) describes the problem and follows one site from its first brief to a redesign by a different agent.
+2. [System architecture](https://adirishi.github.io/pakshi/system/) explains the two Workers behind every site and what each one is trusted with.
+3. [Design decisions](https://adirishi.github.io/pakshi/decisions/) gives the reasons for the main choices and lists what still needs testing.
+4. [The implementation roadmap](https://adirishi.github.io/pakshi/roadmap/) suggests an order for building it.
 
-For a particular feature, start with the [task index](https://adirishi.github.io/pakshi/). Coding agents can use the [machine-readable index](https://adirishi.github.io/pakshi/llms.txt).
+The [start page](https://adirishi.github.io/pakshi/) lists which page to read for each kind of task. Coding agents can use the [machine-readable index](https://adirishi.github.io/pakshi/llms.txt).
 
 ## Work locally
 

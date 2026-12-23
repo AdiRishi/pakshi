@@ -1,17 +1,23 @@
 ---
 title: "Checkout and fulfilment"
-description: "Sell an offer directly or prepare a cart. Preserve the agreed terms, determine the recipient, and fulfil the purchase after the buyer leaves."
+description: "How a site sells something, how the price and terms are agreed, and how the buyer receives it even if they close the browser."
 ---
 
-A learner pays for a recording, closes the browser, then signs out on another device. The payment provider confirms the charge several minutes later. The learner must be able to watch the recording on their next visit.
+Checkout turns a buyer's decision into a payment, and then into whatever they bought. This page specifies how a site starts a purchase, how the terms are fixed, and how the purchase is fulfilled. [Payment providers and retries](/capabilities/payments) covers the exchange with the payment provider itself. Both are part of the Payments module, which a site installs as `@pakshi/payments`. We describe them separately because the code that knows what was bought should not depend on any one provider.
 
-Checkout saves **what to deliver and to whom** before opening a payment session. Payments verifies what happened at the provider. The module responsible for delivery acts on the saved purchase. No step after payment needs the original browser.
+A payment often finishes after the buyer has gone. Someone pays for a recording, closes the browser, and signs out. The provider confirms the charge several minutes later. The recording must be available the next time they visit.
 
-## Start from an offer
+To make that possible, Checkout saves **what is being bought and who will receive it** before it opens the payment page. Everything after that works from the saved purchase and never depends on the buyer's browser.
 
-An offer names something the site sells and declares the result of a successful purchase. A single recording needs no cart or inventory. A membership needs a provider that supports recurring billing. A shipment needs an order and delivery details.
+## Sell a single item
 
-Compare two independent purchases on the same site. Both server functions use a stable key for the buyer's request. Only the recording needs a signed-in learner.
+The site author defines offers in code. An offer names something for sale and what a successful purchase provides. The requirements depend on the offer.
+
+- A **recording** needs a signed-in user to give access to. It needs no cart and no stock.
+- A **membership** needs a provider that supports recurring payments.
+- A **printed guide** needs an order. The buyer can be a guest. If it has to be posted, the site also needs a delivery address, which the [cart](#sell-a-cart) can collect.
+
+The two examples below could be on the same site. In both, the site creates the idempotency key when the buyer begins the purchase.
 
 <CodeGroup>
 
@@ -34,50 +40,71 @@ const checkout = await site.checkout.start({
 
 </CodeGroup>
 
-For the recording, the generated client requires a recipient. Checkout verifies the signed-in user again, resolves the customer, and saves that customer's ID. Payments needs the amount, currency, and merchant connection. It has no reason to know what a course is.
+The SDK's types require a recipient for the recording and not for the guide, so an author who forgets it gets a compiler error. The Runtime still checks the user's session when the call arrives. It then finds or creates their customer record and saves that customer as the recipient.
 
-For the printed guide, a guest can pay and receive an order ID. Reading private order details requires independent proof, such as an authenticated session or a verified order link. The choice of [hosted or embedded checkout](/capabilities/payments#the-adapter-contract) is independent of who must sign in.
+The code that contacts the provider only receives the amount, the currency, and the merchant account to use. It does not know what a course is.
 
-## Quote a changing cart
+A guest who buys the guide gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Require a signed-in session or a verified link before showing them.
 
-For a cart whose contents the compiler cannot know, `site.checkout.prepare({ cartId })` returns one of three results.
+`presentation` chooses between a page on the provider's site and a form inside this one. [The adapter contract](/capabilities/payments#what-an-adapter-must-do) explains both.
 
-| Result | What the site can do |
-| --- | --- |
-| `incomplete` | Collect the stated requirements, such as a delivery address or an account for the recording. Prepare the cart again. |
-| `blocked` | Explain why the purchase cannot proceed. A provider may accept a one-off payment and a subscription separately but reject the combination. |
-| `ready` | Show the returned quote and ask the buyer to confirm. Only this result exposes a quote. |
+## Sell a cart
 
-Commerce owns products, variants, price lists, stock reservations, carts, and fulfilment. Checkout coordinates the purchase. Orders records what the buyer accepted. Keep stock holds and their expiry explicit. A quote alone reserves no inventory. Never split a cart into separate charges without the buyer's agreement.
+When a buyer fills a cart, the compiler cannot know what is in it. The site asks the Runtime what the cart needs by calling `site.checkout.prepare({ cartId })`. There are three possible results.
 
-### Apply the same discount on every sales channel
+| Result | Meaning | What the site should do |
+| --- | --- | --- |
+| `incomplete` | Something is missing, such as a delivery address, or an account for a recording. | Ask for it, then prepare the cart again. |
+| `blocked` | The purchase cannot go ahead. A provider might accept a one-off payment and a subscription separately but not together, for example. | Explain why. |
+| `ready` | The price and terms are settled. | Show the quote and ask the buyer to confirm. |
 
-Suppose partner organizations receive 15% off ten or more seats. If both the site and a staff payment link need the rule, register one synchronous discount hook. The Runtime calls a private hook on the Site Worker release handling this checkout once per calculation with the purchase context. The site proposes an adjustment or returns `null` for the standard rate. The Runtime validates the proposal and computes the rounded total.
+Only a `ready` result contains a quote, so the types prevent a site from charging for an incomplete cart. If the provider cannot charge for everything together, never split the cart into several payments without the buyer's agreement.
 
-A failed hook stops quoting. Preserve the cart so the buyer can try again. The hook can run several times, so it must have no side effects. If the provider still needs tax or shipping information, show an estimate until the buyer can accept a final total.
+The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. If a site needs to hold stock while someone pays, that has to be an explicit reservation with its own expiry time.
 
-Save the buyer, recipient, cart revision, items, charges, currency, delivery terms, and expiry together. State the initial and renewal prices separately. A price list edit leaves an existing valid quote intact. A change to the cart or delivery obligations requires review.
+### Apply a custom discount
 
-### Accept once
+Suppose partner organizations get 15% off when they book ten or more places. If staff also send payment links, the discount must be the same on the website and in those links. The site author registers one discount hook, and the Runtime calls it every time it calculates a price for that offer.
 
-The site submits `site.checkout.start({ quote: quote.id })`. Check the caller's authority, then look for an existing acceptance **before** checking expiry. A retry can resume an accepted purchase after the deadline. For a new acceptance, check the deadline and purchase revision. Two tabs accepting different quotes for the same purchase can win only once.
+The hook receives the details of the purchase. It returns a discount, or `null` to charge the normal price. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout. For a payment link created by staff, that is the release that is live when the price is calculated.
 
-## Open the payment session
+- **If the hook fails,** stop and keep the cart, so the buyer can try again. Never fall back to full price, because the buyer may have been promised the discount.
+- **The hook must only calculate.** It can run many times for one purchase, so it must not send emails or save anything.
 
-The [Payments contract](/capabilities/payments) turns the accepted purchase into a hosted redirect, an embedded action, or a pending result. A lost reply must resume the existing purchase. Keep the original recipient and terms available to the callback even after the user signs out.
+If tax or delivery costs are still unknown, show the total as an estimate, and ask the buyer to accept the final amount later.
 
-## Confirm payment and deliver the purchase
+### What a quote fixes
 
-Use a host-controlled callback address that survives domain and release changes. Verify the provider event and match it to the saved checkout. A browser redirect or a dismissed dialog proves nothing about settlement.
+A quote records the buyer, the recipient, the version of the cart, the items, the charges, the currency, the delivery terms, and an expiry time. For a subscription, it states the first payment and the renewal price separately.
 
-Record the first verified transition and its required follow-up work together. A webhook and a status lookup may report the same payment under different event IDs. Deduplicate by the business operation. A fulfilment failure leaves a paid purchase with outstanding work. Retrying fulfilment must never charge the buyer again.
+If someone edits the price list, existing quotes keep their price until they expire. A new release does not affect them either, because the discount has already been calculated. If the cart or the delivery arrangements change, the buyer has to review a new quote.
 
-* **Orders** records the guest order once. The order ID is distinct from the checkout ID.
-* **Access** records each grant by its source. If a learner buys a recording and then joins a membership that includes it, cancelling the membership leaves the purchase grant intact.
-* **Subscriptions** tracks the recurring agreement and updates only the grants issued by that agreement. The host must account for outstanding agreements before removing billing code.
+### Accept a quote once
 
-A site can subscribe to `checkout.paid` to create a study plan. The handler runs in the Site Worker with the saved customer and checkout ID. Create the plan only if absent. If a reply is lost after the learner finishes two lessons, the next delivery must preserve those two lessons. See [delivery and workflows](/architecture/execution).
+The buyer confirms, and the site calls `site.checkout.start({ quote: quote.id })`. The Runtime does the following in this order.
 
-## Limits of this contract
+1. Check that this caller is allowed to use the quote.
+2. **Look for an existing purchase with this quote.** If there is one, return it, even if the quote has since expired. The buyer accepted in time, and this call is a retry.
+3. For a new purchase, check that the quote has not expired and that the cart has not changed.
 
-Successful fulfilment does not settle the policy for a later refund. Before [accepting live payments](/contributing/verification#before-accepting-live-payments), define how an operator reverses a charge and which grants, orders, or subscriptions that reversal affects. Returns, tax calculation, and shipping rules need separate specifications for the markets and products a store supports.
+If a buyer has two tabs open and accepts a different quote in each, only the first can succeed.
+
+## Fulfil the purchase
+
+The Runtime treats a payment as complete only after it has [verified it with the provider](/capabilities/payments#confirm-a-payment). When the buyer's browser comes back to the site, that proves nothing, because anyone can open that address.
+
+When the payment is verified, the Runtime saves the payment and the work needed to fulfil it in one commit. A provider can report the same payment more than once, so fulfilment is tied to the purchase and not to the message. If fulfilment fails, the purchase stays paid with work outstanding, and that work is retried. A retry must never charge the buyer again.
+
+Each module then does its part.
+
+- **Orders** records an order for physical goods. The order ID is different from the checkout ID, because a checkout is an attempt and may never lead to an order.
+- **Access** records permission to view something, together with the reason for it. Suppose a learner buys a recording and later joins a membership that includes it. If they cancel the membership, only the permission from the membership ends. They keep the recording they bought.
+- **Subscriptions** tracks recurring payments, and changes only the access that comes from them. Before a site can remove this module, its active subscriptions have to be cancelled or moved, because customers would otherwise keep paying for something they can no longer use.
+
+A site can also run its own code after a payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) follows an example that creates a study plan.
+
+## Refunds, tax, and shipping
+
+This page does not yet specify refunds. Before a site [accepts real payments](/contributing/verification#before-accepting-live-payments), decide how staff issue a refund and what happens to the order, the access, or the subscription that came with it.
+
+Returns, tax calculation, and shipping rules each need a specification of their own for the markets and products that a shop supports.

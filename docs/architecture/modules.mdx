@@ -1,11 +1,19 @@
 ---
 title: "Modules and the site SDK"
-description: "Trace one capability through a site declaration, a checked deployment plan, and a Runtime handler. Keep Effect and provider details inside Pakshi."
+description: "How a site enables a feature, how a module is built, how the SDK gets its types, and how the host connects everything."
 ---
 
-Enabling Forms lets a site collect submissions. It need not install a mail service. Enabling a notification adds a requirement for email. The site author chooses the behaviour, the host supplies the implementation, and the module defines what success means.
+A module is a feature that a site can enable as a unit, such as Forms, Content, or Payments. This page specifies how a site enables one, what a module must contain, and how the two are connected when the site is deployed.
 
-## A site declares capabilities
+Three parties each make one kind of decision.
+
+- **The site author** chooses which modules to enable and how to configure them.
+- **The module** defines its operations and what each one guarantees.
+- **The host** supplies the services that the module needs, such as a database or an email provider.
+
+For example, a site can enable Forms on its own and collect submissions. If the author also asks for a notification email, the site now needs an email provider. The author says that they want the email. The host has to supply the provider.
+
+## A site enables modules in its configuration
 
 ```ts pakshi.config.ts {8}
 import { defineSite } from "pakshi"
@@ -22,25 +30,35 @@ export default defineSite({
 })
 ```
 
-The configuration key names `site.forms`. The package name tells the package manager what to install. A persistent module ID identifies the owner of records, migrations, and pending work. Renaming an SDK property cannot detach the old data.
+The key `forms` becomes the name in the SDK, so site code calls `site.forms`. Each module also has a permanent ID of its own, which the database and any pending work refer to. If the author renames the key, the existing data stays attached to the module.
 
-The [form declaration](/capabilities/forms#declare-the-first-revision) describes the questions. The notification setting names a destination. In a preview the host binds a test inbox. Production needs an authorised recipient and a [provider connection](/operations/hosting#connect-a-provider). Report an unresolved requirement at the declaration before activating the release.
+`notify: "admissions"` names a destination for the email. In a preview, the host sends it to a test inbox. In production, it needs a real recipient and a [connected provider](/operations/hosting#connect-a-provider). If either is missing, the deployment must stop before the release goes live and point the author to this setting.
 
-## A module defines the contract
+[Forms and the staff inbox](/capabilities/forms#declare-the-form) explains what `groupEnquiry` contains. The site's [collections](/architecture/data#define-a-collection) are imported and registered in this file too.
 
-Each public operation declares its input, result, and expected failures. Separate site operations, staff operations, and internal services. A site's submission method must not expose the staff inbox. Neither client needs a method for changing the status of a delivery. A module can use SQL directly inside its implementation. It does not have to model every operation as a content edit.
+## What a module contains
 
-For a module with both public and trusted code, keep the parts together by feature.
+A module that serves both the site and the Runtime has three parts. They live side by side in one directory, because a change to the feature often touches all three.
 
-| Part | Forms example | Consumer |
+| Part | What it holds in Forms | Who uses it |
 | --- | --- | --- |
-| `modules/forms/contract` | Field identities, submission and receipt schemas, staff operations | Site build and Runtime |
-| `modules/forms/site` | `forms()`, configuration options, generated client types | Customer application |
-| `modules/forms/runtime` | Submission handler, database changes, inbox, notification handoff | Trusted host |
+| `modules/forms/contract` | The input and result of every operation, including staff operations | The other two parts |
+| `modules/forms/site` | The `forms()` function, its options, and the generated SDK types | The site author |
+| `modules/forms/runtime` | The code that saves submissions, lists the inbox, and queues notifications | The Runtime |
 
-The contract drives validation and the public declarations. Use Effect v4 schemas, services, and layers inside Pakshi. Generate module declarations when releasing the package. Expose ordinary TypeScript values and Promise-returning methods to site authors. Preserve distinct IDs, field documentation, and the difference between an encoded timestamp and a decoded `Date`.
+A module that other modules call, such as Payments, has a fourth part named `service`. It defines the operations that those modules can use.
 
-### Infer the site-specific client
+The contract is the single definition of each operation. It drives the validation in the Runtime and the types in the SDK, so the two cannot drift apart. We write contracts with Effect v4 schemas, and generate plain TypeScript declarations from them when we release the package.
+
+Site authors must never need to know about Effect. They see ordinary values and methods that return Promises. The generated types must also describe what the author actually receives. A date travels between Workers as text, for example, but the SDK accepts and returns a `Date`.
+
+### Keep the kinds of operation separate
+
+A module can offer operations to the site, to staff, and to other modules. Declare these separately, and expose each one only where it belongs. The site can submit a form, but it must have no method for reading the staff inbox. Neither the site nor staff get a method for marking an email as sent, because only the Runtime knows that.
+
+## How the SDK gets its types
+
+The SDK infers its types directly from the site's configuration. The starter contains this file, and the author never has to edit it.
 
 ```ts title="Infer the site client"
 import type { Client } from "pakshi"
@@ -49,40 +67,56 @@ import type config from "./pakshi.config"
 export type Site = Client<typeof config>
 ```
 
-The compiler can see explicitly imported declarations while the developer edits them. A field rename should immediately invalidate stale reads and writes. Generate files for resources the build discovers, such as file-based handlers. Avoid a generation command for each field edit.
+If the author renames a field in a collection, the editor immediately marks every place that still uses the old name. This works before the file is saved and without a running dev server, so an agent finds its mistakes while it is still editing. Only generate files for things that TypeScript cannot see, such as event handlers found by scanning a directory.
 
-After a save, Vite refreshes the validated definition, runtime metadata, and installed guide together. Preserve local records and surface an invalid definition at its source. A failed refresh must recover on the next valid save. Check a clean external consumer to ensure neither the Effect dependency nor Worker globals leak into site types.
+When the author saves a file, Vite reloads the configuration, the Runtime's copy of the definitions, and the local guide. If the new configuration is invalid, show the error at the line that caused it and leave the local data alone. The next valid save must recover without a restart.
 
-### Make requirements discoverable
+### Make mistakes easy to understand
 
-A declared course purchase requires a recipient. Keep the offer visible to TypeScript and put the requirement on the selected input. An agent should see the missing `recipient` and how to obtain it. Hiding the offer would leave the agent guessing why a valid product name failed.
+An agent learns the SDK mostly from completions and compiler errors, so design the types to be helpful.
 
-The Runtime rechecks authority and validates external input when the operation runs. A compiler cannot know tomorrow's catalogue or establish that a session is still valid.
+Take an offer for a course, which needs to know who will receive access. The SDK could hide that offer until a recipient is available. The agent would then see an error saying that a perfectly valid course name does not exist. Instead, always show the offer and make `recipient` a required field on it. The error then says that `recipient` is missing, and the field's documentation explains how to get one.
 
-### Return outcomes the caller can handle
+Types only help while the code is being written. The Runtime must still check every input and permission when the call happens, because a compiler cannot know whether a session has expired or a product has been withdrawn.
 
-Use a plain value for a successful read and `null` for an absent optional record. When the caller must choose a next step, return a discriminated union keyed by `status`. For example, [Forms](/capabilities/forms#submit-the-displayed-revision) exposes a receipt only on acceptance and the replacement definition only when a form has changed. Preserve those distinctions in the wire contract and the inferred types.
+### Return results the caller can act on
 
-Reject the Promise for unexpected failures such as a lost connection. A rejected call can still have committed. A retry of the same intent must use the original key. An explicit guard such as `requireUser()` stops the current action when sign-in is required. Site code never needs to catch an internal Effect error.
+- **For a read,** return the value, or `null` if the record does not exist.
+- **For an operation with several possible outcomes,** return an object with a `status` field. TypeScript then makes the author deal with each case. Submitting a form can return `accepted` with a receipt, or `changed` with the new questions.
+- **For an unexpected failure,** such as a lost connection, reject the Promise. The operation may still have succeeded. If it takes an idempotency key, retry with the same key. If it is an [update that checks a version](/architecture/data#save-against-the-version-the-person-saw), read the record again first, because a conflict may only mean that the first attempt worked.
 
-## The host supplies the implementation
+Some helpers, such as `requireUser()`, stop the current action if the visitor is not signed in. Errors from Effect must never reach site code.
 
-1. Resolve explicit registrations and detect duplicate names, cycles, unsupported contract versions, and missing dependencies. A capability can be narrower than a provider. For instance, Subscriptions requires recurring billing even if Checkout can accept one-off payments.
-2. Match each requirement to an implementation and verify the target environment can supply it. The merchant must actually have the requested payment capability.
-3. Assemble Effect layers for the selected services. Give each invocation its own environment and caller context. Keep credentials out of shared mutable state. Run Effects at the host boundary and translate expected errors into the caller's contract.
+## How the host connects modules
 
-A module owns its storage and can use specialised SQL or infrastructure. It calls another module through a service operation. Subscriptions can change the access grant for a membership. It cannot delete a separately purchased recording by writing to Access tables.
+The host performs these steps when it prepares a deployment.
 
-## Make bulk calls the natural path
+1. **Check the configuration.** Find duplicate names, circular dependencies, unsupported versions, and missing dependencies.
+2. **Match every requirement to something that can meet it.** Check the actual account and not only the type of provider. Subscriptions need recurring billing, and a merchant account that accepts one-off payments may not support that.
+3. **Assemble the Runtime** from the selected modules and adapters.
 
-A page with twenty course cards needs one catalogue query and one access check over the set of recording IDs. The client should offer a bulk operation for that task. Show repeated SDK calls during development with a specific alternative. Distinguish observed calls from estimated Worker invocations on the selected host.
+For each request, the Runtime then creates a new context that holds the environment and the caller. Credentials for one request must never be stored where another request could read them.
 
-The initial transport uses private Worker RPC. Keep request lifetime and disposal internal. The application never has to open an RPC session, manage a returned object, or depend on placement to use the SDK.
+Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. This protects a customer who also bought the same recording separately, because Subscriptions has no way to remove that purchase.
 
-## Choose the extension point
+## Offer operations that work on lists
 
-A team can ship ordinary application libraries in the Site Worker. Use a **module** for a new capability with its own contract and lifecycle. Use a **provider** to implement an existing service, such as regional payment processing. Third parties use the same supported interfaces as first-party authors.
+A page showing twenty courses should need one query for the courses and one call to check which of them the visitor can watch. If the SDK only offered a check for a single course, an agent would naturally write a loop. Every call in that loop counts towards Cloudflare's limit of [32 Worker invocations for each request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits), so the page could fail.
 
-A synchronous hook returns a decision before an operation commits. An event reports a fact after commit. The owning module decides which extension points exist. A pricing hook can affect a quote. A paid-event subscriber cannot veto a settled payment.
+Provide a list version of any operation that a page might repeat. During local development, detect repeated calls and suggest the list version by name. Report the number of calls that you observed separately from the estimated number of Worker invocations, because managed hosting adds extra ones.
 
-Runtime extensions share the Runtime's privileges. Standalone operators select and lock implementations they trust. Pakshi Cloud selects reviewed versions from its catalogue. A customer build can request a capability but cannot inject executable code into the trusted Runtime.
+The SDK uses Worker RPC to reach the Runtime. Keep that hidden. Site authors should never have to open a connection, dispose of an object, or think about where a Worker runs.
+
+## Ways to extend Pakshi
+
+| Goal | Use | Where it runs |
+| --- | --- | --- |
+| Reuse application code between sites | An ordinary npm package | The Site Worker |
+| Add a new feature with its own data and operations | A module | The Runtime |
+| Support another provider for an existing feature, such as a regional payment gateway | An adapter | The Runtime |
+
+Anyone must be able to write a module or adapter with the same public tools that we use. That matters most for payments, where a local developer may know a regional gateway far better than we do.
+
+Modules can also call back into the site in two ways. A **hook** asks the site a question while an operation is in progress, such as whether a customer qualifies for a discount. An **event** tells the site that something has already happened, such as a completed payment. An event handler cannot prevent or undo what it reports. Each module decides which hooks and events it offers.
+
+Code that runs in the Runtime has access to everything the Runtime holds, so it has to be trusted. In standalone hosting, the operator decides which modules to install and pins their versions. Pakshi Cloud only runs versions from its own reviewed list. A site can request one of those by name, but it can never upload code into the Runtime.

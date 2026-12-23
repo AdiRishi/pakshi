@@ -1,13 +1,15 @@
 ---
 title: "Diagnostics and recovery"
-description: "Identify which part of a live operation failed, choose the smallest repair, and preserve authority and payment history during a restore."
+description: "How to find out what went wrong on a live site, choose the smallest repair, and restore a database without repeating payments or reviving old access."
 ---
 
-A learner reports that they paid but cannot watch a recording. Resending a receipt is harmless in some cases. Granting access to the account that filed the report could give someone else's purchase away.
+This page specifies the tools for investigating a problem on a live site, and the procedure for restoring a database. In both cases, the operator should learn what happened before changing anything, and then make the smallest change that fixes it.
 
-## Diagnose before changing anything
+A common example shows why. A learner reports that they paid but cannot watch a recording. The obvious fix is to give access to the account that made the report. If that account is not the one that made the purchase, the operator has just given someone else's purchase away.
 
-When the learner reports a denied visit, the Runtime checks the session and issues a short-lived support reference. An operator with diagnostic access can inspect the reference for the selected environment. The reference grants no access on its own.
+## Explain a problem before changing anything
+
+When a learner is refused access, the site can offer a **Report a problem** button. The Runtime then checks their session and issues a short-lived support reference. An operator, or an agent helping them, looks it up.
 
 ```text title="Diagnostic report"
 $ pakshi inspect pk_8f32 --env production
@@ -17,54 +19,72 @@ Reported visit        Denied
 Account at report     Different from recipient
 ```
 
-Here the learner should sign in with the account used for the purchase. The operator can identify that mismatch without seeing either account's email. A checkout ID alone cannot establish which account tried to watch. Report an unknown account when no visit supplies that evidence.
+The payment worked and the right person has access. The learner is signed in with a different account, so the answer is to sign in with the one that made the purchase. The operator can say so without seeing either person's email address.
 
-Report payment, delivery, and current access independently. A prior purchase can grant access while a new payment remains pending. Read these facts from the owning modules so the answer survives log expiry. Require separate permission to retry a delivery, change a grant, or restore data. Audit those actions and recheck current state before acting.
+These rules apply to every diagnostic report.
 
-## Attribute a failure to the right release
+- **A reference is not a password.** The operator still needs permission to read diagnostics for that environment.
+- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can watch. Logs expire, and these records don't.
+- **Report each fact separately.** Someone can have access from an earlier purchase while a new payment is still pending.
+- **Say when something is unknown.** A checkout ID does not show who tried to watch the recording. If nobody recorded that visit, say so.
+- **Keep repairs separate.** Retrying a delivery, changing someone's access, and restoring data each need their own permission. Check the current state again before each one, and keep a record of who did it.
 
-Give each request an opaque reference. Link attempts through the business operation, delivery, or workflow ID. Record the actual site build, Runtime version, and environment. Keep private source maps with the build.
+## Trace an error to the release that caused it
 
-Cloud scopes log queries to the authorised deployment. A hostname can change owners. Match provider-assigned Worker versions to a retained deployment history before showing an event. Withhold events whose owner cannot be established. Site-supplied labels are insufficient.
+Give every request a reference, and connect related requests through the ID of the purchase, delivery, or workflow. Record which site build and which Runtime version handled each one, because the current release may be different from the one that failed. Keep the private source map for every build, so that errors point to real lines of code.
 
-Limit raw log access, redact sensitive inputs, and expire detailed traces. Track failed releases, backup failures, exhausted deliveries, and the age of unresolved payments. One overdue purchase on a quiet site is actionable even if the overall error rate stays low.
+On managed hosting, a hostname can move from one customer to another, and searching logs by hostname could then show one customer the previous owner's errors. Match each log entry to a deployment using the version ID that Cloudflare supplies. If an entry cannot be matched, hide it. Don't rely on labels written by the site's own code.
 
-## Choose a repair
+Logs can contain personal information. Limit who can read them, remove sensitive values, and delete detailed traces after a set time.
 
-| Failure | First action |
+Send an alert for failed releases, failed backups, deliveries that have used up their retries, and payments that have been pending for too long. Look at how long the oldest item has waited, as well as at error rates. On a quiet site, one stuck purchase is a real problem that no error rate will show.
+
+## Choose the smallest repair
+
+| Problem | What to do first |
 | --- | --- |
-| Broken application build | Activate a [compatible release](/operations/releases) against today's data. |
-| Incorrect course title | Publish a corrected content revision. |
-| Email delivery failed | Retry the saved delivery without resubmitting the form. |
-| Provider accepted a request but its result is unknown | Reconcile the [original purchase](/capabilities/checkout) before sending another request. |
-| Data loss beyond a targeted repair | Isolate the environment and recover the database. |
+| A new release is broken. | [Roll back](/operations/releases#roll-back) the code and keep the data. |
+| A course title is wrong. | Publish a corrected revision. |
+| A notification email failed. | Retry the saved delivery. The visitor doesn't have to submit again. |
+| The provider's reply to a payment was lost. | [Find out what happened](/capabilities/payments#recover-a-lost-reply) to the original payment before starting another. |
+| Data is lost or damaged, and a targeted fix is not possible. | Restore the database, as described below. |
 
-## Restore an environment
+## Restore a database
 
-A database restore rewinds local records. It cannot rewind a bank, an email provider, a workflow host, or a staff member's browser.
+Restoring is the last resort, because it only turns back our own records. The payment provider, the email service, running workflows, and visitors' open browser tabs all carry on from where they were. Most of this procedure is about bringing the two back into agreement.
 
 <Steps>
-  <Step title="Stop writes">
-    Isolate the affected environment. Stop earlier writers, jobs, and consumers. Preserve incoming callbacks outside the store being restored. Take a recovery bookmark and preserve the latest available state.
+  <Step title="Stop all writes">
+    Isolate the environment, and stop its jobs, queue consumers, and older releases. Keep saving incoming webhooks somewhere outside the database being restored. Record a recovery point and keep a copy of the latest data, even if it is damaged.
   </Step>
-  <Step title="Recover a compatible release and schema">
-    Use D1 Time Travel or a protected backup. Retain immutable media objects through the recovery window. Rehearse on isolated storage with outbound effects disabled. A Postgres deployment needs an equivalent recovery procedure.
+  <Step title="Restore the data with matching code">
+    Use D1 Time Travel or a separate backup, together with a release that works with the restored schema. Try the restore on an isolated copy first, with email and payments turned off. Time Travel overwrites the live database, so a rehearsal needs a separate exported backup. Media files are stored separately, so keep deleted ones for as long as a restore might need them. A site on Postgres needs an equivalent procedure.
   </Step>
-  <Step title="Invalidate old authority">
-    Issue a new recovery generation outside the rewind and install it in the recovered environment before admitting writers. Reject old version tokens, approvals, and queued write authority. Invalidate restored sessions and sign-in tokens. Reconcile grants and revocations with current authority. Keep access disabled wherever that evidence is missing.
+  <Step title="Cancel old versions, approvals, and sessions">
+    Create a new recovery generation, and store it outside the database so that the restore cannot undo it. The Runtime then rejects record versions and queued writes from before the restore. It also rejects old approvals, which are requests to publish or confirm the version that a staff member reviewed. End every restored session and sign-in link, because a session that someone had signed out of may now look valid again. Compare staff permissions with the current ones. If you can't confirm that someone should have access, leave it off.
   </Step>
-  <Step title="Reconcile external work">
-    Match later submissions, payments, messages, grants, and workflow runs by their original business identities. Recover outstanding obligations without repeating completed effects.
+  <Step title="Reconcile with outside services">
+    Find the payments, messages, submissions, and workflow runs that happened after the restore point, and match them by their original IDs. Restore whatever is still owed, and don't repeat anything that has already been done.
   </Step>
-  <Step title="Reopen only reconciled operations">
-    Reauthorise each replay. Keep affected operations paused for manual review when the outcome is uncertain.
+  <Step title="Reopen carefully">
+    Check permissions again before each replayed operation. If you can't tell whether something happened, keep it paused until a person has looked at it.
   </Step>
 </Steps>
 
-### A checkout can still be payable
+### A buyer can still pay after a restore
 
-A buyer opens a provider page at 10:05. At 10:10 the operator restores the database to 10:00. The provider can still accept payment through that original page. Checking for completed charges would miss it.
+A buyer opens a payment page at 10:05. At 10:10, the operator restores the database to its state at 10:00. The Runtime no longer has any record of that checkout, but the provider's page still works and the buyer can still pay.
 
-Preserve the purchase key, checkout ID, buyer, recipient, agreed terms, merchant connection, and known provider references outside the rewind. Include attempts whose replies never arrived. Resume the original session after fresh authorisation. A replacement requires evidence that the first session cannot accept payment and no payment is pending or successful.
+Searching the provider for completed payments does not solve this, because the buyer has not paid yet. If they return to the site and try again, they get a second payment page and could pay twice.
 
-A recovery drill must cover a payment through that original link, a revoked staff session, and a stale approval whose numeric revision happens to match a restored record.
+Keep a copy of every checkout attempt outside the database being restored, including attempts whose replies were lost. Each copy needs the idempotency key, checkout ID, buyer, recipient, agreed terms, merchant account, and any reference from the provider.
+
+After the restore, a buyer who can prove who they are should be sent back to their original payment page. A user signs in again, and a guest uses their guest credential. If a guest can no longer be verified, leave the checkout pending for staff to resolve. Only create a new one when the provider confirms that the first can no longer be paid, and that no payment on it is pending or complete.
+
+### Practise the restore
+
+Rehearse the whole procedure before a site depends on it. The rehearsal must include these three cases.
+
+- A buyer pays through a page they opened before the restore. The purchase must be fulfilled once.
+- A staff member whose access was removed before the restore tries to use an old session. This must fail.
+- Someone submits an approval that was issued before the restore, and its version number happens to match a restored record. This must also fail.

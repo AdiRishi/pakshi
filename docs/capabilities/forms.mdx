@@ -1,19 +1,23 @@
 ---
 title: "Forms and the staff inbox"
-description: "A submission creates a durable receipt. Follow a group enquiry through validation, a lost reply, staff retrieval, and email delivery."
+description: "How a site defines a form, how staff edit it, how a submission is accepted exactly once, and how staff read it."
 ---
 
-A visitor asks a training company for five places on a preferred date. The site's success screen says **Request received** and shows a reference. Staff see one enquiry in their inbox. Only a coordinator can promise a date.
+The Forms module lets visitors submit information and lets staff read it. This page specifies the first complete feature to build, because it uses every main part of the system: the SDK, the Runtime, the database, and the staff API.
 
-This is the first complete feature to build. It exercises the site SDK, the trusted Runtime, a database, and an authorised staff operation. Email is optional. The flow works before Studio exists.
+The example is a group enquiry. A visitor asks Abhyas for five places on a preferred date. The site shows **Request received** with a reference, and staff see one enquiry in their inbox. The visitor has only made a request at this point. A coordinator still has to confirm the date.
 
-## Define the boundary
+## Who is responsible for what
 
-The site owns the form's presentation and any customer-specific rules. Forms owns the active definition, validated answers, original submission, and receipt. Email owns delivery. If the company later needs a booking calendar, the site can create a booking that references the submission. Forms never interprets a preferred date as a reservation.
+- **The site** decides how the form looks, and applies any rules that are specific to the business.
+- **Forms** stores the current questions, checks the answers, saves the submission, and returns a receipt.
+- **Email** sends the notification, if the site has turned it on.
 
-## Declare the first revision
+Forms does not treat a preferred date as a booking. If Abhyas later wants a booking calendar, its own code can create a booking that refers to the submission.
 
-The site defines which controls it can render and which fields its logic requires. The [module configuration](/architecture/modules#a-site-declares-capabilities) registers this definition under `group-enquiry`.
+## Declare the form
+
+The site author lists the kinds of input the site knows how to display, the fields that its code depends on, and the first set of questions. The [site's configuration](/architecture/modules#a-site-enables-modules-in-its-configuration) registers this form as `group-enquiry`.
 
 ```ts src/forms/group-enquiry.ts
 import { defineForm } from "@pakshi/forms"
@@ -29,13 +33,22 @@ export const groupEnquiry = defineForm({
 })
 ```
 
-On first activation, Forms validates these questions and seeds the published revision in that environment. From then on, the environment owns its revisions. Deploying new code checks the live form against the proposed contract. It never reapplies the seed. If the site drops a control the form uses, block activation and identify the affected question.
+`initialQuestions` is used once. When the form is first deployed to an environment, Forms publishes those questions as the first revision. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-Staff can save a draft, relabel questions, and add choices through the staff API from the first milestone. Publishing checks the reviewed version and compatibility with all serving releases. Removing `places` or making it optional breaks the contract. Preserve the draft and the last working revision on failure. Studio uses these same operations when it becomes available.
+`controls` and `required` apply to every deployment, because they describe what the code can handle. Check them against the live form before each release. Block the release in either of these cases, and name the question that causes the problem.
 
-## Submit the displayed revision
+- The new version drops a control that the live form uses.
+- The new version requires a question that the live form does not have, or that has a different type. Staff have to publish that question first.
 
-On the first request, the site reads the published questions. The response includes the stable field IDs, controls, labels, choices, constraints, and revision. It excludes drafts and delivery settings.
+## Let staff edit the questions
+
+Staff can change labels, add questions, and add choices through the staff API. These changes start as a draft. This has to work in the first version, before Studio exists, and Studio will later use the same operations.
+
+When staff publish a draft, Forms checks two things. The draft must be the one they reviewed, and every version of the site that is currently serving visitors must be able to display it. Staff cannot remove `places` or make it optional, for example, because the site's code relies on it. If a check fails, keep the draft and leave the current form live.
+
+## Show the form and submit it
+
+The site reads the published questions and displays them. The result includes the question IDs, controls, labels, choices, limits, and the revision number. It never includes drafts or notification settings.
 
 ```ts title="Read the published form"
 const form = await site.forms.get("group-enquiry")
@@ -43,7 +56,7 @@ if (!form) return showUnavailable()
 return renderQuestions(form.questions, form.revision)
 ```
 
-On submission, pass the revision that the visitor saw. Send answers keyed by field ID, including answers to questions added by staff. Never fetch a new revision to put on old answers.
+When the visitor submits, the site sends back the revision they saw, an idempotency key, and the answers, keyed by question ID.
 
 ```ts title="Submit the answers" {2-3}
 const result = await site.forms.submit("group-enquiry", {
@@ -66,37 +79,56 @@ switch (result.status) {
 }
 ```
 
-The service binding identifies the environment. The site cannot pass a database, a notification recipient, or a project ID to redirect this request. Site code must still check the caller's authority for a private form.
+The site must send the revision that the visitor actually saw. If it fetched the latest revision instead, the answers would be recorded against questions the visitor never read.
 
-## Decide what to accept
+The site cannot choose the environment or the email recipient, because the Runtime already knows both. If the form is private, the site's own code must check that the visitor is allowed to use it.
 
-Establish the [caller or guest credential](/system#how-a-request-carries-its-caller) and generate a key before the first write. Keep that key across a double-click, a timeout, and a retry of unchanged answers.
+## Accept each submission once
 
-The Runtime verifies the caller and looks up the key within this environment and form. **Check for a retry before checking the form revision.** Staff may have published a new question after the first attempt succeeded.
+Visitors double-click, and connections drop. The visitor's browser may never receive the reply to a submission that was saved. When they try again, they should get their original receipt, and staff should still see one enquiry.
 
-| First matching condition | Result | New submission |
+The site creates the idempotency key before the first attempt, and sends the same key with every retry of the same answers. The Runtime also needs to know [who is submitting](/system#how-a-request-identifies-its-caller), so a guest must have their credential before the first attempt.
+
+The Runtime applies the first row that matches.
+
+| Situation | Result | Saves a submission |
 | --- | --- | --- |
-| Known key, ownership unproven | `forbidden` without submission details | No |
-| Known key, same caller and input | `accepted` with the original receipt | No |
-| Known key, same caller but different input | `conflict` | No |
-| New key, displayed revision out of date | `changed` with the new questions | No |
-| New key, invalid answers | `invalid` with field errors | No |
-| New key, all checks pass | `accepted` with a new receipt | Yes |
+| The key has been used, and the caller cannot show that it was theirs. | `forbidden`, with no details | No |
+| The key has been used by this caller with the same answers. | `accepted`, with the original receipt | No |
+| The key has been used by this caller with different answers. | `conflict` | No |
+| The key is new, but the questions have changed since the visitor saw them. | `changed`, with the new questions | No |
+| The key is new, but some answers are not valid. | `invalid`, with an error for each field | No |
+| The key is new, and everything is valid. | `accepted`, with a new receipt | Yes |
 
-If the form changed, preserve compatible answers for the visitor to review. A revised submission is a new attempt.
+The order matters. **The Runtime must look for an earlier attempt before it checks the revision.** Suppose a submission is saved, the reply is lost, and staff then publish a new question. If the Runtime checked the revision first, the retry would return `changed` and the visitor would believe that nothing had been submitted.
 
-## Commit the result
+When the result is `changed`, the site should show the new questions and keep any answers that still fit. Submitting again after that is a new attempt and needs a new key.
 
-Validate the answers on the server. Guard the revision and claim the key atomically so simultaneous requests cannot both create a receipt. Store the answers and the form revision needed to interpret them. If notifications are enabled, record the delivery obligation in the same commit.
+## Save everything together
 
-A failed commit leaves neither an accepted enquiry nor a pending email. Return the receipt after commit. It identifies the submission without granting permission to read its contents.
+The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications, the [pending email](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that two simultaneous requests cannot both succeed.
 
-The authorised staff API lists submissions and opens one by its receipt. The public form operation exposes neither capability. The inbox must show the original answers after a field is relabelled or a site release is rolled back.
+The same commit must also check that the form revision is still current. If staff publish new questions between the first check and the save, the result has to be `changed`.
 
-Email runs through [background delivery](/architecture/execution). An unavailable provider leaves the enquiry readable. An authorised operator can retry that notification without submitting a second enquiry.
+Return the receipt only after the commit. It identifies the submission, but it does not give anyone permission to read it.
 
-## Prove the first implementation
+Because each submission records its form revision, staff always see the questions as the visitor saw them. This stays true after someone changes a label or rolls back the site.
 
-Install the packed CLI and SDK outside the monorepo. Start the two Workers locally with test providers. Submit as a guest, drop the reply after commit, and retry. In an independent staff session, find exactly one record with the original answers and the matching reference. The guest cannot open it through the staff API. Another browser replaying the key must receive neither a receipt nor a new submission.
+## Let staff read submissions
 
-Use the staff API to publish a location question while another visitor is filling out the form. Redeploy the original site code. The new question must survive. The visitor must get a chance to review it. Staff can still read the earlier submission. Turn off email and repeat the request in a site with no email provider configured.
+The staff API lists submissions and opens one by its receipt. The SDK has no equivalent, so a mistake in the public site cannot expose the inbox.
+
+If the email provider is down, staff can still read the submission. They can also resend the notification, and doing so must not create a second submission.
+
+## Acceptance test
+
+This test decides when the first version of Forms is finished.
+
+1. Install the packaged CLI and SDK outside the Pakshi repository, create a site, and start both Workers locally with test providers.
+2. Submit the form as a guest. Drop the reply after the Runtime has saved it, and then retry with the same key.
+3. Open the inbox in a separate staff session. There must be exactly one submission, with the original answers and the same reference that the guest received.
+4. Try to read that submission through the staff API as the guest. This must fail.
+5. Send the same key from a different browser. This must return no receipt and create no submission.
+6. While another visitor is filling in the form, publish a new location question through the staff API. That visitor must be shown the new question before their answers are accepted.
+7. Deploy the original site code again. The location question must still be there, and staff must still be able to read the first submission.
+8. Remove the `notify` setting, and repeat the submission on a site with no email provider. It must still be accepted.
