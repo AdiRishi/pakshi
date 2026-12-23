@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
@@ -5,6 +6,7 @@ import { checkEmail, EmailRoute } from "@repo/email-provider";
 import { hasFormFiles } from "@repo/module-plan";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
+import { parse } from "tldts";
 
 import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
@@ -85,6 +87,12 @@ export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) 
   }
 }
 
+export interface WebhookSettings {
+  readonly destination: string | undefined;
+  readonly url: string | undefined;
+  readonly secret: string | undefined;
+}
+
 interface Runtime {
   name: string;
   source: string;
@@ -97,9 +105,50 @@ interface Runtime {
   siteOrigin: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
+  webhook?: WebhookSettings | undefined;
   formReplaySecret?: string | undefined;
   siteAuthSecret?: string | undefined;
   authEmailFrom?: string | undefined;
+}
+
+function publicEndpoint(value: string) {
+  const url = URL.parse(value);
+  if (
+    url?.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    /[#\\\s]/u.test(value) ||
+    !/^https:\/\/[^/@?#]+(?:[/?]|$)/iu.test(value)
+  )
+    return false;
+  const { domain, isIcann, isSpecialUse } = parse(url.hostname, { detectSpecialUse: true });
+  return domain !== null && isIcann && !isSpecialUse;
+}
+
+function signingSecret(value: string) {
+  const bytes = Buffer.from(value.slice("whsec_".length), "base64");
+  return bytes.length === 32 && value === "whsec_" + bytes.toString("base64");
+}
+
+export function checkWebhook({
+  mode,
+  config,
+  webhook,
+}: Pick<Runtime, "mode" | "config" | "webhook">) {
+  const destination = config.forms?.webhook;
+  if (!destination || mode !== "production") return;
+  if (webhook?.destination !== destination)
+    throw new Error("Set PAKSHI_WEBHOOK_DESTINATION to match forms.webhook.");
+  const { url, secret } = webhook;
+  if (!url || !publicEndpoint(url))
+    throw new Error(
+      "Set PAKSHI_WEBHOOK_URL to a public HTTPS URL without credentials or a fragment.",
+    );
+  if (!secret || !signingSecret(secret))
+    throw new Error(
+      "Set PAKSHI_WEBHOOK_SECRET to whsec_ followed by 32 random bytes encoded as base64.",
+    );
+  return { destination: webhook.destination, url, secret };
 }
 
 const isAddress = Schema.is(EmailRoute.fields.from);
@@ -140,6 +189,7 @@ function runtimeBindings(runtime: Runtime) {
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
   const email = checkEmail({ ...runtime, notify: config.forms?.notify });
   const sender = checkAuthSender(runtime);
+  const webhook = checkWebhook(runtime);
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
@@ -181,6 +231,13 @@ function runtimeBindings(runtime: Runtime) {
       { name: "EMAIL_FROM", type: "secret_text", text: email.from },
       { name: "EMAIL_TO", type: "secret_text", text: email.to },
       { name: "EMAIL_DESTINATION", type: "plain_text", text: email.destination },
+    );
+  }
+  if (webhook) {
+    bindings.push(
+      { name: "WEBHOOK_DESTINATION", type: "secret_text", text: webhook.destination },
+      { name: "WEBHOOK_URL", type: "secret_text", text: webhook.url },
+      { name: "WEBHOOK_SECRET", type: "secret_text", text: webhook.secret },
     );
   }
   return bindings;
