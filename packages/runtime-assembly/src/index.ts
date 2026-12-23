@@ -46,6 +46,8 @@ ${imports.join("\n")}`,
       },
     ],
     bundle: true,
+    // Source path comments change the deployment fingerprint when an operator moves the catalogue.
+    minifyWhitespace: true,
     platform: "neutral",
     conditions: ["workerd", "worker", "import"],
     mainFields: ["module", "main"],

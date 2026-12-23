@@ -6,7 +6,8 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "test": "node --test tests/*.test.ts",
     "compile": "tsc"
   },
   "dependencies": {

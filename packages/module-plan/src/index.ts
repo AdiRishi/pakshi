@@ -71,6 +71,7 @@ export function planModules({ modules }: SiteConfig): RuntimeConfig {
     if (byId.has(module.id)) throw new Error(`Enable the ${module.id} module only once.`);
     byId.set(module.id, module);
   }
+  extensions.sort((a, b) => (a.name < b.name ? -1 : a.name === b.name ? 0 : 1));
   const config = Schema.decodeSync(RuntimeConfig)({
     ...Object.fromEntries(byId),
     ...(extensions.length && { extensions }),
