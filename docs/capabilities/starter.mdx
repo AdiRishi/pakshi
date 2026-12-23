@@ -63,15 +63,15 @@ For local review the agent gives the owner the local addresses and explains wher
 
 ## Site commands
 
-The examples use `pakshi` as shorthand for the installed CLI, invoked with `pnpm exec pakshi`. These commands run in a site project unless they create or retrieve one.
+The examples use `pakshi` as shorthand for the installed CLI, invoked with `pnpm exec pakshi`. Run the generator from the Pakshi checkout. Run the installed CLI in the site project. This table includes planned commands. Use `pnpm exec pakshi --help` to see which ones your version supports.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm create pakshi <name>` | Creates a new site from the starter. |
+| `pnpm preview:local <directory>` | Creates a new site from the starter. |
 | `pnpm dev` | Runs the site and its Runtime locally, and keeps local data between runs. |
 | `pakshi dev --fresh` | Runs locally with [disposable data](/contributing/development#one-launcher-for-three-jobs). |
-| `pakshi docs` | Lists the guides that match the installed version. |
-| `pnpm check` | Runs type checks, tests, a production build, and a review of schema changes. |
+| `pakshi docs` | Shows SDK examples for the installed modules. |
+| `pnpm check` | Builds and typechecks the site, runs its tests, and starts it against an empty database. |
 | `pakshi login` | Starts a session with [chosen permissions](/capabilities/identity#what-a-cli-session-can-do). |
 | `pakshi preview` | Creates or updates a [shareable preview](/operations/ownership#share-a-preview). |
 | `pakshi deploy` | [Builds and publishes](/operations/releases#build-once-in-any-of-three-places) the site. |

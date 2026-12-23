@@ -9,7 +9,7 @@
 @layer base {
   body {
     color: var(--color-ink);
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   :focus-visible {

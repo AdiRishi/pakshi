@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 const workspace: { packageManager: string; engines: { node: string } } = JSON.parse(
@@ -28,6 +28,7 @@ function template(name: string) {
   const directory = join("dist/templates", name);
   cpSync("starter", directory, { recursive: true });
   for (const entry of [
+    "README.md",
     "src",
     "public",
     "cloudflare.config.ts",
@@ -39,9 +40,6 @@ function template(name: string) {
       recursive: true,
       filter: (path) => basename(path) !== "routeTree.gen.ts",
     });
-  }
-  if (existsSync(join(example, "README.md"))) {
-    copyFileSync(join(example, "README.md"), join(directory, "README.md"));
   }
   copyFileSync(join(example, "project-guide.md"), join(directory, "AGENTS.md"));
   // Package managers can omit .gitignore or rename it to .npmignore.
