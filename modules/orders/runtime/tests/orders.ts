@@ -79,3 +79,22 @@ export const setup = Effect.gen(function* () {
   yield* orders.initialize();
   return orders;
 });
+
+type Runtime = ReturnType<typeof Orders.makeOrders>;
+
+export const place = Effect.fnUntraced(function* (orders: Runtime, receipt: Orders.PaidOrder) {
+  const orderId = yield* orders.fulfil(receipt);
+  const order = yield* orders.staff.get({ orderId });
+  if (!order) throw new Error("Missing paid order");
+  return order;
+});
+
+export function edit({ orderId, revision }: Orders.StaffOrder) {
+  return { orderId, revision };
+}
+
+export const update = Effect.fnUntraced(function* (orders: Runtime, change: Orders.OrderChange) {
+  const result = yield* orders.staff.update(change);
+  if (result.status !== "updated") throw new Error(result.status);
+  return result.order;
+});
