@@ -95,6 +95,18 @@ await test("empty and non-application selections cannot initiate D1 exports", as
   }
 });
 
+await test("a malformed D1 table inventory cannot disclose the provider response", async () => {
+  const source = cloudflareSource(target, async () =>
+    Response.json({
+      success: true,
+      result: [{ success: true, results: [{ names: "private provider response" }] }],
+    }),
+  );
+  await assert.rejects(async () => source.moduleTables?.(), {
+    message: "D1 could not list application tables.",
+  });
+});
+
 await test("D1 rejects a changed bookmark instead of accepting a different snapshot", async () => {
   const source = cloudflareSource(target, async (input, init) => {
     const body = exportBody.parse(await new Request(input, init).json());
