@@ -50,6 +50,8 @@ const archived = "ebe8f937-f750-49ee-8839-f905af928bd5";
 const dump = `PRAGMA defer_foreign_keys=TRUE;
 CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
 INSERT INTO site_user VALUES ('visitor','camille@example.com');
+CREATE TABLE site_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
+INSERT INTO site_factor VALUES('visitor','encrypted-state');
 CREATE TABLE forms_revisions(form TEXT,revision INTEGER,questions TEXT,PRIMARY KEY(form,revision)) STRICT;
 INSERT INTO "forms_revisions" ("form","revision","questions") VALUES('walk',1,'[]');
 CREATE TABLE forms_drafts(form TEXT PRIMARY KEY,version INTEGER,questions TEXT) STRICT;
@@ -91,6 +93,7 @@ function backup(directory: string, sql = dump, missing?: string) {
         new Set(tables),
         new Set([
           "site_user",
+          "site_factor",
           "forms_revisions",
           "forms_drafts",
           "forms_submissions",
@@ -137,12 +140,16 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
     db.prepare("SELECT email FROM site_user WHERE id='visitor'").get()?.email,
     "camille@example.com",
   );
+  assert.equal(
+    db.prepare("SELECT state FROM site_factor WHERE userId='visitor'").get()?.state,
+    "encrypted-state",
+  );
   assert.equal(db.prepare("SELECT lease FROM evidence_email_deliveries").get()?.lease, null);
   assert.equal(db.prepare("SELECT status FROM evidence_email_deliveries").get()?.status, "pending");
   assert.equal(
     db
       .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages')",
+        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages','site_session','site_account','site_factor_session','site_enrollment')",
       )
       .get(),
     undefined,

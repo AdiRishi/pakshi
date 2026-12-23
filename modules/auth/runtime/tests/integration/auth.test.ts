@@ -1,3 +1,5 @@
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
 import { env } from "cloudflare:workers";
 import { assert, beforeEach, expect, it, vi } from "vitest";
 
@@ -40,8 +42,7 @@ function fixture(address = origin) {
     const code = await issue();
     const response = await auth.handle(post("verify-code", { email, code }, address));
     assert.equal(response.status, 200);
-    const cookie = response.headers.get("set-cookie")?.split(";")[0];
-    assert(cookie);
+    const cookie = cookieOf(response);
     const user = await auth.currentUser(cookie);
     assert(user);
     return { response, cookie, user };
@@ -251,4 +252,265 @@ it("requires fresh credentials after secret rotation and preserves the visitor's
   assert(fresh);
   const verified = await rotated.handle(post("verify-code", { email, code: fresh.code }));
   expect(await verified.json()).toEqual({ user: first.user });
+});
+
+const password = "a very long test password";
+const replacement = "a different test password";
+
+function cookieOf(response: Response) {
+  const cookie = response.headers.get("set-cookie")?.split(";")[0];
+  assert(cookie);
+  return cookie;
+}
+
+function get(path: string, cookie: string) {
+  return new Request(`${origin}/__pakshi/auth/${path}`, { headers: { cookie } });
+}
+
+async function signedIn() {
+  const auth = fixture();
+  const { cookie, user } = await auth.login();
+  const submit = (path: string, body: Record<string, string>) =>
+    auth.handle(post(path, body, origin, cookie));
+
+  async function issue(purpose: string) {
+    const response = await submit("request-security-code", { purpose, locale: "fr" });
+    assert.equal(response.status, 200);
+    const message = auth.messages.at(-1);
+    assert(message);
+    expect(message).toEqual({ ...recipient, code: expect.stringMatching(/^\d{6}$/u) });
+    return message.code;
+  }
+
+  async function setPassword() {
+    const response = await submit("set-password", { code: await issue("password"), password });
+    assert.equal(response.status, 200);
+    expect(await response.json()).toEqual({ ok: true });
+  }
+
+  async function startEnrollment() {
+    const enrollment = await submit("enroll-mfa", { code: await issue("enroll") });
+    assert.equal(enrollment.status, 200);
+    expect(enrollment.headers.get("cache-control")).toBe("private, no-store");
+    const { secret, uri } = await enrollment.json<{ secret: string; uri: string }>();
+    expect(new URL(uri).searchParams.get("secret")).toBe(secret);
+    expect(new URL(uri).protocol).toBe("otpauth:");
+    return createOTP(base32.decode(secret));
+  }
+
+  async function enroll() {
+    const otp = await startEnrollment();
+    const code = await otp.totp();
+    const confirm = await submit("confirm-mfa", { code });
+    assert.equal(confirm.status, 200);
+    const { recoveryCodes } = await confirm.json<{ recoveryCodes: string[] }>();
+    expect(new Set(recoveryCodes).size).toBe(10);
+    const [first, second] = recoveryCodes;
+    assert(first && second);
+    return { first, second, code, otp };
+  }
+
+  async function pending(method: "password" | "code" = "code") {
+    const response =
+      method === "password"
+        ? await auth.handle(post("sign-in-password", { email, password }))
+        : await auth.handle(post("verify-code", { email, code: await auth.issue() }));
+    assert.equal(response.status, 200);
+    expect(await response.json()).toEqual({ mfaRequired: true });
+    const header = response.headers.get("set-cookie");
+    expect(header).toContain("HttpOnly");
+    expect(header).toContain("Secure");
+    expect(header).toContain("Max-Age=300");
+    const challenge = cookieOf(response);
+    expect(await fixture().currentUser(challenge)).toBeNull();
+    expect(await (await auth.handle(get("session", challenge))).json()).toEqual({ user: null });
+    expect((await auth.handle(get("security", challenge))).status).toBe(401);
+    return {
+      verify: (code: string) => fixture().handle(post("verify-mfa", { code }, origin, challenge)),
+      cancel: () => auth.handle(post("sign-out", {}, origin, challenge)),
+    };
+  }
+
+  return { auth, user, cookie, submit, issue, setPassword, startEnrollment, enroll, pending };
+}
+
+it("requires a separate purpose-bound email proof before changing credentials", async () => {
+  const { auth, submit, issue, cookie } = await signedIn();
+  const code = await auth.issue();
+  expect((await submit("set-password", { code, password })).status).toBe(400);
+  expect((await submit("enroll-mfa", { code })).status).toBe(400);
+  const proof = await issue("password");
+  expect((await submit("enroll-mfa", { code: proof })).status).toBe(400);
+  expect((await submit("verify-code", { email, code: proof })).status).toBe(400);
+  expect((await submit("set-password", { code: proof, password: "short" })).status).toBe(400);
+  expect((await submit("set-password", { code: proof, password })).status).toBe(200);
+  expect((await submit("set-password", { code: proof, password: replacement })).status).toBe(400);
+  expect(await (await auth.handle(get("security", cookie))).json()).toEqual({
+    passwordEnabled: true,
+    mfaEnabled: false,
+  });
+});
+
+it("resets a forgotten password after email verification and revokes other sessions", async () => {
+  const { auth, user, cookie, submit, issue, setPassword } = await signedIn();
+  await setPassword();
+  const login = (password: string) => auth.handle(post("sign-in-password", { email, password }));
+  const first = await login(password);
+  expect(await first.json()).toEqual({ user });
+  expect(
+    (await submit("set-password", { code: await issue("password"), password: replacement })).status,
+  ).toBe(200);
+  expect(await auth.currentUser(cookieOf(first))).toBeNull();
+  expect(await auth.currentUser(cookie)).toEqual(user);
+  expect((await login(password)).status).toBe(400);
+  expect(await (await login(replacement)).json()).toEqual({ user });
+});
+
+it("gives the same password error for a missing account, missing credential and wrong password", async () => {
+  const { auth, setPassword } = await signedIn();
+  async function rejected(email: string) {
+    const response = await auth.handle(post("sign-in-password", { email, password: replacement }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ ok: false });
+    expect(response.headers.has("set-cookie")).toBe(false);
+  }
+  await rejected("unknown@walks.example");
+  await rejected(email);
+  await setPassword();
+  await rejected(email);
+});
+
+it("withholds email sign-in until a new authenticator step and prevents step replay", async () => {
+  const { user, auth, cookie, enroll, pending } = await signedIn();
+  const { otp, code } = await enroll();
+  await auth.initialize();
+  expect(await auth.currentUser(cookie)).toEqual(user);
+  const challenge = await pending();
+  expect((await challenge.verify(code)).status).toBe(400);
+  try {
+    vi.setSystemTime(Date.now() + 30000);
+    const next = await otp.totp();
+    const verified = await challenge.verify(next);
+    expect(await verified.json()).toEqual({ user });
+    expect(await auth.currentUser(cookieOf(verified))).toEqual(user);
+    expect((await challenge.verify(next)).status).toBe(400);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lets only one concurrent password challenge spend a recovery code", async () => {
+  const { auth, user, setPassword, enroll, pending } = await signedIn();
+  await setPassword();
+  const { first, second } = await enroll();
+  const one = await pending("password");
+  const two = await pending("password");
+  const attempts = await Promise.all([one.verify(first), two.verify(first)]);
+  expect(attempts.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 400]);
+  const completed = attempts.find((response) => response.ok);
+  assert(completed);
+  expect(await auth.currentUser(cookieOf(completed))).toEqual(user);
+  const unused = attempts[0]?.ok ? two : one;
+  expect((await unused.verify(first)).status).toBe(400);
+  expect((await unused.verify(second)).status).toBe(200);
+});
+
+it("expires a pending identity and permits sign-out to cancel a fresh one", async () => {
+  const { setPassword, enroll, pending } = await signedIn();
+  await setPassword();
+  const { first } = await enroll();
+  const challenge = await pending("password");
+  try {
+    vi.setSystemTime(Date.now() + 301000);
+    expect((await challenge.verify(first)).status).toBe(400);
+    const fresh = await pending("password");
+    expect((await fresh.cancel()).status).toBe(200);
+    expect((await fresh.verify(first)).status).toBe(400);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("locks a second factor challenge after three invalid guesses", async () => {
+  const { enroll, pending } = await signedIn();
+  const { first } = await enroll();
+  const challenge = await pending();
+  for (let index = 0; index < 3; index++) {
+    expect((await challenge.verify("aaaaaa-bbbbbb-cccccc")).status).toBe(400);
+  }
+  expect((await challenge.verify(first)).status).toBe(429);
+});
+
+it("requires enrolled MFA for password changes and rejects re-enrollment", async () => {
+  const { enroll, issue, submit } = await signedIn();
+  const { first } = await enroll();
+  const code = await issue("password");
+  expect((await submit("set-password", { code, password })).status).toBe(400);
+  expect((await submit("enroll-mfa", { code })).status).toBe(400);
+  expect((await submit("set-password", { code, password, factor: first })).status).toBe(200);
+  expect((await submit("disable-mfa", { code: first })).status).toBe(400);
+});
+
+it("invalidates old recovery codes and outstanding challenges on rotation and disable", async () => {
+  const { auth, user, cookie, submit, enroll, pending, setPassword } = await signedIn();
+  await setPassword();
+  const { first, second } = await enroll();
+  const before = await pending("password");
+  const rotated = await submit("rotate-recovery-codes", { code: first });
+  const { recoveryCodes } = await rotated.json<{ recoveryCodes: string[] }>();
+  const [fresh] = recoveryCodes;
+  assert(fresh);
+  expect((await before.verify(fresh)).status).toBe(400);
+  expect((await submit("disable-mfa", { code: second })).status).toBe(400);
+  const after = await pending("password");
+  expect((await submit("disable-mfa", { code: fresh })).status).toBe(200);
+  expect((await after.verify(fresh)).status).toBe(400);
+  expect(await auth.currentUser(cookie)).toEqual(user);
+  expect(await (await auth.handle(post("sign-in-password", { email, password }))).json()).toEqual({
+    user,
+  });
+});
+
+it("restricts confirmation to the initiating session and expires unfinished enrollment", async () => {
+  const { auth, cookie, startEnrollment, submit } = await signedIn();
+  const otp = await startEnrollment();
+  const other = await auth.login();
+  const request = post("confirm-mfa", { code: await otp.totp() }, origin, other.cookie);
+  expect((await auth.handle(request)).status).toBe(400);
+  try {
+    vi.setSystemTime(Date.now() + 301000);
+    expect((await submit("confirm-mfa", { code: await otp.totp() })).status).toBe(400);
+    expect(await (await auth.handle(get("security", cookie))).json()).toEqual({
+      passwordEnabled: false,
+      mfaEnabled: false,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("limits password guesses across runtimes without blocking email sign-in", async () => {
+  const { auth, user, setPassword } = await signedIn();
+  await setPassword();
+  for (let i = 0; i < 10; i++) {
+    const attempt = await fixture().handle(
+      post("sign-in-password", { email, password: replacement }),
+    );
+    expect(attempt.status).toBe(400);
+  }
+  expect((await auth.handle(post("sign-in-password", { email, password }))).status).toBe(429);
+  expect((await auth.login()).user).toEqual(user);
+});
+
+it("denies foreign origins, extra account selectors and trusted-device requests", async () => {
+  const { auth, cookie, submit } = await signedIn();
+  const read = get("security", cookie);
+  read.headers.set("origin", "https://other.example");
+  expect((await auth.handle(read)).status).toBe(403);
+  expect(
+    (await submit("request-security-code", { purpose: "password", ...recipient })).status,
+  ).toBe(400);
+  expect((await submit("verify-mfa", { code: "123456", trustDevice: "true" })).status).toBe(400);
+  expect((await auth.handle(post("set-password", { code: "123456", password }))).status).toBe(401);
+  expect(auth.messages).toHaveLength(1);
 });

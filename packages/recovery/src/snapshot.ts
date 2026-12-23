@@ -13,7 +13,14 @@ const content = [
   "content_links",
 ];
 const media = ["media_assets", "content_media"];
-const allowed = new Set([...forms, ...content, ...media, "email_deliveries", "site_user"]);
+const allowed = new Set([
+  ...forms,
+  ...content,
+  ...media,
+  "email_deliveries",
+  "site_user",
+  "site_factor",
+]);
 
 export function isBackupTable(name: string) {
   return allowed.has(name) || /^content_live_(?:[a-f0-9]{2})+$/u.test(name);
@@ -21,7 +28,7 @@ export function isBackupTable(name: string) {
 
 export function backupTables({ config }: ReleaseBuild) {
   const tables: string[] = [];
-  if (config.auth) tables.push("site_user");
+  if (config.auth) tables.push("site_user", "site_factor");
   if (config.forms) tables.push(...forms);
   if (config.forms?.notify) tables.push("email_deliveries");
   if (config.content) {

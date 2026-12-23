@@ -43,7 +43,7 @@ it("sends a French code to the visitor through the configured sender and keeps i
     {
       from: "accounts@walks.example.com",
       to: "marie@example.com",
-      text: expect.stringMatching(/code de connexion est [0-9]{6}/u),
+      text: expect.stringMatching(/code de vérification est [0-9]{6}/u),
     },
   ]);
   expect(

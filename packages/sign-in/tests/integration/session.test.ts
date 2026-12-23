@@ -1,6 +1,10 @@
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
+import { betterAuth } from "better-auth";
 import { env } from "cloudflare:workers";
 import { assert, beforeEach, expect, it } from "vitest";
 
+import { options } from "../../src/directory.ts";
 import {
   initializeSignIn,
   initializeSiteSignIn,
@@ -104,7 +108,8 @@ it("keeps staff and visitor accounts separate for the same email in one database
   });
   const code = await site.createCode(invitation.email);
   const visitor = await site.verifyCode(invitation.email, code);
-  assert(visitor !== "invalid" && visitor !== "limited");
+  assert(visitor !== "invalid" && visitor !== "limited" && visitor.user);
+  expect(await site.signInPassword(invitation.email, invitation.password)).toBe("invalid");
   expect(visitor.user.id).not.toBe(member.user.id);
   expect(visitor.user.email).toBe(member.user.email);
   expect(await staff.getSession(sessionHeaders(visitor.headers))).toBeNull();
@@ -114,4 +119,34 @@ it("keeps staff and visitor accounts separate for the same email in one database
   await site.signOut(both.get("cookie") ?? "");
   expect(await staff.getSession(both)).toEqual(member.user);
   expect(await site.currentUser(both.get("cookie") ?? "")).toBeNull();
+});
+
+it("denies a valid provider session that skipped the visitor's second factor", async () => {
+  await initializeSiteSignIn(env.DB);
+  const settings = { db: env.DB, origin: "https://walks.example", secret: crypto.randomUUID() };
+  const site = makeSiteSignIn(settings);
+  const { email, password } = credentials;
+  const login = await site.verifyCode(email, await site.createCode(email));
+  assert(login !== "invalid" && login !== "limited" && login.user);
+  const cookie = sessionHeaders(login.headers).get("cookie");
+  assert(cookie);
+  const session = await site.authenticated(cookie);
+  assert(session);
+  await site.setPassword(session, await site.createCode(email, "password"), password);
+  const setup = await site.enrollMfa(session, await site.createCode(email, "enroll"));
+  assert(setup !== "invalid" && setup !== "limited");
+  await site.confirmMfa(session, await createOTP(base32.decode(setup.secret)).totp());
+  expect((await site.authenticated(cookie))?.security.mfaEnabled).toBe(true);
+
+  const provider = betterAuth({
+    ...options("site", settings),
+    emailAndPassword: { enabled: true },
+  });
+  const direct = await provider.api.signInEmail({ body: credentials, returnHeaders: true });
+  const headers = sessionHeaders(direct.headers);
+  expect((await provider.api.getSession({ headers }))?.user.id).toBe(login.user.id);
+  const unverified = headers.get("cookie");
+  assert(unverified);
+  expect(await site.currentUser(unverified)).toBeNull();
+  expect(await site.authenticated(unverified)).toBeNull();
 });
