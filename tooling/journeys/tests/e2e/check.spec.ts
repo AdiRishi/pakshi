@@ -9,10 +9,7 @@ import { test } from "../installed-site.ts";
 
 const run = promisify(execFile);
 
-test("check catches a missing staffAction but accepts a site that denies access", async ({
-  createSite,
-}) => {
-  const cwd = await createSite("private-records");
+async function addPrivateRecords(cwd: string) {
   const [archive] = await Array.fromAsync(glob("pakshi-packages/pakshi-auth-*.tgz", { cwd }));
   if (!archive) throw new Error("The local kit is missing Auth.");
   await run("pnpm", ["add", "--offline", `./${archive}`], { cwd });
@@ -20,11 +17,33 @@ test("check catches a missing staffAction but accepts a site that denies access"
   const source = await readFile(config, "utf8");
   const imports = 'import { auth } from "@pakshi/auth";\nimport { data } from "pakshi";\n';
   const modules = `modules: {
-    members: auth(),
-    orders: data({ collections: {
+    "rider-accounts": auth(),
+    "work-orders": data({ collections: {
       repairs: { label: "Repairs", fields: { bike: "text" }, managed: { stage: "text" } },
     } }),`;
   await writeFile(config, imports + source.replace("modules: {", modules));
+  return archive;
+}
+
+test("the installed guide covers the local Auth archive, SDK aliases and staffAction", async ({
+  createSite,
+}) => {
+  const cwd = await createSite("records-guide");
+  const docs = () => run("pnpm", ["exec", "pakshi", "docs"], { cwd });
+  const starter = await docs();
+  const archive = await addPrivateRecords(cwd);
+  expect(starter.stdout).toContain(`pnpm add ./${archive}`);
+  const configured = await docs();
+  expect(configured.stdout).toContain('site["rider-accounts"].handle(request)');
+  expect(configured.stdout).toContain('site["work-orders"]["repairs"].create(');
+  expect(configured.stdout).toMatch(/staffAction\(.+StaffInvocation\).+StaffDecision/u);
+});
+
+test("check catches a missing staffAction but accepts a site that denies access", async ({
+  createSite,
+}) => {
+  const cwd = await createSite("private-records");
+  await addPrivateRecords(cwd);
   await expect(run("pnpm", ["check"], { cwd })).rejects.toMatchObject({
     stderr: expect.stringMatching(/staffAction.*repairs/u),
   });
