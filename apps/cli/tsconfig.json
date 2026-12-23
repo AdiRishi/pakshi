@@ -1,6 +1,6 @@
 {
   "extends": "@repo/typescript-config/node.json",
-  "include": ["src"],
+  "include": ["src", "scripts"],
   "compilerOptions": {
     "noEmit": true
   }

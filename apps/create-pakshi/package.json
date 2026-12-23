@@ -12,14 +12,15 @@
     "linkDirectory": false
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "build-package",
-    "test": "check-package"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "build": "build-package && node src/build-starter.ts",
+    "test": "check-package && vitest run"
   },
   "devDependencies": {
     "@repo/package-checks": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

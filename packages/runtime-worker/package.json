@@ -6,12 +6,16 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "compile": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@pakshi/email-runtime": "workspace:*",
+    "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/diagnostics": "workspace:*",
+    "@repo/forms-contract": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
@@ -19,11 +23,15 @@
     "@repo/runtime-rpc": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "@repo/staff-api": "workspace:*",
+    "@repo/test-inbox": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

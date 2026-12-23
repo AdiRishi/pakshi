@@ -1,1 +1,250 @@
-export {};
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import type { Email } from "@pakshi/email-service";
+import {
+  Answers,
+  PublishedForm,
+  Submission,
+  type Draft,
+  type DraftResult,
+  type FormsConfig,
+  type PublishInput,
+  type PublishResult,
+  type SubmissionDetail,
+  type SubmitInput,
+  type SubmitResult,
+} from "@repo/forms-contract";
+import { Clock, Effect, Schema } from "effect";
+
+import { validateAnswers, validateQuestions } from "./validation.js";
+
+interface FormsOptions {
+  db: Pick<D1Database, "prepare" | "batch">;
+  options: FormsConfig;
+  email?: Email | Pick<Email, "status">;
+}
+
+export class InvalidFormsConfig extends Schema.TaggedError<
+  InvalidFormsConfig,
+  { readonly brand: unique symbol }
+>()("InvalidFormsConfig", { message: Schema.String }) {}
+
+const questions = Schema.fromJsonString(PublishedForm.fields.questions);
+const encodeQuestions = Schema.encodeSync(questions);
+const decodeQuestions = Schema.decodeUnknownSync(questions);
+const decodeSubmission = Schema.decodeUnknownSync(
+  Schema.Struct({ ...Submission.fields, questions, answers: Schema.fromJsonString(Answers) }),
+);
+
+const inbox = `SELECT s.form, s.receipt, s.revision, s.answers, s.submitted_at AS submittedAt, r.questions
+  FROM forms_submissions s JOIN forms_revisions r USING (form, revision)`;
+
+export function makeForms({ db, options, email }: FormsOptions) {
+  const sender = email && "enqueue" in email ? email : undefined;
+  const definitions = new Map(Object.entries(options.definitions));
+
+  const get = Effect.fnUntraced(function* (name: string): Effect.fn.Return<PublishedForm | null> {
+    if (!definitions.has(name)) return null;
+    const row = yield* Effect.promise(() =>
+      db
+        .prepare(`SELECT revision, questions FROM forms_revisions
+          WHERE form = ? ORDER BY revision DESC LIMIT 1`)
+        .bind(name)
+        .first<{ revision: number; questions: string }>(),
+    );
+    return row && { revision: row.revision, questions: decodeQuestions(row.questions) };
+  });
+
+  const initialize = Effect.fnUntraced(function* () {
+    if (options.notify && !sender) {
+      return yield* new InvalidFormsConfig({
+        message: `forms.notify requires Email for ${options.notify}.`,
+      });
+    }
+    yield* Effect.promise(() =>
+      db.batch([
+        db.prepare(`CREATE TABLE IF NOT EXISTS forms_revisions (
+          form TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          questions TEXT NOT NULL,
+          PRIMARY KEY (form, revision)
+        ) STRICT`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS forms_drafts (
+          form TEXT PRIMARY KEY,
+          version INTEGER NOT NULL,
+          questions TEXT NOT NULL
+        ) STRICT`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS forms_submissions (
+          receipt TEXT PRIMARY KEY,
+          form TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          idempotency_key TEXT NOT NULL,
+          owner TEXT NOT NULL,
+          answers TEXT NOT NULL,
+          submitted_at INTEGER NOT NULL,
+          UNIQUE (form, idempotency_key),
+          FOREIGN KEY (form, revision) REFERENCES forms_revisions(form, revision)
+        ) STRICT`),
+      ]),
+    );
+
+    const seeds: D1PreparedStatement[] = [];
+    for (const [name, definition] of definitions) {
+      if (!name.trim()) return yield* new InvalidFormsConfig({ message: "Provide a form ID." });
+      const current = yield* get(name);
+      const initial =
+        current?.questions ??
+        definition.initialQuestions.map((question) =>
+          question.required === undefined && Object.hasOwn(definition.required, question.id)
+            ? { ...question, required: true }
+            : question,
+        );
+      const errors = validateQuestions(definition, initial);
+      if (errors.size) {
+        const details = Array.from(errors, ([id, reason]) => `${name}.${id} ${reason}`);
+        return yield* new InvalidFormsConfig({ message: details.join("\n") });
+      }
+      if (!current) {
+        const encoded = encodeQuestions(initial);
+        seeds.push(
+          db
+            .prepare(`INSERT INTO forms_revisions (form, revision, questions)
+              VALUES (?, 1, ?) ON CONFLICT DO NOTHING`)
+            .bind(name, encoded),
+          db
+            .prepare(`INSERT INTO forms_drafts (form, version, questions)
+              VALUES (?, 1, ?) ON CONFLICT DO NOTHING`)
+            .bind(name, encoded),
+        );
+      }
+    }
+    if (seeds.length) yield* Effect.promise(() => db.batch(seeds));
+  });
+
+  const draft = Effect.fnUntraced(function* (name: string): Effect.fn.Return<Draft | null> {
+    if (!definitions.has(name)) return null;
+    const row = yield* Effect.promise(() =>
+      db
+        .prepare("SELECT version, questions FROM forms_drafts WHERE form = ?")
+        .bind(name)
+        .first<{ version: number; questions: string }>(),
+    );
+    return row && { version: row.version, questions: decodeQuestions(row.questions) };
+  });
+
+  const saveDraft = Effect.fnUntraced(function* (
+    name: string,
+    input: Draft,
+  ): Effect.fn.Return<DraftResult | null> {
+    if (!definitions.has(name)) return null;
+    const result = yield* Effect.promise(() =>
+      db
+        .prepare(`UPDATE forms_drafts SET version = version + 1, questions = ?
+          WHERE form = ? AND version = ?`)
+        .bind(encodeQuestions(input.questions), name, input.version)
+        .run(),
+    );
+    if (!result.meta.changes) return { status: "conflict" };
+    return { status: "saved", draft: { ...input, version: input.version + 1 } };
+  });
+
+  const publish = Effect.fnUntraced(function* (
+    name: string,
+    input: PublishInput,
+  ): Effect.fn.Return<PublishResult | null> {
+    const definition = definitions.get(name);
+    if (!definition) return null;
+    const reviewed = yield* draft(name);
+    if (reviewed?.version !== input.version) return { status: "conflict" };
+    const errors = validateQuestions(definition, reviewed.questions);
+    if (errors.size) return { status: "invalid", errors: Object.fromEntries(errors) };
+    const [published] = yield* Effect.promise(() =>
+      db.batch<{ revision: number }>([
+        db
+          .prepare(`INSERT INTO forms_revisions (form, revision, questions)
+            SELECT form, (SELECT MAX(revision) + 1 FROM forms_revisions WHERE form = ?1), questions
+            FROM forms_drafts WHERE form = ?1 AND version = ?2 RETURNING revision`)
+          .bind(name, input.version),
+        db
+          .prepare("UPDATE forms_drafts SET version = version + 1 WHERE form = ? AND version = ?")
+          .bind(name, input.version),
+      ]),
+    );
+    const row = published?.results[0];
+    if (!row) return { status: "conflict" };
+    return { status: "published", form: { revision: row.revision, questions: reviewed.questions } };
+  });
+
+  const submit = Effect.fnUntraced(function* (
+    name: string,
+    input: SubmitInput,
+    guestId: string,
+  ): Effect.fn.Return<SubmitResult> {
+    if (!definitions.has(name)) return { status: "invalid", errors: { form: "Unknown form." } };
+    const row = yield* Effect.promise(() =>
+      db
+        .prepare(`SELECT r.revision, r.questions, s.receipt, s.owner, s.answers
+          FROM forms_revisions r
+          LEFT JOIN forms_submissions s ON s.form = r.form AND s.idempotency_key = ?
+          WHERE r.form = ? ORDER BY r.revision DESC LIMIT 1`)
+        .bind(input.idempotencyKey, name)
+        .first<{
+          revision: number;
+          questions: string;
+          receipt: string | null;
+          owner: string | null;
+          answers: string | null;
+        }>(),
+    );
+    if (!row) return { status: "invalid", errors: { form: "Unknown form." } };
+    if (row.receipt && row.owner !== guestId) return { status: "forbidden" };
+    const answers = JSON.stringify(input.answers, Object.keys(input.answers).sort());
+    if (row.receipt) {
+      return row.answers === answers
+        ? { status: "accepted", receipt: row.receipt }
+        : { status: "conflict" };
+    }
+    const form = { revision: row.revision, questions: decodeQuestions(row.questions) };
+    if (form.revision !== input.revision) return { status: "changed", form };
+    const errors = validateAnswers(form.questions, input.answers);
+    if (errors.size) return { status: "invalid", errors: Object.fromEntries(errors) };
+
+    const receipt = crypto.randomUUID();
+    const submittedAt = yield* Clock.currentTimeMillis;
+    const writes = [
+      db
+        .prepare(`INSERT INTO forms_submissions
+          (receipt, form, revision, idempotency_key, owner, answers, submitted_at)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+          WHERE ?3 = (SELECT MAX(revision) FROM forms_revisions WHERE form = ?2)
+          ON CONFLICT (form, idempotency_key) DO NOTHING`)
+        .bind(receipt, name, input.revision, input.idempotencyKey, guestId, answers, submittedAt),
+    ];
+    if (options.notify && sender) {
+      writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));
+    }
+    const [insert] = yield* Effect.promise(() => db.batch(writes));
+    if (insert?.meta.changes) return { status: "accepted", receipt };
+    // A competing submission or publication won. Both are immutable, so the next read decides the outcome.
+    return yield* submit(name, input, guestId);
+  });
+
+  const list = Effect.fnUntraced(function* (): Effect.fn.Return<Submission[]> {
+    const rows = yield* Effect.promise(() =>
+      db.prepare(`${inbox} ORDER BY s.submitted_at DESC, s.rowid DESC`).all(),
+    );
+    return rows.results.map((row) => decodeSubmission(row));
+  });
+
+  const open = Effect.fnUntraced(function* (
+    receipt: string,
+  ): Effect.fn.Return<SubmissionDetail | null> {
+    const row = yield* Effect.promise(() =>
+      db.prepare(`${inbox} WHERE s.receipt = ?`).bind(receipt).first(),
+    );
+    if (!row) return null;
+    const notification = email ? yield* email.status(receipt) : null;
+    return { ...decodeSubmission(row), notification };
+  });
+
+  return { initialize, get, submit, draft, saveDraft, publish, list, open };
+}
