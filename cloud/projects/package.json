@@ -3,18 +3,24 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./database": "./dist/database.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "compile": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@repo/cloud-store": "workspace:*",
-    "@repo/permissions": "workspace:*"
+    "@repo/cloud-contract": "workspace:*",
+    "@repo/domains": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

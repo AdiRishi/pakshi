@@ -33,6 +33,7 @@ catalog:
   "@better-auth/utils": 0.5.3
   "better-auth": 1.7.31
   "clsx": 2.1.1
+  "@cloudflare/dynamic-workflows": 0.1.1
   "@cloudflare/vite-plugin": 2.2.2
   "@fontsource-variable/dm-sans": 5.3.1
   "@fontsource-variable/instrument-sans": 5.3.1

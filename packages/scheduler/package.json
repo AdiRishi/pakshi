@@ -10,8 +10,9 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/protocol": "workspace:*",
-    "@repo/workflow-protocol": "workspace:*"
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/delivery": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
