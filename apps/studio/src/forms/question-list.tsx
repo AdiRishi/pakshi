@@ -24,8 +24,8 @@ import { useTranslation } from "react-i18next";
 
 import { useLocale } from "../i18n/index.ts";
 import { controlIcons, describeLimits } from "./controls.ts";
-import { isLocked, QuestionFields } from "./question-fields.tsx";
-import type { EditableQuestion, Problem } from "./questions.ts";
+import { QuestionFields } from "./question-fields.tsx";
+import { requiredControl, type EditableQuestion, type Problem } from "./questions.ts";
 
 interface QuestionListProps {
   form: FormSummary;
@@ -122,6 +122,10 @@ function QuestionRow({
   const label = question.label || t("forms.untitled");
   const panel = `question-${key}`;
   const found = problems.get(key) ?? [];
+  const locked =
+    question.required === true &&
+    requiredControl(form, question.id) === question.control &&
+    !items.some((other) => other !== item && other.question.id.trim() === question.id.trim());
   const takenIds = new Set(
     [
       ...items.filter((other) => other !== item),
@@ -156,7 +160,7 @@ function QuestionRow({
         )}
         {readOnly ? (
           <div className="flex min-w-0 flex-1 items-center gap-3 p-3">
-            <RowSummary form={form} item={item} failed={false} />
+            <RowSummary locked={locked} item={item} failed={false} />
           </div>
         ) : (
           <button
@@ -166,7 +170,7 @@ function QuestionRow({
             onClick={() => onOpen(expanded ? undefined : key)}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-3 pr-3 text-left"
           >
-            <RowSummary form={form} item={item} failed={found.length > 0} />
+            <RowSummary locked={locked} item={item} failed={found.length > 0} />
             <ChevronDown
               aria-hidden
               className={clsx(
@@ -182,6 +186,7 @@ function QuestionRow({
           <QuestionFields
             form={form}
             item={item}
+            locked={locked}
             takenIds={takenIds}
             problems={found}
             position={{ first: index === 0, last: index === items.length - 1 }}
@@ -200,12 +205,12 @@ function QuestionRow({
 }
 
 interface RowSummaryProps {
-  form: FormSummary;
+  locked: boolean;
   item: EditableQuestion;
   failed: boolean;
 }
 
-function RowSummary({ form, item: { question }, failed }: RowSummaryProps) {
+function RowSummary({ locked, item: { question }, failed }: RowSummaryProps) {
   const { t } = useTranslation();
   const locale = useLocale();
   const Icon = controlIcons[question.control];
@@ -226,7 +231,7 @@ function RowSummary({ form, item: { question }, failed }: RowSummaryProps) {
         </span>
       </span>
       <span className="text-muted hidden shrink-0 items-center gap-3 sm:flex">
-        {isLocked(form, question) && (
+        {locked && (
           <span className="flex items-center gap-1.5">
             <Lock aria-hidden className="size-3.5" />
             {t("forms.lockedTag")}

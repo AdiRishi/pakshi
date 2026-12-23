@@ -11,19 +11,14 @@ import { Button, IconButton } from "../components/button.tsx";
 import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, TextField } from "../components/field.tsx";
 import { controlIcons } from "./controls.ts";
-import {
-  requiredControl,
-  suggestId,
-  withControl,
-  type EditableQuestion,
-  type Problem,
-} from "./questions.ts";
+import { suggestId, withControl, type EditableQuestion, type Problem } from "./questions.ts";
 
 type ChoiceQuestion = Extract<Question, { control: "choice" }>;
 
 interface QuestionFieldsProps {
   form: FormSummary;
   item: EditableQuestion;
+  locked: boolean;
   takenIds: ReadonlySet<string>;
   problems: readonly Problem[];
   onChange: (item: EditableQuestion) => void;
@@ -32,14 +27,10 @@ interface QuestionFieldsProps {
   onRemove: () => void;
 }
 
-export function isLocked(form: FormSummary, question: Question) {
-  const control = requiredControl(form, question.id);
-  return control === question.control && question.required === true;
-}
-
 export function QuestionFields({
   form,
   item,
+  locked,
   takenIds,
   problems,
   onChange,
@@ -49,7 +40,6 @@ export function QuestionFields({
 }: QuestionFieldsProps) {
   const { t } = useTranslation();
   const { question } = item;
-  const locked = isLocked(form, question);
   const live = form.questions.some(({ id }) => id === question.id);
 
   function change(next: Question) {

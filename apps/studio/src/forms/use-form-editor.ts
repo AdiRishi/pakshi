@@ -44,20 +44,33 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
   function adopt(draft: Draft) {
     setBase(draft);
     setConflict(undefined);
-    if (!sameQuestions(draft.questions, questions)) edit(editable(draft.questions));
+    if (!sameQuestions(draft.questions, questions)) {
+      edit(editable(draft.questions));
+      return;
+    }
+    setItems((current) =>
+      current.map((item) =>
+        item.idFollowsLabel && items.some((saved) => saved.key === item.key)
+          ? { ...item, idFollowsLabel: false }
+          : item,
+      ),
+    );
+  }
+
+  async function resolveConflict() {
+    const latest = await api.draft(form.id);
+    await client.query({ ...formsQuery, staleTime: 0 });
+    if (sameQuestions(latest.questions, questions)) adopt(latest);
+    else setConflict(latest);
   }
 
   async function store(version: number): Promise<number | undefined> {
     const result = await api.saveDraft(form.id, { version, questions });
     if (result.status === "saved") {
-      setBase(result.draft);
-      setConflict(undefined);
+      adopt(result.draft);
       return result.draft.version;
     }
-    const latest = await api.draft(form.id);
-    // Publishing also advances the version. Only different questions need a person to decide.
-    if (sameQuestions(latest.questions, base.questions)) return store(latest.version);
-    setConflict(latest);
+    await resolveConflict();
     return undefined;
   }
 
@@ -81,15 +94,14 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
         setRejections(new Map(Object.entries(result.errors)));
         return result;
       }
-      const latest = await api.draft(form.id);
-      if (result.status === "conflict" && !sameQuestions(latest.questions, questions)) {
-        setConflict(latest);
-        return undefined;
+      if (result.status === "conflict") {
+        await resolveConflict();
+        return result;
       }
-      adopt(latest);
+      adopt(await api.draft(form.id));
       return result;
     },
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       if (result?.status === "published") {
         client.setQueryData(formsQuery.queryKey, (forms) =>
           forms?.map((item) => (item.id === form.id ? { ...item, ...result.form } : item)),
@@ -98,7 +110,6 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
       }
       if (result?.status === "conflict") {
         toasts.add({ type: "error", title: t("forms.superseded") });
-        await client.invalidateQueries({ queryKey: formsQuery.queryKey });
       }
     },
     onError: (error) =>

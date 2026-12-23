@@ -1,5 +1,6 @@
 import type { Question, SubmissionDetail } from "@pakshi/staff";
 import type { TFunction } from "i18next";
+import { regexes } from "zod/mini";
 
 type Answer = SubmissionDetail["answers"][string];
 
@@ -19,7 +20,7 @@ export function initials(name: string) {
 }
 
 export function isEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  return regexes.email.test(value);
 }
 
 export function formatAnswer(

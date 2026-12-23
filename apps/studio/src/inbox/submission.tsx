@@ -13,7 +13,8 @@ import { toasts } from "../components/toasts.tsx";
 import { displayName, formatAnswer, formatMoment, isEmail } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
-import { contactOf, useInbox, useMark, useRetryNotification } from "./inbox-data.ts";
+import { useInbox, useMark, useRetryNotification } from "./inbox-data.ts";
+import { contactOf } from "./summary.ts";
 
 const desktop = matchMedia("(min-width: 64rem)");
 

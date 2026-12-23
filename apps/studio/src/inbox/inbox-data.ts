@@ -1,4 +1,4 @@
-import type { FormSummary, InboxItem, InboxPage } from "@pakshi/staff";
+import type { InboxItem, InboxPage } from "@pakshi/staff";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 
 import { api, describeError, submissionQuery, unreadQuery } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
-import { formatAnswer, isEmail } from "../format.ts";
 
 const inboxRoute = getRouteApi("/inbox");
 const inboxKey = ["inbox"];
@@ -109,23 +108,4 @@ export function useRetryNotification(receipt: string) {
         description: describeError(t, error),
       }),
   });
-}
-
-/** Finds who to answer. Forms has no contact field, so the first email address stands in for one. */
-export function contactOf(answers: InboxItem["answers"]) {
-  return Object.values(answers).map(String).find(isEmail);
-}
-
-export function summarize(item: InboxItem, form: FormSummary | undefined, locale: string) {
-  const questions = form?.questions ?? [];
-  const order = new Map(questions.map(({ id }, index) => [id, index]));
-  const texts = Object.entries(item.answers)
-    .toSorted(([a], [b]) => (order.get(a) ?? order.size) - (order.get(b) ?? order.size))
-    .map(([id, answer]) => {
-      const control = questions.find((question) => question.id === id)?.control;
-      return formatAnswer(answer, control, locale, "medium");
-    })
-    .filter((text) => text.trim());
-  const title = contactOf(item.answers) ?? texts[0] ?? item.receipt;
-  return { title, rest: texts.filter((text) => text !== title) };
 }

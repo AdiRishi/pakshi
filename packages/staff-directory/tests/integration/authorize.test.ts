@@ -33,10 +33,10 @@ function browser(cookie = "", target = project) {
   };
 }
 
-async function bootstrap(target = project) {
+async function bootstrap(target = project, address = email) {
   const request = new Request(origin + "/bootstrap", {
     method: "POST",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email: address }),
   });
   const result = await authorize(request, { db: env.DB, project: target, secret, trusted: true });
   assert(result instanceof Response);
@@ -74,6 +74,14 @@ async function owner() {
 function invite(send: ReturnType<typeof browser>, email: string, permissions: Permission[]) {
   return send("POST", "/invitations", JSON.stringify({ email, permissions }));
 }
+
+it("rejects an address that cannot sign in before replacing a valid invitation", async () => {
+  const token = await tokenOf(await bootstrap());
+  const invalid = "françois@example.com";
+  expect(await bootstrap(project, invalid)).toMatchObject({ status: 400 });
+  const { send } = await signedIn(await accept(token));
+  expect(await invite(send, invalid, ["inbox.read"])).toMatchObject({ status: 400 });
+});
 
 it("replaces a lost bootstrap link, then locks bootstrap permanently when the owner joins", async () => {
   const lost = await tokenOf(await bootstrap());

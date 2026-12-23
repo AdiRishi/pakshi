@@ -13,7 +13,8 @@ import { Segments } from "../components/segments.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { displayName, formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
-import { summarize, useInbox } from "./inbox-data.ts";
+import { useInbox } from "./inbox-data.ts";
+import { summarize } from "./summary.ts";
 
 export function InboxPage() {
   const { t } = useTranslation();

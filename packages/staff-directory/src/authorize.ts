@@ -3,6 +3,7 @@ import { Grants } from "@repo/permissions/schema";
 import { makeSignIn } from "@repo/sign-in";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { regexes } from "zod/mini";
 
 import { directory } from "./directory.ts";
 import { checkPassword } from "./throttle.ts";
@@ -14,10 +15,7 @@ interface StaffContext {
   readonly trusted: boolean;
 }
 
-const email = Schema.Trim.check(
-  Schema.isMaxLength(254),
-  Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/),
-);
+const email = Schema.Trim.check(Schema.isMaxLength(254), Schema.isPattern(regexes.email));
 const password = Schema.String.check(Schema.isMinLength(12), Schema.isMaxLength(128));
 const Bootstrap = Schema.Struct({ email });
 const SignIn = Schema.Struct({ email, password });

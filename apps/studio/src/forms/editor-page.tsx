@@ -91,7 +91,7 @@ function Editor({ form, initial, siblings }: EditorProps) {
 
   async function publish() {
     const result = await editor.publish();
-    if (result?.status !== "conflict") setReviewing(false);
+    setReviewing(false);
     if (result?.status === "published") setChecked(false);
     if (result?.status === "invalid") setChecked(true);
   }

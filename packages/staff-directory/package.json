@@ -13,7 +13,8 @@
   "dependencies": {
     "@repo/permissions": "workspace:*",
     "@repo/sign-in": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
