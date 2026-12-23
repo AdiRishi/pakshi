@@ -102,6 +102,41 @@ export async function repairChanges(site: Client<typeof config>, id: string, ifV
   await repairs.update(id, { ifVersion, changes: { acknowledged: new Date() } });
 }
 
+export async function estimates(site: Client<typeof config>) {
+  const { repairs, bookings } = site.data;
+  const query = {
+    where: { bike: "Tourer", estimate: { gt: 0, lte: 200 }, acknowledged: null },
+    orderBy: { estimate: "desc", bike: "asc" },
+    limit: 10,
+  } as const;
+  const page = await repairs.list(query);
+  if (page?.nextCursor) await repairs.list({ ...query, cursor: page.nextCursor });
+  await bookings.list({ where: { requestedDates: ["2032-05-14"] } });
+  return page?.items.map(({ values }) => values.estimate?.toFixed());
+}
+
+export async function rejectInvalidQueries(site: Client<typeof config>) {
+  const { repairs, bookings } = site.data;
+  // @ts-expect-error The caller cannot select another owner.
+  await repairs.list({ owner: "other" });
+  // @ts-expect-error Only declared fields can be filtered.
+  await repairs.list({ where: { price: 10 } });
+  // @ts-expect-error Estimates use numeric bounds.
+  await repairs.list({ where: { estimate: { gte: "10" } } });
+  // @ts-expect-error A range needs a bound.
+  await repairs.list({ where: { estimate: {} } });
+  // @ts-expect-error A required field cannot be missing.
+  await repairs.list({ where: { bike: null } });
+  // @ts-expect-error Date lists only support equality.
+  await bookings.list({ where: { requestedDates: { gte: ["2032-05-14"] } } });
+  // @ts-expect-error A date list is not a scalar sort key.
+  await bookings.list({ orderBy: { requestedDates: "asc" } });
+  // @ts-expect-error Ordering uses declared fields.
+  await repairs.list({ orderBy: { price: "asc" } });
+  // @ts-expect-error Only ascending and descending directions are supported.
+  await repairs.list({ orderBy: { visits: "up" } });
+}
+
 export async function staffAction(input: StaffInvocation): Promise<StaffDecision> {
   if (input.actor.owner && input.operation === "apply")
     return { status: "update", changes: { confirmedDate: input.value } };

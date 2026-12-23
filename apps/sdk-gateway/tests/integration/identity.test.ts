@@ -91,8 +91,15 @@ function gateway(props: { project: string; environment: string; runtime: string;
               return { status: "forbidden" };
             return { status: version === "v0" ? "conflict" : "invalid" };
           },
-          async recordList() {
-            return null;
+          async recordList(collection, query, cookie) {
+            if (
+              collection !== "repairs" ||
+              cookie !== "session" ||
+              !(query instanceof Object) ||
+              query.where?.bike !== "Tourer"
+            )
+              return null;
+            return { items: [repair], nextCursor: null };
           },
           async guest() {
             return "guest";
@@ -129,6 +136,11 @@ it("routes private records through the bound Runtime with the visitor session an
   const api = gateway(preview);
   const repair = await api.recordGet("repairs", "tourer", "session");
   expect(repair?.values).toEqual({ bike: "runtime-preview-walks" });
+  const query = { where: { bike: "Tourer" } };
+  expect(await api.recordList("repairs", query, "session")).toEqual({
+    items: [repair],
+    nextCursor: null,
+  });
   expect(await api.recordCreateIfAbsent("repairs", "first", { bike: "Tourer" }, "session")).toEqual(
     { status: "saved", record: repair },
   );
@@ -141,6 +153,9 @@ it("routes private records through the bound Runtime with the visitor session an
     runtime: "runtime-production-walks",
   });
   await expect(async () => other.recordGet("repairs", "tourer", "session")).rejects.toThrow(
+    "Invalid Runtime identity",
+  );
+  await expect(async () => other.recordList("repairs", query, "session")).rejects.toThrow(
     "Invalid Runtime identity",
   );
   await expect(async () =>

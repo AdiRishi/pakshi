@@ -8,6 +8,7 @@ import {
 } from "@repo/schema-plan";
 import { DateTime, Option, Predicate, Schema } from "effect";
 
+import { pageQuery } from "./query.js";
 import { recordTokens, type RecordEnvironment } from "./tokens.js";
 import type {
   Changes,
@@ -15,11 +16,11 @@ import type {
   DataConfig,
   PrivateRecord,
   RecordPage,
+  RecordQuery,
   Values,
   WriteResult,
 } from "./types.js";
 
-const pageSize = 25;
 const text = Schema.String.check(Schema.isPattern(/\S/u));
 const isText = Schema.is(text);
 const isId = Schema.is(Schema.String.check(Schema.isUUID(4)));
@@ -136,6 +137,9 @@ function collection(
   return {
     table,
     record,
+    columns: new Map(
+      all.map((field) => [field.name, { ...field, valid: Schema.is(schemas[field.type]) }]),
+    ),
     decodeCreate: Schema.decodeUnknownOption(create, { onExcessProperty: "error" }),
     decodeStaff: Schema.decodeUnknownOption(patch(staff), { onExcessProperty: "error" }),
     decodeOwner: Schema.decodeUnknownOption(patch(visitor.filter((field) => field.editable)), {
@@ -241,30 +245,20 @@ export function makeRecords(db: D1Database, config: DataConfig, environment: Rec
   async function list(
     name: string,
     owner: string | null,
-    cursor?: string,
+    input: RecordQuery | string = {},
   ): Promise<RecordPage | null> {
     const target = collections.get(name);
     if (!target || (owner !== null && !isText(owner))) return null;
-    const conditions: string[] = [];
-    const params: string[] = [];
-    if (owner !== null) {
-      conditions.push("owner = ?");
-      params.push(owner);
-    }
-    if (cursor !== undefined) {
-      if (!isId(cursor)) return null;
-      conditions.push(`(created_at, id) < (
-        SELECT created_at, id FROM ${target.table} WHERE id = ?${owner === null ? "" : " AND owner = ?"}
-      )`);
-      params.push(cursor);
-      if (owner !== null) params.push(owner);
-    }
-    const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
-    const query = db.prepare(`SELECT * FROM ${target.table} ${where}
-      ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1}`);
-    const { results } = await query.bind(...params).all<Row>();
-    const items = await Promise.all(results.slice(0, pageSize).map(target.record));
-    return { items, nextCursor: results.length > pageSize ? (items.at(-1)?.id ?? null) : null };
+    const query = await pageQuery(target.columns, tokens, name, owner, input);
+    if (!query) return null;
+    const { results } = await db
+      .prepare(`SELECT * FROM ${target.table} ${query.sql}`)
+      .bind(...query.params)
+      .all<Row>();
+    const items = await Promise.all(results.slice(0, query.limit).map(target.record));
+    const last = results[query.limit - 1];
+    const nextCursor = last && results.length > query.limit ? await query.next(last) : null;
+    return { items, nextCursor };
   }
 
   async function get(

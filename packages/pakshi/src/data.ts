@@ -1,4 +1,5 @@
 import type {
+  Bounds,
   Changes,
   Collection,
   DataConfig,
@@ -6,6 +7,7 @@ import type {
   FieldType,
   PrivateRecord,
   RecordPage,
+  RecordQuery,
   RecordsApi,
   Values,
   WriteResult,
@@ -72,13 +74,43 @@ type UpdateInput<V> = {
   readonly owner?: never;
 };
 
+type Filter<T> =
+  | NonNullable<T>
+  | (undefined extends T ? null : never)
+  | (NonNullable<T> extends string | number ? AtLeastOne<Bounds<NonNullable<T>>> : never);
+
+type Search<V> = Pick<RecordQuery, "cursor" | "limit"> & {
+  readonly owner?: never;
+  readonly where?: { readonly [K in keyof V]?: Filter<V[K]> };
+  readonly orderBy?: AtLeastOne<{
+    readonly [K in keyof V as NonNullable<V[K]> extends string | number ? K : never]-?:
+      | "asc"
+      | "desc";
+  }>;
+};
+
 type CollectionClient<C extends Collection> = {
   create(input: CreateInput<Initial<C>>): Promise<Write<C>>;
   createIfAbsent(key: string, values: Initial<C>): Promise<Write<C>>;
   get(id: string): Promise<Item<C> | null>;
   update(id: string, input: UpdateInput<Patch<C>>): Promise<Write<C>>;
-  list(cursor?: string): Promise<Page<C> | null>;
+  list(query?: Search<Item<C>["values"]> | string): Promise<Page<C> | null>;
 };
+
+function hasFilters(query: RecordQuery | string): query is Required<Pick<RecordQuery, "where">> {
+  return Object.prototype.hasOwnProperty.call(query, "where");
+}
+
+function checkFilters(where: RecordQuery["where"]) {
+  if (where === undefined) throw new Error("Record filters cannot be undefined.");
+  for (const [field, value] of Object.entries(where)) {
+    if (
+      value === undefined ||
+      (value !== null && Object.values(value).some((bound) => bound === undefined))
+    )
+      throw new Error(`Record filter "${field}" cannot be undefined.`);
+  }
+}
 
 type Options = Omit<DataConfig, "id">;
 export function data<const O extends Options>(
@@ -111,8 +143,9 @@ export function data(options: Options) {
           update(id: string, { ifVersion, changes }: UpdateInput<Changes>) {
             return binding.recordUpdate(name, id, ifVersion, changes, cookie);
           },
-          list(cursor?: string) {
-            return binding.recordList(name, cursor, cookie);
+          async list(query?: RecordQuery | string) {
+            if (query !== undefined && hasFilters(query)) checkFilters(query.where);
+            return binding.recordList(name, query, cookie);
           },
         };
       }

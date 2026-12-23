@@ -36,29 +36,35 @@ it("creates an empty record when every visitor field is optional and there is no
 });
 
 it("preserves an optional visitor field across a save by an older writer", async () => {
-  const original = open();
+  const fields = { contact: { type: "text", editable: true } } as const;
+  const original = open({ ...bookings, fields });
   await original.initialize();
   const saved = await original.create("ada", "bookings", "first", { contact: "Ada" });
   assert(saved.status === "saved");
   const next = open({
     ...bookings,
-    fields: { ...bookings.fields, note: { type: "text", optional: true } },
+    fields: { ...fields, note: { type: "text", optional: true } },
   });
   await next.initialize();
   expect(await next.get("bookings", saved.record.id)).toEqual(saved.record);
   const other = await next.create("ben", "bookings", "second", { contact: "Ben", note: "Early" });
   assert(other.status === "saved");
   await original.initialize();
-  const assigned = await original.update("bookings", other.record.id, other.record.version, {
-    leader: "Jo",
-  });
-  assert(assigned.status === "saved");
-  expect(assigned.record.values).toEqual({ contact: "Ben", leader: "Jo" });
+  const renamed = await original.update(
+    "bookings",
+    other.record.id,
+    other.record.version,
+    {
+      contact: "Benjamin",
+    },
+    "ben",
+  );
+  assert(renamed.status === "saved");
+  expect(renamed.record.values).toEqual({ contact: "Benjamin" });
   await next.initialize();
   expect((await next.get("bookings", other.record.id))?.values).toEqual({
-    contact: "Ben",
+    contact: "Benjamin",
     note: "Early",
-    leader: "Jo",
   });
 });
 

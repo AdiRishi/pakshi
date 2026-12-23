@@ -223,10 +223,7 @@ it("each page stays scoped to the owner even across same-time requests and new a
   assert(next);
   expect(next.nextCursor).toBeNull();
   expect([...first.items, ...next.items].map((item) => item.id).sort()).toEqual(ids.sort());
-  expect(await store.list("bookings", "ben", first.nextCursor)).toEqual({
-    items: [],
-    nextCursor: null,
-  });
+  expect(await store.list("bookings", "ben", first.nextCursor)).toBeNull();
   expect(await store.list("bookings", "ada", "bogus")).toBeNull();
   expect(await store.list("bookings", "")).toBeNull();
 });

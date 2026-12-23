@@ -133,6 +133,33 @@ it("rejects mixed patches and only clears editable optional fields", async () =>
   expect(await site.recordGet("repairs", id, cookie)).toEqual(cleared.record);
 });
 
+it("checks the session, environment and query again on every page of a rider's history", async () => {
+  const { site, login, auth } = await start();
+  const ada = await login("ada@example.com");
+  const ben = await login("ben@example.com");
+  await site.recordCreate("repairs", "one", { ...values, note: "A" }, ada);
+  const second = await site.recordCreate("repairs", "two", { ...values, note: "B" }, ada);
+  assert(second.status === "saved");
+  await site.recordCreate("repairs", "other", { ...values, note: "C" }, ben);
+  const query = { where: { bike: "Tourer" }, orderBy: { note: "asc" }, limit: 1 } as const;
+  const first = await site.recordList("repairs", query, ada);
+  assert(first?.nextCursor);
+  const next = { ...query, cursor: first.nextCursor };
+  expect(await site.recordList("repairs", next, ben)).toBeNull();
+  expect(await site.recordList("repairs", { ...next, where: { bike: "Other" } }, ada)).toBeNull();
+  const preview = new SiteApi(createExecutionContext(), {
+    ...bindings,
+    SITE_ORIGIN: "https://preview.example",
+  });
+  expect(await preview.recordList("repairs", next, ada)).toBeNull();
+  expect(await site.recordList("repairs", next, ada)).toEqual({
+    items: [second.record],
+    nextCursor: null,
+  });
+  expect((await auth("sign-out", {}, ada)).status).toBe(200);
+  expect(await site.recordList("repairs", next, ada)).toBeNull();
+});
+
 it("keeps the rider's changes when a create-if-absent request is replayed", async () => {
   const { site, login } = await start();
   const cookie = await login("ada@example.com");

@@ -18,6 +18,7 @@ import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import {
   makeRecords,
   type Changes,
+  type RecordQuery,
   type RecordsApi,
   type InvokeStaff,
   type Values,
@@ -263,10 +264,10 @@ export class SiteApi
     return access.records.update(collection, id, ifVersion, changes, access.owner);
   }
 
-  async recordList(collection: string, cursor?: string, cookie?: string) {
+  async recordList(collection: string, query?: RecordQuery | string, cookie?: string) {
     const access = await this.#records(cookie);
     if (!access) return null;
-    return access.records.list(collection, access.owner, cursor);
+    return access.records.list(collection, access.owner, query);
   }
 
   async mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]> {

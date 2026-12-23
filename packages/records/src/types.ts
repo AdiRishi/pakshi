@@ -25,6 +25,13 @@ export interface RecordPage {
   readonly items: readonly PrivateRecord[];
   readonly nextCursor: string | null;
 }
+export type Bounds<T> = Readonly<Record<"gt" | "gte" | "lt" | "lte", T>>;
+export interface RecordQuery {
+  readonly where?: Readonly<Record<string, Changes[string] | Partial<Bounds<string | number>>>>;
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly limit?: number;
+  readonly cursor?: string;
+}
 export type WriteResult =
   | { readonly status: "saved"; readonly record: PrivateRecord }
   | { readonly status: "invalid" | "conflict" | "forbidden" | "missing" };
@@ -51,7 +58,11 @@ export interface RecordsApi {
     changes: Changes,
     cookie?: string,
   ): Promise<WriteResult>;
-  recordList(collection: string, cursor?: string, cookie?: string): Promise<RecordPage | null>;
+  recordList(
+    collection: string,
+    query?: RecordQuery | string,
+    cookie?: string,
+  ): Promise<RecordPage | null>;
 }
 
 export interface StaffActor {
