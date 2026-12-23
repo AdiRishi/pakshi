@@ -1,0 +1,140 @@
+import type {
+  PaymentNotice,
+  PaymentProvider,
+  PaymentRequest,
+  PaymentSession,
+} from "@pakshi/payment-service";
+import { env } from "cloudflare:workers";
+import { Effect, Equal } from "effect";
+
+import * as Payments from "../src/index.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+      RESTORED: D1Database;
+      ATTEMPTS: R2Bucket;
+    }
+  }
+}
+
+export const audio = {
+  buyer: "user:alex",
+  idempotencyKey: "purchase-42",
+  offer: "harbour-audio",
+  title: "Harbour Loop",
+  amount: 800,
+  currency: "GBP",
+  presentation: "hosted",
+  returnUrl: "https://walks.example/thank-you",
+  fulfilment: { kind: "access", customerId: "kim", resource: "harbour-loop" },
+} satisfies Payments.CheckoutInput;
+
+export class Merchant implements PaymentProvider {
+  readonly provider = "simulated";
+  readonly merchant: string;
+  readonly capabilities = [
+    { currency: "GBP", presentation: "hosted" },
+    { currency: "GBP", presentation: "embedded" },
+  ] as const;
+  readonly sessions = new Map<string, { request: PaymentRequest; current: PaymentSession }>();
+  readonly notices = new Map<string, PaymentNotice>();
+  loseReply = false;
+  unavailable = false;
+
+  constructor(merchant = "walks") {
+    this.merchant = merchant;
+  }
+
+  async start(request: PaymentRequest) {
+    const id = crypto.randomUUID();
+    const { checkoutId, amount, currency } = request;
+    const current: PaymentSession = {
+      id,
+      checkoutId,
+      amount,
+      currency,
+      status: "open",
+      action:
+        request.presentation === "hosted"
+          ? { kind: "hosted", url: "https://pay.example/" + id }
+          : { kind: "embedded", provider: "mips", url: "https://pay.example/" + id },
+    };
+    this.sessions.set(id, { request, current });
+    if (this.loseReply) throw new Error("Response lost after opening a session");
+    return current;
+  }
+
+  async recover(request: PaymentRequest) {
+    if (this.unavailable) return null;
+    return (
+      Array.from(this.sessions.values()).find((session) => Equal.equals(session.request, request))
+        ?.current ?? null
+    );
+  }
+
+  async read(request: PaymentRequest, sessionId: string) {
+    const session = this.sessions.get(sessionId);
+    if (this.unavailable || !session || !Equal.equals(request, session.request)) {
+      throw new Error("No matching session");
+    }
+    return session.current;
+  }
+
+  session(checkoutId: string) {
+    const saved = Array.from(this.sessions.values()).find(
+      (session) => session.request.checkoutId === checkoutId,
+    );
+    if (!saved) throw new Error("No payable session");
+    return saved;
+  }
+
+  pay(checkoutId: string, paymentId: string = crypto.randomUUID()) {
+    const session = this.session(checkoutId);
+    const { id, amount, currency } = session.current;
+    session.current = { id, amount, currency, checkoutId, status: "paid", paymentId };
+  }
+
+  notice(checkoutId: string, sessionId = this.session(checkoutId).current.id) {
+    const body = " " + JSON.stringify({ checkoutId, sessionId, event: crypto.randomUUID() }) + "\n";
+    this.notices.set(body, { checkoutId, sessionId });
+    return {
+      provider: this.provider,
+      merchant: this.merchant,
+      body,
+      headers: new Headers({ "X-Signature": this.merchant }),
+    };
+  }
+
+  async verify(body: string, headers: { get(name: string): string | null }) {
+    return headers.get("X-Signature") === this.merchant ? (this.notices.get(body) ?? null) : null;
+  }
+}
+
+export const setup = Effect.fnUntraced(function* (options: Partial<Payments.PaymentsOptions> = {}) {
+  const merchant = new Merchant();
+  const grants = new Map<string, Payments.PaidCheckout>();
+  const config: Payments.PaymentsOptions = {
+    db: env.DB,
+    attempts: env.ATTEMPTS,
+    provider: merchant,
+    fulfil: (checkout) =>
+      Effect.sync(() => {
+        grants.set(checkout.checkoutId, checkout);
+      }),
+    ...options,
+  };
+  const payments = Payments.makePayments(config);
+  yield* payments.initialize();
+  return { merchant, grants, config, payments };
+});
+
+export const open = Effect.fnUntraced(function* (
+  payments: ReturnType<typeof Payments.makePayments>,
+  input: Payments.CheckoutInput = audio,
+) {
+  const result = yield* payments.start(input);
+  if (result.status !== "ready") throw new Error(result.status);
+  return result;
+});
