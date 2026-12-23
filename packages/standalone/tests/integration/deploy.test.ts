@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
-import { deploy, manageDomain, readStandalone, rollback } from "@repo/standalone";
+import { deploy, manageDomain, readStandalone, reconcile, rollback } from "@repo/standalone";
 
 const target = { accountId: "a".repeat(32), name: "walks" };
 
@@ -120,9 +120,8 @@ function cloud(context: TestContext) {
   return { host, active, builds };
 }
 
-await test("a lost Site binding activation still produces just one public release", async (context) => {
-  const { host, active } = cloud(context);
-  const build = save("calendar", {
+function calendar() {
+  return save("calendar", {
     auth: { id: "auth" },
     data: {
       id: "data",
@@ -135,6 +134,11 @@ await test("a lost Site binding activation still produces just one public releas
       },
     },
   });
+}
+
+await test("a lost Site binding activation still produces just one public release", async (context) => {
+  const { host, active } = cloud(context);
+  const build = calendar();
   const activate = host.activateWorker;
   host.activateWorker = async (auth, worker) => {
     await activate(auth, worker);
@@ -257,6 +261,136 @@ await test("simulated deployments ignore production webhook credentials across r
   assert.equal(next.runtimeVersion, first.runtimeVersion);
 });
 
+await test("clearing an unsent Site activation restores inspection of the last confirmed release", async (context) => {
+  const { host } = cloud(context);
+  const config = { auth: { id: "auth" } } as const;
+  const initial = await deploy(publish(save("map", config)), host);
+  host.activateWorker = async () => {
+    throw new Error("offline");
+  };
+  await assert.rejects(deploy(publish(save("list", config)), host), /offline/u);
+  const inspect = () =>
+    readStandalone(
+      target,
+      { action: "inspect" },
+      {
+        ...host,
+        installedStorage: async () => ({ databaseId: "db-1" }),
+        verifyRuntimeStorage: async () => initial.runtimeVersion,
+      },
+    );
+  await assert.rejects(inspect(), /Confirm the standalone deployment/u);
+  const pending = await reconcile(target, host);
+  assert.equal(pending.status, "pending");
+  await reconcile({ ...target, confirmNotSent: "walks/" + pending.versionId }, host);
+  context.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      success: true,
+      result: [
+        {
+          success: true,
+          results: [
+            {
+              submissions: null,
+              pendingEmails: null,
+              failedEmails: null,
+              dueSchedules: null,
+              staleUploads: null,
+              submission: "unknown",
+              delivery: "unknown",
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const report = await inspect();
+  assert.equal(report.identity.deployment, 1);
+  assert.equal(report.buildId, initial.buildId);
+});
+
+await test("an unsent rollback stays blocked until the operator confirms its exact target and both Workers match", async (context) => {
+  const { host, active } = cloud(context);
+  await assert.rejects(reconcile(target, host), /No deployment ledger/u);
+  const original = await deploy(publish(save("map")), host);
+  await deploy(publish(save("list")), host);
+  const activate = host.activateWorker;
+  let versionId = "";
+  host.activateWorker = async (_auth, worker) => {
+    versionId = worker.versionId;
+    throw new Error("offline");
+  };
+  await assert.rejects(rollback(target, host), /offline/u);
+  host.activateWorker = activate;
+  await assert.rejects(rollback(target, host), /unresolved/u);
+  const pending = await reconcile(target, host);
+  assert.deepEqual(pending, { status: "pending", worker: "walks", versionId });
+  await assert.rejects(deploy(publish(save("grid")), host), /unresolved/u);
+  const confirmation = { ...target, confirmNotSent: "walks/" + versionId };
+  for (const confirmNotSent of ["walks-runtime/" + versionId, "walks/stale"]) {
+    await assert.rejects(reconcile({ ...target, confirmNotSent }, host), /pending Worker/u);
+  }
+  for (const [name, live] of active) {
+    active.set(name, { ...live, id: "redeployed" });
+    await assert.rejects(reconcile(confirmation, host), /outside this ledger/u);
+    active.set(name, live);
+  }
+  assert.deepEqual(await reconcile(target, host), pending);
+  assert.equal((await reconcile(confirmation, host)).status, "cleared");
+  await assert.rejects(reconcile(confirmation, host), /no pending activation/iu);
+  assert.deepEqual(await reconcile(target, host), { status: "none" });
+  const restored = await rollback(target, host);
+  assert.equal(restored.deployment, 3);
+  assert.equal(restored.buildId, original.buildId);
+  assert.equal(restored.runtimeVersion, original.runtimeVersion);
+});
+
+for (const step of ["Site binding", "Runtime", "first public Site"]) {
+  await test(`an unsent ${step} activation can be cleared without discarding the confirmed deployments`, async (context) => {
+    const { host, active, builds } = cloud(context);
+    const options = publish(calendar());
+    const activate = host.activateWorker;
+    let version = "";
+    host.activateWorker = async (auth, worker) => {
+      const kind =
+        worker.name === "walks-runtime"
+          ? "Runtime"
+          : builds.has(worker.versionId)
+            ? "first public Site"
+            : "Site binding";
+      if (kind !== step) return activate(auth, worker);
+      version = worker.versionId;
+      throw new Error("offline");
+    };
+    await assert.rejects(deploy(options, host), /offline/u);
+    host.activateWorker = activate;
+    await assert.rejects(deploy(options, host), /unresolved/u);
+    const worker = step === "Runtime" ? "walks-runtime" : "walks";
+    assert.deepEqual(await reconcile(target, host), {
+      status: "pending",
+      worker,
+      versionId: version,
+    });
+    const confirmation = { ...target, confirmNotSent: worker + "/" + version };
+    const binding = active.get("walks");
+    if (binding) {
+      active.set("walks", { ...binding, id: "redeployed" });
+      await assert.rejects(reconcile(confirmation, host), /outside this ledger/u);
+      active.set("walks", binding);
+    }
+    const runtime = active.get("walks-runtime");
+    await reconcile(confirmation, host);
+    if (binding)
+      host.stageSiteTarget = async () => {
+        throw new Error("Unexpected replacement binding");
+      };
+    const live = await deploy(options, host);
+    assert.equal(live.deployment, 1);
+    assert.equal(live.buildId, options.build.id);
+    if (runtime) assert.equal(live.runtimeVersion, runtime.versionId);
+  });
+}
+
 await test("a delayed activation blocks other releases until Cloudflare reports its version", async (context) => {
   const { host, active } = cloud(context);
   await deploy(publish(save("map")), host);
@@ -270,6 +404,10 @@ await test("a delayed activation blocks other releases until Cloudflare reports 
   await assert.rejects(deploy(publish(save("grid")), host), /unresolved/u);
   await assert.rejects(deploy(next, host), /unresolved/u);
   active.set(target.name, { id: "delayed", versionId: late });
+  await assert.rejects(
+    reconcile({ ...target, confirmNotSent: "walks/" + late }, host),
+    /already active/u,
+  );
   const live = await deploy(next, host);
   assert.equal(live.deployment, 2);
   assert.equal(live.siteVersion, late);

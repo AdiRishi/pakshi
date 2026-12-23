@@ -124,3 +124,25 @@ export const rollback = Command.make(
       console.log(JSON.stringify(release));
     }),
 ).pipe(Command.withDescription("Restore a previous site build and retain the live data"));
+
+export const reconcile = Command.make(
+  "reconcile",
+  {
+    ...target,
+    confirmNotSent: Flag.String("confirm-not-sent").pipe(
+      Flag.withDescription(
+        "Clear worker/versionId only after confirming the activation request never reached Cloudflare",
+      ),
+      Flag.optional,
+    ),
+  },
+  ({ confirmNotSent, ...site }) =>
+    Effect.tryPromise(async () => {
+      const { reconcile } = await import("@repo/standalone");
+      const result = await reconcile({
+        ...site,
+        confirmNotSent: Option.getOrUndefined(confirmNotSent),
+      });
+      console.log(JSON.stringify(result));
+    }),
+).pipe(Command.withDescription("Show the pending standalone activation in the local ledger"));

@@ -39,6 +39,7 @@ const ledger = Schema.Struct({
   ),
   runtime: Schema.NullOr(runtime),
   siteTarget: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
+  siteBinding: Schema.optionalKey(Schema.NullOr(deployment)),
   domain: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({

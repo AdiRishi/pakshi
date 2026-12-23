@@ -89,6 +89,28 @@ A timeout during the upload is harder, because the upload may still finish later
 
 Seeing the approved release at one moment is not enough, because the late upload could still replace it. Once the upload has finished or failed, the publisher restores the approved release if necessary. It confirms that release is live before allowing new changes. This restriction also applies to urgent rollbacks. If Cloudflare cannot establish the final upload status, the managed host must switch releases through [R2 route records](/operations/hosting#the-fallback-route-records-in-r2).
 
+### Recover a standalone activation
+
+Use the original checkout and its private `.pakshi` directory. Retry the same saved build or rollback first. If Cloudflare has activated the version, the CLI resumes the checks without issuing another activation.
+
+If activation remains unresolved, read the pending Worker and version from the local ledger. This command works offline.
+
+```sh
+pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+The pending activation can be the Site Worker, its initial private binding target, or the Runtime. Keep `--name` set to the Site Worker in all three cases.
+
+**Only clear an activation if you have independent evidence that the request never reached Cloudflare.** For example, the publisher's network trace can show that the connection failed before it sent the request. A timeout, an empty deployment history, or the old release still serving traffic cannot prove this. If the request could still finish, leave the ledger intact and check with Cloudflare.
+
+Set `WORKER` and `VERSION_ID` to the exact `worker` and `versionId` reported by the command.
+
+```sh
+pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --confirm-not-sent "$WORKER/$VERSION_ID"
+```
+
+The CLI checks both Workers against their last recorded deployments. It refuses to clear an active version or a changed deployment. A `cleared` result removes only the pending activation. Retry the release or rollback. The CLI keeps the previous deployment number, database, and credentials.
+
 ## Roll back
 
 A site rollback pairs an earlier compatible build with the current Runtime. The database, published content, submissions, and provider connections stay in place. Undoing a Pakshi upgrade is a separate operation, because older module code may not work with the upgraded tables.

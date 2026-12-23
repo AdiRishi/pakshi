@@ -9,6 +9,10 @@ export class CloudflareError extends Error {
   readonly status: number;
   readonly codes: readonly number[];
 
+  get rejected() {
+    return this.status >= 400 && this.status < 500 && this.status !== 408 && this.status !== 499;
+  }
+
   constructor(status: number, codes: readonly number[]) {
     const detail = codes.length ? ` (codes ${codes.join(", ")})` : "";
     super(status ? `Cloudflare returned HTTP ${status}${detail}.` : "Cloudflare did not respond.");

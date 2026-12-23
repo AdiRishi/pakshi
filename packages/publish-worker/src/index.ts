@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { checkEmail, EmailRoute } from "@repo/email-provider";
@@ -81,10 +81,11 @@ export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) 
     worker.bindings,
     worker.namespace === undefined ? worker.owner : undefined,
   );
-  await cloudflare(auth, script(worker), { method: "PUT", body });
+  const receipt = await cloudflare(auth, script(worker), { method: "PUT", body });
   if (worker.namespace === undefined) {
     await configureWorker(auth, { ...worker, workersDev: worker.workersDev ?? false });
   }
+  return receipt;
 }
 
 export interface WebhookSettings {
@@ -130,11 +131,7 @@ function signingSecret(value: string) {
   return bytes.length === 32 && value === "whsec_" + bytes.toString("base64");
 }
 
-export function checkWebhook({
-  mode,
-  config,
-  webhook,
-}: Pick<Runtime, "mode" | "config" | "webhook">) {
+function checkWebhook({ mode, config, webhook }: Pick<Runtime, "mode" | "config" | "webhook">) {
   const destination = config.forms?.webhook;
   if (!destination || mode !== "production") return;
   if (webhook?.destination !== destination)
@@ -153,7 +150,7 @@ export function checkWebhook({
 
 const isAddress = Schema.is(EmailRoute.fields.from);
 
-export function checkAuthSender({
+function checkAuthSender({
   mode,
   config,
   authEmailFrom,
@@ -164,6 +161,33 @@ export function checkAuthSender({
       "Set PAKSHI_AUTH_EMAIL_FROM to a Cloudflare Email Service sender for site sign-in.",
     );
   return authEmailFrom;
+}
+
+type Providers = Pick<Runtime, "mode" | "email" | "authEmailFrom" | "webhook">;
+
+export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
+  const email = checkEmail({ ...runtime, notify: runtime.config.forms?.notify });
+  return {
+    mode: runtime.mode,
+    ...(email && email !== "simulated" && { email }),
+    authEmailFrom: checkAuthSender(runtime),
+    webhook: checkWebhook(runtime),
+  };
+}
+
+export function runtimeFingerprint(
+  runtime: Providers & ({ runtimeSource: string } | { staffToken: string }),
+) {
+  const { mode, email, authEmailFrom, webhook } = runtime;
+  const settings = [mode, email?.from, email?.to, email?.destination];
+  if (authEmailFrom) settings.push(authEmailFrom);
+  if (webhook) settings.push(webhook.destination, webhook.url, webhook.secret);
+  if ("runtimeSource" in runtime)
+    return createHash("sha256")
+      .update(JSON.stringify([runtime.runtimeSource, ...settings]))
+      .digest("hex");
+  // A managed fingerprint is visible in the Worker settings. Keep addresses private.
+  return createHmac("sha256", runtime.staffToken).update(JSON.stringify(settings)).digest("hex");
 }
 
 function bucketBindings({
@@ -184,12 +208,10 @@ function bucketBindings({
   return bindings;
 }
 
-function runtimeBindings(runtime: Runtime) {
+function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
-  const email = checkEmail({ ...runtime, notify: config.forms?.notify });
-  const sender = checkAuthSender(runtime);
-  const webhook = checkWebhook(runtime);
+  const { email, authEmailFrom: sender, webhook } = providers;
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
@@ -225,7 +247,7 @@ function runtimeBindings(runtime: Runtime) {
       );
     }
   }
-  if (email && email !== "simulated") {
+  if (email) {
     bindings.push(
       { name: "EMAIL", type: "send_email", destination_address: email.to },
       { name: "EMAIL_FROM", type: "secret_text", text: email.from },
@@ -247,7 +269,16 @@ export async function publishRuntime(
   auth: CloudflareAuth,
   runtime: Runtime & { namespace: string },
 ) {
-  await uploadWorker(auth, { ...runtime, bindings: runtimeBindings(runtime) });
+  const providers = checkProviders(runtime);
+  const bindings = runtimeBindings(runtime, providers);
+  bindings.push({
+    name: "PROVIDER_FINGERPRINT",
+    type: "plain_text",
+    text: runtimeFingerprint({ ...providers, staffToken: runtime.staffToken }),
+  });
+  const receipt = await uploadWorker(auth, { ...runtime, bindings });
+  if (!hasUpload(receipt)) throw new Error("Cannot confirm the uploaded Runtime deployment.");
+  return receipt.deployment_id;
 }
 
 // Cloudflare resolves both sides of a service binding against deployed versions.
@@ -358,24 +389,23 @@ const hasBindings = Schema.is(
         type: Schema.String,
         id: Schema.optionalKey(Schema.String),
         bucket_name: Schema.optionalKey(Schema.String),
+        destination_address: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        allowed_sender_addresses: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
         text: Schema.optionalKey(Schema.String),
         json: Schema.optionalKey(Schema.Json),
       }),
     ),
   }),
 );
-const hasDeployment = Schema.is(
-  Schema.Struct({ script: Schema.Struct({ deployment_id: Schema.NonEmptyString }) }),
-);
+const upload = Schema.Struct({ deployment_id: Schema.NonEmptyString });
+const hasUpload = Schema.is(upload);
+const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
 
-export async function verifyRuntimeStorage(
-  auth: CloudflareAuth,
-  target: WorkerTarget &
-    Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config"> &
-    ({ namespace: string } | { versionId: string }),
-) {
-  const path = script(target);
-  const settings = await cloudflare(auth, path + "/settings");
+type RuntimeStorage = WorkerTarget &
+  Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config">;
+
+async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage) {
+  const settings = await cloudflare(auth, script(target) + "/settings");
   if (!hasBindings(settings)) throw new Error("Cannot read the Runtime bindings.");
   const get = (name: string) => settings.bindings.find((b) => b.name === name);
   const db = get("DB");
@@ -393,10 +423,53 @@ export async function verifyRuntimeStorage(
     !isDeepStrictEqual(get("CONFIG")?.json, target.config)
   )
     throw new Error("The installed Runtime no longer matches this environment.");
+  return get;
+}
+
+export async function verifyRuntimeStorage(
+  auth: CloudflareAuth,
+  target: RuntimeStorage & ({ namespace: string } | { versionId: string }),
+) {
+  await readRuntimeBindings(auth, target);
   if ("versionId" in target) return target.versionId;
-  const metadata = await cloudflare(auth, path);
+  const deployment = await managedDeployment(auth, target);
+  if (!deployment) throw new Error("The managed Runtime deployment is missing.");
+  return deployment;
+}
+
+export async function managedDeployment(
+  auth: CloudflareAuth,
+  target: WorkerTarget & { namespace: string },
+) {
+  const metadata = await cloudflare(auth, script(target));
   if (!hasDeployment(metadata)) throw new Error("Cannot identify the managed Runtime deployment.");
-  return metadata.script.deployment_id;
+  return metadata.script?.deployment_id ?? null;
+}
+
+export async function verifyManagedProviders(
+  auth: CloudflareAuth,
+  target: RuntimeStorage & { namespace: string; siteOrigin: string } & Providers,
+) {
+  const get = await readRuntimeBindings(auth, target);
+  const sender = get("AUTH_EMAIL");
+  const email = get("EMAIL");
+  if (
+    get("MODE")?.text !== target.mode ||
+    get("SITE_ORIGIN")?.text !== target.siteOrigin ||
+    get("EMAIL_DESTINATION")?.text !== target.email?.destination ||
+    (target.email
+      ? email?.type !== "send_email" || email.destination_address !== target.email.to
+      : email !== undefined) ||
+    (target.authEmailFrom
+      ? sender?.type !== "send_email" ||
+        !isDeepStrictEqual(sender.allowed_sender_addresses, [target.authEmailFrom])
+      : sender !== undefined)
+  )
+    throw new Error("The installed Runtime provider settings or site origin have changed.");
+  const fingerprint = get("PROVIDER_FINGERPRINT");
+  if (fingerprint && (fingerprint.type !== "plain_text" || !fingerprint.text))
+    throw new Error("Cannot verify the installed Runtime provider settings.");
+  return fingerprint?.text;
 }
 
 const hasRevision = Schema.is(
