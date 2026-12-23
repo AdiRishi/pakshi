@@ -20,12 +20,6 @@
       "outputs": ["dist/**"],
       "outputLogs": "errors-only"
     },
-    "//#lint:repo": {
-      "inputs": ["$TURBO_DEFAULT$", "!.repos/**"]
-    },
-    "@repo/package-checks#check:boundaries": {
-      "cache": false
-    },
     "typecheck": {
       "dependsOn": ["^build", "transit"],
       "outputLogs": "errors-only"
@@ -55,21 +49,6 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
-    },
-    "@repo/cloud-infra#dev:destroy": {
-      "dependsOn": ["^build"],
-      "cache": false,
-      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
-    },
-    "@repo/cloud-infra#plan": {
-      "dependsOn": ["^build"],
-      "cache": false,
-      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
-    },
-    "@repo/cloud-infra#deploy": {
-      "dependsOn": ["^build"],
-      "cache": false,
       "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
     }
   }
