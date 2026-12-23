@@ -1,1 +1,34 @@
-export {};
+interface SiteModule<Binding> {
+  readonly id: string;
+  readonly client: (binding: Binding, credential?: string) => object;
+}
+
+export interface SiteConfig<Binding = never> {
+  readonly modules: Readonly<Record<string, SiteModule<Binding>>>;
+}
+
+export type Client<Config extends SiteConfig> = {
+  readonly [Name in keyof Config["modules"]]: ReturnType<Config["modules"][Name]["client"]>;
+};
+
+export type RuntimeBinding<Config extends SiteConfig> = Parameters<
+  Config["modules"][keyof Config["modules"]]["client"]
+>[0];
+
+export function createClient<Config extends SiteConfig>(
+  config: Config,
+  binding: RuntimeBinding<Config>,
+  credential?: string,
+): Client<Config>;
+export function createClient<Binding>(
+  config: SiteConfig<Binding>,
+  binding: Binding,
+  credential?: string,
+) {
+  return Object.fromEntries(
+    Object.entries(config.modules).map(([name, module]) => [
+      name,
+      module.client(binding, credential),
+    ]),
+  );
+}

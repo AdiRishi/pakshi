@@ -1,0 +1,105 @@
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempDisposable, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+
+import { request, test as base } from "@playwright/test";
+import { installPreview } from "@repo/package-checks/preview";
+import { Option, Schema } from "effect";
+
+const run = promisify(execFile);
+
+async function generate(directory: string) {
+  const preview = await installPreview(directory);
+  return async (name: string) => {
+    const cwd = join(directory, name);
+    await run(preview.create, [name, "--no-install"], { cwd: directory });
+    await preview.install(cwd);
+    return cwd;
+  };
+}
+
+type Sites = {
+  createSite: Awaited<ReturnType<typeof generate>>;
+  weekendWalks: string;
+  quietWalks: string;
+};
+
+export const test = base.extend<{}, Sites>({
+  createSite: [
+    async ({ browserName }, use) => {
+      await using directory = await mkdtempDisposable(join(tmpdir(), `pakshi-${browserName}-`));
+      await use(await generate(directory.path));
+    },
+    { scope: "worker", timeout: 180_000 },
+  ],
+  weekendWalks: [
+    async ({ createSite }, use) => {
+      const cwd = await createSite("weekend-walks");
+      await run("pnpm", ["check"], { cwd });
+      await use(cwd);
+    },
+    { scope: "worker", timeout: 180_000 },
+  ],
+  quietWalks: [
+    async ({ createSite }, use) => {
+      const cwd = await createSite("quiet-walks");
+      const config = join(cwd, "pakshi.config.ts");
+      const source = await readFile(config, "utf8");
+      await writeFile(config, source.replace(/notify:\s*"duty",?/u, ""));
+      await run("pnpm", ["build"], { cwd });
+      await use(cwd);
+    },
+    { scope: "worker", timeout: 180_000 },
+  ],
+});
+
+const readReady = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      site: Schema.NonEmptyString,
+      staff: Schema.NonEmptyString,
+      headerFile: Schema.NonEmptyString,
+      buildId: Schema.NonEmptyString,
+      runId: Schema.NonEmptyString,
+    }),
+  ),
+);
+
+export async function launch(cwd: string, ...flags: ("--built" | "--fresh")[]) {
+  await using resources = new AsyncDisposableStack();
+  const cli = spawn(join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], {
+    cwd,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const closed = once(cli, "close");
+  resources.defer(async () => {
+    cli.kill("SIGINT");
+    await closed;
+  });
+  const timeout = setTimeout(() => cli.kill("SIGKILL"), 60_000);
+  const logs: string[] = [];
+  for await (const line of createInterface({ input: cli.stdout })) {
+    const event = readReady(line);
+    if (Option.isNone(event)) {
+      logs.push(line);
+      continue;
+    }
+    clearTimeout(timeout);
+    const { site, staff: staffURL, headerFile } = event.value;
+    const header = await readFile(headerFile, "utf8");
+    const staff = resources.use(
+      await request.newContext({
+        baseURL: staffURL,
+        extraHTTPHeaders: { Authorization: header.replace(/^Authorization: /u, "").trim() },
+        failOnStatusCode: true,
+      }),
+    );
+    return Object.assign(resources.move(), { site, staffURL, staff });
+  }
+  clearTimeout(timeout);
+  throw new Error(`pakshi dev exited before it was ready\n${logs.join("\n")}`);
+}

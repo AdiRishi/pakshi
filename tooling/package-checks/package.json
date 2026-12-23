@@ -6,6 +6,9 @@
     "check-package": "./src/check-package.ts"
   },
   "type": "module",
+  "exports": {
+    "./preview": "./src/preview.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "check:boundaries": "node src/check-boundaries.ts"

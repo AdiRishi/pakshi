@@ -17,7 +17,8 @@
     "test": "check-package"
   },
   "dependencies": {
-    "@pakshi/runtime": "workspace:*"
+    "@cloudflare/workers-types": "catalog:",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/package-checks": "workspace:*",

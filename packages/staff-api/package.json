@@ -10,11 +10,17 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@pakshi/email-runtime": "workspace:*",
+    "@pakshi/forms-runtime": "workspace:*",
     "@repo/diagnostics": "workspace:*",
+    "@repo/forms-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
-    "@repo/runtime-rpc": "workspace:*"
+    "@repo/runtime-rpc": "workspace:*",
+    "@repo/test-inbox": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }

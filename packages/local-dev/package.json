@@ -10,15 +10,14 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/runtime-assembly": "workspace:*",
-    "@repo/runtime-packages": "workspace:*",
-    "@repo/site-build": "workspace:*",
-    "@repo/standalone-staff": "workspace:*",
+    "@repo/forms-contract": "workspace:*",
+    "effect": "catalog:",
     "miniflare": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }
