@@ -1,4 +1,7 @@
 {
   "extends": "@repo/typescript-config/tests.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"]
+  },
   "include": ["**/*.ts"]
 }

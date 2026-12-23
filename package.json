@@ -16,7 +16,7 @@
     "lint:fix": "oxlint --disable-nested-config --fix && oxfmt",
     "plan": "pnpm --filter @repo/cloud-infra plan",
     "prepare": "effect-tsgo patch --typescript --oxlint",
-    "preview:local": "turbo run build --filter=@pakshi/cli --filter=create-pakshi && turbo run compile --filter=@pakshi/forms --filter=@pakshi/content && node tooling/package-checks/src/create-preview.ts",
+    "preview:local": "turbo run build --filter=@pakshi/cli --filter=create-pakshi && turbo run compile --filter=@pakshi/forms --filter=@pakshi/content --filter=@pakshi/media && node tooling/package-checks/src/create-preview.ts",
     "sync:repos": "node scripts/src/sync-reference-repos.ts",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck"

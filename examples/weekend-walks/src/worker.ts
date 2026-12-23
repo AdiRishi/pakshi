@@ -4,6 +4,7 @@ import { createClient, type RuntimeBinding } from "pakshi/server";
 import { z } from "zod";
 
 import config from "../pakshi.config";
+import { photoPath } from "./photo";
 import { previewDraft } from "./preview";
 
 declare module "@tanstack/react-start" {
@@ -16,6 +17,8 @@ interface Bindings {
   PAKSHI_BUILD_ID?: string;
   PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
 }
+
+const photoAddress = z.tuple([z.uuidv4(), z.enum(["small", "large"])]);
 
 const enquiry = z.object({
   revision: z.int().positive(),
@@ -38,6 +41,15 @@ export default {
 
     if (url.pathname === "/__pakshi/preview") {
       return previewDraft(request, createClient(config, env.PAKSHI).content);
+    }
+
+    if (url.pathname.startsWith(photoPath)) {
+      if (request.method !== "GET") {
+        return new Response(null, { status: 405, headers: { Allow: "GET" } });
+      }
+      const address = photoAddress.safeParse(url.pathname.slice(photoPath.length).split("/"));
+      if (!address.success) return new Response(null, { status: 404 });
+      return createClient(config, env.PAKSHI).media.read(...address.data);
     }
 
     // Local sites share a hostname, and browser cookies ignore ports.

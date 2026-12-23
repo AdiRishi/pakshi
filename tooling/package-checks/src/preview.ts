@@ -11,6 +11,7 @@ export async function installPreview(directory: string) {
     "pakshi",
     "@pakshi/forms",
     "@pakshi/content",
+    "@pakshi/media",
   ]);
   await writeFile(
     join(directory, "package.json"),

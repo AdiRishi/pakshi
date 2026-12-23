@@ -1138,6 +1138,9 @@ importers:
       '@pakshi/forms':
         specifier: workspace:*
         version: link:../../modules/forms/site
+      '@pakshi/media':
+        specifier: workspace:*
+        version: link:../../modules/media/site
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
