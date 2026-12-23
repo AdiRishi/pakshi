@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import type { Question } from "@repo/forms-contract";
 
 import {
   answers,
@@ -7,10 +8,12 @@ import {
   openEnquiry,
   preference,
   publishPreference,
+  publishQuestions,
   readReceipt,
   send,
 } from "../group-enquiry.ts";
 import { launch, test } from "../installed-site.ts";
+import { photo } from "./photo.ts";
 
 test("a lost reply survives a question change and failed email delivery", async ({
   weekendWalks,
@@ -99,6 +102,43 @@ test("an open form needs review after publication and the edits survive a restar
     answers,
     questions: [{ id: "email" }, { id: "places" }, { id: "preferredDate" }],
   });
+});
+
+test("a guest can resend all eight attachments after the questions change", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const questions: Question[] = Array.from({ length: 8 }, (_, i) => ({
+    id: `photo${i}`,
+    label: `Walk photo ${i + 1}`,
+    control: "file",
+    required: true,
+    accept: ["image/png"],
+    maxBytes: 1024 * 1024,
+  }));
+  await publishQuestions(run.staff, questions);
+  await fillEnquiry(page, run.site);
+  const image = await photo(page, 320);
+  for (const { id, label } of questions) {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: label }).click();
+    await (await chooser).setFiles({ ...image, name: `${id}.png` });
+  }
+  await page.route(
+    "**/api/group-enquiry",
+    async (route) => {
+      await publishPreference(run.staff);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await send(page);
+  await page.getByLabel(preference.label).selectOption("Morning");
+  await send(page);
+  const saved = await openEnquiry(run.staff, await readReceipt(page));
+  expect(saved.answers.timeOfDay).toBe("Morning");
+  for (const { id } of questions) expect(saved.attachments[id]?.filename).toBe(`${id}.png`);
 });
 
 test("a site without notifications can accept a group enquiry", async ({ quietWalks, page }) => {
