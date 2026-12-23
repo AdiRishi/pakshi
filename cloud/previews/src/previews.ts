@@ -1,8 +1,10 @@
 import { artifactRefSchema, type ProjectChange } from "@repo/cloud-contract";
 import { hostnameSchema, projectSchema } from "@repo/domains";
 import {
+  authorize,
   changed,
   conflict,
+  missingScope,
   permission,
   projectFields,
   projectRecord,
@@ -88,13 +90,22 @@ export function createPreviews(db: D1Database) {
     const guard = await revisionGuard(input, "preview");
     const source = artifactRefSchema.parse(input.source);
     const update = await permission({ ...input, scope: "source.write" });
-    const write = db
+    const row = await db
       .prepare(`UPDATE cloud_project SET source = ?, revision = revision + 1
       WHERE ${guard.sql} AND expires_at > ? AND drafts IS ?
         AND (source IS ? OR EXISTS (${update.sql}))
       RETURNING ${projectFields}`)
-      .bind(source, ...guard.args, Date.now(), input.drafts, source, ...update.args);
-    return changed(db, { ...input, scope: "preview" }, write);
+      .bind(source, ...guard.args, Date.now(), input.drafts, source, ...update.args)
+      .first<ProjectRow>();
+    if (row) return projectRecord(row);
+    const { project, scopes } = await authorize(db, { ...input, scope: "preview" });
+    if (project.preview && project.preview.expiresAt <= Date.now()) {
+      throw new RegistryError(410, "This preview has expired.");
+    }
+    if (source !== project.source && !scopes.includes("source.write")) {
+      throw missingScope("source.write", input.project);
+    }
+    throw conflict();
   }
 
   return { createAnonymous, start, renew, ...studio(db), ...closePreviews(db) };

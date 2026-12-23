@@ -322,3 +322,25 @@ it("keeps named project drafts on expiry and isolates other active previews", as
     previews.redeem({ project: "other", invitation: other.invitation }),
   ).resolves.toMatchObject({ expiresAt: followingMonday });
 });
+
+it("lets a preview credential refresh only the existing source and reports the missing permission", async () => {
+  await projects.create({ ...destination, project, source: "source/one" });
+  const { revision } = await previews.start({ project, actor, hostname, revision: 1 });
+  const { credential } = await projects.issueCredential({
+    ...actor,
+    project,
+    scopes: ["preview"],
+    expiresAt: followingMonday + 60_000,
+  });
+  const request = { project, revision, actor: { credential }, drafts: null };
+  await expect(previews.renew({ ...request, source: "source/two" })).rejects.toMatchObject({
+    status: 403,
+    message: expect.stringContaining("source.write"),
+  });
+  const current = await previews.renew({ ...request, source: "source/one" });
+  expect(current.source).toBe("source/one");
+  vi.setSystemTime(followingMonday);
+  await expect(
+    previews.renew({ ...request, revision: current.revision, source: "source/one" }),
+  ).rejects.toMatchObject({ status: 410 });
+});

@@ -21,6 +21,10 @@ export function conflict() {
   return new RegistryError(409, "The project changed or is unavailable.");
 }
 
+export function missingScope(scope: ProjectScope, project: string) {
+  return new RegistryError(403, `Missing ${scope} permission for ${project}.`);
+}
+
 export function token() {
   return crypto.getRandomValues(new Uint8Array(32)).toHex();
 }
@@ -127,7 +131,7 @@ export async function authorize(db: D1Database, input: AccessRequest) {
     .first<
       ProjectRow & { account: string | null; role: keyof typeof roleScopes; scopes: string | null }
     >();
-  if (!row) throw new RegistryError(403, `Missing ${input.scope} permission for ${input.project}.`);
+  if (!row) throw missingScope(input.scope, input.project);
   const scopes = row.scopes
     ? projectScopeSchema.array().parse(JSON.parse(row.scopes))
     : [...roleScopes[row.role]];
