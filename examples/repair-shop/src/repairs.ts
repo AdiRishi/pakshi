@@ -20,7 +20,8 @@ const repairValues = z.object({
   serviceId: z.string(),
   serviceName: z.string(),
   dropOffOn: z.iso.date(),
-  stage: z.enum([...stages, "cancelled"]).default("requested"),
+  stage: z.enum(stages).default("requested"),
+  status: z.enum(["open", "cancelled"]).default("open"),
   estimateItem: z.string().optional(),
   estimatePence: z.int().optional(),
   receivedOn: z.iso.date().optional(),
@@ -67,8 +68,8 @@ export function estimateMenu({ price, estimates = [] }: PricedService): Estimate
     { item: "Standard work", price },
     ...estimates.map(({ data }) => ({ item: data.item, price: data.price })),
   ]
-    .map((option) => ({ item: option.item, pence: Math.round(option.price * 100) }))
-    .filter(({ pence }) => pence > 0);
+    .filter((option) => option.price >= 0)
+    .map((option) => ({ item: option.item, pence: Math.round(option.price * 100) }));
 }
 
 export interface Step {
@@ -83,10 +84,19 @@ export function nextSteps(
   menu: readonly EstimateOption[],
   today: string,
 ): Step[] {
+  if (repair.status === "cancelled") {
+    return [
+      {
+        value: `undo:${repair.stage}`,
+        label: `Undo: reopen this repair (${stageNames[repair.stage]})`,
+        changes: { status: "open" },
+      },
+    ];
+  }
   const cancel: Step = {
     value: "cancel",
     label: "Cancel this repair",
-    changes: { stage: "cancelled" },
+    changes: { status: "cancelled" },
   };
   const undo = (stage: Stage, label: string): Step => ({
     value: `undo:${stage}`,
@@ -157,12 +167,6 @@ export function nextSteps(
       ];
     case "collected":
       return [undo("ready", "not collected yet")];
-    case "cancelled":
-      return [
-        repair.receivedOn
-          ? undo("received", "reopen, bike is here")
-          : undo("requested", "reopen this repair"),
-      ];
   }
 }
 
@@ -173,5 +177,4 @@ export const stageNames: Record<Stage, string> = {
   repairing: "Being repaired",
   ready: "Ready to collect",
   collected: "Collected",
-  cancelled: "Cancelled",
 };

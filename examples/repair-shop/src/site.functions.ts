@@ -7,6 +7,7 @@ import { bookingDetails, readRepair } from "./repairs";
 
 export const listServices = createServerFn().handler(async ({ context }) => {
   const { items } = await context.site.content.services.list({
+    where: { price: { gte: 0 } },
     orderBy: { price: "asc" },
     limit: 100,
   });
@@ -32,9 +33,8 @@ export const listRepairs = createServerFn()
     const page = await context.site.data.repairs.list(data.cursor);
     if (!page) return null;
     return {
-      items: page.items.map(({ id, createdAt, values }) => ({
+      items: page.items.map(({ id, values }) => ({
         id,
-        createdAt,
         ...readRepair(values),
       })),
       nextCursor: page.nextCursor,
@@ -63,6 +63,7 @@ export const bookRepair = createServerFn({ method: "POST" })
     // The first try may have been saved before a price list edit or midnight.
     const retryOnly =
       service?.data.name !== data.serviceName ||
+      service.data.price < 0 ||
       !dropOffDays(dayKey(new Date())).includes(data.dropOffOn);
     const { status } = await site.data.repairs.create({
       key,

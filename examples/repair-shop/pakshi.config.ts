@@ -27,6 +27,7 @@ export default defineSite({
           },
           managed: {
             stage: "text",
+            status: "text",
             estimateItem: "text",
             estimatePence: "integer",
             receivedOn: "date",

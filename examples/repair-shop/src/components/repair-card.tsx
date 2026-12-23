@@ -7,6 +7,7 @@ import type { Repair } from "../site.functions";
 const longDay = { weekday: "long", day: "numeric", month: "long" } as const;
 
 function status(repair: Repair) {
+  if (repair.status === "cancelled") return { title: "Cancelled", detail: "" };
   switch (repair.stage) {
     case "requested":
       return {
@@ -35,16 +36,14 @@ function status(repair: Repair) {
       };
     case "collected":
       return { title: "Back on the road", detail: "" };
-    case "cancelled":
-      return { title: "Cancelled", detail: "" };
   }
 }
 
 export function RepairCard({ repair }: { repair: Repair }) {
   const { stage, estimatePence, estimateItem } = repair;
   const { title, detail } = status(repair);
-  const reached = stage === "cancelled" ? -1 : stages.indexOf(stage);
-  const days: Record<Exclude<Stage, "cancelled">, string | undefined> = {
+  const reached = repair.status === "cancelled" ? -1 : stages.indexOf(stage);
+  const days: Record<Stage, string | undefined> = {
     requested: undefined,
     received: repair.receivedOn,
     estimated: repair.estimatedOn,
@@ -52,7 +51,7 @@ export function RepairCard({ repair }: { repair: Repair }) {
     ready: repair.readyOn,
     collected: repair.collectedOn,
   };
-  const showsProgress = stage !== "collected" && stage !== "cancelled";
+  const showsProgress = stage !== "collected" && repair.status === "open";
   return (
     <li className="border-ink/20 border-t py-10 last:pb-0 sm:py-14">
       <article className="grid gap-x-12 gap-y-6 md:grid-cols-[minmax(0,1fr)_auto]">

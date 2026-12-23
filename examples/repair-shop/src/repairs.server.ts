@@ -60,8 +60,9 @@ export async function manageRepairs(
 
 function describe(repair: RepairValues, menu: EstimateOption[] | null) {
   const { stage, estimateItem, estimatePence } = repair;
+  const status = repair.status === "cancelled" ? "Cancelled" : stageNames[stage];
   const lines = [
-    `${stageNames[stage]}. ${repair.serviceName}, drop-off ${formatDay(repair.dropOffOn, { dateStyle: "medium" })}.`,
+    `${status}. ${repair.serviceName}, drop-off ${formatDay(repair.dropOffOn, { dateStyle: "medium" })}.`,
     `Problem: ${repair.problem}`,
     `Rider: ${repair.phone}, ${repair.contact}`,
   ];

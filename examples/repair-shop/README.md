@@ -22,9 +22,10 @@ Next time, run `pnpm dev`. Your account, prices and repairs stay in `.pakshi/dat
 ## What staff should know
 
 - The site doesn't email riders about estimates or progress. Call the rider, then record their answer in Studio.
+- You can issue a £0 estimate for free work. The site skips negative prices.
 - Changing a price affects new estimates only. An issued estimate keeps its price.
 - If you withdraw a service, you can still finish repairs that have an estimate. Publish the service again to issue a new one.
-- Each step has an **Undo** button. A cancelled repair can be reopened.
+- Each step has an **Undo** button. Reopening a cancelled repair restores the previous stage and estimate.
 
 ## Make it yours
 
