@@ -36,6 +36,7 @@ type CreateInput<V> = {
   readonly key: string;
   readonly values: V;
   readonly owner?: never;
+  readonly retryOnly?: boolean;
 };
 
 type CollectionClient<C extends Collection> = {
@@ -64,8 +65,8 @@ export function data(options: Options) {
     client(binding: RecordsApi, { cookie }: ClientOptions = {}) {
       function collection(name: string) {
         return {
-          create({ key, values }: CreateInput<Values>) {
-            return binding.recordCreate(name, key, values, cookie);
+          create({ key, values, retryOnly }: CreateInput<Values>) {
+            return binding.recordCreate(name, key, values, cookie, retryOnly);
           },
           list(cursor?: string) {
             return binding.recordList(name, cursor, cookie);

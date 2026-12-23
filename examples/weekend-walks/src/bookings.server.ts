@@ -48,11 +48,11 @@ export async function bookingRequest(request: Request, site: Client<typeof confi
   if (!user) return new Response(null, { status: 401, headers });
   const input = proposal.safeParse(await request.json().catch(() => null));
   const today = dayKey(new Date());
-  if (!input.success || input.data.requestedDates.some((day) => day <= today))
-    return new Response(null, { status: 400, headers });
+  if (!input.success) return new Response(null, { status: 400, headers });
   const { key, places, requestedDates } = input.data;
   const { status } = await site.data.bookings.create({
     key,
+    retryOnly: requestedDates.some((day) => day <= today),
     values: { contact: user.email, places, requestedDates },
   });
   if (status === "forbidden") return new Response(null, { status: 401, headers });

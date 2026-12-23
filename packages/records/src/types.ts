@@ -31,6 +31,7 @@ export interface RecordsApi {
     key: string,
     values: Values,
     cookie?: string,
+    retryOnly?: boolean,
   ): Promise<WriteResult>;
   recordList(collection: string, cursor?: string, cookie?: string): Promise<RecordPage | null>;
 }

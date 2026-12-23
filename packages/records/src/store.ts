@@ -129,6 +129,7 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     name: string,
     key: string,
     values: Values,
+    retryOnly = false,
   ): Promise<WriteResult> {
     if (!isText(owner)) return { status: "forbidden" };
     const target = collections.get(name);
@@ -136,27 +137,30 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     const input = target.decodeCreate(values);
     if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
     const entries = encode(input.value);
-    const columns = entries.map((entry) => entry.column);
-    const row = await db
-      .prepare(`INSERT INTO ${target.table}
+    if (!retryOnly) {
+      const columns = entries.map((entry) => entry.column);
+      const row = await db
+        .prepare(`INSERT INTO ${target.table}
         (id, owner, idempotency_key, version, created_at, ${columns.join(", ")})
         VALUES (?, ?, ?, ?, ?, ${columns.map(() => "?").join(", ")})
         ON CONFLICT (owner, idempotency_key) DO NOTHING RETURNING *`)
-      .bind(
-        crypto.randomUUID(),
-        owner,
-        key,
-        crypto.randomUUID(),
-        Date.now(),
-        ...entries.map((entry) => entry.value),
-      )
-      .first<Row>();
-    if (row) return { status: "saved", record: target.record(row) };
+        .bind(
+          crypto.randomUUID(),
+          owner,
+          key,
+          crypto.randomUUID(),
+          Date.now(),
+          ...entries.map((entry) => entry.value),
+        )
+        .first<Row>();
+      if (row) return { status: "saved", record: target.record(row) };
+    }
     const existing = await db
       .prepare(`SELECT * FROM ${target.table} WHERE owner = ? AND idempotency_key = ?`)
       .bind(owner, key)
       .first<Row>();
-    if (!existing || entries.some((entry) => existing[entry.column] !== entry.value)) {
+    if (!existing) return { status: "invalid" };
+    if (entries.some((entry) => existing[entry.column] !== entry.value)) {
       return { status: "conflict" };
     }
     return { status: "saved", record: target.record(existing) };

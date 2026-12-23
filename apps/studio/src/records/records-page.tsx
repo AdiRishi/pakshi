@@ -75,6 +75,8 @@ function Records({ collection }: { collection: string }) {
   });
   const items = records.data?.pages.flatMap((page) => page.items);
 
+  if (records.isRefetchError)
+    return <LoadFailed error={records.error} retry={() => records.refetch()} />;
   if (!items) {
     if (!records.isError) return <Loading rows={6} />;
     return <LoadFailed error={records.error} retry={() => records.refetch()} />;

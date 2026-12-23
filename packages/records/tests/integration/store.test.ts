@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
+import * as Schema from "effect/Schema";
 import { assert, expect, it, vi } from "vitest";
 
-import { makeRecords, type DataConfig, type Values } from "../../src/index.ts";
+import { makeRecords, DataConfig, type Values } from "../../src/index.ts";
 
 declare global {
   namespace Cloudflare {
@@ -32,6 +33,29 @@ async function start() {
   await store.initialize();
   return store;
 }
+
+it("reports an invalid field alongside valid fields instead of silently dropping it", () => {
+  const collection = {
+    label: "Walks",
+    fields: { places: "integer", "first.name": "text" },
+    managed: { date: "date" },
+  };
+  const decode = Schema.decodeUnknownSync(DataConfig);
+  expect(() => decode({ id: "data", collections: { walks: collection } })).toThrow(/first\.name/u);
+});
+
+it("a date past the cutoff can only replay a saved request for its original owner", async () => {
+  const store = await start();
+  const saved = await store.create("ada", "bookings", "date", request);
+  assert.equal(saved.status, "saved");
+  expect(await store.create("ada", "bookings", "date", request, true)).toEqual(saved);
+  expect(await store.create("ada", "bookings", "later", request, true)).toEqual({
+    status: "invalid",
+  });
+  expect(await store.create("ben", "bookings", "date", request, true)).toEqual({
+    status: "invalid",
+  });
+});
 
 it("simultaneous retries create one booking per owner and reject changed requests", async () => {
   const store = await start();

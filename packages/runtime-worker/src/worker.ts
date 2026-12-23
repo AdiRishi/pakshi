@@ -173,11 +173,12 @@ export class SiteApi
     key: string,
     values: Values,
     cookie?: string,
+    retryOnly?: boolean,
   ): Promise<WriteResult> {
     const user = await this.authUser(cookie);
     const config = this.env.CONFIG.data;
     if (!config || !user) return { status: "forbidden" };
-    return makeRecords(this.env.DB, config).create(user.id, collection, key, values);
+    return makeRecords(this.env.DB, config).create(user.id, collection, key, values, retryOnly);
   }
 
   async recordList(collection: string, cursor?: string, cookie?: string) {
