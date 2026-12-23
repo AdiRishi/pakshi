@@ -30,6 +30,7 @@ const identity = {
 const file = (path: string) => ({ path, bytes: Buffer.from('throw new Error("Site executed")') });
 const build = sealBuild({
   config: {
+    auth: { id: "auth" },
     media: { id: "media" },
     forms: {
       id: "forms",
@@ -47,6 +48,8 @@ const build = sealBuild({
 const active = "790e11fd-b452-4a4a-9078-cdf06c549f17";
 const archived = "ebe8f937-f750-49ee-8839-f905af928bd5";
 const dump = `PRAGMA defer_foreign_keys=TRUE;
+CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
+INSERT INTO site_user VALUES ('visitor','camille@example.com');
 CREATE TABLE forms_revisions(form TEXT,revision INTEGER,questions TEXT,PRIMARY KEY(form,revision)) STRICT;
 INSERT INTO "forms_revisions" ("form","revision","questions") VALUES('walk',1,'[]');
 CREATE TABLE forms_drafts(form TEXT PRIMARY KEY,version INTEGER,questions TEXT) STRICT;
@@ -87,6 +90,7 @@ function backup(directory: string, sql = dump, missing?: string) {
       assert.deepEqual(
         new Set(tables),
         new Set([
+          "site_user",
           "forms_revisions",
           "forms_drafts",
           "forms_submissions",
@@ -129,12 +133,16 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
     db.prepare("SELECT questions FROM forms_drafts").get()?.questions,
     '[{"label":"It\'s 5; été"}]',
   );
+  assert.equal(
+    db.prepare("SELECT email FROM site_user WHERE id='visitor'").get()?.email,
+    "camille@example.com",
+  );
   assert.equal(db.prepare("SELECT lease FROM evidence_email_deliveries").get()?.lease, null);
   assert.equal(db.prepare("SELECT status FROM evidence_email_deliveries").get()?.status, "pending");
   assert.equal(
     db
       .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions')",
+        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages')",
       )
       .get(),
     undefined,

@@ -25,6 +25,9 @@ export interface StaffBindings {
 }
 
 interface StaffServices {
+  readonly testCodes?:
+    | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
+    | undefined;
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly content: ReturnType<typeof makeContent> | undefined;
   readonly media: ReturnType<typeof makeMedia> | undefined;
@@ -102,7 +105,7 @@ function result<A>(value: A | null) {
 
 const route = Effect.fnUntraced(function* (
   request: Request,
-  { initialize, forms, content, media, notifications }: StaffServices,
+  { initialize, forms, content, media, notifications, testCodes }: StaffServices,
   env: StaffBindings,
   actor: string,
 ) {
@@ -126,6 +129,9 @@ const route = Effect.fnUntraced(function* (
     if (!release) return new Response("Missing release", { status: 400 });
     yield* Effect.promise(() => content.setPreviewRelease(release));
     return new Response(release);
+  }
+  if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
+    return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET") return Response.json(Object.keys(env.CONFIG));
   if (media && (pathname === "/media" || pathname.startsWith("/media/"))) {

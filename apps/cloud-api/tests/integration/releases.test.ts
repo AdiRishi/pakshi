@@ -306,6 +306,8 @@ it("authenticates staff separately and selects the Runtime and its private crede
     );
   expect((await staff("walks/staff/submissions", "jo")).status).toBe(403);
   expect((await staff("walks/staff/initialize", "sam")).status).toBe(403);
+  expect((await staff("walks/staff/test-auth-inbox", "sam")).status).toBe(403);
+  expect((await staff("walks/staff/test-auth-inbox", "lee")).status).toBe(200);
   const inbox = await staff("walks/staff/submissions", "sam");
   expect(await inbox.json()).toMatchObject({
     path: "/submissions",
