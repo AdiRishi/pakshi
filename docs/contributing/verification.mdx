@@ -75,3 +75,11 @@ The managed test also retrieved the original source and verified that staff and 
 The next test connected temporary subdomains in the host account to standalone and managed Weekend Walks installations. The managed project required a new TXT proof and denied anonymous access. On each domain the test retried an enquiry with the original guest cookie and key, received the same receipt, then checked acceptance and simulated delivery through the operator. Both bindings and the TXT proof were removed.
 
 Both installations exported D1 and private R2 images. The restored directories matched the archives byte for byte. Each recovered database contained one submission and one notification record. External SaaS domains, production email delivery, in-place recovery, payment hooks, anonymous previews and fleet costs still need live verification.
+
+### Collection changes and rollback
+
+We restored the repair shop source, added a service duration, a workshop bay collection and a staff field, then published the same build on standalone and private managed Cloudflare hosts. Staff published a different duration and bay on each site. We rolled back the code, confirmed that the new collection disappeared from Studio and changed a service description.
+
+On both hosts, a backup made during rollback restored the hidden bay, the site's duration and the updated description. The managed shop also retained its private repair. Publishing the newer build again restored the fields in Studio and displayed each site's duration on the public page. Both sites kept their installed Runtime through the switches.
+
+Two deployment failures informed these checks. The standalone publisher waited for the specific Worker version after an earlier version answered an initialization request. Cloudflare also reordered the keys in the installed configuration. The Runtime now recognises the original collection definition when key order alone differs.

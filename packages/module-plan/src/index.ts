@@ -95,3 +95,42 @@ export function hasFormFiles(config: RuntimeConfig) {
 export function hasScheduledWork(config: RuntimeConfig) {
   return Boolean(config.forms || config.content || config.media);
 }
+
+export const CollectionSchema = Schema.Struct({
+  content: Schema.optionalKey(ContentConfig.fields.collections),
+  data: Schema.optionalKey(DataConfig.fields.collections),
+}).check(Schema.isMinProperties(1));
+export type CollectionSchema = typeof CollectionSchema.Type;
+
+export function installationSettings(config: RuntimeConfig) {
+  return {
+    ...config,
+    ...(config.content && { content: { ...config.content, collections: undefined } }),
+    ...(config.data && { data: { ...config.data, collections: undefined } }),
+  };
+}
+
+export function withCollections(config: RuntimeConfig, schema: CollectionSchema): RuntimeConfig {
+  if (!!config.content !== !!schema.content || !!config.data !== !!schema.data)
+    throw new Error("A collection change cannot add or remove a module.");
+  const next = {
+    ...config,
+    ...(config.content &&
+      schema.content && {
+        content: { ...config.content, collections: schema.content },
+      }),
+    ...(config.data && schema.data && { data: { ...config.data, collections: schema.data } }),
+  };
+  validateModules(next);
+  return next;
+}
+
+export async function collectionRevision(config: RuntimeConfig) {
+  if (!config.data && !config.content) return;
+  const definition = JSON.stringify({
+    content: config.content?.collections,
+    data: config.data?.collections,
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(definition));
+  return { id: new Uint8Array(digest).toHex(), definition };
+}

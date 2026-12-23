@@ -64,7 +64,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   await workers.initialize(runtime.runId, live.versionId);
   const confirmed = await workers.confirm(build.id, runtime.runId, current, live);
   ledger.save({
-    runtime: { ...installed, ...settings.identity(ledger.staffToken), ...live, buildId: build.id },
+    runtime: { ...installed, ...settings.identity(ledger.staffToken), ...live },
     upgrading: null,
     upgrades: (upgrades ?? 0) + 1,
   });

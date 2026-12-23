@@ -132,8 +132,10 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     const due = await db
       .prepare(`SELECT e.id,e.collection,s.locale,s.revision,s.reviewed,r.actor,r.data
       FROM content_schedule s JOIN content_entries e ON e.id=s.id
-      JOIN content_revisions r ON r.revision=s.revision WHERE s.due<=? ORDER BY s.due LIMIT 10`)
-      .bind(Date.now())
+      JOIN content_revisions r ON r.revision=s.revision
+      WHERE s.due<=? AND e.collection IN (SELECT value FROM json_each(?))
+      ORDER BY s.due LIMIT 10`)
+      .bind(Date.now(), JSON.stringify([...collections.keys()]))
       .all<{
         id: string;
         collection: string;

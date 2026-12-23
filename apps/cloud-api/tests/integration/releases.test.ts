@@ -130,6 +130,9 @@ function namespace(environment: string, pending = new Set<string>()) {
             environment,
             path,
             search: new URL(request.url).search,
+            ...(request.headers.has("X-Pakshi-Schema") && {
+              schema: request.headers.get("X-Pakshi-Schema"),
+            }),
             authorization: request.headers.get("Authorization"),
             cookie: request.headers.get("Cookie"),
             staff: request.headers.get("X-Pakshi-Staff"),
@@ -208,6 +211,67 @@ const plan = {
   deployment: 0,
   buildId: first.id,
 };
+
+it("requires approval from both the publisher and host to prepare collection changes", async () => {
+  const prepare = (actor: string, token: string) =>
+    send(
+      new Request("https://control/projects/walks/staff/schema/prepare?existing=1", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + actor, "X-Pakshi-Activation": token },
+      }),
+    );
+  expect((await prepare("lee", "")).status).toBe(403);
+  expect((await prepare("sam", "host")).status).toBe(403);
+  expect((await prepare("alex", "host")).status).toBe(403);
+  const accepted = await prepare("pat", "host");
+  expect(await accepted.json()).toMatchObject({
+    path: "/schema/prepare",
+    search: "?existing=1",
+    authorization: "Bearer runtime-credential",
+  });
+});
+
+it("keeps staff on the active build's collections across a failed release and a rollback", async () => {
+  const walks = { publishing: true, fields: { title: { type: "text" } } } as const;
+  const calendar = (distance: boolean) => {
+    const fields = distance ? { ...walks.fields, km: { type: "number" } as const } : walks.fields;
+    const content = {
+      id: "content",
+      locales: ["en"],
+      defaultLocale: "en",
+      collections: { walks: { ...walks, fields } },
+    } as const;
+    return sealBuild({ ...first, config: { content } });
+  };
+  const original = calendar(false);
+  const updated = calendar(true);
+  const oldSchema = await hash(JSON.stringify({ content: original.config.content?.collections }));
+  const schema = await hash(JSON.stringify({ content: updated.config.content?.collections }));
+  const staff = async () => {
+    const result = await send(
+      new Request("https://control/projects/walks/staff/content", {
+        headers: { Authorization: "Bearer sam", "X-Pakshi-Schema": "unsolicited" },
+      }),
+    );
+    return result.json();
+  };
+  await owner.upload("walks", original);
+  await owner.upload("walks", updated);
+  await owner.activate("walks", { ...plan, buildId: original.id }, "host");
+  const change = { ...plan, deployment: 1, buildId: updated.id, schema };
+  await expect(
+    owner.activate("walks", { ...change, schema: oldSchema }, "host"),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(await staff()).not.toHaveProperty("schema");
+  const route = await owner.activate("walks", change, "host");
+  expect(route.installationBuild).toBe(original.id);
+  expect(await staff()).toMatchObject({ schema });
+  const rollback = { ...plan, deployment: 2, buildId: original.id };
+  await expect(owner.activate("walks", rollback, "host")).rejects.toMatchObject({ status: 409 });
+  expect(await staff()).toMatchObject({ schema });
+  await owner.activate("walks", { ...rollback, schema: oldSchema }, "host");
+  expect(await staff()).toMatchObject({ schema: oldSchema });
+});
 
 it("reads the active project when a new control address is still propagating", async () => {
   let available = false;

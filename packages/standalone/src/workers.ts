@@ -49,11 +49,11 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     verifyDeployment(worker, await host.activeDeployment(auth, worker, owner), expected);
   }
 
-  async function activate(worker: string, versionId: string, rejected: () => void) {
+  async function activate(worker: string, versionId: string, rejected: () => void | Promise<void>) {
     try {
       await host.activateWorker(auth, { name: worker, versionId });
     } catch (error) {
-      if (error instanceof CloudflareError && error.rejected) rejected();
+      if (error instanceof CloudflareError && error.rejected) await rejected();
       throw error;
     }
   }
@@ -66,6 +66,20 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
       );
     }
     return live;
+  }
+
+  async function schema(action: "begin" | "confirm" | "cancel") {
+    const { switching, releases } = ledger.state;
+    const revision = switching?.schema;
+    if (!revision || releases.at(-1)?.schema === revision) return;
+    const version = switching.versionId;
+    const body = JSON.stringify({ version, revision, deployment: ledger.deployment + 1 });
+    await probe(
+      host.fetch,
+      new URL("/schema/" + action, staff),
+      { method: "POST", headers, body },
+      revision,
+    );
   }
 
   async function initialize(runId: string, versionId?: string) {
@@ -110,6 +124,7 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     activate,
     resolveActivation,
     initialize,
+    schema,
     confirm,
   };
 }

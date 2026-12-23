@@ -475,6 +475,9 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../../packages/module-plan
       '@repo/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
@@ -2501,6 +2504,9 @@ importers:
       '@repo/migrations':
         specifier: workspace:*
         version: link:../migrations
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
@@ -2715,6 +2721,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config

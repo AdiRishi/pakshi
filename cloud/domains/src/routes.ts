@@ -27,6 +27,7 @@ export function runtimeName({ project, environment }: Target, attempt?: string) 
 const runtimeBinding = targetSchema.extend({
   runtime: z.string(),
   runtimeAttempt: z.uuidv4().optional(),
+  schema: digestSchema.optional(),
 });
 
 function matchesRuntime(binding: z.infer<typeof runtimeBinding>) {
@@ -38,8 +39,17 @@ export const gatewayPropsSchema = runtimeBinding
   .strict()
   .refine(matchesRuntime, "Unexpected Runtime");
 
-export function readinessProof(nonce: string, runId: string, runtimeAttempt?: string) {
-  const identity = runtimeAttempt === undefined ? [nonce, runId] : [nonce, runId, runtimeAttempt];
+export function readinessProof(
+  nonce: string,
+  runId: string,
+  runtimeAttempt?: string,
+  schema?: string,
+) {
+  const identity = schema
+    ? [nonce, runId, runtimeAttempt, schema]
+    : runtimeAttempt === undefined
+      ? [nonce, runId]
+      : [nonce, runId, runtimeAttempt];
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 
@@ -69,6 +79,7 @@ export function routeKey(hostname: string) {
 const route = releaseSchema.extend({
   ...runtimeBinding.shape,
   previousBuildId: digestSchema.optional(),
+  installationBuild: digestSchema.optional(),
   hostname: hostnameSchema,
   site: z.string(),
   owner: operatorSchema,

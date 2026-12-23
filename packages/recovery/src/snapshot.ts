@@ -23,6 +23,8 @@ const allowed = new Set([
   ...retentionTables,
   ...content,
   schemaTable,
+  "collection_release",
+  "collection_revisions",
   ...media,
   "forms_uploads",
   ...deliveries,
@@ -44,7 +46,7 @@ export function isBackupTable(name: string) {
 
 export function backupTables(
   { config }: ReleaseBuild,
-  format: 1 | 2 | 3 | 4,
+  format: 1 | 2 | 3 | 4 | 5,
   moduleTables: string[] = [],
 ) {
   const tables: string[] = [];
@@ -80,8 +82,19 @@ export function backupTables(
   }
   if (config.media) tables.push(...media);
   if (config.data) tables.push(...Object.keys(config.data.collections).map(recordTable));
+  if (format >= 5 && (config.content || config.data)) {
+    tables.push("collection_revisions", "collection_release");
+    for (const table of moduleTables) {
+      if (!isBackupTable(table)) continue;
+      if (
+        (config.content && table.startsWith("content_live_")) ||
+        (config.data && table.startsWith("records_"))
+      )
+        tables.push(table);
+    }
+  }
   if (!tables.length) throw new Error("No application tables to export.");
-  return tables;
+  return [...new Set(tables)];
 }
 
 function checkTables(db: DatabaseSync, tables: string[]) {
@@ -233,6 +246,13 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
     deliveries.includes(name) || name === "content_schedule" ? "evidence_" + name : name,
   );
   checkTables(db, tables);
+  if (tables.includes("collection_revisions")) {
+    const sources = db.prepare(`SELECT DISTINCT source FROM ${schemaTable}`).all();
+    for (const row of sources) {
+      if (!tables.includes(z.string().parse(row.source)))
+        throw new Error("The export omitted a retained collection.");
+    }
+  }
   const counts: Record<string, number> = {};
   for (const name of tables) {
     const count = db.prepare(`SELECT count(*) AS n FROM "${name}"`).get()?.n;

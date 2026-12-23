@@ -58,7 +58,9 @@ pnpm --filter @repo/managed operator "$STATE" publish walks "$PREVIOUS_BUILD_ID"
 pnpm --filter @repo/managed operator "$STATE" pull walks "$BUILD_ID" "$NEW_DIRECTORY"
 ```
 
-The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. The first publish installs the Runtime. Later site releases and rollbacks use the active Runtime. Keep the module configuration and provider settings fixed for site releases.
+The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. The first publish installs the Runtime. Later site releases and rollbacks use the active Runtime.
+
+You can [add fields and collections](../../docs/architecture/migrations.mdx#what-reaches-a-release) to the installed modules. Keep other module settings and provider connections unchanged. Run `setup` and `upgrade-runtime` first for a host that predates collection revisions. Retain the build identified by `installationBuild` in the live route. The operator uses its configuration to verify the Runtime even after Studio has switched to a newer collection revision.
 
 When a build enables Media, the first deployment creates a private R2 bucket for that project and environment. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A site release or rollback retains the bucket and its files.
 
