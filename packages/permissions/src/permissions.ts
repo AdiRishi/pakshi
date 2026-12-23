@@ -1,6 +1,7 @@
 export const permissions = [
   "inbox.read",
   "inbox.manage",
+  "inbox.delete",
   "forms.edit",
   "forms.publish",
   "content.edit",
@@ -50,21 +51,25 @@ const moduleOperations: [RegExp, Permission[]][] = [
   [/^POST \/content\/[^/]+(?:\/[^/]+\/restore)?$/, ["content.edit"]],
   [/^POST \/content\/[^/]+\/[^/]+\/preview$/, ["content.edit", "content.publish"]],
   [/^POST \/content\/[^/]+\/[^/]+\/(?:publish|withdraw|schedule|cancel)$/, ["content.publish"]],
-  [/^GET \/(?:inbox|submissions|submissions\/[^/]+|attachments\/[^/]+)$/, ["inbox.read"]],
+  [/^GET \/(?:inbox(?:\/export)?|submissions(?:\/[^/]+)?|attachments\/[^/]+)$/, ["inbox.read"]],
   [/^PATCH \/inbox\/[^/]+$/, ["inbox.manage"]],
   [/^POST \/submissions\/[^/]+\/retry$/, ["inbox.manage"]],
+  [/^DELETE \/submissions\/[^/]+$/, ["inbox.delete"]],
+  [/^(?:GET|PUT) \/forms\/[^/]+\/retention$/, ["inbox.delete"]],
   [/^GET \/forms$/, ["inbox.read", "forms.edit", "forms.publish"]],
   [/^GET \/forms\/[^/]+\/draft$/, ["forms.edit", "forms.publish"]],
   [/^PUT \/forms\/[^/]+\/draft$/, ["forms.edit"]],
   [/^POST \/forms\/[^/]+\/publish$/, ["forms.publish"]],
 ];
 
-export function permitsModule(request: Request, grants: readonly Permission[]) {
+export function moduleGrants(request: Request, grants: readonly Permission[]) {
   const operation = `${request.method} ${new URL(request.url).pathname}`;
-  return moduleOperations.some(
-    ([pattern, required]) =>
-      pattern.test(operation) && required.some((grant) => grants.includes(grant)),
-  );
+  const match = moduleOperations.find(([pattern]) => pattern.test(operation));
+  return match ? match[1].filter((grant) => grants.includes(grant)) : [];
+}
+
+export function permitsModule(request: Request, grants: readonly Permission[]) {
+  return moduleGrants(request, grants).length > 0;
 }
 
 export function permitsTeam(grants: readonly Permission[], target: readonly Permission[]) {

@@ -8,7 +8,7 @@ import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/depl
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
 import { installedStorage, provisionBuckets, provisionDatabase } from "@repo/provision";
-import { siteAuthSecret } from "@repo/provision/site-secret";
+import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import {
   activeDeployment,
   checkAuthSender,
@@ -190,9 +190,7 @@ async function main() {
       ...(await provisionBuckets(environmentTarget, build.config)),
       config: build.config,
       siteOrigin: "https://" + hostname,
-      siteAuthSecret: build.config.auth
-        ? siteAuthSecret(join(host.credentials, "site-auth-" + runtime))
-        : undefined,
+      ...runtimeSecrets(build.config, host.credentials, runtime),
       authEmailFrom,
       staffToken: secret("runtime-" + project),
       runId,

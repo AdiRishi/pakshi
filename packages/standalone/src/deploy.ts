@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { join } from "node:path";
 
 import { checkCompatibility, probe, verifyAssets } from "@repo/deploy";
 import { checkEmail, type EmailRoute } from "@repo/email-provider";
 import { hasScheduledWork } from "@repo/module-plan";
 import { cloudflareToken, provisionDatabase, provisionBuckets } from "@repo/provision";
-import { siteAuthSecret } from "@repo/provision/site-secret";
+import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import {
   activeDeployment,
   activateWorker,
@@ -174,9 +173,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       databaseId: database.databaseId,
       ...(await host.provisionBuckets({ accountId, name, stateDirectory }, build.config)),
       config: build.config,
-      siteAuthSecret: build.config.auth
-        ? siteAuthSecret(join(stateDirectory, "site-auth.secret"))
-        : undefined,
+      ...runtimeSecrets(build.config, stateDirectory),
       authEmailFrom: options.authEmailFrom,
       staffToken,
       runId,

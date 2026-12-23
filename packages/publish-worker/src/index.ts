@@ -97,6 +97,7 @@ interface Runtime {
   siteOrigin: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
+  formReplaySecret?: string | undefined;
   siteAuthSecret?: string | undefined;
   authEmailFrom?: string | undefined;
 }
@@ -148,6 +149,17 @@ function runtimeBindings(runtime: Runtime) {
     { name: "MODE", type: "plain_text", text: mode },
     ...bucketBindings(runtime),
   ];
+  if (config.forms) {
+    const { formReplaySecret } = runtime;
+    if (
+      !formReplaySecret ||
+      formReplaySecret.length < 32 ||
+      formReplaySecret === staffToken ||
+      formReplaySecret === runtime.siteAuthSecret
+    )
+      throw new Error("Forms requires a separate replay secret.");
+    bindings.push({ name: "FORM_REPLAY_SECRET", type: "secret_text", text: formReplaySecret });
+  }
   if (config.auth) {
     if (
       !runtime.siteAuthSecret ||

@@ -181,6 +181,7 @@ test("a private Runtime gets host secrets and can send only to the approved addr
     source: "export default {}",
     runId: "test",
     staffToken: "staff-secret",
+    formReplaySecret: "f".repeat(64),
     mode: "production",
     siteOrigin: "https://walks.example.org",
     config: { forms: { ...forms, notify: "staff" }, media: { id: "media" } },
@@ -189,6 +190,7 @@ test("a private Runtime gets host secrets and can send only to the approved addr
   });
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
+      { name: "FORM_REPLAY_SECRET", type: "secret_text", text: "f".repeat(64) },
       { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
       { name: "DB", type: "d1", id: "database" },
       { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-photos" },
@@ -196,6 +198,26 @@ test("a private Runtime gets host secrets and can send only to the approved addr
       { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
     ]),
   });
+});
+
+test("Forms refuses missing, short or shared replay secrets", async () => {
+  const runtime = {
+    name: "walks",
+    namespace: "runtimes",
+    databaseId: "database",
+    source: "export default {}",
+    runId: "test",
+    staffToken: "s".repeat(64),
+    siteAuthSecret: "a".repeat(64),
+    mode: "simulated",
+    siteOrigin: "https://walks.example.org",
+    config: { forms, auth: { id: "auth" } },
+  } as const;
+  for (const formReplaySecret of [undefined, "short", runtime.staffToken, runtime.siteAuthSecret]) {
+    await expect(publishRuntime(auth, { ...runtime, formReplaySecret })).rejects.toThrow(
+      /separate replay secret/,
+    );
+  }
 });
 
 test("only file-enabled Runtimes receive a dedicated private attachment bucket", async () => {
@@ -206,6 +228,7 @@ test("only file-enabled Runtimes receive a dedicated private attachment bucket",
     source: "export default {}",
     runId: "test",
     staffToken: "staff-secret",
+    formReplaySecret: "f".repeat(64),
     mode: "simulated",
     siteOrigin: "https://walks.example.org",
     config: { forms: withFiles, media: { id: "media" } },
@@ -260,6 +283,7 @@ test("Auth restricts the production sender and gives simulated Runtimes no mail 
   });
   await publishRuntime(auth, { ...runtime, mode: "simulated" });
   expect(metadata).toContain("SITE_AUTH_SECRET");
+  expect(metadata).not.toContain("FORM_REPLAY_SECRET");
   expect(metadata).not.toContain("send_email");
   expect(metadata).not.toContain(runtime.authEmailFrom);
 });

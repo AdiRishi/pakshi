@@ -17,8 +17,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
-import { createBackup, restoreBackup, type BackupSource } from "@repo/recovery-kit";
+import {
+  cloudflareSource,
+  createBackup,
+  restoreBackup,
+  type BackupSource,
+} from "@repo/recovery-kit";
 import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
+import { z } from "zod";
 
 const identity = {
   host: "managed",
@@ -29,15 +35,15 @@ const identity = {
   deployment: 5,
 } as const;
 const file = (path: string) => ({ path, bytes: Buffer.from('throw new Error("Site executed")') });
+const forms = {
+  id: "forms",
+  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+} as const;
 const build = sealBuild({
   config: {
     auth: { id: "auth" },
     media: { id: "media" },
-    forms: {
-      id: "forms",
-      notify: "events@example.com",
-      definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
-    },
+    forms: { ...forms, notify: "events@example.com" },
   },
   mainModule: "site.js",
   modules: [file("site.js")],
@@ -48,12 +54,7 @@ const build = sealBuild({
 });
 const active = "790e11fd-b452-4a4a-9078-cdf06c549f17";
 const archived = "ebe8f937-f750-49ee-8839-f905af928bd5";
-const dump = `PRAGMA defer_foreign_keys=TRUE;
-CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
-INSERT INTO site_user VALUES ('visitor','camille@example.com');
-CREATE TABLE site_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
-INSERT INTO site_factor VALUES('visitor','encrypted-state');
-CREATE TABLE forms_revisions(form TEXT,revision INTEGER,questions TEXT,PRIMARY KEY(form,revision)) STRICT;
+const previousForms = `CREATE TABLE forms_revisions(form TEXT,revision INTEGER,questions TEXT,PRIMARY KEY(form,revision)) STRICT;
 INSERT INTO "forms_revisions" ("form","revision","questions") VALUES('walk',1,'[]');
 CREATE TABLE forms_drafts(form TEXT PRIMARY KEY,version INTEGER,questions TEXT) STRICT;
 INSERT INTO forms_drafts VALUES('walk',3,'[{"label":"It''s 5; \u00e9t\u00e9"}]');
@@ -62,7 +63,19 @@ CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY,form TEXT,revision INTEG
 INSERT INTO forms_submissions VALUES('r','walk',1,'k','guest-digest',replace('very;\\nnice','\\n',char(10)),1780000000000);
 CREATE INDEX forms_recent ON forms_submissions(submitted_at DESC,receipt DESC);
 CREATE TABLE forms_inbox(receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),read INTEGER,archived INTEGER) STRICT;
-INSERT INTO forms_inbox VALUES('r',0,0);
+INSERT INTO forms_inbox VALUES('r',0,0);`;
+const retention = `CREATE TABLE forms_retention(form TEXT PRIMARY KEY, days INTEGER NOT NULL CHECK(days IN (30,90,365))) STRICT;
+CREATE TABLE forms_tombstones(form TEXT NOT NULL,key_hash TEXT NOT NULL,receipt TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,answers_mac TEXT NOT NULL,submitted_at INTEGER NOT NULL,UNIQUE(form,key_hash)) STRICT;`;
+const dump = `PRAGMA defer_foreign_keys=TRUE;
+CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
+INSERT INTO site_user VALUES ('visitor','camille@example.com');
+CREATE TABLE site_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
+INSERT INTO site_factor VALUES('visitor','encrypted-state');
+${previousForms}
+${retention}
+INSERT INTO forms_retention VALUES('walk',90);
+INSERT INTO forms_tombstones VALUES('walk','key-hash','erased','owner-digest','answers-mac',1770000000000);
 CREATE TABLE email_deliveries(delivery_id TEXT PRIMARY KEY,receipt TEXT,form TEXT,destination TEXT,
   status TEXT,attempts INTEGER,previous_attempts INTEGER,due_at INTEGER,lease TEXT,error TEXT) STRICT;
 INSERT INTO email_deliveries VALUES('delivery','r','walk','events@example.com','pending',1,0,12,'active-lease',NULL);
@@ -99,6 +112,8 @@ function backup(directory: string, sql = dump, missing?: string) {
           "forms_drafts",
           "forms_submissions",
           "forms_inbox",
+          "forms_retention",
+          "forms_tombstones",
           "email_deliveries",
           "media_assets",
           "content_media",
@@ -120,13 +135,15 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   const directory = join(temp.path, "inspection");
   const report = await backup(archive);
   assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
-    format: 2,
+    format: 3,
   });
   assert.equal(report.bookmark, "d1-checkpoint");
   assert.deepEqual(report.identity, identity);
   assert.equal(report.objects, 5);
   assert.equal(report.bytes, 17);
   assert.equal(report.counts.media_assets, 2);
+  assert.equal(report.counts.forms_retention, 1);
+  assert.equal(report.counts.forms_tombstones, 1);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, build.id);
   assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
@@ -135,6 +152,18 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(statSync(archive).mode & 0o777, 0o700);
   assert.equal(statSync(file).mode & 0o777, 0o400);
   using db = new DatabaseSync(file, { readOnly: true });
+  assert.equal(db.prepare("SELECT days FROM forms_retention WHERE form='walk'").get()?.days, 90);
+  assert.deepEqual(
+    { ...db.prepare("SELECT * FROM forms_tombstones WHERE receipt='erased'").get() },
+    {
+      form: "walk",
+      key_hash: "key-hash",
+      receipt: "erased",
+      owner: "owner-digest",
+      answers_mac: "answers-mac",
+      submitted_at: 1770000000000,
+    },
+  );
   assert.equal(db.prepare("SELECT answers FROM forms_submissions").get()?.answers, "very;\nnice");
   assert.equal(
     db.prepare("SELECT questions FROM forms_drafts").get()?.questions,
@@ -158,6 +187,76 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
       .get(),
     undefined,
   );
+});
+
+const formsOnly = sealBuild({ ...build, config: { forms } });
+
+function formsSource(db: DatabaseSync | undefined, exported: string) {
+  const target = { accountId: "account", databaseId: identity.databaseId, token: "operator" };
+  return cloudflareSource(target, async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/query")) {
+      if (!db) return Response.json({ success: false });
+      const { sql, params } = z
+        .object({ sql: z.string(), params: z.array(z.string()) })
+        .parse(await request.json());
+      const results = db.prepare(sql).all(...params);
+      return Response.json({ success: true, result: [{ success: true, results }] });
+    }
+    if (request.url.endsWith("/export")) {
+      return Response.json({
+        success: true,
+        result: {
+          status: "complete",
+          at_bookmark: "snapshot",
+          result: { signed_url: "https://backup.example.org/export.sql" },
+        },
+      });
+    }
+    return new Response(exported);
+  });
+}
+
+await test("a live Runtime with the previous Forms schema still produces a restorable format 2 backup", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-forms-"));
+  using db = new DatabaseSync(":memory:");
+  db.exec(previousForms);
+  const archive = join(temp.path, "archive");
+  const source = formsSource(db, previousForms);
+  const report = await createBackup({ directory: archive, identity, build: formsOnly, source });
+  assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
+    format: 2,
+  });
+  assert.equal(report.counts.forms_submissions, 1);
+  assert.deepEqual(
+    await restoreBackup({ archive, directory: join(temp.path, "inspection") }),
+    report,
+  );
+});
+
+await test("a failed schema query cannot downgrade a Forms backup", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "failed-forms-"));
+  const source = formsSource(undefined, previousForms);
+  const directory = join(temp.path, "archive");
+  await assert.rejects(
+    createBackup({ directory, identity, build: formsOnly, source }),
+    /deployment diagnostics/,
+  );
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("an incomplete Forms schema or export cannot pass as a legacy backup", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "partial-forms-"));
+  using db = new DatabaseSync(":memory:");
+  const source = formsSource(db, previousForms);
+  const backup = () =>
+    createBackup({ directory: join(temp.path, "archive"), identity, build: formsOnly, source });
+  await assert.rejects(backup(), /incomplete Forms schema/);
+  db.exec(previousForms + retention);
+  await assert.rejects(backup(), /incomplete/);
+  db.exec("DROP TABLE forms_tombstones");
+  await assert.rejects(backup(), /incomplete Forms schema/);
+  assert.deepEqual(readdirSync(temp.path), []);
 });
 
 await test("only a pre-MFA archive can restore users without a factor table", async () => {
@@ -391,6 +490,7 @@ function registrationBackup(directory: string, bytes: string) {
         INSERT INTO forms_submissions VALUES('${receipt}','registration',1,'owner','{"document":"${claimed}"}');
         CREATE TABLE forms_inbox(receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),read INTEGER,archived INTEGER) STRICT;
         INSERT INTO forms_inbox VALUES('${receipt}',0,0);
+        ${retention}
         CREATE TABLE forms_uploads(id TEXT PRIMARY KEY,form TEXT,revision INTEGER,question TEXT,owner TEXT,
           filename TEXT,type TEXT,size INTEGER,expires_at INTEGER,status TEXT,receipt TEXT REFERENCES forms_submissions(receipt),
           UNIQUE(receipt, question),FOREIGN KEY(form, revision) REFERENCES forms_revisions(form, revision),

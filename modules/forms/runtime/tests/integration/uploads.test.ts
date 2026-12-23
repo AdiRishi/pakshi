@@ -4,6 +4,7 @@ import type { FormDefinition, FormsConfig, UploadInput } from "@repo/forms-contr
 import { makeTestInbox } from "@repo/test-inbox";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
+import * as TestClock from "effect/testing/TestClock";
 import { PDFDocument, PDFName } from "pdf-lib";
 
 import { makeForms } from "../../src/index.ts";
@@ -55,6 +56,7 @@ const setup = Effect.gen(function* () {
   const forms = makeForms({
     db: env.DB,
     files: env.FORM_FILES,
+    replaySecret: crypto.randomUUID(),
     options: { ...options, notify: "duty" },
     email,
   });
@@ -98,6 +100,27 @@ it.effect("only the claimed receipt and question can download the original file"
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(yield* Effect.promise(() => response.bytes())).toEqual(photo);
+  }),
+);
+
+it.effect("CSV searches and exports only the attachment filename", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const upload = yield* forms.upload(
+      "trip",
+      { ...input, filename: "+Café.png" },
+      request(),
+      "guest",
+    );
+    if (upload.status !== "uploaded") throw new Error(upload.status);
+    const result = yield* forms.submit("trip", submission(upload.id), "guest");
+    if (result.status !== "accepted") throw new Error(result.status);
+    const response = yield* forms.exportCsv({ form: "trip", q: "Café" });
+    if (!response) throw new Error("Missing CSV");
+    expect(yield* Effect.promise(() => response.text())).toBe(
+      '"receipt","form","revision","locale","submittedAt","read","archived","answer.bring","answer.photo","answer.waiver"\r\n' +
+        `"${result.receipt}","trip",1,,"1970-01-01T00:00:00.000Z",false,false,,"'+Café.png",\r\n`,
+    );
   }),
 );
 
@@ -436,5 +459,29 @@ it.effect("a failed R2 delete stays eligible for cleanup and cannot be claimed",
     });
     expect(yield* forms.sweep()).toBe(1);
     expect((yield* Effect.promise(() => env.FORM_FILES.list())).objects).toEqual([]);
+  }),
+);
+
+it.effect("expiry revokes downloads and cancels pending mail before the R2 sweep", () =>
+  Effect.gen(function* () {
+    const { forms, upload, email, inbox } = yield* setup;
+    const id = yield* upload();
+    const submit = forms.submit("trip", submission(id), "guest");
+    const saved = yield* submit;
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    yield* forms.setRetention("trip", 30, null);
+    yield* TestClock.adjust("30 days");
+    expect(yield* forms.expire()).toBe(1);
+    expect(yield* forms.download(saved.receipt, "photo")).toBeNull();
+    expect(yield* forms.submit("trip", submission(id, "another"), "guest")).toEqual({
+      status: "invalid",
+      errors: { photo: "file" },
+    });
+    expect(yield* forms.sweep()).toBe(1);
+    expect((yield* Effect.promise(() => env.FORM_FILES.list())).objects).toEqual([]);
+    expect(yield* submit).toEqual(saved);
+    expect(yield* email.status(saved.receipt)).toBeNull();
+    yield* email.drain();
+    expect(yield* inbox.list()).toEqual([]);
   }),
 );

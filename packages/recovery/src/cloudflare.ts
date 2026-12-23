@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import type { BackupSource } from "./index.ts";
-import { isBackupTable } from "./snapshot.ts";
+import { formTables, isBackupTable, retentionTables } from "./snapshot.ts";
 
 export interface DatabaseTarget {
   readonly accountId: string;
@@ -66,7 +66,7 @@ async function request(
   return response;
 }
 
-export function databaseRequest(
+function databaseRequest(
   target: DatabaseTarget,
   action: "query" | "export",
   body: string,
@@ -80,6 +80,27 @@ export function databaseRequest(
     headers: { authorization: `Bearer ${target.token}`, "content-type": "application/json" },
     body,
   });
+}
+
+export function databaseQuery(target: DatabaseTarget, send: typeof fetch) {
+  const signal = AbortSignal.timeout(30_000);
+  return async function query<Row extends z.ZodType>(row: Row, sql: string, params: string[] = []) {
+    const response = await databaseRequest(
+      target,
+      "query",
+      JSON.stringify({ sql, params }),
+      signal,
+      send,
+    );
+    const result = z
+      .object({
+        success: z.literal(true),
+        result: z.tuple([z.object({ success: z.literal(true), results: z.tuple([row]) })]),
+      })
+      .safeParse(await response.json().catch(() => null));
+    if (!result.success) throw new Error("D1 could not provide deployment diagnostics.");
+    return result.data.result[0].results[0];
+  };
 }
 
 export function cloudflareSource(
@@ -108,6 +129,20 @@ export function cloudflareSource(
 
   return {
     databaseId,
+    async hasFormRetention() {
+      const query = databaseQuery({ accountId, token, databaseId }, send);
+      const { forms, retention } = await query(
+        z.object({ forms: z.int(), retention: z.int() }),
+        `SELECT
+           count(*) FILTER (WHERE name IN (${formTables.map(() => "?").join(",")})) AS forms,
+           count(*) FILTER (WHERE name IN (${retentionTables.map(() => "?").join(",")})) AS retention
+         FROM sqlite_schema WHERE type='table'`,
+        [...formTables, ...retentionTables],
+      );
+      if (forms !== formTables.length || (retention !== 0 && retention !== retentionTables.length))
+        throw new Error("Cannot back up an incomplete Forms schema.");
+      return retention > 0;
+    },
     async exportDatabase(tables) {
       // D1 interprets an empty filter as an export of the entire database.
       const selected = [...tables];

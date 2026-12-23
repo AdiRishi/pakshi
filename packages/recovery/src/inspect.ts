@@ -1,7 +1,7 @@
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
-import { databaseRequest, type DatabaseTarget } from "./cloudflare.ts";
+import { databaseQuery, type DatabaseTarget } from "./cloudflare.ts";
 
 interface Inspection extends DatabaseTarget {
   readonly build: ReleaseBuild;
@@ -26,24 +26,7 @@ export async function inspectDeployment(options: Inspection) {
   if (reference !== undefined && !z.uuidv4().safeParse(reference).success) {
     throw new Error("Provide a valid form receipt.");
   }
-  const signal = AbortSignal.timeout(30_000);
-  async function query<Row extends z.ZodType>(row: Row, sql: string, params: string[] = []) {
-    const response = await databaseRequest(
-      options,
-      "query",
-      JSON.stringify({ sql, params }),
-      signal,
-      send,
-    );
-    const result = z
-      .object({
-        success: z.literal(true),
-        result: z.tuple([z.object({ success: z.literal(true), results: z.tuple([row]) })]),
-      })
-      .safeParse(await response.json().catch(() => null));
-    if (!result.success) throw new Error("D1 could not provide deployment diagnostics.");
-    return result.data.result[0].results[0];
-  }
+  const query = databaseQuery(options, send);
 
   // Email retains delivery history when a later release disables notifications.
   let email = Boolean(forms?.notify);

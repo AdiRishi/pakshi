@@ -32,6 +32,7 @@ interface Bindings extends AuthBindings {
   readonly STAFF_ORIGIN?: string;
   readonly MEDIA?: R2Bucket;
   readonly FORM_FILES?: R2Bucket;
+  readonly FORM_REPLAY_SECRET?: string;
   readonly EMAIL?: SendEmail;
   readonly EMAIL_FROM?: string;
   readonly EMAIL_TO?: string;
@@ -74,6 +75,7 @@ function assemble(env: Bindings) {
       db: env.DB,
       options: env.CONFIG.forms,
       files: env.FORM_FILES,
+      replaySecret: env.FORM_REPLAY_SECRET,
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
@@ -283,7 +285,7 @@ export default class Runtime extends SiteApi {
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([
       delivery && Effect.runPromise(delivery.email.drain()),
-      forms && Effect.runPromise(forms.sweep()),
+      forms && Effect.runPromise(Effect.andThen(forms.expire(), forms.sweep())),
       content && check && content.drain(check),
       media?.drain(),
     ]);

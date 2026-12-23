@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./site-secret": "./dist/site-secret.js"
+    "./runtime-secrets": "./dist/runtime-secrets.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",

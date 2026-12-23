@@ -227,6 +227,24 @@ The site SDK has no inbox operation. The club builds [booking history](/group-wa
 
 If the email provider is down, staff can still read the submission. They can also resend the notification, and doing so must not create a second submission.
 
+## Download requests
+
+In Studio, filter the Inbox and choose **Download requests**. If the results span several forms, choose one. The download includes every matching request, including rows beyond the first page. Staff need `inbox.read`.
+
+The CSV has one row per submission. The first columns identify the receipt, form, question revision, language, submission time in UTC, and read and archive status. Each question has an `answer.<id>` column, including questions retired in later revisions. Empty cells can mean a visitor skipped the question or never saw it. Look up the original revision for the distinction.
+
+Choice answers use their stored keys. Multiple selections appear as JSON arrays. The CSV contains attachment filenames only. The exporter prefixes text that could start a spreadsheet formula with an apostrophe. Treat exported files as private copies.
+
+## Delete requests
+
+Archiving a request hides it from the active inbox. To erase its answers, open it and choose **Delete request**, then **Delete permanently**. Staff need `inbox.delete` for deletion and retention. Grant it separately from permission to archive requests.
+
+By default, the site keeps requests until someone deletes them. In the Inbox, choose **Keep requests** to set a period of 30, 90 or 365 days for one form. The period starts at submission, including for archived requests. Check the effect on older requests before confirming a shorter period. The next scheduled runs remove eligible requests in batches. Changing the setting leaves form drafts untouched.
+
+Deletion removes the answers and stops attachment downloads. The scheduled cleanup removes the stored files. Notifications still waiting in the queue are cancelled. A message already in flight can still arrive. Earlier backups, downloads and delivered messages keep their copies.
+
+The Runtime keeps the receipt, form ID, original timestamp, guest identifier and fingerprints of the retry key and answers. Retrying the same submission as the same guest returns its original receipt without restoring answers, files or queued notifications. A changed answer still returns `conflict`.
+
 ## Acceptance test
 
 Use the packaged application for this test. A successful HTTP response alone cannot establish that the right inbox received the enquiry.

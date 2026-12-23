@@ -99,6 +99,7 @@ export const FormSummary = Schema.Struct({
   controls: FormDefinition.fields.controls,
   required: FormDefinition.fields.required,
   notification: Schema.NullOr(Schema.NonEmptyString),
+  operations: Schema.optionalKey(Schema.Array(Schema.Literals(["export", "retention"]))),
 });
 export type FormSummary = typeof FormSummary.Type;
 
@@ -226,6 +227,11 @@ export const SubmissionDetail = Schema.Struct({
   notification: Schema.NullOr(Notification),
 });
 export type SubmissionDetail = typeof SubmissionDetail.Type;
+
+export const Retention = Schema.Struct({
+  days: Schema.NullOr(Schema.Literals([30, 90, 365])),
+});
+export type Retention = typeof Retention.Type;
 
 export const InboxChange = Schema.Struct({
   read: Schema.optionalKey(Schema.Boolean),
