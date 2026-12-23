@@ -5,6 +5,7 @@ import {
   initialQuestions,
   validateQuestions,
   Submission,
+  SubmissionDetail,
   type Draft,
   type DraftResult,
   type FormDefinition,
@@ -16,18 +17,19 @@ import {
   type PublishedForm,
   type PublishInput,
   type PublishResult,
-  type SubmissionDetail,
   type SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
 import { Clock, Effect, Order, Schema, SchemaTransformation } from "effect";
 
 import * as Inbox from "./inbox.js";
+import * as Uploads from "./uploads.js";
 import { validateAnswers } from "./validation.js";
 
 interface FormsOptions {
   db: Pick<D1Database, "prepare" | "batch">;
   options: FormsConfig;
+  files?: Uploads.Files | undefined;
   email?: Email | Pick<Email, "status" | "statuses">;
 }
 
@@ -50,7 +52,13 @@ const rowFields = { ...fields, answers, locale };
 const submission = { ...rowFields, questions };
 const flags = { read: Schema.BooleanFromBit, archived: Schema.BooleanFromBit };
 const decodeSubmission = Schema.decodeUnknownSync(Schema.Struct(submission));
-const decodeDetail = Schema.decodeUnknownSync(Schema.Struct({ ...submission, ...flags }));
+const decodeDetail = Schema.decodeUnknownSync(
+  Schema.Struct({
+    ...submission,
+    ...flags,
+    attachments: Schema.fromJsonString(SubmissionDetail.fields.attachments),
+  }),
+);
 const decodeRows = Schema.decodeUnknownSync(
   Schema.Array(Schema.Struct({ ...rowFields, ...flags })),
 );
@@ -85,7 +93,7 @@ type Attempt = { revision: number; questions: string } & (
   | { receipt: string; owner: string; answers: string }
 );
 
-export function makeForms({ db, options, email }: FormsOptions) {
+export function makeForms({ db, options, email, files }: FormsOptions) {
   const sender = email && "enqueue" in email ? email : undefined;
   const definitions = new Map(Object.entries(options.definitions));
 
@@ -145,6 +153,8 @@ export function makeForms({ db, options, email }: FormsOptions) {
           read INTEGER NOT NULL CHECK (read IN (0, 1)),
           archived INTEGER NOT NULL CHECK (archived IN (0, 1))
         ) STRICT`),
+        db.prepare(Uploads.table),
+        db.prepare(Uploads.pending),
         localeColumn,
       ]),
     );
@@ -161,6 +171,11 @@ export function makeForms({ db, options, email }: FormsOptions) {
 
     const seeds: D1PreparedStatement[] = [];
     for (const [name, definition] of definitions) {
+      if (definition.controls.includes("file") && !files) {
+        return yield* new InvalidFormsConfig({
+          message: `${name} requires FORM_FILES for file questions.`,
+        });
+      }
       if (!name.trim()) return yield* new InvalidFormsConfig({ message: "Provide a form ID." });
       const current = yield* get(name);
       const initial = current?.questions ?? initialQuestions(definition);
@@ -266,11 +281,11 @@ export function makeForms({ db, options, email }: FormsOptions) {
     };
   });
 
-  const submit = Effect.fnUntraced(function* (
+  const attempt = Effect.fnUntraced(function* (
     name: string,
     input: SubmitInput,
     guestId: string,
-  ): Effect.fn.Return<SubmitResult> {
+  ): Effect.fn.Return<PublishedForm | SubmitResult> {
     const definition = definitions.get(name);
     if (!definition) return { status: "invalid", errors: { form: "Unknown form." } };
     const row = yield* Effect.promise(() =>
@@ -291,12 +306,27 @@ export function makeForms({ db, options, email }: FormsOptions) {
     }
     const form = publishedForm(definition, row.revision, decodeQuestions(row.questions));
     if (form.revision !== input.revision) return { status: "changed", form };
+    return form;
+  });
+
+  const submit = Effect.fnUntraced(function* (
+    name: string,
+    input: SubmitInput,
+    guestId: string,
+  ): Effect.fn.Return<SubmitResult> {
+    const form = yield* attempt(name, input, guestId);
+    if ("status" in form) return form;
     if (input.locale !== undefined && !form.locales?.includes(input.locale)) {
       return { status: "invalid", errors: { locale: "locale" } };
     }
     const errors = validateAnswers(form.questions, input.answers);
     if (errors.size) return { status: "invalid", errors: Object.fromEntries(errors) };
 
+    const fileAnswers = form.questions
+      .filter(({ control, id }) => control === "file" && Object.hasOwn(input.answers, id))
+      .map(({ id }) => [id, input.answers[id]] as const);
+    const uploads = JSON.stringify(Object.fromEntries(fileAnswers));
+    const fileParams = [name, input.revision, guestId, uploads] as const;
     const receipt = crypto.randomUUID();
     const submittedAt = yield* Clock.currentTimeMillis;
     const answers = JSON.stringify(input.answers, Object.keys(input.answers).sort());
@@ -305,27 +335,30 @@ export function makeForms({ db, options, email }: FormsOptions) {
       db
         .prepare(`INSERT INTO forms_submissions
           (receipt, form, revision, idempotency_key, owner, answers, submitted_at, locale)
-          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-          WHERE ?3 = (SELECT MAX(revision) FROM forms_revisions WHERE form = ?2)
+          SELECT ?5, ?1, ?2, ?6, ?3, ?7, ?8, ?9
+          WHERE ?2 = (SELECT MAX(revision) FROM forms_revisions WHERE form = ?1)
+            AND NOT EXISTS (${Uploads.missing})
           ON CONFLICT (form, idempotency_key) DO NOTHING`)
-        .bind(
-          receipt,
-          name,
-          input.revision,
-          input.idempotencyKey,
-          guestId,
-          answers,
-          submittedAt,
-          locale,
-        ),
+        .bind(...fileParams, receipt, input.idempotencyKey, answers, submittedAt, locale),
     ];
     if (options.notify && sender) {
       writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));
     }
+    if (fileAnswers.length) writes.push(Uploads.claim(db, receipt, uploads));
     const [insert] = yield* Effect.promise(() => db.batch(writes));
     if (insert?.meta.changes) return { status: "accepted", receipt };
-    // A competing submission or publication won. Both are immutable, so the next read decides the outcome.
-    return yield* submit(name, input, guestId);
+    const concurrent = yield* attempt(name, input, guestId);
+    if ("status" in concurrent) return concurrent;
+    const missing = yield* Effect.promise(() =>
+      db
+        .prepare(Uploads.missing)
+        .bind(...fileParams)
+        .all<{ question: string }>(),
+    );
+    return {
+      status: "invalid",
+      errors: Object.fromEntries(missing.results.map(({ question }) => [question, "file"])),
+    };
   });
 
   const list = Effect.fnUntraced(function* (): Effect.fn.Return<Submission[]> {
@@ -370,5 +403,18 @@ export function makeForms({ db, options, email }: FormsOptions) {
     return result.meta.changes === 1;
   });
 
-  return { initialize, get, submit, overview, draft, saveDraft, publish, list, open, inbox, mark };
+  return {
+    ...Uploads.makeUploads(db, files, get),
+    initialize,
+    get,
+    submit,
+    overview,
+    draft,
+    saveDraft,
+    publish,
+    list,
+    open,
+    inbox,
+    mark,
+  };
 }

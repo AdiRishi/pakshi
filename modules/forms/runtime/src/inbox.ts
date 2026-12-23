@@ -11,7 +11,10 @@ const withQuestions = "JOIN forms_revisions r USING (form, revision)";
 export const list = `SELECT ${columns}, r.questions FROM forms_submissions s ${withQuestions}
   ORDER BY s.submitted_at DESC, s.rowid DESC`;
 
-export const detail = `SELECT ${columns}, r.questions, ${state} ${fromInbox} ${withQuestions}
+export const detail = `SELECT ${columns}, r.questions, ${state},
+  (SELECT json_group_object(question, json_object('filename', filename, 'type', type, 'size', size))
+   FROM forms_uploads WHERE receipt = s.receipt) AS attachments
+  ${fromInbox} ${withQuestions}
   WHERE s.receipt = ?`;
 
 export const unread = `SELECT (SELECT count(*) FROM forms_submissions) -
