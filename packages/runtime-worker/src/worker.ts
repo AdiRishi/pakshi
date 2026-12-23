@@ -94,8 +94,8 @@ function collectionChange<A>(run: () => Promise<A>) {
   });
 }
 
-function assemble(env: Bindings) {
-  const shop = store(env);
+function assemble(env: Bindings, context: ExecutionContext) {
+  const shop = store(env, context);
   const delivery = notifications(env);
   const signIn = siteAuth(env);
   const media = mediaService(env);
@@ -343,7 +343,7 @@ export class SiteApi
 
   async get(formId: string): Promise<PublishedForm | null> {
     if (!isIdentifier(formId)) return null;
-    const { forms } = assemble(this.env);
+    const { forms } = assemble(this.env, this.ctx);
     return forms ? runSite(forms.get(formId)) : null;
   }
 
@@ -356,7 +356,7 @@ export class SiteApi
     if (!this.env.FORM_FILES) return { status: "forbidden" };
     const guest = await runSite(identifyGuest(this.env.DB, credential));
     if (!guest) return { status: "forbidden" };
-    const { forms } = assemble(this.env);
+    const { forms } = assemble(this.env, this.ctx);
     if (!forms) return { status: "forbidden" };
     const upload = decodeUpload(input);
     if (
@@ -383,7 +383,7 @@ export class SiteApi
     if (!isIdentifier(formId) || Option.isNone(submission)) {
       return { status: "invalid", errors: { form: "Invalid submission" } };
     }
-    const { forms, notifications } = assemble(this.env);
+    const { forms, notifications } = assemble(this.env, this.ctx);
     if (!forms) return { status: "forbidden" };
     const result = await runSite(forms.submit(formId, submission.value, guest));
     if (this.env.CONFIG.forms?.webhook && result.status === "accepted") {
@@ -440,7 +440,7 @@ export default class Runtime extends SiteApi {
       ? await activeCollections(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined)
       : this.env;
     if (!env) return new Response("A collection release is in progress.", { status: 503 });
-    return handleStaff(request, env, () => assemble(env), invoke);
+    return handleStaff(request, env, () => assemble(env, this.ctx), invoke);
   }
 
   override async fetch(request: Request) {
@@ -458,8 +458,8 @@ export default class Runtime extends SiteApi {
         }
       }
       if (this.env.PAYMENT_URL && request.url.startsWith(this.env.PAYMENT_URL + "test-payments/")) {
-        const shop = store(this.env);
-        if (shop) return await shop.fetch(request, this.ctx);
+        const shop = store(this.env, this.ctx);
+        if (shop) return await shop.fetch(request);
       }
       return await this.#staff(request);
     } catch (error) {
@@ -474,7 +474,13 @@ export default class Runtime extends SiteApi {
 
   async drain(authorize?: (actor: string) => Promise<boolean>, revision?: string) {
     const env = await activeCollections(this.env, revision);
-    const { forms, media, notifications: delivery, content, shop } = assemble(env ?? this.env);
+    const {
+      forms,
+      media,
+      notifications: delivery,
+      content,
+      shop,
+    } = assemble(env ?? this.env, this.ctx);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([

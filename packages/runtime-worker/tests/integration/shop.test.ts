@@ -77,6 +77,20 @@ async function pay(runtime: Runtime, url: string) {
   expect(response.headers.get("location")).toBe("https://walks.example/checkout");
 }
 
+function manage(runtime: Runtime, path: string, input: object) {
+  return runtime.fetch(
+    new Request("https://staff/" + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer private",
+        "X-Pakshi-Staff": "coordinator",
+        "X-Pakshi-Permissions": JSON.stringify(["orders.manage", "payments.refund"]),
+      },
+      body: JSON.stringify(input),
+    }),
+  );
+}
+
 it("delivers the purchase to the original listener after sign-out without a return visit", async () => {
   const { runtime, site, login, auth, context } = await shop();
   const cookie = await login("camille@example.com");
@@ -102,8 +116,34 @@ it("delivers the purchase to the original listener after sign-out without a retu
   });
 });
 
+it("withdraws a refunded recording without waiting for the next scheduled run", async () => {
+  const { runtime, site, login, context } = await shop();
+  const cookie = await login("listener@example.com");
+  const user = await site.authUser(cookie);
+  assert(user);
+  const input = { offer: "audio", idempotencyKey: "harbour", recipient: user.id };
+  const purchase = await site.shop("start", input, { cookie });
+  assert(purchase.status === "ready" && purchase.action.kind === "hosted");
+  await pay(runtime, purchase.action.url);
+  await waitOnExecutionContext(context);
+  expect(await site.shop("resources", null, { cookie })).toEqual(["harbour"]);
+  const { checkoutId } = purchase;
+  const detail = await manage(runtime, "payments/get", { checkoutId });
+  assert.equal(detail.status, 200);
+  const { balance } = await detail.json<{ balance: { nextKey: string } }>();
+  const result = await manage(runtime, "payments/refund", {
+    checkoutId,
+    idempotencyKey: balance.nextKey,
+    amount: 800,
+  });
+  assert.equal(result.status, 200);
+  expect(await result.json()).toMatchObject({ status: "succeeded" });
+  await waitOnExecutionContext(context);
+  expect(await site.shop("resources", null, { cookie })).toEqual([]);
+});
+
 it("issues a guest order once and keeps the receipt private across checkout retries", async () => {
-  const { runtime, site } = await shop();
+  const { runtime, site, context } = await shop();
   const guest = await site.guest();
   const input = { offer: "map", idempotencyKey: "one" };
   const result = await site.shop("start", input, { guest });
@@ -112,7 +152,7 @@ it("issues a guest order once and keeps the receipt private across checkout retr
   expect((await runtime.fetch(new Request(url))).status).toBe(200);
   await pay(runtime, url);
   await pay(runtime, url);
-  await runtime.drain();
+  await waitOnExecutionContext(context);
   const retry = await site.shop("start", input, { guest });
   expect(retry).toMatchObject({ status: "paid", checkoutId: result.checkoutId });
   const query = { checkoutId: result.checkoutId };
@@ -124,17 +164,7 @@ it("issues a guest order once and keeps the receipt private across checkout retr
   expect(await site.shop("byCheckout", query, other)).toBeNull();
   expect(await site.shop("order", { orderId: order.orderId }, other)).toBeNull();
 
-  const link = await runtime.fetch(
-    new Request("https://staff/orders/issue-link", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer private",
-        "X-Pakshi-Staff": "coordinator",
-        "X-Pakshi-Permissions": JSON.stringify(["orders.manage"]),
-      },
-      body: JSON.stringify({ orderId: order.orderId }),
-    }),
-  );
+  const link = await manage(runtime, "orders/issue-link", { orderId: order.orderId });
   assert.equal(link.status, 200);
   const page = new URL((await link.json<{ url: string }>()).url);
   expect(page.origin + page.pathname).toBe("https://walks.example/order");
@@ -144,7 +174,7 @@ it("issues a guest order once and keeps the receipt private across checkout retr
 });
 
 it("only lets the subscriber close renewals and retains their paid period", async () => {
-  const { runtime, site, login } = await shop();
+  const { runtime, site, login, context } = await shop();
   const cookie = await login("walker@example.com");
   const user = await site.authUser(cookie);
   assert(user);
@@ -152,7 +182,7 @@ it("only lets the subscriber close renewals and retains their paid period", asyn
   const result = await site.shop("start", input, { cookie });
   assert(result.status === "ready" && result.action.kind === "hosted");
   await pay(runtime, result.action.url);
-  await runtime.drain();
+  await waitOnExecutionContext(context);
   const [pass] = await site.shop("subscriptions", null, { cookie });
   assert(pass);
   expect(pass.status).toBe("active");

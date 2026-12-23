@@ -1,4 +1,4 @@
-import type { PaymentWebhook } from "@pakshi/payments-runtime";
+import type { PaymentWebhook, RefundInput } from "@pakshi/payments-runtime";
 import { makeCheckout } from "@pakshi/payments-runtime/checkout";
 import type { SiteUser } from "@repo/auth-contract/site";
 import { Prepare } from "@repo/commerce-contract";
@@ -17,7 +17,7 @@ export interface ShopBindings extends AuthBindings {
   readonly PAYMENT_URL?: string;
 }
 
-export function store(env: ShopBindings) {
+export function store(env: ShopBindings, context: ExecutionContext) {
   const { CONFIG: config, DB: db, PAYMENT_ATTEMPTS: attempts, SITE_ORIGIN: siteOrigin } = env;
   if (!config.payments) return;
   if (!attempts || !siteOrigin || !env.PAYMENT_URL) throw new Error("Missing payment bindings.");
@@ -40,19 +40,27 @@ export function store(env: ShopBindings) {
     provider: test.provider,
   });
   const notify = (event: PaymentWebhook) => Effect.runPromise(checkout.webhook(event));
+  const deliver = () => context.waitUntil(Effect.runPromise(checkout.drain()));
   return {
     checkout,
+    deliver,
     staff: {
       commerce: config.commerce && checkout.commerce,
       orders: config.orders && checkout.orders,
       orderUrl: config.orders && new URL(config.orders.path, siteOrigin).href,
-      payments: checkout,
+      payments: {
+        staff: checkout.staff,
+        refund: (input: RefundInput) =>
+          Effect.tap(checkout.refund(input), (result) =>
+            result.status === "succeeded" ? Effect.sync(deliver) : Effect.void,
+          ),
+      },
     },
     initialize: Effect.andThen(Effect.promise(test.initialize), checkout.initialize()),
-    fetch: (request: Request, context: ExecutionContext) =>
+    fetch: (request: Request) =>
       test.fetch(request, async (event) => {
         const accepted = await notify(event);
-        if (accepted) context.waitUntil(Effect.runPromise(checkout.drain()));
+        if (accepted) deliver();
         return accepted;
       }),
     drain: Effect.andThen(
@@ -86,7 +94,7 @@ export async function visitShop<K extends keyof Shop>(
   user: SiteUser | null,
   context: ExecutionContext,
 ): Promise<Shop[K]["result"]> {
-  const shop = store(env);
+  const shop = store(env, context);
   if (!shop) throw new Error("Payments are disabled.");
   const { checkout } = shop;
   const { commerce, orders, access, customers, subscriptions } = checkout;
@@ -195,6 +203,6 @@ export async function visitShop<K extends keyof Shop>(
   };
   if (!Object.hasOwn(methods, operation)) throw new Error("Unknown shop operation.");
   const result = await methods[operation](input);
-  if (needsDelivery(result)) context.waitUntil(Effect.runPromise(checkout.drain()));
+  if (needsDelivery(result)) shop.deliver();
   return result;
 }
