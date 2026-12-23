@@ -105,7 +105,7 @@ export function recovery(db: Database) {
           FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
           JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
           LEFT JOIN commerce_gift_cards g ON g.id=q.gift_card_id
-          WHERE p.quote_id=? AND p.buyer=? AND p.state='held'
+          WHERE p.quote_id=? AND p.buyer=? AND p.state!='released'
             AND p.buyer=q.buyer AND p.cart_id=q.cart_id AND c.gift_hash IS g.code_hash
             AND c.revision=json_extract(q.terms,'$.revision')`)
           .bind(quoteId, buyer)

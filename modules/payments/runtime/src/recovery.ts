@@ -108,10 +108,11 @@ async function original(bucket: Attempts, attempt: Attempt | Checkout) {
 
 export async function cartEvidence(bucket: Attempts, attempt: Attempt | Checkout) {
   const saved = await original(bucket, attempt);
-  const cart = saved?.attempt.cart;
-  if (!cart) return null;
+  if (!saved) return null;
+  const { cart } = saved.attempt;
+  if (!cart) return { kind: "paymentOnly" } as const;
   const body = await read(bucket, "payments/carts/" + cart.key);
-  return body && (await digest(body)) === cart.digest ? body : null;
+  return body && (await digest(body)) === cart.digest ? ({ kind: "cart", body } as const) : null;
 }
 
 export async function preserve(
@@ -193,7 +194,7 @@ const encodeReversal = Schema.encodeSync(reversal);
 const decodeReversal = Schema.decodeUnknownSync(reversal);
 
 export async function reverseCredit(bucket: Attempts, payment: Paid, refund: Refund) {
-  if (!(await cartEvidence(bucket, payment))) return null;
+  if ((await cartEvidence(bucket, payment))?.kind !== "cart") return null;
   const { checkoutId } = payment;
   const saved = {
     ...refund,

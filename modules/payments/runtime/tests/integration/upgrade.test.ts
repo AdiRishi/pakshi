@@ -3,10 +3,11 @@ import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
 import { makeCheckout } from "../../src/checkout.ts";
+import { makePayments } from "../../src/index.ts";
 import { basket, orderFor } from "../basket.ts";
 import { RefundingMerchant } from "../merchant.ts";
 import { positiveCharges } from "../positive-charges.ts";
-import { buyer, offers, ready } from "../storefront.ts";
+import { backup, buyer, offers, ready, storefront } from "../storefront.ts";
 
 const oldShop = Effect.fnUntraced(function* (definitions: readonly string[]) {
   yield* Effect.promise(() => env.DB.batch(definitions.map((sql) => env.DB.prepare(sql))));
@@ -82,5 +83,55 @@ it.effect(
       const { existing, link, prior } = yield* oldShop(cascade);
       expect(yield* Effect.exit(existing.initialize())).toMatchObject({ _tag: "Failure" });
       expect(yield* existing.orders.site.get(link, null)).toMatchObject({ orderId: prior.orderId });
+    }),
+);
+
+it.effect(
+  "an earlier payment record can use its intact D1 hold but cannot reconstruct a lost agreement",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, merchant, options } = yield* storefront();
+      const claim = yield* basket(checkout);
+      const restored = yield* backup(options);
+      const accepted = yield* checkout.commerce.accept(claim);
+      if (accepted.status !== "accepted") throw new Error(accepted.status);
+      const { quote } = accepted;
+      const previous = makePayments({
+        ...options,
+        fulfil: () => Effect.void,
+        onRefund: () => Effect.void,
+      });
+      const original = yield* ready(
+        previous.start({
+          buyer,
+          idempotencyKey: "quote:" + quote.id,
+          offer: "cart",
+          title: "Printed map",
+          amount: 2220,
+          currency: "GBP",
+          presentation: "hosted",
+          returnUrl: "https://walks.example/",
+          fulfilment: {
+            kind: "order",
+            reference: quote.id,
+            customerId: claim.customerId,
+            recipientId: claim.recipientId,
+          },
+        }),
+      );
+      const { checkoutId } = original;
+      expect(yield* checkout.recover(claim)).toEqual(original);
+      merchant.pay(checkoutId);
+      yield* checkout.drain();
+      expect(yield* orderFor(checkout, checkoutId)).toMatchObject({ status: "placed" });
+      yield* checkout.refund({ checkoutId, idempotencyKey: "cancel", amount: 2220 });
+      yield* checkout.drain();
+      expect(yield* orderFor(checkout, checkoutId)).toMatchObject({ status: "cancelled" });
+      expect(yield* restored.recover(claim)).toMatchObject({ status: "paid", refunded: 2220 });
+      yield* restored.drain();
+      expect(yield* restored.inspectCart(claim)).toBe("evidence");
+      expect(yield* restored.orders.site.byCheckout({ checkoutId }, buyer)).toBeNull();
+      expect(yield* restored.commerce.accepted(claim)).toBeNull();
+      expect(merchant.sessions.size).toBe(1);
     }),
 );
