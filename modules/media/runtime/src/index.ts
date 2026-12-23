@@ -1,6 +1,5 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import {
-  contentMediaTable,
   MediaId,
   MediaIds,
   MediaQuery,
@@ -16,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { InvalidMedia, validateImages } from "./image.js";
+import { mediaReferenceSchema } from "./references.js";
 
 export { InvalidMedia } from "./image.js";
 
@@ -88,8 +88,7 @@ export function makeMedia(db: D1Database, bucket: R2Bucket) {
       db.prepare(
         "CREATE INDEX IF NOT EXISTS media_abandoned ON media_assets(created_at) WHERE status<>'ready'",
       ),
-      db.prepare(contentMediaTable),
-      db.prepare("CREATE INDEX IF NOT EXISTS content_media_asset ON content_media(asset)"),
+      ...mediaReferenceSchema(db),
     ]);
   }
 

@@ -129,6 +129,8 @@ For each request, the Runtime then creates a new context that holds the environm
 
 Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. Access supplies a writer restricted to membership grants. Expiring a pass leaves the customer's separate purchase of Harbour Loop intact.
 
+Content gives Media the image IDs in each published translation, or an empty list on withdrawal. Media prepares the statements that replace the translation's live references. Content runs them in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. Each statement checks for the new entry version, so a stale publication cannot change [which images visitors can see](/capabilities/media#who-can-see-a-file).
+
 ## Offer operations that work on lists
 
 The club's library shows twenty audio walks. A loop over `site.access.has` would make twenty calls. On managed hosting, each can cross more than one Worker. That can exceed Cloudflare's [32 Worker invocations per request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits).
