@@ -45,7 +45,14 @@ export const en = {
     password: "Password",
     signIn: "Sign in",
     wrong: "That email and password don't match a staff account on this site.",
-    forgot: "Can't sign in? Ask someone who manages your team for a new invitation.",
+    forgot: "Forgot your password? Ask the person who hosts Studio for a private reset link.",
+    resetTitle: "Reset your Studio password",
+    resetHelp:
+      "Enter your staff email. Changing your password signs you out of Studio on every device.",
+    reset: "Reset password",
+    resetInvalid:
+      "Check your email address. If the link has expired or was already used, ask the person who hosts Studio for a new one.",
+    changed: "Password changed. Sign in with your new password.",
     inviteTitle: "Accept your invitation",
     inviteHelp: "Create your staff account for this site.",
     inviteReturning: "Use the account you already have on this site.",

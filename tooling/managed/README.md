@@ -104,6 +104,16 @@ Send the link in `inviteFile` privately to the recipient. The command does not s
 
 Studio uses the control Worker's address and a separate D1 database for staff accounts. A staff member can use one sign-in across projects on this host. Each project and environment has its own grants. The operator roles in `host.json` give no browser access.
 
+## Reset a Studio password
+
+Verify the member's identity and staff email privately. Select a project where they are a current member. Run the command on the trusted host as the configured project owner. It also requires the host's activation credential because a reset affects every project on the account.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" reset-password walks lee@example.com
+```
+
+Share the link in `resetFile` only with that person. The link expires after 30 minutes. A replacement cancels the previous link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends the member's Studio sessions and preserves their grants.
+
 ## Connect a production domain
 
 Run these commands on the trusted host after publishing a production build. Use the configured project owner. The operator checks the owner session and the host activation credential. A grant to publish builds does not grant domain access.

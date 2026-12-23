@@ -12,39 +12,59 @@ import { useEffect, useState } from "react";
 import { sessionQuery } from "./api.ts";
 import { AcceptInvitation } from "./auth/accept-invitation.tsx";
 import { AuthFrame } from "./auth/frame.tsx";
-import { takeInvitation } from "./auth/invitation.ts";
-import { SignIn, SignInAgain } from "./auth/sign-in.tsx";
+import { takeAuthLink, type AuthLink } from "./auth/link.ts";
+import { ResetPassword, SignIn, SignInAgain } from "./auth/sign-in.tsx";
 import { LoadFailed } from "./components/states.tsx";
 import { ToastProvider } from "./components/toasts.tsx";
 import { createStudioRouter } from "./router.tsx";
 import { SessionProvider } from "./session.ts";
 
-export function App({ invitation }: { invitation: string | undefined }) {
+export function App({ link }: { link: AuthLink | undefined }) {
   const [client] = useState(createClient);
-  const [token, setToken] = useState(invitation);
+  const [access, setAccess] = useState<AuthLink | { kind: "changed"; email: string } | undefined>(
+    link,
+  );
 
-  // Opening an invitation link in a tab that already shows Studio only changes the hash. This
+  // Opening a private link in a tab that already shows Studio only changes the hash. This
   // listener precedes the router's, which would otherwise rewrite the token as a path.
   useEffect(() => {
     function onPopState(event: PopStateEvent) {
-      const next = takeInvitation();
+      const next = takeAuthLink();
       if (next === undefined) return;
       event.stopImmediatePropagation();
-      setToken(next);
+      setAccess(next);
     }
     addEventListener("popstate", onPopState);
     return () => removeEventListener("popstate", onPopState);
   }, []);
 
+  function screen() {
+    if (access?.kind === "invite")
+      return (
+        <AcceptInvitation
+          key={access.token}
+          token={access.token}
+          onDone={() => setAccess(undefined)}
+        />
+      );
+    if (access?.kind === "reset")
+      return (
+        <ResetPassword
+          key={access.token}
+          token={access.token}
+          onDone={(email) => {
+            client.clear();
+            client.setQueryData(sessionQuery.queryKey, null);
+            setAccess({ kind: "changed", email });
+          }}
+        />
+      );
+    return <Gate resetEmail={access?.email} />;
+  }
+
   return (
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        {token === undefined ? (
-          <Gate />
-        ) : (
-          <AcceptInvitation key={token} token={token} onDone={() => setToken(undefined)} />
-        )}
-      </ToastProvider>
+      <ToastProvider>{screen()}</ToastProvider>
     </QueryClientProvider>
   );
 }
@@ -72,7 +92,7 @@ function createClient(): QueryClient {
   return client;
 }
 
-function Gate() {
+function Gate({ resetEmail }: { resetEmail: string | undefined }) {
   const session = useQuery(sessionQuery);
   const [known, setKnown] = useState<Session>();
   if (session.data && session.data !== known) setKnown(session.data);
@@ -94,7 +114,7 @@ function Gate() {
       </AuthFrame>
     );
   }
-  return session.data === null ? <SignIn /> : null;
+  return session.data === null ? <SignIn resetEmail={resetEmail} /> : null;
 }
 
 function Studio() {

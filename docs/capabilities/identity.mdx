@@ -114,6 +114,33 @@ The staff API verifies the session, origin, project, and environment on each cal
 
 On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and passes the verified identity to the Runtime. Staff may therefore be unable to work while the control plane is down. Visitors must not be affected. The CLI also uses the staff API for site administration. On a standalone site, it signs in with a local staff account and deploys with the team's Cloudflare credentials.
 
+### Reset a Studio password
+
+Ask the host operator for a private reset link. This works for any current team member, including the sole owner. An invitation cannot reset an existing account.
+
+Before issuing a link, verify the person's identity and staff email through a trusted channel. Choose a project where they still have access. Pakshi does not send email or verify that the recipient controls the address.
+
+The standalone Runtime must include password recovery. Publishing a site build keeps the existing Runtime. On a private managed host, run `setup` with the current checkout to update the control Worker.
+
+- **Local development.** Stop the launcher. Run `pnpm dev --reset-password lee@example.com` in the same site directory. Keep the launcher running until the member uses the link.
+- **Standalone.** Run the following command in the site directory with the original deployment ledger and Cloudflare access. The CLI checks the active Runtime before using the deployment credential.
+
+  ```sh
+  pnpm exec pakshi reset-password lee@example.com --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+  ```
+
+- **Managed.** Run this command in the trusted Pakshi checkout. The control Worker requires both the configured project owner's credential and the host's activation credential. One staff account can span several projects.
+
+  ```sh
+  pnpm --filter @repo/managed operator "$STATE" reset-password walks lee@example.com
+  ```
+
+Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Issuing another link for the same account replaces the first, even across managed projects.
+
+Open the link, enter the staff email and choose a password of 12 to 128 characters. Sign in again. The reset ends every Studio session for that account and clears its sign-in cooldown. Project permissions and visitor accounts stay unchanged.
+
+Custom staff clients can call `staff.resetPassword({ email, token, password })` on the originating project. Studio reads the token from the `#reset=` fragment and removes it from browser history. Send the token only in the JSON body of the same-origin `POST password-resets/complete` request.
+
 ### What staff can do
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
