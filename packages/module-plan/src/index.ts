@@ -40,7 +40,7 @@ export function validateModules(config: RuntimeConfig) {
     }
   }
   for (const [name, definition] of Object.entries(config.forms?.definitions ?? {})) {
-    if (!name.trim()) throw new Error("Provide a form ID.");
+    if (!name.trim() || name === "." || name === "..") throw new Error("Provide a valid form ID.");
     const errors = validateQuestions(definition, initialQuestions(definition));
     for (const [id, reason] of errors) throw new Error(`${name}.${id} ${reason}`);
   }

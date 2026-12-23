@@ -20,7 +20,11 @@ delete process.env.PAKSHI_WEBHOOK_SECRET;
 
 async function compile() {
   execFileSync("pnpm", ["exec", "cf", "build"], { stdio: "inherit" });
-  return captureBuild();
+  const files = execFileSync("pnpm", ["exec", "tsc", "--listFilesOnly"], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return captureBuild(files.trimEnd().split(/\r?\n/u));
 }
 
 export const build = Command.make("build", {}, () =>
