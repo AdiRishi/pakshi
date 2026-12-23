@@ -1,13 +1,17 @@
 export type FieldType = "text" | "integer" | "date" | "dates";
+interface FieldOptions {
+  readonly type: FieldType;
+  readonly key?: string;
+}
 export type Field =
   | FieldType
-  | { readonly type: FieldType; readonly optional?: boolean; readonly editable?: boolean };
+  | (FieldOptions & { readonly optional?: boolean; readonly editable?: boolean });
 export type Values = Readonly<Record<string, string | number | readonly string[]>>;
 export type Changes = Readonly<Record<string, Values[string] | null>>;
 export interface Collection {
   readonly label: string;
   readonly fields: Readonly<Record<string, Field>>;
-  readonly managed?: Readonly<Record<string, FieldType>>;
+  readonly managed?: Readonly<Record<string, FieldType | FieldOptions>>;
 }
 export interface DataConfig {
   readonly id: "data";

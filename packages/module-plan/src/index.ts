@@ -9,7 +9,7 @@ import {
   PaymentsConfig,
   SubscriptionsConfig,
 } from "@repo/payments-contract";
-import { DataConfig } from "@repo/records";
+import { DataConfig, validateRecords } from "@repo/records";
 import { Callbacks } from "@repo/site-callbacks";
 import * as Schema from "effect/Schema";
 
@@ -94,12 +94,7 @@ export function validateModules(config: RuntimeConfig) {
     names.add(name);
   }
   if (config.data && !config.auth) throw new Error("Private records require Auth.");
-  for (const [name, definition] of Object.entries(config.data?.collections ?? {})) {
-    for (const key of Object.keys(definition.fields)) {
-      if (Object.hasOwn(definition.managed, key))
-        throw new Error(`${name}.${key} cannot be both visitor and staff managed.`);
-    }
-  }
+  if (config.data) validateRecords(config.data);
   if (config.content) {
     validateConfig(config.content);
     if (!config.media) {

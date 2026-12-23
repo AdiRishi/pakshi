@@ -38,11 +38,11 @@ const config = defineSite({
         repairs: {
           label: "Repairs",
           fields: {
-            bike: "text",
+            bike: { type: "text", key: "model" },
             visits: { type: "integer", editable: true },
             acknowledged: { type: "date", optional: true, editable: true },
           },
-          managed: { estimate: "integer" },
+          managed: { estimate: { type: "integer", key: "price" } },
         },
       },
     }),
@@ -168,7 +168,7 @@ export async function rejectInvalidQueries(site: Client<typeof config>) {
   const { repairs, bookings } = site.data;
   // @ts-expect-error The caller cannot select another owner.
   await repairs.list({ owner: "other" });
-  // @ts-expect-error Only declared fields can be filtered.
+  // @ts-expect-error A storage key is not a filter name.
   await repairs.list({ where: { price: 10 } });
   // @ts-expect-error Estimates use numeric bounds.
   await repairs.list({ where: { estimate: { gte: "10" } } });
