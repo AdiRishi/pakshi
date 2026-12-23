@@ -32,7 +32,9 @@ export const submissionQuery = (receipt: string) =>
     queryKey: ["submission", receipt],
     queryFn: () => api.open(receipt),
     refetchInterval: ({ state }) =>
-      state.data?.notification?.status === "pending" ? 4_000 : false,
+      state.data?.notification?.status === "pending" || state.data?.webhook?.status === "pending"
+        ? 4_000
+        : false,
   });
 
 export const retentionQuery = (form: string) =>

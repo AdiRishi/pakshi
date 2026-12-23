@@ -284,6 +284,12 @@ export function createStaffClient(base: URL) {
     async deleteSubmission(receipt: string) {
       await send("submissions/" + segment(receipt), "DELETE");
     },
+    retryWebhook(receipt: string) {
+      return request<{ retried: boolean }>(
+        "submissions/" + segment(receipt) + "/retry-webhook",
+        "POST",
+      );
+    },
     retry(receipt: string) {
       return request<{ retried: boolean }>("submissions/" + segment(receipt) + "/retry", "POST");
     },

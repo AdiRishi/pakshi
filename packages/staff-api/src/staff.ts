@@ -47,6 +47,7 @@ interface StaffServices {
         | "remove"
         | "retention"
         | "setRetention"
+        | "retryWebhook"
       >
     | undefined;
   readonly notifications:
@@ -218,6 +219,9 @@ const route = Effect.fnUntraced(function* (
     const receipt = yield* decodeId(id);
     if (action === undefined && method === "GET") return result(yield* forms.open(receipt));
     if (action === undefined && method === "DELETE") return mutation(yield* forms.remove(receipt));
+    if (action === "retry-webhook" && method === "POST" && env.CONFIG.forms?.webhook) {
+      return Response.json({ retried: yield* forms.retryWebhook(receipt) });
+    }
     if (action === "retry" && method === "POST" && notifications) {
       return Response.json({ retried: yield* notifications.email.retry(receipt) });
     }

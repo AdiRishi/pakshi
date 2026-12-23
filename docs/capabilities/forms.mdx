@@ -227,6 +227,16 @@ The site SDK has no inbox operation. The club builds [booking history](/group-wa
 
 If the email provider is down, staff can still read the submission. They can also resend the notification, and doing so must not create a second submission.
 
+## Send a signed webhook
+
+Set `webhook: "crm"` alongside `definitions` to send a `form.submitted` event for each accepted request. This is optional and independent of email. Choose the alias before provisioning the environment. Only the host knows the address and signing secret.
+
+On the production publisher set `PAKSHI_WEBHOOK_DESTINATION` to the alias, `PAKSHI_WEBHOOK_URL` to the receiver's public HTTPS endpoint and `PAKSHI_WEBHOOK_SECRET` to a private `whsec_` key encoding 32 random bytes in Base64. Keep those values out of the site source. Simulation signs and verifies locally without contacting the endpoint.
+
+Use a [Standard Webhooks](https://www.standardwebhooks.com/) verifier with the original request body and the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Verify the signature and timestamp before accepting the event. The JSON body contains `type`, `timestamp` and `data`. The data includes the form, revision, receipt, submission time, language when present, answers and attachment metadata. Files remain private.
+
+Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. After a failure it schedules retries with delays of one minute, five minutes, 30 minutes, two hours and eight hours. Staff with `inbox.manage` can retry a failed webhook from the request. Each retry uses the original delivery ID.
+
 ## Download requests
 
 In Studio, filter the Inbox and choose **Download requests**. If the results span several forms, choose one. The download includes every matching request, including rows beyond the first page. Staff need `inbox.read`.

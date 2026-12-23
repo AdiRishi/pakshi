@@ -172,6 +172,57 @@ await test("production Auth needs its own sender and reuses its private secret a
   );
 });
 
+await test("production releases pin the webhook destination, endpoint and key without storing credentials", async (context) => {
+  const { host } = cloud(context);
+  const build = save("enquiries", { forms: { ...forms, webhook: "dispatch" } });
+  const options = { ...publish(build), mode: "production" as const };
+  const webhook = {
+    destination: "dispatch",
+    url: "https://hooks.pakshi.dev/enquiries?key=private",
+    secret: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  };
+  await assert.rejects(
+    deploy({ ...options, webhook: { ...webhook, destination: "other" } }, host),
+    /PAKSHI_WEBHOOK_DESTINATION/u,
+  );
+  assert.equal(existsSync(".pakshi/deployments"), false);
+  const stage = host.stageRuntime;
+  host.stageRuntime = async (auth, runtime) => {
+    assert.deepEqual(runtime.webhook, webhook);
+    return stage(auth, runtime);
+  };
+  const release = await deploy({ ...options, webhook }, host);
+  const ledger = readFileSync(join(release.stateDirectory, "ledger.sqlite"));
+  for (const credential of [webhook.url, webhook.secret]) {
+    assert.equal(ledger.includes(credential), false);
+    assert.equal(JSON.stringify(release).includes(credential), false);
+    assert.equal(Buffer.from(encodeBuild(build)).includes(credential), false);
+  }
+  for (const change of [
+    { url: "https://hooks.pakshi.dev/other" },
+    { secret: "whsec_BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" },
+  ]) {
+    await assert.rejects(
+      deploy({ ...options, webhook: { ...webhook, ...change } }, host),
+      /provider settings/u,
+    );
+  }
+});
+
+await test("simulated deployments ignore production webhook credentials across releases", async (context) => {
+  const { host } = cloud(context);
+  const options = publish(save("enquiries", { forms: { ...forms, webhook: "dispatch" } }));
+  const stage = host.stageRuntime;
+  host.stageRuntime = async (auth, runtime) => {
+    assert.equal(runtime.webhook, undefined);
+    return stage(auth, runtime);
+  };
+  const webhook = { destination: "other", url: "http://localhost", secret: "ignored" };
+  const first = await deploy({ ...options, webhook }, host);
+  const next = await deploy(options, host);
+  assert.equal(next.runtimeVersion, first.runtimeVersion);
+});
+
 await test("a delayed activation blocks other releases until Cloudflare reports its version", async (context) => {
   const { host, active } = cloud(context);
   await deploy(publish(save("map")), host);

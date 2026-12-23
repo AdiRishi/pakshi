@@ -1,6 +1,7 @@
 import type { FormsConfig, InboxChange, UploadInput } from "@repo/forms-contract";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { Webhook } from "standardwebhooks";
 import { expect, it, vi } from "vitest";
 
 import Runtime, { SiteApi } from "../../src/index.ts";
@@ -428,4 +429,67 @@ it("retries a queued receipt only through its original destination", async ({ on
   await restored.runtime.scheduled();
   const sent = await restored.runtime.fetch(staff(`submissions/${receipt}`));
   expect(await sent.json()).toMatchObject({ notification: { status: "sent", attempts: 3 } });
+});
+
+it("retries a signed webhook with the same identifier without exposing file IDs or receiver errors", async ({
+  onTestFinished,
+}) => {
+  const secret = "whsec_" + crypto.getRandomValues(new Uint8Array(32)).toBase64();
+  const receiver = new Webhook(secret);
+  const deliveries: Request[] = [];
+  const endpoint = "https://receiver.example/forms";
+  let available = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    deliveries.push(new Request(url, init));
+    return available
+      ? new Response(null, { status: 204 })
+      : new Response("private detail", { status: 503 });
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  const { site, runtime, context } = await start({
+    ...withFiles,
+    MODE: "production",
+    CONFIG: { forms: { ...attachments, webhook: "crm" } },
+    WEBHOOK_DESTINATION: "crm",
+    WEBHOOK_URL: endpoint,
+    WEBHOOK_SECRET: secret,
+  });
+  const guest = await site.guest();
+  const file = await site.upload("enquiry", upload, photoRequest(), guest);
+  if (file.status !== "uploaded") throw new Error(file.status);
+  const submission = { ...input, answers: { photo: file.id } };
+  const saved = await site.submit("enquiry", submission, guest);
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  await waitOnExecutionContext(context);
+  const status = async () => (await runtime.fetch(staff("submissions/" + saved.receipt))).json();
+  expect(await status()).toMatchObject({
+    webhook: { status: "pending", error: "Webhook receiver returned HTTP 503." },
+  });
+  const original = deliveries.shift();
+  if (!original) throw new Error("No webhook");
+  const body = await original.text();
+  expect(original.url).toBe(endpoint);
+  expect(original.redirect).toBe("manual");
+  expect(body).not.toContain(file.id);
+  expect(receiver.verify(body, Object.fromEntries(original.headers))).toMatchObject({
+    type: "form.submitted",
+    data: {
+      form: "enquiry",
+      receipt: saved.receipt,
+      revision: 1,
+      answers: { photo: "trail.png" },
+      attachments: { photo: { filename: "trail.png", type: "image/png", size: photo.length } },
+    },
+  });
+  available = true;
+  vi.setSystemTime(Date.now() + 61_000);
+  await runtime.scheduled();
+  const retry = deliveries.shift();
+  if (!retry) throw new Error("No redelivery");
+  expect(retry.headers.get("webhook-id")).toBe(original.headers.get("webhook-id"));
+  expect(await retry.text()).toBe(body);
+  expect(await status()).toMatchObject({ webhook: { status: "sent", error: null } });
 });

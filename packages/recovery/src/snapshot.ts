@@ -15,13 +15,14 @@ const content = [
   "content_links",
 ];
 const media = ["media_assets", "content_media"];
+const deliveries = ["email_deliveries", "forms_webhook_deliveries"];
 const allowed = new Set([
   ...formTables,
   ...retentionTables,
   ...content,
   ...media,
   "forms_uploads",
-  "email_deliveries",
+  ...deliveries,
   "site_user",
   "site_factor",
 ]);
@@ -42,6 +43,10 @@ export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
   }
   if (hasFormFiles(config)) tables.push("forms_uploads");
   if (config.forms?.notify) tables.push("email_deliveries");
+  if (config.forms?.webhook) {
+    if (format < 3) throw new Error("A Forms webhook requires a complete retention schema.");
+    tables.push("forms_webhook_deliveries");
+  }
   if (config.content) {
     tables.push(...content);
     for (const name of Object.keys(config.content.collections)) {
@@ -117,10 +122,10 @@ export async function importSnapshot(
   if (tables.includes("media_assets")) {
     db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
   }
-  if (tables.includes("email_deliveries")) {
-    db.exec(
-      "UPDATE email_deliveries SET lease=NULL; ALTER TABLE email_deliveries RENAME TO evidence_email_deliveries",
-    );
+  for (const name of deliveries) {
+    if (tables.includes(name)) {
+      db.exec(`UPDATE ${name} SET lease=NULL; ALTER TABLE ${name} RENAME TO evidence_${name}`);
+    }
   }
   if (tables.includes("content_schedule")) {
     db.exec("ALTER TABLE content_schedule RENAME TO evidence_content_schedule");
@@ -189,7 +194,7 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
   using db = new DatabaseSync(path, { readOnly: true });
   db.exec("PRAGMA trusted_schema=OFF");
   const tables = expected.map((name) =>
-    name === "email_deliveries" || name === "content_schedule" ? "evidence_" + name : name,
+    deliveries.includes(name) || name === "content_schedule" ? "evidence_" + name : name,
   );
   checkTables(db, tables);
   const counts: Record<string, number> = {};

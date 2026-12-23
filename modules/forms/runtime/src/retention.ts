@@ -89,10 +89,12 @@ export function makeRetention(
     ];
     // Pending deliveries can outlive the notification setting.
     const deliveries = await db
-      .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'email_deliveries'")
-      .first();
-    if (deliveries)
-      writes.push(db.prepare(`DELETE FROM email_deliveries WHERE ${removed}`).bind(batch));
+      .prepare(`SELECT name FROM sqlite_schema
+      WHERE type = 'table' AND name IN ('email_deliveries','forms_webhook_deliveries')`)
+      .all<{ name: string }>();
+    for (const { name } of deliveries.results) {
+      writes.push(db.prepare(`DELETE FROM ${name} WHERE ${removed}`).bind(batch));
+    }
     writes.push(db.prepare(`DELETE FROM forms_submissions WHERE ${removed}`).bind(batch));
     const [insert] = await db.batch(writes);
     return insert?.meta.changes ?? 0;
