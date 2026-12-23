@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { applyModuleMigrations, type ModuleMigration } from "../../src/index.ts";
+import { applyModuleMigrations, type ModuleMigration } from "../../src/modules.ts";
 
 declare global {
   namespace Cloudflare {

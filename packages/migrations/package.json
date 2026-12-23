@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/modules.js",
+    "./backfills": "./dist/backfills.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",

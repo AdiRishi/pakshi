@@ -7,7 +7,7 @@ import {
   type Backfill,
   type BackfillChange,
   type ReferenceFields,
-} from "@repo/migrations";
+} from "@repo/migrations/backfills";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

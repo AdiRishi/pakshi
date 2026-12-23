@@ -1,4 +1,4 @@
-import { BackfillProgress, ReferenceFields, ReferenceTransform } from "@repo/migrations";
+import { BackfillProgress, ReferenceFields, ReferenceTransform } from "@repo/migrations/backfills";
 import { loadBuild } from "@repo/site-build";
 import * as Schema from "effect/Schema";
 

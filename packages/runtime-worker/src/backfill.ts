@@ -5,7 +5,7 @@ import {
   type ReferenceLookup,
 } from "@pakshi/content-runtime/backfill";
 import type { ContentConfig } from "@repo/content-contract";
-import { ReferenceTransform } from "@repo/migrations";
+import { ReferenceTransform } from "@repo/migrations/backfills";
 import type { WorkerEntrypoint } from "cloudflare:workers";
 import * as Schema from "effect/Schema";
 
