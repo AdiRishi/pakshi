@@ -10,16 +10,14 @@ export const schema = [
     read INTEGER NOT NULL CHECK (read IN (0, 1)),
     archived INTEGER NOT NULL CHECK (archived IN (0, 1))
   ) STRICT`,
-  // Older Runtimes only wrote staff marks. Run the backfill and install the trigger
+  // Older Runtimes only wrote staff marks. Run the backfill and create the index
   // together. CROSS JOIN skips the submissions scan on later initializations.
   `INSERT OR IGNORE INTO forms_inbox (receipt, read, archived)
     SELECT receipt, 0, 0 FROM (
       SELECT 1 WHERE NOT EXISTS (
-        SELECT 1 FROM sqlite_schema WHERE type = 'trigger' AND name = 'forms_add_to_inbox'
+        SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'forms_unread'
       )
     ) CROSS JOIN forms_submissions`,
-  `CREATE TRIGGER IF NOT EXISTS forms_add_to_inbox AFTER INSERT ON forms_submissions
-    BEGIN INSERT INTO forms_inbox (receipt, read, archived) VALUES (NEW.receipt, 0, 0); END`,
   `CREATE INDEX IF NOT EXISTS forms_unread ON forms_inbox(read) WHERE ${activeUnread}`,
 ];
 
