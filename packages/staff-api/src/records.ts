@@ -36,12 +36,11 @@ const card = Schema.Struct({
     Schema.Struct({ label: Schema.NonEmptyString, value: Schema.NonEmptyString }),
   ),
 }) satisfies Schema.Codec<RecordCard>;
-const decodeList = Schema.decodeUnknownEffect(
-  Schema.Union([
-    rejected,
-    Schema.Struct({ status: Schema.Literal("allowed"), cards: Schema.Array(card) }),
-  ]),
-);
+export const StaffListDecision = Schema.Union([
+  rejected,
+  Schema.Struct({ status: Schema.Literal("allowed"), cards: Schema.Array(card) }),
+]);
+const decodeList = Schema.decodeUnknownEffect(StaffListDecision);
 const decodeUpdate = Schema.decodeUnknownEffect(
   Schema.Union([
     rejected,

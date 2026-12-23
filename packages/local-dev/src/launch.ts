@@ -7,7 +7,15 @@ import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
-import { Miniflare, type MiniflareOptions } from "miniflare";
+import type { StaffBindings } from "@repo/staff-api";
+import { StaffListDecision } from "@repo/staff-api/records";
+import * as Schema from "effect/Schema";
+import {
+  getDefaultDevRegistryPath,
+  getWorkerRegistry,
+  Miniflare,
+  type MiniflareOptions,
+} from "miniflare";
 
 import { startSession } from "./session.ts";
 
@@ -16,6 +24,22 @@ interface LaunchOptions {
   catalogue: string | undefined;
   fresh: boolean;
   built: boolean;
+}
+
+const runtimeName = "pakshi-runtime";
+const candidate = "pakshi-candidate";
+const isListDecision = Schema.is(StaffListDecision);
+
+function siteWorkerName() {
+  const registry = getWorkerRegistry(getDefaultDevRegistryPath());
+  const names = Object.keys(registry).filter((name) => name !== runtimeName && name !== candidate);
+  const [site] = names;
+  if (!site || names.length !== 1) {
+    throw new Error(
+      `Expected one Site Worker in this run's Cloudflare registry. Give it a name other than ${runtimeName} or ${candidate}.`,
+    );
+  }
+  return site;
 }
 
 export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchOptions) {
@@ -28,18 +52,17 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     return { config, contents: await assembleRuntime(runtimeSource, config, catalogue) };
   }
   let current = await prepare(siteConfig.runtime);
-  let siteOrigin = "http://localhost";
+  let siteOrigin: string | undefined;
   let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
 
-  const candidate = "pakshi-candidate";
   function worker({ config, contents }: typeof current) {
     return simulatedWorker(contents, config, {
       ...runtimeSecrets(config, storage),
-      site: config.data ? "pakshi-site" : undefined,
-      siteOrigin,
+      site: config.data && siteOrigin ? siteWorkerName() : undefined,
+      siteOrigin: siteOrigin ?? "http://localhost",
       token,
       runId,
       staffSecret,
@@ -106,8 +129,13 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
         plugins: [
           {
             name: "pakshi:site-config",
-            configureServer(server) {
-              server.watcher.on("all", configChanged);
+            configureServer: {
+              order: "post",
+              async handler(server) {
+                server.watcher.on("all", configChanged);
+                // Cloudflare restarts Vite when the Worker configuration changes.
+                if (siteOrigin && current.config.data) await runtime.setOptions(options(current));
+              },
             },
           },
         ],
@@ -137,12 +165,44 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
 
   const site = server.resolvedUrls?.local[0];
   if (!site) throw new Error("Vite did not start a local server.");
-  // Vite picks its port after connecting to the Runtime through the dev registry.
-  siteOrigin = new URL(site).origin;
-  await runtime.setOptions(options(current));
+  // The preview server can listen before Cloudflare registers its Worker.
   const response = await fetch(new URL("/api/ready", site));
   if (!response.ok || (await response.text()) !== runId) {
     throw new Error("The site failed to read from this run's Runtime.");
+  }
+  siteOrigin = new URL(site).origin;
+  await runtime.setOptions(options(current));
+
+  async function checkStaffActions() {
+    if (!current.config.data) return;
+    const { SITE } = await runtime.getBindings<StaffBindings>();
+    if (!SITE) throw new Error("The local Runtime needs a SITE binding for staffAction.");
+    const actor = { id: randomUUID(), owner: true };
+    for (const collection of Object.keys(current.config.data.collections)) {
+      let decision: unknown;
+      try {
+        decision = await SITE.staffAction({
+          operation: "list",
+          actor,
+          collection,
+          records: [],
+          locale: "en",
+        });
+      } catch (cause) {
+        throw new Error(
+          `Could not call staffAction for "${collection}". Check the list handler on the default WorkerEntrypoint in src/worker.ts. Run pnpm exec pakshi docs for an example.`,
+          { cause },
+        );
+      }
+      if (
+        !isListDecision(decision) ||
+        (decision.status === "allowed" && decision.cards.length > 0)
+      ) {
+        throw new Error(
+          `staffAction returned an invalid decision for the empty "${collection}" list.`,
+        );
+      }
+    }
   }
 
   async function deliver() {
@@ -169,6 +229,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     runId,
     buildId,
     modules: moduleNames(current.config),
+    checkStaffActions,
     close: () => resources.disposeAsync(),
   };
 }

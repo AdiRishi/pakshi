@@ -15,6 +15,7 @@
     "@repo/runtime-assembly": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/site-config": "workspace:*",
+    "@repo/staff-api": "workspace:*",
     "effect": "catalog:",
     "miniflare": "catalog:"
   },
