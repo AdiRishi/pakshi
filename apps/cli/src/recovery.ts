@@ -29,22 +29,26 @@ export const backup = Command.make("backup", { ...target, directory }, ({ direct
 
 export const inspect = Command.make(
   "inspect",
-  { ...target, receipt: Argument.String("receipt").pipe(Argument.optional) },
-  ({ receipt, ...site }) =>
+  { ...target, reference: Argument.String("reference").pipe(Argument.optional) },
+  ({ reference, ...site }) =>
     Effect.tryPromise(async () => {
       const { readStandalone } = await import("@repo/standalone");
       console.log(
         JSON.stringify(
           await readStandalone(
             site,
-            Option.isSome(receipt)
-              ? { action: "inspect", reference: receipt.value }
+            Option.isSome(reference)
+              ? { action: "inspect", reference: reference.value }
               : { action: "inspect" },
           ),
         ),
       );
     }),
-).pipe(Command.withDescription("Read deployment health and optional form receipt status"));
+).pipe(
+  Command.withDescription(
+    "Check deployment health, a form receipt, a checkout ID or a support reference",
+  ),
+);
 
 export const restore = Command.make(
   "restore",

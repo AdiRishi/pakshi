@@ -7,6 +7,7 @@ import type {
   PurchaseGrants,
 } from "@pakshi/access-service";
 import type { Customers } from "@pakshi/customer-service";
+import { activeGrants } from "@repo/access-contract";
 import { initializeWithConstraintChange } from "@repo/d1";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -67,15 +68,10 @@ export function makeAccess({ db, customers }: AccessOptions) {
     const customerId = yield* customers.lookup(userId);
     if (customerId === null) return new Set<string>();
     const now = yield* Clock.currentTimeMillis;
-    const filter = requested ? "WHERE resource IN (SELECT value FROM json_each(?3))" : "";
+    const filter = requested ? "AND resource IN (SELECT value FROM json_each(?3))" : "";
     const rows = yield* Effect.promise(() =>
       db
-        .prepare(`SELECT DISTINCT resource FROM (
-          SELECT resource FROM access_purchases WHERE customer_id = ?1 AND refunded_at IS NULL
-          UNION ALL
-          SELECT resource FROM access_memberships
-          WHERE customer_id = ?1 AND revoked_at IS NULL AND starts_at <= ?2 AND ends_at > ?2
-        ) ${filter}`)
+        .prepare(`SELECT DISTINCT resource FROM (${activeGrants}) WHERE customer_id = ?1 ${filter}`)
         .bind(customerId, now, ...(requested ? [JSON.stringify(requested)] : []))
         .all<{ resource: string }>(),
     );

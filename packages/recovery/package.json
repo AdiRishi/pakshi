@@ -11,6 +11,8 @@
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
+    "@repo/access-contract": "workspace:*",
+    "@repo/diagnostics": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",

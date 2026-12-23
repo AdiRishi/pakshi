@@ -1,7 +1,9 @@
+import { supportReference } from "@repo/diagnostics";
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
 import { databaseQuery, type DatabaseTarget } from "./cloudflare.ts";
+import { inspectPurchase } from "./purchase.ts";
 
 interface Inspection extends DatabaseTarget {
   readonly build: ReleaseBuild;
@@ -37,19 +39,33 @@ function deliveries(table: "email_deliveries" | "forms_webhook_deliveries" | nul
 export async function inspectDeployment(options: Inspection) {
   const { build, reference, send = fetch } = options;
   const { content, media } = build.config;
-  if (reference !== undefined && !z.uuidv4().safeParse(reference).success) {
-    throw new Error("Provide a valid form receipt.");
+  const reported = reference !== undefined && supportReference.test(reference);
+  if (reference !== undefined && !reported && !z.uuidv4().safeParse(reference).success) {
+    throw new Error("Provide a valid form receipt, checkout ID or support reference.");
   }
   const query = databaseQuery(options, send);
 
   // Older databases can lack tables, and delivery history can outlive its configuration.
   const tables = await query(
-    z.object({ submissions: present, tombstones: present, email: present, webhook: present }),
+    z.object({
+      submissions: present,
+      tombstones: present,
+      email: present,
+      webhook: present,
+      payments: present,
+      access: present,
+      reports: present,
+      quotes: present,
+    }),
     `SELECT
        count(*) FILTER (WHERE name='forms_submissions') AS submissions,
        count(*) FILTER (WHERE name='forms_tombstones') AS tombstones,
        count(*) FILTER (WHERE name='email_deliveries') AS email,
-       count(*) FILTER (WHERE name='forms_webhook_deliveries') AS webhook
+       count(*) FILTER (WHERE name='forms_webhook_deliveries') AS webhook,
+       count(*) FILTER (WHERE name='payments_checkouts') AS payments,
+       count(*) FILTER (WHERE name IN ('customers', 'access_purchases', 'access_memberships')) = 3 AS access,
+       count(*) FILTER (WHERE name='access_reports') AS reports,
+       count(*) FILTER (WHERE name='commerce_quotes') AS quotes
      FROM sqlite_schema WHERE type='table'`,
   );
   const email = deliveries(tables.email ? "email_deliveries" : null);
@@ -83,5 +99,10 @@ export async function inspectDeployment(options: Inspection) {
   `,
     [reference ?? "", String(now), String(staleBefore)],
   );
-  return { ...counts, receipt: reference === undefined ? null : { submission, delivery, webhook } };
+  const receipt = reference === undefined ? null : { submission, delivery, webhook };
+  if (reference && submission === "unknown" && delivery === "unknown" && webhook === "unknown") {
+    const purchase = await inspectPurchase(query, { reference, reported, now, tables });
+    if (reported || purchase.payment !== "unknown") return { ...counts, receipt: null, purchase };
+  }
+  return { ...counts, receipt };
 }

@@ -1598,6 +1598,9 @@ importers:
       '@pakshi/customers-runtime':
         specifier: workspace:*
         version: link:../../customers/runtime
+      '@repo/access-contract':
+        specifier: workspace:*
+        version: link:../contract
       '@repo/d1':
         specifier: workspace:*
         version: link:../../../packages/d1
@@ -3212,6 +3215,12 @@ importers:
 
   packages/recovery:
     dependencies:
+      '@repo/access-contract':
+        specifier: workspace:*
+        version: link:../../modules/access/contract
+      '@repo/diagnostics':
+        specifier: workspace:*
+        version: link:../diagnostics
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3909,6 +3918,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@pakshi/access':
+        specifier: workspace:*
+        version: link:../../modules/access/site
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../runtime-worker
