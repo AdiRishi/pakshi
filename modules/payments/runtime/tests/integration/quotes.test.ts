@@ -83,7 +83,9 @@ it.effect(
           delivery: { kind: "shipping", label: "First class", address: { line1: "4 River St" } },
         },
       });
-      expect(events).toMatchObject([{ checkoutId, recipientId: claim.recipientId }]);
+      expect(events).toMatchObject([
+        { checkoutId, recipientId: claim.recipientId, resources: ["harbour-loop", "beach"] },
+      ]);
       const inventory = yield* later.commerce.staff.overview();
       expect(inventory.stock).toMatchObject([{ onHand: 3, held: 0 }]);
       expect(inventory.giftCards).toMatchObject([{ balance: 0, held: 0 }]);

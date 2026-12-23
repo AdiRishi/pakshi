@@ -8,7 +8,8 @@
   "dependencies": {
     "@pakshi/runtime": "workspace:*",
     "effect": "catalog:",
-    "pakshi": "workspace:*"
+    "pakshi": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

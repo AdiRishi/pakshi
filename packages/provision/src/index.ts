@@ -198,11 +198,16 @@ export function provisionControl(target: Target) {
           },
         ],
       });
+      const productionCode = yield* Cloudflare.R2.Bucket("production-workflows", {
+        publicAccess: false,
+      });
+      const previewCode = yield* Cloudflare.R2.Bucket("preview-workflows", { publicAccess: false });
       const production = yield* namespaces("production");
       const preview = yield* namespaces("preview");
       return {
         bucketName: bucket.bucketName,
         ticketBucketName: tickets.bucketName,
+        workflowCode: { production: productionCode.bucketName, preview: previewCode.bucketName },
         production,
         preview,
       };

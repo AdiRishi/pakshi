@@ -5,6 +5,7 @@ export {
   permitsModule,
   permitsTeam,
   type Permission,
+  type ModulePermission,
   type Member,
   type Session,
   type Invitation,

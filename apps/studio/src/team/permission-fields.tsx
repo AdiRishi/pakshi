@@ -19,6 +19,7 @@ export const permissionKeys = {
   "orders.read": "ordersRead",
   "orders.manage": "ordersManage",
   "payments.refund": "paymentsRefund",
+  "workflows.manage": "workflowsManage",
   "team.manage": "teamManage",
 } as const satisfies Record<Permission, string>;
 

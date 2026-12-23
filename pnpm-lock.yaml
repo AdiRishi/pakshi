@@ -505,12 +505,18 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../../packages/site-callbacks
       '@repo/staff-directory':
         specifier: workspace:*
         version: link:../../packages/staff-directory
       '@repo/studio-assets':
         specifier: workspace:*
         version: link:../../tooling/studio-assets
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../../packages/workflow-protocol
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -759,6 +765,9 @@ importers:
       '@repo/records':
         specifier: workspace:*
         version: link:../../packages/records
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../../packages/site-callbacks
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -994,6 +1003,9 @@ importers:
       '@repo/hostnames':
         specifier: workspace:*
         version: link:../../packages/hostnames
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../../packages/workflow-protocol
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -1349,6 +1361,9 @@ importers:
       pakshi:
         specifier: workspace:*
         version: link:../../packages/pakshi
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2909,6 +2924,9 @@ importers:
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../release-format
       '@repo/runtime-assembly':
         specifier: workspace:*
         version: link:../runtime-assembly
@@ -2921,6 +2939,9 @@ importers:
       '@repo/staff-api':
         specifier: workspace:*
         version: link:../staff-api
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2980,6 +3001,9 @@ importers:
       '@repo/records':
         specifier: workspace:*
         version: link:../records
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../site-callbacks
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2995,6 +3019,10 @@ importers:
         version: 7.1.2
 
   packages/pakshi:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
     devDependencies:
       '@repo/fields':
         specifier: workspace:*
@@ -3008,12 +3036,18 @@ importers:
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../site-callbacks
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3097,6 +3131,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3358,6 +3395,9 @@ importers:
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
+      '@pakshi/customers-runtime':
+        specifier: workspace:*
+        version: link:../../modules/customers/runtime
       '@pakshi/email-runtime':
         specifier: workspace:*
         version: link:../../modules/email/runtime
@@ -3436,12 +3476,18 @@ importers:
       '@repo/test-payments':
         specifier: workspace:*
         version: link:../../providers/test-payments
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
       standardwebhooks:
         specifier: 1.4.2
         version: 1.4.2
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -3502,6 +3548,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -3549,9 +3598,15 @@ importers:
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       get-tsconfig:
         specifier: 5.0.0-beta.7
         version: 5.0.0-beta.7
@@ -3562,6 +3617,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      pakshi:
+        specifier: workspace:*
+        version: link:../pakshi
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3574,12 +3632,18 @@ importers:
 
   packages/site-callbacks:
     dependencies:
-      '@pakshi/runtime':
+      '@repo/commerce-contract':
         specifier: workspace:*
-        version: link:../runtime
-      '@repo/protocol':
+        version: link:../../modules/commerce/contract
+      '@repo/jobs':
         specifier: workspace:*
-        version: link:../protocol
+        version: link:../jobs
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -3624,6 +3688,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
@@ -3686,6 +3753,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
@@ -3811,6 +3881,9 @@ importers:
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -4329,9 +4402,18 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
+      '@repo/workflow-host':
+        specifier: workspace:*
+        version: link:../../apps/workflow-host
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
+      pakshi:
+        specifier: workspace:*
+        version: link:../../packages/pakshi
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

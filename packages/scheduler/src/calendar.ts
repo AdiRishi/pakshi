@@ -7,11 +7,15 @@ import * as Schema from "effect/Schema";
 export const Schedule = Schema.Struct({
   name: Schema.NonEmptyString.check(Schema.isTrimmed()),
   cron: Schema.String.check(
-    Schema.makeFilter(
-      (value) =>
-        (value.trim().split(/\s+/u).length === 5 && Result.isSuccess(Cron.parse(value, "UTC"))) ||
-        "Use a five-field cron expression.",
-    ),
+    Schema.makeFilter((value) => {
+      const cron = Cron.parse(value, "UTC");
+      if (value.trim().split(/\s+/u).length !== 5 || Result.isFailure(cron))
+        return "Use a five-field cron expression.";
+      return (
+        Result.isSuccess(Result.try(() => Cron.next(cron.success, 0))) ||
+        "Choose a cron expression with a matching calendar date."
+      );
+    }),
   ),
   timezone: Schema.String.check(
     Schema.makeFilter(

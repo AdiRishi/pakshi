@@ -248,3 +248,98 @@ it("requires Media when a content block embeds a photo in a group", async () => 
   expect(build.config.media).toEqual({ id: "media" });
   expect(build.config.content?.collections.walks?.fields).toEqual(fields);
 });
+
+it("seals the callback declarations without their executable handlers", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    `
+    export default { modules: { members: { id: "auth", client() {} } }, callbacks: [
+      { kind: "checkout.paid", version: 1, async run() { throw new Error("private"); } },
+      { kind: "schedule", version: 1, name: "report", timezone: "Europe/London", cron: "0 9 * * MON", async run() {} },
+    ] };`,
+  );
+  const selected = await captureBuild();
+  expect(selected.config.callbacks).toEqual([
+    { kind: "checkout.paid", version: 1 },
+    {
+      kind: "schedule",
+      version: 1,
+      name: "report",
+      timezone: "Europe/London",
+      cron: "0 9 * * MON",
+    },
+  ]);
+  expect((await loadBuild(selected.id)).config.callbacks).toEqual(selected.config.callbacks);
+});
+
+it.each([
+  '{kind:"schedule", version:1, name:"report", cron:"0 9 31 FEB *", timezone:"UTC", run() {}}',
+  '{kind:"schedule", version:1, name:"report", cron:"0 9 * * MON", timezone:"Europe/Nowhere", run() {}}',
+  '{kind:"checkout.paid", version:1, run() {}}, {kind:"checkout.paid", version:1, run() {}}',
+  '{kind:"checkout.paid", version:1}',
+  '{kind:"checkout.paid", version:1, destination:"other", run() {}}',
+])("rejects invalid site callbacks before publication: %s", async (declaration) => {
+  await writeFile(
+    "pakshi.config.ts",
+    `
+    export default { modules: { members: { id: "auth", client() {} } }, callbacks: [${declaration}] };`,
+  );
+  await expect(captureBuild()).rejects.toThrow(Error);
+});
+
+it("keeps the format 2 build ID when a site has no workflows", () => {
+  const build = sealBuild({
+    config: { auth: { id: "auth" } },
+    mainModule: "entry.js",
+    modules: [{ path: "entry.js", bytes: Buffer.from("export default {};") }],
+    assets: [],
+    source: [
+      "AGENTS.md",
+      "pnpm-lock.yaml",
+      "package.json",
+      "pakshi.config.ts",
+      "src/worker.ts",
+    ].map((path) => ({ path, bytes: new Uint8Array() })),
+  });
+  expect(decodeBuild(encodeBuild(build)).id).toBe(
+    "5f9bd127a12c57095f8f179d7dc524ba86537cc21714bbcd2505d076650c53b8",
+  );
+});
+
+it("seals a separate workflow Worker and previews the saved revision after a source edit", async () => {
+  await mkdir("src/workflows");
+  await writeFile(
+    "src/workflows/booking.ts",
+    `
+    import { defineWorkflow } from "pakshi/workflow";
+    import { hours } from "../terms";
+    export default defineWorkflow({
+      site: { modules: {} },
+      input: { parse: (value) => value },
+      async run({ step }) {
+        return step.do("Original offer", async () => hours);
+      },
+    });
+  `,
+  );
+  await writeFile("src/terms.ts", "export const hours = 48;");
+  const build = await captureBuild();
+  const saved = decodeBuild(encodeBuild(build));
+  const [revision] = saved.workflows ?? [];
+  expect(revision).toMatchObject({ name: "booking", sdk: "modules-v2" });
+  expect(saved.modules.map((entry) => entry.path)).toEqual(["index.js"]);
+  await writeFile("src/terms.ts", "export const hours = 24;");
+  expect((await loadPreview()).workflows).toEqual(saved.workflows);
+  const next = await captureBuild();
+  expect(next.workflows?.[0]?.revision).not.toBe(revision?.revision);
+  const corrupted = encodeBuild(build);
+  corrupted[corrupted.length - 1] = 0;
+  expect(() => decodeBuild(corrupted)).toThrow("Invalid checksum for booking.");
+});
+
+it("rejects a workflow that depends on code outside the recovered source", async () => {
+  await mkdir("src/workflows");
+  await writeFile("private.ts", "export default () => 48;");
+  await writeFile("src/workflows/booking.ts", 'export { default } from "../../private.ts";');
+  await expect(captureBuild()).rejects.toThrow("excludes private.ts");
+});

@@ -1,23 +1,31 @@
 import type { PaymentWebhook, RefundInput } from "@pakshi/payments-runtime";
-import { makeCheckout } from "@pakshi/payments-runtime/checkout";
+import { makeCheckout, type CheckoutOptions } from "@pakshi/payments-runtime/checkout";
 import type { SiteUser } from "@repo/auth-contract/site";
 import { Prepare } from "@repo/commerce-contract";
 import { Confirm, Recovery, Start } from "@repo/payments-contract";
 import type { Shop, Visitor } from "@repo/payments-contract/api";
+import { checkoutPaid } from "@repo/site-callbacks";
 import { makeTestPayments } from "@repo/test-payments";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { AuthBindings } from "./auth.ts";
 import { identifyGuest } from "./guests.ts";
+import { activeRelease, runtimeJobs, type ReleaseBindings } from "./release.ts";
 
-export interface ShopBindings extends AuthBindings {
+export interface ShopBindings extends ReleaseBindings {
   readonly PAYMENT_ATTEMPTS?: R2Bucket;
   readonly PAYMENT_URL?: string;
 }
 
-export function store(env: ShopBindings, context: ExecutionContext) {
+export function store(
+  env: ShopBindings,
+  context: ExecutionContext,
+  {
+    discounts = {},
+    handlersReady = false,
+  }: { discounts?: CheckoutOptions["discounts"]; handlersReady?: boolean } = {},
+) {
   const { CONFIG: config, DB: db, PAYMENT_ATTEMPTS: attempts, SITE_ORIGIN: siteOrigin } = env;
   if (!config.payments) return;
   if (!attempts || !siteOrigin || !env.PAYMENT_URL) throw new Error("Missing payment bindings.");
@@ -36,6 +44,15 @@ export function store(env: ShopBindings, context: ExecutionContext) {
     attempts,
     offers,
     presentation,
+    discounts,
+    enqueuePaid: Effect.fnUntraced(function* ({ checkoutId: id, offer, recipientId, resources }) {
+      // The old handler list would discard this event, so leave it saved until the switch ends.
+      const ready = env.STAFF_PROJECT
+        ? yield* Effect.promise(async () => (await activeRelease(env)) !== undefined)
+        : handlersReady;
+      if (!ready) return yield* Effect.fail("The release's handlers are not registered yet.");
+      yield* runtimeJobs(env).emit(checkoutPaid({ id, offer, recipientId, resources }));
+    }),
     returnOrigin: new URL(returnPath, siteOrigin).href,
     provider: test.provider,
   });
@@ -93,8 +110,9 @@ export async function visitShop<K extends keyof Shop>(
   visitor: Visitor,
   user: SiteUser | null,
   context: ExecutionContext,
+  discounts?: CheckoutOptions["discounts"],
 ): Promise<Shop[K]["result"]> {
-  const shop = store(env, context);
+  const shop = store(env, context, { discounts });
   if (!shop) throw new Error("Payments are disabled.");
   const { checkout } = shop;
   const { commerce, orders, access, customers, subscriptions } = checkout;

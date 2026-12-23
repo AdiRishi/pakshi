@@ -45,6 +45,12 @@ function controlWorker() {
         async managedRecords(): Promise<never> {
           throw new Error("No site deployed");
         },
+        async managedJobs(): Promise<never> {
+          throw new Error("No site deployed");
+        },
+        async activateJobs(): Promise<never> {
+          throw new Error("No site deployed");
+        },
         async drain() {},
       };
     },
@@ -54,6 +60,8 @@ function controlWorker() {
     CLOUD_ACCOUNTS: true,
     ACTIVATION_TOKEN: "activation",
     RELEASES: env.RELEASES,
+    PRODUCTION_WORKFLOW_CODE: env.PRODUCTION_WORKFLOW_CODE,
+    PREVIEW_WORKFLOW_CODE: env.PREVIEW_WORKFLOW_CODE,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: origin,

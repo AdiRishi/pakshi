@@ -16,6 +16,26 @@ export const workflowRunSchema = revisionSchema.extend({
 });
 export type WorkflowRun = z.infer<typeof workflowRunSchema>;
 
+export const workflowSelectionSchema = z.strictObject({
+  deployment: z.int().positive(),
+  active: z.array(revisionSchema),
+});
+
+export const workflowCatalogueSchema = workflowSelectionSchema.extend({
+  environment: environmentSchema,
+  deployment: z.int().nonnegative(),
+  required: z.array(revisionSchema),
+  bindings: z.array(revisionSchema),
+});
+
+export function sameWorkflowRevision(a: WorkflowRevision, b: WorkflowRevision) {
+  return a.name === b.name && a.revision === b.revision && a.sdk === b.sdk;
+}
+
+export function workflowRevisions(entries: readonly WorkflowRevision[]) {
+  return entries.map(({ name, revision, sdk }) => ({ name, revision, sdk }));
+}
+
 export interface WorkflowSignal {
   readonly type: string;
   readonly payload: Json;
@@ -32,9 +52,7 @@ export const terminalStatuses: ReadonlySet<"pending" | WorkflowStatus> = new Set
 
 export class MissingWorkflowBinding extends Error {}
 
-export function workflowInstanceId({ environment, id }: Pick<WorkflowRun, "environment" | "id">) {
-  return `${environment}-${id}`;
-}
+export { workflowInstanceId } from "./identity.ts";
 
 export function workflowCodeKey({
   environment,
@@ -43,10 +61,27 @@ export function workflowCodeKey({
   return `workflows/${environment}/${revision}.mjs`;
 }
 
+export interface WorkflowProgress {
+  readonly status: WorkflowStatus;
+  readonly output?: Json;
+}
+
 export interface WorkflowHost {
   create(run: WorkflowRun): Promise<void>;
-  status(run: WorkflowRun): Promise<WorkflowStatus>;
+  status(run: WorkflowRun): Promise<WorkflowProgress>;
   send(run: WorkflowRun, signal: WorkflowSignal): Promise<void>;
+}
+
+export interface ManagedWorkflowHost extends WorkflowHost {
+  verify(
+    environment: string,
+    revisions: readonly WorkflowRevision[],
+    runtime?: string,
+  ): Promise<boolean>;
+}
+
+export function workflowBindingName({ revision }: Pick<WorkflowRevision, "revision">) {
+  return `WF_${revision}` as const;
 }
 
 export interface WorkflowRuntime {

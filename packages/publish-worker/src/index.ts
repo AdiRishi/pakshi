@@ -11,13 +11,17 @@ import { parse } from "tldts";
 import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
 import {
+  activeDeployment,
   compatibility,
   configureWorker,
   ensureWorker,
+  readRuntimeSource,
   stageVersion,
   workerModule,
 } from "./standalone.ts";
+import { registerWorkflow, workflowWorkerName } from "./workflows.ts";
 
+export { registerWorkflow, workflowWorkerName } from "./workflows.ts";
 export { cloudflare, type CloudflareAuth, CloudflareError } from "./api.ts";
 export {
   activateWorker,
@@ -30,9 +34,16 @@ export {
 } from "./standalone.ts";
 
 export type WorkerBinding = { name: string } & (
+  | { type: "workflow"; workflow_name: string; class_name: string }
+  | { type: "worker_loader" }
   | { type: "dispatch_namespace"; namespace: string; outbound?: { worker: { service: string } } }
   | { type: "r2_bucket"; bucket_name: string }
-  | { type: "service"; service: string; entrypoint?: string; props?: Record<string, string> }
+  | {
+      type: "service";
+      service: string;
+      entrypoint?: string;
+      props?: Record<string, string | number>;
+    }
   | { type: "plain_text" | "secret_text"; text: string }
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
@@ -92,6 +103,73 @@ export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) 
     await configureWorker(auth, { ...worker, workersDev: worker.workersDev ?? false });
   }
   return receipt;
+}
+
+const workflowSettings = Schema.is(
+  Schema.Struct({
+    bindings: Schema.Tuple([
+      Schema.Struct({
+        type: Schema.Literal("service"),
+        name: Schema.Literal("RUNTIME"),
+        entrypoint: Schema.Literal("WorkflowOperations"),
+        service: Schema.String,
+        props: Schema.optionalKey(Schema.Struct({ revision: Schema.String })),
+      }),
+    ]),
+  }),
+);
+
+export async function installWorkflow(
+  auth: CloudflareAuth,
+  {
+    owner,
+    runtime,
+    revision,
+    bytes,
+  }: {
+    owner: string;
+    runtime: string;
+    revision: string;
+    bytes: Uint8Array | undefined;
+  },
+) {
+  const name = workflowWorkerName(runtime, revision);
+  let installed = await activeDeployment(auth, name, owner);
+  if (!installed) {
+    if (!bytes) throw new Error(`Missing retained workflow code for ${revision}.`);
+    if (createHash("sha256").update(bytes).digest("hex") !== revision)
+      throw new Error("The workflow bundle has changed since it was sealed.");
+    await uploadWorker(auth, {
+      name,
+      owner,
+      source: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+      bindings: [
+        {
+          type: "service",
+          name: "RUNTIME",
+          service: runtime,
+          entrypoint: "WorkflowOperations",
+          props: { revision },
+        },
+      ],
+    });
+    installed = await activeDeployment(auth, name, owner);
+  }
+  if (!installed) throw new Error(`Could not confirm workflow code for ${revision}.`);
+  const source = await readRuntimeSource(auth, name, installed.versionId);
+  const settings = await cloudflare(auth, script({ name }) + "/settings");
+  if (
+    createHash("sha256").update(source).digest("hex") !== revision ||
+    !workflowSettings(settings) ||
+    settings.bindings[0].service !== runtime ||
+    (settings.bindings[0].props && settings.bindings[0].props.revision !== revision)
+  )
+    throw new Error(`The installed workflow ${revision} has changed.`);
+  await registerWorkflow(auth, {
+    name,
+    className: "SiteWorkflow",
+    mode: bytes ? "install" : "retain",
+  });
 }
 
 export interface WebhookSettings {
@@ -291,12 +369,25 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
   return bindings;
 }
 
-export async function publishRuntime(
-  auth: CloudflareAuth,
-  runtime: Runtime & { namespace: string },
-) {
+interface ManagedRuntime extends Runtime {
+  namespace: string;
+  workflowHost?: {
+    service: string;
+    environment: string;
+    props: Record<string, string | number>;
+  };
+}
+
+export async function publishRuntime(auth: CloudflareAuth, runtime: ManagedRuntime) {
   const providers = checkProviders(runtime);
   const bindings = runtimeBindings(runtime, providers);
+  if (runtime.workflowHost) {
+    const { service, environment, props } = runtime.workflowHost;
+    bindings.push(
+      { name: "WORKFLOW_HOST", type: "service", service, props },
+      { name: "WORKFLOW_ENVIRONMENT", type: "plain_text", text: environment },
+    );
+  }
   bindings.push({
     name: "PROVIDER_FINGERPRINT",
     type: "plain_text",
@@ -319,10 +410,9 @@ export async function stageRuntime(
   runtime: Runtime & { owner: string; staffOrigin: string; project: string },
 ) {
   const bindings = runtimeBindings({ ...runtime, paymentUrl: new URL(runtime.staffOrigin).href });
-  if (runtime.config.data) {
-    await ensureWorker(auth, runtime.project, runtime.owner);
-    bindings.push({ name: "SITE", type: "service", service: runtime.project });
-  }
+  // A later site release can add callbacks without replacing the installed Runtime.
+  await ensureWorker(auth, runtime.project, runtime.owner);
+  bindings.push({ name: "SITE", type: "service", service: runtime.project });
   const body = trustedBody(runtime.source, [
     ...bindings,
     { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },
@@ -373,7 +463,10 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
   };
   const bindings: WorkerBinding[] = [binding];
   if (site.namespace === undefined)
-    bindings.push({ name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id });
+    bindings.push(
+      { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id },
+      { name: "PAKSHI_RELEASE", type: "plain_text", text: site.release },
+    );
   const body = workerBody(build.mainModule, build.modules, bindings, { assets });
   if (site.namespace === undefined) return stageVersion(auth, site.name, body);
   await cloudflare(auth, path, { method: "PUT", body });
@@ -425,6 +518,8 @@ const hasBindings = Schema.is(
         type: Schema.String,
         id: Schema.optionalKey(Schema.String),
         bucket_name: Schema.optionalKey(Schema.String),
+        service: Schema.optionalKey(Schema.String),
+        entrypoint: Schema.optionalKey(Schema.NullOr(Schema.String)),
         destination_address: Schema.optionalKey(Schema.NullOr(Schema.String)),
         allowed_sender_addresses: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
         text: Schema.optionalKey(Schema.String),
@@ -494,13 +589,23 @@ export async function managedDeployment(
 
 export async function verifyManagedProviders(
   auth: CloudflareAuth,
-  target: RuntimeStorage & {
-    namespace: string;
-    siteOrigin: string;
-    paymentUrl?: string;
-  } & Providers,
+  target: RuntimeStorage &
+    Pick<ManagedRuntime, "namespace" | "siteOrigin" | "workflowHost" | "paymentUrl"> &
+    Providers,
 ) {
   const get = await readRuntimeBindings(auth, target);
+  const host = get("WORKFLOW_HOST");
+  const scope = get("WORKFLOW_ENVIRONMENT");
+  if (
+    target.workflowHost &&
+    (host || scope) &&
+    (host?.type !== "service" ||
+      host.service !== target.workflowHost.service ||
+      host.entrypoint ||
+      scope?.type !== "plain_text" ||
+      scope.text !== target.workflowHost.environment)
+  )
+    throw new Error("The installed Runtime points at a different workflow host.");
   const sender = get("AUTH_EMAIL");
   const email = get("EMAIL");
   if (

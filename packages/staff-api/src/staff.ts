@@ -3,9 +3,10 @@ import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
 import type { makeMedia } from "@pakshi/media-runtime";
 import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/forms-contract";
+import type { makeJobs } from "@repo/jobs";
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
-import { Grants } from "@repo/permissions/schema";
+import { ModuleGrants } from "@repo/permissions/schema";
 import type { makeRecords } from "@repo/records";
 import type { InvokeStaff, StaffActor } from "@repo/records/types";
 import { authorize, isOperatorLink } from "@repo/staff-directory";
@@ -15,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { routeContent } from "./content.ts";
+import { routeJobs } from "./jobs.ts";
 import { routeMedia } from "./media.ts";
 import { routeRecords } from "./records.ts";
 import { routeShop, type ShopServices } from "./shop.ts";
@@ -29,9 +31,24 @@ export interface StaffBindings {
   readonly STAFF_PROJECT?: string;
   readonly PAKSHI_VERSION?: WorkerVersionMetadata;
   readonly STAFF_ORIGIN?: string;
+  readonly WORKFLOW_ENVIRONMENT?: string;
+}
+
+function enabledModules(env: StaffBindings, request: Request) {
+  const names = moduleNames(env.CONFIG);
+  if (
+    env.WORKFLOW_ENVIRONMENT &&
+    (env.STAFF_PROJECT || request.headers.has("X-Pakshi-Workflow-Deployment"))
+  )
+    names.push("workflows");
+  return names;
 }
 
 export interface StaffServices extends ShopServices {
+  readonly jobs: () => ReturnType<typeof makeJobs>;
+  readonly workflows:
+    | { handle(request: Request, operator: boolean): Promise<Response> }
+    | undefined;
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
@@ -103,7 +120,7 @@ function validBearer(request: Request, token: string) {
   return expected.length === supplied.length && crypto.subtle.timingSafeEqual(expected, supplied);
 }
 
-const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
+const decodeGrants = Schema.decodeOption(Schema.fromJsonString(ModuleGrants));
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
@@ -123,7 +140,7 @@ async function authenticate(
       secret,
       project,
       trusted,
-      modules: moduleNames(env.CONFIG),
+      modules: enabledModules(env, request),
     });
     return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
@@ -156,18 +173,40 @@ const route = Effect.fnUntraced(function* (
   actor: StaffActor | "operator",
   invoke?: InvokeStaff,
 ) {
-  const { initialize, forms, content, media, records, notifications, testCodes, handleSchema } =
-    services;
+  const {
+    initialize,
+    forms,
+    content,
+    media,
+    records,
+    notifications,
+    testCodes,
+    handleSchema,
+    workflows,
+  } = services;
   const { method } = request;
   const { pathname, searchParams } = new URL(request.url);
   const [, resource, id, action, extra] = pathname.split("/");
   const body = Effect.promise(() => request.text());
+  const version = request.headers.get("X-Pakshi-Version");
+  if (
+    (pathname === "/initialize" ||
+      pathname.startsWith("/schema/") ||
+      pathname.startsWith("/workflow-catalogue")) &&
+    version &&
+    env.PAKSHI_VERSION?.id !== version
+  )
+    return new Response("Waiting for the requested Runtime version.", { status: 409 });
+  if (/^\/(?:workflows|workflow-catalogue)(?:\/|$)/u.test(pathname)) {
+    if (workflows)
+      return yield* Effect.promise(() => workflows.handle(request, actor === "operator"));
+    if (actor === "operator" && pathname === "/workflow-catalogue" && method === "GET")
+      return new Response(null, { status: 204 });
+    return notFound();
+  }
   if (pathname.startsWith("/schema/") && method === "POST" && actor === "operator")
     return yield* Effect.promise(() => handleSchema(request));
   if (pathname === "/initialize" && method === "POST") {
-    const version = request.headers.get("X-Pakshi-Version");
-    if (version && env.PAKSHI_VERSION?.id !== version)
-      return new Response("Waiting for the requested Runtime version.", { status: 409 });
     return yield* Effect.match(initialize, {
       onSuccess: (runId) => new Response(version ? runId + ":" + version : runId),
       onFailure: (error) => new Response(error.message, { status: 400 }),
@@ -188,7 +227,10 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
-  if (pathname === "/modules" && method === "GET") return Response.json(moduleNames(env.CONFIG));
+  if (pathname === "/modules" && method === "GET")
+    return Response.json(enabledModules(env, request));
+  if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
+    return yield* routeJobs(request, services.jobs(), actor === "operator" ? actor : actor.id);
   if (
     resource === "records" ||
     resource === "commerce" ||

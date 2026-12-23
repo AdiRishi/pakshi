@@ -14,7 +14,14 @@ import * as Option from "effect/Option";
 import { version } from "../package.json";
 import { auth, login, organizations, projects } from "./cloud.js";
 import { domain } from "./domain.js";
-import { addAuthGuide, addRecordsGuide, authGuide, deploymentGuide, staffGuide } from "./guides.js";
+import {
+  addAuthGuide,
+  addRecordsGuide,
+  authGuide,
+  deploymentGuide,
+  jobsGuide,
+  staffGuide,
+} from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
@@ -245,6 +252,7 @@ const docs = Command.make("docs", {}, () =>
     }
     if (!runtime.auth) yield* Console.log(addAuthGuide());
     if (!runtime.data) yield* Console.log(addRecordsGuide);
+    yield* Console.log(jobsGuide);
     yield* Console.log(deploymentGuide);
   }),
 ).pipe(Command.withDescription("Show this site's SDK, setup and deployment guides"));

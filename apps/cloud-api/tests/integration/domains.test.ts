@@ -45,6 +45,8 @@ function send(request: Request) {
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
+    PRODUCTION_WORKFLOW_CODE: env.PRODUCTION_WORKFLOW_CODE,
+    PREVIEW_WORKFLOW_CODE: env.PREVIEW_WORKFLOW_CODE,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",

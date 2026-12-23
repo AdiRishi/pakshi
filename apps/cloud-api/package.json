@@ -16,8 +16,10 @@
     "@repo/projects": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",
+    "@repo/site-callbacks": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "@repo/studio-assets": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

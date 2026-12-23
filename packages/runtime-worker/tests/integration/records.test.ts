@@ -1,9 +1,22 @@
+import { makeCustomers } from "@pakshi/customers-runtime";
+import { makeJobs } from "@repo/jobs";
+import { checkoutPaid, type InvokeDiscount, type InvokeJob } from "@repo/site-callbacks";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { assert, expect, it } from "vitest";
+import * as Effect from "effect/Effect";
+import { assert, expect, it, vi } from "vitest";
 
 import { SiteApi } from "../../src/index.ts";
 import { startWithVisitors } from "../visitors.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      CALLBACK_SITE: { discount: InvokeDiscount };
+      CALLBACK_RELAY: { deliver: InvokeJob };
+    }
+  }
+}
 
 const repairs = {
   label: "Repairs",
@@ -140,6 +153,66 @@ it("keeps the rider's changes when a create-if-absent request is replayed", asyn
     await site.recordCreateIfAbsent("repairs", "second", { ...values, estimate: 30 }, cookie),
   ).toEqual({ status: "invalid" });
   expect((await site.recordList("repairs", undefined, cookie))?.items).toEqual([changed.record]);
+});
+
+it("a paid delivery creates a repair for the saved customer and preserves edits after a lost reply", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { runtime, site, login } = await start();
+  const ada = await login("ada@example.com");
+  const ben = await login("ben@example.com");
+  const rider = await site.authUser(ada);
+  assert(rider);
+  const customers = makeCustomers(env.DB);
+  await Effect.runPromise(customers.initialize());
+  const recipientId = await Effect.runPromise(customers.resolve(rider.id));
+  const prepared = await runtime.fetch(
+    new Request("https://staff/schema/prepare", {
+      method: "POST",
+      headers: { Authorization: "Bearer private" },
+      body: JSON.stringify({
+        data: { repairs },
+        callbacks: [{ kind: "checkout.paid", version: 1 }],
+      }),
+    }),
+  );
+  assert(prepared.ok);
+  const revision = await prepared.text();
+  const release = { deployment: 1, preview: false };
+  await runtime.activateJobs(revision, release);
+  const queue = makeJobs({
+    db: env.DB,
+    environmentId: bindings.RUN_ID,
+    revision: "1",
+    handlers: [],
+    preview: false,
+  });
+  const purchase = checkoutPaid({ id: "paid-1", offer: "repair", recipientId, resources: [] });
+  await Effect.runPromise(queue.enqueue(purchase));
+  const deliver = () =>
+    runtime.drain(undefined, revision, release, (input) => env.CALLBACK_RELAY.deliver(input));
+  await deliver();
+  const [saved] = (await site.recordList("repairs", undefined, ada))?.items ?? [];
+  assert(saved);
+  expect(saved.owner).toBe(rider.id);
+  expect(saved.values).toEqual(values);
+  expect(await site.recordGet("repairs", saved.id, ben)).toBeNull();
+  expect(await Effect.runPromise(queue.list())).toMatchObject([{ status: "pending", attempts: 1 }]);
+  const edit = await site.recordUpdate(
+    "repairs",
+    saved.id,
+    saved.version,
+    { note: "Rear wheel" },
+    ada,
+  );
+  assert(edit.status === "saved");
+  vi.setSystemTime(Date.now() + 61_000);
+  await deliver();
+  expect(await Effect.runPromise(queue.list())).toMatchObject([{ status: "sent", attempts: 2 }]);
+  expect((await site.recordList("repairs", undefined, ada))?.items).toEqual([edit.record]);
 });
 
 it("checks the same version for a staff estimate and the rider's acknowledgement", async () => {

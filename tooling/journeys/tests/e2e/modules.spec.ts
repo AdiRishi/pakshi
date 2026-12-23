@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtempDisposable, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtempDisposable, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { expect } from "@playwright/test";
 import { pack } from "@repo/package-checks/pack";
 
+import { authenticatedResponse } from "../http.ts";
 import { launch, test } from "../installed-site.ts";
 
 const run = promisify(execFile);
@@ -99,4 +100,99 @@ test("an independently installed module keeps its reservations when the SDK name
   await using next = await launch({ directory: cwd, catalogue }, "--built");
   expect(await reserve(next.site, "ben")).toBe("full");
   expect(await reserve(next.site, "alice")).toBe("reserved");
+});
+
+test("an installed workflow keeps the promised terms and its SDK after a new build", async ({
+  createSite,
+}) => {
+  test.setTimeout(180_000);
+  await using host = await mkdtempDisposable(join(tmpdir(), "pakshi-workflow-"));
+  const catalogue = await installHost(host.path);
+  const directory = await createSite("bookings");
+  const project = { directory, catalogue };
+  const cwd = { cwd: directory, env: { ...process.env, PAKSHI_CATALOGUE: catalogue } };
+  await copyFile(new URL("src/site.ts", example), join(directory, "src/site.ts"));
+  const config = join(directory, "pakshi.config.ts");
+  const original = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    'import { reservations } from "./src/site.ts";\n' +
+      original.replace("modules: {", "modules: { places: reservations(2),"),
+  );
+  await mkdir(join(directory, "src/workflows"));
+  const entry = join(directory, "src/workflows/booking.ts");
+  const source = await readFile(new URL("src/workflows/booking.ts", example), "utf8");
+  await writeFile(entry, source);
+  await run("pnpm", ["check"], cwd);
+
+  const start = (key: string) => ({ data: { name: "booking", key, input: { bookingId: key } } });
+  const approval = { data: { type: "staff-decision", payload: { approved: true } } };
+  let first: { id: string; revision: string };
+  {
+    await using app = await launch(project, "--built");
+    first = await (await app.staff.post("/workflows", start("early"))).json();
+    await expect
+      .poll(async () => (await app.staff.get("/workflows/" + first.id)).json())
+      .toMatchObject({
+        status: expect.stringMatching(/^(running|waiting)$/u),
+        issue: null,
+      });
+  }
+
+  await writeFile(entry, source.replace("const hours = 48", "const hours = 24"));
+  await run("pnpm", ["build"], cwd);
+  await writeFile(entry, "throw new Error('Unreviewed code');");
+  await using app = await launch(project, "--built");
+  const retry = await (await app.staff.post("/workflows", start("early"))).json();
+  expect(retry).toMatchObject({ id: first.id, revision: first.revision });
+  const next: { id: string; revision: string } = await (
+    await app.staff.post("/workflows", start("late"))
+  ).json();
+  expect(next.revision).not.toBe(first.revision);
+  for (const [run, hours] of [
+    [first, 48],
+    [next, 24],
+  ] as const) {
+    const path = "/workflows/" + run.id;
+    await app.staff.post(path + "/signals", approval);
+    await expect
+      .poll(async () => (await app.staff.get(path)).json(), { timeout: 15_000 })
+      .toMatchObject({
+        status: "complete",
+        issue: null,
+        output: { status: "reserved", hours },
+      });
+  }
+});
+
+test("removing a local workflow stops new starts but preserves the waiting run", async ({
+  createSite,
+}) => {
+  const directory = await createSite("terms");
+  await mkdir(join(directory, "src/workflows"));
+  const entry = join(directory, "src/workflows/terms.ts");
+  await copyFile(new URL("src/workflows/terms.ts", example), entry);
+  await using app = await launch(directory);
+  const start = (key: string) => ({ data: { name: "terms", key, input: { bookingId: key } } });
+  const run: { id: string } = await (await app.staff.post("/workflows", start("first"))).json();
+  await unlink(entry);
+  await expect(async () => {
+    const catalogue = await authenticatedResponse(app.staff.get("/workflow-catalogue"));
+    expect(await catalogue.json()).toMatchObject({ active: [], required: [{ name: "terms" }] });
+  }).toPass({ timeout: 15_000 });
+  const rejected = await app.staff.post("/workflows", {
+    ...start("second"),
+    failOnStatusCode: false,
+  });
+  expect(rejected.status()).toBe(404);
+  const path = "/workflows/" + run.id;
+  await app.staff.post(path + "/signals", {
+    data: { type: "staff-decision", payload: { approved: true } },
+  });
+  await expect
+    .poll(async () => (await app.staff.get(path)).json())
+    .toMatchObject({
+      status: "complete",
+      output: { bookingId: "first", hours: 48 },
+    });
 });

@@ -28,7 +28,10 @@
     "@repo/runtime-worker": "workspace:*",
     "@repo/sdk-gateway": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@repo/workflow-host": "workspace:*",
     "@types/node": "catalog:",
+    "miniflare": "catalog:",
+    "pakshi": "workspace:*",
     "typescript": "catalog:"
   }
 }

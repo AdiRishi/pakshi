@@ -2,12 +2,14 @@ import type * as Commerce from "@repo/commerce-contract/site";
 import type * as Content from "@repo/content-contract/site";
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
+import type { DeliveryQuery, JobsReport } from "@repo/jobs";
 import type * as Media from "@repo/media-contract/site";
 import type * as Orders from "@repo/orders-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
 import type { RecordAction, StaffPage } from "@repo/records/types";
 
 export type { RecordAction, StaffPage } from "@repo/records/types";
+export type { DeliveryInfo, DeliveryQuery, JobsReport } from "@repo/jobs";
 
 export type {
   Overview as CommerceOverview,
@@ -247,6 +249,7 @@ type StaffInput =
   | Pick<StaffPayment, "checkoutId">
   | RefundInput
   | RecordAction
+  | { readonly name: string; readonly key: string }
   | FormData;
 
 export class StaffError extends Error {
@@ -275,7 +278,7 @@ function editorPath(path: string, fields: readonly string[]) {
   return path + "?" + params;
 }
 
-function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery) {
+function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery | DeliveryQuery) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && (value !== "" || key === "folder")) params.set(key, String(value));
@@ -381,6 +384,17 @@ export function createStaffClient(base: URL) {
       },
       refund(input: RefundInput) {
         return request<RefundResult>("payments/refund", "POST", input);
+      },
+    },
+    jobs: {
+      list(query: DeliveryQuery = {}) {
+        return request<JobsReport>("jobs?" + search(query));
+      },
+      trigger(name: string, key: string) {
+        return request<{ triggered: boolean }>("jobs/trigger", "POST", { name, key });
+      },
+      retry(deliveryId: string) {
+        return request<{ retried: boolean }>("jobs/" + segment(deliveryId) + "/retry", "POST");
       },
     },
     recordCollections() {

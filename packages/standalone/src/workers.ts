@@ -68,17 +68,24 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     return live;
   }
 
-  async function schema(action: "begin" | "confirm" | "cancel") {
-    const { switching, releases } = ledger.state;
-    const revision = switching?.schema;
-    if (!revision || releases.at(-1)?.schema === revision) return;
+  async function transition(action: "begin" | "confirm" | "cancel") {
+    const { switching, releases, runtime } = ledger.state;
+    if (!switching) return;
+    const revision = switching.schema;
+    if (!runtime?.workflows && (!revision || releases.at(-1)?.schema === revision)) return;
     const version = switching.versionId;
     const body = JSON.stringify({ version, revision, deployment: ledger.deployment + 1 });
     await probe(
       host.fetch,
       new URL("/schema/" + action, staff),
-      { method: "POST", headers, body },
-      revision,
+      {
+        method: "POST",
+        headers: runtime?.workflows
+          ? { ...headers, "X-Pakshi-Version": runtime.versionId }
+          : headers,
+        body,
+      },
+      revision ?? version,
     );
   }
 
@@ -92,6 +99,18 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
       versionId ? runId + ":" + versionId : runId,
     );
     await probe(host.fetch, new URL("/modules", staff), { headers });
+  }
+
+  async function confirmRuntime(
+    runId: string,
+    pending: NonNullable<typeof ledger.state.upgrading>,
+  ) {
+    const live = await resolveActivation(runtimeName, pending.versionId);
+    if (pending.id)
+      verifyDeployment(runtimeName, live, { id: pending.id, versionId: pending.versionId });
+    else ledger.save({ upgrading: { ...pending, ...live } });
+    await initialize(runId, live.versionId);
+    return live;
   }
 
   async function confirm(buildId: string, runId: string, live: Deployment, runtime: Deployment) {
@@ -124,7 +143,8 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     activate,
     resolveActivation,
     initialize,
-    schema,
+    confirmRuntime,
+    transition,
     confirm,
   };
 }

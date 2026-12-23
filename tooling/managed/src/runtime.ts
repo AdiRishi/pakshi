@@ -30,7 +30,15 @@ interface Installation {
   notSent: string | undefined;
   runtime: Pick<
     Parameters<typeof publishRuntime>[1],
-    "name" | "namespace" | "runId" | "staffToken" | "config" | "siteOrigin" | "mode" | "paymentUrl"
+    | "name"
+    | "namespace"
+    | "runId"
+    | "staffToken"
+    | "config"
+    | "siteOrigin"
+    | "mode"
+    | "workflowHost"
+    | "paymentUrl"
   >;
 }
 

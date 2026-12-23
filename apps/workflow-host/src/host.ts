@@ -6,12 +6,14 @@ import {
 import { runtimeName, targetSchema, type Target } from "@repo/domains";
 import type { ModuleRequest } from "@repo/protocol";
 import {
+  revisionSchema,
   terminalStatuses,
   workflowCodeKey,
   workflowInstanceId,
   workflowRunSchema,
-  type WorkflowStatus,
-  type WorkflowHost,
+  type WorkflowProgress,
+  type ManagedWorkflowHost,
+  type WorkflowRevision,
   type WorkflowRun,
   type WorkflowRuntime,
   type WorkflowSignal,
@@ -37,32 +39,48 @@ interface Bindings {
   readonly LIMITS: { cpuMs: number; subRequests: number };
 }
 
+const destination = targetSchema.extend({ runtimeAttempt: z.uuidv4().optional() });
 const target = z.discriminatedUnion("environment", [
-  targetSchema.extend({ environment: z.literal("production") }).strict(),
-  targetSchema
-    .extend({ environment: z.literal("preview"), expiresAt: z.int().positive() })
-    .strict(),
+  destination.extend({ environment: z.literal("production") }).strict(),
+  destination.extend({ environment: z.literal("preview"), expiresAt: z.int().positive() }).strict(),
 ]);
 const route = z.strictObject({ target, run: workflowRunSchema });
 type Route = z.infer<typeof route>;
 
-function check(env: Bindings, route: Route) {
-  const { target, run } = route;
+function checkDestination(env: Bindings, target: Route["target"], environment: string) {
   if (
     target.environment !== env.ENVIRONMENT ||
-    run.environment !== runtimeName(target) ||
+    environment !== runtimeName(target) ||
     (target.environment === "preview" && target.expiresAt <= Date.now())
   )
     throw new Error("Invalid workflow destination.");
+}
+
+function check(env: Bindings, route: Route) {
+  checkDestination(env, route.target, route.run.environment);
   return route;
 }
 
-function matchesCode(file: R2Object | null, run: WorkflowRun) {
+function matchesCode(file: R2Object | null, run: WorkflowRevision) {
   const sha256 = file?.checksums.sha256;
   return sha256 !== undefined && new Uint8Array(sha256).toHex() === run.revision;
 }
 
-export default class ManagedWorkflows extends WorkerEntrypoint<Bindings> implements WorkflowHost {
+export default class ManagedWorkflows
+  extends WorkerEntrypoint<Bindings>
+  implements ManagedWorkflowHost
+{
+  async verify(environment: string, revisions: readonly WorkflowRevision[], runtime?: string) {
+    const props = target.parse(this.ctx.props);
+    checkDestination(this.env, props, environment);
+    if (runtime && runtimeName(props, props.runtimeAttempt) !== runtime) return false;
+    for (const pin of z.array(revisionSchema).parse(revisions)) {
+      const key = workflowCodeKey({ environment, revision: pin.revision });
+      if (!matchesCode(await this.env.WORKFLOW_CODE.head(key), pin)) return false;
+    }
+    return true;
+  }
+
   #host() {
     return cloudflareWorkflows((run) => {
       const props = route.parse({ target: this.ctx.props, run });
@@ -74,14 +92,14 @@ export default class ManagedWorkflows extends WorkerEntrypoint<Bindings> impleme
     return this.#host().create(run);
   }
 
-  async status(run: WorkflowRun): Promise<WorkflowStatus> {
-    const status = await this.#host().status(run);
-    if (terminalStatuses.has(status)) return status;
+  async status(run: WorkflowRun): Promise<WorkflowProgress> {
+    const progress = await this.#host().status(run);
+    if (terminalStatuses.has(progress.status)) return progress;
     // A warm isolate can resume without loading its code again.
-    if (matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(run)), run)) return status;
+    if (matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(run)), run)) return progress;
     const instance = await this.env.WORKFLOWS.get(workflowInstanceId(run));
     await instance.terminate();
-    return "missing_code";
+    return { status: "missing_code" };
   }
 
   send(run: WorkflowRun, event: WorkflowSignal) {
@@ -91,14 +109,14 @@ export default class ManagedWorkflows extends WorkerEntrypoint<Bindings> impleme
 
 export class WorkflowSdk extends WorkerEntrypoint<Bindings, Route> implements WorkflowRuntime {
   async #connection(run: WorkflowRun) {
-    const { run: pinned } = check(this.env, this.ctx.props);
+    const { target, run: pinned } = check(this.env, this.ctx.props);
     if (pinned.id !== run.id || pinned.environment !== run.environment) {
       throw new Error("Invalid workflow identity.");
     }
     if (!matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(pinned)), pinned)) {
       throw new WorkflowCodeMissing("Workflow code withdrawn.");
     }
-    return { runtime: this.env.RUNTIMES.get(pinned.environment), pinned };
+    return { runtime: this.env.RUNTIMES.get(runtimeName(target, target.runtimeAttempt)), pinned };
   }
 
   async workflowInput(run: WorkflowRun) {
@@ -116,19 +134,32 @@ class WorkflowCodeMissing extends Error {
   override name = "WorkflowCodeMissing";
 }
 
+async function readCode(bucket: R2Bucket, run: WorkflowRun) {
+  // This runs before any retried step, so one failed read would otherwise end the run.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const file = await bucket.get(workflowCodeKey(run));
+      if (!file || !matchesCode(file, run))
+        throw new WorkflowCodeMissing("Missing or mismatched workflow code.");
+      return await file.text();
+    } catch (error) {
+      if (attempt === 4 || error instanceof WorkflowCodeMissing) throw error;
+      await scheduler.wait(attempt * 500);
+    }
+  }
+}
+
 type SiteWorkflow = WorkerEntrypoint & WorkflowRunner<WorkflowRun>;
 
 export const DynamicWorkflow = createDynamicWorkflowEntrypoint<Bindings, WorkflowRun>(
   async ({ metadata, ctx, env }) => {
     const props = check(env, route.parse(metadata));
-    const file = await env.WORKFLOW_CODE.get(workflowCodeKey(props.run));
-    if (!file || !matchesCode(file, props.run))
-      throw new WorkflowCodeMissing("Missing or mismatched workflow code.");
+    const code = await readCode(env.WORKFLOW_CODE, props.run);
 
     const worker = env.LOADER.load({
       compatibilityDate: "2026-12-01",
       mainModule: "workflow.js",
-      modules: { "workflow.js": await file.text() },
+      modules: { "workflow.js": code },
       env: { RUNTIME: ctx.exports.WorkflowSdk({ props }) },
       globalOutbound: null,
       limits: env.LIMITS,

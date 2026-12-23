@@ -2,21 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
 import { simulatedWorker } from "@repo/runtime-assembly";
 import { deploy, reconcile, rollback, upgrade } from "@repo/standalone";
 import * as Schema from "effect/Schema";
-import { build } from "esbuild";
-import {
-  Miniflare,
-  type MiniflareOptions,
-  type MiniflareWorkerConfig,
-  type Response as WorkerResponse,
-} from "miniflare";
+import { Miniflare, type MiniflareWorkerConfig, type Response as WorkerResponse } from "miniflare";
 
-import { cloud, publish, save, target } from "./host.ts";
+import { cloud, local, publish, runtimeSource, save, target } from "./host.ts";
 
 const readVersion = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -28,45 +21,16 @@ const readVersion = Schema.decodeUnknownSync(
           version_id: Schema.String,
         }),
         Schema.Struct({ type: Schema.Literal("version_metadata"), name: Schema.String }),
+        Schema.Struct({
+          type: Schema.Literal("service"),
+          name: Schema.Literal("SITE"),
+          service: Schema.Literal("walks"),
+        }),
       ]),
     ),
     modules: Schema.Tuple([Schema.Struct({ content_base64: Schema.String })]),
   }),
 );
-
-function local(runtime: MiniflareWorkerConfig, site: string): MiniflareOptions {
-  return {
-    cf: false,
-    enableDevRegistry: false,
-    host: "127.0.0.1",
-    port: 0,
-    resourcePersistencePath: process.cwd(),
-    workers: [
-      { config: runtime },
-      {
-        config: {
-          name: "site",
-          triggers: [{ type: "fetch", pattern: site + "/*" }],
-          compatibilityDate: "2026-12-01",
-          manifest: {
-            mainModule: "site.mjs",
-            modulesRoot: process.cwd(),
-            modules: {
-              "site.mjs": {
-                type: "esm",
-                contents:
-                  "export default { fetch(request, env) { return env.PAKSHI.authHandle(request) } }",
-              },
-            },
-          },
-          env: {
-            PAKSHI: { type: "worker", worker: runtime.name, exportName: "SiteApi" },
-          },
-        },
-      },
-    ],
-  };
-}
 
 function post(origin: string, body: Schema.Json) {
   return {
@@ -85,27 +49,16 @@ function cookies(response: WorkerResponse) {
 
 async function installed(context: TestContext, config: Parameters<typeof save>[1]) {
   const { host } = cloud(context);
-  const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(import.meta.resolve("@repo/runtime-worker"))],
-    bundle: true,
-    platform: "neutral",
-    mainFields: ["module", "main"],
-    conditions: ["workerd", "worker"],
-    format: "esm",
-    external: ["cloudflare:*", "node:*"],
-    write: false,
-  });
-  const [bundle] = outputFiles;
-  assert.ok(bundle);
+  const source = await runtimeSource();
   const options = {
     ...publish(save("members", config)),
-    runtimeSource: bundle.text,
+    runtimeSource: source,
   };
   const release = await deploy(options, host);
   const staff = new URL(release.staff).origin;
   const site = new URL(release.site).origin;
   const authorization = readFileSync(release.headerFile, "utf8").slice("Authorization: ".length);
-  const initial = simulatedWorker(bundle.text, options.build.config, {
+  const initial = simulatedWorker(source, options.build.config, {
     runId: release.runId,
     token: authorization.slice("Bearer ".length),
     siteOrigin: site,
@@ -268,6 +221,10 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
         const inherited: NonNullable<MiniflareWorkerConfig["env"]> = {};
         for (const entry of bindings) {
           const { name } = entry;
+          if (entry.type === "service") {
+            inherited[name] = { type: "worker", worker: "site" };
+            continue;
+          }
           if (entry.type === "version_metadata") {
             inherited[name] = { type: "json", value: { id: next } };
             continue;

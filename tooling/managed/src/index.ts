@@ -26,6 +26,7 @@ import { readDeployment } from "@repo/recovery-kit";
 import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
+import { workflowHostName } from "./dispatch.ts";
 import { lockOperator, manageDomain } from "./domains.ts";
 import { openHost } from "./host.ts";
 import { prepareRuntime } from "./runtime.ts";
@@ -224,6 +225,10 @@ export async function runOperator(argv: string[]) {
   const build = stored.success
     ? (await api.get(project, stored.data)).build
     : decodeBuild(readFileSync(selected));
+  if (build.workflows?.length && !resources.workflowCode)
+    throw new Error(
+      "Run managed setup to install the workflow hosts before publishing this build.",
+    );
   const previous =
     route && route.buildId !== build.id ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);
@@ -234,7 +239,19 @@ export async function runOperator(argv: string[]) {
   const installation = route?.installationBuild
     ? (await api.get(project, route.installationBuild)).build
     : (previous ?? build);
-  const proof = (schema?: string) => readinessProof(nonce, runId, runtimeAttempt, schema);
+  const deployment = route?.deployment ?? 0;
+  const name = siteName({
+    project,
+    environment,
+    buildId: build.id,
+    deployment: deployment + 1,
+    attempt,
+  });
+  const discountSite = build.config.callbacks?.some(({ kind }) => kind === "discount")
+    ? name
+    : undefined;
+  const proof = (schema?: string) =>
+    readinessProof(nonce, runId, runtimeAttempt, schema, discountSite);
   const plan = await prepareRuntime({
     auth,
     db: lock,
@@ -247,6 +264,18 @@ export async function runOperator(argv: string[]) {
     runtime: {
       name: originalRuntime,
       namespace: namespace.runtimes,
+      ...(resources.workflowCode && {
+        workflowHost: {
+          service: workflowHostName(host.host, environment),
+          environment: originalRuntime,
+          props: {
+            project,
+            environment,
+            ...(identity.expiresAt !== undefined && { expiresAt: identity.expiresAt }),
+            ...(runtimeAttempt && { runtimeAttempt }),
+          },
+        },
+      }),
       config: installation.config,
       siteOrigin: "https://" + hostname,
       ...(installation.config.payments && { paymentUrl: staff }),
@@ -279,7 +308,6 @@ export async function runOperator(argv: string[]) {
       route?.schema,
     );
     const expectedReady = proof(schema);
-    const deployment = route?.deployment ?? 0;
     const activation = {
       expectedReady,
       ...(schema && { schema }),
@@ -294,7 +322,7 @@ export async function runOperator(argv: string[]) {
     if (upgrade && (await api.initializeRuntime(project, upgrade, host.activationToken)) !== runId)
       throw new Error("The staged Runtime did not confirm the expected environment.");
     const site = {
-      name: siteName({ ...activation, project, deployment: deployment + 1 }),
+      name,
       namespace: namespace.sites,
       service: host.host + "-gateway-" + environment,
       props: {
@@ -302,6 +330,7 @@ export async function runOperator(argv: string[]) {
         environment,
         runtime,
         nonce,
+        ...(discountSite && { discountSite }),
         ...(runtimeAttempt && { runtimeAttempt }),
         ...(schema && { schema }),
       },
@@ -331,6 +360,17 @@ export async function runOperator(argv: string[]) {
     page.headers.get("X-Pakshi-Deployment") !== String(live.deployment)
   )
     throw new Error("The site is not serving the selected deployment.");
+  if (live.workflows && (plan.resume || live.deployment === route?.deployment)) {
+    await probe(
+      fetch,
+      new URL("workflow-catalogue/recover", staff),
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "X-Pakshi-Activation": host.activationToken },
+      },
+      String(live.deployment),
+    );
+  }
   await verifyAssets({ site: siteURL, build, headers });
   await verifyRuntime();
   plan.complete?.();

@@ -14,10 +14,12 @@
     "@repo/commerce-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
+    "@repo/release-format": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/site-config": "workspace:*",
     "@repo/staff-api": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "effect": "catalog:",
     "miniflare": "catalog:"
   },

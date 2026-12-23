@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { revisionSchema } from "@repo/workflow-protocol";
 import { z } from "zod";
 
 export const projectSchema = z
@@ -35,8 +36,15 @@ function matchesRuntime(binding: z.infer<typeof runtimeBinding>) {
 }
 
 export const gatewayPropsSchema = runtimeBinding
-  .extend({ nonce: digestSchema })
+  .extend({
+    nonce: digestSchema,
+    discountSite: z
+      .string()
+      .regex(/^site-[a-f0-9]{12}-[a-z0-9]+-[a-f0-9]{32}$/u)
+      .optional(),
+  })
   .strict()
+  .refine((binding) => !binding.discountSite || !!binding.schema, "Missing callback definitions")
   .refine(matchesRuntime, "Unexpected Runtime");
 
 export function readinessProof(
@@ -44,12 +52,14 @@ export function readinessProof(
   runId: string,
   runtimeAttempt?: string,
   schema?: string,
+  discountSite?: string,
 ) {
   const identity = schema
     ? [nonce, runId, runtimeAttempt, schema]
     : runtimeAttempt === undefined
       ? [nonce, runId]
       : [nonce, runId, runtimeAttempt];
+  if (discountSite) identity.push(discountSite);
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 
@@ -80,6 +90,8 @@ const route = releaseSchema.extend({
   ...runtimeBinding.shape,
   previousBuildId: digestSchema.optional(),
   installationBuild: digestSchema.optional(),
+  callbacks: z.literal(true).optional(),
+  workflows: z.array(revisionSchema).optional(),
   hostname: hostnameSchema,
   site: z.string(),
   owner: operatorSchema,

@@ -47,6 +47,19 @@ const activate = Effect.fnUntraced(function* (handlers: readonly Handler[]) {
   return jobs;
 });
 
+it.effect("only purchases made while subscribed reach a site's paid handler", () =>
+  Effect.gen(function* () {
+    const sales = yield* activate([]);
+    yield* sales.emit(event);
+    const handler = yield* activate([payment(() => Effect.void)]);
+    const next = { ...event, key: "purchase-101" };
+    yield* sales.emit(next);
+    yield* sales.emit(next);
+    yield* handler.drain();
+    expect(yield* handler.list()).toMatchObject([{ status: "sent" }]);
+  }),
+);
+
 it.effect(
   "a transaction either records the purchase and its delivery or leaves both retryable",
   () =>

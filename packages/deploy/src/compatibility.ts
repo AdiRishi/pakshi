@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { collectionRevision, installationSettings } from "@repo/module-plan";
+import { releaseRevision, installationSettings } from "@repo/module-plan";
 import type { ReleaseBuild } from "@repo/release-format";
 
 export function checkCompatibility(current: ReleaseBuild, next: ReleaseBuild) {
@@ -42,11 +42,17 @@ export async function prepareSchema(
   build: ReleaseBuild,
   selected?: string,
 ) {
-  if (!previous) return selected;
-  const revision = await collectionRevision(build.config);
-  if (!revision || revision.id === selected) return selected;
-  if (!selected && (await collectionRevision(previous.config))?.id === revision.id) return;
-  const removed = removedField(previous, build);
+  if (!previous && !build.config.callbacks) return selected;
+  const revision = await releaseRevision(build.config);
+  if (revision.id === selected) return selected;
+  if (
+    !selected &&
+    previous &&
+    !build.config.callbacks &&
+    (await releaseRevision(previous.config)).id === revision.id
+  )
+    return;
+  const removed = previous && removedField(previous, build);
   const url = new URL("schema/prepare", staff);
   if (removed) url.searchParams.set("existing", "1");
   const response = await send(url, {
@@ -57,12 +63,12 @@ export async function prepareSchema(
     signal: AbortSignal.timeout(30000),
   });
   if (response.status === 404)
-    throw new Error("Upgrade the Runtime before publishing collection changes.");
+    throw new Error("Upgrade the Runtime before publishing collection or callback changes.");
   if (response.status === 409 && removed)
     throw new Error(`${removed} disappeared. Keep the field or roll back to an installed schema.`);
   if (response.status === 400)
-    throw new Error(`Cannot publish this collection change. ${await response.text()}`);
+    throw new Error(`Cannot publish this release. ${await response.text()}`);
   if (!response.ok || (await response.text()) !== revision.id)
-    throw new Error("The Runtime did not confirm the selected collection revision.");
+    throw new Error("The Runtime did not confirm the selected release definitions.");
   return revision.id;
 }

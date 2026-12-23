@@ -1,6 +1,9 @@
+import type { RecordsApi } from "@repo/records/types";
+
 export interface ClientOptions {
   readonly guest?: string | undefined;
   readonly cookie?: string | undefined;
+  readonly createIfAbsent?: RecordsApi["recordCreateIfAbsent"] | undefined;
 }
 
 interface SiteModule<Binding> {
