@@ -178,7 +178,7 @@ function Requests({ selected }: { selected: string | undefined }) {
     >
       {Array.from(days, ([day, requests]) => (
         <section key={day}>
-          <h2 className="text-muted sticky top-0 z-10 bg-white px-4 pt-4 pb-1.5 text-sm lg:px-5">
+          <h2 className="text-muted sticky top-0 z-10 bg-white px-4 pt-4 pb-1.5 text-sm first-letter:uppercase lg:px-5">
             {day}
           </h2>
           <ul className="px-2">

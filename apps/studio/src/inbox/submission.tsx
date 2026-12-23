@@ -68,8 +68,8 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
 
   return (
     <article>
-      <header className="flex flex-wrap items-start gap-x-6 gap-y-4 pt-2 lg:flex-nowrap lg:pt-4">
-        <div className="min-w-0 flex-1 basis-full lg:basis-auto">
+      <header className="flex flex-wrap items-start gap-x-6 gap-y-4 pt-2 lg:pt-4 xl:flex-nowrap">
+        <div className="min-w-0 flex-1 basis-full xl:basis-auto">
           <h1
             ref={heading}
             tabIndex={-1}

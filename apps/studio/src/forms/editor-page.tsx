@@ -160,7 +160,7 @@ function Editor({ form, initial, siblings }: EditorProps) {
             </div>
             <Status form={form} editor={editor} />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {canEdit && (
               <Button disabled={!dirty} pending={editor.saving} onClick={save}>
                 {t(editor.saving ? "forms.saving" : "forms.save")}

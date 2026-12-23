@@ -158,7 +158,7 @@ export function QuestionFields({
         }
       />
 
-      <div className="border-line flex items-center gap-1 border-t pt-4">
+      <div className="border-line flex flex-wrap items-center gap-1 border-t pt-4">
         {onMove && (
           <>
             <IconButton
