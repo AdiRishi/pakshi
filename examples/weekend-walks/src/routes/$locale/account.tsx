@@ -1,8 +1,9 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { accountMessages } from "../../account-messages";
 import { type Visitor, getVisitor } from "../../auth";
-import { SignedIn } from "../../components/account";
+import { SecuritySettings, SignedIn } from "../../components/account";
 import { Button } from "../../components/button";
 import { SignIn } from "../../components/sign-in";
 import { SiteHeader } from "../../components/site-header";
@@ -20,7 +21,8 @@ export const Route = createFileRoute("/$locale/account")({
 });
 
 type Session =
-  | { status: "checking" | "unavailable" | "signed-out"; verified?: boolean }
+  | { status: "checking" | "unavailable"; verified?: boolean }
+  | { status: "signed-out"; verified?: boolean; ended?: boolean }
   | { status: "signed-in"; visitor: Visitor };
 
 function sessionOf(visitor: Visitor | null): Session {
@@ -79,8 +81,9 @@ function Account() {
     };
   }, [session]);
 
+  const account = accountMessages[locale];
   return (
-    <div className="bg-foam min-h-svh">
+    <div className={session.status === "signed-in" ? undefined : "bg-foam min-h-svh"}>
       <SiteHeader locale={locale}>
         {locales
           .filter((other) => other !== locale)
@@ -97,54 +100,70 @@ function Account() {
             </Link>
           ))}
       </SiteHeader>
-      <main className="page pt-8 pb-20 sm:pt-16">
-        {session.status === "checking" ? (
-          <>
-            <output className="late block text-xl">{t.checkingAccount}</output>
-            <noscript>{t.scriptNeeded}</noscript>
-          </>
-        ) : (
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
-            <div>
+      {session.status === "signed-in" ? (
+        <main key={session.visitor.email}>
+          <div className="bg-foam">
+            <div className="page pt-8 pb-12 sm:pt-16 sm:pb-16">
               <h1 ref={heading} tabIndex={-1} className="display outline-none">
-                {session.status === "signed-out" ? t.signIn : t.yourAccount}
+                {t.yourAccount}
               </h1>
-              {session.status === "signed-out" && (
-                <p className="mt-6 max-w-[26rem] text-xl leading-relaxed">{t.signInIntro}</p>
-              )}
-            </div>
-            <div className="lg:pt-4">
-              {session.status === "signed-out" && (
-                <SignIn
-                  locale={locale}
-                  cookiesBlocked={session.verified === true}
-                  onVerified={() => moveTo({ status: "checking", verified: true })}
-                />
-              )}
-              {session.status === "signed-in" && (
-                <SignedIn
-                  visitor={session.visitor}
-                  onSignedOut={() => moveTo(sessionOf(null))}
-                  t={t}
-                />
-              )}
-              {session.status === "unavailable" && (
-                <>
-                  <p className="text-xl leading-relaxed">{t.accountUnavailable}</p>
-                  <Button
-                    type="button"
-                    pending={false}
-                    className="mt-8"
-                    onClick={() => moveTo({ ...session, status: "checking" })}
-                  >
-                    {t.retry}
-                  </Button>
-                </>
-              )}
+              <SignedIn
+                visitor={session.visitor}
+                locale={locale}
+                onSignedOut={() => moveTo(sessionOf(null))}
+              />
             </div>
           </div>
-        )}
-      </main>
+          <SecuritySettings
+            visitor={session.visitor}
+            locale={locale}
+            onSignedOut={() => moveTo({ status: "signed-out", ended: true })}
+          />
+        </main>
+      ) : (
+        <main className="page pt-8 pb-20 sm:pt-16">
+          {session.status === "checking" ? (
+            <>
+              <output className="late block text-xl">{t.checkingAccount}</output>
+              <noscript>{t.scriptNeeded}</noscript>
+            </>
+          ) : (
+            <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
+              <div>
+                <h1 ref={heading} tabIndex={-1} className="display outline-none">
+                  {session.status === "signed-out" ? t.signIn : t.yourAccount}
+                </h1>
+                {session.status === "signed-out" && (
+                  <p className="mt-6 max-w-[26rem] text-xl leading-relaxed">
+                    {session.ended ? account.signedOutIntro : account.signInIntro}
+                  </p>
+                )}
+              </div>
+              <div className="lg:pt-4">
+                {session.status === "signed-out" ? (
+                  <SignIn
+                    locale={locale}
+                    cookiesBlocked={session.verified === true}
+                    onVerified={() => moveTo({ status: "checking", verified: true })}
+                  />
+                ) : (
+                  <>
+                    <p className="text-xl leading-relaxed">{t.accountUnavailable}</p>
+                    <Button
+                      type="button"
+                      pending={false}
+                      className="mt-8"
+                      onClick={() => moveTo({ ...session, status: "checking" })}
+                    >
+                      {t.retry}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+      )}
     </div>
   );
 }

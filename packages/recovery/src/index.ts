@@ -44,8 +44,9 @@ const identity = z.strictObject({
 export type BackupIdentity = z.infer<typeof identity>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
+const currentFormat = 2;
 const manifest = z.strictObject({
-  format: z.literal(1),
+  format: z.literal([1, currentFormat]),
   identity,
   buildId: digest,
   bookmark: z.string().min(1),
@@ -157,16 +158,16 @@ export async function createBackup(options: {
     const build = decodeBuild(data);
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
-    const tables = backupTables(build);
+    const tables = backupTables(build, currentFormat);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
-    const { counts, objects } = inspectSnapshot(file, build);
+    const { counts, objects } = inspectSnapshot(file, tables);
     const { bytes, checksums } = await copyMedia(path, objects, (key) => source.readObject(key));
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
-      format: 1,
+      format: currentFormat,
       identity: target,
       buildId: build.id,
       bookmark,
@@ -208,7 +209,7 @@ export async function restoreBackup({
     const file = join(path, database);
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
-    const { counts, objects } = inspectSnapshot(file, build);
+    const { counts, objects } = inspectSnapshot(file, backupTables(build, expected.format));
     if (!isDeepStrictEqual(counts, expected.counts) || objects.size !== expected.objects)
       throw new Error("The restored counts differ from the manifest.");
     const media = await copyMedia(path, objects, async (key) =>

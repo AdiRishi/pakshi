@@ -17,6 +17,7 @@
     "pakshi": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "uqr": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

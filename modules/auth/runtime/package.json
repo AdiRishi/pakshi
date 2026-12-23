@@ -17,6 +17,7 @@
     "test": "check-package && vitest run"
   },
   "dependencies": {
+    "@better-auth/utils": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "better-auth": "catalog:",
     "zod": "catalog:"

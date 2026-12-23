@@ -212,6 +212,21 @@ it("reads the active project when a new control address is still propagating", a
   expect(await host.current("walks")).toMatchObject({ owner: "lee", role: "owner", route: null });
 });
 
+it("resends the sealed build after an edge serves its own missing-worker page", async () => {
+  let ready = false;
+  const host = createControl("https://control", "lee", async (request) => {
+    if (ready) return send(request);
+    ready = true;
+    await request.arrayBuffer();
+    return new Response("<title>Page not found</title>", {
+      status: 404,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  });
+  await host.upload("walks", first);
+  expect((await owner.get("walks", first.id)).build.id).toBe(first.id);
+});
+
 it("keeps the source and first supplier when a different operator retries an upload", async () => {
   await client("alex").upload("walks", first);
   await owner.upload("walks", first);
