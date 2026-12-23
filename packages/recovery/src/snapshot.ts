@@ -1,0 +1,194 @@
+import { constants as sqlite, DatabaseSync } from "node:sqlite";
+
+import type { ReleaseBuild } from "@repo/release-format";
+import { z } from "zod";
+
+const forms = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
+const content = [
+  "content_environment",
+  "content_entries",
+  "content_translations",
+  "content_revisions",
+  "content_schedule",
+  "content_links",
+];
+const media = ["media_assets", "content_media"];
+const allowed = new Set([...forms, ...content, ...media, "email_deliveries"]);
+
+export function isBackupTable(name: string) {
+  return allowed.has(name) || /^content_live_(?:[a-f0-9]{2})+$/u.test(name);
+}
+
+export function backupTables({ config }: ReleaseBuild) {
+  const tables: string[] = [];
+  if (config.forms) tables.push(...forms);
+  if (config.forms?.notify) tables.push("email_deliveries");
+  if (config.content) {
+    tables.push(...content);
+    for (const name of Object.keys(config.content.collections)) {
+      tables.push("content_live_" + Buffer.from(name).toString("hex"));
+    }
+  }
+  if (config.media) tables.push(...media);
+  if (!tables.length) throw new Error("No application tables to export.");
+  return tables;
+}
+
+function checkTables(db: DatabaseSync, tables: string[]) {
+  const actual = db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
+  const names = z.array(z.object({ name: z.string() })).parse(actual);
+  if (
+    names.length !== tables.length ||
+    names.some(({ name }) => !tables.includes(name)) ||
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type NOT IN ('table','index')").get() ||
+    db.prepare("SELECT 1 FROM pragma_table_list WHERE type IN ('virtual','shadow')").get() ||
+    db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok" ||
+    db.prepare("PRAGMA foreign_key_check").get()
+  )
+    throw new Error("The database is incomplete or incompatible with the release.");
+}
+
+// Only the native D1 export passes through this connection. A rehearsal never imports SQL.
+export async function importSnapshot(
+  path: string,
+  tables: string[],
+  sql: ReadableStream<Uint8Array>,
+) {
+  using db = new DatabaseSync(path, { enableForeignKeyConstraints: false });
+  db.exec("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; BEGIN");
+  const permits = (table: string | null) => table !== null && tables.includes(table);
+  db.setAuthorizer((action, name, arg, database, source) => {
+    if (source || (database && database !== "main")) return sqlite.SQLITE_DENY;
+    switch (action) {
+      case sqlite.SQLITE_PRAGMA:
+        if (name === "defer_foreign_keys" && /^(?:1|true|on)$/iu.test(arg ?? ""))
+          return sqlite.SQLITE_OK;
+        break;
+      case sqlite.SQLITE_CREATE_TABLE:
+        if (permits(name)) return sqlite.SQLITE_OK;
+        break;
+      case sqlite.SQLITE_CREATE_INDEX:
+        if (permits(arg)) return sqlite.SQLITE_OK;
+        break;
+      case sqlite.SQLITE_REINDEX:
+        return sqlite.SQLITE_OK;
+      case sqlite.SQLITE_UPDATE:
+        if (name === "sqlite_master") return sqlite.SQLITE_OK;
+        break;
+      case sqlite.SQLITE_INSERT:
+      case sqlite.SQLITE_READ:
+        if (name === "sqlite_master" || permits(name)) return sqlite.SQLITE_OK;
+        break;
+      case sqlite.SQLITE_FUNCTION:
+        if (arg === "replace" || arg === "char") return sqlite.SQLITE_OK;
+        break;
+    }
+    return sqlite.SQLITE_DENY;
+  });
+  try {
+    await ingest(db, sql);
+  } catch {
+    throw new Error("The D1 export is invalid or contains unsupported SQL.");
+  }
+  db.setAuthorizer(null);
+  checkTables(db, tables);
+  if (tables.includes("media_assets")) {
+    db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
+  }
+  if (tables.includes("email_deliveries")) {
+    db.exec(
+      "UPDATE email_deliveries SET lease=NULL; ALTER TABLE email_deliveries RENAME TO evidence_email_deliveries",
+    );
+  }
+  if (tables.includes("content_schedule")) {
+    db.exec("ALTER TABLE content_schedule RENAME TO evidence_content_schedule");
+  }
+  db.exec("COMMIT");
+}
+
+// D1 separates statements with semicolons. A literal can contain both semicolons and newlines.
+async function ingest(db: DatabaseSync, stream: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const maxStatementLength = 32 * 1024 * 1024;
+  let pending = "";
+  let quote = "";
+  for await (const bytes of stream) {
+    const text = decoder.decode(bytes, { stream: true });
+    if (text.includes("\0")) throw new Error("Invalid dump");
+    let start = 0;
+    for (const match of text.matchAll(/['"`;]/gu)) {
+      const token = match[0];
+      if (quote) {
+        if (token === quote) quote = "";
+      } else if (token === ";") {
+        const statement = pending + text.slice(start, match.index + 1);
+        if (statement.length > maxStatementLength) throw new Error("Statement too large");
+        db.exec(statement);
+        pending = "";
+        start = match.index + 1;
+      } else quote = token;
+    }
+    pending += text.slice(start);
+    if (pending.length > maxStatementLength) throw new Error("Statement too large");
+  }
+  if (quote || (pending + decoder.decode()).trim()) throw new Error("Truncated dump");
+}
+
+const variant = z.strictObject({
+  size: z.enum(["small", "large"]),
+  type: z.enum(["image/png", "image/jpeg", "image/webp"]),
+  width: z.int().positive(),
+  height: z.int().positive(),
+});
+const asset = z.object({
+  id: z.uuidv4(),
+  status: z.literal("ready"),
+  bytes: z
+    .int()
+    .positive()
+    .max(8 * 1024 * 1024),
+  small_bytes: z
+    .int()
+    .positive()
+    .max(2 * 1024 * 1024),
+  variants: z.string(),
+});
+
+export function inspectSnapshot(path: string, build: ReleaseBuild) {
+  using db = new DatabaseSync(path, { readOnly: true });
+  db.exec("PRAGMA trusted_schema=OFF");
+  const tables = backupTables(build).map((name) =>
+    name === "email_deliveries" || name === "content_schedule" ? "evidence_" + name : name,
+  );
+  checkTables(db, tables);
+  const counts: Record<string, number> = {};
+  for (const name of tables) {
+    const count = db.prepare(`SELECT count(*) AS n FROM "${name}"`).get()?.n;
+    counts[name] = z.int().nonnegative().parse(count);
+  }
+  const objects = new Map<string, number | null>();
+  if (build.config.media) {
+    if (
+      db
+        .prepare(
+          "SELECT 1 FROM content_media WHERE NOT EXISTS (SELECT 1 FROM media_assets WHERE id=asset)",
+        )
+        .get()
+    )
+      throw new Error("Published media is missing.");
+    for (const row of db.prepare("SELECT * FROM media_assets").iterate()) {
+      const { id, bytes, small_bytes, variants } = asset.parse(row);
+      const sizes = z
+        .array(variant)
+        .parse(JSON.parse(variants))
+        .map((v) => v.size);
+      if (sizes.join() !== "small" && sizes.join() !== "small,large")
+        throw new Error("Invalid media variants.");
+      const base = "media/" + id + "/";
+      objects.set(base + "original", bytes);
+      objects.set(base + "small", small_bytes);
+      if (sizes.includes("large")) objects.set(base + "large", null);
+    }
+  }
+  return { counts, objects };
+}

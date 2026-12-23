@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+
+import { sealBuild, type ReleaseBuild } from "@repo/release-format";
+import { z } from "zod";
+
+import { inspectDeployment } from "../src/index.ts";
+
+const reference = "c50a52cc-100a-451d-8740-7e828d672de1";
+const target = {
+  accountId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  token: "operator-token",
+  databaseId: "7103231a-77db-462f-854f-483a23390fa5",
+};
+const forms = {
+  id: "forms",
+  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+} as const;
+
+function release(config: ReleaseBuild["config"]) {
+  const file = (path: string) => ({ path, bytes: Buffer.from("private") });
+  return sealBuild({
+    config,
+    mainModule: "site.js",
+    modules: [file("site.js")],
+    assets: [],
+    source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
+      file,
+    ),
+  });
+}
+
+const submissions = `
+  CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY, owner TEXT, answers TEXT);
+  INSERT INTO forms_submissions VALUES ('${reference}', 'guest-secret', 'private answer'), ('other','guest','private');
+`;
+const deliveries = `
+  CREATE TABLE email_deliveries(receipt TEXT UNIQUE, status TEXT, destination TEXT, error TEXT);
+  INSERT INTO email_deliveries VALUES
+    ('${reference}', 'failed', 'owner@example.org', 'sensitive error'),
+    ('other', 'sent', 'staff@example.org', NULL),
+    ('processing', 'pending', 'staff@example.org', NULL);
+`;
+
+function d1(db: DatabaseSync): typeof fetch {
+  db.exec("PRAGMA query_only=ON");
+  return async (input, init) => {
+    const request = new Request(input, init);
+    assert.equal(
+      request.url,
+      `https://api.cloudflare.com/client/v4/accounts/${target.accountId}/d1/database/${target.databaseId}/query`,
+    );
+    assert.equal(request.headers.get("authorization"), "Bearer operator-token");
+    assert.equal(request.redirect, "error");
+    const { sql, params } = z
+      .object({ sql: z.string(), params: z.array(z.string()) })
+      .parse(await request.json());
+    assert.ok(!sql.includes(reference));
+    const results = db.prepare(sql).all(...params);
+    return Response.json({ success: true, result: [{ success: true, results }] });
+  };
+}
+
+await test("inspection counts outstanding work and separates submission acceptance from delivery failure", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(
+    submissions +
+      deliveries +
+      `
+    CREATE TABLE content_schedule(due INTEGER);
+    INSERT INTO content_schedule VALUES(1000), (2000), (9999999999999);
+    CREATE TABLE media_assets(status TEXT, created_at INTEGER);
+    INSERT INTO media_assets VALUES
+      ('staging', 0), ('discarding', 1000), ('ready', 1000), ('staging', unixepoch()*1000);
+  `,
+  );
+  const build = release({
+    forms: { ...forms, notify: "owner@example.org" },
+    media: { id: "media" },
+    content: {
+      id: "content",
+      locales: ["en"],
+      defaultLocale: "en",
+      collections: { walks: { publishing: true, fields: { title: { type: "text" } } } },
+    },
+  });
+  assert.deepEqual(await inspectDeployment({ ...target, build, reference, send: d1(db) }), {
+    submissions: 2,
+    pendingEmails: 1,
+    failedEmails: 1,
+    dueSchedules: 2,
+    staleUploads: 2,
+    receipt: { submission: "accepted", delivery: "failed" },
+  });
+});
+
+await test("absent modules and unknown receipts remain distinguishable from empty queues", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY)");
+  const options = { ...target, build: release({ forms }), send: d1(db) };
+  assert.deepEqual(await inspectDeployment({ ...options, reference }), {
+    submissions: 0,
+    pendingEmails: null,
+    failedEmails: null,
+    dueSchedules: null,
+    staleUploads: null,
+    receipt: { submission: "unknown", delivery: "unknown" },
+  });
+  assert.equal((await inspectDeployment(options)).receipt, null);
+});
+
+await test("disabling new notifications preserves evidence of prior deliveries", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(submissions + deliveries);
+  const report = await inspectDeployment({
+    ...target,
+    build: release({ forms }),
+    reference,
+    send: d1(db),
+  });
+  assert.equal(report.receipt?.delivery, "failed");
+});
+
+await test("a media-only release reports only uploads eligible for cleanup", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE media_assets(status TEXT, created_at INTEGER);
+    INSERT INTO media_assets VALUES
+      ('staging', unixepoch('now', '-23 hours')*1000),
+      ('staging', unixepoch('now', '-25 hours')*1000),
+      ('ready', unixepoch('now', '-25 hours')*1000);
+  `);
+  const build = release({ media: { id: "media" } });
+  assert.deepEqual(await inspectDeployment({ ...target, build, send: d1(db) }), {
+    submissions: null,
+    pendingEmails: null,
+    failedEmails: null,
+    dueSchedules: null,
+    staleUploads: 1,
+    receipt: null,
+  });
+});
+
+await test("invalid references and target IDs cannot change the diagnostic query or endpoint", async () => {
+  using db = new DatabaseSync(":memory:");
+  const options = { ...target, build: release({ forms }), send: d1(db) };
+  await assert.rejects(
+    inspectDeployment({ ...options, reference: "' OR 1=1 --" }),
+    /valid form receipt/,
+  );
+  await assert.rejects(
+    inspectDeployment({ ...options, databaseId: "../other" }),
+    /Invalid D1 database ID/,
+  );
+});
+
+await test("provider failures and unrecognized delivery states cannot disclose private details", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(submissions + deliveries + "UPDATE email_deliveries SET status='private error'");
+  const options = { ...target, build: release({ forms }), reference };
+  const error = { message: "D1 could not provide deployment diagnostics." };
+  await assert.rejects(inspectDeployment({ ...options, send: d1(db) }), error);
+  await assert.rejects(
+    inspectDeployment({
+      ...options,
+      send: async () => Response.json({ success: false, errors: [{ message: "private error" }] }),
+    }),
+    error,
+  );
+});

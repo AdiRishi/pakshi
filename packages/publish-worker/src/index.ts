@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { checkEmail, type EmailRoute } from "@repo/email-provider";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
-import { cloudflare, type CloudflareAuth, script } from "./api.ts";
+import { cloudflare, type CloudflareAuth, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
 import { configureWorker, ensureWorker, stageVersion } from "./standalone.ts";
 
@@ -215,4 +216,53 @@ export async function verifySiteBinding(auth: CloudflareAuth, site: Gateway) {
   ) {
     throw new Error("Cloudflare did not confirm the expected Runtime connection.");
   }
+}
+
+const hasBindings = Schema.is(
+  Schema.Struct({
+    bindings: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        type: Schema.String,
+        id: Schema.optionalKey(Schema.String),
+        bucket_name: Schema.optionalKey(Schema.String),
+        text: Schema.optionalKey(Schema.String),
+        json: Schema.optionalKey(Schema.Json),
+      }),
+    ),
+  }),
+);
+const hasDeployment = Schema.is(
+  Schema.Struct({ script: Schema.Struct({ deployment_id: Schema.NonEmptyString }) }),
+);
+
+export async function verifyRuntimeStorage(
+  auth: CloudflareAuth,
+  target: WorkerTarget & {
+    databaseId: string;
+    bucketName?: string;
+    runId: string;
+    config: ReleaseBuild["config"];
+  } & ({ namespace: string } | { versionId: string }),
+) {
+  const path = script(target);
+  const settings = await cloudflare(auth, path + "/settings");
+  if (!hasBindings(settings)) throw new Error("Cannot read the Runtime bindings.");
+  const get = (name: string) => settings.bindings.find((b) => b.name === name);
+  const db = get("DB");
+  const media = get("MEDIA");
+  if (
+    db?.type !== "d1" ||
+    db.id !== target.databaseId ||
+    (target.config.media
+      ? media?.type !== "r2_bucket" || !target.bucketName || media.bucket_name !== target.bucketName
+      : media !== undefined) ||
+    get("RUN_ID")?.text !== target.runId ||
+    !isDeepStrictEqual(get("CONFIG")?.json, target.config)
+  )
+    throw new Error("The installed Runtime no longer matches this environment.");
+  if ("versionId" in target) return target.versionId;
+  const metadata = await cloudflare(auth, path);
+  if (!hasDeployment(metadata)) throw new Error("Cannot identify the managed Runtime deployment.");
+  return metadata.script.deployment_id;
 }
