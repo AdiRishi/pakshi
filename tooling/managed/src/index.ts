@@ -21,6 +21,7 @@ import {
 } from "@repo/publish-worker";
 import { readDeployment } from "@repo/recovery-kit";
 import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
+import { assembleRuntime } from "@repo/runtime-assembly";
 import { restoreSource } from "@repo/site-build";
 
 import { lockOperator, manageDomain } from "./domains.ts";
@@ -194,7 +195,11 @@ async function main() {
     } = process.env;
     const options = {
       name: runtime,
-      source: await bundle("packages/runtime-worker/src/index.ts"),
+      source: await assembleRuntime(
+        await bundle("packages/runtime-worker/src/index.ts"),
+        build.config,
+        join(host.stateDirectory, "modules.json"),
+      ),
       namespace: namespace.runtimes,
       databaseId,
       ...(await provisionBuckets(environmentTarget, build.config)),

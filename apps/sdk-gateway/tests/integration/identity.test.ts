@@ -16,6 +16,9 @@ function gateway(props: { project: string; environment: string; runtime: string;
           async ready() {
             return name === "runtime-preview-walks" ? "walks-preview-run-42" : "other-run";
           },
+          async invoke({ method }) {
+            return { name, method };
+          },
           async contentList() {
             return { items: [], nextCursor: null };
           },
@@ -89,6 +92,22 @@ function gateway(props: { project: string; environment: string; runtime: string;
 
 const target = { project: "walks", environment: "preview", runtime: "runtime-preview-walks" };
 const preview = { ...target, nonce: "a".repeat(64) };
+
+it("a module operation cannot select a Runtime from its input", async () => {
+  const request = {
+    name: "reservations",
+    version: "1.0.0",
+    method: "reserve",
+    input: { runtime: "runtime-production-walks" },
+  };
+  await expect(gateway(preview).invoke(request)).resolves.toEqual({
+    name: "runtime-preview-walks",
+    method: "reserve",
+  });
+  await expect(async () =>
+    gateway({ ...preview, project: "other" }).invoke(request),
+  ).rejects.toThrow("Invalid Runtime identity");
+});
 
 it("forwards a guest upload only to its bound project", async () => {
   const body = Uint8Array.fromBase64(photo);

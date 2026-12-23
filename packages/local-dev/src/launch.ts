@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 import { hasFormFiles, hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
+import { assembleRuntime } from "@repo/runtime-assembly";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -13,11 +14,12 @@ import { startSession } from "./session.ts";
 
 interface LaunchOptions {
   runtimeSource: string;
+  catalogue: string | undefined;
   fresh: boolean;
   built: boolean;
 }
 
-export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
+export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchOptions) {
   await using startup = new AsyncDisposableStack();
   const { storage, runId, cacheDir, headerFile } = startSession(startup, fresh);
   const vite = await siteVite();
@@ -30,7 +32,8 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
 
-  function options(config: RuntimeConfig): MiniflareOptions {
+  async function options(config: RuntimeConfig): Promise<MiniflareOptions> {
+    const contents = await assembleRuntime(runtimeSource, config, catalogue);
     const { siteAuthSecret, formReplaySecret } = runtimeSecrets(config, storage);
     return {
       host: "127.0.0.1",
@@ -47,7 +50,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
             manifest: {
               mainModule: "runtime.mjs",
               modulesRoot: process.cwd(),
-              modules: { "runtime.mjs": { type: "esm", contents: runtimeSource } },
+              modules: { "runtime.mjs": { type: "esm", contents } },
             },
             env: {
               DB: { type: "d1", id: "site" },
@@ -72,7 +75,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
     };
   }
 
-  const runtime = new Miniflare(options(current));
+  const runtime = new Miniflare(await options(current));
   startup.defer(() => runtime.dispose());
   const staff = (await runtime.ready).href;
 
@@ -93,11 +96,11 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
     dependencies = next.dependencies;
     const updated = next.runtime;
     try {
-      await runtime.setOptions(options(updated));
+      await runtime.setOptions(await options(updated));
       await initialize();
       current = updated;
     } catch (error) {
-      await runtime.setOptions(options(current));
+      await runtime.setOptions(await options(current));
       throw error;
     }
   }
@@ -160,7 +163,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   if (!site) throw new Error("Vite did not start a local server.");
   // Vite picks its port after connecting to the Runtime through the dev registry.
   siteOrigin = new URL(site).origin;
-  await runtime.setOptions(options(current));
+  await runtime.setOptions(await options(current));
   const response = await fetch(new URL("/api/ready", site));
   if (!response.ok || (await response.text()) !== runId) {
     throw new Error("The site failed to read from this run's Runtime.");

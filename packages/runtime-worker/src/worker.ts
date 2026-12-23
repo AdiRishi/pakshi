@@ -14,6 +14,7 @@ import {
   type UploadResult,
 } from "@repo/forms-contract";
 import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
+import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import {
   makeRecords,
   type RecordsApi,
@@ -21,6 +22,7 @@ import {
   type Values,
   type WriteResult,
 } from "@repo/records";
+import { ModuleCatalogue } from "@repo/runtime-rpc";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -103,6 +105,7 @@ function assemble(env: Bindings) {
     if (forms) yield* forms.initialize();
     if (media) yield* Effect.promise(() => media.initialize());
     if (content) yield* Effect.promise(() => content.initialize());
+    if (env.CONFIG.extensions) yield* SiteApi.catalogue.initialize(env.DB, env.CONFIG);
     return env.RUN_ID;
   });
   return {
@@ -149,8 +152,20 @@ const isMediaSize = Schema.is(MediaSize);
 
 export class SiteApi
   extends WorkerEntrypoint<Bindings>
-  implements SiteContract, ContentApi, MediaApi, AuthApi, RecordsApi
+  implements SiteContract, ContentApi, MediaApi, AuthApi, RecordsApi, ModuleBinding
 {
+  static readonly catalogue = new ModuleCatalogue();
+
+  invoke(request: ModuleRequest) {
+    const { DB, CONFIG } = this.env;
+    return runSite(
+      SiteApi.catalogue.invoke(DB, CONFIG, request, async ({ cookie, guest }) => ({
+        user: cookie ? await this.authUser(cookie) : null,
+        guestId: guest ? await runSite(identifyGuest(DB, guest)) : null,
+      })),
+    );
+  }
+
   async authHandle(request: Request): Promise<Response> {
     const service = siteAuth(this.env);
     if (!service) return new Response(null, { status: 404 });

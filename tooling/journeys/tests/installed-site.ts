@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 
 import { request, test as base } from "@playwright/test";
 import { installPreview } from "@repo/package-checks/preview";
-import { Option, Schema } from "effect";
+import { Option, Predicate, Schema } from "effect";
 
 const run = promisify(execFile);
 
@@ -73,12 +73,16 @@ const readReady = Schema.decodeUnknownOption(
 );
 
 export async function launch(
-  cwd: string,
+  project: string | { directory: string; catalogue: string },
   ...flags: ("--built" | "--fresh" | `--owner=${string}`)[]
 ) {
   await using resources = new AsyncDisposableStack();
+  const cwd = Predicate.isString(project) ? project : project.directory;
   const cli = spawn(join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], {
     cwd,
+    env: Predicate.isString(project)
+      ? process.env
+      : { ...process.env, PAKSHI_CATALOGUE: project.catalogue },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const closed = once(cli, "close");

@@ -13,7 +13,9 @@
     "@repo/bindings": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
-    "@repo/runtime-worker": "workspace:*"
+    "@repo/runtime-worker": "workspace:*",
+    "effect": "catalog:",
+    "esbuild": "catalog:"
   },
   "devDependencies": {
     "@repo/d1": "workspace:*",

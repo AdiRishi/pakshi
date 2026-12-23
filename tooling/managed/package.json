@@ -16,6 +16,7 @@
     "@repo/publish-worker": "workspace:*",
     "@repo/recovery-kit": "workspace:*",
     "@repo/release-format": "workspace:*",
+    "@repo/runtime-assembly": "workspace:*",
     "@repo/site-build": "workspace:*",
     "esbuild": "catalog:",
     "zod": "catalog:"

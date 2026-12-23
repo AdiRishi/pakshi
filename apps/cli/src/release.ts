@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
+import { assembleRuntime } from "@repo/runtime-assembly";
 import { captureBuild, loadBuild } from "@repo/site-build";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -9,11 +10,13 @@ import * as Option from "effect/Option";
 import { owner, studioAccess } from "./studio.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
+export const catalogue = process.env.PAKSHI_CATALOGUE;
 const webhook = {
   destination: process.env.PAKSHI_WEBHOOK_DESTINATION,
   url: process.env.PAKSHI_WEBHOOK_URL,
   secret: process.env.PAKSHI_WEBHOOK_SECRET,
 };
+delete process.env.PAKSHI_CATALOGUE;
 delete process.env.PAKSHI_WEBHOOK_DESTINATION;
 delete process.env.PAKSHI_WEBHOOK_URL;
 delete process.env.PAKSHI_WEBHOOK_SECRET;
@@ -68,7 +71,7 @@ async function publishSite(
   const options = {
     accountId,
     name,
-    runtimeSource,
+    runtimeSource: await assembleRuntime(runtimeSource, selected.config, catalogue),
     build: selected,
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
     webhook: simulateEmail ? undefined : webhook,

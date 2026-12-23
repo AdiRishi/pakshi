@@ -36,3 +36,5 @@ export function createClient<Binding>(
     Object.entries(config.modules).map(([name, module]) => [name, module.client(binding, options)]),
   );
 }
+
+export { defineSiteModule, type Invoke, type SiteExtension } from "./module.ts";
