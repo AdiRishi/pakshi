@@ -1,0 +1,135 @@
+---
+title: "Selling an audio walk"
+description: "Weekend Walks uses the same checkout for one recording, a monthly library pass, and a printed map that guests can order."
+sidebar:
+  order: 3
+---
+
+> Let people listen to the first stop for free. If they buy the whole walk, give them a journal so they can check off the stops as they go. They should be able to pick it up on another phone.
+
+Weekend Walks already has [sign-in for group bookings](/group-walks#give-groups-a-booking-history). The agent can reuse that login. The first stop is public. Each time someone tries to play a later stop, the server needs to know whether that listener has access to Harbour Loop.
+
+## Sell one recording
+
+The agent adds Payments and Access. Payments provides Checkout. Access records who can play the recording and why. The club can sell the recording without a cart or inventory.
+
+The agent defines an offer for the recording. In this pseudocode, `harbour-audio` identifies the offer and `harbour-loop` identifies the resource it unlocks.
+
+```ts title="The club's first offer"
+const offers = {
+	"harbour-audio": {
+		price: { amount: 800, currency: "GBP" },
+		fulfilment: personalAccess("harbour-loop"),
+	},
+}
+
+const modules = {
+	...existingModules,
+	access: access(),
+	checkout: checkout({ offers }),
+}
+```
+
+The site shows **Buy for £8**. The offer stores the amount in pence. When the listener chooses to buy, the site creates a purchase ID and keeps it across retries.
+
+```ts title="Start checkout on the server"
+const checkout = await site.checkout.start({
+	offer: "harbour-audio",
+	idempotencyKey: purchase.id,
+	recipient: await site.auth.requireUser(),
+})
+```
+
+Selecting `harbour-audio` tells TypeScript that this offer needs a recipient. If the agent leaves out `recipient`, the editor can suggest `site.auth.requireUser()`. Checkout still verifies the session and saves the recipient before contacting the payment provider.
+
+The club connects its merchant account privately. In a preview the same button opens a simulated checkout. For a live purchase the [payment adapter](/capabilities/payments) supplies either a hosted payment page or the details for an embedded payment form. The club can switch to another provider that supports the same offer without changing the server function.
+
+If the Runtime never receives the provider's reply, Checkout can return `pending`. The site shows **Checking payment** and keeps the same purchase ID. Opening a second checkout could charge the listener twice.
+
+## The buyer closes the tab
+
+The buyer pays on a laptop, closes the tab, and heads out with a phone. The provider confirms the charge after the laptop has gone offline.
+
+Pakshi receives the provider's webhook, verifies the payment, and grants access to the saved recipient. The site never needs to see a successful browser redirect. If the provider repeats the message, the Runtime [fulfils the purchase once](/capabilities/checkout#fulfil-the-purchase).
+
+At the second stop, the listener signs in on the phone. The server checks access before serving the private audio.
+
+```ts title="Play a stop on Harbour Loop"
+if (stop.number === 1) return playSample()
+
+if (!(await site.access.has("harbour-loop"))) {
+	return showPurchaseOptions()
+}
+
+return streamPrivateAudio(stop)
+```
+
+Here `stop` comes from the site's own Harbour Loop track list. The site chooses the free sample and implements the player. Pakshi checks the signed-in customer's grants. A private file must pass the same check even when requested directly.
+
+## Remember the last stop
+
+The club wants each purchase to come with a fresh field journal. Pakshi knows that a payment cleared. Only the club knows what a walker should find in a journal.
+
+The agent defines a private `journals` collection and registers a handler for `checkout.paid`. The handler runs in the site's own code with the recipient saved at checkout. It needs no browser session.
+
+```ts title="Start a journal for the purchased walk"
+export default on("checkout.paid", async ({ checkout, site }) => {
+	if (checkout.offer !== "harbour-audio") return
+
+	await site.data.journals.createIfAbsent(checkout.id, {
+		customerId: checkout.recipientId,
+		visitedStops: [],
+	})
+})
+```
+
+The player can open as soon as Access grants the recording. Suppose the handler creates the journal but its reply gets lost. By the time Pakshi retries, the walker has checked off two stops. Using the checkout ID and `createIfAbsent` preserves both entries. [Jobs and workflows](/architecture/execution#follow-one-delivery) follows that retry through the two Workers.
+
+## Offer the whole library
+
+Six recordings later, the club introduces a monthly pass. The agent enables Subscriptions and adds an offer that grants access to the library while the subscription is active. The host checks that the merchant account supports recurring billing before publishing the offer.
+
+```ts title="Start a monthly pass"
+await site.checkout.start({
+	offer: "library-monthly",
+	idempotencyKey: purchase.id,
+	subscriber: await site.auth.requireUser(),
+})
+```
+
+The player still calls `site.access.has("harbour-loop")`. A listener who bought Harbour Loop before joining can acquire access to the same recording twice.
+
+| What happened | Harbour Loop | A walk included only in the pass |
+| --- | --- | --- |
+| Bought Harbour Loop | Can play | Sample only |
+| Joined the library | Can play | Can play |
+| Membership ended | Can play | Sample only |
+
+Access keeps the two grants separate. Subscriptions can withdraw the membership grant without revoking a purchase. The player needs one access check regardless of how the listener acquired the recording. The club can [check a whole page of recordings at once](/architecture/modules#offer-operations-that-work-on-lists).
+
+## Add a printed map
+
+The club starts selling folded maps at the meeting point. A visitor can order one for collection without creating an account. This offer requires Orders. It has no audio recipient.
+
+```ts title="Order a map for collection"
+await site.checkout.start({
+	offer: "printed-map",
+	idempotencyKey: purchase.id,
+})
+```
+
+Only when visitors want to buy a map and the audio together does the club need a cart. At that point the agent adds Commerce. The cart contents can change while the site is running, so the agent asks Checkout [what the cart needs](/capabilities/checkout#sell-a-cart) before showing a final price.
+
+## A different agent takes over
+
+By the next season, the original developer has left. The club asks a new agent to redesign the calendar and add an optional distance to each walk. On Pakshi Cloud, an authorised developer can retrieve the exact source snapshot associated with the live build.
+
+```sh
+pakshi pull weekend-walks
+```
+
+The new agent finds the lockfile, project instructions, and migrations in the recovered source. The [release check](/architecture/migrations#ask-before-guessing-at-a-rename) catches a change that would hide the meeting points staff have already entered. A standalone team supplies the same files from its own repository.
+
+After the redesign, Harbour Loop must still start at the clock tower. The group must still see Friday's booking. The listener must still have access and find the same two stops in the journal. If the club rolls back the calendar, today's map orders must survive.
+
+[System architecture](/system) explains how Pakshi can replace all of the site's code while preserving those records.

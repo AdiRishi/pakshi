@@ -3,54 +3,69 @@ title: "Checkout and fulfilment"
 description: "Checkout records what the buyer agreed to and who should receive it. Fulfilment uses that record even if the buyer closes the browser."
 ---
 
-Priya pays for a course recording and closes the browser. The provider confirms the charge several minutes later. When Priya signs in again, she should be able to watch the recording.
+A visitor [buys the Harbour Loop audio walk](/audio-walks) and comes back for a printed map. Both buttons start checkout. The recording needs a listener to receive access. The map needs an order that staff can find at the collection point.
 
-Before contacting the provider, Checkout saves the terms and the recipient. [Payments](/capabilities/payments) verifies the charge. Access grants the recording to the saved recipient. None of these steps requires Priya to keep her browser open.
-
-Checkout is part of `@pakshi/payments`. It coordinates the [modules each offer requires](/architecture/modules#which-modules-a-site-needs). The provider adapter handles the financial operation without knowing how to enrol a learner or ship an order.
+Checkout is part of `@pakshi/payments`. It coordinates the [modules each offer requires](/architecture/modules#which-modules-a-site-needs). [Payments](/capabilities/payments) verifies the charge. The adapter can process both sales without knowing how to grant access or prepare an order.
 
 ## Sell a single item
 
-The site author defines an offer and selects what a successful purchase delivers. Each fulfilment module declares the inputs it needs. A grant of personal access requires a verified recipient. The site decides how to establish that recipient. The buyer and recipient can differ, for example when an employer pays for an employee's course.
+The site author defines the result of a purchase. Each fulfilment module declares the inputs it needs. The club initially sells three products.
 
-Abhyas offers three products.
+| Offer | Input specific to this offer | What the customer receives |
+| --- | --- | --- |
+| `harbour-audio` | Verified recipient | Access to Harbour Loop |
+| `library-monthly` | Verified subscriber | Access to the library for each paid period |
+| `printed-map` | Collection at the meeting point, guest orders allowed | An order ID |
 
-- **Course recording.** Abhyas sells the recording directly to the learner. The learner signs in and receives access. This offer needs no cart or stock.
-- **Library membership.** The subscriber signs in. The merchant account must support recurring billing.
-- **Printed guide.** A guest can buy the guide and receive an order ID. If Abhyas posts it, the buyer must supply a delivery address before accepting the final price.
+The club sells audio directly to the signed-in listener. Another site could let a buyer purchase access for a different recipient. Enabling Auth leaves guest orders available for the map.
 
-Enabling Auth for the recording leaves guest purchases available for the guide. In both examples, the site creates an idempotency key when the buyer begins the purchase.
+The purchase ID in each example is generated when the buyer decides to buy. The same ID must survive a double-click or a lost reply.
 
 <CodeGroup>
 
-```ts title="Course recording" {3}
+```ts title="Audio walk" {3}
 const checkout = await site.checkout.start({
-	offer: "guided-course",
+	offer: "harbour-audio",
 	recipient: await site.auth.requireUser(),
-	idempotencyKey: coursePurchase.id,
+	idempotencyKey: audioPurchase.id,
 	presentation: "embedded",
 })
 ```
 
-```ts title="Printed guide"
+```ts title="Printed map"
 const checkout = await site.checkout.start({
-	offer: "printed-guide",
-	idempotencyKey: guidePurchase.id,
+	offer: "printed-map",
+	idempotencyKey: mapPurchase.id,
 	presentation: "hosted",
 })
 ```
 
 </CodeGroup>
 
-Selecting `guided-course` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the learner's customer record through Customers. Checkout saves that record's ID as the recipient. For `printed-guide`, the SDK requires no recipient.
+Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the listener's customer record through Customers. Checkout saves that record's ID as the recipient. For `printed-map`, the SDK requires no recipient.
 
-A guest who buys the guide gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session or a verified order link before returning those details.
+A guest who buys the map gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session or a verified order link before returning those details.
 
 `presentation` chooses between a page on the provider's site and a form inside this one. [The adapter contract](/capabilities/payments#what-an-adapter-must-do) explains both.
 
 ## Sell a cart
 
-When a buyer fills a cart, the compiler cannot know what is in it. The site asks the Runtime what the cart needs by calling `site.checkout.prepare({ cartId })`. There are three possible results.
+A guest has a printed map in the cart. They add Harbour Loop. The cart now needs a listener. If they remove the recording, they can proceed as a guest again. If they choose postage instead of collection, the site also needs a delivery address.
+
+TypeScript cannot predict the contents of a cart. It can tell the agent what each result makes available.
+
+```ts title="Prepare the current cart on the server"
+const plan = await site.checkout.prepare({ cartId })
+
+switch (plan.status) {
+	case "incomplete":
+		return askFor(plan.requirements)
+	case "blocked":
+		return explain(plan.reason)
+	case "ready":
+		return reviewQuote(plan.quote)
+}
+```
 
 | Result | Meaning | What the site should do |
 | --- | --- | --- |
@@ -64,9 +79,18 @@ The Commerce module owns products, variants, price lists, stock, carts, and ship
 
 ### Apply a custom discount
 
-Suppose partner organizations get 15% off when they book ten or more places. If staff also send payment links, the discount must be the same on the website and in those links. The site author registers one discount hook, and the Runtime calls it every time it calculates a price for that offer.
+The club adds a fourth offer, a private walk priced per person. Partner organizations get 15% off for groups of ten or more. A discount calculated only on the website would disappear when a coordinator sends a payment link from Studio. The site author registers a pricing hook on the group offer so both routes use the same rule.
 
-The hook receives the details of the purchase. It returns a discount, or `null` to charge the normal price. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout. For a payment link created by staff, that is the release that is live when the price is calculated.
+```ts title="Discount for a private walk"
+export default defineDiscount("private-walk", async ({ customerId, quantity }) => {
+	if (quantity < 10 || !(await isPartner(customerId))) return null
+	return { percentOff: 15, label: "Partner group rate" }
+})
+```
+
+At £10 per person, ten places cost a partner £85. Reducing the group to nine removes the discount and raises the price to £90. The buyer must review a new quote before paying.
+
+The club supplies `isPartner`. The hook receives the buyer's customer ID even when a coordinator creates the link. It returns a proposed discount or `null` for the standard rate. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout. For a payment link created by staff, that is the release that is live when the price is calculated.
 
 - **If the hook fails,** Checkout stops the calculation and preserves the cart for a retry. Charging full price would ignore a discount the buyer may have been promised.
 - **The hook must only calculate.** It can run many times for one purchase, so it must not send emails or save anything.
@@ -98,10 +122,10 @@ When the payment is verified, the Runtime saves the payment and the work needed 
 Each module then does its part.
 
 - **Orders** records an order for physical goods. The order ID is different from the checkout ID, because a checkout is an attempt and may never lead to an order.
-- **Access** records permission to view something, together with the reason for it. Suppose a learner buys a recording and later joins a membership that includes it. If they cancel the membership, only the permission from the membership ends. They keep the recording they bought.
+- **Access** records permission to view something, together with the reason for it. When a [library pass expires](/audio-walks#offer-the-whole-library), the customer keeps any audio walks they bought separately.
 - **Subscriptions** tracks recurring payments, and changes only the access that comes from them. Before a site can remove this module, its active subscriptions have to be cancelled or moved, because customers would otherwise keep paying for something they can no longer use.
 
-A site can also run its own code after a payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) follows an example that creates a study plan.
+A site can also run code after payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) traces how the club creates a journal for the listener and recovers from a lost reply.
 
 ## Refunds, tax, and shipping
 

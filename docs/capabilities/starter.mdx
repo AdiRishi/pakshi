@@ -18,8 +18,8 @@ If the agent cannot edit files or run commands, the guide instructs it to return
 ## What the generator creates
 
 ```sh title="Create a site"
-pnpm create pakshi abhyas
-cd abhyas
+pnpm create pakshi weekend-walks
+cd weekend-walks
 pnpm dev
 ```
 
@@ -27,7 +27,7 @@ The generator creates one TanStack Start application with React, TypeScript, Vit
 
 <FileTree>
 
-- **`abhyas/`**
+- **`weekend-walks/`**
   - `AGENTS.md` Instructions for this version of Pakshi
   - `pakshi.config.ts` The modules this site uses
   - `package.json`
@@ -42,7 +42,6 @@ The generator creates one TanStack Start application with React, TypeScript, Vit
     - **`studio/`** Optional staff views
 
 </FileTree>
-
 
 The starter includes a working page that staff can edit. The tree shows how the site grows as the author adds collections, forms, actions, and custom Studio screens. The generator only creates directories the starter uses.
 
@@ -60,7 +59,7 @@ The generator writes the following instructions for the site author into `AGENTS
 
 For local review the agent gives the owner the local addresses and explains where they work. Standalone teams use their own preview procedure. For a requested Pakshi Cloud preview, the CLI follows the [project and sign-in rules](/operations/ownership#share-a-preview).
 
-`pakshi preview` reports the visitor URL, build ID, exact expiry with time zone, and simulated services. The agent checks the main task on that build before sharing it. The CLI keeps the single-use invitation for an anonymous preview out of shared output. The agent delivers it privately to the owner with instructions for **Keep this site**.
+`pakshi preview` reports the visitor URL, build ID, exact expiry with time zone, and simulated services. The agent checks the main task on that build before sharing it. For [Weekend Walks](/product), that means publishing a change in Studio and checking the meeting point on the public calendar. The CLI keeps the single-use invitation for an anonymous preview out of shared output. The agent delivers it privately to the owner with instructions for **Keep this site**.
 
 ## Site commands
 

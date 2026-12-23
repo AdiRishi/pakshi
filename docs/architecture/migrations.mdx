@@ -3,7 +3,7 @@ title: "Schema changes and upgrades"
 description: "Site authors change collections independently of Runtime upgrades. Both paths must preserve existing data and support code still in use."
 ---
 
-Adding dietary requirements to a booking changes the site's schema. Upgrading the Auth module changes Pakshi's tables. The site author must be able to ship the field on the current Runtime, and the operator must be able to upgrade the Runtime without rebuilding the site.
+Adding an optional distance to each walk changes the site's schema. Upgrading the Auth module changes Pakshi's tables. The site author must be able to ship the field on the current Runtime, and the operator must be able to upgrade the Runtime without rebuilding the site.
 
 ## Track three versions
 
@@ -29,38 +29,38 @@ The project's source includes a snapshot of the deployed schema and the author's
 
 ## Ask before guessing at a rename
 
-Suppose the author changes this field.
+While redesigning the calendar, the new agent adds a distance field and renames `meetingPoint` to `startLocation`.
 
 <Diff
   lang="ts"
-  old={`instructor: text(),
+  old={`meetingPoint: text(),
 `}
-  new={`teacher: text(),
+  new={`startLocation: text(),
 `}
 />
 
-This might be a rename, or it might be one field removed and an unrelated one added. The code alone does not say which. If Pakshi guesses wrongly, 286 instructor names disappear from the site. The release check must stop and explain.
+This might be a rename, or it might be one field removed and an unrelated one added. The code alone does not say which. If Pakshi guesses wrongly, the club could lose 286 meeting points, including the correction to Harbour Loop. The release check must stop and explain.
 
 ```text title="Release check"
-Courses, 312 records
-  summary      New optional field
-  instructor   Removed field with 286 stored values
-  teacher      New field
+Walks, 286 records
+  distanceKm      New optional field
+  meetingPoint    Removed field with 286 stored values
+  startLocation   New field
 
-Publication paused. If teacher is the new name for instructor,
-set key: "instructor" on it to keep the values. Otherwise, mark
-instructor as retired and say how older releases will work.
+Publication paused. If startLocation is the new name for
+meetingPoint, set key: "meetingPoint" on it to keep the values.
+Otherwise, retire meetingPoint and explain how older releases will work.
 ```
 
-The new optional `summary` field in the same release is harmless and needs no decision.
+Existing walks can omit `distanceKm`, so that addition needs no decision.
 
 Every field has a permanent identity in storage that is separate from its name in the code. To confirm a rename, the author gives the new field the old field's key.
 
 ```ts title="Confirm a rename"
-teacher: text({ key: "instructor" }),
+startLocation: text({ key: "meetingPoint" }),
 ```
 
-The old values then appear under the new name. The previous release still asks for `instructor` while the new one is being deployed, so the Runtime has to accept both names and store them in the same place. If the author later reuses an old name for something different, it gets a new identity.
+Harbour Loop now returns `"Clock tower"` in `startLocation`. The previous release still asks for `meetingPoint` while the new one is being deployed, so the Runtime has to accept both names and store them in the same place. If the author later reuses an old name for something different, it gets a new identity.
 
 Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
 
@@ -70,12 +70,12 @@ Removing a field, or disabling a module, only hides its data. Actually deleting 
 
 ## Replace a field with a relationship
 
-Some changes need application logic. Suppose courses store an instructor's name as text, and the site now wants proper instructor profiles. Matching names to profiles is a job for TypeScript, and old code may still be writing names while it runs.
+A rename preserves the value as it stands. Creating [shared leader profiles](/architecture/data#define-a-collection) from a list of names requires a different migration. Suppose an existing site stored the leader of each walk as free text. Two people may share a name, and a staff member may edit a walk while the migration runs.
 
-1. **Add the new structure beside the old one.** Create the instructors collection and an optional reference on each course. Update the code that saves courses, so that it either sets the reference or marks the course for processing. Any old code that can do neither has to stop first, or those edits have to be paused.
-2. **Process existing records in small batches.** The Runtime picks a batch of courses, notes their versions, and passes them to the site's transformation function, along with a way to look up the instructors it needs. That function runs in a separate Worker with no direct database access, because the site author wrote it. Every batch must use the same saved version of the function, even if the site is deployed again halfway through.
-3. **Check and save each result.** The Runtime validates what the function returns and saves it only if the course has not changed in the meantime. If an editor changed the course, it is processed again later. If a name matches two instructors, staff have to choose.
-4. **Record progress along with the work.** If the job crashes, it continues from where it stopped and never skips an unresolved record. Switch the site to the new reference only when no course is left without one.
+1. **Add the new structure beside the old one.** Create the leaders collection and an optional reference on each walk. Update the code that saves walks, so that it either sets the reference or marks the walk for processing. Any old code that can do neither has to stop first, or those edits have to be paused.
+2. **Process existing records in small batches.** The Runtime picks a batch of walks, notes their versions, and passes them to the site's transformation function, along with a way to look up the leaders it needs. That function runs in a separate Worker with no direct database access, because the site author wrote it. Every batch must use the same saved version of the function, even if the site is deployed again halfway through.
+3. **Check and save each result.** The Runtime validates what the function returns and saves it only if the walk has not changed in the meantime. If an editor changed the walk, it is processed again later. If a name matches two leaders, staff have to choose.
+4. **Record progress along with the work.** If the job crashes, it continues from where it stopped and never skips an unresolved record. Switch the site to the new reference only when no walk is left without one.
 
 ### Tighten rules last
 

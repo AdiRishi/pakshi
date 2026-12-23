@@ -28,13 +28,13 @@ Check the staff inboxes to confirm where submissions actually went. If uploaded 
 
 ## Before caching public pages
 
-Load a public catalogue page so that it is cached. Then open it as an editor, as a signed-in learner, and as a visitor to a different project. None of them may see another person's version.
+Cache the public calendar, then open it as an editor, a signed-in walker, and a visitor to a different project. None of them may see another person's version.
 
-Next, publish a correction and withdraw a course. Check the Runtime immediately after commit, then confirm that [the caching entrypoint](/capabilities/content#refresh-pages-after-publishing) clears both pages and their underlying data. Simulate a missed purge and verify that expiry removes the stale content. A route that requires immediate withdrawal must bypass shared caching.
+Next, correct a meeting point and withdraw a walk. Check the Runtime immediately after commit, then confirm that [the caching entrypoint](/capabilities/content#refresh-pages-after-publishing) clears both pages and their underlying data. Simulate a missed purge and verify that expiry removes the stale content. A route that requires immediate withdrawal must bypass shared caching.
 
 ## Before promising speed or cost
 
-Measure complete requests from India, Mauritius, and the UK. Test a page with many images and scripts, a catalogue that checks access for a list of courses, and a checkout with a discount hook. For each, record the following.
+Measure complete requests from India, Mauritius, and the UK. Test a page with many images and scripts, a library that checks access for a list of audio walks, and a checkout with a discount hook. For each, record the following.
 
 - The response time when the Workers have just started, and when they are already running
 - The number of Worker invocations, compared with Cloudflare's limit of 32

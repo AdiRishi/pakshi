@@ -1,0 +1,138 @@
+---
+title: "Taking group bookings"
+description: "Weekend Walks adds a shared inbox, lets staff change the form, and builds a booking calendar with rules specific to the club."
+sidebar:
+  order: 2
+---
+
+> Can we put a button on the [Harbour Loop page](/product) so groups can ask for a private walk? Anyone on our team should be able to pick up the request.
+
+The agent asks, "If someone chooses Friday, are they booked?"
+
+> No. We have to find a walk leader first.
+
+That answer determines what the first version needs. The visitor needs a receipt. The organisers need a shared inbox. The club can handle both without reserving a leader's time or requiring visitors to sign in.
+
+## Add a form to the existing site
+
+The agent installs `@pakshi/forms` and registers Forms alongside Content. The new key in `modules` gives the site its `site.forms` methods.
+
+```ts pakshi.config.ts {5}
+export default defineSite({
+	collections: { walks },
+	modules: {
+		content: content(),
+		forms: forms({ definitions: { "group-enquiry": groupEnquiry } }),
+	},
+})
+```
+
+The [form definition](/capabilities/forms#declare-the-form) supplies the first questions and lists the controls the page can render. A visitor enters an email address, a group size of five, and a preferred date. The site's server function sends the answers with the revision the visitor saw.
+
+```ts title="Submit a group enquiry"
+const result = await site.forms.submit("group-enquiry", {
+	revision: displayedRevision,
+	idempotencyKey: submissionKey,
+	answers,
+})
+```
+
+Forms returns a receipt after saving the answers. The visitor sees **Request received** and a reference. An organiser opens the same reference in Studio and sees the answers. The public site can submit an enquiry, but only an authorised staff client can read the inbox.
+
+What if the visitor taps **Send** again after losing the connection? The site reuses the key it created for the first attempt. Forms recognises the [same visitor and answers](/capabilities/forms#accept-each-submission-once) and returns the same receipt. The organisers see one request.
+
+## Let the organisers change the questions
+
+Every organiser asks the same follow-up question. Would the group prefer a morning or afternoon start?
+
+An organiser adds a required choice in Studio and publishes the form. The next visitor sees both options because the agent already provided a choice control. The same server function loads the updated questions by form ID.
+
+```ts title="Render the current form"
+const form = await site.forms.get("group-enquiry")
+if (!form) return showUnavailable()
+return renderQuestions(form.questions, form.revision)
+```
+
+Someone already filling in the old form gets a chance to answer the new question. A submission the club accepted yesterday still shows yesterday's questions. Deploying the site again preserves the organiser's edit.
+
+The organisers can reword **How many places?** or move it to the top. They cannot remove the number field while site code depends on it. The [form builder](/capabilities/forms#let-staff-edit-the-questions) checks that distinction when staff publish.
+
+## Notify the duty organiser
+
+> The inbox works. Can whoever is on duty get an email too?
+
+The agent changes one setting in the existing Forms configuration.
+
+<Diff
+  lang="ts"
+  old={`forms: forms({
+	definitions: { "group-enquiry": groupEnquiry },
+}),
+`}
+  new={`forms: forms({
+	definitions: { "group-enquiry": groupEnquiry },
+	notify: "duty",
+}),
+`}
+/>
+
+That setting adds a dependency on Email. In a preview, Pakshi sends notifications to a test inbox. In production, the club connects an email provider and assigns a recipient to `duty`. The host checks both before the release goes live. The submission code stays the same.
+
+If the provider goes offline on Friday, the organisers still see Friday's requests. Pakshi [saves the pending notification with the enquiry](/architecture/execution#choose-how-to-start-the-work) and retries delivery. Changing provider later leaves the form and its answers intact.
+
+## Give groups a booking history
+
+The club now wants groups to propose several dates and come back to check which one the club confirmed. The agent asks who should see a request.
+
+> Just the person who made it and our coordinators. Only a coordinator can confirm a date, and it must be one the group offered.
+
+The club keeps **Ask a question** available to guests. A new **Request a date** button takes visitors through sign-in. The agent enables Auth and adds a private `bookings` collection to the club's application.
+
+A visitor requests five places and proposes Tuesday or Friday. The site's server code records the visitor's verified user ID in `requestedBy`, the two dates in `requestedDates`, and a status of `pending`. The original guest enquiries stay in the staff inbox. Signing in with a matching email address grants no access to them.
+
+When the visitor returns, **My bookings** shows the pending request. The server takes the user ID from the session so visitors cannot request a different group's bookings by changing the URL.
+
+```ts title="Load the group's bookings"
+const user = await site.auth.requireUser()
+const { items } = await site.data.bookings.list({
+	where: { requestedBy: user.id },
+})
+
+return items.map(({ requestedDates, status, confirmedDate }) => ({
+	requestedDates,
+	status,
+	confirmedDate,
+}))
+```
+
+## Confirm a date in Studio
+
+At first, coordinators can find pending bookings in Studio's record browser. Once several groups want the same week, a calendar is more useful. The agent adds a [custom staff screen](/capabilities/identity#custom-staff-screens-and-actions) that groups requests by proposed date.
+
+A walk leader is free on Friday. A coordinator clicks **Confirm Friday** on the pending request. The calendar calls a server action the agent wrote for the club.
+
+```ts src/actions/confirm-booking.ts
+const actor = await site.auth.requireStaff()
+if (!canConfirmBookings(actor)) return { status: "forbidden" }
+
+const booking = await site.data.bookings.get(id)
+if (!booking) return { status: "missing" }
+if (booking.version !== reviewedVersion) return { status: "conflict" }
+if (booking.status !== "pending") return { status: "conflict" }
+if (!booking.requestedDates.includes(date)) return { status: "invalid" }
+
+return site.data.bookings.update(id, {
+	ifVersion: reviewedVersion,
+	changes: { status: "confirmed", confirmedDate: date },
+})
+```
+
+Pakshi verifies the staff member's identity. The club's `canConfirmBookings` function decides whether that person is a coordinator. The club also decides which dates are valid. Another site could let staff propose a third date without changing Pakshi.
+
+If another coordinator has just confirmed Tuesday, the [version check](/architecture/data#save-against-the-version-the-person-saw) prevents Friday from overwriting that choice. Otherwise, the visitor sees **Confirmed for Friday** under **My bookings**.
+
+At this point the club has a booking system. The agent built it with Auth, private records, and a staff action. If the club later sells a fixed number of places on public walks, it could [install a reservations module](/architecture/modules#ways-to-extend-pakshi) to prevent two visitors taking the last place.
+
+Some visitors would prefer to walk the route on their own. The club has recorded a short story for each stop on Harbour Loop.
+
+[Next, the club sells the audio walk and adds a membership.](/audio-walks)
