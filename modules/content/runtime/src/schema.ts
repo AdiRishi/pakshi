@@ -88,7 +88,6 @@ function storageField(field: Field): Field {
 
 async function checkLegacy(
   db: D1Database,
-  config: ContentConfig,
   name: string,
   collection: Collection,
   columns: ReadonlySet<string>,
@@ -129,8 +128,7 @@ async function checkLegacy(
   for await (const row of snapshots) {
     const values = decodeValues(row.data);
     const errors = validateValues(
-      config,
-      name,
+      collection.fields,
       values,
       row.kind === "publish" || row.kind === "schedule",
     );
@@ -150,12 +148,7 @@ async function checkLegacy(
   }
 }
 
-function projection(
-  db: D1Database,
-  config: ContentConfig,
-  name: string,
-  collection: Collection,
-): CollectionTable {
+function projection(db: D1Database, name: string, collection: Collection): CollectionTable {
   const source = table(name);
   const ddl: string[] = [];
   for (const [key, field] of scalarFields(collection)) {
@@ -192,7 +185,7 @@ function projection(
       const type = field.type === "number" || field.type === "boolean" ? "REAL" : "TEXT";
       return { ...base, column: { name: column(name), type, notNull: false } };
     }),
-    checkLegacy: (columns) => checkLegacy(db, config, name, collection, columns),
+    checkLegacy: (columns) => checkLegacy(db, name, collection, columns),
     systemColumns: [
       "id TEXT NOT NULL REFERENCES content_entries(id)",
       "locale TEXT NOT NULL",
@@ -250,7 +243,7 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
   const projections = await planCollections(
     db,
     Object.entries(config.collections).map(([name, collection]) =>
-      projection(db, config, name, collection),
+      projection(db, name, collection),
     ),
   );
   return [

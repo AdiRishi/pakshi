@@ -49,7 +49,9 @@ The starter calls `site.content.preview(token, { fallback: true })` and renders 
 
 ## Schedule publication
 
-Choose **Later** during review. The Runtime saves the reviewed snapshot. Later draft edits do not change that snapshot. When the scheduled time arrives, the host checks the publisher's current access. Removing that access cancels publication. Withdrawing the translation cancels its pending job. Publishing a shared correction also cancels conflicting schedules in other languages.
+Choose **Later** during review. The Runtime saves the reviewed snapshot. Later draft edits do not change that snapshot. If a release hides a field before publication, the scheduled revision still applies the approved value or removal. Shared changes reach every live language. Each translation keeps its own published text and images.
+
+When the scheduled time arrives, the host checks the publisher's current access. Removing that access cancels publication. Withdrawing the translation cancels its pending job. Publishing a shared correction also cancels conflicting schedules in other languages.
 
 ## Who can see drafts
 

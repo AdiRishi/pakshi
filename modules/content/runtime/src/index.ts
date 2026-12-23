@@ -18,7 +18,7 @@ import { initializeCollections } from "@repo/schema-plan";
 import { changes } from "./changes.js";
 import { draftQueries, draftValues, readDraft, type DraftRow } from "./drafts.js";
 import { publicQueries } from "./queries.js";
-import { column, decodeValues, digest, planSchema } from "./schema.js";
+import { column, decodeValues, digest, planSchema, storedCollection } from "./schema.js";
 import { missingReferences, visibleValues } from "./values.js";
 
 export { InvalidDraftCursor } from "./drafts.js";
@@ -56,8 +56,8 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
   }
 
   async function mutate(name: string, operation: Operation, actor: string): Promise<Change> {
-    const collection = collections.get(name);
-    if (!collection) return { status: "missing" };
+    const visible = collections.get(name);
+    if (!visible) return { status: "missing" };
     const { action, input } = operation;
     const { locale } = input;
     if (!config.locales.includes(locale)) return invalid("locale", "locale");
@@ -66,10 +66,12 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     if (input.id !== undefined && !current) return { status: "missing" };
     if (current?.draft.version !== input.version) return { status: "conflict" };
 
+    // A schedule freezes the full publication, including the absence of cleared shared fields.
+    const collection = action === "due" ? await storedCollection(db, name, visible) : visible;
     let data: Values = current?.draft.data ?? {};
     if (action === "save") data = input.data;
     if ((action === "cancel" || action === "withdraw") && current) data = draftValues(current.row);
-    if (operation.action === "due") data = visibleValues(collection.fields, operation.data);
+    if (operation.action === "due") data = operation.data;
     if (action === "restore") {
       const revision = await db
         .prepare("SELECT data FROM content_revisions WHERE id=? AND locale=? AND revision=?")
@@ -83,7 +85,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     const edit = action === "save" || action === "restore";
     const publish = action === "publish" || action === "due";
     if (edit || publish || action === "schedule") {
-      const errors = validateValues(config, name, data, !edit);
+      const errors = validateValues(collection.fields, data, !edit);
       if (Object.keys(errors).length) return { status: "invalid", errors };
       const missing = await missingReferences(db, collection, data);
       if (Object.keys(missing).length) return { status: "invalid", errors: missing };
@@ -103,14 +105,14 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       await transaction.project(locale, data, "withdraw");
       transaction.unschedule(locale);
     }
-    if (publish) await transaction.publish(locale, data);
+    if (publish) await transaction.publish(locale, data, action);
     transaction.statements.push(staff.select(name, id, locale));
     try {
       const result = await db.batch<DraftRow>(transaction.statements);
       if (!result[0]?.meta.changes) return { status: "conflict" };
       const row = result.at(-1)?.results[0];
       if (!row) throw new Error("Missing saved draft");
-      return { status: "saved", draft: await readDraft(name, collection.fields, locale, row) };
+      return { status: "saved", draft: await readDraft(name, visible.fields, locale, row) };
     } catch (error) {
       if (error instanceof Error) {
         const duplicate = /content_unique_(f_[0-9a-f]+)/u.exec(error.message)?.[1];

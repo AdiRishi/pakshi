@@ -1,11 +1,13 @@
 import type { Change, Collection, Fields } from "@repo/content-contract";
 import { env } from "cloudflare:workers";
-import { assert, expect, it } from "vitest";
+import { afterEach, assert, expect, it, vi } from "vitest";
 
 import { makeContent } from "../../src/index.ts";
 
 const title = { type: "text", localized: true, required: true } as const;
 const actor = "publisher";
+
+afterEach(() => vi.useRealTimers());
 
 function open(fields: Fields, indexes?: NonNullable<Collection["indexes"]>) {
   return makeContent(env.DB, {
@@ -291,3 +293,55 @@ it("restoring a cancellation or withdrawal recovers hidden draft values", async 
     expect(restored.data).toEqual(data);
   }
 });
+
+it.each([
+  { change: "correction", shared: { distance: 8 }, local: { note: "Meet by the ferry" } },
+  { change: "removal", shared: {}, local: {} },
+])(
+  "applies a scheduled $change to hidden fields across live translations",
+  async ({ shared, local }) => {
+    const full = open({
+      title,
+      distance: { type: "number" },
+      note: { type: "text", localized: true },
+    });
+    await full.initialize();
+    const first = await saved(
+      full.save(
+        "walks",
+        { locale: "en", data: { title: "Pier", distance: 5, note: "Old" } },
+        actor,
+      ),
+    );
+    const { id } = await saved(full.publish("walks", first, actor));
+    const french = await full.draft("walks", id, "fr");
+    assert(french);
+    const translated = { title: "Quai", distance: 5, note: "Sur le quai" };
+    const edit = await saved(full.save("walks", { ...french, data: translated }, actor));
+    const live = await saved(full.publish("walks", edit, actor));
+    const at = Date.now() + 60_000;
+    await saved(full.schedule("walks", { ...live, at: at + 60_000 }, actor));
+
+    const english = await full.draft("walks", id, "en");
+    assert(english);
+    const reviewed = { title: "Harbour", ...shared, ...local };
+    const ready = await saved(full.save("walks", { ...english, data: reviewed }, actor));
+    const scheduled = await saved(full.schedule("walks", { ...ready, at }, actor));
+    const pending = { title: "Unfinished", distance: 12, note: "Private" };
+    await saved(full.save("walks", { ...scheduled, data: pending }, actor));
+
+    const limited = open({ title });
+    await limited.initialize();
+    vi.setSystemTime(at);
+    await limited.drain(async () => true);
+    expect((await limited.get("walks", id, {}))?.data).toEqual({ title: "Harbour" });
+    const published = await full.draft("walks", id, "en");
+    expect(published?.data).toEqual(pending);
+    expect(published?.live?.data).toEqual(reviewed);
+    expect(published?.scheduledAt).toBeNull();
+    const peer = await full.draft("walks", id, "fr");
+    expect(peer?.data).toEqual({ ...translated, distance: 12 });
+    expect(peer?.live?.data).toEqual({ title: "Quai", note: "Sur le quai", ...shared });
+    expect(peer?.scheduledAt).toBeNull();
+  },
+);

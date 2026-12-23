@@ -182,8 +182,8 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
     }
   }
 
-  async function publish(locale: string, data: Values) {
-    await project(locale, await publication(data), "publish");
+  async function publish(locale: string, data: Values, action: "publish" | "due") {
+    await project(locale, action === "due" ? data : await publication(data), "publish");
     unschedule(locale);
     if (Object.values(fields).every((field) => field.localized)) return;
     // A shared correction updates only the live fields of other locales. A
