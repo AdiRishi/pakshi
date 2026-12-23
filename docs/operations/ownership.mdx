@@ -1,46 +1,63 @@
 ---
-title: "Previews and project handoff"
-description: "A reviewer can try a site, an editor can change it, and an organization can take ownership. Each action requires a different grant."
+title: "Previews and project transfer"
+description: "How someone shares a preview, keeps an anonymous project, hands a project to another organization, or picks up the source later."
 ---
 
-A developer sends a preview to a client. Forwarding that link to twenty colleagues must give all twenty the same ability to try the site and none of them the ability to claim it. A client who accepts ownership can later replace the developer without losing the source.
+A site changes hands several times. A reviewer tries it, an editor changes it, a client takes ownership, and later a new developer picks up the code. This page specifies how each of those works in Pakshi Cloud and makes sure that one of them never allows another by accident.
 
-| Link | What it allows | When the link stops working |
+The main risk is a forwarded link. If a developer sends a preview to a client and the client forwards it to twenty colleagues, all twenty should be able to try the site. None of them should be able to take it over. We use three different links for that reason.
+
+| Link | What it allows | When it stops working |
 | --- | --- | --- |
-| Visitor URL | Try the site with fictional records and simulated services | Preview expiry or revocation |
-| Private invitation | Enter Studio once for an unclaimed preview | Use, replacement, claim, or preview expiry |
-| Transfer claim link | Accept a project into an eligible organization | Acceptance, cancellation, replacement, expiry, or a change to the offered revision |
+| Visitor URL | Anyone can try the site with made-up records and simulated services. | The preview expires or is stopped. |
+| Studio invitation | The first person to open it can edit an anonymous preview in Studio. | It has been used or replaced, the project has been claimed, or the preview has expired. |
+| Claim link | One person can move the project into their organization. | It has been accepted, cancelled, or replaced, it has expired, or the project has changed since it was sent. |
 
 ## Share a preview
 
-A local site works without a Cloud account. For a requested Cloud preview, use the existing project if one is linked. A signed-in creator can save a new project in an organization they control. A signed-out user can preview a new, unlinked project anonymously. Never bypass a failed permission check on a linked project by making an anonymous copy.
+Local development never needs a Pakshi Cloud account. When someone wants a link to share, they run `pakshi preview`.
 
-The proposed default lifetime is seven days. Show the deadline and time zone. A replacement build preserves the visitor URL, draft edits, and original expiry. If an edit cannot be carried forward safely, leave the current preview available.
+- **If they are signed in,** the preview belongs to a project in their organization. The preview expires, but the project stays.
+- **If they are signed out and the project is new,** they get an anonymous preview. This lets someone try Pakshi without creating an account.
+- **If the project already belongs to an organization and they lack permission,** the command fails. It must not get around the problem by creating an anonymous copy.
 
-Share the visitor URL with reviewers. Send the Studio invitation privately to the owner and keep it out of public build output. The originating CLI session can replace a lost invitation and revoke the old session.
+A preview lasts for seven days by default. Show the exact expiry time with its time zone. Updating the preview keeps the same URL, the same expiry time, and any edits made in Studio. If an update would lose those edits, stop and leave the current preview running.
 
-At expiry, stop routing requests and clean up temporary resources. Remove source and draft data only if the project remains unclaimed. The local checkout is unaffected.
+The developer can share the visitor URL with anyone. They must send the Studio invitation privately to the owner, and the CLI must keep it out of build output. If the invitation is lost, the CLI session that created the preview can issue a new one. That cancels the old invitation and ends any Studio session that was started with it.
+
+When the preview expires, stop serving it and delete its temporary data. If nobody has claimed the project, delete the stored source and drafts as well. The developer's local copy is not affected.
 
 ## Keep an anonymous project
 
-The editor chooses **Keep this site**, signs in, and selects an organization where they can create projects. Claiming saves the source and eligible editorial drafts, revokes temporary editor access, and names the first project admin. Protect this operation against a concurrent expiry.
+To keep an anonymous preview, the owner selects **Keep this site** in Studio, signs in, and chooses an organization where they are allowed to create projects. Pakshi Cloud then saves the source and the content drafts as a project, ends the temporary Studio access, and makes that person the first project admin. This must work correctly even if the preview expires at the same moment.
 
-The result is an unpublished project. The team can review the saved drafts and connect real services. The original test environment still expires. Test accounts, messages, payments, and submissions never become production records.
+The saved project is not published. The content drafts are saved with it, and nothing in them becomes public until the team reviews and publishes it. The team can also connect real services before going live. The preview still expires on schedule. Its test accounts, messages, payments, and submissions never become real records.
 
 ## Transfer an existing project
 
-A project already has an owner. A developer with separate transfer authority runs `pakshi transfer` to create a private, single-use claim link for the current revision. Opening the link changes nothing. The recipient signs in, chooses a destination organization, and reviews what will move, who will retain access, and any charges.
+A developer who built a site for a client can hand it over completely.
 
-At acceptance, recheck both parties' authority, project revision, destination, and link validity. Consume the link and change ownership atomically. Two recipients cannot both succeed. A cancelled, superseded, expired, or stale offer leaves the sender in control.
+1. The developer runs `pakshi transfer`, which needs its own permission. It creates a private claim link that works once and only for the project's current state.
+2. The client opens the link and signs in. Nothing has changed yet.
+3. The client chooses an organization and sees what will move, who will keep access, and any charges.
+4. The client accepts, and the project moves.
 
-Keep the project ID. Revoke old grants, pending invitations, and deployment credentials. Reject publication jobs queued under the previous owner. Leave the sender's provider credentials and payment methods behind. The recipient can opt to grant the individual developer source and preview access. Production publishing needs a separate grant.
+When the client accepts, check everything again, including both people's permissions, the project's current state, the chosen organization, and the link. Use up the link and change the owner in a single step, so that two people cannot both succeed. If anything has changed, the original owner keeps the project and has to send a new link.
 
-The first transfer flow covers unpublished Cloud projects. A live merchant transfer or migration between Cloudflare accounts requires separate handling for domains, orders, payment accounts, and outstanding work.
+After the transfer, the project keeps its ID. Remove the previous organization's access, its pending invitations, and its deployment credentials, and reject any deployment it had already queued. Its payment accounts and provider credentials do not move, so the client has to connect their own.
+
+The client can choose to keep the original developer on the project. That option is off by default. It gives the developer access to the source and previews only, and publishing to production needs a separate permission.
+
+At first, only support projects that have not been published. A live site has orders, payment accounts, a domain, and work in progress, and each of those needs its own plan. Moving a site to a different Cloudflare account is also a separate job.
 
 ## Recover the source for a new agent
 
-Pakshi Cloud gives each project a private Cloudflare Artifacts repository. Record the source revision with each [recoverable build](/operations/releases). Protect release references from replacement. Include the lockfile, project instructions, and migrations. Exclude secrets, local Git history, generated dependencies, uploaded media, and personal records.
+The developer who built the site may leave and take their laptop with them. Pakshi Cloud therefore keeps a copy of the source behind every [build that could be deployed again](/operations/releases). Each project has a private Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The team doesn't need a GitHub account or any knowledge of Git.
 
-With source permission, a new agent can run `pakshi pull abhyas` to retrieve the live revision using a short-lived credential for that project. Verify the selected commit ID. Report newer drafts separately. A developer who wants to continue a draft can select one without changing the deployed site.
+The copy includes the source, the lockfile, the `AGENTS.md` instructions, and the site's [migrations](/architecture/migrations#during-development-change-the-local-database-freely). It leaves out secrets, local Git history, installed packages, uploaded media, and personal data. Only Pakshi can create or move the references that mark each release.
 
-The handoff succeeds when a second agent can add a field, rebuild, and publish without access to the original developer's machine. Current bookings and published corrections must survive. A standalone team retains its own source control and release history.
+A new agent runs `pakshi pull abhyas`. If the person using it has permission to read the source, Pakshi issues a short-lived credential for that one project and downloads the version that is live now. The CLI checks the commit ID and lists any newer drafts separately, because the latest code is not always what visitors are using. The developer can choose to continue from a draft, and doing so leaves the live site alone.
+
+This works when a second agent can add a field, build the site, and publish it without anything from the first developer's machine, and existing bookings and content edits are still there afterwards.
+
+Teams that host the site themselves keep using their own source control.

@@ -1,45 +1,58 @@
 ---
 title: "Pakshi technical specification"
-description: "Pakshi lets a team give a coding agent a brief, receive a working website, and operate it without depending on that agent."
+description: "Pakshi lets someone give a coding agent one link and a description, and get back a working website that their team can run."
 sidebar:
   label: "Start here"
   order: 0
 ---
 
-A team owns a TypeScript website and chooses who runs it. Pakshi supplies a typed SDK, a Runtime that enforces each operation's guarantees, and an optional administration app called Studio. The same application can run in the team's Cloudflare account or on Pakshi Cloud.
+A coding agent can already build a good-looking website. The hard part is everything behind it, such as content editing, form submissions, sign-in, payments, hosting, and upgrades. Pakshi provides those parts, so that the agent only has to write the site itself.
 
-**The product is not yet implemented.** This specification is for people and agents building Pakshi. The SDK and CLI examples describe the intended interfaces.
+Pakshi has four parts.
 
-## First time here
+- **An SDK** that the site's server code calls to read content, save a form submission, or start a checkout.
+- **A Runtime** that carries out those calls. It holds the database and the payment credentials, and it runs separately from the site's own code.
+- **Studio**, an optional admin app where staff edit content and handle submissions.
+- **Pakshi Cloud**, an optional hosting service. A team can also run the same site in its own Cloudflare account.
+
+**Nothing described here has been built yet.** This specification is for the people and agents who will build Pakshi. The SDK and CLI examples show the interfaces we intend to ship.
+
+## Read these first
 
 <CardGroup cols={2}>
-  <Card title="1. Product contract" href="/product" icon="book-open">
-    Follow a course site through its first delivery, staff edits, and a handoff to a new agent.
+  <Card title="1. What Pakshi does" href="/product" icon="book-open">
+    The problem, the people involved, and one site followed from its first brief to a redesign by a different agent.
   </Card>
   <Card title="2. System architecture" href="/system" icon="network">
-    See what the site controls, what the Runtime protects, and where Cloud fits.
+    The two Workers behind every site, what each one is trusted with, and what changes between hosts.
   </Card>
-  <Card title="3. Implementation roadmap" href="/roadmap" icon="map">
-    Trace the build order and see which capabilities can progress independently.
+  <Card title="3. Design decisions" href="/decisions" icon="scale">
+    What we chose, why we chose it, and which assumptions still need testing on Cloudflare.
   </Card>
-  <Card title="4. First enquiry" href="/capabilities/forms" icon="inbox">
-    Deliver a group enquiry to staff even when the visitor loses the reply.
+  <Card title="4. Implementation roadmap" href="/roadmap" icon="map">
+    The order to build things in, starting with one form submission that reaches staff.
   </Card>
 </CardGroup>
 
-## Working on a specific change
+The [glossary](/glossary) defines the terms that every page uses, such as host, environment, and release.
 
-| Your task | Start with | Check the interaction with |
+## Find the page for a task
+
+| If you are working on | Start with | Then check |
 | --- | --- | --- |
-| The first enquiry | [Forms and the staff inbox](/capabilities/forms) | [Jobs and retries](/architecture/execution) |
-| A new SDK capability | [Modules and the site SDK](/architecture/modules) | [Workspace boundaries](/contributing/workspaces) |
-| An editor for a new collection | [Editing and publication](/capabilities/content) | [Queries and writes](/architecture/data) |
-| An upgrade for existing sites | [Migrations](/architecture/migrations) | [Release compatibility](/operations/releases) |
-| Login or staff permissions | [Identity](/capabilities/identity) | [Project handoff](/operations/ownership) |
-| A payment integration | [Payment providers](/capabilities/payments) | [Checkout](/capabilities/checkout) |
-| A managed deployment | [Hosting and isolation](/operations/hosting) | [Launch requirements](/contributing/verification) |
-| A support or restore operation | [Diagnostics and recovery](/operations/recovery) | [Payment reconciliation](/capabilities/payments) |
+| The first form submission | [Forms and the staff inbox](/capabilities/forms) | [Jobs and workflows](/architecture/execution) |
+| A new SDK capability | [Modules and the site SDK](/architecture/modules) | [Where code belongs](/contributing/workspaces) |
+| Collections, queries, or writes | [Records and concurrent writes](/architecture/data) | [Editing and publication](/capabilities/content) |
+| Schema changes or Pakshi upgrades | [Schema changes and upgrades](/architecture/migrations) | [Build, publish, and roll back](/operations/releases) |
+| Sign-in or staff permissions | [Identity and permissions](/capabilities/identity) | [Previews and project transfer](/operations/ownership) |
+| A payment integration | [Payment providers and retries](/capabilities/payments) | [Checkout and fulfilment](/capabilities/checkout) |
+| Managed hosting | [Hosting and isolation](/operations/hosting) | [Launch requirements](/contributing/verification) |
+| Support tools or database recovery | [Diagnostics and recovery](/operations/recovery) | [Payment providers and retries](/capabilities/payments) |
 
-## How to read the contracts
+## What is fixed and what can change
 
-The specified outcomes and permission boundaries apply to every implementation. Examples use one training company to make the outcomes concrete. Its business policies belong to its application. Package names, method spelling, and the order in which work is divided can evolve as the product takes shape.
+Treat the outcomes and the permission rules as requirements. If a page says that a retry must return the original receipt, or that a preview must never reach production data, every implementation has to do that.
+
+Package names, method names, and the way work is divided are suggestions. Change them when the code shows you a better option. The [design decisions](/decisions) page explains the larger choices, and says what would justify changing them.
+
+Most examples follow Abhyas, a training company that sells courses. Its rules, such as who may confirm a booking, belong to its own site code. They are never built into Pakshi.

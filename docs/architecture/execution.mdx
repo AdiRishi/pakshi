@@ -1,23 +1,27 @@
 ---
 title: "Jobs and workflows"
-description: "Choose how a site runs work after a request ends, which component can retry it, and what changes when a new release takes over."
+description: "How work runs after a request has finished, how it survives failures, and how long processes continue across releases."
 ---
 
-An inbox notification and an approval deadline both outlive the request that started them. They need different guarantees. The notification must follow a saved enquiry. The deadline belongs to a particular booking even if the site changes while the booking waits.
+Some work has to happen after the visitor's request has finished, such as sending an email, preparing a study plan after a payment, or waiting two days for staff to approve a booking. This page specifies how the Runtime runs that work and makes sure none of it is lost.
 
-## Where work becomes durable
+## Choose how to start the work
 
-| Promise to the caller | Point at which Pakshi can acknowledge it |
-| --- | --- |
-| Accept an independent task | The queue accepts the message. |
-| Save a record and arrange follow-up work | The database commits the change and a pending delivery together. |
-| Continue a process across waits, retries, or releases | The host durably associates the business operation with a run and its workflow revision. |
+The choice depends on what the caller has been promised.
 
-For example, a webhook receiver can verify a signed event, enqueue it and acknowledge receipt. Processing may still be pending. If the Runtime writes a payment first, it must record the obligation to fulfil it in the same commit. A later queue send alone would leave a gap if the Worker stopped.
+| Situation | Mechanism | Safe to report success when |
+| --- | --- | --- |
+| The work stands alone, such as handling an incoming webhook that nobody has recorded yet. | Send it to a Cloudflare queue. | The queue has accepted the message. |
+| The work follows from a database change, such as an email about a saved submission. | Save the change and the work together, then notify a queue. | The database commit has succeeded. |
+| The work has several steps, or has to wait for hours or days. | Start a workflow. | The Runtime has saved which business operation this run belongs to, and which version of the workflow code it uses. |
 
-## Follow a delivery
+The second case needs the most care. Suppose the Runtime records a payment and then sends a message to a queue. If the Worker stops between those two steps, the payment is saved but nobody is told to fulfil it. The queue cannot retry a message that it never received.
 
-Consider a site function that creates a study plan when a purchase clears.
+To close that gap, the Runtime writes the follow-up work into the same database, in the same commit as the payment. Each piece of work is called a **delivery**, and the table that holds them is the **outbox**. The queue is then only a way to tell the Runtime that something is waiting.
+
+## Follow one delivery
+
+Abhyas wants to create a study plan whenever someone buys the guided course. The site author writes an event handler.
 
 ```ts title="Site handler for checkout.paid" {3}
 export default on("checkout.paid", async ({ checkout, site }) => {
@@ -29,9 +33,9 @@ export default on("checkout.paid", async ({ checkout, site }) => {
 })
 ```
 
-The Runtime saves the payment and delivery `D` together in the environment's database. The delivery records the business operation, handler, event version, and attempt state. This is the transactional outbox. The queue only needs to tell a trusted consumer which environment has work waiting.
+When the payment clears, the Runtime saves the payment and delivery `D` together. The delivery records which handler to call, which version of the event it expects, and how many attempts have been made.
 
-The consumer asks the Runtime to claim due deliveries for a limited time. The handler runs in the Site Worker with a fresh SDK context and no browser session. Here the first attempt saves the study plan, but the reply never arrives.
+The Runtime then claims the delivery for a limited time and calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the study plan, but its reply is lost.
 
 ```mermaid
 ---
@@ -64,30 +68,41 @@ sequenceDiagram
     Note over R: Complete D
 ```
 
-**Only a successful reply completes the delivery.** When the claim expires, the Runtime can retry `D`. The handler uses the checkout ID to preserve the existing plan. Replacing it would erase completed lessons. An external effect needs its own idempotency or reconciliation strategy.
+**Only a successful reply completes a delivery.** The Runtime cannot tell whether a lost reply means that the handler failed, so it has to call the handler again. Every handler must therefore be safe to run twice.
 
-### Recovery and fairness
+The handler above is safe because it uses the checkout ID as the key and creates the plan only if it doesn't exist. If it replaced the plan each time, a retry could reset a learner who had already finished two lessons. A handler that calls an outside service needs its own protection, such as an idempotency key that the service supports.
 
-* A periodic scan finds outstanding deliveries even if the queue notification never arrived. A late notification can still trigger a check for work due now.
-* Bound each turn by work count and elapsed time. A busy environment requests another turn when necessary. Keep platform operations independent of site traffic.
-* Back off individual failures. After the retry limit, retain the failure and expose a scoped staff operation to replay it. An operator must be able to distinguish an unsent notification from a missing enquiry.
-* A compatible new handler can repair old deliveries. Report and pause incompatible work. Deleting a handler from the site cannot discard a pending business obligation.
+### Rules for running deliveries
 
-## Schedule a recurring task
+- **Look for forgotten work.** Scan regularly for due deliveries, so that they still run if the queue message was never sent.
+- **Send only the environment ID through the queue.** The Runtime looks up what is due when the message arrives, so a late or repeated message causes no harm.
+- **Limit each turn.** Process a set number of deliveries for a set time, then ask for another turn. Otherwise one busy site could delay every other site that shares the queue. Use a separate queue for Pakshi Cloud's own operations.
+- **Wait longer after each failure, then stop.** After the last attempt, keep the delivery and its error, and let authorised staff run it again. Staff must be able to see that an email failed even though the submission itself is safe.
+- **Let a fix repair old work.** Run the current version of the handler if it still accepts the saved event, so that a corrected handler can finish old deliveries. If it doesn't, pause those deliveries and report them. Removing a handler from the code must never discard work that is still pending.
 
-A weekly report scheduled for 09:00 in London should still run at 09:00 after the clocks change. Store the named time zone and the next UTC instant. The environment, schedule ID, and intended instant identify one occurrence. Advance the schedule only after saving the delivery. Repeating a tick after a crash finds the same occurrence.
+## Schedule a recurring job
 
-Managed hosting shares a scheduler across sites. A standalone Runtime can run the same scan from its own Cron Trigger. Anonymous previews use manual runs and test providers.
+A site author can schedule a function, such as a report every Monday at 09:00 in London. Store the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
 
-## Resume a workflow after deployment
+The environment, the schedule, and the intended time together identify each run. Save the delivery first, and only then move the schedule on to the next time. If the scheduler crashes and repeats a check, it finds that the delivery already exists.
 
-Use `defineWorkflow()` when a sequence needs persistent steps or waits. Site code uses typed input, the site SDK, and Cloudflare's step API. Keep external effects inside retry-safe steps.
+On managed hosting, one shared scheduler checks every site, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. Anonymous previews never run schedules automatically, but the author can start a run by hand to test it.
 
-For a group booking, staff approval starts a 48-hour payment window. Tomorrow's release changes the window to 24 hours. Preserve the terms on the booking and the workflow revision on the run. New runs can use the new code. Existing runs resume their original steps against current business data.
+## Use a workflow for a process that waits
 
-A staff decision signals the run. The signal wakes execution. The operation that offers payment still checks the current booking and authority. If the learner cancelled while the run was asleep, a delayed approval must leave the booking closed.
+Some processes take days. Abhyas approves group bookings by hand and then gives the customer 48 hours to pay. The site author writes that as a workflow with `defineWorkflow()`, which provides typed input, the SDK, and Cloudflare's own step functions. Anything that affects the outside world has to go inside a step and be safe to repeat.
 
-* **Standalone** registers native workflow classes and retains the bindings for revisions with active runs.
-* **Managed** uses a trusted Dynamic Workflows host to resolve an immutable bundle by environment and revision. Restrict outbound access and keep the shared workflow binding with the host.
+### A workflow keeps the code it started with
 
-A [release](/operations/releases) must preserve the operations, schema, and bindings each active revision needs. If code is unavailable or revoked, identify the affected runs for recovery. Never resume them on an arbitrary newer revision.
+Suppose a booking is waiting for approval, and Abhyas releases a new version that shortens the payment window to 24 hours. The waiting customer was promised 48.
+
+Each run therefore stays on the version of the workflow code it started with, and new runs use the new code. The site should also save the agreed terms on the booking itself, since the booking is the lasting record of what was promised. The data that a run reads is always current, even when its code is old.
+
+A staff decision wakes the workflow, but waking it does not give it permission to do anything. The step that offers payment has to check the booking and the permission again. If the customer cancelled while the workflow was waiting, a late approval must leave the booking cancelled.
+
+### Keeping old workflow code available
+
+- **Standalone.** Each version of a workflow is registered as a Cloudflare Workflow class. A new build does not contain the old class, so the CLI has to keep the old compiled code deployed while any run still uses it, for example in a Worker of its own.
+- **Managed.** Pakshi Cloud uses Cloudflare's [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) library to load the right version for each environment when a run resumes. The shared workflow binding stays in Pakshi's trusted code, and network access from the workflow is restricted by default.
+
+A [release](/operations/releases#roll-back) must keep the SDK operations, fields, and bindings that running workflows need. If the code for a run is missing or has been withdrawn, stop the run and report it, so that someone can decide what to do. Never continue it on a newer version of the code.

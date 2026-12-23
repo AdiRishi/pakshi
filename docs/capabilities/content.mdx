@@ -1,31 +1,43 @@
 ---
 title: "Editing and publication"
-description: "Staff can correct one field, arrange a page, or withdraw an entry. The same publishing rules apply in Studio and a custom admin client."
+description: "How staff edit drafts, how a revision goes live, and how public pages can be cached without showing old content."
 ---
 
-An editor corrects the title of a course. The catalogue and detail page must keep showing the existing title until the correction goes live. Once published, both read the new title. Next month's redesign must preserve the correction.
+The Content module gives a collection drafts and published revisions, so that staff can edit the site without an agent and without showing unfinished work to the public. This page specifies who can see what, how publishing works, and how to cache public pages safely.
 
-## What the site defines
+The rules are easiest to follow with one example. An editor corrects a course title. The catalogue and the course page must both keep showing the old title until the editor publishes, and must then both show the new one. A redesign next month must not bring the old title back.
 
-The site author declares structured fields for fixed content, references for shared entries, and the block types the application knows how to render. Staff fill those fields and arrange instances of supported blocks. A new testimonial needs no build. A new kind of interactive exercise needs rendering code.
+## What code decides and what staff decide
 
-Keep the layout and rendering in application code. A bespoke staff screen can offer a richer way to edit a course. It calls the same authorised operations as Studio. The product does not require a visual page builder.
+The site author defines the structure in code. Staff fill it in.
 
-## What the Runtime exposes
+- **Fields** hold fixed content, such as a course title or a hero image.
+- **References** point to shared records, such as an instructor who appears on several courses.
+- **Blocks** are sections that staff can add, remove, and reorder. The author defines each type of block and how it looks.
 
-A [collection](/architecture/data) with `publishing: true` requires Content. It has one stable entry ID and separate draft and public revisions. Enabling it changes which SDK operations exist.
+Staff can add another testimonial without any new code. A completely new kind of block needs the author, because the site has to know how to display it. Layout and styling always stay in the site's code. We do not provide a freeform page builder.
 
-| Caller | Authority |
+## Who can see drafts
+
+A collection becomes publishable when its definition includes [`publishing: true`](/architecture/data#define-a-collection). Each entry keeps one permanent ID and has a draft revision and a public revision.
+
+| Caller | What they can do |
 | --- | --- |
-| Site server | Read public courses through `site.content.courses`. No raw `site.data.courses` operation can reveal drafts. |
-| Editor | Save a draft and preview it through an authorised staff context. |
-| Publisher | Promote a reviewed revision or withdraw a public entry. |
+| Site code | Read published entries through `site.content`. |
+| Staff who can edit | Save drafts and preview them. [How the site renders a draft](/decisions#what-still-needs-designing) is still open. |
+| Staff who can publish | Make a reviewed draft public, or withdraw a published entry. |
 
-Apply visibility to list results, direct lookups, expanded relationships, and media. An authorised preview may use draft references. The public representation never falls back to one.
+A publishable collection has no `site.data` version. If it did, an agent could leave out a filter and show drafts to the public.
 
-Media owns uploads and immutable object keys. The host supplies object storage through an adapter such as R2. Serve restricted media only after checking access. Keep referenced objects while versions that need them remain recoverable. A deployment that disables uploads must leave the stored files intact.
+The visibility rule covers every route to the content, including lists, single lookups, references from other entries, and media files. If a published course refers to an unpublished instructor, the public result shows no instructor. It never falls back to the draft.
 
-## Publish a specific revision
+### Media
+
+Each uploaded file gets a key that never changes, and it is stored through an adapter such as Cloudflare R2. If a file is private, the Runtime must check access before serving it.
+
+Keep a file for as long as any recoverable revision refers to it. If a site turns off uploads, keep the existing files as well.
+
+## Publish the revision that was reviewed
 
 ```ts title="Staff client"
 await staff.content.courses.publish(courseId, {
@@ -33,22 +45,32 @@ await staff.content.courses.publish(courseId, {
 })
 ```
 
-Check the publisher's current permission and the exact version they reviewed. Verify that every active reader can render the proposed field and block types. If another editor has changed the draft, keep the public revision intact and return the conflict.
+Before publishing, Content checks three things.
 
-Commit the new public revision and its cache invalidation work together. Withdrawal performs the inverse visibility change with the same safeguards. A generic field update cannot change publication state. Neither operation needs an application deployment.
+1. The staff member still has permission to publish.
+2. The draft is exactly the one they reviewed. If someone has edited it since, return a conflict and leave the live version alone.
+3. Every release that is currently serving visitors can display the fields and blocks in the draft.
 
-## Serve a page after publication
+Content then saves the new public revision and the work needed to refresh cached pages in the same commit. Withdrawing an entry follows the same steps in the other direction. Neither one needs a site deployment.
 
-A static page makes no Pakshi data calls. Installing Content or Auth must not cause a session or catalogue lookup on every visit.
+An ordinary field update must never change whether something is published. Otherwise it would skip these checks.
 
-A learner dashboard can reuse public course data while calculating private progress separately. Cache only results that tolerate staleness. Scope public data keys by project, environment, locale, query, and representation. Never reuse a shared result for private access checks, draft previews, or a final checkout price.
+## Load only what a page needs
 
-A route must explicitly opt into shared page caching. A cache hit can skip site code. If the same URL can show a signed-in learner's progress, keep the rendered response private unless the request can bypass shared caching before lookup.
+A static page makes no Pakshi calls. Enabling Content or Auth must not add a session check or a database query to every page view.
 
-### Invalidate all affected views
+For pages that do need data, separate what is public from what is personal. On a learner's dashboard, the list of courses is the same for everyone and can be cached. The learner's progress is private and has to be read each time.
 
-Track the entries and references used by a detail page. Track the collection for a catalogue so a newly published course invalidates lists that never included it. A draft save invalidates neither.
+### What can be cached
 
-Deliver invalidation through the [outbox](/architecture/execution). With Workers Cache, an authenticated callback must reach the **Site Worker entrypoint that cached the page**. The Runtime and a separate admin entrypoint cannot purge it directly. Group tags, invalidate any dependent data cache, and retry failed purges.
+- **Public data** can be cached if it does no harm when it is slightly out of date. The cache key must include the project, environment, language, query, and data format, so that two sites or two languages never share an entry.
+- **Whole pages** can be cached only if the author opts in for that route. When a cached page is served, the site's code may not run at all. If a page can show personal details to a signed-in visitor, it must not be cached, unless the request can skip the cache before the lookup happens.
+- **Never cache** permission checks, draft previews, or a final checkout price.
 
-If the Runtime cannot save the job, publication fails. If a purge fails after commit, the new revision stays live. Bound staleness with expiry, including late renders and KV propagation. Content requiring immediate withdrawal must bypass shared caching.
+### Refresh pages after publishing
+
+When something is published, every cached page that shows it has to be refreshed. A course page depends on that course and its instructor. The catalogue depends on the whole collection, because a newly published course has to appear on a page that never mentioned it before. Record both kinds of dependency when a page is cached. Saving a draft refreshes nothing.
+
+The refresh is sent as a [delivery](/architecture/execution#follow-one-delivery), so it is retried if it fails. With Cloudflare's Workers Cache, a page can [only be purged by the Worker entrypoint that cached it](https://developers.cloudflare.com/workers/cache/purge/). The Runtime therefore cannot purge the site's pages itself. It calls an authenticated endpoint in the Site Worker, which does the purge. Any cached data that the page was built from must be cleared as well, or the page will be rebuilt with the old content.
+
+If saving the refresh work fails, publishing fails too. If the purge fails later, the new revision stays live and the purge is retried. Give every cached item an expiry time as a backstop, since a slow page render can put old content back just after a purge, and Workers KV can take a minute or more to update everywhere. Content that has to disappear immediately when it is withdrawn must not use a shared cache.

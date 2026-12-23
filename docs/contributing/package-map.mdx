@@ -1,13 +1,15 @@
 ---
 title: "Workspace map"
-description: "Find the proposed owner of a feature and the packages on either side of its public boundary. Names describe intended responsibilities."
+description: "A lookup table of the packages we expect to need in the finished product, and what each one is responsible for."
 ---
 
-Use this reference to find a home for a change. It describes the planned repository. A row does not require a separate package until there is a reason to build or distribute one. The directories on disk are authoritative for what exists.
+This page lists the packages we expect the finished repository to contain. Use it to look up where a piece of code should go, or which package owns a responsibility.
+
+Almost none of these packages exist yet. The list is a starting point, and you can merge or split packages when the code gives you a reason to. Create a package only when something needs it.
 
 ## Start with the change
 
-| Task | Start here | Follow the call to |
+| Task | Start here | Then look at |
 | --- | --- | --- |
 | Add a required form field | `modules/forms/contract` | `modules/forms/site` for inference and `modules/forms/runtime` for validation |
 | Add an email service | `modules/email/service` | A provider under `providers/` and host assembly |
@@ -17,11 +19,13 @@ Use this reference to find a home for a change. It describes the planned reposit
 | Preserve a relationship during a rename | `packages/schema-plan` | `packages/migrations` and the selected database adapter |
 | Fix an older build replacing a rollback | `cloud/releases` | `packages/deploy` and `packages/publish-worker` |
 
-For import and distribution rules, see [where a change belongs](/contributing/workspaces). In the inventory, `@repo/` denotes a private workspace. Other names describe intended distributions and imply no registry availability. The current specification lives in `docs/`. The proposed documentation application would serve versioned product guides.
+Package names that start with `@repo/` are private. The other names are for packages we intend to publish, but none of them are on npm yet. [Where code belongs](/contributing/workspaces) explains the difference and the rules for imports.
+
+This specification lives in `docs/`. The `apps/docs` package listed below is a separate application that will serve guides for people building sites.
 
 ## Browse the proposed folders
 
-Expand a directory to locate its workspaces. The tables below describe their responsibilities.
+Expand a folder to see its packages. The tables after the tree describe what each one does.
 
 <Tree>
   <Tree.Folder name="pakshi" defaultOpen>
@@ -209,13 +213,13 @@ Expand a directory to locate its workspaces. The tables below describe their res
 | `apps/docs` | `@repo/docs` | Public entry point, versioned guides and contributor documentation. |
 | `apps/cloud-api` | `@repo/cloud-api` | Authenticated project and deployment commands. |
 | `apps/dispatch` | `@repo/dispatch` | Select a Site Worker by verified hostname and check preview expiry. |
-| `apps/sdk-gateway` | `@repo/sdk-gateway` | Private SDK connection for one environment. Deploy separately for preview and production. |
+| `apps/sdk-gateway` | `@repo/sdk-gateway` | Connect each Site Worker to its own Runtime. Deploy one for production and one for previews. |
 | `apps/outbound` | `@repo/outbound` | Enforce the outbound HTTP policy for managed site code. |
 | `apps/cloud-builder` | `@repo/cloud-builder` | Build one source revision in an isolated job without publisher credentials. |
 | `apps/cloud-publisher` | `@repo/cloud-publisher` | Trusted Node job for provisioning and publishing a checked build. |
 | `apps/cloud-jobs` | `@repo/cloud-jobs` | Coordinate release workflows, scheduled work, queue delivery and recovery. |
 | `apps/workflow-host` | `@repo/workflow-host` | Load the pinned site workflow and supply its scoped SDK on each run. |
-| `infra` | `@repo/cloud-infra` | Alchemy stack for shared namespaces, queues, routes and management infrastructure. |
+| `infra` | `@repo/cloud-infra` | Alchemy stack for shared namespaces, queues, routes and the control plane. |
 | `examples/abhyas` | `@repo/abhyas` | Reference application and custom booking logic using only public imports. |
 
 ## Site SDK and build tools
@@ -233,7 +237,7 @@ Expand a directory to locate its workspaces. The tables below describe their res
 | `packages/site-build` | `@repo/site-build` | Compile the site, collect assets and handlers, and emit a portable build. |
 | `packages/module-plan` | `@repo/module-plan` | Resolve requested capabilities, detect cycles and explain missing requirements. |
 | `packages/release-format` | `@repo/release-format` | Define the immutable manifest, source reference, file digests and compatibility requirements. |
-| `packages/staff` | `@pakshi/staff` | Typed management client shared by Studio, the CLI and bespoke staff apps. |
+| `packages/staff` | `@pakshi/staff` | Typed client for the staff API, shared by Studio, the CLI and custom staff apps. |
 
 ## Runtime and storage
 
@@ -337,9 +341,9 @@ Expand a directory to locate its workspaces. The tables below describe their res
 
 | Directory | Package | Owns |
 | --- | --- | --- |
-| `cloud/contract` | `@repo/cloud-contract` | Typed management operations, login scopes and release status. |
+| `cloud/contract` | `@repo/cloud-contract` | Typed control plane operations, login permissions and release status. |
 | `cloud/client` | `@repo/cloud-client` | Network client for managed CLI commands and console views. |
-| `cloud/store` | `@repo/cloud-store` | Control database connection and migration history. Each owner supplies its schema. |
+| `cloud/store` | `@repo/cloud-store` | Control plane database connection and migration history. Each owner supplies its schema. |
 | `cloud/projects` | `@repo/projects` | Organizations, project IDs, memberships, project grants and environment ownership. |
 | `cloud/staff` | `@repo/cloud-staff` | Cloud login, invitation lifecycle and authenticated staff dispatch. |
 | `cloud/transfers` | `@repo/transfers` | Expiring single-use claim links, atomic ownership change and optional developer access. |
@@ -349,7 +353,7 @@ Expand a directory to locate its workspaces. The tables below describe their res
 | `cloud/builds` | `@repo/cloud-builds` | Start isolated jobs or accept uploaded builds. Recompute digests and record origin. |
 | `cloud/catalogue` | `@repo/catalogue` | Review and pin allowed runtime artifacts and provider combinations. |
 | `cloud/releases` | `@repo/releases` | Deployment number, publication lock, release journal and rollback target. |
-| `cloud/limits` | `@repo/limits` | Compute, subrequest, storage and outbound policy by environment class. |
+| `cloud/limits` | `@repo/limits` | Compute, subrequest, storage and outbound limits for production and previews. |
 | `cloud/usage` | `@repo/usage` | Attribute usage to projects and alert or throttle before exhausting shared capacity. |
 | `cloud/telemetry` | `@repo/telemetry` | Attribute logs to immutable deployments, redact output and query provider analytics. |
 | `cloud/recovery` | `@repo/recovery` | Isolated restores, backup inventory and payment or workflow reconciliation. |
