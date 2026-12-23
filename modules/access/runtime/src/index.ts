@@ -16,6 +16,16 @@ interface AccessOptions {
   customers: Pick<Customers, "lookup">;
 }
 
+const grants = `WITH incoming AS (
+    SELECT DISTINCT ?2 AS customer_id, value AS resource FROM json_each(?3)
+  ), previous AS MATERIALIZED (
+    SELECT customer_id, resource FROM access_purchases WHERE checkout_id = ?1
+  )`;
+const compatible = `NOT EXISTS (SELECT 1 FROM previous) OR (
+    NOT EXISTS (SELECT * FROM previous EXCEPT SELECT * FROM incoming) AND
+    NOT EXISTS (SELECT * FROM incoming EXCEPT SELECT * FROM previous)
+  )`;
+
 export function makeAccess({ db, customers }: AccessOptions) {
   const initialize = () =>
     Effect.promise(() =>
@@ -79,6 +89,19 @@ export function makeAccess({ db, customers }: AccessOptions) {
     resources,
   };
 
+  const canFulfil = Effect.fnUntraced(function* (
+    checkoutId: string,
+    expected: Omit<PurchaseBundle, "checkoutId"> | null,
+  ) {
+    const match = yield* Effect.promise(() =>
+      db
+        .prepare(`${grants} SELECT 1 WHERE ${compatible}`)
+        .bind(checkoutId, expected?.customerId ?? null, JSON.stringify(expected?.resources ?? []))
+        .first(),
+    );
+    return match !== null;
+  });
+
   const record = Effect.fnUntraced(function* (
     input: Purchase | PurchaseBundle,
     refundedAt: number | null,
@@ -86,17 +109,10 @@ export function makeAccess({ db, customers }: AccessOptions) {
     const resources = "resources" in input ? input.resources : [input.resource];
     const saved = yield* Effect.promise(() =>
       db
-        .prepare(`WITH incoming AS (
-            SELECT DISTINCT ?2 AS customer_id, value AS resource FROM json_each(?3)
-          ), previous AS MATERIALIZED (
-            SELECT customer_id, resource FROM access_purchases WHERE checkout_id = ?1
-          )
+        .prepare(`${grants}
           INSERT INTO access_purchases (checkout_id, customer_id, resource, refunded_at)
           SELECT ?1, customer_id, resource, ?4 FROM incoming
-          WHERE NOT EXISTS (SELECT 1 FROM previous) OR (
-            NOT EXISTS (SELECT * FROM previous EXCEPT SELECT * FROM incoming) AND
-            NOT EXISTS (SELECT * FROM incoming EXCEPT SELECT * FROM previous)
-          )
+          WHERE ${compatible}
           ON CONFLICT(checkout_id, resource) DO UPDATE
           SET refunded_at = coalesce(access_purchases.refunded_at, excluded.refunded_at)
           RETURNING checkout_id`)
@@ -132,5 +148,5 @@ export function makeAccess({ db, customers }: AccessOptions) {
         .bind(cancelledAt, agreementId),
   };
 
-  return { initialize, read, purchases, memberships };
+  return { initialize, read, canFulfil, purchases, memberships };
 }

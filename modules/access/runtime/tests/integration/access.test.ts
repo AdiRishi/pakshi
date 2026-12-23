@@ -163,3 +163,21 @@ it.effect("adding bundles preserves previous purchases and their refund history"
     );
   }),
 );
+
+it.effect("checking a replay compares the whole grant without granting or reviving access", () =>
+  Effect.gen(function* () {
+    const { canFulfil, read, purchases, purchase } = yield* setup;
+    const { checkoutId, customerId } = purchase;
+    const bundle = { customerId, resources: ["beach", "harbour-loop"] } as const;
+    expect(yield* canFulfil(checkoutId, bundle)).toBe(true);
+    expect(yield* read.resources("listener")).toEqual(new Set());
+    yield* purchases.refund({ ...bundle, checkoutId });
+    expect(
+      yield* canFulfil(checkoutId, { customerId, resources: ["harbour-loop", "beach", "beach"] }),
+    ).toBe(true);
+    expect(yield* canFulfil(checkoutId, { ...bundle, customerId: "other" })).toBe(false);
+    expect(yield* canFulfil(checkoutId, { customerId, resources: ["beach"] })).toBe(false);
+    expect(yield* canFulfil(checkoutId, null)).toBe(false);
+    expect(yield* read.resources("listener")).toEqual(new Set());
+  }),
+);
