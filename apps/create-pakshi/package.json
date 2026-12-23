@@ -14,7 +14,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
     "build": "build-package && node src/build-starter.ts",
-    "test": "check-package && vitest run"
+    "test": "check-package && vitest run --dir tests"
   },
   "devDependencies": {
     "@repo/package-checks": "workspace:*",

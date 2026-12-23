@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { type ReactNode, useRef } from "react";
 
 import { formatDay } from "../days";
@@ -61,6 +61,7 @@ export function BookingForm({
   onBooked,
   onSessionEnded,
 }: BookingFormProps) {
+  const hydrated = useHydrated();
   const form = useRef<HTMLFormElement>(null);
   const { fields, invalid, submission } = draft;
   const { status } = submission;
@@ -228,7 +229,7 @@ export function BookingForm({
         <button
           type="submit"
           className="button mt-8 w-full sm:w-auto"
-          aria-disabled={status === "sending"}
+          disabled={!hydrated || status === "sending"}
         >
           {status === "sending"
             ? "Booking your repair"

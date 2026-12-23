@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { promisify } from "node:util";
 
 import { expect, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
@@ -13,7 +15,7 @@ import {
 } from "../group-enquiry.ts";
 import { authenticatedResponse } from "../http.ts";
 import { launch, test } from "../installed-site.ts";
-import { signInVisitor } from "../visitor.ts";
+import { signInVisitor, verificationEmail } from "../visitor.ts";
 import { photo } from "./photo.ts";
 
 const email = "owner@example.com";
@@ -29,7 +31,7 @@ async function acceptInvitation(owner: Page, inviteFile: string | undefined) {
   expect(owner.url().includes("invite=")).toBe(false);
   await owner.getByLabel("Choose a password").fill(password);
   await owner.getByRole("button", { name: "Create account" }).click();
-  await expect(owner.getByText("No requests yet")).toBeVisible();
+  await expect(owner.getByLabel("Choose a password")).toHaveCount(0);
   return password;
 }
 
@@ -42,6 +44,7 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   const { site, staffURL, inviteFile } = run;
   await using owner = await browser.newPage();
   const password = await acceptInvitation(owner, inviteFile);
+  await expect(owner.getByText("No requests yet")).toBeVisible();
 
   await fillEnquiry(page, site);
   await send(page);
@@ -348,4 +351,55 @@ test("staff can cancel a password reset navigation without losing unsaved edits"
   await page.goto(reset);
   await expect(page.getByRole("heading", { name: "Reset your Studio password" })).toBeVisible();
   expect(page.url()).toBe(new URL("studio/", run.staffURL).href);
+});
+
+test("a shop can issue a private estimate for a rider's drop-off", async ({
+  createSite,
+  browser,
+  page,
+}) => {
+  const cwd = await createSite("bikes", "repair-shop");
+  await promisify(execFile)("pnpm", ["check"], { cwd });
+  await using run = await launch(cwd, "--built", "--fresh", `--owner=${email}`);
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: "Services", exact: true }).click();
+  await owner.getByRole("link", { name: "New entry" }).click();
+  await owner.getByLabel("Name", { exact: true }).fill("Wheel truing");
+  await owner.getByLabel("Starting price in pounds").fill("26");
+  await owner.getByRole("button", { name: "Review and publish" }).click();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
+
+  async function signIn(visitor: Page, address: string) {
+    await visitor.getByLabel("Email address").fill(address);
+    await visitor.getByRole("button", { name: "Email me a code" }).click();
+    const input = visitor.getByLabel("Code", { exact: true });
+    await expect(input).toBeVisible();
+    await input.fill((await verificationEmail(run.staff, address)).code);
+    await input.press("Enter");
+  }
+
+  await expect(owner.getByText("Published", { exact: true }).first()).toBeVisible();
+  await page.goto(run.site);
+  await page.getByRole("link", { name: "Book Wheel truing" }).click();
+  await signIn(page, "rider@example.com");
+  await page.getByLabel("Your bike").fill("Navy touring bike");
+  await page.getByRole("textbox", { name: /wrong with it/u }).fill("The front wheel wobbles.");
+  await page.getByRole("radio").first().check();
+  await page.getByLabel("Phone number").fill("020 7946 0101");
+  await page.getByRole("button", { name: "Book this repair" }).click();
+  await expect(page.getByText(/Booked in for/u)).toBeVisible();
+
+  await owner.getByRole("link", { name: "Repairs" }).click();
+  await owner.getByRole("button", { name: "Check in the bike" }).click();
+  await owner.getByRole("button", { name: /Issue estimate: £26/u }).click();
+  await expect(owner.getByRole("button", { name: /Rider agreed/u })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Your estimate is ready")).toBeVisible();
+  await expect(page.getByText(/£26/u)).toBeVisible();
+
+  await using other = await browser.newPage();
+  await other.goto(new URL("/repairs", run.site).href);
+  await signIn(other, "second@example.com");
+  await expect(other.getByText("You have no repairs yet.")).toBeVisible();
 });

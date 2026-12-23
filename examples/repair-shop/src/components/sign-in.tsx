@@ -1,8 +1,10 @@
+import { useHydrated } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { requestCode, signInProblem, verifyCode } from "../sign-in";
 
 export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+  const hydrated = useHydrated();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
@@ -83,7 +85,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
           {problem}
         </p>
       )}
-      <button type="submit" className="button mt-6 w-full" aria-disabled={pending}>
+      <button type="submit" className="button mt-6 w-full" disabled={!hydrated || pending}>
         {isEmail
           ? pending
             ? "Sending your code"

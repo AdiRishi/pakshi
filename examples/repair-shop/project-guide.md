@@ -11,7 +11,7 @@ Read `README.md` and `pakshi.config.ts`. Run `pnpm exec pakshi docs` for example
 - `src/site.functions.ts` holds the server functions the pages call. The visitor session decides which repairs a rider can read.
 - Services live in Content. Repairs are private records. Riders set the fields in `fields` once, when they book. Only staff actions change the fields in `managed`.
 
-Preserve staff edits, collection names and field names when you change the design. Keep the Worker name `pakshi-site` in `cloudflare.config.ts`. Studio cannot load repairs under another name.
+Preserve staff edits, collection names and field names when you change the design.
 
 Ask the owner before you change who can see a repair, when work can start or what the site promises riders. Store money in whole pence.
 
