@@ -2,6 +2,8 @@
 
 This example combines a bilingual calendar, a staff inbox, visitor accounts, and private bookings. Use fictional details when you try it.
 
+Run `pnpm demo` for four upcoming walks in English and French. Follow the printed instructions to request a date and confirm it in Studio. Ctrl+C discards the demo data. To keep your own changes, start with the steps below.
+
 1. Run `pnpm dev --owner owner@example.com`. Open the site and ask for five places. Save the receipt.
 2. Open the private invitation file printed by the launcher. Follow its link to create the first Studio account. Find the receipt in **Inbox**.
 3. In **Content**, publish a walk with a future start time. The public calendar at `/en/walks` shows it without a rebuild. Add a French translation and open `/fr/walks`.

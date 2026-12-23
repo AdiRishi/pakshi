@@ -15,7 +15,7 @@ import {
   send,
 } from "../group-enquiry.ts";
 import { authenticatedResponse } from "../http.ts";
-import { launch, test } from "../installed-site.ts";
+import { launch, launchDemo, test } from "../installed-site.ts";
 import { signInVisitor, verificationEmail } from "../visitor.ts";
 import { photo } from "./photo.ts";
 
@@ -190,6 +190,34 @@ test("only staff can download the original photo attached to a guest enquiry", a
   expect(download.suggestedFilename()).toBe(file.name);
   expect(await readFile(await download.path())).toEqual(file.buffer);
   expect((await page.request.get(download.url())).status()).toBe(401);
+});
+
+test("the demo owner can move a meeting point without changing the French translation", async ({
+  createSite,
+  page,
+  browser,
+}) => {
+  const cwd = await createSite("demo-club", "weekend-walks");
+  await using run = await launchDemo(cwd);
+  await page.goto(new URL("/en/walks", run.site).href);
+  await expect(page.getByRole("link", { name: "Harbour Loop" })).toBeVisible();
+  await expect(page.getByText("Ferry steps", { exact: true })).toBeVisible();
+
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: "Walks", exact: true }).click();
+  await owner.getByRole("link", { name: /Harbour Loop/u }).click();
+  await owner.getByLabel("Meeting point", { exact: true }).fill("Clock tower gate");
+  await owner.getByRole("button", { name: "Review and publish" }).click();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(owner.getByText("Published", { exact: true }).first()).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("Clock tower gate", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Harbour Loop" }).click();
+  await page.getByRole("link", { name: "Français" }).click();
+  await expect(page.getByRole("heading", { name: "Boucle du port" })).toBeVisible();
+  await expect(page.getByText("Escalier du bac", { exact: true }).first()).toBeVisible();
 });
 
 test("previewing a new walk preserves its identity and shared fields when starting a translation", async ({
