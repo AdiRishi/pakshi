@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { createControl } from "@repo/cloud-client";
-import { checkCompatibility, probe, verifyAssets } from "@repo/deploy";
+import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/deploy";
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
 import { provisionDatabase } from "@repo/provision";
 import { publishRuntime, stageSite, verifySiteBinding } from "@repo/publish-worker";
@@ -15,9 +15,9 @@ import { bundle, openHost } from "./host.ts";
 
 async function main() {
   const [directory, action, project, selection, destination] = process.argv.slice(2);
-  if (!directory || !action || !["setup", "publish", "pull"].includes(action))
+  if (!directory || !action || !["setup", "publish", "pull", "invite-owner"].includes(action))
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> | pull <project> <build-id> <directory>",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> | pull <project> <build-id> <directory> | invite-owner <project> <email>",
     );
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
   lock.exec("BEGIN EXCLUSIVE");
@@ -28,8 +28,9 @@ async function main() {
     return;
   }
   const target = config.projects.find((p) => p.project === project);
-  if (!target || !project || !selection)
-    throw new Error("Choose a configured project and a build.");
+  if (!target || !project) throw new Error("Choose a configured project.");
+  if (!selection)
+    throw new Error(action === "invite-owner" ? "Provide an email address." : "Choose a build.");
   const { owner, environment, mode } = target;
   const actor = process.env.PAKSHI_OPERATOR ?? owner;
   if (!control.operators.some((o) => o.id === actor)) throw new Error("Unknown operator.");
@@ -52,6 +53,20 @@ async function main() {
     throw new Error("Project ownership, hosting or permissions changed.");
   if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())
     throw new Error("Preview expired.");
+  const staff = url + "/projects/" + project + "/staff/";
+  if (action === "invite-owner") {
+    if (role !== "owner")
+      throw new Error("Only the project owner can invite the first Studio owner.");
+    const result = await inviteOwner({
+      staff,
+      authorization: "Bearer " + token,
+      email: selection,
+      directory: host.credentials,
+    });
+    if (!result.inviteFile) throw new Error("This project already has a Studio owner.");
+    console.log(JSON.stringify(result));
+    return;
+  }
   const stored = digestSchema.safeParse(selection);
   const build = stored.success
     ? (await api.get(project, stored.data)).build
@@ -89,7 +104,6 @@ async function main() {
       from && to && logical ? { ...options, email: { from, to, destination: logical } } : options,
     );
   }
-  const staff = url + "/projects/" + project + "/staff/";
   await probe(
     fetch,
     new URL(staff + "initialize"),
@@ -140,6 +154,7 @@ async function main() {
     JSON.stringify({
       site: siteURL,
       staff,
+      studio: staff + "studio/",
       headerFile,
       accessFile,
       buildId: live.buildId,

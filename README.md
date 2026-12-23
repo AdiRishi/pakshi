@@ -2,6 +2,8 @@
 
 Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Try the Weekend Walks group enquiry as a visitor, then open the same request as staff.
 
+![Studio shows the selected enquiry, contact address, answers, and delivery status beside the inbox.](docs/screenshots/studio-inbox.png)
+
 ## Try it locally
 
 Use Node 26 and pnpm 12.30.1. No Cloudflare account is needed.
@@ -11,11 +13,17 @@ pnpm install --frozen-lockfile
 pnpm preview:local
 ```
 
-The command packs the generator, CLI and SDK, then creates a temporary project outside this repository. Run the printed `cd` command and `pnpm dev`. Keep the parent directory with the package archives while you use that project.
+The command packs the generator, CLI and SDK, then creates a temporary project outside this repository. Run the printed `cd` command and `pnpm dev --owner owner@example.com`. Keep the parent directory with the package archives while you use that project.
 
 1. Open the site address and request five places. Copy the receipt.
-2. Run the printed curl command in another terminal. Find the receipt and answers in the staff inbox. Keep the staff header file private. The CLI replaces it on each launch.
-3. Stop the server and run `pnpm dev` again. Use the new curl command to read the same enquiry.
+2. Open the link in the private file named by `inviteFile`. Choose a name and a password of at least 12 characters. Find the receipt in Studio and archive the enquiry.
+3. Stop the server and run `pnpm dev` again. Open the new Studio address, sign in and find the enquiry under Archived.
+
+On a phone, tap a request to [see the answers and notification status](docs/screenshots/studio-inbox-fr.png). Open the account menu to switch between English and French. Changing Studio's language leaves the questions and answers as written.
+
+The first owner link expires after 48 hours. Running with `--owner` again replaces an unused owner link. Once someone claims the account, invite other staff through Team. Share each invitation privately with the intended recipient. This preview does not send invitations by email or verify control of the address. Existing users must enter their current password. Five failed attempts trigger a 60-second cooldown.
+
+The printed curl command uses a separate credential with full staff access. The CLI replaces it on each local launch. Keep both the header and invitation files private.
 
 In the generated project, `pnpm exec pakshi docs` shows the installed form contract. Use `pnpm exec pakshi dev --fresh` for a disposable session. Run `pnpm check` to build, typecheck and start the compiled site against an empty database. The local `--built` flag checks the compiled output against the saved build and uses that build's configuration.
 
@@ -40,11 +48,11 @@ The next delivery pass adds the notification to the test inbox. No email leaves 
 
 ## Deploy to your own Cloudflare account
 
-In the generated site, use an Alchemy profile or API token with Workers and D1 access. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. The staff API requires a separate bearer credential.
+In the generated site, use an Alchemy profile or API token with Workers and D1 access. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. Studio runs on the Runtime address. Use the owner link as you did locally.
 
 ```sh
 pnpm build
-pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --simulate-email
+pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --simulate-email --owner owner@example.com
 ```
 
 Without `--prebuilt`, deploy builds the site first. To use an earlier build, run one of the following commands.
@@ -54,7 +62,7 @@ pnpm exec pakshi publish "$BUILD_ID" --account-id "$CLOUDFLARE_ACCOUNT_ID" --nam
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. This preview supports site releases with unchanged Forms configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
+Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged Forms configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
 
 The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 

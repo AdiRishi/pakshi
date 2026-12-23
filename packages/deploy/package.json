@@ -14,7 +14,8 @@
     "@repo/migrations": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",
-    "@repo/release-format": "workspace:*"
+    "@repo/release-format": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -25,6 +25,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   let current = siteConfig.forms;
   let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
+  const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
 
   function options(module: FormsConfig): MiniflareOptions {
@@ -38,6 +39,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
         {
           config: {
             name: "pakshi-runtime",
+            compatibilityFlags: ["nodejs_compat"],
             compatibilityDate: "2026-12-01",
             manifest: {
               mainModule: "runtime.mjs",
@@ -49,6 +51,8 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
               MODE: { type: "text", value: "simulated" },
               CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(module) },
               RUN_ID: { type: "text", value: runId },
+              STAFF_PROJECT: { type: "text", value: "local" },
+              STAFF_SECRET: { type: "text", value: staffSecret },
               STAFF_TOKEN: { type: "text", value: token },
             },
           },

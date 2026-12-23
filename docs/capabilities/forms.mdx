@@ -50,7 +50,7 @@ The published form is now at revision 2. A visitor who submitted revision 1 sees
 
 The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control missing from any release still serving visitors.
 
-These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. The API must work [before Studio ships](/roadmap#stage-1-deliver-one-form-submission).
+These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. Studio and custom editors use the same staff API.
 
 ## Show the form and submit it
 

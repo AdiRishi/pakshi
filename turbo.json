@@ -38,6 +38,10 @@
       "dependsOn": ["build"],
       "env": ["CI"]
     },
+    "@repo/studio-assets#compile": {
+      "dependsOn": ["@repo/studio#build"],
+      "outputs": ["dist/**"]
+    },
     "@repo/journeys#test": {
       "dependsOn": [
         "@pakshi/cli#build",

@@ -1,4 +1,4 @@
-import type { FormsConfig } from "@repo/forms-contract";
+import type { FormsConfig, InboxChange } from "@repo/forms-contract";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
@@ -32,10 +32,11 @@ const defaults = {
   MODE: "simulated",
 };
 
-function staff(path: string, method = "GET") {
+function staff(path: string, method = "GET", body?: InboxChange | { email: string }) {
   return new Request(`https://staff/${path}`, {
     method,
-    headers: { Authorization: "Bearer test-staff" },
+    headers: { Authorization: "Bearer test-staff", "Content-Type": "application/json" },
+    body: body === undefined ? null : JSON.stringify(body),
   });
 }
 
@@ -72,6 +73,121 @@ it("keeps the staff inbox off the Site Worker binding even with a staff token", 
   const request = staff("submissions");
   expect((await runtime.fetch(request)).status).toBe(200);
   expect((await site.fetch(request)).status).toBe(404);
+});
+
+const standalone = {
+  ...defaults,
+  STAFF_ORIGIN: "https://staff",
+  STAFF_PROJECT: "walks",
+  STAFF_SECRET: crypto.randomUUID(),
+};
+const owner = { email: "ada@walks.example" };
+
+it("lets the first standalone owner archive a submission in Studio", async () => {
+  const { runtime, site } = await start(standalone);
+  const saved = await site.submit("enquiry", input, await site.guest());
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  const bootstrap = await runtime.fetch(staff("bootstrap", "POST", owner));
+  expect(bootstrap.ok).toBe(true);
+  const { token } = await bootstrap.json<{ token: string }>();
+  const accepted = await runtime.fetch(
+    new Request("https://staff/invitations/accept", {
+      method: "POST",
+      headers: { origin: standalone.STAFF_ORIGIN, "Content-Type": "application/json" },
+      body: JSON.stringify({ token, name: "Ada", password: "the mountain trail" }),
+    }),
+  );
+  expect(await accepted.json()).toMatchObject({ project: "walks", owner: true, ...owner });
+  const cookie = accepted.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const headers = { cookie, origin: standalone.STAFF_ORIGIN, "Content-Type": "application/json" };
+  const get = (path: string) => runtime.fetch(new Request(`https://staff/${path}`, { headers }));
+  expect(await (await get("forms")).json()).toMatchObject([{ id: "enquiry", revision: 1 }]);
+  const inbox = await get("inbox?status=unread");
+  expect(inbox.headers.get("Cache-Control")).toBe("no-store");
+  expect(await inbox.json()).toMatchObject({ unread: 1, items: [{ receipt: saved.receipt }] });
+  const archive = await runtime.fetch(
+    new Request(`https://staff/inbox/${saved.receipt}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ archived: true }),
+    }),
+  );
+  expect(archive.status).toBe(204);
+  expect(await (await get("inbox")).json()).toMatchObject({ unread: 0, items: [] });
+  expect(await (await get("inbox?status=archived")).json()).toMatchObject({
+    items: [{ receipt: saved.receipt, archived: true }],
+  });
+});
+
+it("rejects browser requests using a deployment credential to bootstrap Studio", async () => {
+  const { runtime } = await start(standalone);
+  const request = staff("bootstrap", "POST", owner);
+  request.headers.set("Origin", standalone.STAFF_ORIGIN);
+  expect((await runtime.fetch(request)).status).toBe(401);
+});
+
+it("rejects cross-origin sign-in while keeping CLI access available", async () => {
+  const { runtime } = await start(standalone);
+  const attempt = new Request("https://staff/session", {
+    method: "POST",
+    headers: { origin: "https://site", "Content-Type": "application/json" },
+    body: JSON.stringify({ ...owner, password: "the mountain trail" }),
+  });
+  expect((await runtime.fetch(attempt)).status).toBe(403);
+  expect((await runtime.fetch(staff("submissions"))).status).toBe(200);
+});
+
+it("serves Studio only on its own hostname, separate from the public site", async () => {
+  const { runtime, site } = await start(standalone);
+  const home = new Request("https://staff/studio/");
+  expect((await runtime.fetch(home)).headers.get("content-type")).toMatch(/^text\/html/);
+  expect((await site.fetch(home)).status).toBe(404);
+  expect((await runtime.fetch(new Request("https://site/studio/"))).status).toBe(403);
+  expect((await runtime.fetch(staff("projects/walks/staff/studio/"))).status).toBe(404);
+});
+
+it("refuses a rebound hostname on the local Studio port", async () => {
+  const runtime = new Runtime(createExecutionContext(), {
+    ...defaults,
+    STAFF_PROJECT: "local",
+    STAFF_SECRET: crypto.randomUUID(),
+  });
+  expect((await runtime.fetch(new Request("http://127.0.0.1:4001/studio/"))).status).toBe(200);
+  const request = new Request("http://site.example:4001/session", {
+    method: "POST",
+    headers: { origin: "http://site.example:4001" },
+  });
+  expect((await runtime.fetch(request)).status).toBe(403);
+});
+
+it("keeps accounts and Studio on the control plane for managed projects", async () => {
+  const { runtime } = await start();
+  expect((await runtime.fetch(staff("bootstrap", "POST", owner))).status).toBe(404);
+  expect((await runtime.fetch(staff("studio/"))).status).toBe(404);
+  expect((await runtime.fetch(new Request("https://staff/session"))).status).toBe(401);
+});
+
+it("rechecks the delegated staff permissions before executing managed module requests", async () => {
+  const { runtime } = await start();
+  function read(path: string) {
+    const request = staff(path);
+    request.headers.set("X-Pakshi-Staff", "coordinator");
+    request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read"]));
+    return runtime.fetch(request);
+  }
+  expect((await read("submissions")).status).toBe(200);
+  expect((await read("forms/enquiry/draft")).status).toBe(403);
+});
+
+it("rejects invalid inbox filters and empty changes", async () => {
+  const { runtime } = await start();
+  expect((await runtime.fetch(staff("inbox?status=unknown"))).status).toBe(400);
+  expect((await runtime.fetch(staff("inbox?cursor=invalid"))).status).toBe(400);
+  expect((await runtime.fetch(staff("inbox/missing", "PATCH", {}))).status).toBe(400);
+  expect((await runtime.fetch(staff("inbox/missing", "PATCH", { read: true }))).status).toBe(404);
 });
 
 it("fails closed if the host omitted the staff credential", async () => {

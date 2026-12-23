@@ -15,25 +15,34 @@ interface Claim extends Message {
   readonly status: "pending" | "failed";
 }
 
-function readStatus(db: D1Database, receipt: string) {
-  return db
-    .prepare(`SELECT status, previous_attempts + attempts AS attempts, error
-    FROM email_deliveries WHERE receipt = ?`)
-    .bind(receipt)
-    .first<Notification>();
-}
-
-export function emailHistory(db: D1Database) {
-  return {
-    status: (receipt: string) =>
-      Effect.promise(async () => {
+function history(db: D1Database, enabled: boolean) {
+  const statuses: Email["statuses"] = (receipts) =>
+    Effect.promise(async () => {
+      const result = new Map<string, Notification>();
+      if (!receipts.length) return result;
+      if (!enabled) {
         // An environment that has never enabled Email has no delivery table.
         const initialized = await db
           .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'email_deliveries'")
           .first();
-        return initialized ? readStatus(db, receipt) : null;
-      }),
-  };
+        if (!initialized) return result;
+      }
+      const rows = await db
+        .prepare(`SELECT receipt, status, previous_attempts + attempts AS attempts, error
+          FROM email_deliveries WHERE receipt IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(receipts))
+        .all<Notification & { receipt: string }>();
+      for (const { receipt, ...notification } of rows.results) result.set(receipt, notification);
+      return result;
+    });
+
+  const status = (receipt: string) =>
+    Effect.map(statuses([receipt]), (rows) => rows.get(receipt) ?? null);
+  return { status, statuses };
+}
+
+export function emailHistory(db: D1Database) {
+  return history(db, false);
 }
 
 export function makeEmail(db: D1Database, provider: EmailProvider) {
@@ -64,8 +73,6 @@ export function makeEmail(db: D1Database, provider: EmailProvider) {
       .prepare(`INSERT INTO email_deliveries (delivery_id, receipt, form, destination)
         SELECT hex(randomblob(16)), ?, ?, ? WHERE changes() = 1`)
       .bind(receipt, form, destination);
-
-  const status = (receipt: string) => Effect.promise(() => readStatus(db, receipt));
 
   const retry = Effect.fnUntraced(function* (receipt: string) {
     const result = yield* Effect.promise(() =>
@@ -124,5 +131,5 @@ export function makeEmail(db: D1Database, provider: EmailProvider) {
     }
   });
 
-  return { initialize, enqueue, status, retry, drain };
+  return { initialize, enqueue, ...history(db, true), retry, drain };
 }

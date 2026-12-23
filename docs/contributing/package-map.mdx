@@ -174,7 +174,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="staff" openable={false} />
       <Tree.Folder name="staff-api" openable={false} />
       <Tree.Folder name="standalone" openable={false} />
-      <Tree.Folder name="standalone-staff" openable={false} />
+      <Tree.Folder name="staff-directory" openable={false} />
       <Tree.Folder name="ui" openable={false} />
       <Tree.Folder name="vite" openable={false} />
       <Tree.Folder name="workflow-protocol" openable={false} />
@@ -269,7 +269,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | Directory | Package | Owns |
 | --- | --- | --- |
 | `packages/sign-in` | `@repo/sign-in` | Better Auth setup and session management. Each directory supplies its own storage, cookies and keys. |
-| `packages/standalone-staff` | `@repo/standalone-staff` | Staff bootstrap and local role lookup without Pakshi Cloud. |
+| `packages/staff-directory` | `@repo/staff-directory` | First owner setup, invitations and project membership on both hosts. |
 | `modules/auth/contract` | `@repo/auth-contract` | User IDs, authentication operations and session outcomes. |
 | `modules/auth/site` | `@pakshi/auth` | Registration, sign-in and typed current-user helpers. |
 | `modules/auth/runtime` | `@pakshi/auth-runtime` | Site user accounts, session verification and account lifecycle. |
@@ -371,6 +371,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `studio/content` | `@repo/studio-content` | Edit structured content, blocks and media. Preview draft changes. |
 | `studio/inbox` | `@repo/studio-inbox` | Staff review of submissions and notification status. |
 | `studio/commerce` | `@repo/studio-commerce` | Order, product, subscriber and payment views using authorised operations. |
+| `tooling/studio-assets` | `@repo/studio-assets` | Bundle the Studio app and serve its files on the staff origin. |
 | `tooling/typescript-config` | `@repo/typescript-config` | TypeScript presets for Workers, Node, browser code and tests. |
 | `tooling/testing` | `@repo/testing` | Shared in-process fixtures and test utilities with multiple callers. |
 | `tooling/package-checks` | `@repo/package-checks` | Prepare public archives, inspect exports and run isolated consumer checks. |

@@ -57,6 +57,15 @@ export const PublishedForm = Schema.Struct({
 });
 export type PublishedForm = typeof PublishedForm.Type;
 
+export const FormSummary = Schema.Struct({
+  id: Schema.NonEmptyString,
+  ...PublishedForm.fields,
+  controls: FormDefinition.fields.controls,
+  required: FormDefinition.fields.required,
+  notification: Schema.NullOr(Schema.NonEmptyString),
+});
+export type FormSummary = typeof FormSummary.Type;
+
 export const Answers = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite]));
 export type Answers = typeof Answers.Type;
 
@@ -114,12 +123,16 @@ export const PublishResult = Schema.Union([
 ]);
 export type PublishResult = typeof PublishResult.Type;
 
-export const Submission = Schema.Struct({
+const submission = {
   form: Schema.NonEmptyString,
   receipt: Schema.NonEmptyString,
-  ...PublishedForm.fields,
+  revision: positive,
   answers: Answers,
   submittedAt: Schema.Natural,
+};
+export const Submission = Schema.Struct({
+  ...submission,
+  questions: PublishedForm.fields.questions,
 });
 export type Submission = typeof Submission.Type;
 
@@ -130,10 +143,42 @@ export const Notification = Schema.Struct({
 });
 export type Notification = typeof Notification.Type;
 
+const flags = { read: Schema.Boolean, archived: Schema.Boolean };
+
 export const SubmissionDetail = Schema.Struct({
   ...Submission.fields,
+  ...flags,
   notification: Schema.NullOr(Notification),
 });
 export type SubmissionDetail = typeof SubmissionDetail.Type;
+
+export const InboxChange = Schema.Struct({
+  read: Schema.optionalKey(Schema.Boolean),
+  archived: Schema.optionalKey(Schema.Boolean),
+}).check(Schema.isMinProperties(1));
+export type InboxChange = typeof InboxChange.Type;
+
+const cursor = Schema.String.check(Schema.isUUID(4));
+export const InboxQuery = Schema.Struct({
+  q: Schema.optionalKey(Schema.String),
+  form: Schema.optionalKey(Schema.NonEmptyString),
+  status: Schema.optionalKey(Schema.Literals(["active", "archived", "unread", "all"])),
+  cursor: Schema.optionalKey(cursor),
+});
+export type InboxQuery = typeof InboxQuery.Type;
+
+export const InboxItem = Schema.Struct({
+  ...submission,
+  ...flags,
+  notification: Schema.NullOr(Notification.fields.status),
+});
+export type InboxItem = typeof InboxItem.Type;
+
+export const InboxPage = Schema.Struct({
+  items: Schema.Array(InboxItem),
+  nextCursor: Schema.NullOr(cursor),
+  unread: Schema.Natural,
+});
+export type InboxPage = typeof InboxPage.Type;
 
 export { initialQuestions, validateQuestions } from "./questions.ts";

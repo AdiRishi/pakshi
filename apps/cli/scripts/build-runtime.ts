@@ -9,5 +9,5 @@ await build({
   platform: "neutral",
   conditions: ["workerd", "worker"],
   format: "esm",
-  external: ["cloudflare:*"],
+  external: ["cloudflare:*", "node:*"],
 });

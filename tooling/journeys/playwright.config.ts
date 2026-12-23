@@ -6,7 +6,8 @@ export default defineConfig({
   timeout: 90_000,
   use: {
     browserName: "chromium",
-    trace: "retain-on-failure",
+    // Traces capture staff authorization headers, invitation links and passwords.
+    trace: "off",
     screenshot: "only-on-failure",
   },
 });

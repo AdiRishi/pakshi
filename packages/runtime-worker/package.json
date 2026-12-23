@@ -24,6 +24,8 @@
     "@repo/runtime-rpc": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "@repo/staff-api": "workspace:*",
+    "@repo/staff-directory": "workspace:*",
+    "@repo/studio-assets": "workspace:*",
     "@repo/test-inbox": "workspace:*",
     "effect": "catalog:"
   },

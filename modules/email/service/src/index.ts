@@ -25,4 +25,5 @@ export interface Email {
    */
   enqueue(message: Omit<Message, "deliveryId">): D1PreparedStatement;
   status(receipt: string): Effect.Effect<Notification | null>;
+  statuses(receipts: readonly string[]): Effect.Effect<ReadonlyMap<string, Notification>>;
 }
