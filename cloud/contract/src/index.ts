@@ -79,6 +79,7 @@ const activation = z.strictObject({
   deployment: z.int().nonnegative(),
   buildId: digestSchema,
   expectedReady: digestSchema,
+  schema: digestSchema.optional(),
 });
 export const activationSchema = z.discriminatedUnion("upgradeRuntime", [
   activation.extend({ attempt: z.uuid(), upgradeRuntime: z.undefined().optional() }),

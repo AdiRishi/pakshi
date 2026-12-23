@@ -28,7 +28,7 @@ interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
     managedRecords(request: Request, invoke: InvokeStaff): Promise<Response>;
-    drain(canPublish: (actor: string) => Promise<boolean>): Promise<void>;
+    drain(canPublish: (actor: string) => Promise<boolean>, schema?: string): Promise<void>;
   };
 }
 
@@ -92,6 +92,7 @@ async function proxyStaff(
     headers.set("Content-Type", type);
   }
   const { route } = await release(env.RELEASES, target);
+  if (route?.schema) headers.set("X-Pakshi-Schema", route.schema);
   if (pathname === "/records" || pathname.startsWith("/records/")) {
     if (!session || session.id.startsWith("operator:")) return forbidden();
     if (!route) return notFound();
@@ -172,6 +173,15 @@ async function staff(
   url.pathname = path;
   const scoped = new Request(url, request);
   const { method } = request;
+  if (path === "/schema/prepare") {
+    if (
+      (role !== "owner" && role !== "publisher") ||
+      !approvedByHost(request, env.ACTIVATION_TOKEN)
+    )
+      return forbidden();
+    if (method !== "POST") return notFound();
+    return proxyStaff(scoped, env, target);
+  }
   if (path === "/initialize") {
     if (role !== "owner" && role !== "publisher") return forbidden();
     if (method !== "POST") return notFound();
@@ -340,7 +350,7 @@ async function deliver(env: Bindings, target: Project) {
         actor !== "operator" &&
         canPublish(env.STAFF_DB, `${target.environment}:${target.project}`, actor)
       );
-    });
+    }, route.schema);
   }
 }
 

@@ -370,10 +370,37 @@ export class SiteApi
   }
 }
 
+type Collections = ContentApi & RecordsApi;
+type CollectionCall = {
+  [K in keyof Collections]: [method: K, args: Parameters<Collections[K]>];
+}[keyof Collections];
+
 export default class Runtime extends SiteApi {
   async ready(revision?: string) {
     await projectCollections(this.env, revision);
     return this.env.RUN_ID;
+  }
+
+  async collection(revision: string, ...[method, args]: CollectionCall) {
+    const site = new SiteApi(this.ctx, await projectCollections(this.env, revision));
+    switch (method) {
+      case "recordCreate":
+        return site.recordCreate(...args);
+      case "recordCreateIfAbsent":
+        return site.recordCreateIfAbsent(...args);
+      case "recordGet":
+        return site.recordGet(...args);
+      case "recordUpdate":
+        return site.recordUpdate(...args);
+      case "recordList":
+        return site.recordList(...args);
+      case "contentList":
+        return site.contentList(...args);
+      case "contentGet":
+        return site.contentGet(...args);
+      case "contentPreview":
+        return site.contentPreview(...args);
+    }
   }
 
   async managedRecords(request: Request, invoke: InvokeStaff) {

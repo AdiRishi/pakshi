@@ -18,6 +18,7 @@ function gateway(props: {
   runtime: string;
   nonce?: string;
   runtimeAttempt?: string;
+  schema?: string;
 }) {
   return new Gateway(Object.assign(createExecutionContext(), { props }), {
     ENVIRONMENT: "preview",
@@ -31,6 +32,9 @@ function gateway(props: {
           values: { bike: name },
         };
         return {
+          async collection(revision, method) {
+            throw new Error(`Projected ${name} at ${revision} for ${method}`);
+          },
           async ready() {
             return name === "runtime-preview-walks" || name === upgraded.runtime
               ? "walks-preview-run-42"

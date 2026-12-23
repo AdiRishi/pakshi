@@ -8,6 +8,7 @@ import {
   runtimeName,
   siteName,
 } from "@repo/domains";
+import { collectionRevision } from "@repo/module-plan";
 import type { InvokeStaff } from "@repo/records/types";
 import { decodeBuild } from "@repo/release-format";
 
@@ -134,9 +135,21 @@ export async function prepareActivation(
     plan.environment !== target.environment
   )
     return stale();
-  if (!(await bucket.head(builds(target) + plan.buildId))) return missing();
+  const buildKey = builds(target) + plan.buildId;
+  if (plan.schema) {
+    const saved = await bucket.get(buildKey);
+    if (!saved) return missing();
+    const approved = decodeBuild(new Uint8Array(await saved.arrayBuffer()));
+    if (
+      approved.id !== plan.buildId ||
+      (await collectionRevision(approved.config))?.id !== plan.schema
+    )
+      return stale();
+  } else if (!(await bucket.head(buildKey))) return missing();
   const { route, key, onlyIf } = await release(bucket, target);
   if ((route?.deployment ?? 0) !== plan.deployment) return stale();
+  if ((route?.schema && !plan.schema) || (plan.schema && !route)) return stale();
+  if (upgradeRuntime && route?.schema !== plan.schema) return stale();
   if (upgradeRuntime && (route?.buildId !== plan.buildId || route.runtimeAttempt === plan.attempt))
     return stale();
 
@@ -145,6 +158,7 @@ export async function prepareActivation(
   const record = routeSchema.parse({
     ...next,
     previousBuildId: route?.buildId === plan.buildId ? route.previousBuildId : route?.buildId,
+    ...(plan.schema && { installationBuild: route?.installationBuild ?? route?.buildId }),
     site: siteName(next),
     runtime: runtimeName(target, runtimeAttempt),
     runtimeAttempt,

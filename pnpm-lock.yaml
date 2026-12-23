@@ -475,6 +475,9 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../../packages/module-plan
       '@repo/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
