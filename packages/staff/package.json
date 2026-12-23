@@ -17,8 +17,9 @@
     "test": "check-package"
   },
   "devDependencies": {
+    "@repo/forms-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/protocol": "workspace:*",
+    "@repo/permissions": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }

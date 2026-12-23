@@ -16,6 +16,7 @@
     "@repo/forms-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/runtime-rpc": "workspace:*",
+    "@repo/staff-directory": "workspace:*",
     "@repo/test-inbox": "workspace:*",
     "effect": "catalog:"
   },
