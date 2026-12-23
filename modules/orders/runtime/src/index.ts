@@ -1,3 +1,4 @@
+import { initializeWithCheckChange } from "@repo/d1";
 import {
   OrderByCheckout,
   OrderList,
@@ -36,7 +37,14 @@ async function digest(value: string) {
 export function makeOrders({ db, restoreStock }: OrdersOptions) {
   const { update, drain, onRefund } = changes(db, restoreStock);
   const initialize = () =>
-    Effect.asVoid(Effect.promise(() => db.batch(tables.map((sql) => db.prepare(sql)))));
+    Effect.promise(() =>
+      initializeWithCheckChange(db, {
+        statements: tables,
+        table: "orders",
+        previousCheck: "CHECK (amount > 0)",
+        nextCheck: "CHECK (amount >= 0)",
+      }),
+    );
 
   const fulfil = Effect.fnUntraced(function* (
     input: PaidOrder,

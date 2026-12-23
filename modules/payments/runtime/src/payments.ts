@@ -15,6 +15,7 @@ import {
   type PaidCheckout,
   type PurchaseKey,
 } from "@repo/checkout";
+import { initializeWithCheckChange } from "@repo/d1";
 import { Clock, Effect, Option } from "effect";
 
 import * as Checkouts from "./checkouts.js";
@@ -84,16 +85,19 @@ export function paymentRuntime({
   const refunds = Refunds.makeRefunds({ db, attempts, onRefund }, checkouts.find, account);
 
   const initialize = () =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        db.batch([
-          db.prepare(Checkouts.table),
-          db.prepare(Checkouts.due),
-          db.prepare(Checkouts.renewals),
-          db.prepare(Refunds.table),
-          db.prepare(Refunds.due),
-        ]),
-      ),
+    Effect.promise(() =>
+      initializeWithCheckChange(db, {
+        statements: [
+          Checkouts.table,
+          Checkouts.due,
+          Checkouts.renewals,
+          Refunds.table,
+          Refunds.due,
+        ],
+        table: "payments_refunds",
+        previousCheck: "CHECK (amount > 0)",
+        nextCheck: "CHECK (amount >= 0)",
+      }),
     );
 
   const observe = Effect.fnUntraced(function* (

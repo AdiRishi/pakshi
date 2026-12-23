@@ -23,6 +23,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
+    "@repo/d1": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/testing": "workspace:*",

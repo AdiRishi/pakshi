@@ -2244,6 +2244,9 @@ importers:
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/d1':
+        specifier: workspace:*
+        version: link:../../../packages/d1
       '@repo/orders-contract':
         specifier: workspace:*
         version: link:../contract
@@ -2370,6 +2373,9 @@ importers:
       '@repo/checkout':
         specifier: workspace:*
         version: link:../checkout
+      '@repo/d1':
+        specifier: workspace:*
+        version: link:../../../packages/d1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
