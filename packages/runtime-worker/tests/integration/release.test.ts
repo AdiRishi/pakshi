@@ -44,8 +44,20 @@ async function launch(installed: ContentConfig = content) {
     return new SiteApi(Object.assign(createExecutionContext(), { props: { schema } }), bindings);
   }
   assert((await staff("/initialize", {})).ok);
-  return { staff, client };
+  return { staff, client, runtime };
 }
+
+it("keeps Studio and scheduled work available before an older installation finishes upgrading", async () => {
+  const { staff, runtime } = await launch();
+  await env.DB.batch([
+    env.DB.prepare("DROP TABLE collection_release"),
+    env.DB.prepare("DROP TABLE collection_revisions"),
+  ]);
+  expect(await (await staff("/content")).json()).toEqual(content);
+  await runtime.drain();
+  expect((await staff("/initialize", {})).ok).toBe(true);
+  expect(await (await staff("/content")).json()).toEqual(content);
+});
 
 it("keeps old pages on their own fields while staff follow the confirmed release", async () => {
   const { staff, client } = await launch();

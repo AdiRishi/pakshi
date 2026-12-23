@@ -174,6 +174,35 @@ await test("reconciling an unsent collection change reopens Studio on the prior 
   assert.deepEqual(await (await schema()).json(), content);
 });
 
+await test("an interrupted switch keeps the editor paused until the live site can preview its drafts", async (context) => {
+  const walks = { publishing: true, fields: { title: { type: "text" } } } as const;
+  const content = {
+    id: "content",
+    defaultLocale: "en",
+    locales: ["en"],
+    collections: { walks },
+  } as const;
+  const { host, runtime, staff, operator } = await installed(context, { content });
+  const expanded = { ...content, collections: { walks, guides: walks } };
+  const update = publish(save("add-guides", { content: expanded }));
+  const send = host.fetch;
+  host.fetch = (input, init) => {
+    if (new URL(new Request(input, init).url).pathname === "/preview-release")
+      throw new Error("Interrupted preview switch");
+    return send(input, init);
+  };
+  for (const attempt of ["publish", "resume"]) {
+    await assert.rejects(deploy(update, host), /Interrupted preview switch/u);
+    assert.equal((await runtime.dispatchFetch(staff + "/content", operator)).status, 503, attempt);
+  }
+  host.fetch = send;
+  await deploy(update, host);
+  assert.deepEqual(
+    await (await runtime.dispatchFetch(staff + "/content", operator)).json(),
+    expanded,
+  );
+});
+
 await test("Studio and visitor cookies survive activation of an upgraded Runtime on the same D1 database", async (context) => {
   const { host, options, release, initial, runtime, env, staff, site, operator } = await installed(
     context,

@@ -152,11 +152,21 @@ export async function activeCollections<T extends AuthBindings>(env: T, managedR
   if (!env.CONFIG.content && !env.CONFIG.data) return env;
   if (!env.STAFF_PROJECT) return projectCollections(env, managedRevision);
   if (!env.STAFF_ORIGIN) return env;
-  const current = await env.DB.prepare(`SELECT revision,status FROM collection_release
+  let current;
+  try {
+    current = await env.DB.prepare(`SELECT revision,status FROM collection_release
       WHERE status<>'cancelled' ORDER BY deployment DESC LIMIT 1`).first<{
-    revision: string;
-    status: string;
-  }>();
+      revision: string;
+      status: string;
+    }>();
+  } catch (error) {
+    // A standalone Runtime can receive requests before its first upgrade finishes initialization.
+    const installed = await env.DB.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE name IN ('collection_release','collection_revisions')",
+    ).first();
+    if (installed) throw error;
+    return env;
+  }
   if (current?.status === "pending") return;
   return projectCollections(env, current?.revision);
 }

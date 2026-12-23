@@ -72,6 +72,21 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   const workers = await connect(ledger, host);
   await workers.verifyDatabase();
   const { auth, runtimeName, site, staff, headers } = workers;
+  async function openStudio(build: ReleaseBuild, release: string) {
+    if (build.config.content) {
+      await probe(
+        host.fetch,
+        new URL("/preview-release", staff),
+        {
+          method: "POST",
+          headers: { ...headers, "X-Pakshi-Release": release },
+        },
+        release,
+      );
+    }
+    await workers.schema("confirm");
+  }
+
   const verified =
     settings && installed
       ? await settings.verify(installed, ledger.staffToken, () =>
@@ -82,7 +97,10 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     const live = await workers.resolveActivation(name, switching.versionId);
     if (installed?.id)
       await workers.verify(runtimeName, { id: installed.id, versionId: installed.versionId });
-    await workers.schema("confirm");
+    await openStudio(
+      await loadBuild(switching.buildId),
+      switching.buildId + ":" + (ledger.deployment + 1),
+    );
     ledger.save({
       switching: null,
       releases: [...ledger.state.releases, { ...switching, ...live, unconfirmed: true }],
@@ -223,18 +241,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (!releases.some((entry) => !entry.unconfirmed)) await host.configureWorker(auth, { name });
   await verifyAssets({ site, build, fetch: host.fetch });
   const confirmed = await workers.confirm(build.id, runId, live, deployedRuntime);
-  await workers.schema("confirm");
-  if (build.config.content) {
-    await probe(
-      host.fetch,
-      new URL("/preview-release", staff),
-      {
-        method: "POST",
-        headers: { ...headers, "X-Pakshi-Release": release },
-      },
-      release,
-    );
-  }
+  await openStudio(build, release);
   ledger.save({
     runtime: { ...(verified ?? runtime), id: deployedRuntime.id },
     siteBinding: null,
