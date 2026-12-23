@@ -220,7 +220,8 @@ test("new and upgraded standalone Content installations can load isolated transf
   let metadata = "";
   let upload: unknown;
   api(async (request, path, body) => {
-    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
+    if (path === "/workers/walks-runtime" || path === "/workers/walks")
+      return success({ tags: [owner] });
     if (path === "/scripts/walks-runtime/versions") {
       metadata = readMetadata(body?.get("metadata"));
       return success({ id: "staged" });
