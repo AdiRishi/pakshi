@@ -126,7 +126,9 @@ On managed hosting, one shared scheduler checks every site, because a Cloudflare
 
 ### Inspect and retry jobs
 
-Use the staff API for the selected environment. The standalone operator, the managed project owner, and the site's staff owner can start and retry jobs. Managed operators with the staff role can read the report.
+In Studio, the site's staff owner can open **Activity** to see each schedule, run it now, and retry a failed delivery. Studio hides this page on a site without jobs or workflows, and with a Runtime too old to report them.
+
+You can also use the staff API for the selected environment. The standalone operator, the managed project owner, and the site's staff owner can start and retry jobs. Managed operators with the staff role can read the report.
 
 | Request | Result |
 | --- | --- |
@@ -166,13 +168,15 @@ The site author supplies `offerIfApproved`. If staff have not responded within s
 
 ### Start a run and send a decision
 
-Use the staff API with the `workflows.manage` permission. The Site Worker cannot start a run or send a signal. These paths are relative to the site's staff URL.
+Staff with the `workflows.manage` permission can start a run and send a decision from **Activity** in Studio. The first start and the first decision need the exact field names from the site's code. Studio then offers the same fields for the next ones.
+
+You can also use the staff API with the `workflows.manage` permission. The Site Worker cannot start a run or send a signal. These paths are relative to the site's staff URL.
 
 1. Send `POST workflows` with `{"name":"booking","key":"bay-1","input":{"bookingId":"bay-1"}}`. Keep the returned `id`. Retry a lost reply with the same key and input.
 2. Save the coordinator's decision. Send `POST workflows/<id>/signals` with `{"type":"staff-decision","payload":{"decisionId":"dec-8"}}`. The Runtime saves the signal before it attempts delivery. Use a distinct event type for each wait.
 3. Read `GET workflows/<id>` for the status, issue, revision and SDK. A completed workflow can also return JSON in `output`.
 
-Read `GET workflows` for the workflows staff can start and the latest 50 runs, newest first. Filter with `state=open` or `state=ended`. Use the last run ID as `before` for the next page. The list and the report also name the fields of the latest input and decisions, with the type of each value. They never include the values themselves.
+Read `GET workflows` for the workflows staff can start and the latest 50 runs, newest first. Filter with `state=open` or `state=ended`. Use the last run ID as `before` for the next page. The list and the report also name the fields of an earlier input and earlier decisions, with the type of each value. The Runtime prefers a run that completed. They never include the values themselves.
 
 The Runtime rejects conflicting input for an existing key and conflicting payloads for the same signal type. A `pending` start or a `signal_pending` issue means the Runtime has saved the work for recovery. A recovery turn checks up to ten open runs. Inspecting a pending run does not start it.
 
