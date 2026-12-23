@@ -73,7 +73,7 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
       return item.customerId;
     }
     if (item.kind === "pass") {
-      const period = { checkoutId, ...item };
+      const period = { checkoutId, checkoutOpenedAt: purchase.createdAt, ...item };
       if (full) yield* subscriptions.refund(period);
       else if (!refund) yield* subscriptions.fulfil(period);
       return item.customerId;

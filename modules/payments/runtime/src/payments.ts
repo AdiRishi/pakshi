@@ -188,18 +188,17 @@ export function paymentRuntime({
     return { checkoutId, status: "pending" };
   });
 
-  const attempt = Effect.fnUntraced(function* ({
-    buyer,
-    idempotencyKey,
-    ...terms
-  }: CheckoutInput): Effect.fn.Return<Attempt | null> {
+  const attempt = Effect.fnUntraced(function* (
+    { buyer, idempotencyKey, ...terms }: CheckoutInput,
+    createdAt?: number,
+  ): Effect.fn.Return<Attempt | null> {
     if (terms.amount > 0 && !supportsPayment(provider.capabilities, terms)) return null;
     return {
       buyer,
       idempotencyKey,
       terms,
       checkoutId: crypto.randomUUID(),
-      createdAt: yield* Clock.currentTimeMillis,
+      createdAt: createdAt ?? (yield* Clock.currentTimeMillis),
       provider: provider.provider,
       merchant: provider.merchant,
     };

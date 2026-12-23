@@ -113,6 +113,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const direct = Effect.fnUntraced(function* (
     input: StartCheckout,
     item: CheckoutOffer,
+    createdAt: number,
   ): Effect.fn.Return<CheckoutInput["fulfilment"] | null> {
     const rule = item.fulfilment;
     switch (rule.kind) {
@@ -130,7 +131,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
         const { plan, resources, periodMonths } = rule;
         const startsAt =
           agreementId === undefined
-            ? yield* Clock.currentTimeMillis
+            ? createdAt
             : yield* subscriptions.renewalStart({ agreementId, customerId, plan });
         if (startsAt === null) return null;
         const date = DateTime.make(startsAt);
@@ -159,7 +160,8 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     if (!row) {
       const item = catalogue.get(input.offer);
       if (!validOffer(item)) return { status: "invalid" };
-      const fulfilment = yield* direct(input, item);
+      const createdAt = yield* Clock.currentTimeMillis;
+      const fulfilment = yield* direct(input, item, createdAt);
       if (!fulfilment) return { status: "invalid" };
       const terms = {
         ...item,
@@ -170,7 +172,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       };
       const decoded = decodeInput({ ...key, ...terms });
       if (Option.isNone(decoded) || !sameSelection(input, terms)) return { status: "invalid" };
-      const fresh = yield* attempt(decoded.value);
+      const fresh = yield* attempt(decoded.value, createdAt);
       if (!fresh) return { status: "unsupported" };
       row = yield* Effect.promise(() => checkouts.insert(fresh));
     }

@@ -71,7 +71,7 @@ export type Attempt = typeof Attempt.Type;
 
 export type { CheckoutResult, CheckoutStatus } from "./types.ts";
 
-export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer"> &
+export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer" | "createdAt"> &
   Pick<CheckoutInput, "offer" | "fulfilment" | "amount" | "currency"> & {
     readonly paymentId: string;
   };
@@ -81,7 +81,10 @@ export function paymentRequest({ checkoutId, createdAt, terms }: Attempt): Payme
   return { checkoutId, createdAt, title, amount, currency, presentation, returnUrl };
 }
 
-export function purchase({ checkoutId, buyer, terms }: Attempt, paymentId: string): PaidCheckout {
+export function purchase(
+  { checkoutId, buyer, terms, createdAt }: Attempt,
+  paymentId: string,
+): PaidCheckout {
   const { offer, amount, currency, fulfilment } = terms;
-  return { checkoutId, buyer, offer, amount, currency, fulfilment, paymentId };
+  return { checkoutId, buyer, offer, amount, currency, fulfilment, paymentId, createdAt };
 }

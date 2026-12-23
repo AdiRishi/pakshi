@@ -24,6 +24,8 @@ Call `checkout.start({ buyer, offer, idempotencyKey, ...roles })` with the offer
 
 For a manual renewal, pass the first checkout ID as `agreementId` and use a fresh purchase key. Each renewal requires a separate payment. The period starts at the end of the last eligible paid period. The first period starts when the buyer opens checkout. Retrying a key preserves its original dates.
 
+Use `paidThrough` to show the last prepaid expiry. It is null if the pass has no current or scheduled period. Stopping renewals prevents new checkouts. A verified payment for a checkout opened before that decision still grants its period. Cancelling access immediately prevents any later grant on that agreement.
+
 For a cart, use [Commerce](../../commerce/runtime/README.md) through `checkout.commerce.site`. Pass the same verified identities to `prepare` and `checkout.confirm({ buyer, quoteId, customerId, recipientId })`. Omit absent identities. A new confirmation reserves the checkout, goods, and gift credit together. A zero balance still needs confirmation. It opens no merchant session.
 
 ## Reconcile payments and refunds

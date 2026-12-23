@@ -217,6 +217,40 @@ it.effect("invalid fulfilment choices and calendar periods cannot open a payment
   }),
 );
 
+it.effect("ending a pass honours a renewal already opened and refuses the next month", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(january);
+    const { checkout, merchant } = yield* storefront();
+    const subscriberId = yield* checkout.customers.resolve("kim");
+    const first = yield* ready(checkout.start({ ...membership, subscriberId }));
+    const agreementId = first.checkoutId;
+    merchant.pay(agreementId);
+    yield* checkout.drain();
+    const renewal = { ...membership, subscriberId, agreementId, idempotencyKey: "renewal" };
+    const payment = yield* ready(checkout.start(renewal));
+    yield* TestClock.adjust("1 minute");
+    yield* checkout.subscriptions.cancelAtPeriodEnd(agreementId);
+    merchant.pay(payment.checkoutId);
+    yield* checkout.drain();
+    expect(yield* checkout.start(renewal)).toMatchObject({
+      status: "paid",
+      fulfilment: "fulfilled",
+    });
+    expect(yield* checkout.subscriptions.get(agreementId)).toMatchObject({
+      renews: false,
+      endsAt: february,
+      paidThrough: march,
+    });
+    expect(yield* checkout.start({ ...renewal, idempotencyKey: "later" })).toEqual({
+      status: "invalid",
+    });
+    yield* TestClock.setTime(february);
+    expect(yield* checkout.access.read.has("kim", "headland")).toBe(true);
+    yield* TestClock.setTime(march);
+    expect(yield* checkout.access.read.has("kim", "headland")).toBe(false);
+  }),
+);
+
 it.effect("two tabs cannot open separate charges for the same renewal period", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(january);
