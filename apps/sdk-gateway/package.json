@@ -3,16 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "build": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@repo/bindings": "workspace:*",
-    "@repo/protocol": "workspace:*"
+    "@repo/domains": "workspace:*",
+    "@repo/forms-contract": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

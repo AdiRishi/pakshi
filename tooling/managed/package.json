@@ -1,0 +1,30 @@
+{
+  "name": "@repo/managed",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "operator": "node src/index.ts"
+  },
+  "dependencies": {
+    "@repo/cloud-client": "workspace:*",
+    "@repo/deploy": "workspace:*",
+    "@repo/domains": "workspace:*",
+    "@repo/provision": "workspace:*",
+    "@repo/publish-worker": "workspace:*",
+    "@repo/release-format": "workspace:*",
+    "@repo/site-build": "workspace:*",
+    "esbuild": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/cloud-api": "workspace:*",
+    "@repo/dispatch": "workspace:*",
+    "@repo/outbound": "workspace:*",
+    "@repo/runtime-worker": "workspace:*",
+    "@repo/sdk-gateway": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

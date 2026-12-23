@@ -10,12 +10,11 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/cloud-store": "workspace:*",
-    "@repo/hostnames": "workspace:*",
-    "@repo/projects": "workspace:*"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }

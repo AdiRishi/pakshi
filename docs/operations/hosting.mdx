@@ -45,7 +45,7 @@ Staff calls and payment webhooks don't take this route. They arrive at addresses
 
 A request from a visitor goes through these steps.
 
-1. **The dispatcher finds the site.** It works out the Site Worker's name from the hostname, without a database lookup. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. A preview's hostname includes its expiry time, so the dispatcher can reject an expired one without a lookup. Editing the time in the address only leads to a site that does not exist.
+1. **The dispatcher finds the site.** On the private host it reads the active release for the hostname from R2. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. The dispatcher checks the expiry in the preview route on every request.
 2. **The Site Worker runs.** It has limits on CPU time and on the number of requests it can make. Pakshi Cloud runs customer sites in untrusted dispatch namespaces to isolate them from each other. If the page needs no data, the request ends here.
 3. **The SDK gateway finds the Runtime.** When Pakshi deploys the site, the publisher gives it a private connection to the gateway. The gateway reads the publisher-assigned Runtime identity from the service binding through `ctx.props`. The site cannot override it. The gateway rejects missing or inconsistent identities. [Verifying the binding](#verify-the-runtime-connection) is a prerequisite for launch.
 4. **The Runtime does the work.** It checks who is calling, and then runs the operation against its own database.
@@ -72,7 +72,7 @@ Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudf
 
 The owner proves control of the domain and adds a CNAME for a subdomain such as `www.example.com`. Pakshi Cloud activates the hostname only after Cloudflare verifies ownership and the certificate is ready. For a root domain such as `example.com`, the host must check the DNS provider's capabilities or arrange a redirect. The default design requires neither Enterprise apex proxying nor custom hostname metadata.
 
-Each site has one main hostname, and the Site Worker is named after it. The host redirects verified aliases to the main hostname.
+Each site has one main hostname, and each release has a unique Site Worker name. The host redirects verified aliases to the main hostname.
 
 Claiming a project does not prove that someone controls its domain. The host verifies domain ownership separately.
 

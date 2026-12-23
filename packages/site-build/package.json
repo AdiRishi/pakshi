@@ -6,20 +6,20 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "compile": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
-    "@repo/schema-plan": "workspace:*",
     "@repo/site-config": "workspace:*",
-    "@repo/workflow-protocol": "workspace:*",
-    "vite": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

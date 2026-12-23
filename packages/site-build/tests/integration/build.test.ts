@@ -1,0 +1,131 @@
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
+import { captureBuild, loadBuild, loadPreview, restoreSource } from "@repo/site-build";
+import { beforeEach, expect, it } from "vitest";
+
+const output = ".cloudflare/output/v1/workers/default";
+const settings = {
+  name: "pakshi-site",
+  compatibilityDate: "2026-12-01",
+  compatibilityFlags: ["nodejs_compat"],
+  env: { PAKSHI: { type: "worker", worker: "pakshi-runtime", exportName: "SiteApi" } },
+  manifest: { type: "partial", mainModule: "index.js", modules: {} },
+};
+const config = `
+export default { modules: { forms: {
+  id: "forms",
+  definitions: { enquiry: {
+    controls: ["text"],
+    required: {email: "text"},
+    initialQuestions: [{id: "email", control: "text", label: "Email"}],
+  } },
+} } };
+`;
+
+beforeEach(async () => {
+  const cwd = process.cwd();
+  const directory = await mkdtemp(join(cwd, ".site-"));
+  process.chdir(directory);
+  await mkdir("src");
+  await mkdir(join(output, "assets"), { recursive: true });
+  await mkdir(join(output, "bundle"));
+  await writeFile(join(output, "worker.config.json"), JSON.stringify(settings));
+  await writeFile(
+    join(output, "bundle/index.js"),
+    "export default { fetch() { return new Response('Walks'); } };",
+  );
+  await writeFile(join(output, "assets/walk.svg"), "<svg>Harbour</svg>");
+  await writeFile("AGENTS.md", "Keep the form ID.");
+  await writeFile("pnpm-lock.yaml", "lockfileVersion: '9.0'");
+  await writeFile("package.json", '{"type":"module"}');
+  await writeFile("src/worker.ts", "export const greeting = 'Hello';");
+  await writeFile("pakshi.config.ts", config);
+  return async () => {
+    process.chdir(cwd);
+    await rm(directory, { recursive: true, force: true });
+  };
+});
+
+it("keeps the selected build and its source after newer edits and builds", async () => {
+  await writeFile("src/uncommitted.ts", "export const distance = 5;");
+  await writeFile("src/.env", "SECRET=not-for-release");
+  await writeFile("src/token.key", "not-for-release");
+  await writeFile(join(output, "assets/index.js.map"), "not-for-release");
+  const first = await captureBuild();
+  expect(Buffer.from(encodeBuild(first)).includes("not-for-release")).toBe(false);
+
+  await writeFile("src/uncommitted.ts", "export const distance = 6;");
+  await writeFile(join(output, "assets/walk.svg"), "<svg>Forest</svg>");
+  const latest = await captureBuild();
+  await writeFile("pakshi.config.ts", "throw new Error('unreviewed configuration');");
+  expect((await loadBuild()).id).toBe(latest.id);
+  const selected = await loadBuild(first.id);
+  expect(selected.assets).toEqual([{ path: "walk.svg", bytes: Buffer.from("<svg>Harbour</svg>") }]);
+  await restoreSource(selected, "checkout");
+  expect(await readFile("checkout/src/uncommitted.ts", "utf8")).toBe("export const distance = 5;");
+  expect(await readFile("checkout/AGENTS.md", "utf8")).toBe("Keep the form ID.");
+  expect(await readFile("checkout/pnpm-lock.yaml", "utf8")).toBe("lockfileVersion: '9.0'");
+});
+
+it("rejects an output that targets another Runtime", async () => {
+  const env = { PAKSHI: { ...settings.env.PAKSHI, worker: "other-project" } };
+  await writeFile(join(output, "worker.config.json"), JSON.stringify({ ...settings, env }));
+  await expect(captureBuild()).rejects.toThrow(Error);
+});
+
+it("rejects binding requests added to a portable build", async () => {
+  const original = encodeBuild(await captureBuild());
+  const bytes = Buffer.concat([
+    Buffer.from('{"bindings":[{"type":"service","name":"PAKSHI","service":"other-project"}],'),
+    original.subarray(1),
+  ]);
+  expect(() => decodeBuild(bytes)).toThrow(Error);
+});
+
+it("refuses to report a sealed ID when preview files have changed", async () => {
+  const build = await captureBuild();
+  expect((await loadPreview()).id).toBe(build.id);
+  await writeFile(join(output, "bundle/index.js"), "export default {};");
+  await expect(loadPreview()).rejects.toThrow(Error);
+});
+
+it("does not follow source symlinks into private files", async () => {
+  await writeFile(".env", "SECRET=private");
+  await symlink("../.env", "src/credentials.ts");
+  await expect(captureBuild()).rejects.toThrow(Error);
+});
+
+it.each(["Walks", "Harbour", "Hello"])("rejects a modified file containing %s", async (token) => {
+  const bytes = Buffer.from(encodeBuild(await captureBuild()));
+  const position = bytes.indexOf(token);
+  expect(position).toBeGreaterThan(0);
+  bytes[position] = 0;
+  expect(() => decodeBuild(bytes)).toThrow(Error);
+});
+
+it("refuses a damaged build in the local cache", async () => {
+  const { id } = await captureBuild();
+  const path = join(".pakshi/builds", id);
+  await rm(path);
+  await writeFile(path, "incomplete");
+  await expect(loadBuild(id)).rejects.toThrow(Error);
+});
+
+it("rejects traversal in a source snapshot", async () => {
+  const build = await captureBuild();
+  const source = [...build.source, { path: "src/../../outside", bytes: Buffer.from("unsafe") }];
+  expect(() => sealBuild({ ...build, source })).toThrow(Error);
+});
+
+it("rejects duplicate questions before the first deployment can pin an invalid Runtime", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    config.replace(
+      "initialQuestions: [",
+      'initialQuestions: [{id: "email", control: "text", label: "Another email"},',
+    ),
+  );
+  await expect(captureBuild()).rejects.toThrow("Question IDs must be unique");
+});

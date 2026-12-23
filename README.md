@@ -1,6 +1,6 @@
 # Pakshi
 
-Pakshi is a TypeScript framework for sites on Cloudflare Workers. This local developer preview runs a TanStack Start site and a separate Pakshi Runtime with a local D1 database. Try the Weekend Walks group enquiry as a visitor, then open the same request as staff.
+Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Try the Weekend Walks group enquiry as a visitor, then open the same request as staff.
 
 ## Try it locally
 
@@ -17,7 +17,7 @@ The command packs the generator, CLI and SDK, then creates a temporary project o
 2. Run the printed curl command in another terminal. Find the receipt and answers in the staff inbox. Keep the staff header file private. The CLI replaces it on each launch.
 3. Stop the server and run `pnpm dev` again. Use the new curl command to read the same enquiry.
 
-In the generated project, `pnpm exec pakshi docs` shows the installed form contract. Use `pnpm exec pakshi dev --fresh` for a disposable session. Run `pnpm check` to build, typecheck and start the compiled site against an empty database. The local `--built` flag uses the last site build with the current project configuration.
+In the generated project, `pnpm exec pakshi docs` shows the installed form contract. Use `pnpm exec pakshi dev --fresh` for a disposable session. Run `pnpm check` to build, typecheck and start the compiled site against an empty database. The local `--built` flag checks the compiled output against the saved build and uses that build's configuration.
 
 ## Test a failed notification
 
@@ -38,6 +38,26 @@ curl --fail --header "@$headerFile" "${staff%/}/test-inbox"
 
 The next delivery pass adds the notification to the test inbox. No email leaves the machine.
 
+## Deploy to your own Cloudflare account
+
+In the generated site, use an Alchemy profile or API token with Workers and D1 access. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. The staff API requires a separate bearer credential.
+
+```sh
+pnpm build
+pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --simulate-email
+```
+
+Without `--prebuilt`, deploy builds the site first. To use an earlier build, run one of the following commands.
+
+```sh
+pnpm exec pakshi publish "$BUILD_ID" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --simulate-email
+pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. This preview supports site releases with unchanged Forms configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
+
+The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
+
 ## Verify the packaged site
 
 Run these commands in the repository.
@@ -47,4 +67,4 @@ pnpm --filter @repo/journeys exec playwright install chromium --only-shell
 pnpm exec turbo run test --filter=@repo/journeys
 ```
 
-The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [roadmap](docs/roadmap.mdx) for deployment, Studio, and the rest of the planned product.
+The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [live release check](tooling/journeys/README.md) for deployment and rollback, and the [roadmap](docs/roadmap.mdx) for Studio and the remaining work.

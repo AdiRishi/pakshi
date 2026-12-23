@@ -4,12 +4,14 @@ import { readFile } from "node:fs/promises";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { launch, loadSiteConfig } from "@repo/local-dev";
+import { launch } from "@repo/local-dev";
+import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 
 import { version } from "../package.json";
+import { build, deploy, publish, rollback } from "./release.js";
 
 function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
   return Effect.acquireRelease(
@@ -63,7 +65,7 @@ const check = Command.make("check", {}, () =>
 
 const docs = Command.make("docs", {}, () =>
   Effect.gen(function* () {
-    const { config } = yield* Effect.tryPromise(loadSiteConfig);
+    const { config } = yield* Effect.tryPromise(() => loadSiteConfig());
     yield* Console.log(
       `Pakshi ${version} · Read AGENTS.md for local development and staff access.`,
     );
@@ -88,7 +90,7 @@ const docs = Command.make("docs", {}, () =>
 ).pipe(Command.withDescription("Show the SDK operations for this site's forms"));
 
 Command.make("pakshi").pipe(
-  Command.withSubcommands([dev, check, docs]),
+  Command.withSubcommands([dev, check, docs, build, deploy, publish, rollback]),
   Command.run({ version }),
   Effect.catchTag("UnknownError", ({ cause }) =>
     Effect.gen(function* () {

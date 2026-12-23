@@ -10,7 +10,9 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/cloud-contract": "workspace:*"
+    "@repo/cloud-contract": "workspace:*",
+    "@repo/domains": "workspace:*",
+    "@repo/release-format": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

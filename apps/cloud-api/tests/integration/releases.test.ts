@@ -1,0 +1,347 @@
+import { createControl, type ControlConfig } from "@repo/cloud-client";
+import { siteName } from "@repo/domains";
+import { encodeBuild, sealBuild } from "@repo/release-format";
+import {
+  createExecutionContext,
+  createScheduledController,
+  waitOnExecutionContext,
+} from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import control from "../../src/index.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      RELEASES: R2Bucket;
+    }
+  }
+}
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+function build(version: string) {
+  return sealBuild({
+    mainModule: "index.js",
+    config: {
+      id: "forms",
+      definitions: {
+        enquiry: {
+          controls: ["integer"],
+          required: { places: "integer" },
+          initialQuestions: [{ id: "places", label: "Party size", control: "integer" }],
+        },
+      },
+    },
+    modules: [{ path: "index.js", bytes: bytes(`export default "${version}"`) }],
+    assets: [],
+    source: [
+      { path: "AGENTS.md", bytes: bytes("Use pnpm.") },
+      { path: "pnpm-lock.yaml", bytes: bytes('lockfileVersion: "9.0"') },
+      { path: "package.json", bytes: bytes('{"name":"walks"}') },
+      { path: "pakshi.config.ts", bytes: bytes("export default {}") },
+      { path: "src/index.ts", bytes: bytes(version) },
+    ],
+  });
+}
+
+const first = build("original");
+const second = build("redesign");
+const target = { owner: "lee", hostname: "walks.example.com", environment: "production" } as const;
+async function hash(token: string) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(token))).toHex();
+}
+const config: ControlConfig = {
+  operators: await Promise.all(
+    ["lee", "alex", "jo", "sam", "kim"].map(async (id) => ({
+      id,
+      tokenHash: await hash(id),
+    })),
+  ),
+  projects: [
+    {
+      ...target,
+      project: "walks",
+      grants: [
+        { operator: "alex", role: "builder" },
+        { operator: "jo", role: "reader" },
+        { operator: "sam", role: "staff" },
+      ],
+      accessDigest: await hash("gate"),
+    },
+    {
+      project: "other",
+      owner: "kim",
+      hostname: "other.example.com",
+      environment: "preview",
+      expiresAt: 4102444800000,
+      grants: [],
+      accessDigest: await hash("other-gate"),
+    },
+  ],
+};
+
+function namespace(environment: string, pending = new Set<string>()) {
+  return {
+    get(name: string) {
+      return {
+        async fetch(request: Request) {
+          const path = new URL(request.url).pathname;
+          return Response.json({
+            name,
+            environment,
+            path,
+            authorization: request.headers.get("Authorization"),
+          });
+        },
+        async drain() {
+          pending.delete(environment);
+        },
+      };
+    },
+  };
+}
+
+const productionReady = await hash("walks-runtime");
+const previewReady = await hash("other-runtime");
+
+function sites(hostname: string, body: string, status = 200, pageStatus = 200) {
+  return {
+    get() {
+      return {
+        async fetch(request: Request) {
+          if (
+            request.method !== "GET" ||
+            new URL(request.url).hostname !== hostname ||
+            request.redirect !== "manual" ||
+            [...request.headers].length > 0
+          ) {
+            return new Response(null, { status: 403 });
+          }
+          if (new URL(request.url).pathname === "/")
+            return new Response(null, { status: pageStatus });
+          return new Response(body, { status });
+        },
+      };
+    },
+  };
+}
+
+function bindings(settings: ControlConfig, pending?: Set<string>) {
+  return {
+    CONTROL: settings,
+    ACTIVATION_TOKEN: "host",
+    RELEASES: env.RELEASES,
+    PRODUCTION_SITES: sites(target.hostname, productionReady),
+    PREVIEW_SITES: sites("other.example.com", previewReady),
+    PRODUCTION_RUNTIMES: namespace("production", pending),
+    PREVIEW_RUNTIMES: namespace("preview", pending),
+    STAFF_TOKENS: JSON.stringify({ walks: "runtime-credential", other: "other-credential" }),
+  };
+}
+
+function send(request: Request, settings = config) {
+  return control.fetch(request, bindings(settings));
+}
+
+function client(id: string, settings = config) {
+  return createControl("https://control", id, (request) => send(request, settings));
+}
+
+const owner = client("lee");
+const plan = {
+  ...target,
+  expectedReady: productionReady,
+  attempt: crypto.randomUUID(),
+  deployment: 0,
+  buildId: first.id,
+};
+
+it("keeps the source and first supplier when a different operator retries an upload", async () => {
+  await client("alex").upload("walks", first);
+  await owner.upload("walks", first);
+  await owner.upload("walks", second);
+  const { build, uploadedBy } = await client("jo").get("walks", first.id);
+  expect(build.source).toEqual(first.source);
+  expect(uploadedBy).toBe("alex");
+  expect(await owner.list("walks")).toEqual([first.id, second.id].sort());
+});
+
+it("rejects a corrupted source before the build becomes deployable", async () => {
+  const body = Uint8Array.from(encodeBuild(first));
+  body[body.length - 1] = 0;
+  const response = await send(
+    new Request(`https://control/projects/walks/builds/${first.id}`, {
+      method: "PUT",
+      body,
+      headers: { "Content-Length": String(body.byteLength), Authorization: "Bearer lee" },
+    }),
+  );
+  expect(response.status).toBe(400);
+  expect(await owner.list("walks")).toEqual([]);
+  await expect(owner.activate("walks", plan, "host")).rejects.toMatchObject({ status: 404 });
+});
+
+it("limits source, upload and publication rights to the project's grants", async () => {
+  await owner.upload("walks", first);
+  await expect(client("invalid").get("walks", first.id)).rejects.toMatchObject({ status: 401 });
+  await expect(client("kim").get("walks", first.id)).rejects.toMatchObject({ status: 403 });
+  await expect(client("sam").list("walks")).rejects.toMatchObject({ status: 403 });
+  await expect(client("jo").upload("walks", second)).rejects.toMatchObject({ status: 403 });
+  await expect(client("alex").activate("walks", plan, "host")).rejects.toMatchObject({
+    status: 403,
+  });
+  expect((await owner.current("walks")).route).toBeNull();
+});
+
+it("rejects a revoked grant or changed ownership before switching", async () => {
+  await owner.upload("walks", first);
+  const publisher = client("alex", {
+    ...config,
+    projects: config.projects.map((p) => ({
+      ...p,
+      grants: [{ operator: "alex", role: "publisher" }],
+    })),
+  });
+  expect((await publisher.current("walks")).role).toBe("publisher");
+  await expect(client("alex").activate("walks", plan, "host")).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(owner.activate("walks", { ...plan, owner: "kim" }, "host")).rejects.toMatchObject({
+    status: 409,
+  });
+  expect((await owner.current("walks")).route).toBeNull();
+});
+
+it("requires a host approval even for an owner", async () => {
+  await owner.upload("walks", first);
+  await expect(owner.activate("walks", plan, "wrong")).rejects.toMatchObject({ status: 403 });
+  await expect(owner.activate("walks", plan, "")).rejects.toMatchObject({ status: 403 });
+  expect((await owner.current("walks")).route).toBeNull();
+});
+
+it("admits only one of two simultaneous first deployments", async () => {
+  await owner.upload("walks", first);
+  await owner.upload("walks", second);
+  const results = await Promise.allSettled([
+    owner.activate("walks", plan, "host"),
+    owner.activate("walks", { ...plan, buildId: second.id, attempt: crypto.randomUUID() }, "host"),
+  ]);
+  expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect((await owner.current("walks")).route?.deployment).toBe(1);
+});
+
+it("keeps a rollback live when a delayed plan sees the same build ID again", async () => {
+  await owner.upload("walks", first);
+  await owner.upload("walks", second);
+  await owner.activate("walks", plan, "host");
+  const delayed = { ...plan, deployment: 1, buildId: second.id, attempt: crypto.randomUUID() };
+  await owner.activate("walks", { ...delayed, attempt: crypto.randomUUID() }, "host");
+  await owner.activate("walks", { ...plan, deployment: 2, attempt: crypto.randomUUID() }, "host");
+  await expect(owner.activate("walks", delayed, "host")).rejects.toMatchObject({ status: 409 });
+  expect((await owner.current("walks")).route).toMatchObject({ deployment: 3, buildId: first.id });
+});
+
+it("authenticates staff separately and selects the Runtime and its private credential", async () => {
+  const staff = (path: string, token: string) =>
+    send(
+      new Request(`https://control/projects/${path}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    );
+  expect((await staff("walks/staff/submissions", "jo")).status).toBe(403);
+  expect((await staff("walks/staff/initialize", "sam")).status).toBe(403);
+  const inbox = await staff("walks/staff/submissions", "sam");
+  expect(await inbox.json()).toMatchObject({
+    path: "/submissions",
+    environment: "production",
+    authorization: "Bearer runtime-credential",
+  });
+  const other = await staff("other/staff/submissions", "kim");
+  expect(await other.json()).toMatchObject({
+    environment: "preview",
+    authorization: "Bearer other-credential",
+  });
+});
+
+it("recovers pending notifications on live sites and leaves expired previews stopped", async () => {
+  await owner.upload("walks", first);
+  await owner.activate("walks", plan, "host");
+  const preview = client("kim");
+  const previewPlan = {
+    ...plan,
+    expectedReady: previewReady,
+    hostname: "other.example.com",
+    owner: "kim",
+    environment: "preview",
+  } as const;
+  await preview.upload("other", first);
+  await preview.activate("other", previewPlan, "host");
+  const expired = {
+    ...config,
+    projects: config.projects.map((p) =>
+      p.environment === "preview" ? { ...p, expiresAt: 1 } : p,
+    ),
+  };
+  const pending = new Set(["production", "preview"]);
+  const context = createExecutionContext();
+  control.scheduled(createScheduledController(), bindings(expired, pending), context);
+  await waitOnExecutionContext(context);
+  expect([...pending]).toEqual(["preview"]);
+  await expect(
+    client("kim", expired).activate("other", { ...previewPlan, deployment: 1 }, "host"),
+  ).rejects.toMatchObject({ status: 410 });
+});
+
+it("checks only the staged Worker and does not publish the readiness value", async () => {
+  await owner.upload("walks", first);
+  const staged = siteName({ ...plan, project: "walks", deployment: 1 });
+  const host = createControl("https://control", "lee", (request) =>
+    control.fetch(request, {
+      ...bindings(config),
+      PRODUCTION_SITES: {
+        get(name) {
+          return sites(target.hostname, name === staged ? productionReady : previewReady).get();
+        },
+      },
+    }),
+  );
+  const route = await host.activate("walks", plan, "host");
+  expect(route.site).toBe(staged);
+  expect((await owner.current("walks")).route).not.toHaveProperty("expectedReady");
+});
+
+it.each([
+  ["a broken homepage", productionReady, 200, 500],
+  ["a different Runtime", previewReady, 200, 200],
+  ["a redirect", productionReady, 302, 200],
+  ["a failed response", productionReady, 500, 200],
+  ["extra bytes", productionReady + "\n", 200, 200],
+] as const)(
+  "keeps the live site when the candidate has %s",
+  async (_reason, body, status, pageStatus) => {
+    await owner.upload("walks", first);
+    await owner.upload("walks", second);
+    const live = await owner.activate("walks", plan, "host");
+    const host = createControl("https://control", "lee", (request) =>
+      control.fetch(request, {
+        ...bindings(config),
+        PRODUCTION_SITES: sites(target.hostname, body, status, pageStatus),
+      }),
+    );
+    await expect(
+      host.activate(
+        "walks",
+        {
+          ...plan,
+          deployment: 1,
+          buildId: second.id,
+          attempt: crypto.randomUUID(),
+        },
+        "host",
+      ),
+    ).rejects.toMatchObject({ status: 502 });
+    expect((await owner.current("walks")).route).toEqual(live);
+  },
+);
