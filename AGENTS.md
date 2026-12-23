@@ -12,7 +12,9 @@ For Turbo changes start with `node_modules/turbo/docs/README.md`. For Blume chan
 
 Write for a reader who has seen none of the design discussion.
 
-- Open each page by saying what it specifies. Put the example after that.
+- Write for engineers implementing Pakshi. Blume displays the description below the title. Use it to define the scope, then open the body with the decision, example, or failure that explains the design.
+- Separate what Pakshi guarantees from a site's policy, a proposed implementation, and an operator's procedure. Name the site when a rule belongs to an example.
+- State what a measurement establishes. Distinguish local results from behaviour that still needs verification on a deployed site.
 - Name who acts in each requirement, such as the Runtime, the CLI, or the site author. Use a bare command only when the person building Pakshi is the one who does it.
 - Give the reason with the rule, usually by saying what goes wrong without it.
 - Use the terms in `docs/glossary.mdx` with the meanings given there. Add a term there before you use a new one.

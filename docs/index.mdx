@@ -1,27 +1,25 @@
 ---
 title: "Pakshi technical specification"
-description: "Pakshi lets someone give a coding agent one link and a description, and get back a working website that their team can run."
+description: "Pakshi is an open-source TypeScript framework for building and operating websites on Cloudflare Workers. The product is still in design."
 sidebar:
   label: "Start here"
   order: 0
 ---
 
-A coding agent can already build a good-looking website. The hard part is everything behind it, such as content editing, form submissions, sign-in, payments, hosting, and upgrades. Pakshi provides those parts, so that the agent only has to write the site itself.
+This specification is for engineers and agents implementing Pakshi. The SDK and CLI examples describe the intended interfaces. The [repository README](https://github.com/AdiRishi/pakshi#work-locally) lists the commands that work today.
 
-Pakshi has four parts.
+A team gives a coding agent a brief and one link. The agent writes a complete TanStack Start application, including its server logic. Pakshi supplies the capabilities that sites would otherwise have to integrate individually.
 
-- **An SDK** that the site's server code calls to read content, save a form submission, or start a checkout.
-- **A Runtime** that carries out those calls. It holds the database and the payment credentials, and it runs separately from the site's own code.
-- **Studio**, an optional admin app where staff edit content and handle submissions.
-- **Pakshi Cloud**, an optional hosting service. A team can also run the same site in its own Cloudflare account.
-
-**Nothing described here has been built yet.** This specification is for the people and agents who will build Pakshi. The SDK and CLI examples show the interfaces we intend to ship.
+- The **SDK** gives site code typed operations for the modules the author enables, such as Forms or Payments.
+- The **Runtime** executes those operations in a separate Worker with access to the site's database and provider credentials.
+- **Studio** lets staff manage content, enquiries, and other site records. Teams can build their own admin app with the same staff API.
+- **Pakshi Cloud** hosts sites and manages deployments. Its web app, **Console**, manages organizations, projects, and hosting. Teams can also deploy directly to their own Cloudflare account.
 
 ## Read these first
 
 <CardGroup cols={2}>
   <Card title="1. What Pakshi does" href="/product" icon="book-open">
-    The problem, the people involved, and one site followed from its first brief to a redesign by a different agent.
+    Follow Abhyas from the owner's brief through launch and a redesign by a different agent.
   </Card>
   <Card title="2. System architecture" href="/system" icon="network">
     The two Workers behind every site, what each one is trusted with, and what changes between hosts.
@@ -30,7 +28,7 @@ Pakshi has four parts.
     What we chose, why we chose it, and which assumptions still need testing on Cloudflare.
   </Card>
   <Card title="4. Implementation roadmap" href="/roadmap" icon="map">
-    The order to build things in, starting with one form submission that reaches staff.
+    Start with one enquiry that staff can read, then run the same site on both hosts.
   </Card>
 </CardGroup>
 
@@ -40,7 +38,9 @@ The [glossary](/glossary) defines the terms that every page uses, such as host, 
 
 | If you are working on | Start with | Then check |
 | --- | --- | --- |
+| The public agent guide, starter, or site CLI | [Starter and site CLI](/capabilities/starter) | [Local development and testing](/contributing/development) |
 | The first form submission | [Forms and the staff inbox](/capabilities/forms) | [Jobs and workflows](/architecture/execution) |
+| Choosing modules for a site | [Module dependencies](/architecture/modules#which-modules-a-site-needs) | [Workspace map](/contributing/package-map) |
 | A new SDK capability | [Modules and the site SDK](/architecture/modules) | [Where code belongs](/contributing/workspaces) |
 | Collections, queries, or writes | [Records and concurrent writes](/architecture/data) | [Editing and publication](/capabilities/content) |
 | Schema changes or Pakshi upgrades | [Schema changes and upgrades](/architecture/migrations) | [Build, publish, and roll back](/operations/releases) |
@@ -51,7 +51,7 @@ The [glossary](/glossary) defines the terms that every page uses, such as host, 
 
 ## What is fixed and what can change
 
-Treat the outcomes and the permission rules as requirements. If a page says that a retry must return the original receipt, or that a preview must never reach production data, every implementation has to do that.
+Outcomes and permission rules are requirements. For example, a verified retry of an accepted submission must return its original receipt. A preview must never reach production data.
 
 Package names, method names, and the way work is divided are suggestions. Change them when the code shows you a better option. The [design decisions](/decisions) page explains the larger choices, and says what would justify changing them.
 

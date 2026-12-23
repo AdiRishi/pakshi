@@ -3,11 +3,9 @@ title: "Where code belongs"
 description: "How to decide which package a change belongs in, how packages are laid out, and which of them get published."
 ---
 
-Pakshi is one repository that contains the SDK, the Runtime, Studio, and Pakshi Cloud. This page explains how to decide where a change goes, how to organise a package, and how packages are built and released.
-
 ## Start from the behaviour
 
-Ask which part of the system has to guarantee the new behaviour, and put the code there. Here are three changes to the group enquiry form.
+A request to change the group enquiry form can involve staff, the site author, or a Pakshi contributor. The distinction is which part of the system must enforce the change.
 
 - **Staff want to add another question.** If the site already supports that kind of input, nobody has to write code. Staff add it through the [form editor](/capabilities/forms#let-staff-edit-the-questions). Only change the site's code when its own logic needs the answer.
 - **The form needs a new kind of input,** such as a file upload. This needs a definition in the Forms contract, validation in the Runtime, and support in every app that displays forms.
@@ -19,7 +17,7 @@ The [workspace map](/contributing/package-map) suggests a package for each respo
 
 ```text
 pakshi/
-├── apps/        CLI, project generator, Studio, console, Worker entrypoints
+├── apps/        CLI, project generator, Studio, Console, Worker entrypoints
 ├── packages/    SDK, Runtime, storage, build and deployment libraries
 ├── modules/     Features, such as Forms and Payments
 ├── providers/   Adapters for outside services
@@ -33,7 +31,7 @@ pakshi/
 
 An application is something we deploy or that people run. Code that two applications share belongs in a library. When one Worker calls another, it doesn't import that Worker's package, because the call goes through a binding.
 
-One rule protects self-hosting. Nothing that a standalone site needs may depend on anything in `cloud/`.
+One rule protects self-hosting. The standalone deployment path and Runtime must work without importing `cloud/` libraries. The CLI uses a Cloud client only for managed commands.
 
 ## Organise a package around its operations
 
@@ -77,10 +75,10 @@ Put each decision in the package that enforces it. Subscriptions decides when a 
 
 ## Decide what gets published
 
-Most packages only exist to organise our own code. A few are installed by people building sites. Only the second group gets version numbers.
+Site authors, hosts, and extension authors install different parts of Pakshi. Only packages distributed outside the workspace get version numbers.
 
 - **Published packages** have versions, managed with Changesets. The CLI and the SDK are examples.
-- **Private packages** have `"private": true` and no version. A release builds them all from the same commit. When a private change affects a published package, record it in that package's changelog.
+- **Private packages** have `"private": true` and no version. A release builds affected applications and their private dependencies from the same commit. When a private change affects a published package, record it in that package's changelog.
 
 "Private" only means that we don't publish the package to npm. All the code is open source.
 
@@ -89,7 +87,7 @@ Most packages only exist to organise our own code. A few are installed by people
 TypeScript follows an import into the source of another package and checks it with the importer's settings. If browser code imports a package that uses Worker types, the browser build can fail for reasons that have nothing to do with it.
 
 - **Compile** a package to JavaScript and type declarations if it is published, if packages for different environments use it, or if checking its source again and again is slow.
-- **Export the source** of a private package if everything that uses it runs in the same kind of environment, such as the UI components shared by Studio and the console. Edits then appear immediately during development.
+- **Export the source** of a private package if everything that uses it runs in the same kind of environment, such as the UI components shared by Studio and Console. Edits then appear immediately during development.
 
 Compiling does not fix everything. If a published type mentions `D1Database`, everyone who installs the package needs Cloudflare's types. Test each published package by installing it in an empty project outside the repository, with `skipLibCheck` turned off, and run its JavaScript as well. A browser project must be able to import the SDK's types and configuration without Effect or any Worker types.
 

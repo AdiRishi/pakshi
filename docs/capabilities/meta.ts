@@ -4,5 +4,5 @@ export default defineMeta({
   title: "Site features",
   order: 7,
   collapsed: false,
-  pages: ["forms", "content", "identity", "checkout", "payments"],
+  pages: ["starter", "forms", "content", "identity", "checkout", "payments"],
 });
