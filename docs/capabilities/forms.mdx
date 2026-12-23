@@ -223,6 +223,8 @@ Form         Revision 1
 Notification Delivery failed
 ```
 
+Call `await staff.unreadCount()` with `inbox.read` to get the number of unread, unarchived requests across all forms. Studio uses this operation to refresh the Inbox badge every minute. The response contains no answers or attachment details. The count matches `page.unread` even when a search or filter narrows the list.
+
 The site SDK has no inbox operation. The club builds [booking history](/group-walks#give-groups-a-booking-history) with a separate collection whose records belong to verified users.
 
 If the email provider is down, staff can still read the submission. They can also resend the notification, and doing so must not create a second submission.

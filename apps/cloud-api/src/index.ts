@@ -101,7 +101,8 @@ async function proxyStaff(
   const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
   const route = preview ? (await release(env.RELEASES, target)).route : null;
   if (preview && !route) return notFound();
-  const result = await runtime(env, target).fetch(
+  const service = runtime(env, target);
+  const result = await service.fetch(
     new Request(url, {
       method: request.method,
       body: request.body,
@@ -109,6 +110,14 @@ async function proxyStaff(
       redirect: "manual",
     }),
   );
+  // The previous Runtime accepts inbox.read but rejects the new count route.
+  if (session && pathname === "/inbox/unread" && result.status === 403) {
+    const page = await service.fetch(
+      new Request("https://staff/inbox", { headers, redirect: "manual" }),
+    );
+    if (!page.ok) return result;
+    return Response.json(z.object({ unread: z.int().nonnegative() }).parse(await page.json()));
+  }
   if (!route || !result.ok) return result;
   const grant = z
     .object({

@@ -47,6 +47,7 @@ interface StaffServices {
         | "open"
         | "download"
         | "inbox"
+        | "unreadCount"
         | "exportCsv"
         | "mark"
         | "remove"
@@ -211,6 +212,9 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/inbox" && method === "GET") {
     const query = yield* decodeQuery(Object.fromEntries(searchParams));
     return Response.json(yield* forms.inbox(query));
+  }
+  if (pathname === "/inbox/unread" && method === "GET") {
+    return Response.json({ unread: yield* forms.unreadCount() });
   }
   if (pathname === "/inbox/export" && method === "GET") {
     const query = yield* decodeExport(Object.fromEntries(searchParams));

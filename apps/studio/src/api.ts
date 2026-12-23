@@ -12,8 +12,7 @@ export const sessionQuery = queryOptions({
 
 export const unreadQuery = queryOptions({
   queryKey: ["unread"],
-  queryFn: () => api.inbox({ status: "unread" }),
-  select: (page) => page.unread,
+  queryFn: () => api.unreadCount(),
   refetchInterval: 60_000,
 });
 

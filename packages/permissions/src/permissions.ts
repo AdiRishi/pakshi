@@ -53,7 +53,10 @@ const moduleOperations: [RegExp, Permission[]][] = [
   [/^POST \/content\/[^/]+(?:\/[^/]+\/restore)?$/, ["content.edit"]],
   [/^POST \/content\/[^/]+\/[^/]+\/preview$/, ["content.edit", "content.publish"]],
   [/^POST \/content\/[^/]+\/[^/]+\/(?:publish|withdraw|schedule|cancel)$/, ["content.publish"]],
-  [/^GET \/(?:inbox(?:\/export)?|submissions(?:\/[^/]+)?|attachments\/[^/]+)$/, ["inbox.read"]],
+  [
+    /^GET \/(?:inbox(?:\/(?:export|unread))?|submissions(?:\/[^/]+)?|attachments\/[^/]+)$/,
+    ["inbox.read"],
+  ],
   [/^PATCH \/inbox\/[^/]+$/, ["inbox.manage"]],
   [/^POST \/submissions\/[^/]+\/(?:retry|retry-webhook)$/, ["inbox.manage"]],
   [/^DELETE \/submissions\/[^/]+$/, ["inbox.delete"]],

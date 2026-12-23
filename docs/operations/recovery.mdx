@@ -19,9 +19,17 @@ For a managed project named `walks`, run this command in the Pakshi checkout.
 pnpm --filter @repo/managed operator "$STATE" inspect walks "$RECEIPT"
 ```
 
-A submission can be `accepted` even if delivery is `failed`. Find the saved answers in Studio's Inbox. A delivery marked `sent` means the configured provider accepted the message. In a simulated environment, the test inbox receives it. A status of `unknown` means the database has no matching evidence.
+Check `receipt.submission` first.
 
-The report identifies the current build and Runtime. It counts submissions, pending and failed notifications, publications due and incomplete uploads at least 24 hours old. A disabled capability can return `null`. A receipt lookup never prints answers or email addresses.
+| Status | What the database shows |
+| --- | --- |
+| `accepted` | Forms saved the request. Staff can read the answers in Studio's Inbox. |
+| `erased` | Forms accepted the request and later deleted its answers and delivery records. |
+| `unknown` | The database has no record of this receipt. |
+
+Check `receipt.delivery` for email and `receipt.webhook` for the webhook. Either can be `pending`, `failed` or `sent`, even if the current build no longer sends that notification. A failure leaves the request in the Inbox. A status of `sent` means the provider or receiver accepted the message. In simulation, delivery stays local. A status of `unknown` means the database has no delivery record for that channel.
+
+The report identifies the current build and Runtime. It counts retained requests, pending and failed emails and webhooks, publications due and incomplete uploads at least 24 hours old. A missing delivery table gives `null` counts. An empty queue gives zero. The report omits answers, guest identifiers, retry fingerprints, destinations and provider error messages.
 
 ## Rehearse a recovery
 
