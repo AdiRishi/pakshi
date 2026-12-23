@@ -130,30 +130,6 @@ Format 5 includes installed checkout tables even after a rollback hides the shop
 
 The archive keeps provider references and gift code hashes. It excludes order links, payment actions, merchant secrets and the simulated merchant's private tables. Keep the original private R2 bucket and its entire `payments/` history separately. **Never rewind that history with D1.** The backup and restore commands leave it untouched.
 
-## Explain a problem before changing anything
-
-A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Before issuing a second grant, the operator needs to distinguish an unverified payment, a missing grant, and a listener signed in with a different account.
-
-When the player denies access, the site can offer a **Report a problem** button. The Runtime then checks their session and issues a short-lived support reference. An operator, or an agent helping them, looks it up.
-
-```text title="Diagnostic report"
-$ pakshi inspect pk_8f32 --env production
-Payment               Verified
-Access for recipient  Granted
-Reported visit        Denied
-Account at report     Different from recipient
-```
-
-The payment cleared and the recipient has access. The walker opened the player with a different account. The operator can suggest signing in with the account that received access without seeing either email address. On sites that support gifts, that can differ from the account that paid.
-
-These rules apply to every diagnostic report.
-
-- **A reference is not a password.** The operator still needs permission to read diagnostics for that environment.
-- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can listen. The diagnostic report uses those records even after the request logs expire.
-- **Report each fact separately.** Someone can have access from an earlier purchase while a new payment is still pending.
-- **Say when something is unknown.** A checkout ID does not show who tried to play the recording. If nobody recorded that visit, say so.
-- **Keep repairs separate.** Retrying a delivery, changing someone's access, and restoring data each need their own permission. Check the current state again before each one, and keep a record of who did it.
-
 ## Trace an error to the release that caused it
 
 The host assigns each request a reference and records which site build and Runtime version handled it. The Runtime links related requests by purchase, delivery, or workflow ID. The host retains private source maps by build ID because the current release may differ from the one that failed.
