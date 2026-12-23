@@ -6,17 +6,26 @@ sidebar:
   order: 0
 ---
 
-A team should be able to build a course catalogue as a normal TypeScript application, give editors control of its content, and sell a recording through a regional payment provider. It should be able to keep its code, change agents, and choose who runs the infrastructure.
+A team owns a TypeScript website and chooses who runs it. Pakshi supplies a typed SDK, a Runtime that enforces each operation's guarantees, and an optional administration app called Studio. The same application can run in the team's Cloudflare account or on Pakshi Cloud.
 
-Pakshi is the software that makes those things work together. The team owns the website. Pakshi supplies a typed SDK, a Runtime that enforces the guarantees behind each operation, an optional administration app called Studio, and a choice of standalone or managed hosting.
-
-**This specification is for people and agents building Pakshi.** The repository contains the design and development tooling. The product has yet to be implemented. Code and CLI examples describe the intended interface. The [contributor guide](https://github.com/AdiRishi/pakshi/blob/main/CONTRIBUTING.md) lists the commands that work in this repository today.
+**The product is not yet implemented.** This specification is for people and agents building Pakshi. The SDK and CLI examples describe the intended interfaces. See the [contributor guide](https://github.com/AdiRishi/pakshi/blob/main/CONTRIBUTING.md) for commands you can run today.
 
 ## First time here
 
-1. Read [the product contract](/product) to see what the owner receives and what a second agent must be able to recover.
-2. Read [the system boundary](/system) to understand what belongs to site code, what the Runtime protects, and what Cloud adds.
-3. Follow the [implementation roadmap](/roadmap) into the first feature, a group enquiry that reaches staff despite a lost reply or an email outage.
+<CardGroup cols={2}>
+  <Card title="1. Product contract" href="/product" icon="book-open">
+    Follow a course site through its first delivery, staff edits, and a handoff to a new agent.
+  </Card>
+  <Card title="2. System architecture" href="/system" icon="network">
+    See what the site controls, what the Runtime protects, and where Cloud fits.
+  </Card>
+  <Card title="3. Implementation roadmap" href="/roadmap" icon="map">
+    Trace the build order and see which capabilities can progress independently.
+  </Card>
+  <Card title="4. First enquiry" href="/capabilities/forms" icon="inbox">
+    Deliver a group enquiry to staff even when the visitor loses the reply.
+  </Card>
+</CardGroup>
 
 ## Working on a specific change
 

@@ -15,6 +15,30 @@ The CLI manages both Workers as one release. The deployment can use additional r
 
 Pakshi Cloud runs a dedicated Site Worker and Runtime per environment. A shared dispatcher handles public traffic. The management service holds projects, deployment records, and allocations. Serving a page requires no management database lookup.
 
+```mermaid
+---
+config:
+  flowchart:
+    minNodeWidth: 148
+    nodeSpacing: 32
+    rankSpacing: 34
+    padding: 10
+---
+flowchart TB
+  accTitle: Separate request paths for production and preview
+  accDescr: Only the dispatcher is shared. The production site reaches the production database through its gateway and Runtime. The preview has its own gateway, Runtime, and database.
+  router[Shared dispatcher] --> live[Production site]
+  router --> preview[Preview site]
+  live --> liveSDK[Production gateway]
+  preview --> previewSDK[Preview gateway]
+  liveSDK --> liveRuntime[Production Runtime]
+  previewSDK --> previewRuntime[Preview Runtime]
+  liveRuntime --> liveDB[(Production database)]
+  previewRuntime --> previewDB[(Preview database)]
+```
+
+Each column follows an SDK request. A static response can stop at the Site Worker.
+
 1. **Resolve the site.** Verify domain control and certificate readiness before activation. The dispatcher uses the canonical request hostname to derive a stable script name. Reject an expired preview before dispatch. An unknown site has no fallback tenant. Distinguish an unknown address from an unavailable service.
 2. **Invoke customer code.** Dispatch to the site's untrusted namespace. Set per-invocation CPU and subrequest limits. A site with no SDK reads need not contact the Runtime.
 3. **Resolve the Runtime.** The publisher binds the Site Worker to a private SDK gateway with trusted target properties. The gateway can reach the Runtime namespace for that environment class. Reject missing or inconsistent configuration. The site receives no namespace binding, database handle, or management token.

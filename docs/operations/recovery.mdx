@@ -9,7 +9,7 @@ A learner reports that they paid but cannot watch a recording. Resending a recei
 
 When the learner reports a denied visit, the Runtime checks the session and issues a short-lived support reference. An operator with diagnostic access can inspect the reference for the selected environment. The reference grants no access on its own.
 
-```text
+```text title="Diagnostic report"
 $ pakshi inspect pk_8f32 --env production
 Payment               Verified
 Access for recipient  Granted
@@ -43,11 +43,23 @@ Limit raw log access, redact sensitive inputs, and expire detailed traces. Track
 
 A database restore rewinds local records. It cannot rewind a bank, an email provider, a workflow host, or a staff member's browser.
 
-1. **Stop writes.** Isolate the affected environment. Stop earlier writers, jobs, and consumers. Preserve incoming callbacks outside the store being restored. Take a recovery bookmark and preserve the latest available state.
-2. **Recover a compatible release and schema.** Use D1 Time Travel or a protected backup. Retain immutable media objects through the recovery window. Rehearse on isolated storage with outbound effects disabled. A Postgres deployment needs an equivalent recovery procedure.
-3. **Invalidate old authority.** Issue a new recovery generation outside the rewind and install it in the recovered environment before admitting writers. Reject old version tokens, approvals, and queued write authority. Invalidate restored sessions and sign-in tokens. Reconcile grants and revocations with current authority. Keep access disabled wherever that evidence is missing.
-4. **Reconcile external work.** Match later submissions, payments, messages, grants, and workflow runs by their original business identities. Recover outstanding obligations without repeating completed effects.
-5. **Reopen only reconciled operations.** Reauthorise each replay. Keep affected operations paused for manual review when the outcome is uncertain.
+<Steps>
+  <Step title="Stop writes">
+    Isolate the affected environment. Stop earlier writers, jobs, and consumers. Preserve incoming callbacks outside the store being restored. Take a recovery bookmark and preserve the latest available state.
+  </Step>
+  <Step title="Recover a compatible release and schema">
+    Use D1 Time Travel or a protected backup. Retain immutable media objects through the recovery window. Rehearse on isolated storage with outbound effects disabled. A Postgres deployment needs an equivalent recovery procedure.
+  </Step>
+  <Step title="Invalidate old authority">
+    Issue a new recovery generation outside the rewind and install it in the recovered environment before admitting writers. Reject old version tokens, approvals, and queued write authority. Invalidate restored sessions and sign-in tokens. Reconcile grants and revocations with current authority. Keep access disabled wherever that evidence is missing.
+  </Step>
+  <Step title="Reconcile external work">
+    Match later submissions, payments, messages, grants, and workflow runs by their original business identities. Recover outstanding obligations without repeating completed effects.
+  </Step>
+  <Step title="Reopen only reconciled operations">
+    Reauthorise each replay. Keep affected operations paused for manual review when the outcome is uncertain.
+  </Step>
+</Steps>
 
 ### A checkout can still be payable
 
