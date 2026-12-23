@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -17,7 +18,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { createBackup, restoreBackup, type BackupSource } from "@repo/recovery-kit";
-import { decodeBuild, sealBuild } from "@repo/release-format";
+import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
 
 const identity = {
   host: "managed",
@@ -118,6 +119,9 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
   const report = await backup(archive);
+  assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
+    format: 2,
+  });
   assert.equal(report.bookmark, "d1-checkpoint");
   assert.deepEqual(report.identity, identity);
   assert.equal(report.objects, 5);
@@ -156,6 +160,52 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   );
 });
 
+await test("only a pre-MFA archive can restore users without a factor table", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-auth-"));
+  const archive = join(temp.path, "archive");
+  mkdirSync(archive);
+  const release = sealBuild({ ...build, config: { auth: { id: "auth" } } });
+  writeFileSync(join(archive, "build.pakshi"), encodeBuild(release));
+  {
+    using db = new DatabaseSync(join(archive, "database.sqlite"));
+    db.exec(
+      "CREATE TABLE site_user(id TEXT PRIMARY KEY) STRICT; INSERT INTO site_user VALUES ('visitor')",
+    );
+  }
+  const digest = (file: string) =>
+    createHash("sha256")
+      .update(readFileSync(join(archive, file)))
+      .digest("hex");
+  function writeManifest(format: number) {
+    writeFileSync(
+      join(archive, "manifest.json"),
+      JSON.stringify({
+        format,
+        identity,
+        buildId: release.id,
+        bookmark: "checkpoint",
+        createdAt: "2026-12-23T00:00:00.000Z",
+        counts: { site_user: 1 },
+        objects: 0,
+        bytes: 0,
+        checksums: {
+          "build.pakshi": digest("build.pakshi"),
+          "database.sqlite": digest("database.sqlite"),
+        },
+      }),
+    );
+    writeFileSync(join(archive, "manifest.sha256"), digest("manifest.json"));
+  }
+  writeManifest(1);
+  const restored = await restoreBackup({ archive, directory: join(temp.path, "inspection") });
+  assert.deepEqual(restored.counts, { site_user: 1 });
+  writeManifest(2);
+  await assert.rejects(
+    restoreBackup({ archive, directory: join(temp.path, "incomplete") }),
+    /incomplete/,
+  );
+});
+
 await test("a failed R2 read of archived media leaves no partial backup", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "incomplete-"));
   await assert.rejects(
@@ -180,6 +230,7 @@ await test("the export cannot attach databases, inject triggers or include crede
 await test("a missing application table or broken reference prevents publication", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "broken-"));
   const archive = join(temp.path, "archive");
+  await assert.rejects(backup(archive, dump.replace(/^.*site_factor.*$/gmu, "")), /incomplete/);
   await assert.rejects(backup(archive, dump.split("CREATE TABLE content_media")[0]), /incomplete/);
   await assert.rejects(backup(archive, dump.replace("('r',0,0)", "('missing',0,0)")), /incomplete/);
   assert.deepEqual(readdirSync(temp.path), []);

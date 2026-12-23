@@ -26,9 +26,12 @@ export function isBackupTable(name: string) {
   return allowed.has(name) || /^content_live_(?:[a-f0-9]{2})+$/u.test(name);
 }
 
-export function backupTables({ config }: ReleaseBuild) {
+export function backupTables({ config }: ReleaseBuild, format: 1 | 2) {
   const tables: string[] = [];
-  if (config.auth) tables.push("site_user", "site_factor");
+  if (config.auth) {
+    tables.push("site_user");
+    if (format === 2) tables.push("site_factor");
+  }
   if (config.forms) tables.push(...forms);
   if (config.forms?.notify) tables.push("email_deliveries");
   if (config.content) {
@@ -162,10 +165,10 @@ const asset = z.object({
   variants: z.string(),
 });
 
-export function inspectSnapshot(path: string, build: ReleaseBuild) {
+export function inspectSnapshot(path: string, expected: readonly string[]) {
   using db = new DatabaseSync(path, { readOnly: true });
   db.exec("PRAGMA trusted_schema=OFF");
-  const tables = backupTables(build).map((name) =>
+  const tables = expected.map((name) =>
     name === "email_deliveries" || name === "content_schedule" ? "evidence_" + name : name,
   );
   checkTables(db, tables);
@@ -175,7 +178,7 @@ export function inspectSnapshot(path: string, build: ReleaseBuild) {
     counts[name] = z.int().nonnegative().parse(count);
   }
   const objects = new Map<string, number | null>();
-  if (build.config.media) {
+  if (tables.includes("media_assets")) {
     if (
       db
         .prepare(
