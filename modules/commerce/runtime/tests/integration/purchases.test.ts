@@ -41,7 +41,10 @@ it.effect("only the buyer can review a quote before claiming stock", () =>
     const shop = yield* setup();
     const claim = yield* attempt(owner.buyer);
     expect(yield* shop.review({ ...claim, buyer: other.buyer })).toBeNull();
-    expect(yield* shop.review(claim)).toMatchObject({ id: claim.quoteId, amount: 500 });
+    expect(yield* shop.review(claim)).toMatchObject({
+      state: null,
+      terms: { id: claim.quoteId, amount: 500 },
+    });
     expect(yield* shop.accepted(claim)).toBeNull();
     expect((yield* shop.staff.overview()).stock).toMatchObject([{ available: 5, held: 0 }]);
   }),

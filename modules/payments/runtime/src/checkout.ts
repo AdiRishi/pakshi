@@ -200,8 +200,15 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     const key = quoteKey(input);
     let row = yield* Effect.promise(() => checkouts.byKey(key));
     if (!row) {
-      const quote = yield* commerce.review(claim);
-      if (!quote) return { status: "blocked", reason: "missing" };
+      const review = yield* commerce.review(claim);
+      if (!review) return { status: "blocked", reason: "missing" };
+      const { terms: quote, customerId, state } = review;
+      if (state === "paid") return { status: "blocked", reason: "unavailable" };
+      if (
+        customerId !== (claim.customerId ?? null) ||
+        quote.recipientId !== (claim.recipientId ?? null)
+      )
+        return { status: "blocked", reason: "changed" };
       const fresh = yield* attempt({
         ...key,
         offer: "cart",
@@ -210,15 +217,28 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
         currency: quote.currency,
         presentation: choice,
         returnUrl,
-        fulfilment: { kind: "order", reference: quote.id },
+        fulfilment: {
+          kind: "order",
+          reference: quote.id,
+          customerId,
+          recipientId: quote.recipientId,
+        },
       });
       if (!fresh) return { status: "unsupported" };
       const accepted = yield* commerce.accept(claim, checkouts.reservation(fresh, "hold"));
       if (accepted.status !== "accepted") return { status: "blocked", reason: accepted.status };
       row = yield* Effect.promise(() => checkouts.byKey(key));
-      if (!row) row = yield* Effect.promise(() => checkouts.insert(fresh));
+      if (!row && state === "held") row = yield* Effect.promise(() => checkouts.insert(fresh));
     }
-    if (!row || (requested !== undefined && requested !== row.terms.presentation))
+    const order = row?.terms.fulfilment;
+    if (
+      !row ||
+      order?.kind !== "order" ||
+      order.reference !== claim.quoteId ||
+      (requested !== undefined && requested !== row.terms.presentation) ||
+      (claim.customerId !== undefined && claim.customerId !== order.customerId) ||
+      (claim.recipientId !== undefined && claim.recipientId !== order.recipientId)
+    )
       return { status: "conflict" };
     return yield* resume(row);
   });

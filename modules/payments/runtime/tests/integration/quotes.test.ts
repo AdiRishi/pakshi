@@ -328,3 +328,48 @@ it.effect(
       expect(yield* checkout.confirm(claim)).toEqual(open);
     }),
 );
+
+it.effect(
+  "a previously accepted hold resumes with its original terms after the quote deadline",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, merchant, options } = yield* storefront();
+      const claim = yield* basket(checkout);
+      expect((yield* checkout.commerce.accept(claim)).status).toBe("accepted");
+      yield* TestClock.adjust("1 day");
+      const resumed = makeCheckout(options);
+      const original = yield* ready(resumed.confirm(claim));
+      expect(yield* resumed.confirm(claim)).toEqual(original);
+      expect(yield* resumed.confirm({ ...claim, recipientId: claim.customerId })).toEqual({
+        status: "conflict",
+      });
+      expect(yield* resumed.confirm({ ...claim, customerId: claim.recipientId })).toEqual({
+        status: "conflict",
+      });
+      expect(merchant.sessions.size).toBe(1);
+      merchant.pay(original.checkoutId);
+      yield* resumed.drain();
+      expect(yield* resumed.access.read.resources("kim")).toEqual(
+        new Set(["harbour-loop", "beach"]),
+      );
+      expect(yield* resumed.access.read.resources("alex")).toEqual(new Set());
+    }),
+);
+
+it.effect("a settled sale without matching payment evidence cannot open another session", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* storefront();
+    const claim = yield* basket(checkout);
+    expect((yield* checkout.commerce.accept(claim)).status).toBe("accepted");
+    expect(
+      yield* checkout.commerce.settle({
+        ...claim,
+        checkoutId: "previous-checkout",
+        amount: 2220,
+        currency: "GBP",
+      }),
+    ).toMatchObject({ id: claim.quoteId });
+    expect(yield* checkout.confirm(claim)).toEqual({ status: "blocked", reason: "unavailable" });
+    expect(merchant.sessions.size).toBe(0);
+  }),
+);

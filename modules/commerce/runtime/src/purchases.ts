@@ -20,13 +20,17 @@ const acceptInput = Schema.decodeUnknownOption(Acceptance, { onExcessProperty: "
 const paymentInput = Schema.decodeUnknownOption(Payment);
 
 const quote = Schema.decodeUnknownSync(Schema.NullOr(Schema.Struct({ terms: quoteTerms })));
+const Review = Schema.Struct({
+  terms: quoteTerms,
+  state: Schema.NullOr(Schema.Literals(["held", "paid", "released"])),
+  customerId: DiscountInput.fields.customerId,
+});
+const decodeReview = Schema.decodeUnknownSync(Schema.NullOr(Review));
 const result = Schema.decodeUnknownSync(
   Schema.Struct({
-    terms: quoteTerms,
-    state: Schema.NullOr(Schema.Literals(["held", "paid", "released"])),
+    ...Review.fields,
     revision: Quote.fields.revision,
     claimed: Schema.BooleanFromBit,
-    customerId: DiscountInput.fields.customerId,
   }),
 );
 
@@ -67,17 +71,18 @@ const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,state,hel
 export function purchaseOperations(db: Database) {
   const review = Effect.fnUntraced(function* (
     input: typeof Claim.Type,
-  ): Effect.fn.Return<Quote | null> {
+  ): Effect.fn.Return<typeof Review.Type | null> {
     const decoded = claimInput(input);
     if (Option.isNone(decoded)) return null;
     const { buyer, quoteId } = decoded.value;
     const row = yield* Effect.promise(() =>
       db
-        .prepare("SELECT terms FROM commerce_quotes WHERE id=? AND buyer=?")
+        .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state FROM commerce_quotes q
+          LEFT JOIN commerce_purchases p ON p.quote_id=q.id WHERE q.id=? AND q.buyer=?`)
         .bind(quoteId, buyer)
         .first(),
     );
-    return quote(row)?.terms ?? null;
+    return decodeReview(row);
   });
 
   const accept = Effect.fnUntraced(function* (

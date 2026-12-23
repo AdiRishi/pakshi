@@ -19,6 +19,8 @@ const Fulfilment = Schema.Union([
     kind: Schema.Literal("order"),
     reference: name,
     collection: Schema.optionalKey(Schema.Struct({ title: name, label: name })),
+    customerId: Schema.optionalKey(Schema.NullOr(name)),
+    recipientId: Schema.optionalKey(Schema.NullOr(name)),
   }),
 ]);
 
