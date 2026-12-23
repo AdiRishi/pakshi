@@ -1,13 +1,14 @@
 import type { SiteApi } from "@repo/forms-contract";
 import type {
-  Control,
   FormDefinition,
   FormsConfig,
+  Question,
   SubmitInput as SubmitRequest,
 } from "@repo/forms-contract/site";
 import type { ClientOptions } from "pakshi/server";
 
 export type { SiteApi as FormsBinding } from "@repo/forms-contract";
+export { localizeQuestion, projectForm, validateQuestions } from "@repo/forms-contract/projection";
 export type {
   Answers,
   Control,
@@ -18,16 +19,31 @@ export type {
   SubmitResult,
 } from "@repo/forms-contract/site";
 
-type Answer<C extends Control> = C extends "integer" ? number : string;
+type AnswerByControl = {
+  text: string;
+  textarea: string;
+  email: string;
+  phone: string;
+  url: string;
+  integer: number;
+  number: number;
+  date: string;
+  checkbox: boolean;
+  choice: string;
+  multiChoice: readonly string[];
+};
 
 export type SubmitInput<Form extends FormDefinition = FormDefinition> = SubmitRequest & {
   readonly answers: {
-    readonly [Field in keyof Form["required"]]: Answer<Form["required"][Field]>;
+    readonly [Field in keyof Form["required"]]: AnswerByControl[Form["required"][Field]];
   };
 };
 
 export function defineForm<const Form extends FormDefinition>(
-  form: Form & { readonly required: Readonly<Record<string, Form["controls"][number]>> },
+  form: Form & {
+    readonly required: Readonly<Record<string, Form["controls"][number]>>;
+    readonly initialQuestions: readonly Extract<Question, { control: Form["controls"][number] }>[];
+  },
 ): Form {
   return form;
 }

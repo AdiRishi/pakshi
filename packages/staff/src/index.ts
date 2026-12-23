@@ -1,4 +1,5 @@
 import type * as Content from "@repo/content-contract/site";
+import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
 import type * as Media from "@repo/media-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
@@ -43,8 +44,11 @@ export {
   type Session,
 } from "@repo/permissions";
 
+export { validateQuestions } from "@repo/forms-contract/projection";
+
 type Editable<T> = { -readonly [Key in keyof T]: Editable<T[Key]> };
 export type Control = Forms.Control;
+export type Answers = Editable<Forms.Answers>;
 export type Question = Editable<Forms.Question>;
 export type Draft = Editable<Forms.Draft>;
 export type DraftResult = Editable<Forms.DraftResult>;
@@ -54,6 +58,20 @@ export type InboxItem = Editable<Forms.InboxItem>;
 export type InboxQuery = Forms.InboxQuery;
 export type InboxPage = Editable<Forms.InboxPage>;
 export type SubmissionDetail = Editable<Forms.SubmissionDetail>;
+
+export function localizeQuestion(question: Question, locale?: string): Question;
+export function localizeQuestion(question: Question, locale?: string) {
+  return Projection.localizeQuestion(question, locale);
+}
+
+export function projectForm(
+  questions: readonly Question[],
+  answers: Answers,
+  locale?: string,
+): Editable<ReturnType<typeof Projection.projectForm>>;
+export function projectForm(questions: readonly Question[], answers: Answers, locale?: string) {
+  return Projection.projectForm(questions, answers, locale);
+}
 
 type SignIn = { email: string; password: string };
 type AcceptInvitation = { token: string; name: string; password: string };
