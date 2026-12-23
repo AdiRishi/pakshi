@@ -33,11 +33,23 @@ The target must retain a way to verify callbacks against the original merchant, 
 
 ## Activate a build
 
-1. Resolve the target project and environment. Check the caller, current ownership, deployment number, file digests, provider capabilities, and compatibility with active code, jobs, and outstanding purchases.
-2. Provision any missing resources. Alchemy manages the environment's durable resources. A layout edit can skip provisioning. Disabling media disconnects the bucket while preserving its files. On retry, verify ownership before reusing a resource.
-3. Apply [compatible migrations](/architecture/migrations). Assemble the trusted Runtime with the selected implementations. Keep the previous release usable until the new one can take traffic.
-4. Stage the public, content-hashed browser assets for both builds. Exclude private files, drafts, and source maps. A page open before deployment must still load its scripts afterwards. Verify older clients can call the new server functions.
-5. Recheck permission, ownership, and the expected deployment number under the environment's publication coordination. Activate the selected build with the target's bindings. Confirm what is serving before marking the release live.
+<Steps>
+  <Step title="Check the deployment target">
+    Resolve the target project and environment. Check the caller, current ownership, deployment number, file digests, provider capabilities, and compatibility with active code, jobs, and outstanding purchases.
+  </Step>
+  <Step title="Provision missing resources">
+    Alchemy manages the environment's durable resources. A layout edit can skip provisioning. Disabling media disconnects the bucket while preserving its files. On retry, verify ownership before reusing a resource.
+  </Step>
+  <Step title="Prepare the Runtime">
+    Apply [compatible migrations](/architecture/migrations). Assemble the trusted Runtime with the selected implementations. Keep the previous release usable until the new one can take traffic.
+  </Step>
+  <Step title="Keep both sets of browser assets">
+    Stage the public, content-hashed browser assets for both builds. Exclude private files, drafts, and source maps. A page open before deployment must still load its scripts afterwards. Verify older clients can call the new server functions.
+  </Step>
+  <Step title="Switch traffic and confirm the release">
+    Recheck permission, ownership, and the expected deployment number under the environment's publication coordination. Activate the selected build with the target's bindings. Confirm what is serving before marking the release live.
+  </Step>
+</Steps>
 
 Production keeps its own records and secrets. Publishing application code never copies a preview database. Editors can publish reviewed content through a separate operation without rebuilding the site.
 

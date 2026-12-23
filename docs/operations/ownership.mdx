@@ -5,15 +5,21 @@ description: "A reviewer can try a site, an editor can change it, and an organiz
 
 A developer sends a preview to a client. Forwarding that link to twenty colleagues must give all twenty the same ability to try the site and none of them the ability to claim it. A client who accepts ownership can later replace the developer without losing the source.
 
+| Link | What it allows | When the link stops working |
+| --- | --- | --- |
+| Visitor URL | Try the site with fictional records and simulated services | Preview expiry or revocation |
+| Private invitation | Enter Studio once for an unclaimed preview | Use, replacement, claim, or preview expiry |
+| Transfer claim link | Accept a project into an eligible organization | Acceptance, cancellation, replacement, expiry, or a change to the offered revision |
+
 ## Share a preview
 
 A local site works without a Cloud account. For a requested Cloud preview, use the existing project if one is linked. A signed-in creator can save a new project in an organization they control. A signed-out user can preview a new, unlinked project anonymously. Never bypass a failed permission check on a linked project by making an anonymous copy.
 
 The proposed default lifetime is seven days. Show the deadline and time zone. A replacement build preserves the visitor URL, draft edits, and original expiry. If an edit cannot be carried forward safely, leave the current preview available.
 
-* The **visitor URL** opens the site with fictional records, test customers, and simulated services.
-* A **private invitation** grants a one-time entry to Studio for the unclaimed preview. The originating CLI session can replace a lost invitation and revoke the old session. Keep invitations out of public build output.
-* At **expiry**, stop routing requests and clean up temporary resources. Remove source and draft data only if the project remains unclaimed. The local checkout is unaffected.
+Share the visitor URL with reviewers. Send the Studio invitation privately to the owner and keep it out of public build output. The originating CLI session can replace a lost invitation and revoke the old session.
+
+At expiry, stop routing requests and clean up temporary resources. Remove source and draft data only if the project remains unclaimed. The local checkout is unaffected.
 
 ## Keep an anonymous project
 

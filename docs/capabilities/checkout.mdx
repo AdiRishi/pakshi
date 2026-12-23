@@ -11,20 +11,32 @@ Checkout saves **what to deliver and to whom** before opening a payment session.
 
 An offer names something the site sells and declares the result of a successful purchase. A single recording needs no cart or inventory. A membership needs a provider that supports recurring billing. A shipment needs an order and delivery details.
 
-In this example, the site has already assigned a stable key to the buyer's purchase request.
+Compare two independent purchases on the same site. Both server functions use a stable key for the buyer's request. Only the recording needs a signed-in learner.
 
-```ts
+<CodeGroup>
+
+```ts title="Course recording" {3}
 const checkout = await site.checkout.start({
 	offer: "guided-course",
 	recipient: await site.auth.requireUser(),
-	idempotencyKey: purchase.id,
+	idempotencyKey: coursePurchase.id,
 	presentation: "embedded",
 })
 ```
 
-The generated client requires a recipient for this offer. Checkout verifies the signed-in user again, resolves the customer, and saves that customer's ID. Payments needs the amount, currency, and merchant connection. It has no reason to know what a course is.
+```ts title="Printed guide"
+const checkout = await site.checkout.start({
+	offer: "printed-guide",
+	idempotencyKey: guidePurchase.id,
+	presentation: "hosted",
+})
+```
 
-The same site can sell a printed guide to a guest. An order ID identifies the order. Reading private order details requires independent proof, such as an authenticated session or a verified order link. Enabling sign-in on a site does not impose it on every sale.
+</CodeGroup>
+
+For the recording, the generated client requires a recipient. Checkout verifies the signed-in user again, resolves the customer, and saves that customer's ID. Payments needs the amount, currency, and merchant connection. It has no reason to know what a course is.
+
+For the printed guide, a guest can pay and receive an order ID. Reading private order details requires independent proof, such as an authenticated session or a verified order link. The choice of [hosted or embedded checkout](/capabilities/payments#the-adapter-contract) is independent of who must sign in.
 
 ## Quote a changing cart
 

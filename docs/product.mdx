@@ -24,29 +24,33 @@ That is enough to start. The owner should not have to choose a database, a frame
 
 Pakshi supplies one public entry point for site-building agents. Its job is to recognise an existing project or create a new one, then direct the agent to the guide for the installed version. Exact CLI names below illustrate the intended workflow.
 
-```sh
+```sh title="Create a site"
 pnpm create pakshi abhyas
 cd abhyas
 pnpm dev
 ```
 
-A new site is a conventional TanStack Start application using React, TypeScript, Vite, and Tailwind. A versioned guide in the project tells the agent how to run, check, and hand back this site. The owner gets the source and lockfile. The application consumes installable packages. It needs no checkout of the platform repository and no Cloud account for local work.
+A new site is a conventional TanStack Start application using React, TypeScript, Vite, and Tailwind. The owner gets the source and lockfile. The application consumes installable packages. It needs no checkout of the platform repository and no Cloud account for local work.
 
-```text
-abhyas/
-├── AGENTS.md          Instructions for this installed version
-├── pakshi.config.ts   Enabled modules and site definitions
-├── package.json
-├── pnpm-lock.yaml
-├── vite.config.ts
-└── src/
-    ├── routes/        Pages and server functions
-    ├── components/    Site-owned rendering
-    ├── collections/   Typed data definitions
-    ├── forms/         Form contracts and initial questions
-    ├── actions/       Business operations
-    └── studio/        Optional staff views
-```
+Open `AGENTS.md` for instructions on running, checking, and handing back the site with its installed version. Open `pakshi.config.ts` to see which modules and site definitions the application uses.
+
+<FileTree>
+
+- **`abhyas/`**
+  - `AGENTS.md`
+  - `pakshi.config.ts`
+  - `package.json`
+  - `pnpm-lock.yaml`
+  - `vite.config.ts`
+  - **`src/`**
+    - **`routes/`** Pages and server functions
+    - **`components/`** Site rendering
+    - **`collections/`** Typed data definitions
+    - **`forms/`** Contracts and initial questions
+    - **`actions/`** Business operations
+    - **`studio/`** Optional staff views
+
+</FileTree>
 
 Include a working editable page in the starter. Add feature directories as the site grows. An existing site keeps its installed version and deployment target. An agent working in it can ask the local CLI for documentation matching its installed modules. A redesigned component must continue to display staff edits.
 
@@ -56,7 +60,7 @@ The agent can choose a layout. It cannot infer whether an employee may see colle
 
 The site reads [published courses](/capabilities/content) and accepts a [group enquiry](/capabilities/forms). Later, its own server code can create and manage private bookings. A staff action might look like this.
 
-```ts
+```ts src/actions/confirm-booking.ts {11}
 const actor = await site.auth.requireStaff()
 if (!canConfirmBookings(actor)) return { status: "forbidden" }
 

@@ -11,18 +11,30 @@ The most useful question when adding a feature is **who can make this promise?**
 ## What runs where
 
 ```mermaid
+---
+config:
+  flowchart:
+    minNodeWidth: 52
+    nodeSpacing: 16
+    rankSpacing: 64
+    padding: 6
+---
 flowchart TB
+  accTitle: Site code and trusted services
+  accDescr: The Site Worker calls the Runtime through the server SDK. Staff and payment providers use separate entrypoints. The Runtime owns database, media, and delivery access.
   visitor[Visitor] --> site[Site Worker]
-  site -->|Server SDK| runtime[Pakshi Runtime]
-  editor[Studio or custom admin] -->|Staff API| runtime
-  provider[Payment provider] -->|Verified callback| runtime
-  runtime -->|Private hook or event| site
-  runtime --> records[(Environment database)]
-  runtime --> media[Media storage]
-  runtime --> queue[Background delivery]
+  subgraph trusted[" "]
+    runtime[Pakshi Runtime] --> records[(Database)]
+    runtime --> media[Media]
+    runtime --> queue[Delivery]
+  end
+  site -->|SDK| runtime
+  runtime -.-> site
+  editor[Staff client] -->|Staff API| runtime
+  provider[Provider] -->|Webhook| runtime
 ```
 
-The arrows show logical connections. In managed hosting, the dispatcher and private SDK gateway select the right Workers. The caller never selects a database.
+The shaded area groups the Runtime with the resources it controls. The Site Worker calls the Runtime through the SDK. The dashed arrow shows private hooks and events that the Runtime sends to the site. Studio and custom admin clients use the staff API. Payments verifies incoming provider webhooks. The caller never selects a database.
 
 **Site Worker.** The team owns a full application backend. It can call external services, calculate a wellbeing score, enforce its own booking policy, or use packages of its choice. It operates on its own data through a server-only client. Treat site code as trusted with the capabilities of that application and untrusted with the host's infrastructure.
 
@@ -54,14 +66,13 @@ The same distinction applies inside Pakshi. Content needs fields, blocks, and dr
 
 ## What changes between hosts
 
-<Tabs>
-  <Tab title="Standalone">
-    The team's CLI or CI provisions the Site Worker and Runtime in its Cloudflare account. A private service binding connects them. The team controls deployments, staff access, and source history. Serving and upgrading the site require no Pakshi Cloud account.
-  </Tab>
-  <Tab title="Managed">
-    Pakshi Cloud adds organizations, source custody, isolated builds, previews, domains, and fleet operations. A dispatcher routes visitors to the Site Worker. A private gateway connects the site's SDK to the assigned Runtime. Existing traffic stays independent of the project management database.
-  </Tab>
-</Tabs>
+| Responsibility | Standalone | Managed |
+| --- | --- | --- |
+| Provision the Workers | The team's CLI or CI uses its own Cloudflare account. | Pakshi Cloud provisions an isolated pair for each environment. |
+| Route a visitor | The domain routes directly to the Site Worker. | A shared dispatcher selects the Site Worker by hostname. |
+| Connect the SDK | A private binding reaches the Runtime directly. | A private gateway reaches only the assigned Runtime. |
+| Manage staff and source | The team controls staff accounts, deployment, and source history. | Cloud manages organizations, staff grants, and source recovery. |
+| Operate the site | Serving and upgrading require no Pakshi Cloud account. | Cloud manages builds, previews, domains, and fleet updates. Visitor traffic needs no management database lookup. |
 
 The Runtime and the public SDK cannot depend on Cloud. Given equivalent configuration, providers, and data, an application must work under either host without source changes. Moving live records, credentials, and domains between accounts is a separate migration.
 
