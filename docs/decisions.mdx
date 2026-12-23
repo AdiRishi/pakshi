@@ -102,7 +102,7 @@ We considered letting one organization give another access to its projects, so t
 
 Site authors define fields and block types in code. Staff fill in the fields and arrange the blocks. A freeform visual page builder is out of scope, because it would be a very large product in its own right and the agent already handles layout.
 
-The design of Studio's own screens is still open. We decided to settle it once there is a working product to try.
+Studio edits one language at a time. Shared fields update each live language with its current published translation. The [site preview](/capabilities/content#preview-a-draft) exchanges a one-time grant for a single saved revision. It uses the site's own renderer without sharing a Studio session.
 
 ## Leave these out of the first version
 
@@ -115,7 +115,6 @@ The design of Studio's own screens is still open. We decided to settle it once t
 
 These gaps are known. Settle each one before you build the feature that depends on it, and record the answer here.
 
-- **Previewing a draft on the site.** Staff must be able to see a draft in the site's own layout. SDK reads only return published content, so the site needs an authorised way to render a draft that ordinary visitors can never trigger.
 - **Fields that only an action may change.** Studio's record browser can edit a site's own collections. Weekend Walks needs to restrict confirmation to its [booking action](/group-walks#confirm-a-date-in-studio). Otherwise staff could bypass the date check by editing the status directly.
 - **Studio edits in a signed-in preview.** The project outlives the preview, but we have not decided what happens to edits that staff made in the preview when it expires.
 - **Refunds.** [Checkout](/capabilities/checkout#refunds-tax-and-shipping) lists what has to be decided before a site takes real payments.

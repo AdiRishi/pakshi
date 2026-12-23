@@ -22,8 +22,8 @@ const walks = collection({
 		title: text(),
 		startsAt: datetime(),
 		meetingPoint: text(),
-		leader: reference(leaders),
-		body: blocks([directions, photo, stop]),
+		leader: reference("leaders"),
+		body: blocks({ directions, photo, stop }),
 	},
 	indexes: [["leader", "startsAt"], ["startsAt"]],
 })
@@ -43,7 +43,7 @@ Each environment has its own D1 database by default, and an operator can choose 
 - **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. Binding the path as a parameter prevented local D1 from using that expression index.
 - **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a walk is withdrawn, for example, its existing bookings and their agreed prices must remain.
 
-We use Drizzle to build queries. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
+Content uses D1 prepared statements and collection-specific projections. Drizzle remains the planned query builder for general records. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
 
 ## Query records
 
