@@ -9,12 +9,14 @@ import {
   activeDeployment,
   activateWorker,
   checkAuthSender,
+  checkWebhook,
   cloudflare,
   CloudflareError,
   configureWorker,
   getSubdomain,
   stageRuntime,
   stageSite,
+  type WebhookSettings,
 } from "@repo/publish-worker";
 import type { ReleaseBuild } from "@repo/release-format";
 import { loadBuild } from "@repo/site-build";
@@ -41,6 +43,7 @@ interface Publish extends Target {
   runtimeSource: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
+  webhook?: WebhookSettings | undefined;
   authEmailFrom?: string | undefined;
 }
 interface Rollback extends Target {
@@ -49,8 +52,10 @@ interface Rollback extends Target {
 
 export async function deploy(options: Publish, host = cloudflareHost) {
   checkEmail({ ...options, notify: options.build.config.forms?.notify });
-  const authEmailFrom = checkAuthSender({ ...options, config: options.build.config });
-  return release({ ...options, authEmailFrom }, host);
+  const runtime = { ...options, config: options.build.config };
+  const authEmailFrom = checkAuthSender(runtime);
+  const webhook = checkWebhook(runtime);
+  return release({ ...options, authEmailFrom, webhook }, host);
 }
 
 export function rollback(options: Rollback, host = cloudflareHost) {
@@ -61,6 +66,8 @@ function fingerprint(options: Publish) {
   const { runtimeSource, mode, email } = options;
   const settings = [runtimeSource, mode, email?.from, email?.to, email?.destination];
   if (options.authEmailFrom) settings.push(options.authEmailFrom);
+  if (options.webhook)
+    settings.push(options.webhook.destination, options.webhook.url, options.webhook.secret);
   return createHash("sha256").update(JSON.stringify(settings)).digest("hex");
 }
 
@@ -175,6 +182,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       config: build.config,
       ...runtimeSecrets(build.config, stateDirectory),
       authEmailFrom: options.authEmailFrom,
+      webhook: options.webhook,
       staffToken,
       runId,
     };

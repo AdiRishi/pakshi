@@ -15,7 +15,8 @@
     "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
     "effect": "catalog:",
-    "mime": "catalog:"
+    "mime": "catalog:",
+    "tldts": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

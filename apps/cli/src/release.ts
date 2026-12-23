@@ -8,6 +8,16 @@ import * as Option from "effect/Option";
 
 import { owner, studioAccess } from "./studio.js";
 
+// The CLI loads site code and starts build tools in this process's environment.
+const webhook = {
+  destination: process.env.PAKSHI_WEBHOOK_DESTINATION,
+  url: process.env.PAKSHI_WEBHOOK_URL,
+  secret: process.env.PAKSHI_WEBHOOK_SECRET,
+};
+delete process.env.PAKSHI_WEBHOOK_DESTINATION;
+delete process.env.PAKSHI_WEBHOOK_URL;
+delete process.env.PAKSHI_WEBHOOK_SECRET;
+
 async function compile() {
   execFileSync("pnpm", ["exec", "cf", "build"], { stdio: "inherit" });
   return captureBuild();
@@ -29,7 +39,7 @@ const publication = {
   owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
-    Flag.withDescription("Use a test inbox on a dedicated test environment"),
+    Flag.withDescription("Simulate email and webhook delivery in a dedicated test environment"),
   ),
 };
 
@@ -57,6 +67,7 @@ async function publishSite(
     runtimeSource,
     build: selected,
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
+    webhook: simulateEmail ? undefined : webhook,
   };
   const release = await deploy(
     simulateEmail

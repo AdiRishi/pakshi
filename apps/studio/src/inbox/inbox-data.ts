@@ -150,13 +150,17 @@ export function useDelete(receipt: string) {
   });
 }
 
-export function useRetryNotification(receipt: string) {
+export type Channel = "notification" | "webhook";
+
+export function useRetryDelivery(receipt: string, channel: Channel) {
   const { t } = useTranslation();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => api.retry(receipt),
+    mutationFn: () => (channel === "webhook" ? api.retryWebhook(receipt) : api.retry(receipt)),
     onSuccess: ({ retried }) => {
-      toasts.add({ title: t(retried ? "inbox.resending" : "inbox.resendNotNeeded") });
+      toasts.add({
+        title: t(retried ? `inbox.${channel}.resending` : `inbox.${channel}.resendNotNeeded`),
+      });
       return Promise.all([
         client.invalidateQueries({ queryKey: submissionQuery(receipt).queryKey }),
         client.invalidateQueries({ queryKey: inboxKey }),
@@ -165,7 +169,7 @@ export function useRetryNotification(receipt: string) {
     onError: (error) =>
       toasts.add({
         type: "error",
-        title: t("inbox.resendFailed"),
+        title: t(`inbox.${channel}.resendFailed`),
         description: describeError(t, error),
       }),
   });

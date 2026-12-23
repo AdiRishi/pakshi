@@ -83,6 +83,7 @@ export const FormsConfig = Schema.Struct({
   id: Schema.Literal("forms"),
   definitions: Schema.Record(Schema.String, FormDefinition).check(Schema.isMinProperties(1)),
   notify: Schema.optionalKey(Schema.NonEmptyString),
+  webhook: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type FormsConfig = typeof FormsConfig.Type;
 
@@ -99,6 +100,7 @@ export const FormSummary = Schema.Struct({
   controls: FormDefinition.fields.controls,
   required: FormDefinition.fields.required,
   notification: Schema.NullOr(Schema.NonEmptyString),
+  webhook: Schema.optionalKey(Schema.NonEmptyString),
   operations: Schema.optionalKey(Schema.Array(Schema.Literals(["export", "retention"]))),
 });
 export type FormSummary = typeof FormSummary.Type;
@@ -225,6 +227,7 @@ export const SubmissionDetail = Schema.Struct({
   attachments: Schema.Record(Schema.String, Schema.Struct(attachment)),
   ...flags,
   notification: Schema.NullOr(Notification),
+  webhook: Schema.optionalKey(Notification),
 });
 export type SubmissionDetail = typeof SubmissionDetail.Type;
 
@@ -252,6 +255,7 @@ export const InboxItem = Schema.Struct({
   ...submission,
   ...flags,
   notification: Schema.NullOr(Notification.fields.status),
+  webhook: Schema.optionalKey(Notification.fields.status),
 });
 export type InboxItem = typeof InboxItem.Type;
 

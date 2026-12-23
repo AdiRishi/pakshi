@@ -26,8 +26,9 @@ import * as Schema from "effect/Schema";
 
 import { siteAuth, type AuthBindings } from "./auth.ts";
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
+import { webhook, type WebhookBindings } from "./webhook.ts";
 
-interface Bindings extends AuthBindings {
+interface Bindings extends AuthBindings, WebhookBindings {
   readonly RUN_ID: string;
   readonly STAFF_ORIGIN?: string;
   readonly MEDIA?: R2Bucket;
@@ -75,6 +76,7 @@ function assemble(env: Bindings) {
       db: env.DB,
       options: env.CONFIG.forms,
       files: env.FORM_FILES,
+      webhook: webhook(env.CONFIG.forms.webhook, env.MODE, env),
       replaySecret: env.FORM_REPLAY_SECRET,
       email: delivery?.email ?? emailHistory(env.DB),
     });
@@ -242,6 +244,9 @@ export class SiteApi
     const { forms, notifications } = assemble(this.env);
     if (!forms) return { status: "forbidden" };
     const result = await runSite(forms.submit(formId, submission.value, guest));
+    if (this.env.CONFIG.forms?.webhook && result.status === "accepted") {
+      this.ctx.waitUntil(Effect.runPromise(forms.drainWebhooks()));
+    }
     if (notifications && result.status === "accepted") {
       this.ctx.waitUntil(Effect.runPromise(notifications.email.drain()));
     }
@@ -285,7 +290,13 @@ export default class Runtime extends SiteApi {
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([
       delivery && Effect.runPromise(delivery.email.drain()),
-      forms && Effect.runPromise(Effect.andThen(forms.expire(), forms.sweep())),
+      forms &&
+        Effect.runPromise(
+          Effect.andThen(
+            forms.expire(),
+            Effect.all([forms.sweep(), forms.drainWebhooks()], { concurrency: "unbounded" }),
+          ),
+        ),
       content && check && content.drain(check),
       media?.drain(),
     ]);

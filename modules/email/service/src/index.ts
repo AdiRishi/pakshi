@@ -1,22 +1,8 @@
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
+import type { Message, Notification } from "@repo/delivery";
 import type * as Effect from "effect/Effect";
 
-export interface Message {
-  readonly deliveryId: string;
-  readonly receipt: string;
-  readonly form: string;
-  readonly destination: string;
-}
-
-export interface EmailProvider {
-  send(message: Message): Effect.Effect<void, string>;
-}
-
-export interface Notification {
-  readonly status: "pending" | "failed" | "sent";
-  readonly attempts: number;
-  readonly error: string | null;
-}
+export type { DeliveryProvider as EmailProvider, Message, Notification } from "@repo/delivery";
 
 export interface Email {
   /**

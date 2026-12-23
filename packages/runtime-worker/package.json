@@ -33,7 +33,8 @@
     "@repo/staff-directory": "workspace:*",
     "@repo/studio-assets": "workspace:*",
     "@repo/test-inbox": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "standardwebhooks": "1.4.2"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

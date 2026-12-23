@@ -200,6 +200,81 @@ test("a private Runtime gets host secrets and can send only to the approved addr
   });
 });
 
+const webhook = {
+  destination: "dispatch",
+  url: "https://hooks.pakshi.dev/enquiries?key=private",
+  secret: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+};
+const formsRuntime = {
+  name: "walks",
+  namespace: "live-runtimes",
+  databaseId: "database",
+  source: "export default {}",
+  runId: "test",
+  staffToken: "staff-secret",
+  formReplaySecret: "f".repeat(64),
+  mode: "production",
+  siteOrigin: "https://walks.example.org",
+  config: { forms: { ...forms, webhook: "dispatch" } },
+} as const;
+
+test("only a production Runtime with webhooks enabled receives the private endpoint and signing key", async () => {
+  let metadata = "";
+  api((_request, _path, body) => {
+    metadata = readMetadata(body?.get("metadata"));
+    return success({});
+  });
+  await publishRuntime(auth, { ...formsRuntime, webhook });
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([
+      { name: "CONFIG", type: "json", json: formsRuntime.config },
+      { name: "WEBHOOK_DESTINATION", type: "secret_text", text: "dispatch" },
+      { name: "WEBHOOK_URL", type: "secret_text", text: webhook.url },
+      { name: "WEBHOOK_SECRET", type: "secret_text", text: webhook.secret },
+    ]),
+  });
+  for (const runtime of [
+    { ...formsRuntime, mode: "simulated" as const },
+    { ...formsRuntime, config: { forms } },
+  ]) {
+    await publishRuntime(auth, { ...runtime, webhook });
+    expect(metadata).not.toContain("WEBHOOK_");
+    expect(metadata).not.toContain(webhook.url);
+    expect(metadata).not.toContain(webhook.secret);
+  }
+});
+
+test("webhook configuration errors name the setting without disclosing host credentials", async () => {
+  api(() => success({}));
+  await expect(publishRuntime(auth, formsRuntime)).rejects.toThrow(/PAKSHI_WEBHOOK_DESTINATION/);
+  for (const url of [
+    "not a url",
+    "http://hooks.pakshi.dev/",
+    "https://name:password@hooks.pakshi.dev/",
+    "https://hooks.pakshi.dev/#",
+    "https://localhost/",
+    "https://metadata.google.internal/",
+    "https://printer.local/",
+    "https://10.0.0.1/",
+    "https://0x7f000001/",
+    "https://[::1]/",
+  ]) {
+    const attempt = publishRuntime(auth, { ...formsRuntime, webhook: { ...webhook, url } });
+    await expect(attempt).rejects.toThrow(/PAKSHI_WEBHOOK_URL/);
+    await expect(attempt).rejects.toMatchObject({ message: expect.not.stringContaining(url) });
+  }
+  for (const secret of [
+    webhook.secret.slice(6),
+    webhook.secret.slice(0, -1),
+    webhook.secret.slice(0, -2) + "9=",
+    "whsec_c2hvcnQ=",
+  ]) {
+    const attempt = publishRuntime(auth, { ...formsRuntime, webhook: { ...webhook, secret } });
+    await expect(attempt).rejects.toThrow(/PAKSHI_WEBHOOK_SECRET/);
+    await expect(attempt).rejects.toMatchObject({ message: expect.not.stringContaining(secret) });
+  }
+});
+
 test("Forms refuses missing, short or shared replay secrets", async () => {
   const runtime = {
     name: "walks",

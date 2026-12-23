@@ -21,6 +21,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@repo/delivery": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"

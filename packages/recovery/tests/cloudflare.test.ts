@@ -68,7 +68,12 @@ await test("D1 polls a filtered snapshot and downloads the SQL without operator 
 
 await test("empty and non-application selections cannot initiate D1 exports", async () => {
   const source = cloudflareSource(target, async () => complete());
-  for (const selected of [[], ["media_assets", "guest_sessions"], ["credentials"]]) {
+  for (const selected of [
+    [],
+    ["media_assets", "guest_sessions"],
+    ["credentials"],
+    ["forms_webhook_deliveries", "test_webhook_deliveries"],
+  ]) {
     await assert.rejects(source.exportDatabase(selected), /only application tables/);
   }
 });

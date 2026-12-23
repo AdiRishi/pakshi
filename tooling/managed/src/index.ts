@@ -12,6 +12,7 @@ import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import {
   activeDeployment,
   checkAuthSender,
+  checkWebhook,
   publishRuntime,
   stageSite,
   syncAuthOrigin,
@@ -173,6 +174,15 @@ async function main() {
     config: build.config,
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
   });
+  const webhook = checkWebhook({
+    mode,
+    config: build.config,
+    webhook: {
+      destination: process.env.PAKSHI_WEBHOOK_DESTINATION,
+      url: process.env.PAKSHI_WEBHOOK_URL,
+      secret: process.env.PAKSHI_WEBHOOK_SECRET,
+    },
+  });
   if (!stored.success) await api.upload(project, build);
 
   if (!previous) {
@@ -192,6 +202,7 @@ async function main() {
       siteOrigin: "https://" + hostname,
       ...runtimeSecrets(build.config, host.credentials, runtime),
       authEmailFrom,
+      webhook,
       staffToken: secret("runtime-" + project),
       runId,
       mode,

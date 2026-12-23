@@ -1,5 +1,6 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import type { Email } from "@pakshi/email-service";
+import { makeDelivery } from "@repo/delivery";
 import {
   Answers,
   initialQuestions,
@@ -29,7 +30,17 @@ import * as Retention from "./retention.js";
 import * as Uploads from "./uploads.js";
 import { validateAnswers } from "./validation.js";
 
+export type FormWebhook = (event: {
+  readonly deliveryId: string;
+  readonly destination: string;
+  readonly data: Pick<
+    SubmissionDetail,
+    "form" | "receipt" | "revision" | "locale" | "submittedAt" | "answers" | "attachments"
+  >;
+}) => Effect.Effect<void, string>;
+
 interface FormsOptions {
+  webhook?: FormWebhook | undefined;
   db: Pick<D1Database, "prepare" | "batch">;
   options: FormsConfig;
   replaySecret?: string | undefined;
@@ -82,9 +93,32 @@ function publishedForm(
 
 type Attempt = { revision: number; questions: string } & ({ receipt: null } | Replay.Previous);
 
-export function makeForms({ db, options, email, files, replaySecret }: FormsOptions) {
+export function makeForms({ db, options, email, files, replaySecret, webhook }: FormsOptions) {
   const sender = email && "enqueue" in email ? email : undefined;
   const definitions = new Map(Object.entries(options.definitions));
+  const webhooks =
+    options.webhook && webhook
+      ? makeDelivery(db, "webhook", {
+          send: Effect.fnUntraced(function* ({ deliveryId, receipt, destination }) {
+            const row = yield* Effect.promise(() => db.prepare(Inbox.detail).bind(receipt).first());
+            if (!row) return;
+            const { form, revision, locale, submittedAt, answers, attachments } = decodeDetail(row);
+            yield* webhook({
+              deliveryId,
+              destination,
+              data: {
+                form,
+                receipt,
+                revision,
+                ...(locale && { locale }),
+                submittedAt,
+                answers,
+                attachments,
+              },
+            });
+          }),
+        })
+      : undefined;
 
   const get = Effect.fnUntraced(function* (name: string): Effect.fn.Return<PublishedForm | null> {
     const definition = definitions.get(name);
@@ -100,6 +134,12 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
   });
 
   const initialize = Effect.fnUntraced(function* () {
+    if (options.webhook && !webhooks) {
+      return yield* new InvalidFormsConfig({
+        message: "Connect the configured Forms webhook on the Runtime.",
+      });
+    }
+    if (webhooks) yield* webhooks.initialize();
     if (options.notify && !sender) {
       return yield* new InvalidFormsConfig({
         message: `forms.notify requires Email for ${options.notify}.`,
@@ -210,6 +250,7 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
           controls: definition.controls,
           required: definition.required,
           notification: options.notify ?? null,
+          ...(options.webhook && { webhook: options.webhook }),
           operations: replaySecret ? ["export", "retention"] : ["export"],
         },
       ];
@@ -341,6 +382,9 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
     if (options.notify && sender) {
       writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));
     }
+    if (options.webhook && webhooks) {
+      writes.push(webhooks.enqueue({ receipt, form: name, destination: options.webhook }));
+    }
     if (fileAnswers.length) writes.push(Uploads.claim(db, receipt, uploads));
     const [insert] = yield* Effect.promise(() => db.batch(writes));
     if (insert?.meta.changes) return { status: "accepted", receipt };
@@ -369,7 +413,8 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
     const row = yield* Effect.promise(() => db.prepare(Inbox.detail).bind(receipt).first());
     if (!row) return null;
     const notification = email ? yield* email.status(receipt) : null;
-    return { ...decodeDetail(row), notification };
+    const delivery = webhooks ? yield* webhooks.status(receipt) : null;
+    return { ...decodeDetail(row), notification, ...(delivery && { webhook: delivery }) };
   });
 
   const inbox = Effect.fnUntraced(function* (query: InboxQuery): Effect.fn.Return<InboxPage> {
@@ -379,12 +424,18 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
     const rows = decodeRows(page?.results);
     const { unread } = decodeCount(count?.results[0]);
     const items = rows.slice(0, Inbox.pageSize);
-    const statuses = email ? yield* email.statuses(items.map((row) => row.receipt)) : undefined;
+    const receipts = items.map((row) => row.receipt);
+    const statuses = email ? yield* email.statuses(receipts) : undefined;
+    const deliveries = webhooks ? yield* webhooks.statuses(receipts) : undefined;
     return {
-      items: items.map((row) => ({
-        ...row,
-        notification: statuses?.get(row.receipt)?.status ?? null,
-      })),
+      items: items.map((row) => {
+        const delivery = deliveries?.get(row.receipt);
+        return {
+          ...row,
+          notification: statuses?.get(row.receipt)?.status ?? null,
+          ...(delivery && { webhook: delivery.status }),
+        };
+      }),
       unread,
       nextCursor: rows.length > Inbox.pageSize ? (items.at(-1)?.receipt ?? null) : null,
     };
@@ -401,6 +452,8 @@ export function makeForms({ db, options, email, files, replaySecret }: FormsOpti
   });
 
   return {
+    drainWebhooks: () => webhooks?.drain() ?? Effect.void,
+    retryWebhook: (receipt: string) => webhooks?.retry(receipt) ?? Effect.succeed(false),
     ...Retention.makeRetention(db, definitions, replaySecret),
     ...Uploads.makeUploads(db, files, get),
     initialize,
