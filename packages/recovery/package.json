@@ -18,8 +18,12 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@pakshi/payments-runtime": "workspace:*",
+    "@repo/test-payments": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "effect": "catalog:",
+    "miniflare": "catalog:",
     "typescript": "catalog:"
   }
 }

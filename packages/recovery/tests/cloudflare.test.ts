@@ -15,7 +15,15 @@ const account = "https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaa
 const endpoint = `${account}/d1/database/7103231a-77db-462f-854f-483a23390fa5/export`;
 const signed = "https://exports.r2.cloudflarestorage.com/site.sql?X-Amz-Signature=private";
 const key = "media/261cb5f5-14b0-4f78-ba85-21e204368274/original";
-const tables = ["content_entries", "content_live_6162", "records_626f6f6b696e6773"];
+const tables = [
+  "content_entries",
+  "content_live_6162",
+  "records_626f6f6b696e6773",
+  "payments_checkouts",
+  "payments_refunds",
+  "payments_paid_events",
+  "commerce_gift_changes",
+];
 
 const exportBody = z.object({
   current_bookmark: z.string().optional(),

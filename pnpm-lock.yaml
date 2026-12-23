@@ -3219,12 +3219,24 @@ importers:
         specifier: 'catalog:'
         version: 4.6.6
     devDependencies:
+      '@pakshi/payments-runtime':
+        specifier: workspace:*
+        version: link:../../modules/payments/runtime
+      '@repo/test-payments':
+        specifier: workspace:*
+        version: link:../../providers/test-payments
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
