@@ -2,6 +2,8 @@
 
 Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Try the Weekend Walks group enquiry as a visitor, then open the same request as staff.
 
+![Studio shows the selected enquiry, contact address, answers, and delivery status beside the inbox.](docs/screenshots/studio-inbox.png)
+
 ## Try it locally
 
 Use Node 26 and pnpm 12.30.1. No Cloudflare account is needed.
@@ -16,6 +18,8 @@ The command packs the generator, CLI and SDK, then creates a temporary project o
 1. Open the site address and request five places. Copy the receipt.
 2. Open the link in the private file named by `inviteFile`. Choose a name and a password of at least 12 characters. Find the receipt in Studio and archive the enquiry.
 3. Stop the server and run `pnpm dev` again. Open the new Studio address, sign in and find the enquiry under Archived.
+
+On a phone, tap a request to [see the answers and notification status](docs/screenshots/studio-inbox-fr.png). Open the account menu to switch between English and French. Changing Studio's language leaves the questions and answers as written.
 
 The first owner link expires after 48 hours. Running with `--owner` again replaces an unused owner link. Once someone claims the account, invite other staff through Team. Share each invitation privately with the intended recipient. This preview does not send invitations by email or verify control of the address. Existing users must enter their current password. Five failed attempts trigger a 60-second cooldown.
 
