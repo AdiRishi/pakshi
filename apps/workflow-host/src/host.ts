@@ -11,7 +11,7 @@ import {
   workflowCodeKey,
   workflowInstanceId,
   workflowRunSchema,
-  type WorkflowStatus,
+  type WorkflowProgress,
   type ManagedWorkflowHost,
   type WorkflowRevision,
   type WorkflowRun,
@@ -90,14 +90,14 @@ export default class ManagedWorkflows
     return this.#host().create(run);
   }
 
-  async status(run: WorkflowRun): Promise<WorkflowStatus> {
-    const status = await this.#host().status(run);
-    if (terminalStatuses.has(status)) return status;
+  async status(run: WorkflowRun): Promise<WorkflowProgress> {
+    const progress = await this.#host().status(run);
+    if (terminalStatuses.has(progress.status)) return progress;
     // A warm isolate can resume without loading its code again.
-    if (matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(run)), run)) return status;
+    if (matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(run)), run)) return progress;
     const instance = await this.env.WORKFLOWS.get(workflowInstanceId(run));
     await instance.terminate();
-    return "missing_code";
+    return { status: "missing_code" };
   }
 
   send(run: WorkflowRun, event: WorkflowSignal) {

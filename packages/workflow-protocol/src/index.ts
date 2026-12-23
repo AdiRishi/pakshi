@@ -9,6 +9,7 @@ export {
   workflowRunSchema,
   type ManagedWorkflowHost,
   type WorkflowHost,
+  type WorkflowProgress,
   type WorkflowRevision,
   type WorkflowRun,
   type WorkflowRuntime,

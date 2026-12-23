@@ -40,7 +40,12 @@ const workflowFiles = Schema.Array(workflow).check(Schema.isNonEmpty());
 export type WorkflowBundle = Omit<typeof workflow.Type, "size"> & { readonly bytes: Uint8Array };
 
 export function workflowBundle(name: string, bytes: Uint8Array): WorkflowBundle {
-  return { name, revision: sha256(bytes), sdk: "modules-v2", bytes };
+  return {
+    name: Schema.decodeSync(workflow.fields.name)(name),
+    revision: sha256(bytes),
+    sdk: "modules-v2",
+    bytes,
+  };
 }
 
 function describeWorkflows(bundles: readonly WorkflowBundle[]) {

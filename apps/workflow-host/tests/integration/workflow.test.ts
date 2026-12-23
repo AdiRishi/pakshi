@@ -196,6 +196,7 @@ it.each(["standalone", "managed"] as const)(
     expect(await current.payment("bay-9")).toBeNull();
     await current.signal(runId);
     await expect.poll(async () => (await current.inspect(runId))?.status).toBe("complete");
+    expect(await current.inspect(runId)).toMatchObject({ status: "complete", output: true });
     expect(await current.payment("bay-9")).toEqual({ cents: 1500, hours: 48, sdk: "modules-v2" });
 
     const next = await current.start("bay-10");
@@ -305,7 +306,7 @@ it("restricts a managed preview to its private SDK and rejects other projects an
     bindings: ["RUNTIME"],
   });
   const run = { ...pin, id: runId, environment: preview };
-  expect(await env.HOST.status(run)).toBe("complete");
+  expect(await env.HOST.status(run)).toMatchObject({ status: "complete" });
   expect(await env.HOST.verify(preview, [pin])).toBe(true);
   expect(await env.HOST.verify(preview, [updated])).toBe(false);
   await expect(async () => env.OTHER.verify(preview, [pin])).rejects.toThrow(

@@ -31,3 +31,22 @@ Import `reservations` from `./src/reservations.ts` into `pakshi.config.ts`. Add 
 The [catalogue](modules.json) belongs to the operator. Its paths resolve relative to the catalogue file. Review the implementation and pin its exact dependencies before enabling a module. On a private managed host, place the catalogue at `modules.json` in the operator's private state directory and point it at trusted files on that machine.
 
 This teaching example handles one list of seats. A public booking service also needs a verified caller and a way for staff to release seats.
+
+## Keep a booking open across a release
+
+The [terms workflow](src/workflows/terms.ts) runs in a generated starter without a module catalogue. Copy it to `src/workflows/terms.ts` in the site, run `pnpm build`, then run `pnpm exec pakshi dev --built`. Use the staff URL and header file printed by the CLI.
+
+```sh
+curl --header "@$HEADER_FILE" --json '{"name":"terms","key":"bay-1","input":{"bookingId":"bay-1"}}' "${STAFF}workflows"
+```
+
+Keep the returned `id` as `RUN`. Stop the server, change `hours` to 24, rebuild, and start the server again without `--fresh`. Use the new staff URL and header file to approve the original booking.
+
+```sh
+curl --header "@$HEADER_FILE" --json '{"type":"staff-decision","payload":{"approved":true}}' "${STAFF}workflows/$RUN/signals"
+curl --header "@$HEADER_FILE" "${STAFF}workflows/$RUN"
+```
+
+Once the status is `complete`, the output shows 48 hours. Repeat with the key and booking ID `bay-2` to see 24 hours. Keep the same key and input to retry an operation. A conflicting decision returns HTTP 409.
+
+The [booking workflow](src/workflows/booking.ts) also reserves a seat through the installed module. For that example, copy `src/site.ts` and `src/workflows/booking.ts` to the same paths in the starter. Configure the catalogue as above and add `places: reservations(2)` to the site's modules. Use `booking` as the workflow name. The reservation step checks capacity when it runs. A staff signal can wake a workflow, but a sensitive operation still needs to check the current record and the caller's authority.

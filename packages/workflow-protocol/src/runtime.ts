@@ -29,9 +29,11 @@ export interface WorkflowStart {
 
 export interface WorkflowReport extends WorkflowRun {
   readonly status: "pending" | WorkflowStatus;
+  readonly output?: Json;
   readonly issue:
     | "host_unavailable"
     | "signal_pending"
+    | "output_too_large"
     | "sdk_unavailable"
     | "binding_unavailable"
     | null;
@@ -87,6 +89,11 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
       ) STRICT`),
       db.prepare(`CREATE INDEX IF NOT EXISTS workflow_recovery
         ON workflow_runs (environment, checked_at) WHERE ${open}`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS workflow_outputs (
+        environment TEXT NOT NULL, run_id TEXT NOT NULL, output TEXT NOT NULL,
+        PRIMARY KEY (environment, run_id),
+        FOREIGN KEY (environment, run_id) REFERENCES workflow_runs (environment, id)
+      ) STRICT`),
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_signals (
         environment TEXT NOT NULL, run_id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL,
         sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (environment, run_id, type),
@@ -186,6 +193,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     const { id, name, revision, sdk } = report;
     const run = { environment, id, name, revision, sdk };
     let status = report.status;
+    let output: string | undefined;
     let issue: WorkflowReport["issue"] = null;
     if (!sdks.has(sdk)) {
       issue = "sdk_unavailable";
@@ -195,13 +203,23 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
           await host.create(run);
           status = "queued";
         }
-        status = await host.status(run);
+        const progress = await host.status(run);
+        status = progress.status;
+        if (status === "complete" && progress.output !== undefined)
+          output = encode(progress.output);
       } catch (error) {
-        issue =
-          error instanceof MissingWorkflowBinding ? "binding_unavailable" : "host_unavailable";
+        if (error instanceof InvalidWorkflow) issue = "output_too_large";
+        else if (error instanceof MissingWorkflowBinding) issue = "binding_unavailable";
+        else issue = "host_unavailable";
       }
       if (!issue && !terminalStatuses.has(status)) issue = await pendingSignals(run, mode);
     }
+    if (output !== undefined)
+      await db
+        .prepare(`INSERT OR IGNORE INTO workflow_outputs (environment, run_id, output)
+      VALUES (?, ?, ?)`)
+        .bind(environment, id, output)
+        .run();
     const updated = await db
       .prepare(`UPDATE workflow_runs SET
       status = CASE WHEN ?1 = 'pending' THEN status ELSE ?1 END, issue = ?2, checked_at = coalesce(?3, checked_at)
@@ -259,7 +277,14 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
 
   async function inspect(id: string) {
     const report = await read(id);
-    return report && refresh(report, "inspect");
+    if (!report) return null;
+    const latest = await refresh(report, "inspect");
+    if (latest.status !== "complete") return latest;
+    const saved = await db
+      .prepare("SELECT output FROM workflow_outputs WHERE environment = ? AND run_id = ?")
+      .bind(environment, id)
+      .first<{ output: string }>();
+    return saved ? { ...latest, output: z.json().parse(JSON.parse(saved.output)) } : latest;
   }
 
   async function recover(limit = 10) {

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   MissingWorkflowBinding,
   workflowInstanceId,
@@ -45,7 +47,11 @@ export function cloudflareWorkflows(
     },
     async status(run) {
       const instance = await binding(run).get(workflowInstanceId(run));
-      return describe(await instance.status());
+      const result = await instance.status();
+      const status = describe(result);
+      if (status !== "complete") return { status };
+      const output = z.json().safeParse(result.output);
+      return output.success ? { status, output: output.data } : { status };
     },
     async send(run, signal) {
       const instance = await binding(run).get(workflowInstanceId(run));

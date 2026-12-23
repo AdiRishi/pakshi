@@ -1,1 +1,1 @@
-export { defineWorkflow } from "@repo/workflow-protocol/definition";
+export { defineWorkflow, type WorkflowDefinition } from "@repo/workflow-protocol/definition";

@@ -20,10 +20,11 @@ interface Definition<Config extends SiteConfig<ModuleBinding>, Input> {
 }
 
 type WorkflowClass = abstract new (...args: never[]) => Workers.WorkflowEntrypoint;
+export type WorkflowDefinition = (base: typeof Workers.WorkflowEntrypoint) => WorkflowClass;
 
 export function defineWorkflow<Config extends SiteConfig<ModuleBinding>, Input>(
   definition: Definition<Config, Input>,
-): (base: typeof Workers.WorkflowEntrypoint) => WorkflowClass;
+): WorkflowDefinition;
 export function defineWorkflow<Input>(definition: Definition<SiteConfig<ModuleBinding>, Input>) {
   return (base: typeof Workers.WorkflowEntrypoint) =>
     class SiteWorkflow extends base<WorkflowBindings, WorkflowRun> {

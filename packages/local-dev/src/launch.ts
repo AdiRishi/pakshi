@@ -4,8 +4,9 @@ import { resolve } from "node:path";
 
 import { hasScheduledWork, moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
+import type { WorkflowBundle } from "@repo/release-format";
 import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
-import { loadPreview } from "@repo/site-build";
+import { buildWorkflows, isWorkflowEntry, loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import type { StaffBindings } from "@repo/staff-api";
 import { StaffListDecision } from "@repo/staff-api/records";
@@ -19,6 +20,7 @@ import {
 
 import { startSession } from "./session.ts";
 import { seedStore } from "./store.ts";
+import { isWorkflowWorker, localWorkflows } from "./workflows.ts";
 
 interface LaunchOptions {
   runtimeSource: string;
@@ -38,7 +40,9 @@ function needsSite(config: RuntimeConfig) {
 
 function siteWorkerName() {
   const registry = getWorkerRegistry(getDefaultDevRegistryPath());
-  const names = Object.keys(registry).filter((name) => name !== runtimeName && name !== candidate);
+  const names = Object.keys(registry).filter(
+    (name) => name !== runtimeName && name !== candidate && !isWorkflowWorker(name),
+  );
   const [site] = names;
   if (!site || names.length !== 1) {
     throw new Error(
@@ -55,13 +59,24 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   const vite = await siteVite();
   const siteConfig = built ? await loadPreview() : await loadSiteConfig();
   const buildId = "id" in siteConfig ? siteConfig.id : runId;
-  async function prepare(config: RuntimeConfig) {
-    return { config, contents: await assembleRuntime(runtimeSource, config, catalogue) };
+  async function prepare(config: RuntimeConfig, saved?: readonly WorkflowBundle[]) {
+    const { workflows, dependencies } = saved
+      ? { workflows: saved, dependencies: [] }
+      : await buildWorkflows();
+    return {
+      config,
+      contents: await assembleRuntime(runtimeSource, config, catalogue),
+      workflows: localWorkflows(storage, workflows),
+      dependencies,
+    };
   }
-  let current = await prepare(siteConfig.runtime);
+  let current = await prepare(
+    siteConfig.runtime,
+    "workflows" in siteConfig ? siteConfig.workflows : undefined,
+  );
   let siteOrigin: string | undefined;
   let paymentUrl: string | undefined;
-  let dependencies: string[] = siteConfig.dependencies;
+  let dependencies = [...siteConfig.dependencies, ...current.dependencies];
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
@@ -79,7 +94,8 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   }
 
   function options(config: typeof current, next?: typeof current): MiniflareOptions {
-    const workers = [{ config: worker(config) }];
+    const main = worker(config);
+    const workers = [{ config: main }, ...config.workflows.configure(main)];
     if (next) workers.push({ config: { ...worker(next), name: candidate } });
     return {
       host: "127.0.0.1",
@@ -96,22 +112,33 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   const staff = (await runtime.ready).href;
   paymentUrl = staff;
 
+  async function activate(config: typeof current) {
+    if (config.workflows.enabled)
+      await config.workflows.select(runtime, authorization, () =>
+        runtime.setOptions(options(config)),
+      );
+  }
+
   await initializeRuntime(runtime, token, runId);
   if (storeFile) {
     if (!current.config.commerce) throw new Error("Enable Commerce before seeding a store.");
     const { DB } = await runtime.getBindings<StaffBindings>();
     await seedStore(DB, storeFile);
   }
+  await activate(current);
 
   async function reload() {
     const next = await loadSiteConfig();
-    dependencies = next.dependencies;
     const updated = await prepare(next.runtime);
+    dependencies = [...next.dependencies, ...updated.dependencies];
     try {
       // The site and Studio keep the working configuration until the database is ready.
       await runtime.setOptions(options(current, updated));
       await initializeRuntime(runtime, token, runId, candidate);
       await runtime.setOptions(options(updated));
+      if (updated.workflows.enabled && !current.workflows.enabled)
+        await initializeRuntime(runtime, token, runId);
+      await activate(updated);
       current = updated;
     } catch (error) {
       await runtime.setOptions(options(current));
@@ -125,7 +152,8 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
     pending = pending.then(async () => {
       // Failed imports are absent from Vite's last successful dependency list.
       const possibleFix = loadFailed && (event === "add" || event === "change");
-      if (!possibleFix && !dependencies.includes(resolve(file))) return;
+      if (!possibleFix && !isWorkflowEntry(resolve(file)) && !dependencies.includes(resolve(file)))
+        return;
       try {
         await reload();
         loadFailed = false;
@@ -222,7 +250,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   }
 
   async function deliver() {
-    if (!hasScheduledWork(current.config)) return;
+    if (!hasScheduledWork(current.config) && !current.workflows.enabled) return;
     const worker = await runtime.getWorker();
     await worker.scheduled();
   }

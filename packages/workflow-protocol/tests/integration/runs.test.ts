@@ -38,7 +38,7 @@ class Engine implements WorkflowHost {
 
   async status(run: WorkflowRun) {
     if (!this.instances.has(run.id)) throw new Error("Missing instance");
-    return this.statusAtHost;
+    return { status: this.statusAtHost };
   }
 
   async send(run: WorkflowRun, event: WorkflowSignal) {

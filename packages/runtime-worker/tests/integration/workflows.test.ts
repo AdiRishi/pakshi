@@ -53,7 +53,9 @@ class Host implements ManagedWorkflowHost {
   }
   async status(run: WorkflowRun) {
     if (!this.instances.has(run.id)) throw new Error("Missing instance");
-    return this.decisions.has(run.id) ? ("complete" as const) : ("waiting" as const);
+    return this.decisions.has(run.id)
+      ? { status: "complete" as const }
+      : { status: "waiting" as const };
   }
   async send(run: WorkflowRun, decision: WorkflowSignal) {
     this.decisions.set(run.id, decision);

@@ -52,9 +52,14 @@ export function workflowCodeKey({
   return `workflows/${environment}/${revision}.mjs`;
 }
 
+export interface WorkflowProgress {
+  readonly status: WorkflowStatus;
+  readonly output?: Json;
+}
+
 export interface WorkflowHost {
   create(run: WorkflowRun): Promise<void>;
-  status(run: WorkflowRun): Promise<WorkflowStatus>;
+  status(run: WorkflowRun): Promise<WorkflowProgress>;
   send(run: WorkflowRun, signal: WorkflowSignal): Promise<void>;
 }
 
