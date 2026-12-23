@@ -7,6 +7,13 @@ async function counter(secret: string, email: string) {
   return new DataView(await crypto.subtle.digest("SHA-256", key)).getUint16(0);
 }
 
+export async function clearAttempts(db: D1Database, secret: string, email: string) {
+  await db
+    .prepare("DELETE FROM staff_attempt WHERE bucket = ?")
+    .bind(await counter(secret, email))
+    .run();
+}
+
 export async function checkPassword<T>(
   db: D1Database,
   secret: string,

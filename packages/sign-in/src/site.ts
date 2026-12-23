@@ -4,7 +4,13 @@ import { getCookies } from "better-auth/cookies";
 import { makeSignature } from "better-auth/crypto";
 import { emailOTP } from "better-auth/plugins/email-otp";
 
-import { identity, initializeDirectory, options, type Directory } from "./directory.ts";
+import {
+  identity,
+  initializeDirectory,
+  options,
+  signInWithPassword,
+  type Directory,
+} from "./directory.ts";
 import { codeLifetimeSeconds, factors, initializeFactors } from "./factors.ts";
 
 export { codeLifetimeSeconds };
@@ -139,14 +145,11 @@ export function makeSiteSignIn(directory: Directory) {
       return signIn(() => api.signInEmailOTP({ body: { email, otp }, returnHeaders: true }));
     },
     signInPassword(email: string, password: string) {
-      return signIn(async () => {
-        const before = await mfa.passwordHash(email);
-        const result = await api.signInEmail({ body: { email, password }, returnHeaders: true });
-        // A reset can finish revoking sessions between password verification and session creation.
-        if (before && before === (await mfa.passwordHash(email))) return result;
-        await mfa.discardSession(result.response.token);
-        return null;
-      });
+      return signIn(() =>
+        signInWithPassword("site", directory.db, email, () =>
+          api.signInEmail({ body: { email, password }, returnHeaders: true }),
+        ),
+      );
     },
     async verifyMfa(cookie: string, code: string, reserve: (email: string) => Promise<boolean>) {
       const pending = sessionToken(cookie);

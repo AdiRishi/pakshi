@@ -31,6 +31,11 @@ export async function initializeStaff(db: D1Database) {
     db.prepare(
       "CREATE UNIQUE INDEX IF NOT EXISTS staff_owner ON staff_member(project) WHERE owner = 1",
     ),
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_cancel_reset
+      AFTER DELETE ON staff_member
+      BEGIN
+        DELETE FROM staff_verification WHERE value = OLD.user_id AND identifier GLOB 'reset:' || OLD.id || ':*';
+      END`),
     db.prepare(`CREATE TABLE IF NOT EXISTS staff_invitation (
       id TEXT PRIMARY KEY,
       project TEXT NOT NULL,
@@ -108,6 +113,13 @@ export async function canPublish(db: D1Database, project: string, actor: string)
 }
 
 export function directory(db: D1Database, project: string, modules: readonly string[]) {
+  function findMember(email: string) {
+    return db
+      .prepare(`${selectMembers} AND u.email = ?`)
+      .bind(project, email.toLowerCase())
+      .first<MemberRow>();
+  }
+
   async function session(userId: string): Promise<Session | null> {
     const row = await db
       .prepare(`${selectMembers} AND m.user_id = ?`)
@@ -231,5 +243,5 @@ export function directory(db: D1Database, project: string, modules: readonly str
     return (await change.run()).meta.changes > 0;
   }
 
-  return { session, team, bootstrap, invite, invitation, redeem, cancel, changeMember };
+  return { findMember, session, team, bootstrap, invite, invitation, redeem, cancel, changeMember };
 }
