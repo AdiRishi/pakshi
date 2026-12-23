@@ -181,6 +181,16 @@ const plan = {
   buildId: first.id,
 };
 
+it("reads the active project when a new control address is still propagating", async () => {
+  let available = false;
+  const host = createControl("https://control", "lee", async (request) => {
+    if (available) return send(request);
+    available = true;
+    return new Response("Script not found", { status: 500 });
+  });
+  expect(await host.current("walks")).toMatchObject({ owner: "lee", role: "owner", route: null });
+});
+
 it("keeps the source and first supplier when a different operator retries an upload", async () => {
   await client("alex").upload("walks", first);
   await owner.upload("walks", first);
