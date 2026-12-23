@@ -35,10 +35,7 @@ export function rollback(options: Rollback, host = cloudflareHost) {
   return release(options, host);
 }
 
-export async function resetStaffPassword(
-  target: Target & { email: string },
-  host = workerHost,
-) {
+export async function resetStaffPassword(target: Target & { email: string }, host = workerHost) {
   using resources = new DisposableStack();
   const ledger = openLedger(resources, target, "existing");
   const { runtime, upgrading } = ledger.state;
