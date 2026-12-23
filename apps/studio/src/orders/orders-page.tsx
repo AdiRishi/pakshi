@@ -2,10 +2,11 @@ import type { OrderStatus, PaymentSummary } from "@pakshi/staff";
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import clsx from "clsx";
 import { CircleCheck, CircleDashed, CircleX, Store, Truck } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
+import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchBox } from "../components/search-box.tsx";
 import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
@@ -165,7 +166,7 @@ function SalesList({ area, selected, search, query }: ListProps) {
   const days = Map.groupBy(items, (item) => formatDay(item.createdAt, t, locale));
   return (
     <div
-      data-orders
+      data-rows
       className={clsx(
         "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 transition-opacity",
         query.isPlaceholderData && "opacity-60",
@@ -205,16 +206,9 @@ function SalesList({ area, selected, search, query }: ListProps) {
   );
 }
 
-function moveFocus(event: KeyboardEvent<HTMLAnchorElement>) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  event.preventDefault();
-  const links = [...(event.currentTarget.closest("[data-orders]")?.querySelectorAll("a") ?? [])];
-  links[links.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
-}
-
 function rowProps(selected: boolean) {
   return {
-    onKeyDown: moveFocus,
+    onKeyDown: moveRowFocus,
     "aria-current": selected ? ("true" as const) : undefined,
     className: clsx(
       "block scroll-my-12 rounded-lg px-2 py-2.5 transition-colors duration-150 lg:px-3",
