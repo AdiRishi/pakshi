@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^compile"],
+      "outputs": [".cloudflare/types/**", ".cloudflare/output/**", "src/routeTree.gen.ts"],
+      "outputLogs": "errors-only"
+    },
+    "typecheck": { "dependsOn": ["build"] }
+  }
+}

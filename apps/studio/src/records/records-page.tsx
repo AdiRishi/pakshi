@@ -71,6 +71,7 @@ function Records({ collection }: { collection: string }) {
     queryFn: ({ pageParam }) => api.records(collection, i18n.language, pageParam || undefined),
     initialPageParam: "",
     getNextPageParam: (page: StaffPage) => page.nextCursor,
+    staleTime: 0,
     refetchInterval: 60_000,
   });
   const items = records.data?.pages.flatMap((page) => page.items);

@@ -31,6 +31,7 @@ function template(name: string) {
     "README.md",
     "src",
     "public",
+    ...(site.scripts.test ? ["tests"] : []),
     "cloudflare.config.ts",
     "pakshi.config.ts",
     "tsconfig.json",
@@ -60,6 +61,7 @@ function template(name: string) {
 const templates = {
   starter: template("starter"),
   "weekend-walks": template("weekend-walks"),
+  "repair-shop": template("repair-shop"),
 };
 export type Templates = typeof templates;
 writeFileSync("dist/templates.json", JSON.stringify(templates));
