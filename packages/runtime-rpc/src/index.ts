@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Caller, RuntimeModule, RuntimeOperations } from "@pakshi/runtime";
+import type { Caller, RuntimeModule } from "@pakshi/runtime";
 import type { Extension, RuntimeConfig } from "@repo/module-plan";
 import type { ModuleRequest } from "@repo/protocol";
 import * as Effect from "effect/Effect";
@@ -39,7 +39,10 @@ export class ModuleCatalogue {
 
   #plan(db: D1Database, config: RuntimeConfig) {
     const requested = new Map(config.extensions?.map((item) => [item.name, item]));
-    const ordered = new Map<string, RuntimeOperations>();
+    const ordered = new Set<string>();
+    const afterStorage = new Set(["data", "content", "forms"]);
+    const before: Effect.Effect<void>[] = [];
+    const after: Effect.Effect<void>[] = [];
     const pending = new Set<string>();
     const visit = (item: Extension) => {
       if (ordered.has(item.name)) return;
@@ -54,15 +57,18 @@ export class ModuleCatalogue {
           throw new InvalidModule({ message: `${item.name} requires ${dependency}.` });
       }
       pending.delete(item.name);
-      ordered.set(item.name, module.connect(db, item.options));
+      ordered.add(item.name);
+      if (module.requires.some((name) => afterStorage.has(name))) afterStorage.add(item.name);
+      const { initialize } = module.connect(db, item.options);
+      if (initialize) (afterStorage.has(item.name) ? after : before).push(initialize);
     };
     for (const item of requested.values()) visit(item);
-    return ordered;
+    return { before, after };
   }
 
   plan(db: D1Database, config: RuntimeConfig) {
     return Effect.try({
-      try: () => this.#plan(db, config).values(),
+      try: () => this.#plan(db, config),
       catch: (error) =>
         error instanceof InvalidModule
           ? error

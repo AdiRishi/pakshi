@@ -64,10 +64,6 @@ export async function storedFields(db: D1Database, table: string) {
 }
 
 export async function planCollections(db: D1Database, collections: readonly CollectionTable[]) {
-  const metadata = await db
-    .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?")
-    .bind(schemaTable)
-    .first();
   const statements: D1PreparedStatement[] = [];
   for (const {
     name,
@@ -79,12 +75,10 @@ export async function planCollections(db: D1Database, collections: readonly Coll
     checkLegacy,
   } of collections) {
     // The definitions and columns must come from the same snapshot during concurrent upgrades.
-    const definitionsSql = metadata
-      ? ` UNION ALL SELECT name,NULL,NULL,definition,required FROM ${schemaTable} WHERE source=?1`
-      : "";
     const { results } = await db
       .prepare(`SELECT name,type,"notnull" AS "notNull",NULL AS definition,NULL AS required
-        FROM pragma_table_info(?1)${definitionsSql}`)
+        FROM pragma_table_info(?1)
+        UNION ALL SELECT name,NULL,NULL,definition,required FROM ${schemaTable} WHERE source=?1`)
       .bind(table)
       .all<(Column & { definition: null }) | StoredField>();
     const physical = new Map<string, Column>();
@@ -180,17 +174,20 @@ export async function initializeCollections(db: D1Database, ...plans: Prepare[])
 }
 
 export async function prepareCollectionChanges(db: D1Database, ...plans: Prepare[]) {
-  const metadata = db.prepare(`CREATE TABLE IF NOT EXISTS ${schemaTable} (
+  await db
+    .prepare(`CREATE TABLE IF NOT EXISTS ${schemaTable} (
     source TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL, required INTEGER NOT NULL,
     PRIMARY KEY (source,name)
-  ) STRICT`);
+  ) STRICT`)
+    .run();
   async function collect() {
-    const statements = [metadata];
+    const statements: D1PreparedStatement[] = [];
     for (const plan of plans) statements.push(...(await plan()));
     return statements;
   }
   const statements = await collect();
   return async () => {
+    if (!statements.length) return;
     try {
       await db.batch(statements);
     } catch (error) {
@@ -202,7 +199,8 @@ export async function prepareCollectionChanges(db: D1Database, ...plans: Prepare
         )
       )
         throw error;
-      await db.batch(await collect());
+      const retry = await collect();
+      if (retry.length) await db.batch(retry);
     }
   };
 }

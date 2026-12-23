@@ -119,10 +119,10 @@ function assemble(env: Bindings) {
     const commit = plans.length
       ? yield* collectionChange(() => prepareCollectionChanges(env.DB, ...plans))
       : undefined;
-    for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
+    for (const initialize of extensions.before) yield* initialize;
     if (commit) yield* collectionChange(commit);
-    // A rejected configuration must not leave the first published revision behind.
     if (initialForms) yield* initialForms.seed;
+    for (const initialize of extensions.after) yield* initialize;
     return env.RUN_ID;
   });
   return {

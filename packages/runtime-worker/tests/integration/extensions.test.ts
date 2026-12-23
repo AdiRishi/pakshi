@@ -1,3 +1,4 @@
+import { makeContent } from "@pakshi/content-runtime";
 import { defineRuntimeModule, operation } from "@pakshi/runtime";
 import type { Extension, RuntimeConfig } from "@repo/module-plan";
 import { createExecutionContext } from "cloudflare:test";
@@ -164,4 +165,37 @@ it("a rejected module cannot reserve collection fields or seed initial form ques
   });
   expect((await fixed.initialize()).status).toBe(200);
   expect(await fixed.site.get("signup")).toMatchObject({ questions: [{ label: "Your name" }] });
+});
+
+it("initializes collections before modules that depend on their fields", async () => {
+  const content = {
+    id: "content",
+    locales: ["en"],
+    defaultLocale: "en",
+    collections: {
+      walks: {
+        publishing: true,
+        fields: { title: { type: "text" }, distance: { type: "number" } },
+      },
+    },
+  } as const;
+  SiteApi.catalogue.install(
+    defineRuntimeModule({
+      name: "trail-count",
+      version: "1.0.0",
+      requires: ["content"],
+      options: Schema.Struct({}),
+      setup: ({ db }) => ({
+        site: {},
+        initialize: Effect.asVoid(
+          Effect.promise(() => makeContent(db, content).list("walks", { where: { distance: 5 } })),
+        ),
+      }),
+    }),
+  );
+  const setup = start({
+    content,
+    extensions: [{ ...enabled("trail-count"), options: {} }],
+  });
+  expect((await setup.initialize()).status).toBe(200);
 });
