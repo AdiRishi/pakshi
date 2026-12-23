@@ -26,6 +26,7 @@ import { readDeployment } from "@repo/recovery-kit";
 import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
+import { workflowHostName } from "./dispatch.ts";
 import { lockOperator, manageDomain } from "./domains.ts";
 import { openHost } from "./host.ts";
 import { prepareRuntime } from "./runtime.ts";
@@ -224,6 +225,10 @@ export async function runOperator(argv: string[]) {
   const build = stored.success
     ? (await api.get(project, stored.data)).build
     : decodeBuild(readFileSync(selected));
+  if (build.workflows?.length && !resources.workflowCode)
+    throw new Error(
+      "Run managed setup to install the workflow hosts before publishing this build.",
+    );
   const previous =
     route && route.buildId !== build.id ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);
@@ -259,6 +264,18 @@ export async function runOperator(argv: string[]) {
     runtime: {
       name: originalRuntime,
       namespace: namespace.runtimes,
+      ...(resources.workflowCode && {
+        workflowHost: {
+          service: workflowHostName(host.host, environment),
+          environment: originalRuntime,
+          props: {
+            project,
+            environment,
+            ...(identity.expiresAt !== undefined && { expiresAt: identity.expiresAt }),
+            ...(runtimeAttempt && { runtimeAttempt }),
+          },
+        },
+      }),
       config: installation.config,
       siteOrigin: "https://" + hostname,
       ...(installation.config.payments && { paymentUrl: staff }),
@@ -343,6 +360,17 @@ export async function runOperator(argv: string[]) {
     page.headers.get("X-Pakshi-Deployment") !== String(live.deployment)
   )
     throw new Error("The site is not serving the selected deployment.");
+  if (live.workflows && (plan.resume || live.deployment === route?.deployment)) {
+    await probe(
+      fetch,
+      new URL("workflow-catalogue/recover", staff),
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "X-Pakshi-Activation": host.activationToken },
+      },
+      String(live.deployment),
+    );
+  }
   await verifyAssets({ site: siteURL, build, headers });
   await verifyRuntime();
   plan.complete?.();

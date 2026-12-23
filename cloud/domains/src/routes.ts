@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { revisionSchema } from "@repo/workflow-protocol";
 import { z } from "zod";
 
 export const projectSchema = z
@@ -90,6 +91,7 @@ const route = releaseSchema.extend({
   previousBuildId: digestSchema.optional(),
   installationBuild: digestSchema.optional(),
   callbacks: z.literal(true).optional(),
+  workflows: z.array(revisionSchema).optional(),
   hostname: hostnameSchema,
   site: z.string(),
   owner: operatorSchema,

@@ -19,6 +19,8 @@ declare global {
     interface Env {
       RELEASES: R2Bucket;
       DRAFT_PREVIEWS: R2Bucket;
+      PRODUCTION_WORKFLOW_CODE: R2Bucket;
+      PREVIEW_WORKFLOW_CODE: R2Bucket;
       STAFF_DB: D1Database;
       SCHEDULED: {
         deliver(invoke: InvokeJob, input: JobInvocation): Promise<void>;
@@ -204,6 +206,8 @@ function bindings(settings: ControlConfig, pending?: Set<string>) {
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
+    PRODUCTION_WORKFLOW_CODE: env.PRODUCTION_WORKFLOW_CODE,
+    PREVIEW_WORKFLOW_CODE: env.PREVIEW_WORKFLOW_CODE,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",

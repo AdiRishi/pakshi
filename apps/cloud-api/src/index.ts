@@ -28,6 +28,7 @@ import {
   upload,
   type SiteNamespace,
 } from "./releases.ts";
+import { selectWorkflows, type WorkflowPublisher } from "./workflows.ts";
 
 interface RuntimeNamespace {
   get(name: string): {
@@ -50,6 +51,8 @@ interface Bindings {
   ACTIVATION_TOKEN: string;
   RELEASES: R2Bucket;
   DRAFT_PREVIEWS: R2Bucket;
+  PRODUCTION_WORKFLOW_CODE: R2Bucket;
+  PREVIEW_WORKFLOW_CODE: R2Bucket;
   PRODUCTION_SITES: SiteNamespace;
   PREVIEW_SITES: SiteNamespace;
   STAFF_TOKENS: string;
@@ -98,6 +101,17 @@ function staffHeaders(env: Bindings, target: Project) {
   return new Headers({ Authorization: `Bearer ${tokens[target.project]}` });
 }
 
+function workflowPublisher(env: Bindings, target: Project): WorkflowPublisher {
+  return {
+    code:
+      target.environment === "production"
+        ? env.PRODUCTION_WORKFLOW_CODE
+        : env.PREVIEW_WORKFLOW_CODE,
+    headers: staffHeaders(env, target),
+    runtime: (name) => runtime(env, target, name),
+  };
+}
+
 async function proxyStaff(
   request: Request,
   env: Bindings,
@@ -122,6 +136,8 @@ async function proxyStaff(
   }
   const { route } = await release(env.RELEASES, target);
   if (route?.schema) headers.set("X-Pakshi-Schema", route.schema);
+  if (route?.workflows) headers.set("X-Pakshi-Workflow-Deployment", String(route.deployment));
+  else if (pathname === "/workflows" || pathname.startsWith("/workflows/")) return notFound();
   if (/^\/(records|jobs)(\/|$)/u.test(pathname)) {
     if (!session) return forbidden();
     if (!route) return notFound();
@@ -225,6 +241,20 @@ async function staff(
   if (studio) return studio;
 
   const { method } = request;
+  if (path === "/workflow-catalogue/recover") {
+    if (
+      (role !== "owner" && role !== "publisher") ||
+      !approvedByHost(request, env.ACTIVATION_TOKEN)
+    )
+      return forbidden();
+    if (method !== "POST") return notFound();
+    const { route } = await release(env.RELEASES, target);
+    if (!route?.workflows) return notFound();
+    const rejected = await selectWorkflows(workflowPublisher(env, target), route);
+    if (rejected) return rejected;
+    const response = await proxyStaff(scoped, env, target);
+    return response.ok ? new Response(String(route.deployment)) : response;
+  }
   if (path === "/schema/prepare") {
     if (
       (role !== "owner" && role !== "publisher") ||
@@ -390,8 +420,15 @@ async function handle(request: Request, env: Bindings) {
   if (operation === "activate" && !rest.length && method === "POST") {
     const publish = role === "owner" || role === "publisher";
     if (!publish || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
-    return activate(bucket, target, actor, request, sites(env, target), (route, revision) =>
-      runtime(env, target, route.runtime).activateJobs(revision, jobRelease(route)),
+    return activate(
+      bucket,
+      target,
+      actor,
+      request,
+      sites(env, target),
+      workflowPublisher(env, target),
+      (route, revision) =>
+        runtime(env, target, route.runtime).activateJobs(revision, jobRelease(route)),
     );
   }
   return notFound();
@@ -424,6 +461,10 @@ async function deliver(env: Bindings, target: Project) {
       jobRelease(route),
       jobHandler(env, target, route),
     );
+    if (route.workflows) {
+      const rejected = await selectWorkflows(workflowPublisher(env, target), route);
+      if (rejected) throw new Error("Could not recover the workflow catalogue.");
+    }
   }
 }
 

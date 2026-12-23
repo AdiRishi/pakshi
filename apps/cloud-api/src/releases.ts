@@ -13,6 +13,9 @@ import type { InvokeStaff } from "@repo/records/types";
 import { decodeBuild } from "@repo/release-format";
 import { dispatchSite } from "@repo/site-callbacks/dispatch";
 import type { InvokeJob } from "@repo/site-callbacks/types";
+import { workflowRevisions } from "@repo/workflow-protocol";
+
+import { selectWorkflows, type WorkflowPublisher } from "./workflows.ts";
 
 const createOnly = new Headers({ "If-None-Match": "*" });
 
@@ -158,6 +161,7 @@ export async function prepareActivation(
 
   const runtimeAttempt = upgradeRuntime ? plan.attempt : route?.runtimeAttempt;
   const next = { ...plan, project: target.project, deployment: plan.deployment + 1 };
+  const workflows = approved.workflows ?? [];
   const record = routeSchema.parse({
     ...next,
     previousBuildId: route?.buildId === plan.buildId ? route.previousBuildId : route?.buildId,
@@ -165,6 +169,7 @@ export async function prepareActivation(
     ...(plan.schema && {
       installationBuild: route?.installationBuild ?? route?.buildId ?? plan.buildId,
     }),
+    ...((workflows.length || route?.workflows) && { workflows: workflowRevisions(workflows) }),
     site: siteName(next),
     runtime: runtimeName(target, runtimeAttempt),
     runtimeAttempt,
@@ -174,6 +179,7 @@ export async function prepareActivation(
   });
   return {
     record,
+    workflows,
     key,
     onlyIf,
     expectedReady,
@@ -188,6 +194,7 @@ export async function activate(
   activatedBy: string,
   request: Request,
   sites: SiteNamespace,
+  publisher: WorkflowPublisher,
   activateJobs: (route: Route, revision: string) => Promise<void>,
 ) {
   const activation = await prepareActivation(bucket, target, activatedBy, request);
@@ -196,13 +203,15 @@ export async function activate(
   if (!(await ready(sites, record, expectedReady))) {
     return new Response("Staged site failed its Runtime readiness check", { status: 502 });
   }
+  const rejected = await selectWorkflows(publisher, record, activation.workflows);
+  if (rejected) return rejected;
   if (record.environment === "preview" && record.expiresAt <= Date.now()) {
     return new Response("Preview expired", { status: 410 });
   }
   const saved = await bucket.put(key, JSON.stringify(record), { onlyIf });
   if (!saved) return stale();
   if (activation.configureJobs && record.schema) await activateJobs(record, record.schema);
-  return Response.json(record);
+  return (await selectWorkflows(publisher, record)) ?? Response.json(record);
 }
 
 function expiry(target: Project) {

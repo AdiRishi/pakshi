@@ -23,7 +23,7 @@ const pin = { name: "booking", revision: "a".repeat(64), sdk: "modules-v2" };
 const selection = { deployment: 1, active: [pin] };
 const booking = { name: "booking", key: "walk-5", input: { bookingId: "walk-5" } };
 const signal = { type: "staff-decision", payload: { approved: true } };
-const operator = { Authorization: "Bearer private" };
+const operator = { Authorization: "Bearer private", "X-Pakshi-Workflow-Deployment": "1" };
 const member = {
   ...operator,
   "X-Pakshi-Staff": "coordinator",

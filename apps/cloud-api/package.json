@@ -19,6 +19,7 @@
     "@repo/site-callbacks": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "@repo/studio-assets": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -198,3 +198,31 @@ it("rejects a delayed or conflicting release after selecting a newer workflow", 
   await expect(runs.activate([original], [], 2)).rejects.toThrow(WorkflowInUse);
   expect(await runs.start(booking)).toMatchObject(updated);
 });
+
+it("refuses a new start while the host route and D1 disagree but preserves a saved key", async () => {
+  const runs = await open(new Engine());
+  await runs.activate([original], [], 3);
+  const early = await runs.start(booking, 3);
+  const later = { ...booking, key: "later" };
+  await expect(runs.start(later, 4)).rejects.toThrow(WorkflowConflict);
+  await runs.activate([updated], [original], 4);
+  await expect(runs.start(later, 3)).rejects.toThrow(WorkflowConflict);
+  expect((await runs.start(booking, 4)).id).toBe(early.id);
+  expect(await runs.start(later, 4)).toMatchObject(updated);
+});
+
+it("keeps the selected implementation when opening an unnumbered catalogue", async () => {
+  await env.DB.batch([
+    env.DB.prepare(
+      "CREATE TABLE workflow_catalogue (environment TEXT PRIMARY KEY, active TEXT NOT NULL) STRICT",
+    ),
+    env.DB.prepare("INSERT INTO workflow_catalogue VALUES ('production-trails', ?)").bind(
+      JSON.stringify([original]),
+    ),
+  ]);
+  const runs = await open(new Engine());
+  expect(await runs.start(booking)).toMatchObject(original);
+  await runs.activate([updated], [original], 1);
+  await expect(runs.activate([original])).rejects.toThrow(WorkflowInUse);
+  expect(await runs.start({ ...booking, key: "later" })).toMatchObject(updated);
+});

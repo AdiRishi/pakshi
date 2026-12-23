@@ -73,7 +73,11 @@ export interface WorkflowHost {
 }
 
 export interface ManagedWorkflowHost extends WorkflowHost {
-  verify(environment: string, revisions: readonly WorkflowRevision[]): Promise<boolean>;
+  verify(
+    environment: string,
+    revisions: readonly WorkflowRevision[],
+    runtime?: string,
+  ): Promise<boolean>;
 }
 
 export function workflowBindingName({ revision }: Pick<WorkflowRevision, "revision">) {

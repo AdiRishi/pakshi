@@ -307,7 +307,8 @@ it("restricts a managed preview to its private SDK and rejects other projects an
   });
   const run = { ...pin, id: runId, environment: preview };
   expect(await env.HOST.status(run)).toMatchObject({ status: "complete" });
-  expect(await env.HOST.verify(preview, [pin])).toBe(true);
+  expect(await env.HOST.verify(preview, [pin], preview)).toBe(true);
+  expect(await env.HOST.verify(preview, [pin], id)).toBe(false);
   expect(await env.HOST.verify(preview, [updated])).toBe(false);
   await expect(async () => env.OTHER.verify(preview, [pin])).rejects.toThrow(
     "Invalid workflow destination.",

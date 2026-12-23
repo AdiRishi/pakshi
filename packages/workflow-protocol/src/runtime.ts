@@ -77,9 +77,12 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
   environmentSchema.parse(environment);
 
   async function initialize() {
-    await db.batch([
+    const deployment = db.prepare(
+      "SELECT 1 FROM pragma_table_info('workflow_catalogue') WHERE name = 'deployment'",
+    );
+    const schema = await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_catalogue (
-        environment TEXT PRIMARY KEY, active TEXT NOT NULL, deployment INTEGER NOT NULL
+        environment TEXT PRIMARY KEY, active TEXT NOT NULL, deployment INTEGER NOT NULL DEFAULT 0
       ) STRICT`),
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_runs (
         environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
@@ -99,7 +102,20 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (environment, run_id, type),
         FOREIGN KEY (environment, run_id) REFERENCES workflow_runs (environment, id)
       ) STRICT`),
+      deployment,
     ]);
+    if (!schema.at(-1)?.results.length) {
+      try {
+        await db
+          .prepare(
+            "ALTER TABLE workflow_catalogue ADD COLUMN deployment INTEGER NOT NULL DEFAULT 0",
+          )
+          .run();
+      } catch (error) {
+        // Two initializers can both observe the old schema.
+        if (!(await deployment.first())) throw error;
+      }
+    }
   }
 
   async function activate(
@@ -125,7 +141,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
             AND pin.value ->> 'sdk' = r.sdk
         )
       ) ON CONFLICT (environment) DO UPDATE SET active = excluded.active, deployment = excluded.deployment
-      WHERE ?4 IS NULL OR excluded.deployment > deployment
+      WHERE (?4 IS NULL AND deployment = 0) OR excluded.deployment > deployment
          OR (excluded.deployment = deployment AND excluded.active = active)`)
       .bind(environment, JSON.stringify(active), JSON.stringify(supported), deployment ?? null)
       .run();
@@ -133,7 +149,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
       throw new WorkflowInUse("Keep the code and SDK of each open workflow.");
   }
 
-  async function catalogue() {
+  async function selection() {
     const current = await db
       .prepare("SELECT deployment, active FROM workflow_catalogue WHERE environment = ?")
       .bind(environment)
@@ -142,7 +158,6 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
       environment,
       deployment: current?.deployment ?? 0,
       active: current ? z.array(revisionSchema).parse(JSON.parse(current.active)) : [],
-      required: await requiredRevisions(),
     };
   }
 
@@ -231,7 +246,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     return saved;
   }
 
-  async function start(request: WorkflowStart) {
+  async function start(request: WorkflowStart, deployment?: number) {
     const { name, key, input } = startSchema.parse(request);
     const value = encode(input);
     const [, found] = await db.batch<WorkflowReport & { input: string }>([
@@ -239,16 +254,20 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input)
         SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5
         FROM workflow_catalogue, json_each(active) pin
-        WHERE environment = ?1 AND pin.value ->> 'name' = ?3
+        WHERE environment = ?1 AND pin.value ->> 'name' = ?3 AND (?6 IS NULL OR deployment = ?6)
         ON CONFLICT (environment, name, business_key) DO NOTHING`)
-        .bind(environment, crypto.randomUUID(), name, key, value),
+        .bind(environment, crypto.randomUUID(), name, key, value, deployment ?? null),
       db
         .prepare(`SELECT ${columns}, input FROM workflow_runs
         WHERE environment = ? AND name = ? AND business_key = ?`)
         .bind(environment, name, key),
     ]);
     const existing = found?.results[0];
-    if (!existing) throw new WorkflowUnavailable();
+    if (!existing) {
+      if (deployment !== undefined && (await selection()).deployment !== deployment)
+        throw new WorkflowConflict("The active release is changing. Retry this start.");
+      throw new WorkflowUnavailable();
+    }
     const { input: saved, ...report } = existing;
     if (saved !== value) throw new WorkflowConflict("The workflow key has a different input.");
     return refresh(report, "recover");
@@ -330,7 +349,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     initialize,
     activate,
     requiredRevisions,
-    catalogue,
+    selection,
     start,
     signal,
     inspect,

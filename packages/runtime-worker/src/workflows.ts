@@ -50,11 +50,23 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
 
   async function select(request: Request, activate: boolean) {
     const { active, deployment } = workflowSelectionSchema.parse(await request.json());
+    const current = await runs.selection();
+    if (
+      current.deployment > deployment ||
+      (current.deployment === deployment &&
+        JSON.stringify(current.active) !== JSON.stringify(active))
+    )
+      return new Response("Workflow release changed.", { status: 409 });
+    if (activate && current.deployment === deployment) return new Response(String(deployment));
     const required = await runs.requiredRevisions();
     const pins = [...active, ...required];
     const supported = pins.every((pin) => sdks.has(pin.sdk));
     const available = managed
-      ? await managed.verify(environment, pins)
+      ? await managed.verify(
+          environment,
+          pins,
+          request.headers.get("X-Pakshi-Workflow-Runtime") ?? undefined,
+        )
       : pins.every((pin) => bindings.some((entry) => sameWorkflowRevision(entry, pin)));
     if (!supported || !available)
       return new Response("Keep the code and SDK of each open workflow.", { status: 409 });
@@ -68,7 +80,8 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
     if (operator) {
       if (pathname === "/workflow-catalogue" && method === "GET")
         return Response.json({
-          ...(await runs.catalogue()),
+          ...(await runs.selection()),
+          required: await runs.requiredRevisions(),
           bindings: workflowRevisions(bindings),
         });
       if (pathname === "/workflow-catalogue/verify" && method === "POST")
@@ -80,8 +93,16 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
         return new Response(null, { status: 204 });
       }
     }
-    if (pathname === "/workflows" && method === "POST")
-      return result(await runs.start(await request.json()));
+    if (pathname === "/workflows" && method === "POST") {
+      const deployment = managed
+        ? z.coerce
+            .number()
+            .int()
+            .positive()
+            .parse(request.headers.get("X-Pakshi-Workflow-Deployment"))
+        : undefined;
+      return result(await runs.start(await request.json(), deployment));
+    }
     const [, resource, id, action, extra] = pathname.split("/");
     if (resource !== "workflows" || !id || extra !== undefined) return notFound();
     if (method === "GET" && !action) return result(await runs.inspect(id));

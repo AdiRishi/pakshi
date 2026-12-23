@@ -369,12 +369,25 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
   return bindings;
 }
 
-export async function publishRuntime(
-  auth: CloudflareAuth,
-  runtime: Runtime & { namespace: string },
-) {
+interface ManagedRuntime extends Runtime {
+  namespace: string;
+  workflowHost?: {
+    service: string;
+    environment: string;
+    props: Record<string, string | number>;
+  };
+}
+
+export async function publishRuntime(auth: CloudflareAuth, runtime: ManagedRuntime) {
   const providers = checkProviders(runtime);
   const bindings = runtimeBindings(runtime, providers);
+  if (runtime.workflowHost) {
+    const { service, environment, props } = runtime.workflowHost;
+    bindings.push(
+      { name: "WORKFLOW_HOST", type: "service", service, props },
+      { name: "WORKFLOW_ENVIRONMENT", type: "plain_text", text: environment },
+    );
+  }
   bindings.push({
     name: "PROVIDER_FINGERPRINT",
     type: "plain_text",
@@ -505,6 +518,8 @@ const hasBindings = Schema.is(
         type: Schema.String,
         id: Schema.optionalKey(Schema.String),
         bucket_name: Schema.optionalKey(Schema.String),
+        service: Schema.optionalKey(Schema.String),
+        entrypoint: Schema.optionalKey(Schema.NullOr(Schema.String)),
         destination_address: Schema.optionalKey(Schema.NullOr(Schema.String)),
         allowed_sender_addresses: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
         text: Schema.optionalKey(Schema.String),
@@ -574,13 +589,23 @@ export async function managedDeployment(
 
 export async function verifyManagedProviders(
   auth: CloudflareAuth,
-  target: RuntimeStorage & {
-    namespace: string;
-    siteOrigin: string;
-    paymentUrl?: string;
-  } & Providers,
+  target: RuntimeStorage &
+    Pick<ManagedRuntime, "namespace" | "siteOrigin" | "workflowHost" | "paymentUrl"> &
+    Providers,
 ) {
   const get = await readRuntimeBindings(auth, target);
+  const host = get("WORKFLOW_HOST");
+  const scope = get("WORKFLOW_ENVIRONMENT");
+  if (
+    target.workflowHost &&
+    (host || scope) &&
+    (host?.type !== "service" ||
+      host.service !== target.workflowHost.service ||
+      host.entrypoint ||
+      scope?.type !== "plain_text" ||
+      scope.text !== target.workflowHost.environment)
+  )
+    throw new Error("The installed Runtime points at a different workflow host.");
   const sender = get("AUTH_EMAIL");
   const email = get("EMAIL");
   if (

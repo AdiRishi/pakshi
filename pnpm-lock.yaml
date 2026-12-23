@@ -514,6 +514,9 @@ importers:
       '@repo/studio-assets':
         specifier: workspace:*
         version: link:../../tooling/studio-assets
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../../packages/workflow-protocol
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -1000,6 +1003,9 @@ importers:
       '@repo/hostnames':
         specifier: workspace:*
         version: link:../../packages/hostnames
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../../packages/workflow-protocol
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -4396,9 +4402,18 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
+      '@repo/workflow-host':
+        specifier: workspace:*
+        version: link:../../apps/workflow-host
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
+      pakshi:
+        specifier: workspace:*
+        version: link:../../packages/pakshi
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

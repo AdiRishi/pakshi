@@ -34,9 +34,13 @@ export interface StaffBindings {
   readonly WORKFLOW_ENVIRONMENT?: string;
 }
 
-function enabledModules(env: StaffBindings) {
+function enabledModules(env: StaffBindings, request: Request) {
   const names = moduleNames(env.CONFIG);
-  if (env.WORKFLOW_ENVIRONMENT) names.push("workflows");
+  if (
+    env.WORKFLOW_ENVIRONMENT &&
+    (env.STAFF_PROJECT || request.headers.has("X-Pakshi-Workflow-Deployment"))
+  )
+    names.push("workflows");
   return names;
 }
 
@@ -136,7 +140,7 @@ async function authenticate(
       secret,
       project,
       trusted,
-      modules: enabledModules(env),
+      modules: enabledModules(env, request),
     });
     return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
@@ -221,7 +225,8 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
-  if (pathname === "/modules" && method === "GET") return Response.json(enabledModules(env));
+  if (pathname === "/modules" && method === "GET")
+    return Response.json(enabledModules(env, request));
   if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
     return yield* routeJobs(request, services.jobs(), actor === "operator" ? actor : actor.id);
   if (

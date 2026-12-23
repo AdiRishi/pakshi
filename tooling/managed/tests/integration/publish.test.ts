@@ -274,6 +274,8 @@ function operator(t: TestContext, buckets = false) {
         bindings: [
           { name: "RELEASES", type: "r2_bucket", bucket_name: "builds" },
           { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: "drafts" },
+          { name: "PRODUCTION_WORKFLOW_CODE", type: "r2_bucket", bucket_name: "live-code" },
+          { name: "PREVIEW_WORKFLOW_CODE", type: "r2_bucket", bucket_name: "preview-code" },
           ...["production", "preview"].flatMap((stage) =>
             ["sites", "runtimes"].map((kind) => ({
               name: (stage + "_" + kind).toUpperCase(),
@@ -718,7 +720,27 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
   const next = scripts.get(after.runtime);
   assert.ok(next);
   assert.notEqual(next.deployment, original);
+  assert.deepEqual(
+    cloud.bindings.find((b) => b.name === "WORKFLOW_HOST"),
+    {
+      name: "WORKFLOW_HOST",
+      type: "service",
+      service: installation + "-workflows-production",
+      props: { project: "walks", environment: "production" },
+    },
+  );
+  assert.deepEqual(
+    next.bindings.find((b) => b.name === "WORKFLOW_HOST"),
+    {
+      name: "WORKFLOW_HOST",
+      type: "service",
+      service: installation + "-workflows-production",
+      props: { project: "walks", environment: "production", runtimeAttempt: after.runtimeAttempt },
+    },
+  );
+  assert.equal(next.bindings.find((b) => b.name === "WORKFLOW_ENVIRONMENT")?.text, originalRuntime);
   for (const name of [
+    "WORKFLOW_ENVIRONMENT",
     "DB",
     "MEDIA",
     "FORM_FILES",
@@ -859,4 +881,15 @@ await test("failed initialization, a wrong gateway or a replaced candidate leave
   await publish(save("new layout").file);
   assert.equal(current.route?.deployment, 2);
   assert.equal(current.route?.runtime, originalRuntime);
+});
+
+await test("the operator rejects a Runtime bound to the other workflow host", async (t) => {
+  const { save, publish, cloud, current } = operator(t);
+  const original = save("initial");
+  await publish(original.file);
+  const binding = cloud.bindings.find((item) => item.name === "WORKFLOW_HOST");
+  assert.ok(binding);
+  binding.service = installation + "-workflows-preview";
+  await assert.rejects(publish(save("changed").file), /different workflow host/u);
+  assert.equal(current.route?.buildId, original.id);
 });

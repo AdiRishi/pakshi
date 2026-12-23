@@ -70,8 +70,10 @@ export default class ManagedWorkflows
   extends WorkerEntrypoint<Bindings>
   implements ManagedWorkflowHost
 {
-  async verify(environment: string, revisions: readonly WorkflowRevision[]) {
-    checkDestination(this.env, target.parse(this.ctx.props), environment);
+  async verify(environment: string, revisions: readonly WorkflowRevision[], runtime?: string) {
+    const props = target.parse(this.ctx.props);
+    checkDestination(this.env, props, environment);
+    if (runtime && runtimeName(props, props.runtimeAttempt) !== runtime) return false;
     for (const pin of z.array(revisionSchema).parse(revisions)) {
       const key = workflowCodeKey({ environment, revision: pin.revision });
       if (!matchesCode(await this.env.WORKFLOW_CODE.head(key), pin)) return false;
