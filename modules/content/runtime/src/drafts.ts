@@ -28,7 +28,7 @@ export interface DraftRow {
   scheduledRevision: string | null;
 }
 
-function selectDraft(collection: string) {
+export function selectDraft(collection: string) {
   return `SELECT e.id,e.version,e.shared,e.updated_at AS updatedAt,
     t.data AS translation,l.revision,l.data AS live,s.due AS scheduledAt, s.revision AS scheduledRevision
     FROM content_entries e

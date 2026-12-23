@@ -1956,6 +1956,9 @@ importers:
       '@repo/fields':
         specifier: workspace:*
         version: link:../../../packages/fields
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../../../packages/migrations
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
