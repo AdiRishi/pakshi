@@ -19,6 +19,14 @@ Enter the code in the original tab. It expires after five minutes. Sign out, rel
 
 The test inbox requires an operator credential. Managed projects restrict it to the project owner. Keep the codes and credentials out of logs. In production, configure `PAKSHI_AUTH_EMAIL_FROM` on the publisher with a sender on a domain configured for Cloudflare Email Service. The Runtime has a [separate sender binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) for visitor codes. Form notifications still go to their configured recipient.
 
+## Protect an account
+
+The first sign-in uses an emailed code. Under **How you sign in**, choose **Create password** and request a new verification code. Use a password of 12 to 128 characters. If you forget it, sign in by email and choose **Change password**. Changing a password signs you out on other devices. If you use two-step sign-in, changing your password also requires your second factor.
+
+Choose **Set up** beside **Two-step sign-in**. Confirm your email, then scan the QR code in an authenticator app or enter the setup key manually. Enter the six-digit code shown by your app. Save the ten backup codes somewhere private, separate from the device with your authenticator app. Each backup code works once. Making a new set invalidates the previous set.
+
+After setup, both password and email sign-in ask for an authenticator code or a backup code. Each authenticator code is accepted once. If you just used it, wait for the next one. A pending challenge expires after five minutes or three wrong guesses. **Start again** cancels it. Without the app or a spare code, you cannot finish sign-in by email alone.
+
 ## Enable visitor accounts
 
 Install `@pakshi/auth` and add `auth: auth()` to `modules` in the site config. Deploy a fresh Runtime when changing the list of modules. A site can enable Auth without Forms or Commerce.
@@ -51,13 +59,30 @@ Send JSON to the site's own origin. Keep session cookies in the browser. The Run
 | Path under `/__pakshi/auth/` | Method | Body | Success |
 | --- | --- | --- | --- |
 | `request-code` | POST | `email` and `locale`, either `en` or `fr` | The email provider accepted the code. |
-| `verify-code` | POST | `email` and a six-digit `code` string | Returns the visitor and sets an HTTP-only session cookie. |
+| `verify-code` | POST | `email` and a six-digit `code` string | Returns the visitor or requests a second factor. |
+| `sign-in-password` | POST | `email` and `password` | Returns the visitor or requests a second factor. |
+| `verify-mfa` | POST | `code` from the app or the backup list | Completes the pending sign-in. |
 | `session` | GET | None | Returns the visitor or `null` in the `user` field. |
 | `sign-out` | POST | Empty JSON object | Revokes the session and clears the cookie. |
 
-An incorrect or expired code returns HTTP 400. Three wrong guesses exhaust the code. During a rolling five-minute window each address can request three messages and attempt ten verifications. The whole environment allows 60 messages and 300 verification attempts in that window. A limit returns HTTP 429. A delivery failure returns HTTP 503. Ask the visitor to retry later.
+A completed sign-in returns `{ user }` and sets an HTTP-only session cookie. If the response contains `{ mfaRequired: true }`, keep the pending cookie and ask for a second factor. The session endpoint returns `{ user: null }` until the visitor completes this step. Sign-out also cancels a pending challenge.
 
-The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and excludes sessions, sign-in codes, account credentials and the simulated inbox.
+### Account settings
+
+A signed-in visitor can read `passwordEnabled` and `mfaEnabled` with `GET /__pakshi/auth/security`. Submit changes with JSON POST requests under the same path prefix as sign-in.
+
+| Action | Body | Success |
+| --- | --- | --- |
+| `request-security-code` | `purpose` of `password` or `enroll`, plus `locale` | Sends a code valid only for that change. |
+| `set-password` | Email `code`, new `password` and, when enrolled, `factor` | Updates the password. |
+| `enroll-mfa` | Email `code` | Returns the authenticator `uri` and manual `secret`. Keep both private. |
+| `confirm-mfa` | Authenticator `code` | Enables two-step sign-in and returns `recoveryCodes`. |
+| `rotate-recovery-codes` | Authenticator or backup `code` | Returns replacement `recoveryCodes`. |
+| `disable-mfa` | Authenticator or backup `code` | Removes the second factor and its backup codes. |
+
+An incorrect or expired code usually returns HTTP 400. Three wrong guesses exhaust the code. For `confirm-mfa`, the third wrong guess or a setup key older than five minutes returns HTTP 410. Cancel setup and start again with a new key. During a rolling five-minute window each address can request three messages and attempt ten verifications. The whole environment allows 60 messages and 300 verification attempts in that window. A limit returns HTTP 429. A delivery failure returns HTTP 503. Ask the visitor to retry later.
+
+The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes, pending enrollments and the simulated inbox.
 
 ## Where each permission is checked
 

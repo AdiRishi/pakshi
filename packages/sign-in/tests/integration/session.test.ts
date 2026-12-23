@@ -1,6 +1,10 @@
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
+import { betterAuth } from "better-auth";
 import { env } from "cloudflare:workers";
-import { assert, beforeEach, expect, it } from "vitest";
+import { assert, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
+import { options } from "../../src/directory.ts";
 import {
   initializeSignIn,
   initializeSiteSignIn,
@@ -104,7 +108,8 @@ it("keeps staff and visitor accounts separate for the same email in one database
   });
   const code = await site.createCode(invitation.email);
   const visitor = await site.verifyCode(invitation.email, code);
-  assert(visitor !== "invalid" && visitor !== "limited");
+  assert(visitor !== "invalid" && visitor !== "limited" && visitor.user);
+  expect(await site.signInPassword(invitation.email, invitation.password)).toBe("invalid");
   expect(visitor.user.id).not.toBe(member.user.id);
   expect(visitor.user.email).toBe(member.user.email);
   expect(await staff.getSession(sessionHeaders(visitor.headers))).toBeNull();
@@ -114,4 +119,113 @@ it("keeps staff and visitor accounts separate for the same email in one database
   await site.signOut(both.get("cookie") ?? "");
   expect(await staff.getSession(both)).toEqual(member.user);
   expect(await site.currentUser(both.get("cookie") ?? "")).toBeNull();
+});
+
+async function passwordAccount() {
+  await initializeSiteSignIn(env.DB);
+  const settings = { db: env.DB, origin: "https://walks.example", secret: crypto.randomUUID() };
+  const site = makeSiteSignIn(settings);
+  const { email, password } = credentials;
+  const login = await site.verifyCode(email, await site.createCode(email));
+  assert(login !== "invalid" && login !== "limited" && login.user);
+  const cookie = sessionHeaders(login.headers).get("cookie");
+  assert(cookie);
+  const change = async (value: string, factor?: string) => {
+    const session = await site.authenticated(cookie);
+    assert(session);
+    const code = await site.createCode(email, "password");
+    assert.deepEqual(await site.setPassword(session, code, value, factor), { ok: true });
+  };
+  const enroll = async () => {
+    const session = await site.authenticated(cookie);
+    assert(session);
+    const setup = await site.enrollMfa(session, await site.createCode(email, "enroll"));
+    assert(setup !== "invalid" && setup !== "limited");
+    const confirmed = await site.confirmMfa(
+      session,
+      await createOTP(base32.decode(setup.secret)).totp(),
+    );
+    assert(confirmed !== "invalid" && confirmed !== "expired");
+    const [recovery] = confirmed.recoveryCodes;
+    assert(recovery);
+    return recovery;
+  };
+  await change(password);
+  const other = makeSiteSignIn(settings);
+  return {
+    site,
+    settings,
+    cookie,
+    user: login.user,
+    enroll,
+    login: () => other.signInPassword(email, password),
+    reset: (factor?: string) => change("the twenty lakes", factor),
+  };
+}
+
+it("denies a valid provider session that skipped the visitor's second factor", async () => {
+  const { site, settings, cookie, user, enroll } = await passwordAccount();
+  await enroll();
+  expect((await site.authenticated(cookie))?.security.mfaEnabled).toBe(true);
+
+  const provider = betterAuth({
+    ...options("site", settings),
+    emailAndPassword: { enabled: true },
+  });
+  const direct = await provider.api.signInEmail({ body: credentials, returnHeaders: true });
+  const headers = sessionHeaders(direct.headers);
+  expect((await provider.api.getSession({ headers }))?.user.id).toBe(user.id);
+  const unverified = headers.get("cookie");
+  assert(unverified);
+  expect(await site.currentUser(unverified)).toBeNull();
+  expect(await site.authenticated(unverified)).toBeNull();
+});
+
+// Pause at the D1 write so both operations still use Better Auth's real password and session flow.
+function beforeWrite(pattern: RegExp, overlap: () => Promise<void>) {
+  const prepare = env.DB.prepare.bind(env.DB);
+  const pause = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+    const statement = prepare(sql);
+    if (!pattern.test(sql)) return statement;
+    pause.mockRestore();
+    const bind = statement.bind.bind(statement);
+    statement.bind = (...values) => {
+      const bound = bind(...values);
+      const all = bound.all.bind(bound);
+      bound.all = async () => {
+        await overlap();
+        return all();
+      };
+      return bound;
+    };
+    return statement;
+  });
+  onTestFinished(() => pause.mockRestore());
+}
+
+it("revokes a session issued while the password reset was writing the credential", async () => {
+  const { site, cookie, login, reset } = await passwordAccount();
+  let concurrent: string | null = null;
+  beforeWrite(/update "site_account"/iu, async () => {
+    const signed = await login();
+    assert(signed !== "invalid" && signed !== "limited" && signed.user);
+    concurrent = sessionHeaders(signed.headers).get("cookie");
+  });
+  await reset();
+  assert(concurrent);
+  expect(await site.currentUser(concurrent)).toBeNull();
+  expect((await site.currentUser(cookie))?.email).toBe(credentials.email);
+});
+
+it("rejects a password checked before a reset when the session is created after it", async () => {
+  const { login, reset } = await passwordAccount();
+  beforeWrite(/insert into "site_session"/iu, reset);
+  expect(await login()).toBe("invalid");
+});
+
+it("withholds the second-factor challenge for a superseded password", async () => {
+  const { login, reset, enroll } = await passwordAccount();
+  const recovery = await enroll();
+  beforeWrite(/insert into "site_session"/iu, () => reset(recovery));
+  expect(await login()).toBe("invalid");
 });

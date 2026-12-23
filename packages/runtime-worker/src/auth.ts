@@ -37,18 +37,19 @@ function testMailbox(db: D1Database) {
 }
 
 function sender(binding: SendEmail | undefined, from: string | undefined) {
-  if (!binding || !from) throw new Error("Connect Cloudflare Email Service to send sign-in codes.");
+  if (!binding || !from)
+    throw new Error("Connect Cloudflare Email Service to send verification codes.");
   return async ({ email, code, locale }: CodeMessage) => {
     const minutes = codeLifetimeSeconds / 60;
     const message =
       locale === "fr"
         ? {
-            subject: "Votre code de connexion",
-            text: `Votre code de connexion est ${code}. Il expire dans ${minutes} minutes. Si vous n'avez pas demandé ce code, ignorez cet e-mail.`,
+            subject: "Votre code de vérification",
+            text: `Votre code de vérification est ${code}. Il expire dans ${minutes} minutes. Ne communiquez jamais ce code. Si vous ne l'avez pas demandé, ignorez cet e-mail.`,
           }
         : {
-            subject: "Your sign-in code",
-            text: `Your sign-in code is ${code}. It expires in ${minutes} minutes. If you didn't request this code, ignore this email.`,
+            subject: "Your verification code",
+            text: `Your verification code is ${code}. It expires in ${minutes} minutes. Never share this code. If you didn't request it, ignore this email.`,
           };
     await binding.send({ from, to: email, ...message });
   };

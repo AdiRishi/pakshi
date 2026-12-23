@@ -2,9 +2,16 @@ import { z } from "zod";
 
 import type { Locale } from "./locale";
 
-const session = z.object({ user: z.object({ email: z.string() }).nullable() });
+const user = z.object({ email: z.string() });
+const session = z.object({ user: user.nullable() });
+const signIn = z.union([z.object({ mfaRequired: z.literal(true) }), z.object({ user })]);
+const security = z.object({ passwordEnabled: z.boolean(), mfaEnabled: z.boolean() });
+const authenticator = z.object({ uri: z.string(), secret: z.string() });
+const backup = z.object({ recoveryCodes: z.array(z.string()) });
 
-export type Visitor = NonNullable<z.infer<typeof session>["user"]>;
+export type Visitor = z.infer<typeof user>;
+export type Security = z.infer<typeof security>;
+export type Authenticator = z.infer<typeof authenticator>;
 
 class Refused extends Error {
   constructor(readonly status: number) {
@@ -14,8 +21,13 @@ class Refused extends Error {
 
 export function refusal(error: Error) {
   if (error instanceof Refused && error.status === 400) return "invalid";
+  if (error instanceof Refused && error.status === 401) return "signed-out";
   if (error instanceof Refused && error.status === 429) return "throttled";
   return "unavailable";
+}
+
+export function isEmail(value: string) {
+  return z.email().safeParse(value).success;
 }
 
 async function call(action: string, init: RequestInit) {
@@ -37,14 +49,70 @@ export async function getVisitor() {
   return session.parse(await response.json()).user;
 }
 
+async function startSession(action: string, body: Record<string, string>) {
+  try {
+    const reply = signIn.parse(await (await post(action, body)).json());
+    return "mfaRequired" in reply ? "second-step" : "signed-in";
+  } catch (error) {
+    // A code works once, so a reply lost after the server accepted it can't be retried.
+    if (error instanceof Refused || !(await getVisitor())) throw error;
+    return "signed-in";
+  }
+}
+
 export async function requestCode(email: string, locale: Locale) {
   await post("request-code", { email, locale });
 }
 
-export async function verifyCode(email: string, code: string) {
-  await post("verify-code", { email, code });
+export function verifyCode(email: string, code: string) {
+  return startSession("verify-code", { email, code });
+}
+
+export function signInWithPassword(email: string, password: string) {
+  return startSession("sign-in-password", { email, password });
+}
+
+export function verifySecondStep(code: string) {
+  return startSession("verify-mfa", { code });
 }
 
 export async function signOut() {
   await post("sign-out", {});
+}
+
+export async function getSecurity() {
+  const response = await call("security", { cache: "no-store" });
+  return security.parse(await response.json());
+}
+
+export async function requestSecurityCode(purpose: "password" | "enroll", locale: Locale) {
+  await post("request-security-code", { purpose, locale });
+}
+
+export async function savePassword(input: { code: string; password: string; factor?: string }) {
+  await post("set-password", input);
+}
+
+export async function startTwoStep(code: string) {
+  const response = await post("enroll-mfa", { code });
+  return authenticator.parse(await response.json());
+}
+
+export async function confirmTwoStep(code: string) {
+  try {
+    const response = await post("confirm-mfa", { code });
+    return backup.parse(await response.json()).recoveryCodes;
+  } catch (error) {
+    if (error instanceof Refused && error.status === 410) return null;
+    throw error;
+  }
+}
+
+export async function replaceBackupCodes(code: string) {
+  const response = await post("rotate-recovery-codes", { code });
+  return backup.parse(await response.json()).recoveryCodes;
+}
+
+export async function turnOffTwoStep(code: string) {
+  await post("disable-mfa", { code });
 }
