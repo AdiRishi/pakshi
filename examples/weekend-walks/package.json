@@ -1,0 +1,34 @@
+{
+  "name": "@repo/weekend-walks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@pakshi/access": "workspace:*",
+    "@pakshi/auth": "workspace:*",
+    "@pakshi/content": "workspace:*",
+    "@pakshi/forms": "workspace:*",
+    "@pakshi/media": "workspace:*",
+    "@pakshi/payments": "workspace:*",
+    "@pakshi/subscriptions": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "pakshi": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@pakshi/vite": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

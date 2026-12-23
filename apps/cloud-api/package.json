@@ -1,0 +1,27 @@
+{
+  "name": "@repo/cloud-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/cloud-builds": "workspace:*",
+    "@repo/cloud-contract": "workspace:*",
+    "@repo/cloud-operations": "workspace:*",
+    "@repo/cloud-staff": "workspace:*",
+    "@repo/domains": "workspace:*",
+    "@repo/previews": "workspace:*",
+    "@repo/projects": "workspace:*",
+    "@repo/releases": "workspace:*",
+    "@repo/source": "workspace:*",
+    "@repo/transfers": "workspace:*",
+    "@repo/usage": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

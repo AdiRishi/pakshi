@@ -1,0 +1,25 @@
+{
+  "name": "@repo/site-build",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/module-plan": "workspace:*",
+    "@repo/release-format": "workspace:*",
+    "@repo/schema-plan": "workspace:*",
+    "@repo/site-config": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
+    "vite": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

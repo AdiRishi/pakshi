@@ -1,0 +1,21 @@
+{
+  "name": "@repo/migrations",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/database": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/schema-plan": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

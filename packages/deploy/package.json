@@ -1,0 +1,23 @@
+{
+  "name": "@repo/deploy",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/deployment-plan": "workspace:*",
+    "@repo/migrations": "workspace:*",
+    "@repo/provision": "workspace:*",
+    "@repo/publish-worker": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

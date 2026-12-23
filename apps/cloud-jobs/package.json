@@ -1,0 +1,22 @@
+{
+  "name": "@repo/cloud-jobs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/catalogue": "workspace:*",
+    "@repo/cloud-builds": "workspace:*",
+    "@repo/cloud-operations": "workspace:*",
+    "@repo/releases": "workspace:*",
+    "@repo/scheduler": "workspace:*",
+    "@repo/usage": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

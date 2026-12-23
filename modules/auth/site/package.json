@@ -1,0 +1,27 @@
+{
+  "name": "@pakshi/auth",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "build-package"
+  },
+  "dependencies": {
+    "pakshi": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/auth-contract": "workspace:*",
+    "@repo/package-checks": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

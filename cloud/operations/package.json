@@ -1,0 +1,22 @@
+{
+  "name": "@repo/cloud-operations",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/permissions": "workspace:*",
+    "@repo/recovery": "workspace:*",
+    "@repo/telemetry": "workspace:*",
+    "@repo/usage": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

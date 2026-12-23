@@ -1,0 +1,31 @@
+{
+  "name": "@pakshi/subscriptions-runtime",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "build-package"
+  },
+  "dependencies": {
+    "@pakshi/access-service": "workspace:*",
+    "@pakshi/customer-service": "workspace:*",
+    "@pakshi/payment-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/database": "workspace:*",
+    "@repo/package-checks": "workspace:*",
+    "@repo/subscriptions-contract": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
