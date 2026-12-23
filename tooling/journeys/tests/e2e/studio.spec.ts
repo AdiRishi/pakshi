@@ -338,6 +338,15 @@ test("opening a password reset in a dirty editor keeps the draft until staff lea
   await stay.click();
   await expect(page).toHaveURL(editor);
   await expect(title).toHaveValue("Clifftop circuit");
+  await page.goBack();
+  await stay.click();
+  await expect(page).toHaveURL(editor);
+  await expect(title).toHaveValue("Clifftop circuit");
+  await page.goBack();
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await title.fill("Second draft");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.goto(reset);
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reset your Studio password" })).toBeVisible();

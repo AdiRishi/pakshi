@@ -16,7 +16,11 @@ export function LeaveGuard({ dirty, help }: { dirty: boolean; help: string }) {
     const guard: LinkGuard = {
       location() {
         const { href, state } = router.history.location;
-        return { href: router.history.createHref(href), state };
+        // A fragment navigation created a new entry. TanStack reloads on a zero-distance rollback.
+        return {
+          href: router.history.createHref(href),
+          state: { ...state, __TSR_index: state.__TSR_index + 1 },
+        };
       },
       confirm: (open) => setPending(() => open),
     };
@@ -32,6 +36,7 @@ export function LeaveGuard({ dirty, help }: { dirty: boolean; help: string }) {
     withResolver: true,
   });
   function stay() {
+    if (pending) router.history.back({ ignoreBlocker: true });
     setPending(undefined);
     reset?.();
   }
