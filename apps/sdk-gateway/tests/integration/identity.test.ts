@@ -53,6 +53,12 @@ function gateway(props: { project: string; environment: string; runtime: string;
           async authUser() {
             return null;
           },
+          async recordCreate() {
+            return { status: "forbidden" };
+          },
+          async recordList() {
+            return null;
+          },
           async guest() {
             return "guest";
           },

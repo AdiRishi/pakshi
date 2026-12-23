@@ -8,6 +8,7 @@ import {
   runtimeName,
   siteName,
 } from "@repo/domains";
+import type { InvokeStaff } from "@repo/records/types";
 import { decodeBuild } from "@repo/release-format";
 
 const createOnly = new Headers({ "If-None-Match": "*" });
@@ -85,6 +86,7 @@ const stale = () => new Response("Project or deployment changed", { status: 409 
 
 export interface SiteNamespace {
   get(...args: Parameters<DispatchNamespace["get"]>): {
+    staffAction: InvokeStaff;
     fetch(request: Request): Promise<Response>;
   };
 }

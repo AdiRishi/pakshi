@@ -6,6 +6,8 @@ import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/f
 import type { RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
+import type { makeRecords } from "@repo/records";
+import type { InvokeStaff, StaffActor } from "@repo/records/types";
 import { authorize } from "@repo/staff-directory";
 import type { makeTestInbox } from "@repo/test-inbox";
 import * as Effect from "effect/Effect";
@@ -14,9 +16,11 @@ import * as Schema from "effect/Schema";
 
 import { routeContent } from "./content.ts";
 import { routeMedia } from "./media.ts";
+import { routeRecords } from "./records.ts";
 
 export interface StaffBindings {
   readonly CONFIG: RuntimeConfig;
+  readonly SITE?: { staffAction: InvokeStaff } | undefined;
   readonly SITE_ORIGIN?: string;
   readonly DB: D1Database;
   readonly STAFF_TOKEN?: string;
@@ -31,6 +35,7 @@ interface StaffServices {
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly content: ReturnType<typeof makeContent> | undefined;
   readonly media: ReturnType<typeof makeMedia> | undefined;
+  readonly records: ReturnType<typeof makeRecords> | undefined;
   readonly forms:
     | Pick<
         ReturnType<typeof makeForms>,
@@ -97,7 +102,10 @@ const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
-async function authenticate(request: Request, env: StaffBindings): Promise<Response | string> {
+async function authenticate(
+  request: Request,
+  env: StaffBindings,
+): Promise<Response | StaffActor | "operator"> {
   const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
   if (!token?.trim()) return unauthorized();
   const trusted = request.headers.has("Authorization");
@@ -112,7 +120,7 @@ async function authenticate(request: Request, env: StaffBindings): Promise<Respo
       trusted,
       modules: Object.keys(env.CONFIG),
     });
-    return access instanceof Response ? access : access.id;
+    return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
 
   if (!trusted) return unauthorized();
@@ -123,7 +131,7 @@ async function authenticate(request: Request, env: StaffBindings): Promise<Respo
   if (!id || Option.isNone(permissions) || !permitsModule(request, permissions.value)) {
     return new Response("Forbidden", { status: 403 });
   }
-  return id;
+  return { id, owner: request.headers.get("X-Pakshi-Owner") === "1" };
 }
 
 const notFound = () => new Response("Not found", { status: 404 });
@@ -138,9 +146,10 @@ function mutation(changed: boolean) {
 
 const route = Effect.fnUntraced(function* (
   request: Request,
-  { initialize, forms, content, media, notifications, testCodes }: StaffServices,
+  { initialize, forms, content, media, records, notifications, testCodes }: StaffServices,
   env: StaffBindings,
-  actor: string,
+  actor: StaffActor | "operator",
+  invoke?: InvokeStaff,
 ) {
   const { method } = request;
   const { pathname, searchParams } = new URL(request.url);
@@ -167,6 +176,20 @@ const route = Effect.fnUntraced(function* (
     return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET") return Response.json(Object.keys(env.CONFIG));
+  if (pathname === "/records" || pathname.startsWith("/records/")) {
+    if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    if (!records || !env.CONFIG.data) return notFound();
+    const site = env.SITE;
+    return yield* routeRecords({
+      request,
+      config: env.CONFIG.data,
+      records,
+      actor,
+      invoke: env.STAFF_PROJECT ? site && ((input) => site.staffAction(input)) : invoke,
+    });
+  }
   if (media && (pathname === "/media" || pathname.startsWith("/media/"))) {
     return yield* Effect.promise(() => routeMedia(request, media));
   }
@@ -176,7 +199,7 @@ const route = Effect.fnUntraced(function* (
       request,
       config: env.CONFIG.content,
       content,
-      actor,
+      actor: actor === "operator" ? actor : actor.id,
       siteOrigin: env.SITE_ORIGIN,
     });
   }
@@ -252,13 +275,14 @@ export async function handleStaff(
   request: Request,
   env: StaffBindings,
   services: () => StaffServices,
+  invoke?: InvokeStaff,
 ) {
   const access = await authenticate(request, env);
   const response =
     access instanceof Response
       ? access
       : await Effect.runPromise(
-          Effect.match(route(request, services(), env, access), {
+          Effect.match(route(request, services(), env, access, invoke), {
             onSuccess: (response) => response,
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),

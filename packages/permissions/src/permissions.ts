@@ -7,6 +7,7 @@ export const permissions = [
   "content.edit",
   "content.publish",
   "media.manage",
+  "records.manage",
   "team.manage",
 ] as const;
 
@@ -42,6 +43,7 @@ export function mediaUploadType(request: Request) {
 }
 
 const moduleOperations: [RegExp, Permission[]][] = [
+  [/^(?:GET \/records|(?:GET|POST) \/records\/[^/]+)$/, ["records.manage"]],
   [
     /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,
     ["media.manage", "content.edit", "content.publish"],

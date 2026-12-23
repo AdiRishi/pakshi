@@ -3,18 +3,21 @@ import type { ContentApi } from "@repo/content-contract";
 import { gatewayPropsSchema, readinessProof, type Target } from "@repo/domains";
 import type { SiteApi } from "@repo/forms-contract";
 import type { MediaApi } from "@repo/media-contract/site";
+import type { RecordsApi } from "@repo/records/types";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 interface Bindings {
   ENVIRONMENT: Target["environment"];
   RUNTIMES: {
-    get(name: string): SiteApi & AuthApi & ContentApi & MediaApi & { ready(): Promise<string> };
+    get(
+      name: string,
+    ): SiteApi & AuthApi & ContentApi & MediaApi & RecordsApi & { ready(): Promise<string> };
   };
 }
 
 export default class Gateway
   extends WorkerEntrypoint<Bindings>
-  implements SiteApi, AuthApi, ContentApi, MediaApi
+  implements SiteApi, AuthApi, ContentApi, MediaApi, RecordsApi
 {
   #connection() {
     const props = gatewayPropsSchema.safeParse(this.ctx.props);
@@ -40,6 +43,14 @@ export default class Gateway
 
   authUser(cookie?: string) {
     return this.#connection().runtime.authUser(cookie);
+  }
+
+  recordCreate(...args: Parameters<RecordsApi["recordCreate"]>) {
+    return this.#connection().runtime.recordCreate(...args);
+  }
+
+  recordList(...args: Parameters<RecordsApi["recordList"]>) {
+    return this.#connection().runtime.recordList(...args);
   }
 
   guest(...args: Parameters<SiteApi["guest"]>) {

@@ -7,8 +7,10 @@ import {
   type Answers,
   type FormSummary,
   type Question,
+  type RecordAction,
   type RetentionDays,
   type StaffClient,
+  type StaffPage,
 } from "@pakshi/staff";
 
 export async function previewChoices(staff: StaffClient, form: FormSummary) {
@@ -57,4 +59,23 @@ export async function updateRetention(staff: StaffClient, form: string, days: Re
 
 export function deleteSubmission(staff: StaffClient, receipt: string): Promise<void> {
   return staff.deleteSubmission(receipt);
+}
+
+export async function confirmBooking(staff: StaffClient, cursor?: string) {
+  const collections = await staff.recordCollections();
+  const bookings = collections.find(({ id }) => id === "bookings");
+  if (!bookings) return;
+  const page: StaffPage = await staff.records(bookings.id, "fr", cursor);
+  const booking = page.items[0];
+  const choice = booking?.choices[0];
+  if (!booking || !choice) return;
+  const { id, version } = booking;
+  const action: RecordAction = { id, version, value: choice.value };
+  await staff.applyRecord(bookings.id, action);
+  // @ts-expect-error Studio only receives fields that the site displays.
+  Object.keys(booking.values);
+  // @ts-expect-error Staff must act on the version they reviewed.
+  await staff.applyRecord(bookings.id, { id, value: choice.value });
+  // @ts-expect-error Staff cannot update fields directly.
+  await staff.applyRecord(bookings.id, { id, version, changes: { confirmedDate: choice.value } });
 }

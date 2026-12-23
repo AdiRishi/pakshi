@@ -38,6 +38,7 @@ const ledger = Schema.Struct({
     Schema.Struct({ databaseId: Schema.NonEmptyString, databaseName: Schema.NonEmptyString }),
   ),
   runtime: Schema.NullOr(runtime),
+  siteTarget: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
   domain: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({

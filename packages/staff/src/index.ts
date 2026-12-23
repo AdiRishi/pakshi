@@ -3,6 +3,9 @@ import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
 import type * as Media from "@repo/media-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
+import type { RecordAction, StaffPage } from "@repo/records/types";
+
+export type { RecordAction, StaffPage } from "@repo/records/types";
 
 export type {
   ContentConfig,
@@ -89,6 +92,7 @@ type StaffInput =
   | Content.Write
   | Content.Decision
   | Media.MediaUpdate
+  | RecordAction
   | FormData;
 
 export class StaffError extends Error {
@@ -155,6 +159,17 @@ export function createStaffClient(base: URL) {
   }
 
   return {
+    recordCollections() {
+      return request<{ id: string; label: string }[]>("records");
+    },
+    records(collection: string, locale: string, cursor?: string) {
+      const query = new URLSearchParams({ locale });
+      if (cursor !== undefined) query.set("cursor", cursor);
+      return request<StaffPage>("records/" + segment(collection) + "?" + query);
+    },
+    async applyRecord(collection: string, { id, version, value }: RecordAction) {
+      await send("records/" + segment(collection), "POST", { id, version, value });
+    },
     media: {
       list(query: Media.MediaQuery = {}) {
         return request<Media.MediaPage>("media?" + search(query));

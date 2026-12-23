@@ -9,6 +9,7 @@ import {
   setDomain,
 } from "@repo/domains";
 import { mediaUploadType, moduleGrants, permissions, type Permission } from "@repo/permissions";
+import type { InvokeStaff } from "@repo/records/types";
 import { authorize, canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
@@ -18,6 +19,7 @@ import { activate, get, list, release, upload, type SiteNamespace } from "./rele
 interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
+    managedRecords(request: Request, invoke: InvokeStaff): Promise<Response>;
     drain(canPublish: (actor: string) => Promise<boolean>): Promise<void>;
   };
 }
@@ -57,7 +59,7 @@ async function proxyStaff(
   request: Request,
   env: Bindings,
   target: Project,
-  session?: { id: string; permissions: readonly Permission[] },
+  session?: { id: string; owner?: boolean; permissions: readonly Permission[] },
 ) {
   const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
   const token = tokens[target.project];
@@ -77,6 +79,24 @@ async function proxyStaff(
     const type = mediaUploadType(request);
     if (!type) return new Response("Expected a multipart upload", { status: 415 });
     headers.set("Content-Type", type);
+  }
+  if (pathname === "/records" || pathname.startsWith("/records/")) {
+    if (!session || session.id.startsWith("operator:")) return forbidden();
+    const { route } = await release(env.RELEASES, target);
+    if (!route) return notFound();
+    const sites = target.environment === "preview" ? env.PREVIEW_SITES : env.PRODUCTION_SITES;
+    if (session.owner) headers.set("X-Pakshi-Owner", "1");
+    const scoped = new Request(url, {
+      method: request.method,
+      body: request.body,
+      headers,
+      redirect: "manual",
+    });
+    return runtime(env, target).managedRecords(scoped, (invocation) =>
+      sites
+        .get(route.site, {}, { limits: { cpuMs: 100, subRequests: 50 } })
+        .staffAction(invocation),
+    );
   }
   const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
   const route = preview ? (await release(env.RELEASES, target)).route : null;
