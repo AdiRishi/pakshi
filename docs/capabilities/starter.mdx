@@ -1,0 +1,85 @@
+---
+title: "Starter and site CLI"
+description: "The public guide helps an agent open the right project. The starter and installed guides explain how to build, verify, and hand back that site."
+---
+
+An agent opening a site created several releases ago needs examples for the packages in its lockfile. Only the steps for finding or creating a project belong in the public guide. The commands below describe the proposed product.
+
+## The public guide
+
+The owner gives their agent one link to `agents.md`. The guide asks the agent to identify the main task a visitor needs to complete and who handles the result. It then directs the agent to the appropriate project.
+
+- **Existing Pakshi project.** Open the site directory and read its `AGENTS.md`. Keep the installed versions and hosting target unless the owner requests a change.
+- **New site.** Create the project in an empty directory with `pnpm create pakshi .`, or use a new directory as in the example below.
+- **Existing application to convert.** Inspect the application and agree with the owner on what must survive the conversion before replacing files.
+
+If the agent cannot edit files or run commands, the guide instructs it to return the brief and the link so the owner can continue with a coding agent.
+
+## What the generator creates
+
+```sh title="Create a site"
+pnpm create pakshi abhyas
+cd abhyas
+pnpm dev
+```
+
+The generator creates one TanStack Start application with React, TypeScript, Vite, and Tailwind. It installs the SDK and local CLI as packages. The site builds outside the Pakshi repository without a Pakshi Cloud account.
+
+<FileTree>
+
+- **`abhyas/`**
+  - `AGENTS.md` Instructions for this version of Pakshi
+  - `pakshi.config.ts` The modules this site uses
+  - `package.json`
+  - `pnpm-lock.yaml`
+  - `vite.config.ts`
+  - **`src/`**
+    - **`routes/`** Pages and server functions
+    - **`components/`** Site rendering
+    - **`collections/`** Typed data definitions
+    - **`forms/`** Form definitions and their first questions
+    - **`actions/`** Business operations
+    - **`studio/`** Optional staff views
+
+</FileTree>
+
+
+The starter includes a working page that staff can edit. The tree shows how the site grows as the author adds collections, forms, actions, and custom Studio screens. The generator only creates directories the starter uses.
+
+## Instructions in the project
+
+The generator writes the following instructions for the site author into `AGENTS.md`. The installed guides supply the details for individual modules.
+
+1. **Run locally.** Use `pnpm dev` for persistent local data or `pakshi dev --fresh` for a disposable run. The launcher prints the site and staff addresses. Use fictional records and simulated providers.
+2. **Find the relevant contract.** Run `pakshi docs` to list guides for the installed version and enabled modules. Each entry identifies the feature and where to read its guide. A guide shows the relevant configuration, SDK inputs and results, and a working example. The local guide reflects [saved site definitions](/architecture/modules#how-the-sdk-gets-its-types).
+3. **Resolve business rules with the owner.** Ask when a wrong assumption would change who can see a record or what the site promises a visitor. Keep access checks in server code. Preserve existing record IDs, field identities, and staff edits.
+4. **Verify the result.** Run `pnpm check`. Exercise the main task as a visitor and check the result as staff. Use a second user to check private records. For editable content, publish a change on a disposable site and verify it without rebuilding.
+5. **Hand back the site.** Use the team's chosen review environment. Tell the owner what to try, where to edit content, which services are simulated, and what remains unverified. Publishing requires a separate decision.
+
+## Preview output
+
+For local review the agent gives the owner the local addresses and explains where they work. Standalone teams use their own preview procedure. For a requested Pakshi Cloud preview, the CLI follows the [project and sign-in rules](/operations/ownership#share-a-preview).
+
+`pakshi preview` reports the visitor URL, build ID, exact expiry with time zone, and simulated services. The agent checks the main task on that build before sharing it. The CLI keeps the single-use invitation for an anonymous preview out of shared output. The agent delivers it privately to the owner with instructions for **Keep this site**.
+
+## Site commands
+
+The examples use `pakshi` as shorthand for the installed CLI, invoked with `pnpm exec pakshi`. These commands run in a site project unless they create or retrieve one.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm create pakshi <name>` | Creates a new site from the starter. |
+| `pnpm dev` | Runs the site and its Runtime locally, and keeps local data between runs. |
+| `pakshi dev --fresh` | Runs locally with [disposable data](/contributing/development#one-launcher-for-three-jobs). |
+| `pakshi docs` | Lists the guides that match the installed version. |
+| `pnpm check` | Runs type checks, tests, a production build, and a review of schema changes. |
+| `pakshi login` | Starts a session with [chosen permissions](/capabilities/identity#what-a-cli-session-can-do). |
+| `pakshi preview` | Creates or updates a [shareable preview](/operations/ownership#share-a-preview). |
+| `pakshi deploy` | [Builds and publishes](/operations/releases#build-once-in-any-of-three-places) the site. |
+| `pakshi publish <build-id>` | Publishes a build that the team has already reviewed. |
+| `pakshi inspect <reference>` | [Explains what happened](/operations/recovery#explain-a-problem-before-changing-anything) to one purchase, submission, or delivery. |
+| `pakshi upgrade` | [Upgrades Pakshi](/architecture/migrations#upgrade-pakshi-itself) on a self-hosted site. |
+| `pakshi transfer` | Creates a link that [hands the project](/operations/ownership#transfer-an-existing-project) to another organization. |
+| `pakshi pull <project>` | [Downloads the managed project source](/operations/ownership#recover-the-source-for-a-new-agent) behind the live site. |
+
+A fresh checkout of an existing site must work with its own instructions even if the public guide now recommends a newer SDK. [Source recovery](/operations/ownership#recover-the-source-for-a-new-agent) describes the files the new agent receives.

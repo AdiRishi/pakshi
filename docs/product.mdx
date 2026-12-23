@@ -1,126 +1,69 @@
 ---
 title: "What Pakshi does"
-description: "The problem Pakshi solves, what each person gets from it, and one site followed from its first brief to a redesign by a different agent."
+description: "A team gives a coding agent a brief and one link. The team can then run the site, edit it, and hand the source to another agent."
 sidebar:
   label: "What Pakshi does"
   order: 1
 ---
 
-Someone who wants a website should be able to give their coding agent one link and a plain description. The agent designs the site and writes the code. Pakshi supplies everything the site needs behind the scenes, and the team can run the result without the agent that built it.
+A coding agent can build a course catalogue in React. To put it into production, the team still needs somewhere to store enquiries, a way for staff to edit courses, and a deployment process that preserves both. Selling a recording adds payment verification and a way to grant access after the buyer leaves.
 
-## The problem
+Pakshi provides these capabilities as modules for a TypeScript application on Cloudflare Workers. The team owns the application, including its server code. It can run the same code in its own Cloudflare account or use Pakshi Cloud for hosting, previews, and source recovery.
 
-A small team that needs a website usually ends up on WordPress or a hosted site builder. Those tools include content editing and forms, but they tie the team to an old stack that is awkward to customise.
+The design has two practical constraints. A small site should be inexpensive to operate even when it gets little traffic. Teams in different markets must be able to connect a payment provider their business can use, such as Razorpay in India or mIPS in Mauritius. [Launch requirements](/contributing/verification) covers the checks before Pakshi can make cost or provider commitments.
 
-An agent can write a modern site instead. The team then has to connect a CMS, sign-in, email, and payments, and most of the established products for those jobs expect a long-running Node server and a Postgres database. That makes them difficult and costly to run on a serverless platform such as Cloudflare Workers. Payments are harder still for teams in countries such as India and Mauritius, where the local providers are not the ones that most tools support.
+## The owner's brief
 
-Pakshi solves those problems once. Every site then gets the same tested content editing, forms, sign-in, storage, and payments through one SDK, at a low running cost.
+Abhyas, a training company, wants a site that staff can maintain after launch. This is the entire brief the owner gives their agent. The address illustrates the planned public guide.
 
-## What each person gets
+> Use https://pakshi.example/agents.md to build a site for Abhyas. We run training courses. Companies should be able to request places for a group and suggest dates. Our team confirms a date later. Customers should be able to sign in and track their requests. I want to edit the courses myself. Give me a preview I can share with my team.
 
-**The owner** gets a site they control. They can try it before connecting any live service. They can also recover the source code later without help from the original developer.
+The owner can try the result before choosing a hosting account, connecting a provider, or giving the agent production credentials.
 
-**Staff** get Studio, an admin app that shows only what their role allows. A coordinator sees requests from customers. An editor sees drafts and publishing controls. Every collection also has a generic record browser, so staff can always look through the site's data even if nobody has designed a screen for it. The agent can add custom screens where the generic one is not enough. Studio is optional, because everything it does is also available through an authenticated [staff API](/capabilities/identity#staff-use-a-separate-api).
+## The agent builds the site
 
-**The visitor** gets clear outcomes. Suggesting a date creates a request, and only staff confirmation turns it into a booking. If a visitor pays and then closes the browser, they still receive what they bought.
+The [public guide](/capabilities/starter) directs the agent to create a project. The starter is a TanStack Start application with an editable page, a local database, and instructions for the installed version of Pakshi. The agent can start work without a Pakshi Cloud account.
 
-**The site author**, usually an agent, gets a full application to write. They can add a private assessment tool or an unusual booking rule entirely in their own code. They never need a new release of Pakshi to support a new business idea.
+The agent defines courses in TypeScript and gives staff control of the title, instructor, and page content. When an editor changes a course title, the catalogue and course page read the same record. The agent can choose the layout independently. It needs the owner to settle a question about access.
 
-## From a link to a working site
+> **Agent** When Priya requests five places, should everyone at her company be able to see the request?
+>
+> **Owner** Only Priya and our coordinators. Priya should see the date once we confirm it.
 
-This is the message we want an owner to be able to send.
+## Priya requests five places
 
-> Use https://pakshi.example/agents.md to build a site for Abhyas. We run training courses. Companies should be able to request places for a group and suggest dates. Our team confirms a date later. I want to edit the courses myself. Give me a preview I can share with my team.
+[Forms](/capabilities/forms) saves Priya's enquiry in the staff inbox and returns a receipt. The site displays **Request received**. No date or seat is confirmed. If the notification email fails, a coordinator can still open the enquiry.
 
-The page behind that link stays short. It tells the agent how to recognise an existing Pakshi project or create a new one. After that, the agent follows the `AGENTS.md` file inside the project. Those instructions ship with the installed version of Pakshi, so they always match the code the agent is working with.
+To let Priya track the request, Abhyas also keeps a private booking record linked to the enquiry and her signed-in user. Abhyas's server code decides who can read it. Priya sees her own pending request. Other employees cannot see it. The receipt alone grants no access to the inbox.
 
-```sh title="Create a site"
-pnpm create pakshi abhyas
-cd abhyas
-pnpm dev
-```
+A coordinator selects one of the proposed dates. Pakshi verifies the [staff identity](/capabilities/identity#custom-staff-screens-and-actions). Abhyas checks the coordinator's role and the date. Pakshi saves the decision only if the booking still matches the [version the coordinator reviewed](/architecture/data#save-against-the-version-the-person-saw). Priya can now see the confirmed date.
 
-The result is an ordinary TanStack Start application that uses React, TypeScript, Vite, and Tailwind. The starter makes those choices so that the agent doesn't have to. Pakshi arrives as installed packages, and local development needs no Pakshi Cloud account.
+A different site could collect enquiries without sign-in or a booking system. The booking rules belong to Abhyas.
 
-<FileTree>
+## The owner reviews a preview
 
-- **`abhyas/`**
-  - `AGENTS.md` Instructions for this version of Pakshi
-  - `pakshi.config.ts` The modules this site uses
-  - `package.json`
-  - `pnpm-lock.yaml`
-  - `vite.config.ts`
-  - **`src/`**
-    - **`routes/`** Pages and server functions
-    - **`components/`** Site rendering
-    - **`collections/`** Typed data definitions
-    - **`forms/`** Form definitions and their first questions
-    - **`actions/`** Business operations
-    - **`studio/`** Optional staff views
+The agent tests the complete interaction as Priya, a coordinator, and a second visitor. It then creates an [anonymous preview](/operations/ownership#share-a-preview) on Pakshi Cloud. The team receives a visitor link, its expiry time, and a short walkthrough that identifies the test services. The agent sends the owner a separate private invitation to Studio.
 
-</FileTree>
+The owner edits a course description in Studio and confirms a sample request. The team can share the visitor link without granting anyone else editing rights.
 
-The starter includes one working page that staff can edit, which gives the agent a pattern to copy. The agent adds the other directories as the site needs them. When an agent works on an existing site, it keeps the installed version of Pakshi and the current hosting, unless the owner asks for a change.
+## Abhyas goes live
 
-## The commands a site author uses
+The owner chooses **Keep this site** in Studio, signs in, and selects an organization. Pakshi Cloud saves the unpublished project and keeps the edited content as drafts. The preview still expires. Test accounts, enquiries, and messages stay in the preview.
 
-These commands are proposals. The linked pages specify what each one must do.
+The owner connects a production email provider for notifications and verifies the team's domain. An authorised team member [publishes the reviewed build](/operations/releases). An editor publishes the approved course revisions separately. The first real enquiry arrives in a new production inbox.
 
-| Command | What it does |
-| --- | --- |
-| `pnpm create pakshi <name>` | Creates a new site from the starter. |
-| `pnpm dev` | Runs the site and its Runtime locally, and keeps local data between runs. |
-| `pakshi dev --fresh` | Does the same with [disposable data](/contributing/development#one-launcher-for-three-jobs). |
-| `pakshi docs` | Lists the guides that match the installed version. |
-| `pnpm check` | Runs type checks, tests, a production build, and a review of schema changes. |
-| `pakshi login` | Signs in to Pakshi Cloud with [chosen permissions](/capabilities/identity#what-a-cli-session-can-do). |
-| `pakshi preview` | Creates or updates a [shareable preview](/operations/ownership#share-a-preview). |
-| `pakshi deploy` | [Builds and publishes](/operations/releases#build-once-in-any-of-three-places) the site. |
-| `pakshi publish <build-id>` | Publishes a build that the team has already reviewed. |
-| `pakshi inspect <reference>` | [Explains what happened](/operations/recovery#explain-a-problem-before-changing-anything) to one purchase, submission, or delivery. |
-| `pakshi upgrade` | [Upgrades Pakshi](/architecture/migrations#upgrade-pakshi-itself) on a self-hosted site. |
-| `pakshi transfer` | Creates a link that [hands the project](/operations/ownership#transfer-an-existing-project) to another organization. |
-| `pakshi pull <project>` | [Downloads the source](/operations/ownership#recover-the-source-for-a-new-agent) behind the live site. |
+## Staff run the site
 
-## The site owns its business rules
+Coordinators work through requests. Editors [publish corrections](/capabilities/content) without rebuilding the site. Studio provides a record browser for each collection, subject to staff permissions. A site author can add a specialised screen, such as a booking calendar. A team can also replace Studio entirely because the [staff API](/capabilities/identity#staff-use-a-separate-api) exposes every administrative operation.
 
-The agent can choose a layout by itself, but it cannot guess whether an employee may see a colleague's request. It should ask the owner about rules like that. The owner of Abhyas decides that only the person who made a request and the company's coordinators can see it.
+Later, Abhyas offers a [recording for sale](/capabilities/checkout) without adding a shopping cart. A learner who closes the browser after paying still gets access once Pakshi verifies the payment.
 
-The site's server code enforces that rule. Here is how Abhyas might let a coordinator confirm a booking.
+## Another agent takes over
 
-```ts src/actions/confirm-booking.ts {11}
-const actor = await site.auth.requireStaff()
-if (!canConfirmBookings(actor)) return { status: "forbidden" }
+A month later, the original developer has left. Two course titles have changed. The owner wants a new catalogue layout and an optional field for dietary requirements.
 
-const booking = await site.data.bookings.get(id)
-if (!booking) return { status: "missing" }
-if (booking.version !== reviewedVersion) return { status: "conflict" }
-if (booking.status !== "pending") return { status: "conflict" }
-if (!booking.requestedDates.includes(date)) return { status: "invalid" }
+An authorised agent [retrieves the source for the live build](/operations/ownership#recover-the-source-for-a-new-agent), including the lockfile, migrations, and project instructions. The agent needs nothing from the original developer's machine. On a standalone deployment, the team supplies the source through its own version control.
 
-return site.data.bookings.update(id, {
-	ifVersion: reviewedVersion,
-	changes: { status: "confirmed", confirmedDate: date },
-})
-```
+The handoff succeeds if the redesigned catalogue shows both corrected titles, earlier requests still open, and each booking still belongs to the right person. If the team rolls back the redesign, staff must still see every enquiry received while it was live.
 
-Abhyas decides [who counts as a coordinator](/capabilities/identity#what-staff-can-do) and which dates are acceptable. Pakshi guarantees two things. `requireStaff()` returns a staff member whom the [Runtime has verified](/capabilities/identity#custom-staff-screens-and-actions). `ifVersion` makes the update fail if anyone has changed the booking since the coordinator opened it, so two coordinators cannot overwrite each other. See [records and concurrent writes](/architecture/data#save-against-the-version-the-person-saw).
-
-## Showing the site to the owner
-
-When the agent believes the site works, it should test both sides of the main task. For Abhyas, the agent submits a request as one visitor and finds it in the staff inbox. It then signs in as a second visitor and confirms that the request is not visible to them. Finally, it edits a course title as staff and checks that the published change appears without a rebuild.
-
-The agent then sends the owner a preview link, the time it expires, and a short list of things to try. The message must say which services are still using test data. The agent sends the Studio invitation separately and privately, because whoever opens it first can edit the preview. [Previews and project transfer](/operations/ownership) explains the difference between sharing, owning, and publishing.
-
-## A different agent takes over
-
-A month later, the original developer has left. The owner asks a different agent to redesign the course catalogue and add a field for dietary requirements.
-
-The new agent runs `pakshi pull abhyas` to download the source of the live site. It makes the change, tests it, and submits a new build for review. After the release, all of the following must be true.
-
-- Requests made before the redesign still open.
-- Two course titles that staff corrected still show the corrections.
-- Existing bookings still belong to the same customers.
-- If the owner rolls back the design, requests received while it was live are still in the inbox.
-
-This is the test for the whole product. Pakshi is finished when a team can go from a link, to a live site, to a redesign by a different agent, without losing anything along the way.
+[System architecture](/system) explains why replacing the application preserves the team's data.

@@ -1,22 +1,20 @@
 ---
 title: "Implementation roadmap"
-description: "The order to build Pakshi in, what each stage has to prove, and which parts can be built at the same time."
+description: "Start with one enquiry, deploy the same site on both hosts, then give a team the tools to operate it. The full product includes Pakshi Cloud."
 sidebar:
   label: "Implementation roadmap"
   order: 4
 ---
 
-The goal is the whole product, including Pakshi Cloud. This page suggests an order for building it. The stages show which parts depend on others and what each stage has to prove. How you divide the work, how many packages you create, and what you do in parallel are up to you.
-
-The first three stages follow one feature, a form submission, through the whole system. That forces the difficult connections between the parts to exist before we add more features on top of them.
+The first three stages follow one form submission through the SDK, the Runtime, and the staff API. The order exposes integration failures early. Adjust the sequence, package boundaries, and parallel work as the implementation develops.
 
 ## Stage 1. Deliver one form submission
 
 Build enough of Pakshi that a visitor can request five places on a course and a staff member can read that request.
 
-Start outside the Pakshi repository, as a customer would. Install the packaged project generator, CLI, and SDK, and create a site with them. Run it locally with a real Runtime and database. Staff read the request through the staff API, because Studio does not exist yet.
+Exercise the [project generator](/capabilities/starter#what-the-generator-creates), CLI, and SDK as packaged distributions. Create a site outside the Pakshi repository. Run it locally with a real Runtime and database. Staff read the request through the staff API, because Studio does not exist yet.
 
-This stage establishes the [module design](/architecture/modules), the connection between the two Workers, D1 storage, and the [local launcher](/contributing/development). Email notification is optional at this stage, and a site without an email provider must still accept submissions.
+This stage establishes the [module design](/architecture/modules), the connection between the two Workers, D1 storage, and the [local launcher](/contributing/development). Support sites with and without notifications. A test inbox is sufficient at this stage.
 
 **This stage is done when** a clean installation passes the [acceptance test for Forms](/capabilities/forms#acceptance-test). In short, losing a reply leaves exactly one submission, an email failure leaves the submission readable, and changing the form leaves earlier answers intact.
 
@@ -36,11 +34,11 @@ Add content editing, media uploads, Studio, and custom domains. An editor should
 
 **This stage is done when** a real team can run a course catalogue and an inbox on its own domain. A coordinator can find a request even if the notification email failed. A developer can redesign the catalogue without losing an editor's corrections. An operator can [investigate a problem and recover the data](/operations/recovery).
 
-This is the first release worth giving to other people. What that team learns should guide the rest of the work.
+This is the first release for a team outside the project. Use their experience to prioritise the remaining work.
 
 ## Stage 4. Build the remaining features in parallel
 
-These four areas are mostly independent, so they can progress at the same time.
+Work can proceed in parallel once the shared contracts are in place. For example, an offer for personal access depends on site sign-in, while a guest order can proceed independently.
 
 **Custom applications.** Add sign-in for site users, private records, and staff actions, so that Abhyas can offer each customer a booking history. Then add scheduled jobs with time zones, and workflows that keep running across releases.
 

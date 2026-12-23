@@ -1,10 +1,10 @@
 # Pakshi
 
-Pakshi lets someone give a coding agent one link and a description, and get back a working website that their team can run.
+Pakshi is a proposed open-source TypeScript framework for building sites on Cloudflare Workers. A team gives a coding agent a brief and one link. The agent builds a TanStack Start application with Pakshi modules for features such as content editing, forms, sign-in, and payments.
 
-A coding agent can already write a good-looking site. Pakshi supplies everything behind it, including content editing, forms, sign-in, storage, and payments, through one TypeScript SDK. The same site can run in the team's own Cloudflare account or on Pakshi Cloud, our optional hosting service.
+The team owns the application code. Staff can run the site through Studio, and a different agent can take over development later. The same application runs in the team's Cloudflare account or on Pakshi Cloud.
 
-**Pakshi has not been built yet.** This repository contains its technical specification and the workspace we will build it in. The first feature will be a form that a visitor can submit and a staff member can read.
+**The project is at the specification stage.** The workspace and documentation site are ready. The first implementation milestone is a form that a visitor can submit and a staff member can read.
 
 ## Read the specification
 

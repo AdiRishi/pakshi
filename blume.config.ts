@@ -3,7 +3,7 @@ import { defineConfig } from "blume";
 export default defineConfig({
   title: "Pakshi",
   description:
-    "Technical specification for Pakshi, which gives coding agents everything they need behind a website. Nothing described here has been built yet.",
+    "Technical specification for Pakshi, a proposed TypeScript framework for building and operating websites on Cloudflare Workers.",
   deployment: { site: "https://adirishi.github.io", base: "/pakshi" },
   github: { owner: "AdiRishi", repo: "pakshi" },
   redirects: [
