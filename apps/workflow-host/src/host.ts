@@ -134,19 +134,32 @@ class WorkflowCodeMissing extends Error {
   override name = "WorkflowCodeMissing";
 }
 
+async function readCode(bucket: R2Bucket, run: WorkflowRun) {
+  // This runs before any retried step, so one failed read would otherwise end the run.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const file = await bucket.get(workflowCodeKey(run));
+      if (!file || !matchesCode(file, run))
+        throw new WorkflowCodeMissing("Missing or mismatched workflow code.");
+      return await file.text();
+    } catch (error) {
+      if (attempt === 4 || error instanceof WorkflowCodeMissing) throw error;
+      await scheduler.wait(attempt * 500);
+    }
+  }
+}
+
 type SiteWorkflow = WorkerEntrypoint & WorkflowRunner<WorkflowRun>;
 
 export const DynamicWorkflow = createDynamicWorkflowEntrypoint<Bindings, WorkflowRun>(
   async ({ metadata, ctx, env }) => {
     const props = check(env, route.parse(metadata));
-    const file = await env.WORKFLOW_CODE.get(workflowCodeKey(props.run));
-    if (!file || !matchesCode(file, props.run))
-      throw new WorkflowCodeMissing("Missing or mismatched workflow code.");
+    const code = await readCode(env.WORKFLOW_CODE, props.run);
 
     const worker = env.LOADER.load({
       compatibilityDate: "2026-12-01",
       mainModule: "workflow.js",
-      modules: { "workflow.js": await file.text() },
+      modules: { "workflow.js": code },
       env: { RUNTIME: ctx.exports.WorkflowSdk({ props }) },
       globalOutbound: null,
       limits: env.LIMITS,

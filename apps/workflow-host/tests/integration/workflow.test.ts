@@ -208,6 +208,23 @@ it.each(["standalone", "managed"] as const)(
   },
 );
 
+it.each(["standalone", "managed"] as const)(
+  "acts on an approval when the %s Runtime fails once as the booking wakes",
+  async (mode) => {
+    const { api, restart, waitForQuote } = await startSite(mode);
+    const { id: runId } = await api.start("bay-9");
+    expect(await waitForQuote(runId)).toBe(1500);
+    await api.decide("bay-9", "approved");
+    const current = await restart();
+    await current.failNextRead();
+    await current.signal(runId);
+    await expect
+      .poll(async () => (await current.inspect(runId))?.status)
+      .toMatch(/complete|errored/u);
+    expect(await current.payment("bay-9")).toMatchObject({ hours: 48 });
+  },
+);
+
 it.each(["cancelled", "revoked"] as const)(
   "refuses a late approval when the booking or the coordinator's permission is %s",
   async (state) => {

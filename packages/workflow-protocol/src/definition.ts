@@ -32,7 +32,11 @@ export function defineWorkflow<Input>(definition: Definition<SiteConfig<ModuleBi
         const run = event.payload;
         if (event.instanceId !== workflowInstanceId(run))
           throw new Error("Invalid workflow identity.");
-        const input = definition.input.parse(await this.env.RUNTIME.workflowInput(run));
+        // Replays run this method again, so an unrecorded read could end a waiting run.
+        const saved = await step.do("Load input", async () =>
+          JSON.stringify(await this.env.RUNTIME.workflowInput(run)),
+        );
+        const input = definition.input.parse(JSON.parse(saved));
         const site = createClient(definition.site, {
           invoke: (request) => this.env.RUNTIME.workflowInvoke(run, request),
         });
