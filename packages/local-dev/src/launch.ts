@@ -177,7 +177,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     if (!current.config.data) return;
     const { SITE } = await runtime.getBindings<StaffBindings>();
     if (!SITE) throw new Error("The local Runtime needs a SITE binding for staffAction.");
-    const actor = { id: randomUUID(), owner: false };
+    const actor = { id: randomUUID(), owner: true };
     for (const collection of Object.keys(current.config.data.collections)) {
       let decision: unknown;
       try {

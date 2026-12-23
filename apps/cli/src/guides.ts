@@ -23,7 +23,18 @@ export function authGuide(client: string) {
   In src/worker.ts, create a client for each request. Keep any existing guest option.
   const site = createClient(config, this.env.PAKSHI, { cookie: request.headers.get("Cookie") ?? undefined })
   if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) return ${client}.handle(request)
-  Forward Auth requests before calling start.fetch. Read the visitor in server code.
+  Forward Auth requests before calling start.fetch.
+
+  In the browser, send JSON to the same origin. Use Content-Type: application/json.
+  POST /__pakshi/auth/request-code with { email, locale } where locale is "en" or "fr".
+  After { ok: true }, ask for the six-digit code as text, including any leading zero.
+  POST /__pakshi/auth/verify-code with { email, code }.
+  If the response is { mfaRequired: true }, send the second code to
+  POST /__pakshi/auth/verify-mfa with { code }.
+  A successful sign-in returns { user } and sets the visitor's session cookie.
+  To check a lost reply, GET /__pakshi/auth/session. A signed-out visitor gets { user: null }.
+
+  Read the visitor in server code.
   const user = await ${client}.currentUser()  // null when signed out
   const member = await ${client}.requireUser()  // throws SignInRequired when signed out
   Local sign-in codes go to the simulated inbox printed by pnpm dev.

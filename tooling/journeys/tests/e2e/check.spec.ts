@@ -39,7 +39,7 @@ test("the installed guide covers the local Auth archive, SDK aliases and staffAc
   expect(configured.stdout).toMatch(/staffAction\(.+StaffInvocation\).+StaffDecision/u);
 });
 
-test("check catches a missing staffAction but accepts a site that denies access", async ({
+test("check exercises the owner's empty list and accepts an explicit refusal", async ({
   createSite,
 }) => {
   const cwd = await createSite("private-records");
@@ -62,4 +62,21 @@ test("check catches a missing staffAction but accepts a site that denies access"
      }`,
   );
   await run("pnpm", ["check"], { cwd });
+  await writeFile(
+    worker,
+    `import Site from "./site.ts";
+     import type { StaffDecision, StaffInvocation } from "pakshi/server";
+     export default class Shop extends Site {
+       async staffAction(input: StaffInvocation): Promise<StaffDecision> {
+         if (!input.actor.owner) return { status: "forbidden" };
+         return {
+           status: "allowed",
+           cards: [{ id: "placeholder", title: "No bikes", description: "Empty", choices: [] }],
+         };
+       }
+     }`,
+  );
+  await expect(run("pnpm", ["check"], { cwd })).rejects.toMatchObject({
+    stderr: expect.stringMatching(/invalid decision.*repairs/u),
+  });
 });
