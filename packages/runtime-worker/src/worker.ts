@@ -1,5 +1,6 @@
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms } from "@pakshi/forms-runtime";
+import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
 import {
   type FormsConfig,
   type PublishedForm,
@@ -12,6 +13,7 @@ import { makeTestInbox } from "@repo/test-inbox";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
@@ -20,13 +22,31 @@ interface Bindings {
   readonly DB: D1Database;
   readonly CONFIG: FormsConfig;
   readonly RUN_ID: string;
-  readonly STAFF_TOKEN: string;
+  readonly STAFF_TOKEN?: string;
+  readonly MODE?: string;
+  readonly EMAIL?: SendEmail;
+  readonly EMAIL_FROM?: string;
+  readonly EMAIL_TO?: string;
+  readonly EMAIL_DESTINATION?: string;
 }
 
-function notifications({ DB, CONFIG }: Bindings) {
-  if (!CONFIG.notify) return;
-  const inbox = makeTestInbox(DB);
-  return { inbox, email: makeEmail(DB, inbox) };
+const hasSender = Schema.is(Schema.Struct({ send: Schema.declare(Predicate.isFunction) }));
+
+function notifications(env: Bindings) {
+  const route = checkEmail({
+    mode: env.MODE,
+    notify: env.CONFIG.notify,
+    email: { from: env.EMAIL_FROM, to: env.EMAIL_TO, destination: env.EMAIL_DESTINATION },
+  });
+  if (!route) return;
+  if (route === "simulated") {
+    const inbox = makeTestInbox(env.DB);
+    return { inbox, email: makeEmail(env.DB, inbox) };
+  }
+  if (!hasSender(env.EMAIL)) {
+    throw new InvalidEmail("Connect Cloudflare Email Service for forms.notify.");
+  }
+  return { inbox: undefined, email: makeEmail(env.DB, cloudflareEmail(env.EMAIL, route)) };
 }
 
 function assemble(env: Bindings) {
@@ -39,7 +59,7 @@ function assemble(env: Bindings) {
   const initialize = Effect.gen(function* () {
     yield* initializeGuests(env.DB);
     if (delivery) {
-      yield* delivery.inbox.initialize();
+      if (delivery.inbox) yield* delivery.inbox.initialize();
       yield* delivery.email.initialize();
     }
     yield* forms.initialize();
@@ -60,7 +80,7 @@ const isFormId = Schema.is(Schema.NonEmptyString);
 const decodeSubmission = Schema.decodeOption(SubmitInput);
 
 export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract {
-  override fetch(request: Request) {
+  override fetch(request: Request): Response | Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/ready") {
       return new Response(this.env.RUN_ID, { headers: { "Cache-Control": "no-store" } });
     }
@@ -96,16 +116,26 @@ export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract 
   }
 }
 
-export default {
-  async fetch(request: Request, env) {
+export default class Runtime extends SiteApi {
+  async ready() {
+    return this.env.RUN_ID;
+  }
+
+  override async fetch(request: Request) {
     try {
-      return await handleStaff(request, env.STAFF_TOKEN, assemble(env));
-    } catch {
+      return await handleStaff(request, this.env.STAFF_TOKEN, () => assemble(this.env));
+    } catch (error) {
+      if (error instanceof InvalidEmail) return new Response(error.message, { status: 400 });
       return new Response("The Runtime could not complete the request.", { status: 500 });
     }
-  },
-  async scheduled(_controller, env) {
-    const delivery = notifications(env);
+  }
+
+  override scheduled() {
+    return this.drain();
+  }
+
+  async drain() {
+    const delivery = notifications(this.env);
     if (delivery) await Effect.runPromise(delivery.email.drain());
-  },
-} satisfies ExportedHandler<Bindings>;
+  }
+}

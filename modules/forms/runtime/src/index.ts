@@ -2,6 +2,8 @@ import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 import type { Email } from "@pakshi/email-service";
 import {
   Answers,
+  initialQuestions,
+  validateQuestions,
   PublishedForm,
   Submission,
   type Draft,
@@ -15,7 +17,7 @@ import {
 } from "@repo/forms-contract";
 import { Clock, Effect, Schema } from "effect";
 
-import { validateAnswers, validateQuestions } from "./validation.js";
+import { validateAnswers } from "./validation.js";
 
 interface FormsOptions {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -91,13 +93,7 @@ export function makeForms({ db, options, email }: FormsOptions) {
     for (const [name, definition] of definitions) {
       if (!name.trim()) return yield* new InvalidFormsConfig({ message: "Provide a form ID." });
       const current = yield* get(name);
-      const initial =
-        current?.questions ??
-        definition.initialQuestions.map((question) =>
-          question.required === undefined && Object.hasOwn(definition.required, question.id)
-            ? { ...question, required: true }
-            : question,
-        );
+      const initial = current?.questions ?? initialQuestions(definition);
       const errors = validateQuestions(definition, initial);
       if (errors.size) {
         const details = Array.from(errors, ([id, reason]) => `${name}.${id} ${reason}`);

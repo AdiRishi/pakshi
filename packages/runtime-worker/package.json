@@ -15,6 +15,7 @@
     "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/diagnostics": "workspace:*",
+    "@repo/email-provider": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/migrations": "workspace:*",
