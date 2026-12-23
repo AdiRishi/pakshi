@@ -4,6 +4,7 @@ import type { FormDefinition, FormsConfig, UploadInput } from "@repo/forms-contr
 import { makeTestInbox } from "@repo/test-inbox";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
+import * as TestClock from "effect/testing/TestClock";
 import { PDFDocument, PDFName } from "pdf-lib";
 
 import { makeForms } from "../../src/index.ts";
@@ -55,6 +56,7 @@ const setup = Effect.gen(function* () {
   const forms = makeForms({
     db: env.DB,
     files: env.FORM_FILES,
+    replaySecret: crypto.randomUUID(),
     options: { ...options, notify: "duty" },
     email,
   });
@@ -436,5 +438,29 @@ it.effect("a failed R2 delete stays eligible for cleanup and cannot be claimed",
     });
     expect(yield* forms.sweep()).toBe(1);
     expect((yield* Effect.promise(() => env.FORM_FILES.list())).objects).toEqual([]);
+  }),
+);
+
+it.effect("expiry revokes downloads and cancels pending mail before the R2 sweep", () =>
+  Effect.gen(function* () {
+    const { forms, upload, email, inbox } = yield* setup;
+    const id = yield* upload();
+    const submit = forms.submit("trip", submission(id), "guest");
+    const saved = yield* submit;
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    yield* forms.setRetention("trip", 30);
+    yield* TestClock.adjust("30 days");
+    expect(yield* forms.expire()).toBe(1);
+    expect(yield* forms.download(saved.receipt, "photo")).toBeNull();
+    expect(yield* forms.submit("trip", submission(id, "another"), "guest")).toEqual({
+      status: "invalid",
+      errors: { photo: "file" },
+    });
+    expect(yield* forms.sweep()).toBe(1);
+    expect((yield* Effect.promise(() => env.FORM_FILES.list())).objects).toEqual([]);
+    expect(yield* submit).toEqual(saved);
+    expect(yield* email.status(saved.receipt)).toBeNull();
+    yield* email.drain();
+    expect(yield* inbox.list()).toEqual([]);
   }),
 );

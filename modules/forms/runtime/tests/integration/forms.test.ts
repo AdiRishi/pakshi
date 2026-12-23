@@ -1,6 +1,12 @@
 import { expect, it } from "@effect/vitest";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
-import type { FormDefinition, FormsConfig, Question, SubmitInput } from "@repo/forms-contract";
+import type {
+  FormDefinition,
+  FormsConfig,
+  Question,
+  SubmitInput,
+  SubmitResult,
+} from "@repo/forms-contract";
 import { makeTestInbox } from "@repo/test-inbox";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
@@ -343,9 +349,10 @@ it.effect("search matches literal answers and receipts within a form", () =>
   }),
 );
 
-it.effect("a cursor keeps same-time submissions reachable after archiving and new arrivals", () =>
+it.effect("a cursor survives archiving, deletion and new arrivals", () =>
   Effect.gen(function* () {
-    const { forms } = yield* setup;
+    const forms = makeForms({ db: env.DB, options, replaySecret: crypto.randomUUID() });
+    yield* forms.initialize();
     const receipts: string[] = [];
     for (let i = 0; i < 30; i++) {
       const saved = yield* forms.submit(name, { ...input, idempotencyKey: String(i) }, "visitor");
@@ -359,6 +366,8 @@ it.effect("a cursor keeps same-time submissions reachable after archiving and ne
     yield* forms.submit(name, input, "visitor");
     const second = yield* forms.inbox({ cursor: first.nextCursor });
     expect(second.nextCursor).toBeNull();
+    expect(yield* forms.remove(first.nextCursor)).toBe(true);
+    expect(yield* forms.inbox({ cursor: first.nextCursor })).toEqual(second);
     expect([...first.items, ...second.items].map((row) => row.receipt).sort()).toEqual(
       receipts.sort(),
     );
@@ -574,4 +583,156 @@ it.effect(
       if (next.status !== "accepted") throw new Error(next.status);
       expect(yield* forms.open(next.receipt)).toMatchObject({ locale: "en" });
     }),
+);
+
+it.effect("deletion hides the receipt but keeps the owner's retry valid across publication", () =>
+  Effect.gen(function* () {
+    const config = { db: env.DB, options: multilingual, replaySecret: crypto.randomUUID() };
+    const forms = makeForms(config);
+    yield* forms.initialize();
+    const answers = { custom: true, routes: ["bay", "ridge"] };
+    const request = { ...input, answers };
+    const saved = yield* forms.submit(name, request, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    const { receipt } = saved;
+    yield* forms.mark(receipt, { read: true, archived: true });
+    expect(yield* forms.remove(receipt)).toBe(true);
+    expect(yield* forms.remove(receipt)).toBe(false);
+    expect(yield* forms.mark(receipt, { read: false })).toBe(false);
+    expect(yield* forms.open(receipt)).toBeNull();
+    expect(yield* forms.inbox({ status: "all" })).toEqual({
+      items: [],
+      unread: 0,
+      nextCursor: null,
+    });
+
+    yield* forms.publish(name, { version: 1 });
+    const reopened = makeForms(config);
+    yield* reopened.initialize();
+    const retry = { ...request, answers: { routes: ["ridge", "bay"], custom: true } };
+    expect(yield* reopened.submit(name, retry, "visitor")).toEqual(saved);
+    expect(yield* reopened.submit(name, retry, "other")).toEqual({ status: "forbidden" });
+    expect(yield* reopened.submit(name, input, "visitor")).toEqual({ status: "conflict" });
+    const otherSecret = makeForms({ ...config, replaySecret: crypto.randomUUID() });
+    expect(yield* otherSecret.submit(name, retry, "visitor")).toEqual({ status: "conflict" });
+    expect(yield* reopened.list()).toEqual([]);
+  }),
+);
+
+it.effect("a concurrent save and deletion cannot let a second submission reuse the key", () =>
+  Effect.gen(function* () {
+    const inbox = makeTestInbox(env.DB);
+    const email = makeEmail(env.DB, inbox);
+    const config = {
+      options: { ...options, notify: "duty" },
+      email,
+      replaySecret: crypto.randomUUID(),
+    };
+    const forms = makeForms({ db: env.DB, ...config });
+    yield* inbox.initialize();
+    yield* email.initialize();
+    yield* forms.initialize();
+    const run = Effect.runPromiseWith(yield* Effect.context());
+    let first: SubmitResult | undefined;
+    const concurrent = makeForms({
+      ...config,
+      db: {
+        prepare: (query) => env.DB.prepare(query),
+        async batch(statements) {
+          first = await run(forms.submit(name, input, "visitor"));
+          if (first.status !== "accepted") throw new Error(first.status);
+          await run(forms.remove(first.receipt));
+          return env.DB.batch(statements);
+        },
+      },
+    });
+    const result = yield* concurrent.submit(name, input, "visitor");
+    expect(result).toEqual(first);
+    expect(yield* forms.list()).toEqual([]);
+    yield* email.drain();
+    expect(yield* inbox.list()).toEqual([]);
+  }),
+);
+
+it.effect("without a replay secret deletion leaves the submission intact", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const saved = yield* forms.submit(name, input, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    expect(Exit.isFailure(yield* Effect.exit(forms.remove(saved.receipt)))).toBe(true);
+    expect(yield* forms.open(saved.receipt)).toMatchObject({ answers: input.answers });
+  }),
+);
+
+it.effect("retention applies to existing submissions independently of drafts and publication", () =>
+  Effect.gen(function* () {
+    const { forms, reviewed } = yield* withTimeDraft;
+    const saved = yield* forms.submit(name, input, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    const staff = makeForms({ db: env.DB, options, replaySecret: crypto.randomUUID() });
+    expect(yield* staff.retention("missing")).toBeNull();
+    expect(yield* staff.setRetention("missing", 30)).toBe(false);
+    expect(yield* staff.retention(name)).toEqual({ days: null });
+    yield* TestClock.adjust("90 days");
+    expect(yield* staff.expire()).toBe(0);
+    expect(yield* staff.setRetention(name, 365)).toBe(true);
+    expect(yield* staff.expire()).toBe(0);
+    expect(yield* staff.draft(name)).toEqual(reviewed);
+    expect(yield* staff.setRetention(name, 90)).toBe(true);
+    expect((yield* forms.publish(name, reviewed))?.status).toBe("published");
+    yield* staff.initialize();
+    expect(yield* staff.retention(name)).toEqual({ days: 90 });
+    expect(yield* staff.expire()).toBe(1);
+    expect(yield* staff.open(saved.receipt)).toBeNull();
+    expect(yield* staff.submit(name, input, "visitor")).toEqual(saved);
+  }),
+);
+
+it.effect("each tick expires at most 25 due receipts and keeps the other form untouched", () =>
+  Effect.gen(function* () {
+    const forms = makeForms({
+      db: env.DB,
+      options: { ...options, definitions: { [name]: definition, waitlist: definition } },
+      replaySecret: crypto.randomUUID(),
+    });
+    yield* forms.initialize();
+    yield* forms.setRetention(name, 30);
+    yield* forms.submit("waitlist", input, "visitor");
+    for (let i = 0; i < 26; i++) {
+      yield* forms.submit(name, { ...input, idempotencyKey: String(i) }, "visitor");
+    }
+    yield* TestClock.adjust("29 days");
+    expect(yield* forms.expire()).toBe(0);
+    yield* forms.submit(name, input, "visitor");
+    yield* TestClock.adjust("1 day");
+    expect(yield* forms.expire()).toBe(25);
+    expect(yield* forms.expire()).toBe(1);
+    expect(yield* forms.expire()).toBe(0);
+    expect(yield* forms.list()).toMatchObject([{ form: name }, { form: "waitlist" }]);
+  }),
+);
+
+it.effect("disabling retention before the expiry commit preserves the submission", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const saved = yield* forms.submit(name, input, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    yield* forms.setRetention(name, 30);
+    yield* TestClock.adjust("31 days");
+    const run = Effect.runPromiseWith(yield* Effect.context());
+    const scheduler = makeForms({
+      options,
+      replaySecret: crypto.randomUUID(),
+      db: {
+        prepare: (query) => env.DB.prepare(query),
+        async batch(statements) {
+          await run(forms.setRetention(name, null));
+          return env.DB.batch(statements);
+        },
+      },
+    });
+    expect(yield* scheduler.expire()).toBe(0);
+    expect(yield* forms.retention(name)).toEqual({ days: null });
+    expect(yield* forms.open(saved.receipt)).toMatchObject({ answers: input.answers });
+  }),
 );

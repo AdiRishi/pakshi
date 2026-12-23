@@ -43,8 +43,9 @@ export function page(
   }
   if (cursor) {
     conditions.push(`(s.submitted_at, s.receipt) <
-      (SELECT submitted_at, receipt FROM forms_submissions WHERE receipt = ?)`);
-    params.push(cursor);
+      (SELECT submitted_at, receipt FROM forms_submissions WHERE receipt = ?
+       UNION ALL SELECT submitted_at, receipt FROM forms_tombstones WHERE receipt = ?)`);
+    params.push(cursor, cursor);
   }
   const search = q?.trim();
   if (search) {

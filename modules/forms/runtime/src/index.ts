@@ -20,15 +20,18 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
-import { Clock, Effect, Order, Schema, SchemaTransformation } from "effect";
+import { Clock, Effect, Schema, SchemaTransformation } from "effect";
 
 import * as Inbox from "./inbox.js";
+import * as Replay from "./replay.js";
+import * as Retention from "./retention.js";
 import * as Uploads from "./uploads.js";
 import { validateAnswers } from "./validation.js";
 
 interface FormsOptions {
   db: Pick<D1Database, "prepare" | "batch">;
   options: FormsConfig;
+  replaySecret?: string | undefined;
   files?: Uploads.Files | undefined;
   email?: Email | Pick<Email, "status" | "statuses">;
 }
@@ -44,7 +47,6 @@ const encodeQuestions = Schema.encodeSync(questions);
 const decodeQuestions = Schema.decodeUnknownSync(questions);
 
 const answers = Schema.fromJsonString(Answers);
-const decodeAnswers = Schema.decodeSync(answers);
 const locale = Schema.OptionFromNullOr(Schema.String).pipe(
   Schema.decodeTo(fields.locale, SchemaTransformation.optionFromOptionalKey<string>().flip()),
 );
@@ -77,23 +79,9 @@ function publishedForm(
   };
 }
 
-function canonicalAnswers(answers: Answers) {
-  return JSON.stringify(
-    Object.keys(answers)
-      .sort()
-      .map((id) => {
-        const value = answers[id];
-        return [id, Array.isArray(value) ? value.toSorted(Order.String) : value];
-      }),
-  );
-}
+type Attempt = { revision: number; questions: string } & ({ receipt: null } | Replay.Previous);
 
-type Attempt = { revision: number; questions: string } & (
-  | { receipt: null }
-  | { receipt: string; owner: string; answers: string }
-);
-
-export function makeForms({ db, options, email, files }: FormsOptions) {
+export function makeForms({ db, options, email, files, replaySecret }: FormsOptions) {
   const sender = email && "enqueue" in email ? email : undefined;
   const definitions = new Map(Object.entries(options.definitions));
 
@@ -153,6 +141,8 @@ export function makeForms({ db, options, email, files }: FormsOptions) {
           read INTEGER NOT NULL CHECK (read IN (0, 1)),
           archived INTEGER NOT NULL CHECK (archived IN (0, 1))
         ) STRICT`),
+        db.prepare(Retention.policies),
+        db.prepare(Retention.tombstones),
         db.prepare(Uploads.table),
         db.prepare(Uploads.pending),
         localeColumn,
@@ -285,22 +275,25 @@ export function makeForms({ db, options, email, files }: FormsOptions) {
     name: string,
     input: SubmitInput,
     guestId: string,
+    keyHash: string,
   ): Effect.fn.Return<PublishedForm | SubmitResult> {
     const definition = definitions.get(name);
     if (!definition) return { status: "invalid", errors: { form: "Unknown form." } };
     const row = yield* Effect.promise(() =>
       db
-        .prepare(`SELECT r.revision, r.questions, s.receipt, s.owner, s.answers
+        .prepare(`SELECT r.revision, r.questions, coalesce(s.receipt, t.receipt) AS receipt,
+          coalesce(s.owner, t.owner) AS owner, s.answers, t.answers_mac
           FROM forms_revisions r
           LEFT JOIN forms_submissions s ON s.form = r.form AND s.idempotency_key = ?
+          LEFT JOIN forms_tombstones t ON t.form = r.form AND t.key_hash = ?
           WHERE r.form = ? ORDER BY r.revision DESC LIMIT 1`)
-        .bind(input.idempotencyKey, name)
+        .bind(input.idempotencyKey, keyHash, name)
         .first<Attempt>(),
     );
     if (!row) return { status: "invalid", errors: { form: "Unknown form." } };
     if (row.receipt !== null) {
       if (row.owner !== guestId) return { status: "forbidden" };
-      return canonicalAnswers(decodeAnswers(row.answers)) === canonicalAnswers(input.answers)
+      return (yield* Effect.promise(() => Replay.matches(row, input.answers, replaySecret)))
         ? { status: "accepted", receipt: row.receipt }
         : { status: "conflict" };
     }
@@ -314,7 +307,8 @@ export function makeForms({ db, options, email, files }: FormsOptions) {
     input: SubmitInput,
     guestId: string,
   ): Effect.fn.Return<SubmitResult> {
-    const form = yield* attempt(name, input, guestId);
+    const keyHash = yield* Effect.promise(() => Replay.hashKey(input.idempotencyKey));
+    const form = yield* attempt(name, input, guestId, keyHash);
     if ("status" in form) return form;
     if (input.locale !== undefined && !form.locales?.includes(input.locale)) {
       return { status: "invalid", errors: { locale: "locale" } };
@@ -337,9 +331,10 @@ export function makeForms({ db, options, email, files }: FormsOptions) {
           (receipt, form, revision, idempotency_key, owner, answers, submitted_at, locale)
           SELECT ?5, ?1, ?2, ?6, ?3, ?7, ?8, ?9
           WHERE ?2 = (SELECT MAX(revision) FROM forms_revisions WHERE form = ?1)
+            AND NOT EXISTS (SELECT 1 FROM forms_tombstones WHERE form = ?1 AND key_hash = ?10)
             AND NOT EXISTS (${Uploads.missing})
           ON CONFLICT (form, idempotency_key) DO NOTHING`)
-        .bind(...fileParams, receipt, input.idempotencyKey, answers, submittedAt, locale),
+        .bind(...fileParams, receipt, input.idempotencyKey, answers, submittedAt, locale, keyHash),
     ];
     if (options.notify && sender) {
       writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));
@@ -347,7 +342,7 @@ export function makeForms({ db, options, email, files }: FormsOptions) {
     if (fileAnswers.length) writes.push(Uploads.claim(db, receipt, uploads));
     const [insert] = yield* Effect.promise(() => db.batch(writes));
     if (insert?.meta.changes) return { status: "accepted", receipt };
-    const concurrent = yield* attempt(name, input, guestId);
+    const concurrent = yield* attempt(name, input, guestId, keyHash);
     if ("status" in concurrent) return concurrent;
     const missing = yield* Effect.promise(() =>
       db
@@ -404,6 +399,7 @@ export function makeForms({ db, options, email, files }: FormsOptions) {
   });
 
   return {
+    ...Retention.makeRetention(db, definitions, replaySecret),
     ...Uploads.makeUploads(db, files, get),
     initialize,
     get,
