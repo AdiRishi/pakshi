@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import {
   environmentSchema,
+  MissingWorkflowBinding,
+  terminalStatuses,
   revisionSchema,
   workflowRunSchema,
   type WorkflowHost,
@@ -27,7 +29,12 @@ interface Start {
 
 export interface WorkflowReport extends WorkflowRun {
   readonly status: "pending" | WorkflowStatus;
-  readonly issue: "host_unavailable" | "signal_pending" | "sdk_unavailable" | null;
+  readonly issue:
+    | "host_unavailable"
+    | "signal_pending"
+    | "sdk_unavailable"
+    | "binding_unavailable"
+    | null;
 }
 
 export class WorkflowConflict extends Error {}
@@ -59,8 +66,7 @@ function encode(value: Json) {
   return text;
 }
 
-const terminal = ["complete", "terminated", "errored", "timed_out", "missing_code"];
-const open = `status NOT IN ('${terminal.join("', '")}')`;
+const open = `status NOT IN ('${[...terminalStatuses].join("', '")}')`;
 const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sdk = ? AND ${open}`;
 const columns = "environment, id, name, revision, sdk, status, issue";
 
@@ -132,13 +138,17 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
       .first<WorkflowReport>();
   }
 
-  async function sendPending(run: WorkflowRun): Promise<WorkflowReport["issue"]> {
+  async function pendingSignals(
+    run: WorkflowRun,
+    mode: "recover" | "inspect",
+  ): Promise<WorkflowReport["issue"]> {
+    const limit = mode === "recover" ? 10 : 0;
     const pending = await db
       .prepare(`SELECT type, payload FROM workflow_signals
-        WHERE environment = ? AND run_id = ? AND sent = 0 ORDER BY rowid LIMIT 10`)
-      .bind(environment, run.id)
+        WHERE environment = ? AND run_id = ? AND sent = 0 ORDER BY rowid LIMIT ?`)
+      .bind(environment, run.id, limit + 1)
       .all<{ type: string; payload: string }>();
-    for (const { type, payload } of pending.results) {
+    for (const { type, payload } of pending.results.slice(0, limit)) {
       try {
         await host.send(run, { type, payload: JSON.parse(payload) });
       } catch {
@@ -150,11 +160,12 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         .bind(environment, run.id, type)
         .run();
     }
-    return null;
+    return pending.results.length > limit ? "signal_pending" : null;
   }
 
-  async function refresh(report: WorkflowReport) {
-    if (terminal.includes(report.status)) return report;
+  async function refresh(report: WorkflowReport, mode: "recover" | "inspect") {
+    if (terminalStatuses.has(report.status) || (mode === "inspect" && report.status === "pending"))
+      return report;
     const { id, name, revision, sdk } = report;
     const run = { environment, id, name, revision, sdk };
     let status = report.status;
@@ -168,16 +179,17 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
           status = "queued";
         }
         status = await host.status(run);
-      } catch {
-        issue = "host_unavailable";
+      } catch (error) {
+        issue =
+          error instanceof MissingWorkflowBinding ? "binding_unavailable" : "host_unavailable";
       }
-      if (!issue && !terminal.includes(status)) issue = await sendPending(run);
+      if (!issue && !terminalStatuses.has(status)) issue = await pendingSignals(run, mode);
     }
     const updated = await db
       .prepare(`UPDATE workflow_runs SET
-      status = CASE WHEN ?1 = 'pending' THEN status ELSE ?1 END, issue = ?2, checked_at = ?3
+      status = CASE WHEN ?1 = 'pending' THEN status ELSE ?1 END, issue = ?2, checked_at = coalesce(?3, checked_at)
       WHERE environment = ?4 AND id = ?5 AND ${open} RETURNING ${columns}`)
-      .bind(status, issue, Date.now(), environment, id)
+      .bind(status, issue, mode === "recover" ? Date.now() : null, environment, id)
       .first<WorkflowReport>();
     const saved = updated ?? (await read(id));
     if (!saved) throw new WorkflowUnavailable();
@@ -204,7 +216,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     if (!existing) throw new Error("Unknown workflow.");
     const { input: saved, ...report } = existing;
     if (saved !== value) throw new WorkflowConflict("The workflow key has a different input.");
-    return refresh(report);
+    return refresh(report, "recover");
   }
 
   async function signal(id: string, event: WorkflowSignal) {
@@ -224,12 +236,13 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     const stored = found?.results[0];
     if (stored && stored.payload !== value)
       throw new WorkflowConflict("The signal already has a different payload.");
-    return inspect(id);
+    const report = await read(id);
+    return report && refresh(report, "recover");
   }
 
   async function inspect(id: string) {
     const report = await read(id);
-    return report && refresh(report);
+    return report && refresh(report, "inspect");
   }
 
   async function recover(limit = 10) {
@@ -238,7 +251,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
       WHERE environment = ? AND ${open} ORDER BY checked_at, rowid LIMIT ?`)
       .bind(environment, z.int().min(1).max(100).parse(limit))
       .all<WorkflowReport>();
-    for (const report of results) await refresh(report);
+    for (const report of results) await refresh(report, "recover");
   }
 
   function authorize(run: WorkflowRun) {

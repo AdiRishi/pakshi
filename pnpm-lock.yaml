@@ -3645,6 +3645,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@repo/sdk-client':
+        specifier: workspace:*
+        version: link:../sdk-client
       zod:
         specifier: 'catalog:'
         version: 4.6.6

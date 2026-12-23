@@ -9,6 +9,7 @@ import {
   WorkflowInUse,
   WorkflowUnavailable,
 } from "../../src/runtime.ts";
+import { standaloneWorkflows } from "../../src/worker.ts";
 
 declare global {
   namespace Cloudflare {
@@ -46,7 +47,7 @@ class Engine implements WorkflowHost {
   }
 }
 
-async function open(host: Engine, environment = "production-trails") {
+async function open(host: WorkflowHost, environment = "production-trails") {
   const sdk: ModuleBinding = {
     async invoke({ cookie, guest, input }) {
       return { signedIn: Boolean(cookie || guest), input };
@@ -119,6 +120,8 @@ it("recovers a saved start and a queued decision on the original implementation 
     issue: "signal_pending",
   });
   host.acceptingEvents = true;
+  expect(await recovered.inspect(run.id)).toMatchObject({ issue: "signal_pending" });
+  expect(host.events.has(run.id)).toBe(false);
   await recovered.recover();
   expect(host.events.get(run.id)).toEqual(approval);
   await recovered.signal(run.id, approval);
@@ -168,4 +171,20 @@ it("keeps matching keys private to each environment and rejects substituted run 
     }),
   ).toEqual({ signedIn: false, input: booking.input });
   expect(host.events.has(run.id)).toBe(false);
+});
+
+it("reports a missing standalone binding and holds its pinned revision for recovery", async () => {
+  const runs = await open(standaloneWorkflows([]));
+  await runs.activate([original]);
+  const run = await runs.start(booking);
+  expect(run).toMatchObject({ status: "pending", issue: "binding_unavailable" });
+  await expect(runs.activate([updated])).rejects.toThrow(WorkflowInUse);
+  const restored = await open(new Engine());
+  expect(await restored.inspect(run.id)).toMatchObject({ status: "pending" });
+  await restored.recover();
+  expect(await restored.inspect(run.id)).toMatchObject({
+    ...original,
+    status: "waiting",
+    issue: null,
+  });
 });

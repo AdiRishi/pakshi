@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./runtime": "./dist/runtime.js"
+    "./runtime": "./dist/runtime.js",
+    "./worker": "./dist/worker.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
@@ -14,6 +15,7 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@repo/protocol": "workspace:*",
+    "@repo/sdk-client": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

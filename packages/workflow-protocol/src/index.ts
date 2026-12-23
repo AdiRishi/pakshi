@@ -1,4 +1,7 @@
 export {
+  terminalStatuses,
+  workflowCodeKey,
+  workflowInstanceId,
   workflowRunSchema,
   type WorkflowHost,
   type WorkflowRevision,
