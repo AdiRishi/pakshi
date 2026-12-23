@@ -12,8 +12,10 @@ import {
 } from "@repo/checkout";
 import { Clock, DateTime, Effect, Option, Schema } from "effect";
 
+import { cartRecovery } from "./carts.js";
 import { fulfilment, type CheckoutModules, type FulfilmentOptions } from "./fulfilment.js";
 import { paymentRuntime, type Payments, type PaymentsOptions } from "./payments.js";
+import * as Recovery from "./recovery.js";
 
 export type { CheckoutPaid } from "./paid-events.js";
 
@@ -91,6 +93,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     fulfilment(options);
   const { payments, checkouts, attempt, resume } = paymentRuntime({
     ...options,
+    carts: cartRecovery({ commerce, customers }),
     fulfil,
     onRefund,
     review: commerce.review,
@@ -215,9 +218,15 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
         },
       });
       if (!fresh) return { status: "unsupported" };
-      const accepted = yield* commerce.accept(claim, checkouts.reservation(fresh, "hold"));
-      if (accepted.status !== "accepted") return { status: "blocked", reason: accepted.status };
+      const reserved = yield* Effect.promise(() =>
+        Recovery.claimedCart(options.attempts, claim.buyer, quote),
+      );
+      if (!reserved) {
+        const accepted = yield* commerce.accept(claim, checkouts.reservation(fresh, "hold"));
+        if (accepted.status !== "accepted") return { status: "blocked", reason: accepted.status };
+      }
       row = yield* Effect.promise(() => checkouts.byKey(key));
+      if (!row && reserved) return { status: "blocked", reason: "conflict" };
       if (!row && state === "held") row = yield* Effect.promise(() => checkouts.insert(fresh));
     }
     const order = row?.terms.fulfilment;

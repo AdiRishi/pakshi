@@ -11,7 +11,7 @@ import { staffOperations } from "./staff.js";
 import { table, type Database } from "./writes.js";
 
 export type { DiscountHook } from "@repo/carts";
-export type { Settlement } from "./purchases.js";
+export { AcceptedCart, type Settlement } from "./purchases.js";
 export type * from "@repo/commerce-contract/site";
 
 export interface CommerceOptions {

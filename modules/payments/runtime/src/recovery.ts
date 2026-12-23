@@ -4,13 +4,18 @@ import { Amount, Attempt, type PurchaseKey } from "@repo/checkout";
 import { Schema } from "effect";
 
 export type Attempts = Pick<R2Bucket, "get" | "put">;
+const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
+const ArchivedAttempt = Schema.Struct({
+  ...Attempt.fields,
+  cart: Schema.optionalKey(Schema.Struct({ key: hash, digest: hash })),
+});
 export interface Snapshot {
-  readonly attempt: Attempt;
+  readonly attempt: typeof ArchivedAttempt.Type;
   readonly sessionId: string | null;
 }
 
-const encode = Schema.encodeSync(Schema.fromJsonString(Attempt));
-const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Attempt));
+const encode = Schema.encodeSync(Schema.fromJsonString(ArchivedAttempt));
+const decode = Schema.decodeUnknownSync(Schema.fromJsonString(ArchivedAttempt));
 const sameAttempt = Schema.toEquivalence(Attempt);
 const absent = { onlyIf: new Headers({ "If-None-Match": "*" }) };
 
@@ -68,9 +73,33 @@ export async function byKey(bucket: Attempts, scope: PurchaseKey) {
   return snapshot;
 }
 
-export async function preserve(bucket: Attempts, attempt: Attempt) {
+interface CartRevision {
+  readonly cartId: string;
+  readonly revision: string;
+}
+
+function cartKey(buyer: string, { cartId, revision }: CartRevision) {
+  return digest(JSON.stringify([buyer, cartId, revision]));
+}
+
+export async function claimedCart(bucket: Attempts, buyer: string, cart: CartRevision) {
+  return (await bucket.get("payments/carts/" + (await cartKey(buyer, cart)))) !== null;
+}
+
+export async function preserve(
+  bucket: Attempts,
+  attempt: Attempt,
+  cart?: CartRevision & { readonly body: string },
+) {
   const { checkoutId } = attempt;
-  if (!(await bind(bucket, "payments/attempts/" + checkoutId, encode(attempt)))) return null;
+  let archived: Snapshot["attempt"] = attempt;
+  if (cart) {
+    // Competing quotes can share a cart revision even when the restored D1 has no claim.
+    const key = await cartKey(attempt.buyer, cart);
+    if (!(await bind(bucket, "payments/carts/" + key, cart.body))) return null;
+    archived = { ...attempt, cart: { key, digest: await digest(cart.body) } };
+  }
+  if (!(await bind(bucket, "payments/attempts/" + checkoutId, encode(archived)))) return null;
   // Only the first writer of this key may open a session, even if D1 is rewound.
   const index = await key(attempt);
   if (await bucket.put(index, checkoutId, absent)) return "start";

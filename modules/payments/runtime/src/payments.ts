@@ -18,6 +18,7 @@ import {
 import { initializeWithConstraintChange } from "@repo/d1";
 import { Clock, Effect, Option } from "effect";
 
+import type { cartRecovery } from "./carts.js";
 import * as Checkouts from "./checkouts.js";
 import * as Recovery from "./recovery.js";
 import * as Refunds from "./refunds.js";
@@ -79,10 +80,12 @@ export function paymentRuntime({
   fulfil,
   onRefund,
   onExpired,
+  carts,
   review,
 }: PaymentsOptions & {
   onExpired?: (attempt: Attempt) => Effect.Effect<void>;
   review?: Parameters<typeof staffPayments>[1];
+  carts?: ReturnType<typeof cartRecovery>;
 }) {
   const checkouts = Checkouts.makeCheckouts(db, attempts);
   const providers = [provider, ...previousProviders];
@@ -154,10 +157,16 @@ export function paymentRuntime({
       const now = yield* Clock.currentTimeMillis;
       const claimed = yield* Effect.promise(() => checkouts.claim(checkoutId, now));
       if (claimed) {
-        if (adapter && claimed.status === "creating") {
-          const operation = yield* tryExternal(() => Recovery.preserve(attempts, claimed));
+        let dueAt = source === "drain" ? now + Checkouts.leaseMillis : now;
+        if (claimed.status === "creating") {
+          const cart = carts && (yield* carts.capture(claimed));
+          const operation =
+            cart !== null &&
+            (adapter || claimed.terms.amount === 0) &&
+            (yield* tryExternal(() => Recovery.preserve(attempts, claimed, cart)));
           if (operation && (yield* Effect.promise(() => checkouts.begin(claimed)))) {
-            session = yield* observe(claimed, adapter, operation);
+            if (claimed.terms.amount === 0) dueAt = now;
+            else if (adapter) session = yield* observe(claimed, adapter, operation);
           }
         } else if (adapter) {
           session = yield* observe(
@@ -166,7 +175,6 @@ export function paymentRuntime({
             claimed.sessionId ? { sessionId: claimed.sessionId } : "recover",
           );
         }
-        const dueAt = source === "drain" ? now + Checkouts.leaseMillis : now;
         yield* Effect.promise(() => checkouts.release(claimed, dueAt));
       }
       const current = yield* Effect.promise(() => checkouts.find(checkoutId));
