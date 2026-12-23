@@ -35,7 +35,8 @@ async function saveLink(response: Response, target: Target, kind: "invite" | "re
   if (Option.isNone(link)) throw new Error("Studio returned an invalid link.");
   const file = kind === "invite" ? "owner-invite" : "password-reset";
   const path = join(target.directory, file + "-" + crypto.randomUUID() + ".txt");
-  const studio = new URL("studio/", target.staff).href;
+  // A distinct document URL lets the browser warn about unsaved edits before Studio changes.
+  const studio = new URL("studio/?access", target.staff).href;
   await writeFile(path, studio + "#" + kind + "=" + encodeURIComponent(link.value.token) + "\n", {
     mode: 0o600,
     flag: "wx",

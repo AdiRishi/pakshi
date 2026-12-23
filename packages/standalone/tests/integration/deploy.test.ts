@@ -142,7 +142,7 @@ await test("writes the selected member's reset link only to a private file for t
   assert.ok(result.resetFile.startsWith(stateDirectory + "/"));
   const link = new URL(readFileSync(result.resetFile, "utf8").trim());
   assert.equal(link.origin + link.pathname, "https://walks-runtime.test.workers.dev/studio/");
-  assert.equal(link.search, "");
+  assert.equal(link.search, "?access");
   assert.ok(link.hash === "#reset=" + resetToken);
   active.delete("walks-runtime");
   await assert.rejects(resetStaffPassword(selected, host), /Deployment changed/u);

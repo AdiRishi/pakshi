@@ -7,12 +7,12 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { sessionQuery } from "./api.ts";
 import { AcceptInvitation } from "./auth/accept-invitation.tsx";
 import { AuthFrame } from "./auth/frame.tsx";
-import { AuthLinkGuard, takeAuthLink, type AuthLink, type LinkGuard } from "./auth/link.ts";
+import type { AuthLink } from "./auth/link.ts";
 import { ResetPassword, SignIn, SignInAgain } from "./auth/sign-in.tsx";
 import { LoadFailed } from "./components/states.tsx";
 import { ToastProvider } from "./components/toasts.tsx";
@@ -21,25 +21,9 @@ import { SessionProvider } from "./session.ts";
 
 export function App({ link }: { link: AuthLink | undefined }) {
   const [client] = useState(createClient);
-  const [guards] = useState(() => new Set<LinkGuard>());
   const [access, setAccess] = useState<AuthLink | { kind: "changed"; email: string } | undefined>(
     link,
   );
-
-  // Opening a private link in a tab that already shows Studio only changes the hash. This
-  // listener precedes the router's, which would otherwise rewrite the token as a path.
-  useEffect(() => {
-    function onPopState(event: PopStateEvent) {
-      const current = guards.values().next().value;
-      const next = takeAuthLink(current?.location());
-      if (next === undefined) return;
-      event.stopImmediatePropagation();
-      if (current) current.confirm(() => setAccess(next));
-      else setAccess(next);
-    }
-    addEventListener("popstate", onPopState);
-    return () => removeEventListener("popstate", onPopState);
-  }, [guards]);
 
   function screen() {
     if (access?.kind === "invite")
@@ -67,9 +51,7 @@ export function App({ link }: { link: AuthLink | undefined }) {
 
   return (
     <QueryClientProvider client={client}>
-      <AuthLinkGuard value={guards}>
-        <ToastProvider>{screen()}</ToastProvider>
-      </AuthLinkGuard>
+      <ToastProvider>{screen()}</ToastProvider>
     </QueryClientProvider>
   );
 }

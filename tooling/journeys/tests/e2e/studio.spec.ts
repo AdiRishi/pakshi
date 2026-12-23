@@ -319,7 +319,7 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   });
 });
 
-test("opening a password reset in a dirty editor keeps the draft until staff leave", async ({
+test("staff can cancel a password reset navigation without losing unsaved edits", async ({
   weekendWalks,
   page,
 }) => {
@@ -331,24 +331,21 @@ test("opening a password reset in a dirty editor keeps the draft until staff lea
   await title.fill("Clifftop circuit");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   const editor = page.url();
-  const reset = new URL("studio/#reset=example", run.staffURL).href;
-  await page.goto(reset);
-  const stay = page.getByRole("button", { name: "Keep editing" });
-  await expect(stay).toBeVisible();
-  await stay.click();
+  const reset = new URL("studio/?access#reset=example", run.staffURL).href;
+  const warning = page.waitForEvent("dialog");
+  const navigation = page.goto(reset).catch(() => null);
+  const prompt = await warning;
+  expect(prompt.type()).toBe("beforeunload");
+  await prompt.dismiss();
+  await navigation;
   await expect(page).toHaveURL(editor);
   await expect(title).toHaveValue("Clifftop circuit");
   await page.goBack();
-  await stay.click();
+  await page.getByRole("button", { name: "Keep editing" }).click();
   await expect(page).toHaveURL(editor);
   await expect(title).toHaveValue("Clifftop circuit");
-  await page.goBack();
-  await page.getByRole("button", { name: "Leave", exact: true }).click();
-  await page.getByRole("link", { name: "New entry" }).click();
-  await title.fill("Second draft");
-  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(reset);
-  await page.getByRole("button", { name: "Leave", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reset your Studio password" })).toBeVisible();
-  expect(page.url()).not.toContain("reset=");
+  expect(page.url()).toBe(new URL("studio/", run.staffURL).href);
 });

@@ -46,7 +46,7 @@ function InviteForm({ onClose, onIssued }: InviteFormProps) {
     onSuccess: ({ token }, input) => {
       onIssued({
         email: input.email,
-        link: `${location.origin}${location.pathname}#invite=${encodeURIComponent(token)}`,
+        link: `${location.origin}${location.pathname}?access#invite=${encodeURIComponent(token)}`,
       });
       return client.invalidateQueries({ queryKey: teamQuery.queryKey });
     },
