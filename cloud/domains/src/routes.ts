@@ -16,19 +16,31 @@ export const targetSchema = z.object({
 });
 export type Target = z.infer<typeof targetSchema>;
 
-export function runtimeName({ project, environment }: Target) {
-  return `runtime-${environment}-${project}`;
+export function runtimeName({ project, environment }: Target, attempt?: string) {
+  if (attempt === undefined) return `runtime-${environment}-${project}`;
+  const id = createHash("sha256")
+    .update(JSON.stringify([project, environment, attempt]))
+    .digest("hex");
+  return "runtime-" + id.slice(0, 40);
 }
 
-export const gatewayPropsSchema = targetSchema
-  .extend({ runtime: z.string(), nonce: digestSchema })
-  .strict()
-  .refine((props) => props.runtime === runtimeName(props), "Unexpected Runtime");
+const runtimeBinding = targetSchema.extend({
+  runtime: z.string(),
+  runtimeAttempt: z.uuidv4().optional(),
+});
 
-export function readinessProof(nonce: string, runId: string) {
-  return createHash("sha256")
-    .update(JSON.stringify([nonce, runId]))
-    .digest("hex");
+function matchesRuntime(binding: z.infer<typeof runtimeBinding>) {
+  return binding.runtime === runtimeName(binding, binding.runtimeAttempt);
+}
+
+export const gatewayPropsSchema = runtimeBinding
+  .extend({ nonce: digestSchema })
+  .strict()
+  .refine(matchesRuntime, "Unexpected Runtime");
+
+export function readinessProof(nonce: string, runId: string, runtimeAttempt?: string) {
+  const identity = runtimeAttempt === undefined ? [nonce, runId] : [nonce, runId, runtimeAttempt];
+  return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 
 const releaseSchema = targetSchema.extend({
@@ -55,8 +67,9 @@ export function routeKey(hostname: string) {
 }
 
 const route = releaseSchema.extend({
+  ...runtimeBinding.shape,
+  previousBuildId: digestSchema.optional(),
   hostname: hostnameSchema,
-  runtime: z.string(),
   site: z.string(),
   owner: operatorSchema,
   activatedBy: operatorSchema,
@@ -68,7 +81,7 @@ export const routeSchema = z
     route.extend({ environment: z.literal("production") }).strict(),
     route.extend({ environment: z.literal("preview"), expiresAt: z.int().positive() }).strict(),
   ])
-  .refine((record) => record.runtime === runtimeName(record), "Unexpected Runtime")
+  .refine(matchesRuntime, "Unexpected Runtime")
   .refine((record) => record.site === siteName(record), "Unexpected Site Worker");
 export type Route = z.infer<typeof routeSchema>;
 

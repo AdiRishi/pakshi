@@ -41,17 +41,20 @@ export async function runOperator(argv: string[]) {
       "pull",
       "invite-owner",
       "reset-password",
+      "upgrade-runtime",
       "domain",
       "inspect",
       "backup",
     ].includes(action)
   )
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | pull <project> <build-id> <directory> | invite-owner <project> <email> | reset-password <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | upgrade-runtime <project> | pull <project> <build-id> <directory> | invite-owner <project> <email> | reset-password <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
     );
   const issueLink = action === "invite-owner" || action === "reset-password";
-  if (issueLink && (!project || !selection || args.length !== 1))
+  if (issueLink && (!project || args.length !== 1))
     throw new Error("Provide one project and one staff email address.");
+  const upgrading = action === "upgrade-runtime";
+  if (upgrading && args.length) throw new Error("upgrade-runtime takes only a project.");
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
   lockOperator(lock);
   const host = await openHost(directory, action);
@@ -72,15 +75,15 @@ export async function runOperator(argv: string[]) {
   if (!control.operators.some((o) => o.id === actor)) throw new Error("Unknown operator.");
   const token = secret("operator-" + actor);
   const api = createControl(url, token);
-  const runtime = runtimeName(target);
+  const originalRuntime = runtimeName(target);
   const namespace = resources[environment];
-  const runId = runtime + "-" + host.host;
+  const runId = originalRuntime + "-" + host.host;
   const environmentTarget = {
     accountId: auth.accountId,
     stateDirectory,
-    name: host.host + "-" + runtime,
+    name: host.host + "-" + originalRuntime,
   };
-  async function verifiedStorage(build: ReleaseBuild) {
+  async function verifiedStorage(build: ReleaseBuild, runtime: string) {
     const storage = await installedStorage(environmentTarget, build.config);
     const runtimeVersion = await verifyRuntimeStorage(auth, {
       ...storage,
@@ -104,10 +107,10 @@ export async function runOperator(argv: string[]) {
       api,
       provider: createDomainProvider(auth),
       activeDeployment,
-      async syncOrigin({ buildId, hostname, active }) {
+      async syncOrigin({ buildId, runtime, hostname, active }) {
         const { build } = await api.get(project, buildId);
         if (!build.config.auth) return;
-        const { storage } = await verifiedStorage(build);
+        const { storage } = await verifiedStorage(build, runtime);
         await syncAuthOrigin(auth, { databaseId: storage.databaseId, hostname, active });
       },
       db: lock,
@@ -123,12 +126,19 @@ export async function runOperator(argv: string[]) {
     console.log(JSON.stringify({ buildId: build.id, uploadedBy, destination }));
     return;
   }
-  const { role, route, hostname, ...identity } = await api.current(project);
+  const { role, route, hostname, ...identity } = upgrading
+    ? await api.upgradeTarget(project, host.activationToken)
+    : await api.current(project);
   if (
     (role !== "publisher" && role !== "owner") ||
     identity.owner !== owner ||
     identity.environment !== environment ||
-    hostname !== control.projects.find((p) => p.project === project)?.hostname
+    hostname !== control.projects.find((p) => p.project === project)?.hostname ||
+    (route &&
+      (route.project !== project ||
+        route.environment !== environment ||
+        route.owner !== owner ||
+        route.hostname !== hostname))
   )
     throw new Error("Project ownership, hosting or permissions changed.");
   if (action === "inspect" || action === "backup") {
@@ -137,7 +147,7 @@ export async function runOperator(argv: string[]) {
     if (!route) throw new Error("Publish a site before inspecting or backing it up.");
     if (args.length > 1) throw new Error("Expected one receipt or backup destination.");
     const { build } = await api.get(project, route.buildId);
-    const { storage, runtimeVersion } = await verifiedStorage(build);
+    const { storage, runtimeVersion } = await verifiedStorage(build, route.runtime);
     const deployment = {
       host: "managed" as const,
       project,
@@ -162,9 +172,9 @@ export async function runOperator(argv: string[]) {
   }
   if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())
     throw new Error("Preview expired.");
-  if (!selection) throw new Error("Choose a build.");
   const staff = url + "/projects/" + project + "/staff/";
   if (issueLink) {
+    if (!selection) throw new Error("Provide a staff email address.");
     if (role !== "owner" || actor !== owner)
       throw new Error("Use the configured project owner to issue a private Studio link.");
     const recipient = {
@@ -186,8 +196,18 @@ export async function runOperator(argv: string[]) {
     console.log(JSON.stringify(result));
     return;
   }
+  if (upgrading && (role !== "owner" || actor !== owner))
+    throw new Error("Only the project owner can upgrade the Runtime.");
+  if (upgrading && route && route.deployment > 1 && !route.runtimeAttempt && !route.previousBuildId)
+    throw new Error(
+      "This route lacks the previous build ID. Publish a different compatible site build before upgrading so open tabs keep their assets.",
+    );
+  const selected = upgrading ? route?.buildId : selection;
+  if (!selected)
+    throw new Error(upgrading ? "Publish a site before upgrading its Runtime." : "Choose a build.");
   const [, flag, confirm] = args;
   if (
+    !upgrading &&
     args.length !== 1 &&
     (args.length !== 3 ||
       (flag !== "--confirm-existing-runtime" && flag !== "--confirm-not-sent") ||
@@ -196,22 +216,29 @@ export async function runOperator(argv: string[]) {
     throw new Error("Expected a build and one optional Runtime confirmation.");
   if (confirm && (role !== "owner" || actor !== owner))
     throw new Error("Only the project owner can confirm an existing Runtime.");
-  const stored = digestSchema.safeParse(selection);
+  const stored = digestSchema.safeParse(selected);
   const build = stored.success
     ? (await api.get(project, stored.data)).build
-    : decodeBuild(readFileSync(selection));
-  const previous = route ? (await api.get(project, route.buildId)).build : undefined;
+    : decodeBuild(readFileSync(selected));
+  const previous =
+    route && route.buildId !== build.id ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);
+  const attempt = randomUUID();
+  const runtimeAttempt = upgrading ? attempt : route?.runtimeAttempt;
+  const runtime = runtimeName(target, runtimeAttempt);
+  const nonce = randomBytes(32).toString("hex");
+  const expectedReady = readinessProof(nonce, runId, runtimeAttempt);
   const plan = await prepareRuntime({
     auth,
     db: lock,
     storage: environmentTarget,
     credentials: host.credentials,
-    routed: route !== null,
+    route,
+    upgrade: upgrading ? { name: runtime, expectedReady } : undefined,
     confirm: flag === "--confirm-existing-runtime" ? confirm : undefined,
     notSent: flag === "--confirm-not-sent" ? confirm : undefined,
     runtime: {
-      name: runtime,
+      name: originalRuntime,
       namespace: namespace.runtimes,
       config: build.config,
       siteOrigin: "https://" + hostname,
@@ -222,19 +249,20 @@ export async function runOperator(argv: string[]) {
   });
   if (!stored.success) await api.upload(project, build);
   const verifyRuntime = plan.install ? await plan.install() : plan.verify;
-  await probe(
-    fetch,
-    new URL(staff + "initialize"),
-    { method: "POST", headers: { Authorization: "Bearer " + token } },
-    runId,
-  );
+  if (!upgrading)
+    await probe(
+      fetch,
+      new URL(staff + "initialize"),
+      { method: "POST", headers: { Authorization: "Bearer " + token } },
+      runId,
+    );
   const siteURL = "https://" + hostname + "/";
   const headers = { "X-Pakshi-Access": secret("access-" + project) };
   let live = route;
-  if (live?.buildId !== build.id) {
+  if (plan.resume) {
+    await probe(fetch, new URL("api/ready", siteURL), { headers }, plan.resume);
+  } else if (upgrading || live?.buildId !== build.id) {
     const deployment = route?.deployment ?? 0;
-    const nonce = randomBytes(32).toString("hex");
-    const expectedReady = readinessProof(nonce, runId);
     const activation = {
       expectedReady,
       owner,
@@ -242,18 +270,28 @@ export async function runOperator(argv: string[]) {
       environment,
       buildId: build.id,
       deployment,
-      attempt: randomUUID(),
+      attempt,
     };
+    const upgrade = upgrading ? { ...activation, upgradeRuntime: true as const } : undefined;
+    if (upgrade && (await api.initializeRuntime(project, upgrade, host.activationToken)) !== runId)
+      throw new Error("The staged Runtime did not confirm the expected environment.");
     const site = {
       name: siteName({ ...activation, project, deployment: deployment + 1 }),
       namespace: namespace.sites,
       service: host.host + "-gateway-" + environment,
-      props: { project, environment, runtime, nonce },
+      props: { project, environment, runtime, nonce, ...(runtimeAttempt && { runtimeAttempt }) },
     };
-    await stageSite(auth, { ...site, build, previous });
+    const retained =
+      upgrading && route?.previousBuildId
+        ? (await api.get(project, route.previousBuildId)).build
+        : previous;
+    await stageSite(auth, { ...site, build, previous: retained });
     await verifySiteBinding(auth, site);
+    await plan.verifyLive?.();
     await verifyRuntime();
-    live = await api.activate(project, activation, host.activationToken);
+    live = await api.activate(project, upgrade ?? activation, host.activationToken);
+    if (live.site !== site.name || live.runtime !== runtime)
+      throw new Error("The control API selected a different site or Runtime.");
     await probe(fetch, new URL("api/ready", siteURL), { headers }, expectedReady);
   }
   const page = await fetch(siteURL, {
@@ -262,10 +300,15 @@ export async function runOperator(argv: string[]) {
     signal: AbortSignal.timeout(10000),
   });
   await page.body?.cancel();
-  if (page.status !== 200 || page.headers.get("X-Pakshi-Deployment") !== String(live.deployment))
+  if (
+    !live ||
+    page.status !== 200 ||
+    page.headers.get("X-Pakshi-Deployment") !== String(live.deployment)
+  )
     throw new Error("The site is not serving the selected deployment.");
   await verifyAssets({ site: siteURL, build, headers });
   await verifyRuntime();
+  plan.complete?.();
   const headerFile =
     role === "owner" ? join(host.credentials, "staff-" + project + ".header") : undefined;
   if (headerFile) writeFileSync(headerFile, "Authorization: Bearer " + token, { mode: 0o600 });
@@ -279,6 +322,7 @@ export async function runOperator(argv: string[]) {
       accessFile,
       buildId: live.buildId,
       deployment: live.deployment,
+      runtime: live.runtime,
     }),
   );
 }

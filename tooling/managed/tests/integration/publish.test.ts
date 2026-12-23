@@ -1,11 +1,25 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempDisposableSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
-import { siteName, type Route } from "@repo/domains";
+import {
+  gatewayPropsSchema,
+  readinessProof,
+  runtimeName,
+  siteName,
+  type Route,
+} from "@repo/domains";
 import { encodeBuild, sealBuild } from "@repo/release-format";
 import { z } from "zod";
 
@@ -15,6 +29,7 @@ const accountId = "a".repeat(32);
 const installation = "private-aaaaaaaa";
 const hostname = installation + "-site-walks.example.workers.dev";
 const databaseId = "e91bdbb3-7cfe-47c7-bdc6-02541bc28718";
+const originalRuntime = "runtime-production-walks";
 const providers = {
   PAKSHI_AUTH_EMAIL_FROM: "login@example.org",
   PAKSHI_EMAIL_FROM: "forms@example.org",
@@ -35,10 +50,14 @@ interface Current {
   role: "owner" | "publisher";
 }
 
-interface Cloud {
+interface Script {
   deployment: string;
   bindings: z.infer<typeof metadata>["bindings"];
+}
+
+interface Cloud extends Script {
   ready: string;
+  delayed?: () => string;
   fault?:
     | "offline"
     | "reject"
@@ -47,34 +66,50 @@ interface Cloud {
     | "replace-after-upload"
     | "replace-before-activation"
     | "replace-before-success"
+    | "delay-upload"
+    | "reject-initialize"
+    | "wrong-run"
+    | "lose-activation"
+    | "wrong-gateway"
+    | "replace-candidate"
     | "change-settings";
 }
 
-function build(layout: string) {
+function build(layout: string, buckets: boolean, asset?: string) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   return sealBuild({
     config: {
       auth: { id: "auth" },
+      ...(buckets && { media: { id: "media" } }),
       forms: {
         id: "forms",
         notify: "staff",
         webhook: "dispatch",
-        definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+        definitions: {
+          walk: {
+            controls: buckets ? ["text", "file"] : ["text"],
+            required: {},
+            initialQuestions: [],
+          },
+        },
       },
     },
     mainModule: "site.js",
     modules: [file("site.js")],
-    assets: [],
+    assets: asset ? [{ path: asset, bytes: Buffer.from(asset) }] : [],
     source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
       file,
     ),
   });
 }
 
-function operator(t: TestContext) {
+function operator(t: TestContext, buckets = false) {
   const state = mkdtempDisposableSync(join(tmpdir(), "managed-publish-"));
+  const database = new DatabaseSync(":memory:");
+  if (buckets) database.exec("CREATE TABLE media_assets (status TEXT, created_at INTEGER)");
   const original = process.env;
   t.after(() => {
+    database.close();
     process.env = original;
     state.remove();
   });
@@ -103,7 +138,13 @@ function operator(t: TestContext) {
   };
   const current: Current = { route: null, role: "owner" };
   const cloud: Cloud = { deployment: "", bindings: [], ready: "" };
+  const scripts = new Map<string, Script>([[originalRuntime, cloud]]);
+  const sites = new Map<string, { module: string; props: z.infer<typeof gatewayPropsSchema> }>();
+  const initialized = new Set<string>();
+  const runId = (name: string) =>
+    scripts.get(name)?.bindings.find((b) => b.name === "RUN_ID")?.text;
   const builds = new Map<string, Uint8Array>();
+  const assets = new Set<string>();
   const output: string[] = [];
   t.mock.method(console, "log", (message: string) => output.push(message));
   const success = <T>(result: T) => Response.json({ success: true, result, errors: [] });
@@ -116,6 +157,8 @@ function operator(t: TestContext) {
     const path = url.pathname.replace("/client/v4/accounts/" + accountId, "");
     if (url.hostname === hostname) {
       if (path === "/api/ready") return new Response(cloud.ready);
+      if (path.startsWith("/assets/"))
+        return assets.has(path) ? new Response(path.slice(1)) : new Response(null, { status: 404 });
       if (cloud.fault === "site-unavailable") return new Response(null, { status: 503 });
       if (cloud.fault === "replace-before-success") cloud.deployment = "out-of-band";
       if (cloud.fault === "change-settings")
@@ -125,6 +168,20 @@ function operator(t: TestContext) {
       });
     }
     if (path === "/projects/walks") return Response.json({ ...current, ...project, hostname });
+    if (path === "/projects/walks/upgrade-runtime") {
+      if (request.headers.get("X-Pakshi-Activation") !== "a".repeat(64) || current.role !== "owner")
+        return new Response("Forbidden", { status: 403 });
+      if (request.method === "GET") return Response.json({ ...current, ...project, hostname });
+      const plan = z
+        .object({ attempt: z.uuidv4(), upgradeRuntime: z.literal(true) })
+        .parse(await request.json());
+      const name = runtimeName(project, plan.attempt);
+      if (cloud.fault === "reject-initialize")
+        return new Response("Cannot migrate", { status: 400 });
+      if (cloud.fault === "wrong-run") return new Response("wrong");
+      initialized.add(name);
+      return new Response(runId(name));
+    }
     if (path.startsWith("/projects/walks/builds/")) {
       const id = path.slice("/projects/walks/builds/".length);
       if (request.method === "PUT") {
@@ -133,8 +190,11 @@ function operator(t: TestContext) {
       }
       return new Response(builds.get(id), { headers: { "X-Pakshi-Uploaded-By": "club" } });
     }
-    if (path === "/projects/walks/staff/initialize")
-      return new Response(cloud.bindings.find((b) => b.name === "RUN_ID")?.text);
+    if (path === "/projects/walks/staff/initialize") {
+      const name = current.route?.runtime ?? originalRuntime;
+      initialized.add(name);
+      return new Response(runId(name));
+    }
     if (path === "/projects/walks/activate") {
       const plan = z
         .object({
@@ -142,9 +202,9 @@ function operator(t: TestContext) {
           buildId: z.string(),
           attempt: z.string(),
           expectedReady: z.string(),
+          upgradeRuntime: z.literal(true).optional(),
         })
         .parse(await request.json());
-      cloud.ready = plan.expectedReady;
       const release = {
         project: project.project,
         environment: project.environment,
@@ -152,15 +212,29 @@ function operator(t: TestContext) {
         attempt: plan.attempt,
         buildId: plan.buildId,
       };
+      const runtimeAttempt = plan.upgradeRuntime ? plan.attempt : current.route?.runtimeAttempt;
+      const runtime = runtimeName(project, runtimeAttempt);
+      const site = siteName(release);
+      const props = sites.get(site)?.props;
+      const id = runId(runtime);
+      if (!props || props.runtime !== runtime || !id || !initialized.has(runtime))
+        return new Response("No ready Runtime", { status: 502 });
+      cloud.ready = readinessProof(props.nonce, id, runtimeAttempt);
+      if (cloud.ready !== plan.expectedReady) return new Response("Wrong proof", { status: 502 });
       current.route = {
         ...release,
+        previousBuildId: plan.upgradeRuntime
+          ? current.route?.previousBuildId
+          : current.route?.buildId,
         hostname,
-        site: siteName(release),
-        runtime: "runtime-production-walks",
+        site,
+        runtime,
+        runtimeAttempt,
         activatedBy: "club",
         owner: "club",
         accessDigest: "b".repeat(64),
       };
+      if (cloud.fault === "lose-activation") throw new Error("Lost activation reply");
       return Response.json(current.route);
     }
     if (path === "/workers/subdomain") return success({ subdomain: "example" });
@@ -188,9 +262,28 @@ function operator(t: TestContext) {
       const { name } = z.object({ name: z.string() }).parse(await request.json());
       return success({ name, uuid: databaseId });
     }
+    if (path === "/d1/database/" + databaseId + "/query") {
+      const { sql, params } = z
+        .object({ sql: z.string(), params: z.array(z.string()) })
+        .parse(await request.json());
+      const results = database.prepare(sql).all(...params);
+      return success([{ success: true, results }]);
+    }
+    if (path === "/r2/buckets" && request.method === "POST") {
+      const { name } = z.object({ name: z.string() }).parse(await request.json());
+      return success({ name, jurisdiction: "default", location: "APAC" });
+    }
+    if (path.startsWith("/r2/buckets/")) {
+      if (path.endsWith("/domains/custom")) return success({ domains: [] });
+      if (path.endsWith("/domains/managed")) return success({ enabled: false });
+      if (path.endsWith("/lifecycle") || path.endsWith("/cors")) return success({ rules: [] });
+      return Response.json({ success: false, errors: [{ code: 10006 }] }, { status: 404 });
+    }
     const runtime =
-      "/workers/dispatch/namespaces/production-runtimes/scripts/runtime-production-walks";
-    if (path === runtime && request.method === "PUT") {
+      /^\/workers\/dispatch\/namespaces\/production-runtimes\/scripts\/([^/]+)(?:\/settings)?$/u.exec(
+        path,
+      )?.[1];
+    if (runtime && request.method === "PUT") {
       if (cloud.fault === "offline") throw new Error("offline");
       if (cloud.fault === "reject")
         return Response.json(
@@ -199,55 +292,109 @@ function operator(t: TestContext) {
         );
       const body = init?.body;
       assert.ok(body instanceof FormData);
-      cloud.bindings = metadata.parse(JSON.parse(z.string().parse(body.get("metadata")))).bindings;
-      cloud.deployment = randomUUID();
+      const { bindings } = metadata.parse(JSON.parse(z.string().parse(body.get("metadata"))));
+      const deployment = randomUUID();
+      const commit = () => {
+        if (runtime === originalRuntime) Object.assign(cloud, { deployment, bindings });
+        else scripts.set(runtime, { deployment, bindings });
+        return runtime;
+      };
+      if (cloud.fault === "delay-upload") {
+        cloud.delayed = commit;
+        throw new Error("Timed out");
+      }
+      commit();
       if (cloud.fault === "lose-reply") throw new Error("Lost reply");
-      const deployment = cloud.deployment;
       if (cloud.fault === "replace-after-upload") cloud.deployment = randomUUID();
       return success({ deployment_id: deployment });
     }
-    if (path === runtime)
-      return cloud.deployment
-        ? success({ script: { deployment_id: cloud.deployment } })
-        : success({ dispatch_namespace: "production-runtimes", script: null });
-    if (path === runtime + "/settings")
-      return cloud.deployment
+    if (runtime) {
+      const script = scripts.get(runtime);
+      if (!path.endsWith("/settings"))
+        return script?.deployment
+          ? success({ script: { deployment_id: script.deployment } })
+          : success({ dispatch_namespace: "production-runtimes", script: null });
+      return script?.deployment
         ? success({
-            bindings: cloud.bindings.map(({ type, name, ...rest }) =>
+            bindings: script.bindings.map(({ type, name, ...rest }) =>
               type === "secret_text" ? { type, name } : { type, name, ...rest },
             ),
           })
         : missing();
+    }
     if (path.startsWith("/workers/dispatch/namespaces/production-sites/scripts/")) {
+      if (path.endsWith("/assets-upload-session")) {
+        const { manifest } = z
+          .object({ manifest: z.record(z.string(), z.unknown()) })
+          .parse(await request.json());
+        assets.clear();
+        for (const path of Object.keys(manifest)) assets.add(path);
+        return success({ jwt: "completed", buckets: [] });
+      }
       if (cloud.fault === "replace-before-activation") cloud.deployment = "out-of-band";
       if (path.endsWith("/bindings"))
         return success([
-          { name: "PAKSHI", type: "service", service: installation + "-gateway-production" },
+          {
+            name: "PAKSHI",
+            type: "service",
+            service:
+              cloud.fault === "wrong-gateway" ? "other" : installation + "-gateway-production",
+          },
         ]);
-      if (request.method === "PUT") return success({});
+      if (request.method === "PUT") {
+        const name = path.split("/").at(-1);
+        const body = init?.body;
+        assert.ok(name && body instanceof FormData);
+        const worker = body.get("site.js");
+        assert.ok(worker instanceof File);
+        const { bindings } = metadata.parse(JSON.parse(z.string().parse(body.get("metadata"))));
+        const props = gatewayPropsSchema.parse(bindings.find((b) => b.name === "PAKSHI")?.props);
+        const candidate = scripts.get(props.runtime);
+        if (cloud.fault === "replace-candidate" && candidate) candidate.deployment = "out-of-band";
+        sites.set(name, { module: await worker.text(), props });
+        return success({});
+      }
     }
     throw new Error("Unexpected request " + path);
   };
   t.mock.method(globalThis, "fetch", send);
-  function save(layout: string) {
-    const release = build(layout);
+  function save(layout: string, asset?: string) {
+    const release = build(layout, buckets, asset);
     const file = join(state.path, release.id);
     writeFileSync(file, encodeBuild(release));
     return { id: release.id, file };
   }
-  async function publish(selection: string, ...flags: string[]) {
+  async function run(action: string, ...args: string[]) {
     writeFileSync(
       join(state.path, "host.json"),
       JSON.stringify({ name: "private", accountId, projects: [project] }),
     );
-    return runOperator([state.path, "publish", "walks", selection, ...flags]);
+    return runOperator([state.path, action, "walks", ...args]);
   }
+  const publish = (selection: string, ...flags: string[]) => run("publish", selection, ...flags);
+  const upgrade = (...args: string[]) => run("upgrade-runtime", ...args);
   const ledger = join(state.path, "operator.sqlite");
   function withoutProviderRecord() {
     renameSync(ledger, ledger + ".backup");
     cloud.bindings = cloud.bindings.filter(({ name }) => name !== "PROVIDER_FINGERPRINT");
   }
-  return { save, publish, project, current, cloud, output, builds, ledger, withoutProviderRecord };
+  return {
+    save,
+    publish,
+    upgrade,
+    run,
+    project,
+    current,
+    cloud,
+    output,
+    builds,
+    assets,
+    ledger,
+    withoutProviderRecord,
+    credentials,
+    scripts,
+    sites,
+  };
 }
 
 await test("a managed release cannot silently retain the previous webhook for a reused destination", async (t) => {
@@ -495,4 +642,170 @@ await test("a replacement between upload and readback cannot become the approved
   delete cloud.fault;
   await assert.rejects(publish(first.file), /Runtime deployment/u);
   assert.equal(current.route, null);
+});
+
+await test("a Runtime upgrade rebinds the exact saved site to the existing data and credentials", async (t) => {
+  const { save, publish, upgrade, run, current, scripts, sites, output, cloud } = operator(t, true);
+  const source = 'throw new Error("site code must never run in the operator")';
+  const first = save(source);
+  await publish(first.file);
+  unlinkSync(first.file);
+  const before = current.route;
+  assert.ok(before);
+  const original = cloud.deployment;
+  await upgrade();
+  const after = current.route;
+  assert.ok(after);
+  assert.equal(after.buildId, first.id);
+  assert.equal(after.deployment, 2);
+  assert.notEqual(after.site, before.site);
+  assert.notEqual(after.runtime, before.runtime);
+  assert.equal(cloud.deployment, original);
+  assert.equal(sites.get(before.site)?.props.runtime, before.runtime);
+  assert.equal(sites.get(after.site)?.props.runtime, after.runtime);
+  assert.equal(sites.get(after.site)?.module, source);
+  const next = scripts.get(after.runtime);
+  assert.ok(next);
+  assert.notEqual(next.deployment, original);
+  for (const name of [
+    "DB",
+    "MEDIA",
+    "FORM_FILES",
+    "RUN_ID",
+    "STAFF_TOKEN",
+    "SITE_AUTH_SECRET",
+    "FORM_REPLAY_SECRET",
+    "EMAIL_TO",
+    "AUTH_EMAIL_FROM",
+    "WEBHOOK_SECRET",
+    "WEBHOOK_URL",
+  ]) {
+    const installed = cloud.bindings.find((b) => b.name === name);
+    assert.ok(installed);
+    assert.deepEqual(
+      next.bindings.find((b) => b.name === name),
+      installed,
+    );
+  }
+  await run("inspect");
+  const report = z
+    .object({ identity: z.object({ runtimeVersion: z.string(), databaseId: z.string() }) })
+    .parse(JSON.parse(z.string().parse(output.at(-1))));
+  assert.equal(report.identity.runtimeVersion, next.deployment);
+  assert.equal(report.identity.databaseId, databaseId);
+});
+
+await test("a Runtime upgrade keeps the chunks open tabs need after a rollback", async (t) => {
+  const { save, publish, upgrade, assets, current } = operator(t);
+  const first = save("Walks", "assets/map-aaaaaaaa.js");
+  const second = save("Redesign", "assets/map-bbbbbbbb.js");
+  await publish(first.file);
+  await publish(second.file);
+  await publish(first.id);
+  const rollback = current.route;
+  assert.ok(rollback);
+  current.route = { ...rollback, previousBuildId: undefined };
+  await assert.rejects(upgrade(), /previous build/u);
+  assert.equal(current.route.site, rollback.site);
+  await publish(second.id);
+  await publish(first.id);
+  await upgrade();
+  assert.deepEqual([...assets].sort(), ["/assets/map-aaaaaaaa.js", "/assets/map-bbbbbbbb.js"]);
+});
+
+await test("a timed-out upgrade cannot replace the retried Runtime, even after a site rollback", async (t) => {
+  const { save, publish, upgrade, current, scripts, sites, cloud } = operator(t);
+  const first = save("first");
+  await publish(first.file);
+  cloud.fault = "delay-upload";
+  await assert.rejects(upgrade(), /did not respond/u);
+  assert.equal(current.route?.runtime, originalRuntime);
+  delete cloud.fault;
+  await upgrade();
+  const live = current.route;
+  assert.ok(live);
+  const selected = scripts.get(live.runtime)?.deployment;
+  await publish(save("second").file);
+  await publish(first.id);
+  assert.ok(cloud.delayed);
+  const stale = cloud.delayed();
+  assert.notEqual(stale, live.runtime);
+  assert.notEqual(stale, originalRuntime);
+  assert.equal(current.route?.deployment, 4);
+  assert.equal(current.route?.buildId, first.id);
+  assert.equal(current.route?.runtime, live.runtime);
+  assert.equal(sites.get(current.route.site)?.props.runtime, live.runtime);
+  assert.equal(scripts.get(live.runtime)?.deployment, selected);
+  await publish(first.id);
+  await upgrade();
+  assert.equal(current.route.deployment, 5);
+  assert.notEqual(current.route.runtime, live.runtime);
+  assert.equal(scripts.get(live.runtime)?.deployment, selected);
+});
+
+await test("retrying a lost activation reply verifies the live upgrade without switching again", async (t) => {
+  const { save, publish, upgrade, current, cloud } = operator(t);
+  await publish(save("live").file);
+  cloud.fault = "lose-activation";
+  await assert.rejects(upgrade(), /Lost activation reply/u);
+  const activated = current.route;
+  assert.equal(activated?.deployment, 2);
+  delete cloud.fault;
+  await upgrade();
+  assert.deepEqual(current.route, activated);
+});
+
+await test("an upgrade needs a live site, an owner, host approval and the original provider credentials", async (t) => {
+  const { save, publish, upgrade, scripts, current, credentials } = operator(t);
+  await assert.rejects(upgrade(), /Publish/u);
+  const first = save("live");
+  await publish(first.file);
+  await assert.rejects(upgrade(first.file), /upgrade-runtime/u);
+  current.role = "publisher";
+  await assert.rejects(upgrade(), /Forbidden|owner/u);
+  current.role = "owner";
+  writeFileSync(join(credentials, "activation"), "e".repeat(64));
+  await assert.rejects(upgrade(), /Forbidden/u);
+  writeFileSync(join(credentials, "activation"), "a".repeat(64));
+  process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/another";
+  await assert.rejects(upgrade(), /provider settings/u);
+  Object.assign(process.env, providers);
+  unlinkSync(join(credentials, "site-auth-" + originalRuntime));
+  await assert.rejects(upgrade(), /missing/u);
+  assert.deepEqual([...scripts.keys()], [originalRuntime]);
+  assert.equal(current.route?.deployment, 1);
+});
+
+await test("a live build with an unsupported SDK contract cannot stage a Runtime", async (t) => {
+  const { save, publish, upgrade, scripts, builds, current } = operator(t);
+  const first = save("live");
+  await publish(first.file);
+  const bytes = builds.get(first.id);
+  assert.ok(bytes);
+  const incompatible = Buffer.from(bytes).toString().replace("modules-v2", "modules-v1");
+  builds.set(first.id, Buffer.from(incompatible));
+  await assert.rejects(upgrade(), /modules-v2/u);
+  assert.deepEqual([...scripts.keys()], [originalRuntime]);
+  assert.equal(current.route?.deployment, 1);
+});
+
+await test("failed initialization, a wrong gateway or a replaced candidate leaves the live Runtime usable", async (t) => {
+  const { save, publish, upgrade, current, cloud } = operator(t);
+  const first = save("live");
+  await publish(first.file);
+  const live = current.route;
+  for (const [fault, failure] of [
+    ["reject-initialize", /Cannot migrate/u],
+    ["wrong-run", /Runtime/u],
+    ["wrong-gateway", /connection/u],
+    ["replace-candidate", /deployment/u],
+  ] as const) {
+    cloud.fault = fault;
+    await assert.rejects(upgrade(), failure);
+    assert.deepEqual(current.route, live);
+  }
+  delete cloud.fault;
+  await publish(save("new layout").file);
+  assert.equal(current.route?.deployment, 2);
+  assert.equal(current.route?.runtime, originalRuntime);
 });

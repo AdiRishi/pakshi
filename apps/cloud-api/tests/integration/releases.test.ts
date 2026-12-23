@@ -62,7 +62,7 @@ async function hash(token: string) {
 }
 const config: ControlConfig = {
   operators: await Promise.all(
-    ["lee", "alex", "jo", "sam", "kim"].map(async (id) => ({
+    ["lee", "alex", "jo", "sam", "kim", "pat"].map(async (id) => ({
       id,
       tokenHash: await hash(id),
     })),
@@ -75,6 +75,7 @@ const config: ControlConfig = {
         { operator: "alex", role: "builder" },
         { operator: "jo", role: "reader" },
         { operator: "sam", role: "staff" },
+        { operator: "pat", role: "publisher" },
       ],
       accessDigest: await hash("gate"),
     },
@@ -139,7 +140,7 @@ function namespace(environment: string, pending = new Set<string>()) {
           return new Response(null, { status: 404 });
         },
         async drain() {
-          pending.delete(environment);
+          pending.delete(name);
         },
       };
     },
@@ -316,6 +317,171 @@ it("keeps a rollback live when a delayed plan sees the same build ID again", asy
   await owner.activate("walks", { ...plan, deployment: 2, attempt: crypto.randomUUID() }, "host");
   await expect(owner.activate("walks", delayed, "host")).rejects.toMatchObject({ status: 409 });
   expect((await owner.current("walks")).route).toMatchObject({ deployment: 3, buildId: first.id });
+});
+
+const upgrade = {
+  ...plan,
+  attempt: "06f6fa0c-6ade-4636-8d48-536c9c9d8065",
+  deployment: 1,
+  upgradeRuntime: true,
+} as const;
+const upgraded = "runtime-6c66c75c5545b7fec9cd7f03fa1af53b9281df5c";
+
+it("keeps ordinary activation UUIDs valid while requiring a random Runtime attempt", async () => {
+  await owner.upload("walks", first);
+  const attempt = "018e766d-bd45-7f0c-9d91-5762bf6aeb17";
+  const live = await owner.activate("walks", { ...plan, attempt }, "host");
+  await expect(owner.activate("walks", { ...upgrade, attempt }, "host")).rejects.toMatchObject({
+    status: 400,
+  });
+  expect((await owner.current("walks")).route).toEqual(live);
+});
+
+it("requires both the project owner and host for every step of a Runtime upgrade", async () => {
+  await owner.upload("walks", first);
+  const live = await owner.activate("walks", plan, "host");
+  for (const [actor, token] of [
+    ["pat", "host"],
+    ["lee", "wrong"],
+    ["lee", ""],
+  ] as const) {
+    const caller = client(actor);
+    await expect(caller.upgradeTarget("walks", token)).rejects.toMatchObject({ status: 403 });
+    await expect(caller.initializeRuntime("walks", upgrade, token)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(caller.activate("walks", upgrade, token)).rejects.toMatchObject({ status: 403 });
+  }
+  expect((await owner.upgradeTarget("walks", "host")).route).toEqual(live);
+});
+
+it("refuses a Runtime upgrade without the exact current release", async () => {
+  await owner.upload("walks", first);
+  await owner.upload("walks", second);
+  await expect(
+    owner.activate("walks", { ...upgrade, deployment: 0 }, "host"),
+  ).rejects.toMatchObject({ status: 409 });
+  const live = await owner.activate("walks", plan, "host");
+  for (const change of [{ buildId: second.id }, { deployment: 0 }, { owner: "kim" }]) {
+    const stale = { ...upgrade, ...change };
+    await expect(owner.initializeRuntime("walks", stale, "host")).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(owner.activate("walks", stale, "host")).rejects.toMatchObject({ status: 409 });
+  }
+  const forged = { ...upgrade, runtime: "runtime-production-other" };
+  await expect(owner.initializeRuntime("walks", forged, "host")).rejects.toMatchObject({
+    status: 400,
+  });
+  await expect(owner.activate("walks", forged, "host")).rejects.toMatchObject({ status: 400 });
+  expect((await owner.current("walks")).route).toEqual(live);
+});
+
+it("stages privately and switches staff, scheduled work and the sealed site together", async () => {
+  await owner.upload("walks", first);
+  const live = await owner.activate("walks", plan, "host");
+  const staff = async () => {
+    const result = await send(
+      new Request("https://control/projects/walks/staff/inbox", {
+        headers: { Authorization: "Bearer sam" },
+      }),
+    );
+    return result.json();
+  };
+  const initialized = await owner.initializeRuntime("walks", upgrade, "host");
+  expect(JSON.parse(initialized)).toMatchObject({
+    name: upgraded,
+    path: "/initialize",
+    authorization: "Bearer runtime-credential",
+  });
+  expect((await owner.current("walks")).route).toEqual(live);
+  expect(await staff()).toMatchObject({ name: "runtime-production-walks" });
+  await expect(
+    owner.activate("walks", { ...upgrade, expectedReady: previewReady }, "host"),
+  ).rejects.toMatchObject({ status: 502 });
+  expect((await owner.current("walks")).route).toEqual(live);
+  const next = await owner.activate("walks", upgrade, "host");
+  expect(next).toMatchObject({
+    deployment: 2,
+    buildId: first.id,
+    runtime: upgraded,
+    runtimeAttempt: upgrade.attempt,
+  });
+  expect(next.site).not.toBe(live.site);
+  expect(await staff()).toMatchObject({ name: upgraded });
+  const pending = new Set([live.runtime, upgraded]);
+  const context = createExecutionContext();
+  control.scheduled(createScheduledController(), bindings(config, pending), context);
+  await waitOnExecutionContext(context);
+  expect([...pending]).toEqual([live.runtime]);
+});
+
+it("keeps the selected Runtime through a site rollback and rejects a delayed upgrade", async () => {
+  await owner.upload("walks", first);
+  await owner.upload("walks", second);
+  await owner.activate("walks", plan, "host");
+  await owner.activate("walks", upgrade, "host");
+  const delayed = { ...upgrade, attempt: crypto.randomUUID(), deployment: 2 };
+  const publisher = client("pat");
+  const publish = (buildId: string, deployment: number) =>
+    publisher.activate(
+      "walks",
+      { ...plan, attempt: crypto.randomUUID(), buildId, deployment },
+      "host",
+    );
+  expect((await publish(second.id, 2)).runtime).toBe(upgraded);
+  const rollback = await publish(first.id, 3);
+  expect(rollback).toMatchObject({
+    deployment: 4,
+    runtime: upgraded,
+    runtimeAttempt: upgrade.attempt,
+    previousBuildId: second.id,
+  });
+  await expect(owner.activate("walks", delayed, "host")).rejects.toMatchObject({ status: 409 });
+  expect((await owner.current("walks")).route).toEqual(rollback);
+  const next = await owner.activate("walks", { ...delayed, deployment: 4 }, "host");
+  expect(next).toMatchObject({ buildId: first.id, previousBuildId: second.id });
+});
+
+it("cannot switch to a staged Runtime after a site release wins the route write", async () => {
+  await owner.upload("walks", first);
+  await owner.upload("walks", second);
+  await owner.activate("walks", plan, "host");
+  const checking = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const slow = createControl("https://control", "lee", (request) =>
+    control.fetch(request, {
+      ...bindings(config),
+      PRODUCTION_SITES: {
+        get() {
+          const staged = sites(target.hostname, productionReady).get();
+          return {
+            ...staged,
+            async fetch(probe) {
+              checking.resolve();
+              await resume.promise;
+              return staged.fetch(probe);
+            },
+          };
+        },
+      },
+    }),
+  );
+  const pending = slow.activate("walks", upgrade, "host");
+  await checking.promise;
+  const winner = await owner.activate(
+    "walks",
+    {
+      ...plan,
+      deployment: 1,
+      attempt: crypto.randomUUID(),
+      buildId: second.id,
+    },
+    "host",
+  );
+  resume.resolve();
+  await expect(pending).rejects.toMatchObject({ status: 409 });
+  expect((await owner.current("walks")).route).toEqual(winner);
 });
 
 it("authenticates staff separately and selects the Runtime and its private credential", async () => {
@@ -635,11 +801,11 @@ it("recovers pending notifications on live sites and leaves expired previews sto
       p.environment === "preview" ? { ...p, expiresAt: 1 } : p,
     ),
   };
-  const pending = new Set(["production", "preview"]);
+  const pending = new Set(["runtime-production-walks", "runtime-preview-other"]);
   const context = createExecutionContext();
   control.scheduled(createScheduledController(), bindings(expired, pending), context);
   await waitOnExecutionContext(context);
-  expect([...pending]).toEqual(["preview"]);
+  expect([...pending]).toEqual(["runtime-preview-other"]);
   await expect(
     client("kim", expired).activate("other", { ...previewPlan, deployment: 1 }, "host"),
   ).rejects.toMatchObject({ status: 410 });
