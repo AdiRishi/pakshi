@@ -8,6 +8,10 @@ export const permissions = [
   "content.publish",
   "media.manage",
   "records.manage",
+  "commerce.manage",
+  "orders.read",
+  "orders.manage",
+  "payments.refund",
   "team.manage",
 ] as const;
 

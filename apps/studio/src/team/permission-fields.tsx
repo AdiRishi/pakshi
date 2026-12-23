@@ -15,6 +15,10 @@ export const permissionKeys = {
   "content.publish": "contentPublish",
   "media.manage": "mediaManage",
   "records.manage": "recordsManage",
+  "commerce.manage": "commerceManage",
+  "orders.read": "ordersRead",
+  "orders.manage": "ordersManage",
+  "payments.refund": "paymentsRefund",
   "team.manage": "teamManage",
 } as const satisfies Record<Permission, string>;
 

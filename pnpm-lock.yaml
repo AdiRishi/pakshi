@@ -3495,6 +3495,9 @@ importers:
 
   packages/staff:
     devDependencies:
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -3504,6 +3507,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks

@@ -5,11 +5,19 @@ import {
   projectForm,
   validateQuestions,
   type Answers,
+  type BalanceChange,
+  type CommerceOverview,
+  type CommerceSaveResult,
   type FormSummary,
+  type OrderLink,
+  type OrderPage,
+  type OrderUpdate,
   type Question,
   type RecordAction,
+  type RefundResult,
   type RetentionDays,
   type StaffClient,
+  type StaffOrder,
   type StaffPage,
 } from "@pakshi/staff";
 
@@ -78,4 +86,68 @@ export async function confirmBooking(staff: StaffClient, cursor?: string) {
   await staff.applyRecord(bookings.id, { id, value: choice.value });
   // @ts-expect-error Staff cannot update fields directly.
   await staff.applyRecord(bookings.id, { id, version, changes: { confirmedDate: choice.value } });
+}
+
+export async function receiveStock({ commerce }: StaffClient, idempotencyKey: string) {
+  const shop: CommerceOverview = await commerce.overview();
+  const item = shop.stock[0];
+  if (!item) return;
+  const { variantId, revision } = item;
+  const saved: CommerceSaveResult = await commerce.adjustStock({
+    variantId,
+    revision,
+    delta: 3,
+    reason: "Delivery",
+    idempotencyKey,
+  });
+  if (saved.status !== "saved") return saved.status;
+  const changes: readonly BalanceChange[] = await commerce.stockChanges({ variantId });
+  return { revision: saved.revision, changes };
+}
+
+export async function dispatchOrder({ orders }: StaffClient) {
+  const page: OrderPage = await orders.list({ status: "packed", limit: 1 });
+  const item = page.items[0];
+  if (!item) return;
+  const { orderId } = item;
+  const current: StaffOrder | null = await orders.get({ orderId });
+  if (current?.terms.delivery.kind !== "shipping") return;
+  const update: OrderUpdate = await orders.update({
+    orderId,
+    revision: current.revision,
+    action: "dispatch",
+    tracking: "parcel-1",
+  });
+  if (update.status !== "updated") return update.status;
+  const link: OrderLink | null = await orders.issueLink({ orderId });
+  return link?.token;
+}
+
+export async function refund(staff: StaffClient, checkoutId: string, idempotencyKey: string) {
+  const result: RefundResult = await staff.payments.refund({
+    checkoutId,
+    idempotencyKey,
+    amount: 500,
+  });
+  if (result.status === "succeeded") return result.refunded;
+  return result.status;
+}
+
+export async function invalidShopRequests({ commerce, orders, payments }: StaffClient) {
+  // @ts-expect-error A stock adjustment needs the reviewed revision.
+  await commerce.adjustStock({
+    variantId: "map",
+    delta: 1,
+    reason: "Count",
+    idempotencyKey: "count",
+  });
+  // @ts-expect-error A return needs line quantities.
+  await orders.update({ orderId: "order", revision: "rev", action: "return" });
+  await payments.refund({
+    checkoutId: "checkout",
+    amount: 100,
+    idempotencyKey: "r",
+    // @ts-expect-error Only Payments can verify an amount as refunded.
+    refunded: 100,
+  });
 }

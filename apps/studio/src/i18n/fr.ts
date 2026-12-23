@@ -759,6 +759,10 @@ export const fr: typeof en = {
       contentPublish: "Publier le contenu",
       mediaManage: "Gérer les images",
       recordsManage: "Gérer les dossiers privés",
+      commerceManage: "Gérer la boutique",
+      ordersRead: "Consulter les commandes",
+      ordersManage: "Gérer les commandes",
+      paymentsRefund: "Rembourser les paiements",
       teamManage: "Gérer l'équipe",
     },
     permissionHelp: {
@@ -772,6 +776,13 @@ export const fr: typeof en = {
       contentPublish: "Mettre des fiches en ligne, les programmer et les retirer.",
       mediaManage: "Importer, décrire et archiver des images.",
       recordsManage: "Voir les dossiers privés du site et les traiter.",
+      commerceManage:
+        "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",
+      ordersRead:
+        "Rechercher les commandes et consulter les coordonnées des clients et les détails de livraison.",
+      ordersManage:
+        "Consulter et traiter les commandes, enregistrer les retours et créer des liens privés de suivi.",
+      paymentsRefund: "Demander un remboursement total ou partiel au prestataire de paiement.",
       teamManage: "Inviter et retirer des personnes, et modifier leurs accès.",
     },
   },
