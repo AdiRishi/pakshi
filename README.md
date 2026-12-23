@@ -99,7 +99,9 @@ pnpm exec pakshi publish "$BUILD_ID" --account-id "$CLOUDFLARE_ACCOUNT_ID" --nam
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged module configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
+Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged module configuration, provider settings and Runtime.
+
+Retry an interrupted release with the same build ID. If activation stays unresolved, run `pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"` and follow the [recovery steps](docs/operations/releases.mdx#recover-a-standalone-activation). An old version can still be live while Cloudflare processes the request.
 
 The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 

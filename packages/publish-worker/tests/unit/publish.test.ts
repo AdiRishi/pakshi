@@ -540,6 +540,9 @@ test("recovery reads the active deployment, even when the same version was deplo
     id: "rollback",
     versionId: "site-version",
   });
+  await expect(activeDeployment(auth, "walks", owner, "only")).rejects.toThrow(
+    /outside this ledger/u,
+  );
 });
 
 test("an operator cannot back up another project's storage after a Runtime binding changes", async () => {

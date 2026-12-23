@@ -37,7 +37,12 @@ async function ownedWorker(auth: CloudflareAuth, name: string, owner: string) {
   }
 }
 
-export async function activeDeployment(auth: CloudflareAuth, name: string, owner: string) {
+export async function activeDeployment(
+  auth: CloudflareAuth,
+  name: string,
+  owner: string,
+  history: "latest" | "only" = "latest",
+) {
   if (!(await ownedWorker(auth, name, owner))) return null;
   const result = await cloudflare(auth, `${script({ name })}/deployments`).catch((error) => {
     // A newly created Worker can have versions before its first deployment.
@@ -48,6 +53,8 @@ export async function activeDeployment(auth: CloudflareAuth, name: string, owner
   if (!isHistory(result)) throw new Error("Invalid Cloudflare deployment history.");
   const [latest] = result.deployments;
   if (!latest) return null;
+  if (history === "only" && result.deployments.length !== 1)
+    throw new Error(`Worker ${name} has been redeployed outside this ledger.`);
   const [version] = latest.versions;
   if (latest.versions.length !== 1 || version?.percentage !== 100) {
     throw new Error(`Worker ${name} is not serving a single release.`);

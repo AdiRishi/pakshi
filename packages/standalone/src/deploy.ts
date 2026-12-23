@@ -116,11 +116,11 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     }
   }
 
-  async function resolveActivation(worker: string, versionId: string) {
-    const live = await host.activeDeployment(auth, worker, owner);
+  async function resolveActivation(worker: string, versionId: string, history?: "only") {
+    const live = await host.activeDeployment(auth, worker, owner, history);
     if (live?.versionId !== versionId) {
       throw new Error(
-        `Activation of ${worker} version ${versionId} is unresolved. Retry after Cloudflare confirms it.`,
+        `Activation of ${worker} version ${versionId} is unresolved. Retry after Cloudflare confirms it. Run pakshi reconcile --account-id ${accountId} --name ${name} to check the pending activation.`,
       );
     }
     return live;
@@ -153,8 +153,9 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (previous) checkCompatibility(previous, build);
   else if (runtime && runtime.buildId !== build.id)
     checkCompatibility(await loadBuild(runtime.buildId), build);
+  let expectedSite: Deployment | undefined = current ?? ledger.state.siteBinding ?? undefined;
   let siteTarget = ledger.state.siteTarget;
-  if (!current && !siteTarget && build.config.data) {
+  if (!expectedSite && !siteTarget && build.config.data) {
     await verify(name);
     await verify(runtimeName);
     const versionId = await host.stageSiteTarget(auth, name, owner);
@@ -163,8 +164,10 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     await activate(name, versionId, () => ledger.save({ siteTarget: null }));
     siteTarget = versionId;
   }
-  const expectedSite =
-    current ?? (siteTarget ? await resolveActivation(name, siteTarget) : undefined);
+  if (!expectedSite && siteTarget) {
+    expectedSite = await resolveActivation(name, siteTarget, "only");
+    ledger.save({ siteTarget: null, siteBinding: expectedSite });
+  }
   await verify(name, expectedSite);
   if (!runtime) await verify(runtimeName);
   const { stateDirectory, headerFile, staffToken } = ledger;
@@ -216,11 +219,12 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     ledger.save({ runtime });
     await activate(runtimeName, versionId, () => ledger.save({ runtime: null }));
   }
-  const deployedRuntime = await resolveActivation(runtimeName, runtime.versionId);
-  if (runtime.id && runtime.id !== deployedRuntime.id) {
-    throw new Error("The Runtime deployment changed outside this ledger.");
-  }
-  if (!runtime.id) {
+  let deployedRuntime: Deployment;
+  if (runtime.id) {
+    deployedRuntime = { id: runtime.id, versionId: runtime.versionId };
+    await verify(runtimeName, deployedRuntime);
+  } else {
+    deployedRuntime = await resolveActivation(runtimeName, runtime.versionId, "only");
     await host.configureWorker(auth, {
       name: runtimeName,
       schedules: hasScheduledWork(build.config) ? ["* * * * *"] : [],
@@ -269,6 +273,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     );
   }
   ledger.save({
+    siteBinding: null,
     siteTarget: null,
     switching: null,
     releases: [...history, { ...live, buildId: build.id }],

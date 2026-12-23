@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 import { version } from "../package.json";
 import { domain } from "./domain.js";
 import { backup, inspect, restore } from "./recovery.js";
-import { build, catalogue, deploy, publish, rollback } from "./release.js";
+import { build, catalogue, deploy, publish, reconcile, rollback } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
@@ -183,6 +183,7 @@ Command.make("pakshi").pipe(
     deploy,
     publish,
     rollback,
+    reconcile,
     domain,
     inspect,
     backup,
