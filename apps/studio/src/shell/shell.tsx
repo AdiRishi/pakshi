@@ -3,6 +3,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
+import { activitySections } from "../activity/sections.ts";
 import { contentQuery, recordCollectionsQuery, unreadQuery } from "../api.ts";
 import mark from "../assets/pakshi.svg?inline";
 import { collectionLabel } from "../content/entries.ts";
@@ -58,6 +59,7 @@ export function Shell() {
               {label === "records" && <RecordCollections />}
               {label === "store" && <StoreSections />}
               {label === "content" && <Collections />}
+              {label === "activity" && <ActivitySections />}
             </Fragment>
           ))}
         </nav>
@@ -113,6 +115,23 @@ function StoreSections() {
         <li key={to}>
           <Link to={to} className={collectionClass}>
             <span className="truncate">{t(`store.sections.${label}`)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ActivitySections() {
+  const { t } = useTranslation();
+  const sections = activitySections(useSession());
+  if (sections.length < 2) return null;
+  return (
+    <ul aria-label={t("shell.activity")} className="mb-1.5 grid gap-0.5">
+      {sections.map(({ to, label }) => (
+        <li key={to}>
+          <Link to={to} activeOptions={{ includeSearch: false }} className={collectionClass}>
+            <span className="truncate">{t(`activity.sections.${label}`)}</span>
           </Link>
         </li>
       ))}

@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/mini";
 
+import { activitySections, type ActivitySection } from "./activity/sections.ts";
 import { Button } from "./components/button.tsx";
 import { Empty } from "./components/states.tsx";
 import { CollectionPage } from "./content/collection-page.tsx";
@@ -47,6 +48,12 @@ const GiftCardsPage = lazyRouteComponent(
   () => import("./store/gift-cards-page.tsx"),
   "GiftCardsPage",
 );
+const JobsPage = lazyRouteComponent(() => import("./activity/jobs-page.tsx"), "JobsPage");
+const WorkflowsPage = lazyRouteComponent(
+  () => import("./activity/workflows-page.tsx"),
+  "WorkflowsPage",
+);
+const RunPage = lazyRouteComponent(() => import("./activity/run-page.tsx"), "RunPage");
 const TeamPage = lazyRouteComponent(() => import("./team/team-page.tsx"), "TeamPage");
 
 const rootRoute = createRootRoute({
@@ -261,6 +268,49 @@ const imageRoute = createRoute({
   component: ImageDialog,
 });
 
+const activityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/activity",
+});
+
+const activityHomeRoute = createRoute({
+  getParentRoute: () => activityRoute,
+  path: "/",
+  component: ActivityHome,
+});
+
+const jobsRoute = createRoute({
+  getParentRoute: () => activityRoute,
+  path: "jobs",
+  validateSearch: z.object({
+    status: z.catch(z.optional(z.enum(["pending", "paused", "failed", "sent"])), undefined),
+  }),
+  component: () => (
+    <AllowActivity section="jobs">
+      <JobsPage />
+    </AllowActivity>
+  ),
+});
+
+const workflowsRoute = createRoute({
+  getParentRoute: () => activityRoute,
+  path: "workflows",
+  validateSearch: z.object({
+    state: z.catch(z.optional(z.enum(["open", "ended"])), undefined),
+  }),
+  component: () => (
+    <AllowActivity section="workflows">
+      <WorkflowsPage />
+    </AllowActivity>
+  ),
+});
+
+const runRoute = createRoute({
+  getParentRoute: () => workflowsRoute,
+  path: "$run",
+  component: RunPage,
+});
+
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
@@ -290,6 +340,7 @@ const routeTree = rootRoute.addChildren([
   imagesRoute.addChildren([imageRoute]),
   formsRoute,
   formRoute,
+  activityRoute.addChildren([activityHomeRoute, jobsRoute, workflowsRoute.addChildren([runRoute])]),
   teamRoute,
 ]);
 
@@ -308,6 +359,26 @@ function Allow({ area, children }: { area: Area["label"]; children: ReactNode })
   const session = useSession();
   if (areasFor(session).some(({ label }) => label === area)) return children;
   return <Empty title={t("shell.areaDenied")} help={t("shell.noAccessHelp")} />;
+}
+
+function AllowActivity({
+  section,
+  children,
+}: {
+  section: ActivitySection["label"];
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const session = useSession();
+  if (activitySections(session).some(({ label }) => label === section)) return children;
+  return <Empty title={t("shell.areaDenied")} help={t("activity.unavailable")} />;
+}
+
+function ActivityHome() {
+  const { t } = useTranslation();
+  const [section] = activitySections(useSession());
+  if (section) return <Navigate to={section.to} replace />;
+  return <Empty title={t("shell.areaDenied")} help={t("activity.unavailable")} />;
 }
 
 function Home() {
