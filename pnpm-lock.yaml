@@ -1751,6 +1751,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../media/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1758,15 +1761,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@pakshi/media-runtime':
-        specifier: workspace:*
-        version: link:../../media/runtime
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/media-contract':
-        specifier: workspace:*
-        version: link:../../media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks

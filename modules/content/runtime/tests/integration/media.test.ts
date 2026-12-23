@@ -14,6 +14,7 @@ const config: ContentConfig = {
       publishing: true,
       fields: {
         note: { type: "text" },
+        slug: { type: "text", unique: true },
         map: { type: "media" },
         body: {
           localized: true,
@@ -35,7 +36,10 @@ beforeEach(async () => {
   await media.initialize();
   await content.initialize();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 async function upload() {
   const file = new File([Uint8Array.fromBase64(png)], "walk.png", { type: "image/png" });
@@ -62,6 +66,16 @@ function publish(draft: Draft) {
   return saved(content.publish(name, draft, actor));
 }
 
+async function draftImageReplacement() {
+  const original = await upload();
+  const replacement = await upload();
+  const live = await publish(
+    await saved(content.save(name, { locale: "en", data: { map: original.id } }, actor)),
+  );
+  const edit = await saved(content.save(name, { ...live, data: { map: replacement.id } }, actor));
+  return { original, replacement, edit };
+}
+
 it("refuses a missing image at its nested field path before a draft is saved", async () => {
   const result = await content.save(
     name,
@@ -71,18 +85,44 @@ it("refuses a missing image at its nested field path before a draft is saved", a
   expect(result).toEqual({ status: "invalid", errors: { "body.0.data.details.image": "media" } });
 });
 
-it("revokes live links after a local schema reload removes the last image field", async () => {
-  const image = await upload();
-  const draft = await saved(content.save(name, { locale: "en", data: { map: image.id } }, actor));
-  const live = await publish(draft);
-  expect((await media.read(image.id, "small")).status).toBe(200);
+it("keeps only live images when hidden fields are republished and revokes them on withdrawal", async () => {
+  const shared = await upload();
+  const translated = await upload();
+  const pending = await upload();
+  const data = { map: shared.id, body: stops(translated.id) };
+  const live = await publish(await saved(content.save(name, { locale: "en", data }, actor)));
+  const draft = await saved(content.save(name, { ...live, data: { map: pending.id } }, actor));
   const updated = makeContent(env.DB, {
     ...config,
     collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
   });
   await updated.initialize();
-  await saved(updated.withdraw(name, live, actor));
+  const edit = await saved(updated.save(name, { ...draft, data: { note: "Pier" } }, actor));
+  const published = await saved(updated.publish(name, edit, actor));
+  const ids = [shared.id, translated.id, pending.id];
+  expect(await media.getMany(ids)).toMatchObject([{ id: shared.id }, { id: translated.id }]);
+  await saved(updated.withdraw(name, published, actor));
   await media.initialize();
+  expect((await media.read(shared.id, "small")).status).toBe(404);
+  expect(await media.getMany(ids)).toEqual([]);
+});
+
+it("revokes a shared image only when the edit removing its last reference commits", async () => {
+  const image = await upload();
+  const data = { map: image.id, slug: "pier" };
+  const live = await publish(await saved(content.save(name, { locale: "en", data }, actor)));
+  const other = await publish(
+    await saved(content.save(name, { locale: "en", data: { ...data, slug: "quay" } }, actor)),
+  );
+  const edit = await saved(content.save(name, { ...live, data: { slug: "quay" } }, actor));
+  expect(await content.publish(name, edit, actor)).toEqual({
+    status: "invalid",
+    errors: { slug: "unique" },
+  });
+  await saved(content.withdraw(name, other, actor));
+  const file = await media.read(image.id, "small");
+  expect(await file.bytes()).toEqual(Uint8Array.fromBase64(png));
+  await publish(edit);
   expect((await media.read(image.id, "small")).status).toBe(404);
   expect(await media.getMany([image.id])).toEqual([]);
 });
@@ -164,18 +204,39 @@ it("publishes only the scheduled image even after a new draft replaces it", asyn
 });
 
 it("keeps image visibility in sync when publishing races withdrawal", async () => {
-  const original = await upload();
-  const replacement = await upload();
-  const live = await publish(
-    await saved(content.save(name, { locale: "en", data: { map: original.id } }, actor)),
-  );
-  const next = await saved(content.save(name, { ...live, data: { map: replacement.id } }, actor));
+  const { original, replacement, edit } = await draftImageReplacement();
   const [published, withdrawn] = await Promise.all([
-    content.publish(name, next, actor),
-    content.withdraw(name, next, actor),
+    content.publish(name, edit, actor),
+    content.withdraw(name, edit, actor),
   ]);
   expect([published.status, withdrawn.status].sort()).toEqual(["conflict", "saved"]);
-  const current = await content.get(name, next.id, {});
+  const current = await content.get(name, edit.id, {});
   const visible = await media.getMany([original.id, replacement.id]);
   expect(visible.map((item) => item.id)).toEqual(current ? [current.data.map] : []);
+});
+
+it("keeps the live image if another edit commits just before publication", async () => {
+  const { original, replacement, edit } = await draftImageReplacement();
+  const batch = env.DB.batch.bind(env.DB);
+  vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    await saved(content.save(name, { ...edit, data: { note: "Later edit" } }, actor));
+    return batch(statements);
+  });
+  expect(await content.publish(name, edit, actor)).toEqual({ status: "conflict" });
+  expect(await media.getMany([original.id, replacement.id])).toMatchObject([{ id: original.id }]);
+});
+
+it("commits the image swap with the publication even if D1 loses the reply", async () => {
+  const { original, replacement, edit } = await draftImageReplacement();
+  const batch = env.DB.batch.bind(env.DB);
+  vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    await batch(statements);
+    throw new Error("Lost D1 reply");
+  });
+  await expect(content.publish(name, edit, actor)).rejects.toThrow("Lost D1 reply");
+  expect(await content.publish(name, edit, actor)).toEqual({ status: "conflict" });
+  expect((await content.get(name, edit.id, {}))?.data.map).toBe(replacement.id);
+  expect(await media.getMany([original.id, replacement.id])).toMatchObject([
+    { id: replacement.id },
+  ]);
 });

@@ -62,8 +62,3 @@ export const MediaUpload = Schema.Struct({
   folder,
   alt,
 }) satisfies Schema.Codec<MediaUpload>;
-
-// Either module can initialize the database first, including after a local config change.
-export const contentMediaTable = `CREATE TABLE IF NOT EXISTS content_media (
-        asset TEXT NOT NULL, id TEXT NOT NULL, locale TEXT NOT NULL, PRIMARY KEY(id,locale,asset)
-      ) STRICT`;

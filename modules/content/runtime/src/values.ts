@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { missingMediaFields } from "@pakshi/media-runtime/references";
 import {
   mediaReferences,
   type Collection,
@@ -51,14 +52,6 @@ export async function missingReferences(db: D1Database, collection: Collection, 
     for (const row of rows.results) errors.set(row.field, "reference");
   }
   const assets = mediaReferences(collection.fields, data);
-  if (assets.size) {
-    const missing = await db
-      .prepare(`SELECT ref.key AS field FROM json_each(?) ref WHERE NOT EXISTS (
-        SELECT 1 FROM media_assets m WHERE m.id=ref.value AND m.status='ready'
-      )`)
-      .bind(JSON.stringify(Object.fromEntries(assets)))
-      .all<{ field: string }>();
-    for (const row of missing.results) errors.set(row.field, "media");
-  }
+  for (const field of await missingMediaFields(db, assets)) errors.set(field, "media");
   return Object.fromEntries(errors);
 }
