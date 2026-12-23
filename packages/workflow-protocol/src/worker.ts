@@ -1,48 +1,11 @@
-import type { Json, ModuleBinding } from "@repo/protocol";
-import { createClient, type Client, type SiteConfig } from "@repo/sdk-client";
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
-
 import {
   MissingWorkflowBinding,
   workflowInstanceId,
   type WorkflowHost,
   type WorkflowRevision,
   type WorkflowRun,
-  type WorkflowRuntime,
   type WorkflowStatus,
 } from "./protocol.ts";
-
-export interface WorkflowBindings {
-  readonly RUNTIME: WorkflowRuntime;
-}
-
-interface Definition<Config extends SiteConfig<ModuleBinding>, Input> {
-  readonly site: Config;
-  readonly input: { parse(value: Json): Input };
-  run(context: {
-    readonly input: Input;
-    readonly step: WorkflowStep;
-    readonly site: Client<Config>;
-  }): Promise<Json | void>;
-}
-
-export function defineWorkflow<Config extends SiteConfig<ModuleBinding>, Input>(
-  definition: Definition<Config, Input>,
-): typeof WorkflowEntrypoint<WorkflowBindings, WorkflowRun>;
-export function defineWorkflow<Input>(definition: Definition<SiteConfig<ModuleBinding>, Input>) {
-  return class SiteWorkflow extends WorkflowEntrypoint<WorkflowBindings, WorkflowRun> {
-    override async run(event: WorkflowEvent<WorkflowRun>, step: WorkflowStep) {
-      const run = event.payload;
-      if (event.instanceId !== workflowInstanceId(run))
-        throw new Error("Invalid workflow identity.");
-      const input = definition.input.parse(await this.env.RUNTIME.workflowInput(run));
-      const site = createClient(definition.site, {
-        invoke: (request) => this.env.RUNTIME.workflowInvoke(run, request),
-      });
-      return definition.run({ input, step, site });
-    }
-  };
-}
 
 function describe({ status, error }: InstanceStatus): WorkflowStatus {
   switch (status) {

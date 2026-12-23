@@ -1,4 +1,12 @@
-import { data, defineDiscount, defineSite, on, schedule, type Client } from "pakshi";
+import {
+  data,
+  defineDiscount,
+  defineSite,
+  defineSiteModule,
+  on,
+  schedule,
+  type Client,
+} from "pakshi";
 import {
   createClient,
   runDiscount,
@@ -9,6 +17,7 @@ import {
   type StaffDecision,
   type StaffInvocation,
 } from "pakshi/server";
+import { defineWorkflow } from "pakshi/workflow";
 
 const config = defineSite({
   modules: {
@@ -232,3 +241,35 @@ export async function sharedOptions(binding: RuntimeBinding<typeof config>, opti
   page.values.note.trim();
   return page.values.note?.trim() ?? page.values.title.trim();
 }
+
+const bookings = defineSiteModule({
+  name: "bookings",
+  version: "1.0.0",
+  options: {},
+  client: (invoke) => ({
+    offer: async (id: string, hours: number) => (await invoke("offer", { id, hours })) === true,
+  }),
+});
+
+export const offer = defineWorkflow({
+  site: { modules: { bookings } },
+  input: {
+    parse(value) {
+      if (value !== "booking-8") throw new Error("Unknown booking ID.");
+      return { bookingId: value };
+    },
+  },
+  async run({ input, step, site }) {
+    const decision = await step.waitForEvent<{ hours: number }>("Approve", {
+      type: "staff-decision",
+      timeout: "7 days",
+    });
+    // @ts-expect-error Only configured modules are available in workflow code.
+    await site.billing.send();
+    // @ts-expect-error The step payload has no booking ID.
+    decision.payload.bookingId.trim();
+    // @ts-expect-error The input schema determines the typed booking ID.
+    input.bookingId.toFixed();
+    await step.do("Send offer", () => site.bookings.offer(input.bookingId, decision.payload.hours));
+  },
+});

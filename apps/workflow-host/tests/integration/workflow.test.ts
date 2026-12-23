@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { workflowInstanceId, workflowCodeKey, type WorkflowHost } from "@repo/workflow-protocol";
+import { workflowEntry } from "@repo/workflow-protocol/definition";
 import { build } from "esbuild";
 import { Miniflare, Response, type MiniflareWorkerConfig } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
@@ -9,7 +10,9 @@ import type Runtime from "../fixtures/runtime.ts";
 
 async function bundle(path: string, hours?: number) {
   const { outputFiles } = await build({
-    entryPoints: [path],
+    ...(hours
+      ? { stdin: { contents: workflowEntry("./" + path), resolveDir: process.cwd() } }
+      : { entryPoints: [path] }),
     bundle: true,
     format: "esm",
     platform: "node",

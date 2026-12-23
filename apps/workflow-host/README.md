@@ -4,9 +4,9 @@ Use one D1 ledger per environment. Only trusted Runtime operations can start a r
 
 ## Build a workflow
 
-1. Export `SiteWorkflow` with `defineWorkflow` from `@repo/workflow-protocol/worker`. The [booking workflow](tests/fixtures/booking.ts) uses an input schema, a typed site module, and Cloudflare's native steps.
-2. Bundle the class as one ES module. Leave `cloudflare:workers` external. Compute the lowercase SHA-256 hex digest of the exact bytes.
-3. Record `{ name, revision, sdk }` for the release. Use the digest as `revision` and the required SDK contract as `sdk`.
+1. Default export `defineWorkflow({ site, input, run })` from a file named `src/workflows/<name>.ts`. Import the helper from `pakshi/workflow`. The [booking workflow](tests/fixtures/booking.ts) uses an input schema, a typed site module, and Cloudflare's native steps.
+2. Run `pnpm build`. The CLI exports the class as `SiteWorkflow` in a separate ES module, leaves `cloudflare:workers` external and computes the SHA-256 digest of the exact bytes.
+3. The sealed build contains `{ name, revision, sdk }` and the bundle. The revision is the lowercase hex digest and the SDK is `modules-v2`.
 
 ## Choose a host
 

@@ -8,6 +8,7 @@ import {
   sourcePath,
   type BuildFile,
   type ReleaseBuild,
+  type WorkflowBundle,
 } from "@repo/release-format";
 import { loadSiteConfig } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -15,6 +16,7 @@ import { getExtendsChain } from "get-tsconfig";
 
 import { rejectLinks } from "./files.ts";
 import { loadBuild, saveBuild } from "./storage.ts";
+import { buildWorkflows } from "./workflows.ts";
 
 const output = ".cloudflare/output/v1/workers/default";
 const workerConfig = Schema.decodeUnknownSync(
@@ -79,11 +81,12 @@ export async function captureBuild(projectFiles: readonly string[] = []) {
   const output = readOutput();
   const source = collect(".", "source");
   const { runtime, dependencies } = await loadSiteConfig("build");
+  const { workflows, dependencies: inputs } = await buildWorkflows();
   const captured = new Set(source.map((file) => file.path));
   const configs = captured.has("tsconfig.json")
     ? getExtendsChain("tsconfig.json").map((entry) => entry.path)
     : [];
-  for (const file of [...projectFiles, ...dependencies, ...configs]) {
+  for (const file of [...projectFiles, ...dependencies, ...inputs, ...configs]) {
     const path = relative(".", file).split(sep).join("/");
     if (
       path.split("/").includes("node_modules") ||
@@ -96,7 +99,12 @@ export async function captureBuild(projectFiles: readonly string[] = []) {
         `The source snapshot excludes ${path}. Move site code under src/ or lib/ and keep private settings out of imports.`,
       );
   }
-  const build = sealBuild({ ...output, source, config: runtime });
+  const build = sealBuild({
+    ...output,
+    source,
+    config: runtime,
+    ...(workflows.length && { workflows }),
+  });
   await saveBuild(build);
   return build;
 }
@@ -105,10 +113,11 @@ export async function loadPreview(): Promise<{
   id: string;
   runtime: ReleaseBuild["config"];
   dependencies: string[];
+  workflows: readonly WorkflowBundle[];
 }> {
-  const { id, config, source } = await loadBuild();
-  if (sealBuild({ ...readOutput(), source, config }).id !== id) {
+  const { id, config, source, workflows = [] } = await loadBuild();
+  if (sealBuild({ ...readOutput(), source, config, workflows }).id !== id) {
     throw new Error("The preview files have changed. Run pnpm build before starting a preview.");
   }
-  return { id, runtime: config, dependencies: [] };
+  return { id, runtime: config, dependencies: [], workflows };
 }

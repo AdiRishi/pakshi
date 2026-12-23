@@ -32,9 +32,7 @@ export const terminalStatuses: ReadonlySet<"pending" | WorkflowStatus> = new Set
 
 export class MissingWorkflowBinding extends Error {}
 
-export function workflowInstanceId({ environment, id }: Pick<WorkflowRun, "environment" | "id">) {
-  return `${environment}-${id}`;
-}
+export { workflowInstanceId } from "./identity.ts";
 
 export function workflowCodeKey({
   environment,

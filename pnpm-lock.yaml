@@ -3004,6 +3004,10 @@ importers:
         version: 7.1.2
 
   packages/pakshi:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
     devDependencies:
       '@repo/fields':
         specifier: workspace:*
@@ -3026,6 +3030,9 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3567,9 +3574,15 @@ importers:
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       get-tsconfig:
         specifier: 5.0.0-beta.7
         version: 5.0.0-beta.7
@@ -3580,6 +3593,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      pakshi:
+        specifier: workspace:*
+        version: link:../pakshi
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

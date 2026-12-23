@@ -17,6 +17,7 @@ export interface ReleaseBuild {
   readonly mainModule: string;
   readonly modules: readonly BuildFile[];
   readonly assets: readonly BuildFile[];
+  readonly workflows?: readonly WorkflowBundle[];
   readonly source: readonly BuildFile[];
 }
 
@@ -29,6 +30,27 @@ export const parseBuildId = Schema.decodeUnknownSync(digest);
 const files = Schema.Array(
   Schema.Struct({ path: Schema.NonEmptyString, size: Schema.Natural, sha256: digest }),
 );
+const workflow = Schema.Struct({
+  name: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,62}$/u)),
+  revision: digest,
+  sdk: Schema.Literal("modules-v2"),
+  size: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+const workflowFiles = Schema.Array(workflow).check(Schema.isNonEmpty());
+export type WorkflowBundle = Omit<typeof workflow.Type, "size"> & { readonly bytes: Uint8Array };
+
+export function workflowBundle(name: string, bytes: Uint8Array): WorkflowBundle {
+  return { name, revision: sha256(bytes), sdk: "modules-v2", bytes };
+}
+
+function describeWorkflows(bundles: readonly WorkflowBundle[]) {
+  const entries = bundles.map(({ name, revision, sdk, bytes }) => {
+    if (sha256(bytes) !== revision) throw new Error(`Invalid workflow checksum for ${name}.`);
+    return { name, revision, sdk, size: bytes.byteLength };
+  });
+  return Schema.decodeSync(workflowFiles)(entries);
+}
+
 const manifest = Schema.Struct({
   format: Schema.Literal(2).annotate({
     message: "Unsupported build format. Build the site again and deploy to a fresh Runtime.",
@@ -43,6 +65,7 @@ const manifest = Schema.Struct({
   assets: files,
   source: files,
   sourceRevision: digest,
+  workflows: Schema.optionalKey(workflowFiles),
 });
 const parseHeader = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ id: digest, manifest })),
@@ -67,6 +90,7 @@ function headerFor(build: Omit<ReleaseBuild, "id">) {
     assets: describe(build.assets),
     source,
     sourceRevision: sha256(Buffer.from(JSON.stringify(source))),
+    ...(build.workflows?.length && { workflows: describeWorkflows(build.workflows) }),
   };
   return { id: sha256(Buffer.from(JSON.stringify(metadata))), manifest: metadata };
 }
@@ -85,6 +109,9 @@ function validateBuild(build: Omit<ReleaseBuild, "id">) {
       seen.add(path.toLowerCase());
     }
   }
+  const names = build.workflows?.map((entry) => entry.name);
+  if (names && new Set(names).size !== names.length)
+    throw new Error("Select only one revision per workflow.");
   if (!build.modules.some((file) => file.path === build.mainModule))
     throw new Error("The site entry point is missing.");
   for (const path of requiredSource) {
@@ -101,13 +128,15 @@ export function sealBuild(build: Omit<ReleaseBuild, "id">): ReleaseBuild {
   return { ...build, id, config: manifest.config };
 }
 
-// A single JSON line indexes the following binary files in module, asset and source order.
+// A single JSON line indexes the following binary files in manifest order.
 export function encodeBuild(build: ReleaseBuild): Uint8Array {
   const header = headerFor(build);
   if (header.id !== build.id) throw new Error("The build has changed since it was sealed.");
   return Buffer.concat([
     Buffer.from(JSON.stringify(header) + "\n"),
-    ...[...build.modules, ...build.assets, ...build.source].map((file) => file.bytes),
+    ...[...build.modules, ...build.assets, ...build.source, ...(build.workflows ?? [])].map(
+      (file) => file.bytes,
+    ),
   ]);
 }
 
@@ -122,14 +151,15 @@ export function decodeBuild(bytes: Uint8Array): ReleaseBuild {
     throw new Error("The build manifest checksum does not match.");
   }
   let offset = end + 1;
+  function readFile(path: string, size: number, expected: string) {
+    const data = bytes.subarray(offset, offset + size);
+    if (data.byteLength !== size || sha256(data) !== expected)
+      throw new Error(`Invalid checksum for ${path}.`);
+    offset += size;
+    return data;
+  }
   function read(entries: typeof files.Type) {
-    return entries.map(({ path, size, sha256: expected }) => {
-      const data = bytes.subarray(offset, offset + size);
-      if (data.byteLength !== size || sha256(data) !== expected)
-        throw new Error(`Invalid checksum for ${path}.`);
-      offset += size;
-      return { path, bytes: data };
-    });
+    return entries.map(({ path, size, sha256 }) => ({ path, bytes: readFile(path, size, sha256) }));
   }
   const build = {
     id,
@@ -138,6 +168,12 @@ export function decodeBuild(bytes: Uint8Array): ReleaseBuild {
     modules: read(manifest.modules),
     assets: read(manifest.assets),
     source: read(manifest.source),
+    ...(manifest.workflows && {
+      workflows: manifest.workflows.map(({ size, ...pin }) => ({
+        ...pin,
+        bytes: readFile(pin.name, size, pin.revision),
+      })),
+    }),
   };
   if (offset !== bytes.byteLength) throw new Error("Unexpected data after the build.");
   validateBuild(build);

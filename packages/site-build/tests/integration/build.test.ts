@@ -286,3 +286,60 @@ it.each([
   );
   await expect(captureBuild()).rejects.toThrow(Error);
 });
+
+it("keeps the format 2 build ID when a site has no workflows", () => {
+  const build = sealBuild({
+    config: { auth: { id: "auth" } },
+    mainModule: "entry.js",
+    modules: [{ path: "entry.js", bytes: Buffer.from("export default {};") }],
+    assets: [],
+    source: [
+      "AGENTS.md",
+      "pnpm-lock.yaml",
+      "package.json",
+      "pakshi.config.ts",
+      "src/worker.ts",
+    ].map((path) => ({ path, bytes: new Uint8Array() })),
+  });
+  expect(decodeBuild(encodeBuild(build)).id).toBe(
+    "5f9bd127a12c57095f8f179d7dc524ba86537cc21714bbcd2505d076650c53b8",
+  );
+});
+
+it("seals a separate workflow Worker and previews the saved revision after a source edit", async () => {
+  await mkdir("src/workflows");
+  await writeFile(
+    "src/workflows/booking.ts",
+    `
+    import { defineWorkflow } from "pakshi/workflow";
+    import { hours } from "../terms";
+    export default defineWorkflow({
+      site: { modules: {} },
+      input: { parse: (value) => value },
+      async run({ step }) {
+        return step.do("Original offer", async () => hours);
+      },
+    });
+  `,
+  );
+  await writeFile("src/terms.ts", "export const hours = 48;");
+  const build = await captureBuild();
+  const saved = decodeBuild(encodeBuild(build));
+  const [revision] = saved.workflows ?? [];
+  expect(revision).toMatchObject({ name: "booking", sdk: "modules-v2" });
+  expect(saved.modules.map((entry) => entry.path)).toEqual(["index.js"]);
+  await writeFile("src/terms.ts", "export const hours = 24;");
+  expect((await loadPreview()).workflows).toEqual(saved.workflows);
+  const next = await captureBuild();
+  expect(next.workflows?.[0]?.revision).not.toBe(revision?.revision);
+  const corrupted = encodeBuild(build);
+  corrupted[corrupted.length - 1] = 0;
+  expect(() => decodeBuild(corrupted)).toThrow("Invalid checksum for booking.");
+});
+
+it("rejects a workflow that depends on code outside the recovered source", async () => {
+  await mkdir("src/workflows");
+  await writeFile("private.ts", "export default () => 48;");
+  await writeFile("src/workflows/booking.ts", 'export { default } from "../../private.ts";');
+  await expect(captureBuild()).rejects.toThrow("excludes private.ts");
+});
