@@ -85,6 +85,50 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await expect(reference).toBeVisible();
 });
 
+test("an owner can export a request and erase it without a visitor retry restoring it", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await fillEnquiry(page, run.site);
+  const attempt = await send(page);
+  const receipt = await readReceipt(page);
+  await owner.reload();
+
+  await owner.getByRole("button", { name: "Keep requests" }).click();
+  await owner.getByRole("combobox", { name: "Keep requests" }).selectOption({ label: "30 days" });
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  await owner.getByRole("button", { name: "Save and delete" }).click();
+  await expect(owner.getByText("Retention period updated")).toBeVisible();
+  await owner.reload();
+  await owner.getByRole("button", { name: "Keep requests" }).click();
+  await expect(owner.getByRole("combobox", { name: "Keep requests" })).toHaveValue("month");
+  await owner.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const download = owner.waitForEvent("download");
+  await owner.getByRole("link", { name: "Download requests" }).click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv).toContain(receipt);
+  expect(csv).toContain(answers.email);
+
+  await owner
+    .getByRole("region", { name: "Requests" })
+    .getByRole("link", { name: answers.email })
+    .click();
+  await owner.getByRole("button", { name: "Delete request", exact: true }).click();
+  await owner.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(owner.getByText("No requests yet")).toBeVisible();
+  const retry = await page.request.post(new URL("/api/group-enquiry", run.site).href, {
+    data: attempt,
+  });
+  expect(await retry.json()).toEqual({ status: "accepted", receipt });
+  await owner.reload();
+  await expect(owner.getByText("No requests yet")).toBeVisible();
+});
+
 test("only staff can download the original photo attached to a guest enquiry", async ({
   weekendWalks,
   browser,
