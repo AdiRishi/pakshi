@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import * as Schema from "effect/Schema";
 
 import { cloudflare, type CloudflareAuth, CloudflareError, json, script } from "./api.ts";
@@ -5,6 +7,29 @@ import { cloudflare, type CloudflareAuth, CloudflareError, json, script } from "
 const isSubdomain = Schema.is(Schema.Struct({ subdomain: Schema.NonEmptyString }));
 const isWorker = Schema.is(Schema.Struct({ tags: Schema.Array(Schema.String) }));
 const isVersion = Schema.is(Schema.Struct({ id: Schema.NonEmptyString }));
+export const workerModule = "worker.mjs";
+const versionUuid = Schema.String.check(Schema.isUUID());
+const hasVersionUuid = Schema.is(Schema.Struct({ id: versionUuid }));
+const isRuntimeCode = Schema.is(
+  Schema.Struct({
+    id: versionUuid,
+    main_module: Schema.Literal(workerModule),
+    modules: Schema.Tuple([
+      Schema.Struct({
+        name: Schema.Literal(workerModule),
+        content_base64: Schema.NonEmptyString.check(Schema.isBase64()),
+      }),
+    ]),
+  }),
+);
+const isRuntimeVersion = Schema.is(
+  Schema.Struct({
+    id: versionUuid,
+    bindings: Schema.Array(
+      Schema.Struct({ name: Schema.NonEmptyString, type: Schema.NonEmptyString }),
+    ),
+  }),
+);
 const isHistory = Schema.is(
   Schema.Struct({
     deployments: Schema.Array(
@@ -89,6 +114,69 @@ export async function stageVersion(auth: CloudflareAuth, name: string, body: For
 interface Activation {
   name: string;
   versionId: string;
+}
+
+export const compatibility = {
+  compatibility_date: "2026-12-01",
+  compatibility_flags: ["nodejs_compat"],
+};
+
+function versions(name: string) {
+  return `/workers/workers/${encodeURIComponent(name)}/versions`;
+}
+
+export async function readRuntimeSource(auth: CloudflareAuth, name: string, versionId: string) {
+  const result = await cloudflare(
+    auth,
+    `${versions(name)}/${encodeURIComponent(versionId)}?include=modules`,
+  );
+  if (!isRuntimeCode(result) || result.id !== versionId)
+    throw new Error("Cannot verify the installed Runtime source.");
+  return Buffer.from(result.modules[0].content_base64, "base64").toString("utf8");
+}
+
+export async function stageRuntimeUpgrade(
+  auth: CloudflareAuth,
+  { name, versionId, source, forms }: Activation & { source: string; forms: boolean },
+) {
+  const path = versions(name);
+  const installed = await cloudflare(auth, `${path}/${encodeURIComponent(versionId)}`);
+  if (
+    !isRuntimeVersion(installed) ||
+    installed.id !== versionId ||
+    !installed.bindings.some(({ name, type }) => name === "STAFF_SECRET" && type === "secret_text")
+  )
+    throw new Error("Cannot inherit the installed Runtime bindings.");
+  if (
+    forms &&
+    !installed.bindings.some((b) => b.name === "FORM_REPLAY_SECRET" && b.type === "secret_text")
+  )
+    throw new Error("Install the Forms replay secret before upgrading the Runtime.");
+  // Multipart uploads can only inherit from the latest upload, which might never have gone live.
+  const result = await cloudflare(
+    auth,
+    path + "?deploy=false",
+    json("POST", {
+      ...compatibility,
+      main_module: workerModule,
+      modules: [
+        {
+          name: workerModule,
+          content_type: "application/javascript+module",
+          content_base64: Buffer.from(source).toString("base64"),
+        },
+      ],
+      bindings: [
+        ...installed.bindings
+          .filter(({ name }) => name !== "PAKSHI_VERSION")
+          .map(({ name }) => ({ name, type: "inherit", version_id: versionId })),
+        { name: "PAKSHI_VERSION", type: "version_metadata" },
+      ],
+    }),
+  );
+  if (!hasVersionUuid(result) || result.id === versionId)
+    throw new Error("Cloudflare did not return a new Runtime version.");
+  return result.id;
 }
 
 export async function activateWorker(auth: CloudflareAuth, { name, versionId }: Activation) {

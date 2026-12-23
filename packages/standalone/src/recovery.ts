@@ -14,7 +14,7 @@ export async function readStandalone(
   const ledger = openLedger(resources, target, "existing");
   const { owner, releases, switching } = ledger.state;
   const current = releases.at(-1);
-  if (!current || current.unconfirmed || switching)
+  if (!current || current.unconfirmed || switching || ledger.state.upgrading)
     throw new Error("Confirm the standalone deployment before inspecting or backing it up.");
   const { accountId, name } = target;
   const build = await loadBuild(current.buildId);
@@ -29,7 +29,7 @@ export async function readStandalone(
       project: name,
       environment: "production",
       runtimeVersion,
-      deployment: releases.length,
+      deployment: ledger.deployment,
     },
     build,
   );

@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-import { deploymentRuntime } from "@repo/runtime-assembly";
 import { captureBuild, loadBuild } from "@repo/site-build";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { version } from "../package.json";
 import { owner, studioAccess } from "./studio.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
@@ -41,14 +41,14 @@ export const target = {
   accountId: Flag.String("account-id").pipe(Flag.withDescription("Cloudflare account ID")),
   name: Flag.String("name").pipe(Flag.withDescription("Standalone Site Worker name")),
 };
-const publication = {
+const runtimeTarget = {
   ...target,
-  owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
     Flag.withDescription("Simulate email and webhook delivery in a dedicated test environment"),
   ),
 };
+const publication = { ...runtimeTarget, owner };
 
 interface Publication {
   accountId: string;
@@ -57,32 +57,32 @@ interface Publication {
   owner: Option.Option<string>;
 }
 
-async function publishSite(
-  { accountId, name, simulateEmail, owner: email }: Publication,
-  selected: Awaited<ReturnType<typeof loadBuild>>,
-) {
-  const { deploy } = await import("@repo/standalone");
+async function runtimeOptions({ accountId, name, simulateEmail }: Omit<Publication, "owner">) {
   const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
   const {
     PAKSHI_EMAIL_FROM: from,
     PAKSHI_EMAIL_TO: to,
     PAKSHI_EMAIL_DESTINATION: destination,
   } = process.env;
-  const options = {
+  return {
     accountId,
     name,
-    runtimeSource: await deploymentRuntime(runtimeSource, selected.config, catalogue),
-    build: selected,
+    runtimeSource,
+    runtimeMajor: Number.parseInt(version, 10),
+    catalogue,
+    mode: simulateEmail ? ("simulated" as const) : ("production" as const),
+    ...(!simulateEmail && from && to && destination && { email: { from, to, destination } }),
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
     webhook: simulateEmail ? undefined : webhook,
   };
-  const release = await deploy(
-    simulateEmail
-      ? { ...options, mode: "simulated" }
-      : from && to && destination
-        ? { ...options, mode: "production", email: { from, to, destination } }
-        : { ...options, mode: "production" },
-  );
+}
+
+async function publishSite(
+  { owner: email, ...options }: Publication,
+  build: Awaited<ReturnType<typeof loadBuild>>,
+) {
+  const { deploy } = await import("@repo/standalone");
+  const release = await deploy({ ...(await runtimeOptions(options)), build });
   const access = await studioAccess(release.staff, release.headerFile, email);
   console.log(JSON.stringify({ ...release, ...access }));
 }
@@ -108,6 +108,14 @@ export const publish = Command.make(
   (options) =>
     Effect.tryPromise(async () => publishSite(options, await loadBuild(options.buildId))),
 ).pipe(Command.withDescription("Publish the selected saved build without rebuilding"));
+
+export const upgrade = Command.make("upgrade", runtimeTarget, (options) =>
+  Effect.tryPromise(async () => {
+    const { upgrade } = await import("@repo/standalone");
+    const release = await upgrade(await runtimeOptions(options));
+    console.log(JSON.stringify(release));
+  }),
+).pipe(Command.withDescription("Upgrade the standalone Runtime without rebuilding the live site"));
 
 export const rollback = Command.make(
   "rollback",

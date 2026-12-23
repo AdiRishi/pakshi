@@ -63,7 +63,16 @@ test("an independently installed module keeps its reservations when the SDK name
   await expect(
     run(
       "pnpm",
-      ["exec", "pakshi", "deploy", "--prebuilt", "--name", "gallery", "--account-id", "no-account"],
+      [
+        "exec",
+        "pakshi",
+        "deploy",
+        "--prebuilt",
+        "--name",
+        "gallery",
+        "--account-id",
+        "0".repeat(32),
+      ],
       {
         cwd,
         env: { ...process.env, PAKSHI_CATALOGUE: catalogue },
