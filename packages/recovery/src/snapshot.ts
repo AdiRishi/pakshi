@@ -1,6 +1,7 @@
 import { constants as sqlite, DatabaseSync } from "node:sqlite";
 
 import { hasFormFiles } from "@repo/module-plan";
+import { recordTable } from "@repo/records";
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
@@ -28,7 +29,7 @@ const allowed = new Set([
 ]);
 
 export function isBackupTable(name: string) {
-  return allowed.has(name) || /^content_live_(?:[a-f0-9]{2})+$/u.test(name);
+  return allowed.has(name) || /^(?:content_live|records)_(?:[a-f0-9]{2})+$/u.test(name);
 }
 
 export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
@@ -54,6 +55,7 @@ export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
     }
   }
   if (config.media) tables.push(...media);
+  if (config.data) tables.push(...Object.keys(config.data.collections).map(recordTable));
   if (!tables.length) throw new Error("No application tables to export.");
   return tables;
 }
