@@ -135,7 +135,11 @@ export function cloudflareSource(
         z.object({ names: z.string() }),
         "SELECT json_group_array(name) AS names FROM sqlite_schema WHERE type='table'",
       );
-      return z.array(z.string()).parse(JSON.parse(names));
+      try {
+        return z.array(z.string()).parse(JSON.parse(names));
+      } catch {
+        throw new Error("D1 could not list application tables.");
+      }
     },
     async hasFormRetention() {
       const query = databaseQuery({ accountId, token, databaseId }, send);

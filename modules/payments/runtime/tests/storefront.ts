@@ -53,3 +53,14 @@ export const ready = Effect.fnUntraced(function* (operation: Effect.Effect<Check
   if (result.status !== "ready") throw new Error(JSON.stringify(result));
   return result;
 });
+
+export const backup = Effect.fnUntraced(function* (options: Checkout.CheckoutOptions) {
+  const [dump] = yield* Effect.promise(() =>
+    env.DB.prepare("PRAGMA miniflare_d1_export(?,?,?);").bind(0, 0).raw<string[]>(),
+  );
+  if (!dump) throw new Error("Missing D1 export");
+  yield* Effect.promise(() => env.RESTORED.batch(dump.map((sql) => env.RESTORED.prepare(sql))));
+  const restored = Checkout.makeCheckout({ ...options, db: env.RESTORED });
+  yield* restored.initialize();
+  return restored;
+});

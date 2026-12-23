@@ -227,6 +227,37 @@ it("requires both the guest and the signed-in buyer to move a basket", async () 
   expect(await site.shop("cart", query, { guest })).toMatchObject({ lines: [] });
 });
 
+it("a report needs the current session and cannot provide or change access", async () => {
+  const { site, login, auth } = await shop();
+  const cookie = await login("listener@example.com");
+  const problem = { resource: "harbour", checkoutId: crypto.randomUUID() };
+  const reported = await site.shop("reportProblem", problem, { cookie });
+  assert(reported.status === "reported");
+  expect(reported).toEqual({
+    status: "reported",
+    reference: expect.stringMatching(/^pk_[a-f0-9]{16}$/u),
+    expiresAt: expect.any(Number),
+  });
+  expect(reported.expiresAt).toBeGreaterThan(Date.now());
+  expect(await site.shop("resources", null, { cookie })).toEqual([]);
+  expect(await site.shop("status", problem.checkoutId, { cookie })).toBeNull();
+
+  const forged = { ...problem, granted: true, userId: "other" };
+  expect(await site.shop("reportProblem", forged, { cookie })).toEqual({ status: "invalid" });
+  expect(
+    await site.shop("reportProblem", { ...problem, checkoutId: reported.reference }, { cookie }),
+  ).toEqual({ status: "invalid" });
+  await auth("sign-out", {}, cookie);
+  for (const visitor of [
+    { cookie },
+    { cookie: reported.reference },
+    { guest: reported.reference },
+  ]) {
+    expect(await site.shop("reportProblem", problem, visitor)).toEqual({ status: "forbidden" });
+    expect(await site.shop("resources", null, visitor)).toEqual([]);
+  }
+});
+
 it("issues a guest order once and keeps the receipt private across checkout retries", async () => {
   const { runtime, site, context } = await shop();
   const guest = await site.guest();

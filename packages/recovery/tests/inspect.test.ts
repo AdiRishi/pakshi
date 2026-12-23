@@ -48,6 +48,21 @@ const webhooks = `
     ('${reference}', 'failed', 'private-crm', 'private response'),
     ('other', 'pending', 'private-crm', NULL);
 `;
+const purchases = `
+  CREATE TABLE payments_checkouts(checkout_id TEXT PRIMARY KEY, status TEXT, buyer TEXT, terms TEXT);
+  INSERT INTO payments_checkouts VALUES ('${reference}', 'pending', 'user:private', '{
+    "amount":800,"fulfilment":{"kind":"access","resource":"harbour","customerId":"recipient"}
+  }');
+`;
+const access = `
+  CREATE TABLE customers(id TEXT PRIMARY KEY, user_id TEXT UNIQUE);
+  CREATE TABLE access_reports(reference TEXT PRIMARY KEY, user_id TEXT, resource TEXT, checkout_id TEXT, granted INTEGER, expires_at INTEGER);
+  CREATE TABLE access_purchases(checkout_id TEXT, customer_id TEXT, resource TEXT, refunded_at INTEGER);
+  CREATE TABLE access_memberships(checkout_id TEXT, customer_id TEXT, resource TEXT, starts_at INTEGER, ends_at INTEGER, revoked_at INTEGER);
+  INSERT INTO customers VALUES ('recipient','private');
+  INSERT INTO access_memberships VALUES ('pass','recipient','harbour',0,9999999999999,NULL);
+  INSERT INTO access_reports VALUES ('pk_4cd92f81f3a744a0','private','harbour','${reference}',1,9999999999999);
+`;
 
 function d1(db: DatabaseSync): typeof fetch {
   db.exec("PRAGMA query_only=ON");
@@ -136,6 +151,121 @@ await test("an erased receipt confirms past acceptance without exposing retry fi
     dueSchedules: null,
     staleUploads: null,
     receipt: { submission: "erased", delivery: "unknown", webhook: "unknown" },
+  });
+});
+
+await test("a form receipt keeps its meaning if a checkout has the same UUID", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(submissions + purchases + access);
+  const report = await inspectDeployment({
+    ...target,
+    build: release({ forms }),
+    reference,
+    send: d1(db),
+  });
+  assert.equal(report.receipt?.submission, "accepted");
+  assert.ok(!("purchase" in report));
+});
+
+await test("a checkout can be pending while the listener can play the walk through a pass", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(purchases + access);
+  const report = await inspectDeployment({
+    ...target,
+    build: release({ forms }),
+    reference: "pk_4cd92f81f3a744a0",
+    send: d1(db),
+  });
+  assert.ok("purchase" in report);
+  assert.deepEqual(report.purchase, {
+    payment: "pending",
+    grant: "missing",
+    recipientAccess: "granted",
+    listenerAccess: "granted",
+    reportedVisit: "granted",
+    accountAtReport: "recipient",
+  });
+});
+
+await test("an older checkout can confirm payment without access or visit records", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(purchases + "UPDATE payments_checkouts SET status='paid'");
+  const report = await inspectDeployment({
+    ...target,
+    build: release({ forms }),
+    reference,
+    send: d1(db),
+  });
+  assert.ok("purchase" in report);
+  assert.deepEqual(report.purchase, {
+    payment: "verified",
+    grant: "unknown",
+    recipientAccess: "unknown",
+    listenerAccess: "unknown",
+    reportedVisit: "unknown",
+    accountAtReport: "unknown",
+  });
+});
+
+await test("a withdrawn basket grant leaves the recipient's other source of access intact", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(
+    purchases +
+      access +
+      `
+    CREATE TABLE commerce_quotes(id TEXT PRIMARY KEY, buyer TEXT, terms TEXT);
+    INSERT INTO commerce_quotes VALUES ('selection','user:private','{
+      "recipientId":"recipient","lines":[{"fulfilment":{"kind":"physical"}},
+        {"fulfilment":{"kind":"access","resource":"harbour"}}]
+    }');
+    UPDATE payments_checkouts SET status='paid', terms='{
+      "amount":0,"fulfilment":{"kind":"order","reference":"selection","recipientId":"recipient"}
+    }';
+    INSERT INTO access_purchases VALUES ('${reference}','recipient','harbour',1000);
+  `,
+  );
+  const report = await inspectDeployment({
+    ...target,
+    build: release({ forms }),
+    reference: "pk_4cd92f81f3a744a0",
+    send: d1(db),
+  });
+  assert.ok("purchase" in report);
+  assert.deepEqual(report.purchase, {
+    payment: "covered",
+    grant: "inactive",
+    recipientAccess: "granted",
+    listenerAccess: "granted",
+    reportedVisit: "granted",
+    accountAtReport: "recipient",
+  });
+});
+
+await test("an unrelated recording cannot link a report to a different purchase", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(
+    purchases +
+      access +
+      `
+    UPDATE payments_checkouts SET status='paid', terms='{
+      "amount":1200,"fulfilment":{"kind":"pass","resources":["marsh","hills"],"customerId":"recipient"}
+    }';
+  `,
+  );
+  const report = await inspectDeployment({
+    ...target,
+    build: release({ forms }),
+    reference: "pk_4cd92f81f3a744a0",
+    send: d1(db),
+  });
+  assert.ok("purchase" in report);
+  assert.deepEqual(report.purchase, {
+    payment: "unknown",
+    grant: "unknown",
+    recipientAccess: "unknown",
+    listenerAccess: "granted",
+    reportedVisit: "granted",
+    accountAtReport: "unknown",
   });
 });
 

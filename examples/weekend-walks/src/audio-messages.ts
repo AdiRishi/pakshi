@@ -40,6 +40,15 @@ const en = {
   signInToListen: "Sign in to listen",
   signInHint: "We keep what you buy in your account, so you can play it on any device.",
   signedInAs: (email: string) => `Signed in as ${email}`,
+  reportProblem: "Report a problem",
+  checkoutId: "Checkout ID",
+  checkoutHint:
+    "Copy the ID from your checkout page so the club can check your purchase. Leave it blank to report only this visit.",
+  invalidCheckout: "Check the ID or leave it blank.",
+  getReference: "Get a support reference",
+  reporting: "Checking access…",
+  reportFailed: "We couldn't get a reference. Check your connection and try again.",
+  shareReference: "Give this reference to the club within 24 hours.",
   back: "Back",
   openingPayment: "Opening payment…",
   purchaseUnanswered:
@@ -118,6 +127,15 @@ const fr: AudioMessages = {
   signInHint:
     "Vos achats sont conservés dans votre compte, et vous les écoutez sur tous vos appareils.",
   signedInAs: (email) => `Session ouverte avec ${email}`,
+  reportProblem: "Signaler un problème",
+  checkoutId: "Identifiant d'achat",
+  checkoutHint:
+    "Copiez l'identifiant de la page de paiement pour que le club vérifie votre achat. Laissez ce champ vide pour signaler uniquement cette visite.",
+  invalidCheckout: "Vérifiez l'identifiant ou laissez ce champ vide.",
+  getReference: "Obtenir une référence",
+  reporting: "Vérification de l'accès…",
+  reportFailed: "Impossible d'obtenir une référence. Vérifiez votre connexion et réessayez.",
+  shareReference: "Transmettez cette référence au club dans les 24 heures.",
   back: "Retour",
   openingPayment: "Ouverture du paiement…",
   purchaseUnanswered:

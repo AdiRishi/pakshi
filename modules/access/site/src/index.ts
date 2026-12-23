@@ -1,4 +1,5 @@
 import type { AccessOperations, ShopBinding } from "@repo/payments-contract/api";
+import type { AccessProblem } from "@repo/payments-contract/site";
 import type { ClientOptions } from "pakshi/server";
 
 export function access() {
@@ -16,6 +17,10 @@ export function access() {
         },
         resources() {
           return resources(null);
+        },
+        /** Record this listener's access check and return a short-lived reference for support. */
+        reportProblem(problem: AccessProblem) {
+          return binding.shop("reportProblem", problem, visitor);
         },
       };
     },

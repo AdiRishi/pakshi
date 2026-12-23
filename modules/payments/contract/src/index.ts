@@ -22,6 +22,11 @@ export const CommerceConfig = Schema.Struct({ id: Schema.Literal("commerce") });
 export const AccessConfig = Schema.Struct({ id: Schema.Literal("access") });
 export const SubscriptionsConfig = Schema.Struct({ id: Schema.Literal("subscriptions") });
 
+export const AccessProblem = Schema.Struct({
+  resource: name,
+  checkoutId: Schema.optionalKey(Schema.String.check(Schema.isUUID(4))),
+});
+
 export const Start = Schema.Struct({
   offer: name,
   idempotencyKey: name,

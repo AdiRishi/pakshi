@@ -13,7 +13,7 @@ const address = {
   postalCode: "E1 2AB",
   country: "GB",
 };
-const giftCardCode = "d390f5439984400fa2c5b63df7e67109";
+export const giftCardCode = "d390f5439984400fa2c5b63df7e67109";
 const variants = [
   { id: "map", title: "Printed map", amount: 500, fulfilment: { kind: "physical" } },
   {
@@ -36,8 +36,8 @@ const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveResult>) {
   return result.revision;
 });
 
-export const basket = Effect.fnUntraced(function* (checkout: Checkout, credit = 300) {
-  const { staff, site } = checkout.commerce;
+export const stockShop = Effect.fnUntraced(function* (checkout: Checkout, credit = 300) {
+  const { staff } = checkout.commerce;
   for (const { id, title, amount, fulfilment } of variants) {
     yield* saved(
       staff.saveProduct({
@@ -106,7 +106,11 @@ export const basket = Effect.fnUntraced(function* (checkout: Checkout, credit = 
       currency: "GBP",
     }),
   );
-  const cart = { buyer, cartId: "walks" };
+});
+
+export const mixedCart = Effect.fnUntraced(function* (checkout: Checkout, owner = buyer) {
+  const { site } = checkout.commerce;
+  const cart = { buyer: owner, cartId: "walks" };
   yield* saved(
     site.saveCart({
       ...create("basket"),
@@ -125,7 +129,12 @@ export const basket = Effect.fnUntraced(function* (checkout: Checkout, credit = 
   const customerId = yield* checkout.customers.resolve("alex");
   const result = yield* site.prepare({ ...cart, recipientId, customerId });
   if (result.status !== "ready") throw new Error(JSON.stringify(result));
-  return { buyer, quoteId: result.quote.id, recipientId, customerId };
+  return { buyer: owner, quoteId: result.quote.id, recipientId, customerId };
+});
+
+export const basket = Effect.fnUntraced(function* (checkout: Checkout, credit = 300) {
+  yield* stockShop(checkout, credit);
+  return yield* mixedCart(checkout);
 });
 
 export const orderFor = Effect.fnUntraced(function* (checkout: Checkout, checkoutId: string) {

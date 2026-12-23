@@ -175,3 +175,40 @@ it.effect("staff can page tied orders and search buyer, item and checkout fields
     expect(yield* Effect.flip(orders.staff.list({ limit: 0 }))).toBe("invalid");
   }),
 );
+
+it.effect(
+  "checking a purchase distinguishes missing, matching, conflicting and reversed orders without changing them",
+  () =>
+    Effect.gen(function* () {
+      const orders = yield* setup;
+      const { checkoutId } = parcel;
+      expect(yield* orders.checkPurchase(checkoutId, parcel)).toBe("missing");
+      expect((yield* orders.staff.list()).items).toEqual([]);
+      const orderId = yield* orders.fulfil(parcel);
+      expect(yield* orders.checkPurchase(checkoutId, parcel)).toBe("match");
+      expect(yield* orders.checkPurchase(checkoutId, null)).toBe("conflict");
+      expect(yield* orders.checkPurchase(checkoutId, { ...parcel, paymentId: "wrong" })).toBe(
+        "conflict",
+      );
+      expect(yield* orders.checkPurchase(checkoutId, { ...parcel, buyer: "someone-else" })).toBe(
+        "conflict",
+      );
+      expect(
+        yield* orders.checkPurchase(checkoutId, {
+          ...parcel,
+          terms: { ...parcel.terms, delivery: map.terms.delivery },
+        }),
+      ).toBe("conflict");
+      const order = yield* orders.staff.get({ orderId });
+      if (!order) throw new Error("Missing order");
+      expect(
+        (yield* orders.staff.update({ orderId, revision: order.revision, action: "cancel" }))
+          .status,
+      ).toBe("updated");
+      expect(yield* orders.checkPurchase(checkoutId, parcel)).toBe("reversed");
+      expect(yield* orders.staff.get({ orderId })).toMatchObject({
+        status: "cancelled",
+        buyer: parcel.buyer,
+      });
+    }),
+);

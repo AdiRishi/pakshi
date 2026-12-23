@@ -35,6 +35,13 @@ export const getListening = createServerFn()
     };
   });
 
+export const reportProblem = createServerFn({ method: "POST" })
+  .validator(z.object({ walk, checkoutId: z.string().trim() }))
+  .handler(({ context: { site }, data: { walk, checkoutId } }) => {
+    setResponseHeader("Cache-Control", "private, no-store");
+    return site.access.reportProblem({ resource: walk, ...(checkoutId && { checkoutId }) });
+  });
+
 export const getLibrary = createServerFn().handler(
   async ({ context: { site } }): Promise<Library> => {
     setResponseHeader("Cache-Control", "private, no-store");

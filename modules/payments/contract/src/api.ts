@@ -12,7 +12,7 @@ import type {
   SaveResult,
 } from "@repo/commerce-contract/site";
 import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract/site";
-import type { Confirm, Recovery, Start } from "@repo/payments-contract/site";
+import type { AccessProblem, Confirm, Recovery, Start } from "@repo/payments-contract/site";
 import type { Membership } from "@repo/subscriptions-contract/site";
 
 export type { CheckoutResult, CheckoutStatus } from "@repo/checkout/types";
@@ -47,6 +47,12 @@ export type OrderOperations = {
 
 export type AccessOperations = {
   resources: Operation<readonly string[] | null, readonly string[]>;
+  reportProblem: Operation<
+    AccessProblem,
+    | Unauthenticated
+    | { readonly status: "invalid" }
+    | { readonly status: "reported"; readonly reference: string; readonly expiresAt: number }
+  >;
 };
 
 export type SubscriptionOperations = {

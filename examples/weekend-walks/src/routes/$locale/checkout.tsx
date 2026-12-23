@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 
+import { audioMessages } from "../../audio-messages";
 import { audioWalks } from "../../audio-walks";
 import { forgetBasket } from "../../basket";
 import { OrderView } from "../../components/order-view";
@@ -135,6 +136,12 @@ function Receipt({ purchase, locale }: { purchase: LoggedPurchase; locale: Local
             </p>
           )}
           {action && <div className="mt-8 text-base">{action}</div>}
+          {purchase.kind !== "printed-map" && "checkoutId" in shown && (
+            <p className="mt-6 text-base">
+              <strong>{audioMessages[locale].checkoutId}</strong>
+              <span className="block select-all">{shown.checkoutId}</span>
+            </p>
+          )}
         </>
       }
     >
