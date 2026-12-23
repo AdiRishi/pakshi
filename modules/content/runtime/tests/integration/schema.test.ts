@@ -319,9 +319,9 @@ it.each([-1, 1])(
   },
 );
 
-it.each(["with", "without"])(
-  "upgrades a scheduled translation %s a field registry before adding a shared field",
-  async (registry) => {
+it.each(["before", "after"])(
+  "keeps a scheduled translation if a shared field appears %s the Runtime upgrade",
+  async (when) => {
     const original = open({ title });
     await original.initialize();
     const french = await saved(
@@ -329,10 +329,10 @@ it.each(["with", "without"])(
     );
     const at = Date.now() + 60_000;
     await saved(original.schedule("walks", { ...french, at }, actor));
-    await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
-    if (registry === "without") await env.DB.prepare("DROP TABLE collection_fields").run();
-    await original.initialize();
     const next = open({ title, distance: { type: "number" } });
+    if (when === "before") await next.initialize();
+    await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
+    if (when === "after") await original.initialize();
     await next.initialize();
     const english = await next.draft("walks", french.id, "en");
     assert(english);
@@ -381,9 +381,10 @@ it("restoring a cancellation or withdrawal recovers hidden draft values", async 
 it.each([
   { change: "correction", shared: { distance: 8 }, local: { note: "Meet by the ferry" } },
   { change: "removal", shared: {}, local: {} },
+  { change: "removal across an upgrade", shared: {}, local: {} },
 ])(
   "applies a scheduled $change to hidden fields across live translations",
-  async ({ shared, local }) => {
+  async ({ change, shared, local }) => {
     const full = open({
       title,
       distance: { type: "number" },
@@ -413,6 +414,8 @@ it.each([
     const scheduled = await saved(full.schedule("walks", { ...ready, at }, actor));
     const pending = { title: "Unfinished", distance: 12, note: "Private" };
     await saved(full.save("walks", { ...scheduled, data: pending }, actor));
+    if (change === "removal across an upgrade")
+      await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
 
     const limited = open({ title });
     await limited.initialize();

@@ -13,7 +13,6 @@ import {
   IncompatibleSchema,
   legacyRows,
   planCollections,
-  schemaTable,
   storedFields,
   type CollectionTable,
   type StorageField,
@@ -48,10 +47,8 @@ export async function storedCollection(
 }
 
 // SQLite identifiers are case insensitive, even when quoted.
-const livePrefix = "content_live_";
-
 export function table(collection: string) {
-  return livePrefix + new TextEncoder().encode(collection).toHex();
+  return "content_live_" + new TextEncoder().encode(collection).toHex();
 }
 
 export function column(field: string) {
@@ -260,18 +257,26 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
       "SELECT count(*) FROM pragma_table_info('content_schedule') HAVING sum(name='reviewed')=0",
     )
     .first();
-  // Use the installed fields before adding new ones. Older databases without a
-  // field registry get their first definitions in the projection batch below.
-  const backfill = legacySchedule
-    ? [
-        db.prepare(`UPDATE content_schedule SET reviewed=(
-    SELECT json_group_array(name) FROM ${schemaTable} WHERE source=(
-      SELECT '${livePrefix}' || lower(hex(collection)) FROM content_entries WHERE id=content_schedule.id
-    ) HAVING count(*)>0
-  ) WHERE reviewed IS NULL`),
-      ]
-    : [];
-  if (legacySchedule) statements.push("ALTER TABLE content_schedule ADD COLUMN reviewed TEXT");
+  if (legacySchedule) {
+    // Earlier schedules stored only the snapshot. A previously live value missing
+    // from it is a removal. A field introduced after review is neither.
+    statements.push(
+      "ALTER TABLE content_schedule ADD COLUMN reviewed TEXT",
+      `UPDATE content_schedule SET reviewed=(
+        SELECT json_group_array(DISTINCT field.key)
+        FROM content_revisions scheduled
+        JOIN content_revisions r ON r.rowid=scheduled.rowid OR (
+          r.action='publish' AND r.rowid IN (
+            SELECT max(rowid) FROM content_revisions
+            WHERE id=scheduled.id AND rowid<scheduled.rowid AND action IN ('publish','withdraw')
+            GROUP BY locale
+          )
+        )
+        JOIN json_each(r.data) field
+        WHERE scheduled.revision=content_schedule.revision
+      )`,
+    );
+  }
   const projections = await planCollections(
     db,
     Object.entries(config.collections).map(([name, collection]) =>
@@ -280,10 +285,8 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
   );
   return [
     ...statements.map((statement) => db.prepare(statement)),
-    ...backfill,
     ...mediaReferenceSchema(db),
     ...projections,
-    ...backfill,
   ];
 }
 
