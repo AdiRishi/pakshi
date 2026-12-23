@@ -72,15 +72,18 @@ export const currentSchema = z.object({
   route: routeSchema.nullable(),
 });
 
-export const activationSchema = z.strictObject({
+const activation = z.strictObject({
   owner: operatorSchema,
   hostname: hostnameSchema,
   environment: targetSchema.shape.environment,
   deployment: z.int().nonnegative(),
   buildId: digestSchema,
-  attempt: z.uuid(),
   expectedReady: digestSchema,
 });
+export const activationSchema = z.discriminatedUnion("upgradeRuntime", [
+  activation.extend({ attempt: z.uuid(), upgradeRuntime: z.undefined().optional() }),
+  activation.extend({ attempt: z.uuidv4(), upgradeRuntime: z.literal(true) }),
+]);
 
 export type Activation = z.infer<typeof activationSchema>;
 export const buildListSchema = z.array(digestSchema);

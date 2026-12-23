@@ -5,9 +5,11 @@ import { join } from "node:path";
 import type { RuntimeConfig } from "@repo/module-plan";
 
 // The caller holds the environment lock while creating or reading the secret.
-function privateSecret(path: string) {
+function privateSecret(path: string, mode: "install" | "read") {
   const file = lstatSync(path, { throwIfNoEntry: false });
   if (!file) {
+    if (mode === "read")
+      throw new Error("A required Runtime secret is missing. Restore it before upgrading.");
     const secret = randomBytes(32).toString("hex");
     const temporary = path + "." + randomUUID();
     writeFileSync(temporary, secret, { flag: "wx", mode: 0o600 });
@@ -21,12 +23,31 @@ function privateSecret(path: string) {
   return secret;
 }
 
-export function runtimeSecrets(config: RuntimeConfig, directory: string, managedRuntime?: string) {
+function secrets(
+  mode: "install" | "read",
+  config: RuntimeConfig,
+  directory: string,
+  managedRuntime?: string,
+) {
   const suffix = managedRuntime ? "-" + managedRuntime : ".secret";
   return {
-    ...(config.auth && { siteAuthSecret: privateSecret(join(directory, "site-auth" + suffix)) }),
+    ...(config.auth && {
+      siteAuthSecret: privateSecret(join(directory, "site-auth" + suffix), mode),
+    }),
     ...(config.forms && {
-      formReplaySecret: privateSecret(join(directory, "form-replay" + suffix)),
+      formReplaySecret: privateSecret(join(directory, "form-replay" + suffix), mode),
     }),
   };
+}
+
+export function runtimeSecrets(config: RuntimeConfig, directory: string, managedRuntime?: string) {
+  return secrets("install", config, directory, managedRuntime);
+}
+
+export function readRuntimeSecrets(
+  config: RuntimeConfig,
+  directory: string,
+  managedRuntime?: string,
+) {
+  return secrets("read", config, directory, managedRuntime);
 }
