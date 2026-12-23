@@ -35,6 +35,14 @@ export const submissionQuery = (receipt: string) =>
       state.data?.notification?.status === "pending" ? 4_000 : false,
   });
 
+export const retentionQuery = (form: string) =>
+  queryOptions({
+    queryKey: ["retention", form],
+    queryFn: () => api.retention(form),
+    // The current period decides whether a change needs a warning, so never start from an old one.
+    gcTime: 0,
+  });
+
 export const contentQuery = queryOptions({
   queryKey: ["content"],
   queryFn: () => api.content.config(),

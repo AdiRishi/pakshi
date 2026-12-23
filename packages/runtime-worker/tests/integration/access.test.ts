@@ -30,6 +30,7 @@ const defaults = {
   CONFIG: { forms: config },
   RUN_ID: "walks",
   STAFF_TOKEN: "test-staff",
+  FORM_REPLAY_SECRET: crypto.randomUUID(),
   MODE: "simulated",
 };
 
@@ -153,6 +154,31 @@ it("recognizes the same guest after reinitialization and returns the original re
   const restarted = await start();
   const credential = await restarted.site.guest(guest);
   expect(await restarted.site.submit("enquiry", input, credential)).toEqual(accepted);
+});
+
+it("erases the file and answers while preserving the receipt across a restart", async () => {
+  const { runtime, site } = await start(withFiles);
+  const guest = await site.guest();
+  const photo = await site.upload("enquiry", upload, photoRequest(), guest);
+  if (photo.status !== "uploaded") throw new Error(photo.status);
+  const submission = { ...input, answers: { photo: photo.id } };
+  const saved = await site.submit("enquiry", submission, guest);
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  const path = "submissions/" + saved.receipt;
+  const request = staff(path, "DELETE");
+  request.headers.set("X-Pakshi-Staff", "coordinator");
+  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read", "inbox.manage"]));
+  expect((await runtime.fetch(request)).status).toBe(403);
+  expect((await runtime.fetch(staff(path, "DELETE"))).status).toBe(204);
+  expect((await runtime.fetch(staff(path))).status).toBe(404);
+  expect((await runtime.fetch(staff(`attachments/${saved.receipt}?question=photo`))).status).toBe(
+    404,
+  );
+  const restarted = await start(withFiles);
+  await restarted.runtime.scheduled();
+  expect((await env.FORM_FILES.list()).objects).toEqual([]);
+  expect(await restarted.site.submit("enquiry", submission, guest)).toEqual(saved);
+  expect(await (await restarted.runtime.fetch(staff("submissions"))).json()).toEqual([]);
 });
 
 it("keeps the staff inbox off the Site Worker binding even with a staff token", async () => {

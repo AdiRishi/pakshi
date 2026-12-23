@@ -234,6 +234,34 @@ await test("a media-only site attaches its bucket and schedules abandoned upload
   assert.deepEqual(schedules, ["* * * * *"]);
 });
 
+await test("text-only Forms keeps a private replay secret across retries and schedules retention", async (context) => {
+  const { host } = cloud(context);
+  const release = publish(save("enquiry"));
+  const stage = host.stageRuntime;
+  let secret: string | undefined;
+  host.stageRuntime = async (auth, runtime) => {
+    assert.ok(runtime.formReplaySecret);
+    assert.notEqual(runtime.formReplaySecret, runtime.staffToken);
+    assert.equal(runtime.siteAuthSecret, undefined);
+    if (!secret) {
+      secret = runtime.formReplaySecret;
+      throw new Error("interrupted");
+    }
+    assert.equal(runtime.formReplaySecret, secret);
+    return stage(auth, runtime);
+  };
+  let schedules: readonly string[] | undefined;
+  host.configureWorker = async (_auth, worker) => {
+    if (worker.name === "walks-runtime") schedules = worker.schedules;
+  };
+  await assert.rejects(deploy(release, host), /interrupted/u);
+  const live = await deploy(release, host);
+  assert.deepEqual(schedules, ["* * * * *"]);
+  const file = join(live.stateDirectory, "form-replay.secret");
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(readFileSync(file, "utf8"), secret);
+});
+
 await test("Forms schedules cleanup even before staff add the first file question", async (context) => {
   const { host } = cloud(context);
   const build = save("registration", {

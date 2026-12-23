@@ -1,5 +1,6 @@
 export {
   mediaUploadType,
+  moduleGrants,
   permissions,
   permitsModule,
   permitsTeam,

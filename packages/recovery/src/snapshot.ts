@@ -4,7 +4,8 @@ import { hasFormFiles } from "@repo/module-plan";
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
-const forms = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
+export const formTables = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
+export const retentionTables = ["forms_retention", "forms_tombstones"];
 const content = [
   "content_environment",
   "content_entries",
@@ -15,7 +16,8 @@ const content = [
 ];
 const media = ["media_assets", "content_media"];
 const allowed = new Set([
-  ...forms,
+  ...formTables,
+  ...retentionTables,
   ...content,
   ...media,
   "forms_uploads",
@@ -28,13 +30,16 @@ export function isBackupTable(name: string) {
   return allowed.has(name) || /^content_live_(?:[a-f0-9]{2})+$/u.test(name);
 }
 
-export function backupTables({ config }: ReleaseBuild, format: 1 | 2) {
+export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
   const tables: string[] = [];
   if (config.auth) {
     tables.push("site_user");
-    if (format === 2) tables.push("site_factor");
+    if (format >= 2) tables.push("site_factor");
   }
-  if (config.forms) tables.push(...forms);
+  if (config.forms) {
+    tables.push(...formTables);
+    if (format >= 3) tables.push(...retentionTables);
+  }
   if (hasFormFiles(config)) tables.push("forms_uploads");
   if (config.forms?.notify) tables.push("email_deliveries");
   if (config.content) {

@@ -2,7 +2,7 @@ import type { makeContent } from "@pakshi/content-runtime";
 import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
 import type { makeMedia } from "@pakshi/media-runtime";
-import { Draft, InboxChange, InboxQuery, PublishInput } from "@repo/forms-contract";
+import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/forms-contract";
 import type { RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
@@ -42,7 +42,11 @@ interface StaffServices {
         | "open"
         | "download"
         | "inbox"
+        | "exportCsv"
         | "mark"
+        | "remove"
+        | "retention"
+        | "setRetention"
       >
     | undefined;
   readonly notifications:
@@ -58,6 +62,20 @@ const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(Draft), {
 });
 const decodePublish = Schema.decodeEffect(Schema.fromJsonString(PublishInput));
 const decodeQuery = Schema.decodeUnknownEffect(InboxQuery, { onExcessProperty: "error" });
+const decodeExport = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    form: Schema.requiredKey(InboxQuery.fields.form),
+    status: InboxQuery.fields.status,
+    q: InboxQuery.fields.q,
+  }),
+  { onExcessProperty: "error" },
+);
+const decodeRetention = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ ...Retention.fields, previous: Retention.fields.days })),
+  {
+    onExcessProperty: "error",
+  },
+);
 const decodeChange = Schema.decodeEffect(Schema.fromJsonString(InboxChange), {
   onExcessProperty: "error",
 });
@@ -113,6 +131,10 @@ function result<A>(value: A | null) {
   return value === null ? notFound() : Response.json(value);
 }
 
+function mutation(changed: boolean) {
+  return changed ? new Response(null, { status: 204 }) : notFound();
+}
+
 const route = Effect.fnUntraced(function* (
   request: Request,
   { initialize, forms, content, media, notifications, testCodes }: StaffServices,
@@ -166,6 +188,10 @@ const route = Effect.fnUntraced(function* (
     const query = yield* decodeQuery(Object.fromEntries(searchParams));
     return Response.json(yield* forms.inbox(query));
   }
+  if (pathname === "/inbox/export" && method === "GET") {
+    const query = yield* decodeExport(Object.fromEntries(searchParams));
+    return (yield* forms.exportCsv(query)) ?? notFound();
+  }
   if (pathname === "/test-inbox" && notifications?.inbox) {
     if (method === "GET") return Response.json(yield* notifications.inbox.list());
     if (method === "PUT") {
@@ -180,7 +206,7 @@ const route = Effect.fnUntraced(function* (
   if (resource === "inbox" && action === undefined && method === "PATCH") {
     const receipt = yield* decodeId(id);
     const change = yield* decodeChange(yield* body);
-    return (yield* forms.mark(receipt, change)) ? new Response(null, { status: 204 }) : notFound();
+    return mutation(yield* forms.mark(receipt, change));
   }
   if (resource === "attachments" && action === undefined && method === "GET") {
     const question = searchParams.get("question");
@@ -191,12 +217,20 @@ const route = Effect.fnUntraced(function* (
   if (resource === "submissions") {
     const receipt = yield* decodeId(id);
     if (action === undefined && method === "GET") return result(yield* forms.open(receipt));
+    if (action === undefined && method === "DELETE") return mutation(yield* forms.remove(receipt));
     if (action === "retry" && method === "POST" && notifications) {
       return Response.json({ retried: yield* notifications.email.retry(receipt) });
     }
   }
   if (resource === "forms") {
     const name = yield* decodeId(id);
+    if (action === "retention" && method === "GET") return result(yield* forms.retention(name));
+    if (action === "retention" && method === "PUT") {
+      const { days, previous } = yield* decodeRetention(yield* body);
+      const saved = yield* forms.setRetention(name, days, previous);
+      if (saved === false) return new Response(null, { status: 409 });
+      return mutation(saved === true);
+    }
     if (action === "draft" && method === "GET") return result(yield* forms.draft(name));
     if (action === "draft" && method === "PUT") {
       const draft = yield* decodeDraft(yield* body);

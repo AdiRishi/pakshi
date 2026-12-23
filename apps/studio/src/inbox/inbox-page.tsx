@@ -8,13 +8,15 @@ import { useTranslation } from "react-i18next";
 
 import { formsQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
-import { SearchBox } from "../components/search-box.tsx";
+import { SearchInput, useSearchInput } from "../components/search-box.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { displayName, formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
-import { useInbox } from "./inbox-data.ts";
+import { ExportRequests } from "./export-requests.tsx";
+import { useInbox, useInboxFilters } from "./inbox-data.ts";
+import { KeepRequests } from "./keep-requests.tsx";
 import { summarize } from "./summary.ts";
 
 export function InboxPage() {
@@ -46,24 +48,25 @@ export function InboxPage() {
 
 function Filters() {
   const { t } = useTranslation();
-  const { search } = useInbox();
+  const { search, filters } = useInboxFilters();
   const navigate = useNavigate({ from: "/inbox" });
   const { data: forms = [] } = useQuery(formsQuery);
+  const input = useSearchInput(search.q ?? "", (q) => {
+    navigate({
+      to: ".",
+      replace: true,
+      search: (previous) => ({ ...previous, q: q || undefined }),
+    }).catch(reportError);
+  });
 
   return (
     <header className="border-line grid gap-3 border-b p-4 lg:px-5">
-      <h1 className="text-xl">{t("inbox.title")}</h1>
-      <SearchBox
-        label={t("inbox.search")}
-        value={search.q ?? ""}
-        onChange={(q) => {
-          navigate({
-            to: ".",
-            replace: true,
-            search: (previous) => ({ ...previous, q: q || undefined }),
-          }).catch(reportError);
-        }}
-      />
+      <div className="-mr-2.5 flex min-h-10 items-center gap-1 lg:min-h-9">
+        <h1 className="flex-1 text-xl">{t("inbox.title")}</h1>
+        <ExportRequests forms={forms} filters={{ ...filters, q: input.value.trim() }} />
+        <KeepRequests forms={forms} selected={filters.form} />
+      </div>
+      <SearchInput label={t("inbox.search")} {...input} />
       <Segments
         label={t("inbox.status")}
         value={search.status ?? "active"}
@@ -176,7 +179,7 @@ interface RequestProps {
 function Request({ item, form, selected }: RequestProps) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const { search } = useInbox();
+  const { search } = useInboxFilters();
   const { title, rest } = summarize(item, form, locale);
   return (
     <Link
@@ -236,7 +239,7 @@ function Request({ item, form, selected }: RequestProps) {
 
 function NoRequests() {
   const { t } = useTranslation();
-  const { search } = useInbox();
+  const { search } = useInboxFilters();
   if (search.q || search.form) {
     return (
       <Empty title={t("inbox.emptySearch")} help={t("inbox.emptySearchHelp")}>

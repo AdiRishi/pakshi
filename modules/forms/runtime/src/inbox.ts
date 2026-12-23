@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { InboxQuery } from "@repo/forms-contract";
+import type { InboxItem, InboxQuery } from "@repo/forms-contract";
 
 export const pageSize = 25;
 const staffAnswers = `json_patch(s.answers, (SELECT json_group_object(question, filename)
@@ -28,12 +28,15 @@ export const mark = `INSERT INTO forms_inbox (receipt, read, archived)
   ON CONFLICT (receipt) DO UPDATE SET
     read = coalesce(?1, read), archived = coalesce(?2, archived)`;
 
+export type Position = Pick<InboxItem, "submittedAt" | "receipt">;
+
 export function page(
   db: Pick<D1Database, "prepare">,
   { status = "active", q, form, cursor }: InboxQuery,
+  range?: { revision: number; before: Position | undefined },
 ) {
   const conditions: string[] = [];
-  const params: string[] = [];
+  const params: (string | number)[] = [];
   if (status === "archived") conditions.push("i.archived = 1");
   else if (status !== "all") conditions.push("coalesce(i.archived, 0) = 0");
   if (status === "unread") conditions.push("coalesce(i.read, 0) = 0");
@@ -41,10 +44,18 @@ export function page(
     conditions.push("s.form = ?");
     params.push(form);
   }
-  if (cursor) {
+  if (range) {
+    conditions.push("s.revision <= ?");
+    params.push(range.revision);
+    if (range.before) {
+      conditions.push("(s.submitted_at, s.receipt) < (?, ?)");
+      params.push(range.before.submittedAt, range.before.receipt);
+    }
+  } else if (cursor) {
     conditions.push(`(s.submitted_at, s.receipt) <
-      (SELECT submitted_at, receipt FROM forms_submissions WHERE receipt = ?)`);
-    params.push(cursor);
+      (SELECT submitted_at, receipt FROM forms_submissions WHERE receipt = ?
+       UNION ALL SELECT submitted_at, receipt FROM forms_tombstones WHERE receipt = ?)`);
+    params.push(cursor, cursor);
   }
   const search = q?.trim();
   if (search) {
@@ -55,6 +66,6 @@ export function page(
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   return db
     .prepare(`SELECT ${columns}, ${state} ${fromInbox} ${where}
-    ORDER BY s.submitted_at DESC, s.receipt DESC LIMIT ${pageSize + 1}`)
+    ORDER BY s.submitted_at DESC, s.receipt DESC LIMIT ${range ? pageSize : pageSize + 1}`)
     .bind(...params);
 }

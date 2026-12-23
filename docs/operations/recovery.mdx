@@ -49,6 +49,8 @@ pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"
 
 Compare the returned build ID, bookmark, table counts and media counts with the backup report. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. The command runs no site code. It keeps delivery and schedule records in separate evidence tables so inspecting them cannot send mail or publish a draft.
 
+For Forms, format 3 includes retention periods and the records used to recognise retries after deletion. Protect the environment's form replay secret separately from the archive. Before resuming writes after a recovery, reconcile deletions that happened after the backup. Otherwise a restore could bring back erased answers or files.
+
 For a site with Auth, check that the archive includes both `site_user` and `site_factor`. Keep the original site secret separately. It protects the enrolled authenticator and recovery codes. Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Passwords are excluded.
 
 This command creates an isolated local copy. It cannot rewind a production database. The remaining sections describe the requirements for production recovery and for modules that handle payments and access.

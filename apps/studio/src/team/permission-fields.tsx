@@ -8,6 +8,7 @@ import { isUsed, useSession } from "../session.ts";
 export const permissionKeys = {
   "inbox.read": "inboxRead",
   "inbox.manage": "inboxManage",
+  "inbox.delete": "inboxDelete",
   "forms.edit": "formsEdit",
   "forms.publish": "formsPublish",
   "content.edit": "contentEdit",
@@ -16,13 +17,14 @@ export const permissionKeys = {
   "team.manage": "teamManage",
 } as const satisfies Record<Permission, string>;
 
-/** Managing requests is useless without reading them, so the two move together. */
+/** Managing or deleting requests is useless without reading them, so these move together. */
 function toggle(value: readonly Permission[], permission: Permission, on: boolean) {
   const next = new Set(value);
   if (on) next.add(permission);
   else next.delete(permission);
-  if (permission === "inbox.manage" && on) next.add("inbox.read");
-  if (permission === "inbox.read" && !on) next.delete("inbox.manage");
+  const needsRead = ["inbox.manage", "inbox.delete"] as const;
+  if (needsRead.some((item) => item === permission) && on) next.add("inbox.read");
+  if (permission === "inbox.read" && !on) needsRead.forEach((item) => next.delete(item));
   return permissions.filter((item) => next.has(item));
 }
 
