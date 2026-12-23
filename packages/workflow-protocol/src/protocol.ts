@@ -3,18 +3,28 @@ import { z } from "zod";
 
 export const environmentSchema = z.string().regex(/^[a-z0-9_][a-z0-9_-]{0,62}$/u);
 
+// A type alias stays assignable to JSON, which an interface is not.
+export type WorkflowRevision = {
+  name: string;
+  revision: string;
+  sdk: string;
+};
+
 export const revisionSchema = z.strictObject({
   name: z.string().min(1).max(128),
   revision: z.string().regex(/^[0-9a-f]{64}$/u),
   sdk: z.string().min(1).max(128),
-});
-export type WorkflowRevision = z.infer<typeof revisionSchema>;
+}) satisfies z.ZodType<WorkflowRevision>;
+
+export type WorkflowRun = WorkflowRevision & {
+  environment: string;
+  id: string;
+};
 
 export const workflowRunSchema = revisionSchema.extend({
   environment: environmentSchema,
   id: z.uuidv4(),
-});
-export type WorkflowRun = z.infer<typeof workflowRunSchema>;
+}) satisfies z.ZodType<WorkflowRun>;
 
 export const workflowSelectionSchema = z.strictObject({
   deployment: z.int().positive(),

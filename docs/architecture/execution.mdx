@@ -134,7 +134,7 @@ Use the staff API for the selected environment. The standalone operator, the man
 | `POST /jobs/trigger` | Send `{"name":"weekly-groups","key":"test-1"}`. A repeat with the same key schedules no further work. A manual run keeps the next automatic time. |
 | `POST /jobs/{deliveryId}/retry` | Retry a failed delivery after fixing the cause. The Runtime keeps its ID, records who retried it, and continues the attempt count. |
 
-The report omits payloads and event keys. A `pending` delivery can run again automatically. A `paused` delivery needs a compatible handler. A `failed` delivery has exhausted its retries. A `sent` delivery received a successful reply.
+Each delivery shows when it was saved and whether staff started it by hand. The report omits payloads and event keys. A `pending` delivery can run again automatically. A `paused` delivery needs a compatible handler. A `failed` delivery has exhausted its retries. A `sent` delivery received a successful reply.
 
 ## Use a workflow for a process that waits
 
@@ -171,6 +171,8 @@ Use the staff API with the `workflows.manage` permission. The Site Worker cannot
 1. Send `POST workflows` with `{"name":"booking","key":"bay-1","input":{"bookingId":"bay-1"}}`. Keep the returned `id`. Retry a lost reply with the same key and input.
 2. Save the coordinator's decision. Send `POST workflows/<id>/signals` with `{"type":"staff-decision","payload":{"decisionId":"dec-8"}}`. The Runtime saves the signal before it attempts delivery. Use a distinct event type for each wait.
 3. Read `GET workflows/<id>` for the status, issue, revision and SDK. A completed workflow can also return JSON in `output`.
+
+Read `GET workflows` for the workflows staff can start and the latest 50 runs, newest first. Filter with `state=open` or `state=ended`. Use the last run ID as `before` for the next page. The list and the report also name the fields of the latest input and decisions, with the type of each value. They never include the values themselves.
 
 The Runtime rejects conflicting input for an existing key and conflicting payloads for the same signal type. A `pending` start or a `signal_pending` issue means the Runtime has saved the work for recovery. A recovery turn checks up to ten open runs. Inspecting a pending run does not start it.
 

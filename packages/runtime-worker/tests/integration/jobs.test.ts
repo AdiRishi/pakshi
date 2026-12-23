@@ -101,12 +101,18 @@ it("removing the last handler pauses a saved payment and rollback recovers it in
   const { runtime, change, report, staff, site } = await start(async (input) => {
     delivered.push(input);
   });
-  const first = await change({ callbacks: [paid] }, 1);
+  const modules = async () => (await staff("/modules")).json();
+  expect(await modules()).toEqual(["auth"]);
+  const discount = await change({ callbacks: [{ kind: "discount", variantId: "group" }] }, 1);
+  assert((await discount()).ok);
+  expect(await modules()).toEqual(["auth"]);
+  const first = await change({ callbacks: [paid] }, 2);
   assert((await first()).ok);
+  expect(await modules()).toEqual(["auth", "jobs:report"]);
   const queue = makeJobs({
     db: env.DB,
     environmentId: "walks",
-    revision: "1",
+    revision: "2",
     handlers: [],
     preview: false,
   });
@@ -117,7 +123,7 @@ it("removing the last handler pauses a saved payment and rollback recovers it in
     resources: [],
   });
   expect(await Effect.runPromise(queue.enqueue(event))).toBe(true);
-  const remove = await change({}, 2);
+  const remove = await change({}, 3);
   expect((await staff("/jobs")).status).toBe(503);
   await runtime.scheduled();
   expect(delivered).toEqual([]);
@@ -125,13 +131,15 @@ it("removing the last handler pauses a saved payment and rollback recovers it in
   await runtime.scheduled();
   const paused = await report("?status=paused");
   expect(paused.deliveries).toMatchObject([
-    { handler: "checkout.paid", status: "paused", attempts: 0 },
+    { handler: "checkout.paid", status: "paused", attempts: 0, manual: false },
   ]);
+  // Staff can still find the payment that no release handles.
+  expect(await modules()).toEqual(["auth", "jobs:report"]);
   expect(JSON.stringify(paused)).not.toMatch(/receipt|recording|ada/u);
   expect((await site.fetch(request("/jobs"))).status).toBe(404);
   expect((await first()).status).toBe(409);
 
-  const restore = await change({ callbacks: [paid] }, 3);
+  const restore = await change({ callbacks: [paid] }, 4);
   assert((await restore()).ok);
   await runtime.scheduled();
   expect(await Effect.runPromise(queue.enqueue(event))).toBe(false);
@@ -205,7 +213,13 @@ it("a manual run can recover after backoff and a staff retry keeps the same deli
     },
   ]);
   expect(initial.deliveries).toMatchObject([
-    { status: "pending", attempts: 1, error: "Handler failed" },
+    {
+      status: "pending",
+      attempts: 1,
+      error: "Handler failed",
+      manual: true,
+      createdAt: expect.any(Number),
+    },
   ]);
   expect(JSON.stringify(initial)).not.toMatch(/staff-run|customer/u);
   const id = initial.deliveries[0]?.deliveryId;

@@ -51,6 +51,14 @@ export function isOperatorLink(path: string) {
   return path === "/bootstrap" || path === "/password-resets";
 }
 
+/** These replies carry the member's session, including the modules the site enables. */
+export function issuesSession({ method }: Pick<Request, "method">, path: string) {
+  return (
+    (path === "/session" && (method === "GET" || method === "POST")) ||
+    (path === "/invitations/accept" && method === "POST")
+  );
+}
+
 export function sameOrigin(request: Request, origin: string) {
   const source = request.headers.get("Origin");
   const site = request.headers.get("Sec-Fetch-Site");
