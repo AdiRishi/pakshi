@@ -1,28 +1,10 @@
-import { betterAuth, type User } from "better-auth";
+import { betterAuth } from "better-auth";
 import { isAPIError } from "better-auth/api";
-import { getMigrations } from "better-auth/db/migration";
 
-const directory = {
-  user: { modelName: "staff_user" },
-  account: { modelName: "staff_account" },
-  session: {
-    modelName: "staff_session",
-    cookieCache: { enabled: false },
-    disableSessionRefresh: true,
-  },
-  verification: { modelName: "staff_verification" },
-};
+import { identity, initializeDirectory, options, type Directory } from "./directory.ts";
 
-export async function initializeSignIn(db: D1Database) {
-  const plan = await getMigrations({ ...directory, database: db });
-  if (plan.schemaProblems.length) throw new Error(plan.schemaProblems.join("\n"));
-  await plan.runMigrations();
-}
-
-interface Directory {
-  readonly db: D1Database;
-  readonly origin: string;
-  readonly secret: string;
+export function initializeSignIn(db: D1Database) {
+  return initializeDirectory("staff", db);
 }
 
 interface Credentials {
@@ -30,30 +12,10 @@ interface Credentials {
   readonly password: string;
 }
 
-function identity({ id, email, name }: User) {
-  return { id, email, name };
-}
-
-export function makeSignIn({ db, origin, secret }: Directory) {
-  const { protocol, port } = new URL(origin);
-  const secure = protocol === "https:";
-  const prefix = secure ? "__Host-pakshi-staff" : "pakshi-staff";
+export function makeSignIn(directory: Directory) {
   const { api, $ERROR_CODES: codes } = betterAuth({
-    ...directory,
-    database: db,
-    baseURL: origin,
-    trustedOrigins: [origin],
-    secret,
+    ...options("staff", directory),
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
-    advanced: {
-      database: { joins: true },
-      // Better Auth's automatic __Secure- prefix would override the stricter __Host- prefix.
-      useSecureCookies: false,
-      cookiePrefix: port ? `${prefix}-${port}` : prefix,
-      defaultCookieAttributes: { secure, sameSite: "strict" },
-    },
-    telemetry: { enabled: false },
-    logger: { level: "error" },
   });
 
   async function signIn({ email, password }: Credentials) {

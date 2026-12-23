@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
 import { assert, beforeEach, expect, it } from "vitest";
 
-import { initializeSignIn, makeSignIn } from "../../src/index.ts";
+import {
+  initializeSignIn,
+  initializeSiteSignIn,
+  makeSignIn,
+  makeSiteSignIn,
+} from "../../src/index.ts";
 
 declare global {
   namespace Cloudflare {
@@ -84,4 +89,29 @@ it("keeps simultaneous local sessions separate on the same hostname", async () =
   const request = sessionHeaders(ada.headers, ben.headers);
   expect(await first.getSession(request)).toEqual(ada.user);
   expect(await second.getSession(request)).toEqual(ben.user);
+});
+
+it("keeps staff and visitor accounts separate for the same email in one database", async () => {
+  const staff = makeSignIn({ db: env.DB, origin, secret: crypto.randomUUID() });
+  const member = await staff.accept(invitation);
+  assert(member);
+
+  await initializeSiteSignIn(env.DB);
+  const site = makeSiteSignIn({
+    db: env.DB,
+    origin: "https://walks.example",
+    secret: crypto.randomUUID(),
+  });
+  const code = await site.createCode(invitation.email);
+  const visitor = await site.verifyCode(invitation.email, code);
+  assert(visitor !== "invalid" && visitor !== "limited");
+  expect(visitor.user.id).not.toBe(member.user.id);
+  expect(visitor.user.email).toBe(member.user.email);
+  expect(await staff.getSession(sessionHeaders(visitor.headers))).toBeNull();
+  expect(await site.currentUser(sessionHeaders(member.headers).get("cookie") ?? "")).toBeNull();
+
+  const both = sessionHeaders(visitor.headers, member.headers);
+  await site.signOut(both.get("cookie") ?? "");
+  expect(await staff.getSession(both)).toEqual(member.user);
+  expect(await site.currentUser(both.get("cookie") ?? "")).toBeNull();
 });
