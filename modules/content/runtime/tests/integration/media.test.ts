@@ -97,7 +97,9 @@ it("keeps only live images when hidden fields are republished and revokes them o
     collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
   });
   await updated.initialize();
-  const edit = await saved(updated.save(name, { ...draft, data: { note: "Pier" } }, actor));
+  const current = await updated.draft(name, draft.id, "en");
+  assert(current);
+  const edit = await saved(updated.save(name, { ...current, data: { note: "Pier" } }, actor));
   const published = await saved(updated.publish(name, edit, actor));
   const ids = [shared.id, translated.id, pending.id];
   expect(await media.getMany(ids)).toMatchObject([{ id: shared.id }, { id: translated.id }]);
@@ -201,6 +203,36 @@ it("publishes only the scheduled image even after a new draft replaces it", asyn
   vi.setSystemTime(at);
   await content.drain(async () => true);
   expect(await media.getMany([reviewed.id, later.id])).toMatchObject([{ id: reviewed.id }]);
+});
+
+it("swaps hidden scheduled images only when the guarded publication commits", async () => {
+  const { original, replacement, edit } = await draftImageReplacement();
+  const translated = await upload();
+  const privateImage = await upload();
+  const reviewed = await saved(
+    content.save(name, { ...edit, data: { ...edit.data, body: stops(translated.id) } }, actor),
+  );
+  const at = Date.now() + 60_000;
+  const scheduled = await saved(content.schedule(name, { ...reviewed, at }, actor));
+  const limited = makeContent(env.DB, {
+    ...config,
+    collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
+  });
+  await limited.initialize();
+  const ids = [original.id, replacement.id, translated.id, privateImage.id];
+  vi.setSystemTime(at);
+  const batch = env.DB.batch.bind(env.DB);
+  vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    await saved(content.save(name, { ...scheduled, data: { map: privateImage.id } }, actor));
+    return batch(statements);
+  });
+  await limited.drain(async () => true);
+  expect(await media.getMany(ids)).toMatchObject([{ id: original.id }]);
+  expect((await read(edit.id)).scheduledAt).toBe(at);
+
+  await limited.drain(async () => true);
+  expect(await media.getMany(ids)).toMatchObject([{ id: replacement.id }, { id: translated.id }]);
+  expect((await read(edit.id)).data).toEqual({ map: privateImage.id });
 });
 
 it("keeps image visibility in sync when publishing races withdrawal", async () => {

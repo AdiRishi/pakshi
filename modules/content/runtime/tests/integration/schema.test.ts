@@ -1,11 +1,13 @@
 import type { Change, Collection, Fields } from "@repo/content-contract";
 import { env } from "cloudflare:workers";
-import { assert, expect, it } from "vitest";
+import { afterEach, assert, expect, it, vi } from "vitest";
 
 import { makeContent } from "../../src/index.ts";
 
 const title = { type: "text", localized: true, required: true } as const;
 const actor = "publisher";
+
+afterEach(() => vi.useRealTimers());
 
 function open(fields: Fields, indexes?: NonNullable<Collection["indexes"]>) {
   return makeContent(env.DB, {
@@ -22,7 +24,7 @@ async function saved(change: Promise<Change>) {
   return result.draft;
 }
 
-it("adds an indexed field to published walks without changing the reviewed draft or live revision", async () => {
+it("requires a fresh review when an indexed field appears without changing the stored draft", async () => {
   const original = open({ title });
   await original.initialize();
   const first = await saved(
@@ -35,14 +37,24 @@ it("adds an indexed field to published walks without changing the reviewed draft
   );
   await next.initialize();
   await next.initialize();
-  expect(await next.draft("walks", first.id, "en")).toEqual(live);
+  const current = await next.draft("walks", first.id, "en");
+  assert(current);
+  expect(current.data).toEqual(live.data);
+  expect(current.updatedAt).toBe(live.updatedAt);
+  expect(current.live).toEqual(live.live);
+  expect(await next.publish("walks", live, actor)).toEqual({ status: "conflict" });
+  expect(await next.save("walks", { ...live, data: { title: "Quay" } }, actor)).toEqual({
+    status: "conflict",
+  });
   const query = { where: { distance: 5 } };
   expect((await next.list("walks", query)).items).toEqual([]);
   const edit = await saved(
-    next.save("walks", { ...live, data: { ...live.data, distance: 5 } }, actor),
+    next.save("walks", { ...current, data: { ...current.data, distance: 5 } }, actor),
   );
   expect(await next.get("walks", first.id, {})).toEqual(live.live);
-  const published = await saved(next.publish("walks", edit, actor));
+  const reordered = open({ title, distance: { type: "number" } });
+  await reordered.initialize();
+  const published = await saved(reordered.publish("walks", edit, actor));
   expect((await next.list("walks", query)).items).toEqual([published.live]);
 });
 
@@ -62,13 +74,24 @@ it("keeps hidden shared and translated draft values separate from their publishe
   await limited.initialize();
   const visible = { title: "Pier" };
   expect((await limited.get("walks", draft.id, {}))?.data).toEqual(visible);
-  expect((await limited.draft("walks", draft.id, "en"))?.data).toEqual(visible);
+  const current = await limited.draft("walks", draft.id, "en");
+  assert(current);
+  expect(current.data).toEqual(visible);
+  expect(await full.save("walks", { ...current, data: { title: "Harbour" } }, actor)).toEqual({
+    status: "conflict",
+  });
+  expect(await full.publish("walks", current, actor)).toEqual({ status: "conflict" });
   expect((await limited.drafts("walks", { locale: "en", q: "Draft note" })).items).toEqual([]);
   expect((await limited.history("walks", draft.id, "en"))[0]?.data).toEqual(visible);
-  const grant = await limited.issuePreview("walks", draft);
+  const grant = await limited.issuePreview("walks", current);
   assert(grant);
   expect((await limited.preview(grant.token))?.data).toEqual(visible);
-  const edit = await saved(limited.save("walks", { ...draft, data: { title: "Harbour" } }, actor));
+  const beforeRestore = await limited.issuePreview("walks", current);
+  assert(beforeRestore);
+  expect(await full.preview(beforeRestore.token)).toBeNull();
+  const edit = await saved(
+    limited.save("walks", { ...current, data: { title: "Harbour" } }, actor),
+  );
   await saved(limited.publish("walks", edit, actor));
 
   await full.initialize();
@@ -149,7 +172,9 @@ it("counts hidden and system columns against the D1 limit", async () => {
   const last = phase("added", 15);
   await last.initialize();
   await expect(phase("overflow", 1).initialize()).rejects.toThrow(/walks.*100/u);
-  const draft = await saved(last.save("walks", { ...previous, data: { added0: 6 } }, actor));
+  const current = await last.draft("walks", previous.id, "en");
+  assert(current);
+  const draft = await saved(last.save("walks", { ...current, data: { added0: 6 } }, actor));
   const live = await saved(last.publish("walks", draft, actor));
   expect(live.live?.data).toEqual({ added0: 6 });
   expect((await first.get("walks", draft.id, {}))?.data).toEqual({ original0: 10 });
@@ -263,6 +288,76 @@ it("preserves the locale scope of a legacy unique field before the first slug is
   await original.initialize();
 });
 
+it.each([
+  { offset: -1, upgrade: false },
+  { offset: 1, upgrade: false },
+  { offset: -1, upgrade: true },
+  { offset: 1, upgrade: true },
+])(
+  "publishes a correction and a translated title at offset $offset with upgrade $upgrade",
+  async ({ offset, upgrade }) => {
+    const full = open({ title, distance: { type: "number" } });
+    await full.initialize();
+    const first = await saved(
+      full.save("walks", { locale: "en", data: { title: "Pier", distance: 5 } }, actor),
+    );
+    const live = await saved(full.publish("walks", first, actor));
+    const edit = await saved(
+      full.save("walks", { ...live, data: { title: "Pier", distance: 8 } }, actor),
+    );
+    const at = Date.now() + 120_000;
+    await saved(full.schedule("walks", { ...edit, at }, actor));
+    const limited = open({ title });
+    await limited.initialize();
+    const translation = await limited.draft("walks", live.id, "fr");
+    assert(translation);
+    const french = await saved(
+      limited.save("walks", { ...translation, data: { title: "Quai" } }, actor),
+    );
+    await saved(limited.schedule("walks", { ...french, at: at + offset * 60_000 }, actor));
+    if (upgrade) {
+      await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
+      await limited.initialize();
+    }
+    vi.setSystemTime(at + 60_000);
+    await limited.drain(async () => true);
+    expect((await full.get("walks", live.id, { locale: "fr" }))?.data).toEqual({
+      title: "Quai",
+      distance: 8,
+    });
+  },
+);
+
+it.each(["before", "after"])(
+  "keeps a scheduled translation if a shared field appears %s the Runtime upgrade",
+  async (when) => {
+    const original = open({ title });
+    await original.initialize();
+    const french = await saved(
+      original.save("walks", { locale: "fr", data: { title: "Quai" } }, actor),
+    );
+    const at = Date.now() + 60_000;
+    await saved(original.schedule("walks", { ...french, at }, actor));
+    const next = open({ title, distance: { type: "number" } });
+    if (when === "before") await next.initialize();
+    await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
+    if (when === "after") await original.initialize();
+    await next.initialize();
+    const english = await next.draft("walks", french.id, "en");
+    assert(english);
+    const edit = await saved(
+      next.save("walks", { ...english, data: { title: "Pier", distance: 8 } }, actor),
+    );
+    await saved(next.publish("walks", edit, actor));
+    vi.setSystemTime(at);
+    await next.drain(async () => true);
+    expect((await next.get("walks", french.id, { locale: "fr" }))?.data).toEqual({
+      title: "Quai",
+      distance: 8,
+    });
+  },
+);
+
 it("restoring a cancellation or withdrawal recovers hidden draft values", async () => {
   const full = open({
     title,
@@ -291,3 +386,58 @@ it("restoring a cancellation or withdrawal recovers hidden draft values", async 
     expect(restored.data).toEqual(data);
   }
 });
+
+it.each([
+  { change: "correction", shared: { distance: 8 }, local: { note: "Meet by the ferry" } },
+  { change: "removal", shared: {}, local: {} },
+  { change: "removal across an upgrade", shared: {}, local: {} },
+])(
+  "applies a scheduled $change to hidden fields across live translations",
+  async ({ change, shared, local }) => {
+    const full = open({
+      title,
+      distance: { type: "number" },
+      note: { type: "text", localized: true },
+    });
+    await full.initialize();
+    const first = await saved(
+      full.save(
+        "walks",
+        { locale: "en", data: { title: "Pier", distance: 5, note: "Old" } },
+        actor,
+      ),
+    );
+    const { id } = await saved(full.publish("walks", first, actor));
+    const french = await full.draft("walks", id, "fr");
+    assert(french);
+    const translated = { title: "Quai", distance: 5, note: "Sur le quai" };
+    const edit = await saved(full.save("walks", { ...french, data: translated }, actor));
+    const live = await saved(full.publish("walks", edit, actor));
+    const at = Date.now() + 60_000;
+    await saved(full.schedule("walks", { ...live, at: at + 60_000 }, actor));
+
+    const english = await full.draft("walks", id, "en");
+    assert(english);
+    const reviewed = { title: "Harbour", ...shared, ...local };
+    const ready = await saved(full.save("walks", { ...english, data: reviewed }, actor));
+    const scheduled = await saved(full.schedule("walks", { ...ready, at }, actor));
+    const pending = { title: "Unfinished", distance: 12, note: "Private" };
+    await saved(full.save("walks", { ...scheduled, data: pending }, actor));
+    if (change === "removal across an upgrade")
+      await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
+
+    const limited = open({ title });
+    await limited.initialize();
+    vi.setSystemTime(at);
+    await limited.drain(async () => true);
+    expect((await limited.get("walks", id, {}))?.data).toEqual({ title: "Harbour" });
+    const published = await full.draft("walks", id, "en");
+    expect(published?.data).toEqual(pending);
+    expect(published?.live?.data).toEqual(reviewed);
+    expect(published?.scheduledAt).toBeNull();
+    const peer = await full.draft("walks", id, "fr");
+    expect(peer?.data).toEqual({ ...translated, distance: 12 });
+    expect(peer?.live?.data).toEqual({ title: "Quai", note: "Sur le quai", ...shared });
+    expect(peer?.scheduledAt).toBeNull();
+  },
+);

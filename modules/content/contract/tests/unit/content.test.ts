@@ -50,7 +50,7 @@ it("rejects missing filter values before a query can silently broaden", () => {
 });
 
 it("accepts partially translated drafts and returns precise field paths on publish", () => {
-  const config = walks({
+  const fields = {
     accessible: { type: "boolean", required: true },
     capacity: { type: "number", required: true },
     body: {
@@ -63,9 +63,8 @@ it("accepts partially translated drafts and returns precise field paths on publi
         },
       },
     },
-  });
-  const content = Schema.decodeSync(ContentConfig)(config);
-  validateConfig(content);
+  } satisfies Fields;
+  validateConfig(Schema.decodeSync(ContentConfig)(walks(fields)));
   const data = {
     accessible: false,
     capacity: 0,
@@ -74,22 +73,21 @@ it("accepts partially translated drafts and returns precise field paths on publi
       { type: "directions", data: { route: { description: " " } } },
     ],
   };
-  expect(validateValues(content, "walks", data, false)).toEqual({});
-  expect(validateValues(content, "walks", data, true)).toEqual({
+  expect(validateValues(fields, data, false)).toEqual({});
+  expect(validateValues(fields, data, true)).toEqual({
     "body.0.data.name": "required",
     "body.1.data.route.description": "required",
   });
 });
 
 it("rejects unknown block types, undeclared values and invalid dates even for drafts", () => {
-  const config = walks({
+  const fields = {
     startsAt: { type: "datetime" },
     body: { type: "blocks", blocks: { stop: { name: { type: "text" } } } },
-  });
+  } satisfies Fields;
   expect(
     validateValues(
-      config,
-      "walks",
+      fields,
       {
         startsAt: "2027-02-29T08:30:00.000Z",
         body: [
@@ -106,7 +104,7 @@ it("rejects unknown block types, undeclared values and invalid dates even for dr
   });
 });
 
-const richText = walks({ body: { type: "richText", required: true } });
+const richText = { body: { type: "richText", required: true } } satisfies Fields;
 
 function linkedList(href: string) {
   const text = {
@@ -119,21 +117,19 @@ function linkedList(href: string) {
 }
 
 it("keeps ordinary links in formatted lists and rejects unsafe targets before preview", () => {
-  expect(validateValues(richText, "walks", linkedList("/itinerary"), true)).toEqual({});
-  expect(validateValues(richText, "walks", linkedList("https://example.org/map"), true)).toEqual(
-    {},
-  );
-  expect(validateValues(richText, "walks", linkedList("javaScript:alert(1)"), false)).toEqual({
+  expect(validateValues(richText, linkedList("/itinerary"), true)).toEqual({});
+  expect(validateValues(richText, linkedList("https://example.org/map"), true)).toEqual({});
+  expect(validateValues(richText, linkedList("javaScript:alert(1)"), false)).toEqual({
     body: "invalid",
   });
 });
 
 it("prevents storing unsupported rich text attributes or publishing empty paragraphs", () => {
   const injected = { type: "paragraph", attrs: { onclick: "alert(1)" } };
-  expect(
-    validateValues(richText, "walks", { body: { type: "doc", content: [injected] } }, false),
-  ).toEqual({ body: "invalid" });
+  expect(validateValues(richText, { body: { type: "doc", content: [injected] } }, false)).toEqual({
+    body: "invalid",
+  });
   const empty = { body: { type: "doc", content: [{ type: "paragraph" }] } };
-  expect(validateValues(richText, "walks", empty, false)).toEqual({});
-  expect(validateValues(richText, "walks", empty, true)).toEqual({ body: "required" });
+  expect(validateValues(richText, empty, false)).toEqual({});
+  expect(validateValues(richText, empty, true)).toEqual({ body: "required" });
 });

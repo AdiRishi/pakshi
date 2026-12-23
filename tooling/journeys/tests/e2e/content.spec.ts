@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
-import { Decision, type Write } from "@repo/content-contract";
+import { ContentConfig, Decision, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
 import { authenticatedResponse } from "../http.ts";
@@ -26,21 +26,29 @@ async function saved(pending: Promise<APIResponse>) {
   return readSaved(await response.json()).draft;
 }
 
-function save(staff: APIRequestContext, data: Write) {
-  return saved(staff.post("content/walks", { data }));
-}
+async function editor(staff: APIRequestContext, collection: string) {
+  const response = await authenticatedResponse(staff.get("content"));
+  const config = Schema.decodeUnknownSync(ContentConfig)(await response.json());
+  const definition = config.collections[collection];
+  if (!definition) throw new Error(`Missing collection ${collection}`);
+  const params = new URLSearchParams();
+  for (const field of Object.keys(definition.fields)) params.append("field", field);
+  const path = "content/" + encodeURIComponent(collection);
 
-function action(
-  staff: APIRequestContext,
-  name: "publish" | "withdraw" | "preview",
-  data: Decision,
-) {
-  return staff.post(`content/walks/${encodeURIComponent(data.id)}/${name}`, { data });
-}
+  function action(name: "publish" | "withdraw" | "preview", data: Decision) {
+    return staff.post(`${path}/${encodeURIComponent(data.id)}/${name}`, { data, params });
+  }
 
-async function grant(staff: APIRequestContext, draft: Decision) {
-  const response = await authenticatedResponse(action(staff, "preview", draft));
-  return readGrant(await response.json());
+  function save(data: Write) {
+    return saved(staff.post(path, { data, params }));
+  }
+
+  async function grant(draft: Decision) {
+    const response = await authenticatedResponse(action("preview", draft));
+    return readGrant(await response.json());
+  }
+
+  return { action, save, grant };
 }
 
 test("running a demo leaves a workshop's saved service list alone", async ({
@@ -50,12 +58,12 @@ test("running a demo leaves a workshop's saved service list alone", async ({
   const cwd = await createSite("demo-workshop");
   {
     await using run = await launch(cwd);
-    const draft = await saved(
-      run.staff.post("content/services", {
-        data: { locale: "en", data: { name: "Gold leaf restoration", price: 140 } },
-      }),
-    );
-    await saved(run.staff.post(`content/services/${draft.id}/publish`, { data: draft }));
+    const services = await editor(run.staff, "services");
+    const draft = await services.save({
+      locale: "en",
+      data: { name: "Gold leaf restoration", price: 140 },
+    });
+    await saved(services.action("publish", draft));
   }
   const restored = page.getByRole("heading", { name: "Gold leaf restoration" });
   const gallery = page.getByRole("heading", { name: "Gallery frames" });
@@ -83,25 +91,20 @@ test("the default site publishes a service without installing the club's other m
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(run.site);
   await expect(page.getByRole("link", { name: "Ask for a quote" })).toBeVisible();
-  const draft = await saved(
-    run.staff.post("content/services", {
-      data: {
-        locale: "en",
-        data: {
-          name: "Canvas stretching",
-          price: 62,
-          description:
-            "https://example.com/art/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        },
-      },
-    }),
-  );
+  const { save, action } = await editor(run.staff, "services");
+  const draft = await save({
+    locale: "en",
+    data: {
+      name: "Canvas stretching",
+      price: 62,
+      description:
+        "https://example.com/art/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    },
+  });
   const heading = page.getByRole("heading", { name: "Canvas stretching" });
   await page.reload();
   await expect(heading).toHaveCount(0);
-  await authenticatedResponse(
-    run.staff.post(`content/services/${draft.id}/publish`, { data: draft }),
-  );
+  await authenticatedResponse(action("publish", draft));
   await page.reload();
   await expect(heading).toBeVisible();
   await expect(page.getByText("From £62")).toBeVisible();
@@ -114,10 +117,11 @@ test("a stale publication leaves the draft private and its current preview works
 }) => {
   await using run = await launch(weekendWalks, "--fresh", "--built");
   const { site, staff } = run;
-  const first = await save(staff, { locale: "en", data: walk });
-  const stale = await grant(staff, first);
-  const revised = await save(staff, { ...first, data: { ...walk, meetingPoint: "Clock tower" } });
-  const stalePublish = await authenticatedResponse(action(staff, "publish", first));
+  const { save, grant, action } = await editor(staff, "walks");
+  const first = await save({ locale: "en", data: walk });
+  const stale = await grant(first);
+  const revised = await save({ ...first, data: { ...walk, meetingPoint: "Clock tower" } });
+  const stalePublish = await authenticatedResponse(action("publish", first));
   expect(await stalePublish.json()).toMatchObject({ status: "conflict" });
 
   function preview({ url, token }: typeof stale) {
@@ -126,7 +130,7 @@ test("a stale publication leaves the draft private and its current preview works
   }
 
   expect((await preview(stale)).status()).toBe(410);
-  const current = await grant(staff, revised);
+  const current = await grant(revised);
   const page = await preview(current);
   await expect(page).toBeOK();
   expect(page.headers()["cache-control"]).toContain("no-store");
@@ -144,16 +148,17 @@ test("withdrawing a French walk removes it from that calendar and keeps English 
 }) => {
   await using run = await launch(weekendWalks, "--fresh", "--built");
   const { site, staff } = run;
-  const first = await save(staff, { locale: "en", data: walk });
-  const english = await saved(action(staff, "publish", first));
+  const { save, action } = await editor(staff, "walks");
+  const first = await save({ locale: "en", data: walk });
+  const english = await saved(action("publish", first));
   const frenchDraft = await authenticatedResponse(
     staff.get(`content/walks/${english.id}?locale=fr`),
   );
-  const translation = await save(staff, {
+  const translation = await save({
     ...Schema.decodeUnknownSync(Decision)(await frenchDraft.json()),
     data: { ...walk, title: "Circuit du phare", meetingPoint: "Jetée ouest" },
   });
-  const french = await saved(action(staff, "publish", translation));
+  const french = await saved(action("publish", translation));
 
   await page.goto(new URL("/fr/walks", site).href);
   await expect(page.getByText("Circuit du phare", { exact: true })).toBeVisible();
@@ -162,7 +167,7 @@ test("withdrawing a French walk removes it from that calendar and keeps English 
   await expect(published).toBeOK();
   expect(await published.text()).toContain("Jetée ouest");
 
-  await saved(action(staff, "withdraw", french));
+  await saved(action("withdraw", french));
   const calendar = await page.reload();
   expect(calendar?.status()).toBe(200);
   await expect(page.getByText("Circuit du phare", { exact: true })).toHaveCount(0);
@@ -179,6 +184,7 @@ test("a walk photo appears in private preview and is public only while the walk 
 }) => {
   await using run = await launch(weekendWalks, "--fresh", "--built");
   const { site, staff, staffURL } = run;
+  const { save, grant, action } = await editor(staff, "walks");
 
   const small = await photo(page, 640);
   const uploaded = await authenticatedResponse(
@@ -196,14 +202,14 @@ test("a walk photo appears in private preview and is public only while the walk 
     await uploaded.json(),
   );
   const alt = "The west jetty at dawn";
-  const draft = await save(staff, { locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
+  const draft = await save({ locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
   const photoURL = new URL(`/__pakshi/media/${id}/small`, site).href;
   const privateDraft = new URL(`content/walks/${draft.id}?locale=en`, staffURL);
   expect((await page.request.get(privateDraft.href)).status()).toBe(401);
   expect((await page.request.get(new URL(`media/${id}/small`, staffURL).href)).status()).toBe(401);
   expect((await page.request.get(photoURL)).status()).toBe(404);
 
-  const preview = await grant(staff, draft);
+  const preview = await grant(draft);
   expect(preview.url).toBe(new URL("/__pakshi/preview", site).href);
   await page.evaluate(({ url, token }) => {
     const form = document.createElement("form");
@@ -225,7 +231,7 @@ test("a walk photo appears in private preview and is public only while the walk 
   );
   await expect(image).toHaveJSProperty("naturalWidth", 640);
 
-  const live = await saved(action(staff, "publish", draft));
+  const live = await saved(action("publish", draft));
   await page.goto(new URL(`/en/walks/${walk.slug}`, site).href);
   await expect(image).toBeVisible();
   await image.evaluate((photo: HTMLImageElement) => photo.decode());
@@ -237,6 +243,6 @@ test("a walk photo appears in private preview and is public only while the walk 
     (await page.request.get(new URL(`/__pakshi/media/${id}/original`, site).href)).status(),
   ).toBe(404);
 
-  await saved(action(staff, "withdraw", live));
+  await saved(action("withdraw", live));
   expect((await page.request.get(photoURL)).status()).toBe(404);
 });
