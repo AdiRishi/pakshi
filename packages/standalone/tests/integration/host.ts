@@ -12,7 +12,11 @@ import { deploy, type upgrade } from "@repo/standalone";
 import { workflowSelectionSchema, type WorkflowRevision } from "@repo/workflow-protocol";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
-import type { MiniflareOptions, MiniflareWorkerConfig } from "miniflare";
+import {
+  type MiniflareOptions,
+  type MiniflareWorkerConfig,
+  Response as WorkerResponse,
+} from "miniflare";
 
 export const target = { accountId: "a".repeat(32), name: "walks" };
 export const forms = {
@@ -20,16 +24,23 @@ export const forms = {
   definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
 } as const;
 
-export function save(layout: string, config: ReleaseBuild["config"] = { forms }) {
+export function save(
+  layout: string,
+  config: ReleaseBuild["config"] = { forms },
+  extraSource: ReleaseBuild["source"] = [],
+) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   const build = sealBuild({
     config,
     mainModule: "site.js",
     modules: [file("site.js")],
     assets: [file(`assets/${layout}-Xb6x2vDt.js`), file(`assets/${layout}-q4x5evDX.css`)],
-    source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
-      file,
-    ),
+    source: [
+      ...["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
+        file,
+      ),
+      ...extraSource,
+    ],
   });
   writeFileSync(join(".pakshi/builds", build.id), encodeBuild(build));
   return build;
@@ -259,7 +270,12 @@ export function local(
     port: 0,
     resourcePersistencePath: process.cwd(),
     workers: [
-      { config: runtime },
+      {
+        config: runtime,
+        dev: {
+          outboundService: { type: "fetcher", handler: () => new WorkerResponse("available") },
+        },
+      },
       {
         config: {
           name: "site",

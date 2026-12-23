@@ -1,7 +1,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { validateValues, type ContentConfig, type Value } from "@repo/content-contract";
 import { storageKey } from "@repo/fields";
-import { runBackfillBatch, type Backfill, type BackfillChange } from "@repo/migrations";
+import {
+  BackfillError,
+  runBackfillBatch,
+  type Backfill,
+  type BackfillChange,
+  type ReferenceFields,
+} from "@repo/migrations";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -10,13 +16,8 @@ import { readDraft, selectDraft, type DraftRow } from "./drafts.js";
 import { collectionByKey } from "./schema.js";
 import { missingReferences, storedValues } from "./values.js";
 
-export interface ReferenceBackfill extends Backfill {
-  readonly collection: string;
-  readonly source: string;
-  readonly reference: string;
-  /** Shared text field on the referenced collection. */
-  readonly match: string;
-}
+export { BackfillError };
+export type ReferenceBackfill = Backfill & ReferenceFields;
 
 export interface ReferenceBatch {
   readonly id: string;
@@ -71,7 +72,7 @@ export async function backfillReferences(
   const { collection: name, source, reference, match } = job;
   const collection = config.collections[name];
   if (!collection || !Object.hasOwn(config.collections, name))
-    throw new Error(`Unknown collection ${name} for backfill ${job.id}.`);
+    throw new BackfillError(`Unknown collection ${name} for backfill ${job.id}.`);
   const input = collection.fields[source];
   const field = collection.fields[reference];
   if (
@@ -80,13 +81,13 @@ export async function backfillReferences(
     input.localized ||
     source === reference
   )
-    throw new Error(`Backfill ${job.id} needs a separate shared source field.`);
+    throw new BackfillError(`Backfill ${job.id} needs a separate shared source field.`);
   if (field?.type !== "reference" || field.localized || field.many || field.required)
-    throw new Error(`Backfill ${job.id} needs an optional single shared reference.`);
+    throw new BackfillError(`Backfill ${job.id} needs an optional single shared reference.`);
   const target = field.collection;
   const lookupField = config.collections[target]?.fields[match];
   if (lookupField?.type !== "text" || lookupField.localized)
-    throw new Error(`Backfill ${job.id} needs a shared text field on ${target}.`);
+    throw new BackfillError(`Backfill ${job.id} needs a shared text field on ${target}.`);
 
   const locale = config.defaultLocale;
   const referenceKey = storageKey(reference, field);
@@ -112,12 +113,12 @@ export async function backfillReferences(
     }));
     const response = decode(await invoke(revision, { id: job.id, records }));
     if (Option.isNone(response) || response.value.length !== rows.length)
-      throw new Error(`Invalid results for backfill ${job.id}.`);
+      throw new BackfillError(`Invalid results for backfill ${job.id}.`);
     const requests = new Map(response.value.map(({ id, match }) => [id, match]));
     const resolved = drafts.map(({ previous, draft }) => {
       const value = requests.get(previous.id);
       if (value === undefined)
-        throw new Error(`Missing result for ${job.id} record ${previous.id}.`);
+        throw new BackfillError(`Missing result for ${job.id} record ${previous.id}.`);
       return { previous, draft, value };
     });
 
@@ -143,7 +144,7 @@ export async function backfillReferences(
         Object.keys(errors).length ||
         Object.keys(await missingReferences(db, collection, data)).length
       )
-        throw new Error(`Invalid draft for ${job.id} record ${id}.`);
+        throw new BackfillError(`Invalid draft for ${job.id} record ${id}.`);
       const { statements } = changes({
         db,
         collection: storage,

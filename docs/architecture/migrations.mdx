@@ -108,6 +108,45 @@ A rename preserves the value as it stands. Creating [shared leader profiles](/ar
 3. **Check and save each result.** The Runtime validates what the function returns and saves it only if the walk has not changed in the meantime. If an editor changed the walk, it is processed again later. If a name matches two leaders, staff have to choose.
 4. **Record progress along with the work.** If the job crashes, it continues from where it stopped and never skips an unresolved record. Switch the site to the new reference only when no walk is left without one.
 
+### Backfill a Content reference on standalone D1
+
+Suppose `walks.guide` holds a name. Add an optional, single `walks.leader` reference to `leaders`. Each leader needs a text field called `name`. All three fields must be shared across locales.
+
+Save a self-contained JavaScript Worker in the site source. Use a job ID of up to 64 lowercase letters, digits and hyphens, starting with a letter. The file must fit in 65,536 UTF-16 code units.
+
+The Worker receives the job ID and up to ten records. Each record contains only the draft ID and the selected source value. Return one lookup per ID. A null match asks staff to choose.
+
+```js title="migrations/walk-leaders.mjs"
+import { WorkerEntrypoint } from "cloudflare:workers";
+
+export default class WalkLeaders extends WorkerEntrypoint {
+  transform({ records }) {
+    return records.map(({ id, value }) => ({
+      id,
+      match: value?.trim() || null,
+    }));
+  }
+}
+```
+
+Publish the build with both fields and the Worker. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) if it predates backfills. Create the leader profiles in Studio. While the job runs, update the reference whenever you change a guide's name, or clear it so the job revisits that draft.
+
+Run the command from the directory with the standalone deployment ledger.
+
+```sh
+pnpm exec pakshi backfill walk-leaders \
+  --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" \
+  --collection walks --source guide --reference leader --match name
+```
+
+Each run processes one batch. The Runtime loads the Worker without bindings or outbound network access. It checks the results, looks up exact matches in the target drafts and writes only if the source draft version and the unique match still hold. The draft revision names `migration:walk-leaders` as the author.
+
+- For `pending`, repeat the command. You can also repeat it after a timeout.
+- For `paused`, check the listed draft IDs. Create missing profiles, resolve duplicate names or set the reference in Studio. Then repeat the command.
+- For `complete`, review the drafts and publish them separately. The job leaves live and scheduled revisions unchanged.
+
+Keep the private deployment ledger and the saved build identified by `buildId`. The ledger selects that same build after a new release. D1 keeps the Worker checksum, field mapping and checkpoint. If the original file needs a correction, use a new migration ID and filename. A new job only fills missing references.
+
 ### Tighten rules last
 
 A migration can succeed on today's data and still break tomorrow. If you make a column required, for example, the migration passes when every row has a value. Older code that does not know about the column then fails on its next save.
@@ -127,6 +166,8 @@ Before a migration rebuilds a table, check what refers to it, and test on a copy
 Each module ships numbered migrations for its own tables. The host derives the site's SQL from validated collection definitions. An uploaded build cannot supply arbitrary SQL. Before applying changes, the migration runner checks prerequisites, rejects cycles, and verifies the recorded history by owner, migration ID, and checksum.
 
 The runner records each migration in the history table within the same batch or transaction as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
+
+Forms records its table definitions, submission locale and inbox upgrade in `module_migrations`. Earlier installations can already have the unread index. The upgrade keeps staff marks, fills missing inbox rows and installs the trigger that handles submissions from older code.
 
 Never edit a migration after it has run somewhere. Fix a mistake with a new migration. On failure, the runner identifies the owner and the change that failed.
 

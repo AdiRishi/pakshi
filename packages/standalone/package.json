@@ -13,6 +13,7 @@
   "dependencies": {
     "@repo/deploy": "workspace:*",
     "@repo/hostnames": "workspace:*",
+    "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",

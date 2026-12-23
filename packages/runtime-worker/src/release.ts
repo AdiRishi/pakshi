@@ -21,8 +21,10 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import type { AuthBindings } from "./auth.ts";
+import { handleBackfill } from "./backfill.ts";
 
 export interface ReleaseBindings extends AuthBindings {
+  readonly BACKFILL_LOADER?: WorkerLoader;
   readonly RUN_ID: string;
   readonly SITE?:
     | (NonNullable<AuthBindings["SITE"]> & {
@@ -184,6 +186,11 @@ const transition = Schema.decodeUnknownOption(
 export async function handleSchema(env: ReleaseBindings, request: Request) {
   const { pathname } = new URL(request.url);
   if (pathname === "/schema/prepare") return prepareRelease(env, request);
+  if (pathname === "/schema/backfill") {
+    if (!env.STAFF_PROJECT || !env.CONFIG.content || !env.BACKFILL_LOADER)
+      return new Response(null, { status: 404 });
+    return handleBackfill(request, env.DB, env.CONFIG.content, env.BACKFILL_LOADER);
+  }
   if (!env.STAFF_PROJECT || !env.STAFF_ORIGIN) return new Response(null, { status: 404 });
   const input = transition(await request.text());
   if (input._tag === "None") return new Response("Invalid release", { status: 400 });

@@ -1,4 +1,7 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import * as Schema from "effect/Schema";
+
+export class BackfillError extends Error {}
 
 export interface Backfill {
   readonly id: string;
@@ -11,10 +14,25 @@ interface Page {
   readonly limit: number;
 }
 
-interface Review {
-  readonly id: string;
-  readonly reason: "missing" | "ambiguous" | "review";
-}
+const review = Schema.Struct({
+  id: Schema.NonEmptyString,
+  reason: Schema.Literals(["missing", "ambiguous", "review"]),
+});
+type Review = typeof review.Type;
+
+export const ReferenceFields = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,63}$/u)),
+  collection: Schema.NonEmptyString,
+  source: Schema.NonEmptyString,
+  reference: Schema.NonEmptyString,
+  match: Schema.NonEmptyString,
+});
+export type ReferenceFields = typeof ReferenceFields.Type;
+
+export const ReferenceTransform = Schema.Struct({
+  ...ReferenceFields.fields,
+  script: Schema.NonEmptyString.check(Schema.isMaxLength(65_536)),
+});
 
 export type BackfillChange =
   | {
@@ -24,9 +42,11 @@ export type BackfillChange =
     }
   | (Review & { readonly kind: "pause"; readonly current: D1PreparedStatement });
 
-export type BackfillProgress =
-  | { readonly status: "complete" | "pending" }
-  | { readonly status: "paused"; readonly records: readonly Review[] };
+export const BackfillProgress = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(["complete", "pending"]) }),
+  Schema.Struct({ status: Schema.Literal("paused"), records: Schema.Array(review) }),
+]);
+export type BackfillProgress = typeof BackfillProgress.Type;
 
 /**
  * Read unresolved rows in ID order. A save's final statement must change one row
@@ -39,7 +59,7 @@ export async function runBackfillBatch(
   prepare: (page: Page) => Promise<readonly BackfillChange[]>,
 ): Promise<BackfillProgress> {
   if (!id.trim() || !revision.trim())
-    throw new Error("A backfill needs an ID and a Worker revision.");
+    throw new BackfillError("A backfill needs an ID and a Worker revision.");
   const definition = JSON.stringify(scope);
   const pinned = await db.batch<{ revision: string; definition: string; cursor: string }>([
     db.prepare(`CREATE TABLE IF NOT EXISTS migration_backfills (
@@ -53,7 +73,7 @@ export async function runBackfillBatch(
   ]);
   const saved = pinned.at(-1)?.results[0];
   if (saved?.definition !== definition)
-    throw new Error(`Backfill ${id} has a different definition.`);
+    throw new BackfillError(`Backfill ${id} has a different definition.`);
 
   const page = { revision: saved.revision, after: saved.cursor, limit: 10 };
   let changes = await prepare(page);
