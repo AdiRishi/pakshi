@@ -20,6 +20,44 @@ it.effect("concurrent starts leave one payable session and a retry gets its orig
   }),
 );
 
+it.live("a scheduled sweep leaves a new purchase to the buyer who is opening it", () =>
+  Effect.gen(function* () {
+    const { config, merchant } = yield* setup();
+    const reached = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const slow = new Merchant();
+    slow.start = async (request) => {
+      reached.resolve();
+      await finish.promise;
+      return merchant.start(request);
+    };
+    let sweep = Promise.resolve();
+    const runSweep = yield* Effect.context().pipe(Effect.map(Effect.runPromiseWith));
+    const prepare = (sql: string) => {
+      const statement = env.DB.prepare(sql);
+      if (!sql.startsWith("INSERT INTO payments_checkouts")) return statement;
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values) => {
+        const insert = bind(...values);
+        const run = insert.run.bind(insert);
+        insert.run = async <T>() => {
+          const saved = await run<T>();
+          sweep = runSweep(makePayments({ ...config, provider: slow }).drain());
+          await Promise.race([reached.promise, sweep]);
+          return saved;
+        };
+        return insert;
+      };
+      return statement;
+    };
+    const db = { prepare, batch: env.DB.batch.bind(env.DB) };
+    const result = yield* makePayments({ ...config, db }).start(audio);
+    finish.resolve();
+    yield* Effect.promise(() => sweep);
+    expect(result.status).toBe("ready");
+  }),
+);
+
 it.effect("a buyer cannot switch terms or retrieve another buyer's checkout", () =>
   Effect.gen(function* () {
     const { payments } = yield* setup();

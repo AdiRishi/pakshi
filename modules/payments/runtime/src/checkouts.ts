@@ -102,10 +102,11 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
     const receipt = terms.amount === 0 ? "credit:" + checkoutId : null;
     const renewal = !source && terms.fulfilment.kind === "pass" && terms.fulfilment.agreementId;
     const guard = source === "hold" ? "changes() = 1" : renewal ? availablePeriod : "true";
+    const status = receipt ? "paid" : restored ? "pending" : "creating";
     return db
       .prepare(`INSERT INTO payments_checkouts
-      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, status, session_id, payment_id)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
+      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, due_at, status, session_id, payment_id)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
       ON CONFLICT (buyer, idempotency_key) DO NOTHING`)
       .bind(
         checkoutId,
@@ -115,7 +116,9 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
         merchant,
         encodeTerms(terms),
         createdAt,
-        receipt ? "paid" : restored ? "pending" : "creating",
+        // The buyer's request opens a new session. Recovery steps in only if that request dies.
+        status === "creating" ? createdAt + leaseMillis : 0,
+        status,
         receipt ?? restored?.sessionId ?? null,
         receipt,
       );
