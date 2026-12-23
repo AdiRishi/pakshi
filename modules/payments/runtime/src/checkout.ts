@@ -93,7 +93,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const returnUrl = new URL(returnOrigin).href;
   const { customers, access, subscriptions, commerce, orders, events, fulfil, onRefund } =
     fulfilment(options);
-  const carts = cartRecovery({ commerce, customers, attempts: options.attempts });
+  const carts = cartRecovery({ commerce, customers, orders, access, attempts: options.attempts });
   const { payments, checkouts, attempt, resume } = paymentRuntime({
     ...options,
     carts,

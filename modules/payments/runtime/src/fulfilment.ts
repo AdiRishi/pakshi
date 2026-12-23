@@ -43,6 +43,19 @@ function orderTerms(quote: Quote, delivery: NonNullable<Quote["delivery"]>): Ord
   };
 }
 
+export function cartFulfilment(quote: Quote) {
+  const resources = quote.lines.flatMap(({ fulfilment }) =>
+    fulfilment.kind === "access" ? [fulfilment.resource] : [],
+  );
+  return {
+    order: quote.delivery && orderTerms(quote, quote.delivery),
+    grant:
+      quote.recipientId && Array.isArrayNonEmpty(resources)
+        ? { customerId: quote.recipientId, resources }
+        : null,
+  };
+}
+
 export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): Fulfilment {
   const customers = makeCustomers(db);
   const access = makeAccess({ db, customers });
@@ -67,10 +80,10 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
     const { checkoutId, buyer, offer, amount, currency, fulfilment: item } = purchase;
     const refund = "refundId" in purchase ? purchase : null;
     const full = refund?.refunded === amount;
-    const grant = full ? "refund" : "fulfil";
 
     if (item.kind === "access") {
-      if (!refund || full) yield* access.purchases[grant]({ checkoutId, ...item });
+      if (!refund || full)
+        yield* access.purchases[full ? "refund" : "fulfil"]({ checkoutId, ...item });
       return { recipientId: item.customerId, resources: [item.resource] };
     }
     if (item.kind === "pass") {
@@ -104,19 +117,12 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
     const quoteId = item.reference;
     const quote = yield* commerce.settle({ buyer, checkoutId, amount, currency, quoteId });
     if (!quote) return yield* Effect.fail("The payment does not match an accepted quote.");
-    const { recipientId, delivery } = quote;
-    const resources = quote.lines.flatMap(({ fulfilment }) =>
-      fulfilment.kind === "access" ? [fulfilment.resource] : [],
-    );
-    if (recipientId && (!refund || full) && Array.isArrayNonEmpty(resources)) {
+    const { order, grant } = cartFulfilment(quote);
+    if (grant && (!refund || full)) {
       // A zero total is a reversal only when a verified refund actually exists.
       const reversed =
         full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId))) === amount;
-      yield* access.purchases[reversed ? "refund" : "fulfil"]({
-        checkoutId,
-        customerId: recipientId,
-        resources,
-      });
+      yield* access.purchases[reversed ? "refund" : "fulfil"]({ checkoutId, ...grant });
     }
     if (full && quote.giftCard > 0) {
       const result = yield* commerce.refundGift({
@@ -126,11 +132,11 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
       });
       if (result.status !== "saved") return yield* Effect.fail(result.status);
     }
-    if (delivery) {
+    if (order) {
       if (refund) yield* orders.onRefund(refund);
-      else yield* orders.fulfil({ ...purchase, terms: orderTerms(quote, delivery) });
+      else yield* orders.fulfil({ ...purchase, terms: order });
     }
-    return { recipientId, resources };
+    return { recipientId: quote.recipientId, resources: grant?.resources ?? [] };
   });
 
   const fulfil = Effect.fnUntraced(function* (purchase: PaidCheckout) {

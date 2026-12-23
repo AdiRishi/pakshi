@@ -3,7 +3,7 @@ import type { Attempt } from "@repo/checkout";
 import { Effect, Option, Schema } from "effect";
 
 import type { Checkout } from "./checkouts.js";
-import type { CheckoutModules } from "./fulfilment.js";
+import { cartFulfilment, type CheckoutModules } from "./fulfilment.js";
 import * as Recovery from "./recovery.js";
 
 const Cart = Schema.Struct({
@@ -14,7 +14,7 @@ const Cart = Schema.Struct({
 });
 const encode = Schema.encodeSync(Schema.fromJsonString(Cart));
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Cart));
-export type CartInspection = CartState | "evidence" | "customer" | "recipient";
+export type CartInspection = CartState | "evidence" | "customer" | "recipient" | "order" | "access";
 
 function claim({ buyer, terms: { fulfilment } }: Attempt) {
   return fulfilment.kind === "order" && !fulfilment.collection
@@ -43,8 +43,40 @@ function matches({ buyer, idempotencyKey, terms }: Attempt, cart: AcceptedCart) 
 export function cartRecovery({
   commerce,
   customers,
+  orders,
+  access,
   attempts,
-}: Pick<CheckoutModules, "commerce" | "customers"> & { attempts: Recovery.Attempts }) {
+}: Pick<CheckoutModules, "commerce" | "customers" | "orders" | "access"> & {
+  attempts: Recovery.Attempts;
+}) {
+  const reconcilePurchase = Effect.fnUntraced(function* (
+    attempt: Attempt | Checkout,
+    cart: AcceptedCart,
+    mode: "inspect" | "restore",
+  ): Effect.fn.Return<CartInspection> {
+    const {
+      checkoutId,
+      buyer,
+      terms: { amount, currency },
+    } = attempt;
+    const paid = "status" in attempt && attempt.status === "paid";
+    const { order, grant } = cartFulfilment(cart.quote);
+    const previous = yield* orders.checkPurchase(
+      checkoutId,
+      paid && order
+        ? { buyer, amount, currency, paymentId: attempt.paymentId, terms: order }
+        : null,
+    );
+    if (previous === "conflict") return "order";
+    if (!(yield* access.canFulfil(checkoutId, paid ? grant : null))) return "access";
+    const state = yield* commerce.reconcile(
+      { ...cart, checkoutId },
+      previous === "reversed" ? "inspect" : mode,
+    );
+    // A cancellation or return may already have credited the units.
+    return previous === "reversed" && state !== "paid" ? "order" : state;
+  });
+
   const current = Effect.fnUntraced(function* (attempt: Attempt) {
     const input = claim(attempt);
     if (!input) return;
@@ -55,7 +87,7 @@ export function cartRecovery({
     const saved = yield* current(attempt);
     if (!saved) return saved;
     const { checkoutId } = attempt;
-    if ((yield* commerce.reconcile({ ...saved, checkoutId }, "inspect")) !== "held") return null;
+    if ((yield* reconcilePurchase(attempt, saved, "inspect")) !== "held") return null;
     const {
       customerId,
       quote: { cartId, revision, recipientId },
@@ -87,7 +119,7 @@ export function cartRecovery({
         (yield* Effect.promise(() => Recovery.claimedCart(attempts, saved.buyer, saved.quote)))
       )
         return "evidence";
-      return yield* commerce.reconcile({ ...saved, checkoutId: attempt.checkoutId }, "inspect");
+      return yield* reconcilePurchase(attempt, saved, "inspect");
     }
     const data = decode(evidence.body);
     if (Option.isNone(data)) return "evidence";
@@ -101,7 +133,7 @@ export function cartRecovery({
       return "customer";
     if (recipientId && (yield* customers.userId(recipientId)) !== cart.recipientUserId)
       return "recipient";
-    return yield* commerce.reconcile(cart, mode);
+    return yield* reconcilePurchase(attempt, cart, mode);
   });
 
   const prepare = Effect.fnUntraced(function* (row: Checkout) {
