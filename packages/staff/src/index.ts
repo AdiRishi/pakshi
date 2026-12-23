@@ -44,7 +44,7 @@ export {
   type Session,
 } from "@repo/permissions";
 
-export { validateQuestions } from "@repo/forms-contract/projection";
+export { fileTypes, maxFileBytes, validateQuestions } from "@repo/forms-contract/projection";
 
 type Editable<T> = { -readonly [Key in keyof T]: Editable<T[Key]> };
 export type Control = Forms.Control;
@@ -262,6 +262,11 @@ export function createStaffClient(base: URL) {
     },
     open(receipt: string) {
       return request<SubmissionDetail>("submissions/" + segment(receipt));
+    },
+    attachmentUrl(receipt: string, questionId: string) {
+      const url = new URL("attachments/" + segment(receipt), base);
+      url.searchParams.set("question", questionId);
+      return url.href;
     },
     async mark(receipt: string, change: Forms.InboxChange) {
       await send("inbox/" + segment(receipt), "PATCH", change);

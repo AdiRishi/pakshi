@@ -1,4 +1,4 @@
-import type { FormsConfig, InboxChange } from "@repo/forms-contract";
+import type { FormsConfig, InboxChange, UploadInput } from "@repo/forms-contract";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FORM_FILES: R2Bucket;
     }
   }
 }
@@ -49,6 +50,92 @@ async function start(bindings: ConstructorParameters<typeof Runtime>[1] = defaul
 }
 
 const input = { revision: 1, idempotencyKey: "first", answers: { places: 5 } };
+
+const photo = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
+);
+const upload = {
+  revision: 1,
+  question: "photo",
+  filename: "trail.png",
+  type: "image/png",
+  size: photo.length,
+} satisfies UploadInput;
+const attachments: FormsConfig = {
+  id: "forms",
+  definitions: {
+    enquiry: {
+      controls: ["file"],
+      required: { photo: "file" },
+      initialQuestions: [
+        { id: "photo", label: "Photo", control: "file", accept: ["image/png"], maxBytes: 1024 },
+      ],
+    },
+  },
+};
+const withFiles = { ...defaults, CONFIG: { forms: attachments }, FORM_FILES: env.FORM_FILES };
+
+function photoRequest() {
+  return new Request("https://site/upload", { method: "POST", body: photo });
+}
+
+it("rejects unauthorized uploads and malformed metadata before reading the file", async () => {
+  const { site } = await start(withFiles);
+  const request = photoRequest();
+  for (const credential of [undefined, crypto.randomUUID()]) {
+    expect(await site.upload("enquiry", upload, request, credential)).toEqual({
+      status: "forbidden",
+    });
+  }
+  const guest = await site.guest();
+  const disabled = new SiteApi(createExecutionContext(), defaults);
+  expect(await disabled.upload("enquiry", upload, request, guest)).toEqual({ status: "forbidden" });
+  expect(
+    await site.upload("enquiry", { ...upload, filename: "../trail.png" }, request, guest),
+  ).toEqual({
+    status: "invalid",
+    errors: { form: "file" },
+  });
+  expect(request.bodyUsed).toBe(false);
+  await request.bytes();
+  expect(await site.upload("enquiry", upload, request, guest)).toMatchObject({ status: "invalid" });
+});
+
+it("only the uploading guest can attach a file and only staff can download it", async () => {
+  const { runtime, site } = await start(withFiles);
+  const guest = await site.guest();
+  const file = await site.upload("enquiry", upload, photoRequest(), guest);
+  if (file.status !== "uploaded") throw new Error(file.status);
+  const submission = { ...input, answers: { photo: file.id } };
+  expect(await site.submit("enquiry", submission, await site.guest())).toEqual({
+    status: "invalid",
+    errors: { photo: "file" },
+  });
+  const result = await site.submit("enquiry", submission, guest);
+  if (result.status !== "accepted") throw new Error(result.status);
+  const path = `attachments/${result.receipt}?question=photo`;
+  expect((await site.fetch(staff(path))).status).toBe(404);
+  expect((await runtime.fetch(new Request(`https://staff/${path}`))).status).toBe(401);
+  const request = staff(path);
+  request.headers.set("X-Pakshi-Staff", "editor");
+  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["content.edit"]));
+  expect((await runtime.fetch(request)).status).toBe(403);
+  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read"]));
+  const download = await runtime.fetch(request);
+  expect(download.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await download.bytes()).toEqual(photo);
+});
+
+it("scheduled cleanup removes an abandoned file after its reservation expires", async () => {
+  const { runtime, site } = await start(withFiles);
+  const file = await site.upload("enquiry", upload, photoRequest(), await site.guest());
+  expect(file.status).toBe("uploaded");
+  await runtime.scheduled();
+  expect((await env.FORM_FILES.list()).objects).toHaveLength(1);
+  await env.DB.prepare("UPDATE forms_uploads SET expires_at = 0").run();
+  await runtime.scheduled();
+  expect((await env.FORM_FILES.list()).objects).toEqual([]);
+});
 
 it("requires a credential issued by this Runtime before accepting the first attempt", async () => {
   const { site } = await start();
