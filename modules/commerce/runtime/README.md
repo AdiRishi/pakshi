@@ -57,7 +57,7 @@ Each percentage calculation rounds half up to a minor unit. Commerce rejects tot
 
 ## Trusted checkout operations
 
-Keep these operations in the Runtime. Commerce never contacts a payment provider. Use `{ kind: "order", reference: quote.id }` as the checkout fulfilment reference.
+For the integrated service, use [Checkout](../../payments/runtime/checkout.md). Keep the following operations in the Runtime. Commerce never contacts a payment provider. Use `{ kind: "order", reference: quote.id }` as the checkout fulfilment reference.
 
 1. After buyer confirmation, call `accept({ buyer, quoteId, customerId?, recipientId? })` with the identities used during preparation. A quote lasts 15 minutes or until the gift card expires, whichever comes first. An active price can change without invalidating the agreed amount. A new cart, variant, tax, or delivery revision requires a fresh review.
 2. An `accepted` result claims that cart and holds all physical units and gift credit in one D1 batch. A retry by the buyer returns the accepted quote even after the review deadline. `accepted({ buyer, quoteId })` reads the saved terms for a held or paid purchase. Use the quote ID as a stable purchase key across checkout retries.
