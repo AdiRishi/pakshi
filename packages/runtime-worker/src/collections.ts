@@ -43,17 +43,16 @@ export async function installCollections(
         .prepare("INSERT OR IGNORE INTO collection_revisions (id,definition) VALUES (?,?)")
         .bind(revision.id, revision.definition),
       db.prepare(`CREATE TABLE IF NOT EXISTS collection_release (
-        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-        deployment INTEGER NOT NULL, revision TEXT NOT NULL, pending TEXT
+        version TEXT PRIMARY KEY, deployment INTEGER NOT NULL,
+        revision TEXT NOT NULL, status TEXT NOT NULL
       ) STRICT`),
-      db.prepare("INSERT OR IGNORE INTO collection_release VALUES (1,0,?,NULL)").bind(revision.id),
     ]);
   }
   await initializeCollections(env.DB, ...plans);
   return revision || undefined;
 }
 
-export async function prepareCollections(env: AuthBindings, request: Request) {
+async function prepareCollections(env: AuthBindings, request: Request) {
   let config: RuntimeConfig;
   try {
     config = withCollections(env.CONFIG, decode(await request.text()));
@@ -80,4 +79,66 @@ export async function projectCollections<T extends AuthBindings>(env: T, id?: st
     .first<string>("definition");
   if (!definition) throw new Error("This collection revision has not been prepared.");
   return { ...env, CONFIG: withCollections(env.CONFIG, decode(definition)) };
+}
+
+const transition = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      deployment: Schema.Int.check(Schema.isGreaterThan(0)),
+      version: Schema.NonEmptyString,
+      revision: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
+    }),
+  ),
+  { onExcessProperty: "error" },
+);
+
+export async function handleSchema(env: AuthBindings, request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/schema/prepare") return prepareCollections(env, request);
+  if (!env.STAFF_PROJECT || !env.STAFF_ORIGIN) return new Response(null, { status: 404 });
+  const input = transition(await request.text());
+  if (input._tag === "None") return new Response("Invalid release", { status: 400 });
+  const { deployment, version, revision } = input.value;
+  const db = env.DB;
+  let write: D1PreparedStatement;
+  if (pathname === "/schema/begin") {
+    write = db
+      .prepare(`INSERT INTO collection_release
+      SELECT ?,?,?,'pending'
+      WHERE EXISTS (SELECT 1 FROM collection_revisions WHERE id=?)
+        AND NOT EXISTS (SELECT 1 FROM collection_release WHERE
+          (status='pending' AND version<>?) OR (status='active' AND deployment>=?))
+      ON CONFLICT(version) DO UPDATE SET status='pending'
+        WHERE status='pending' AND revision=excluded.revision AND deployment=excluded.deployment`)
+      .bind(version, deployment, revision, revision, version, deployment);
+  } else if (pathname === "/schema/cancel") {
+    // A delayed begin must not close staff access again after an unsent activation is cleared.
+    write = db
+      .prepare(`INSERT INTO collection_release VALUES (?,?,?,'cancelled')
+      ON CONFLICT(version) DO UPDATE SET status='cancelled'
+      WHERE status<>'active' AND revision=excluded.revision AND deployment=excluded.deployment`)
+      .bind(version, deployment, revision);
+  } else if (pathname === "/schema/confirm") {
+    write = db
+      .prepare(`UPDATE collection_release SET status='active'
+      WHERE version=? AND deployment=? AND revision=? AND status<>'cancelled'
+      AND NOT EXISTS (SELECT 1 FROM collection_release WHERE deployment>? AND status<>'cancelled')`)
+      .bind(version, deployment, revision, deployment);
+  } else return new Response(null, { status: 404 });
+  return (await write.run()).meta.changes
+    ? new Response(revision)
+    : new Response("Collection release changed", { status: 409 });
+}
+
+export async function activeCollections<T extends AuthBindings>(env: T, managedRevision?: string) {
+  if (!env.CONFIG.content && !env.CONFIG.data) return env;
+  if (!env.STAFF_PROJECT) return projectCollections(env, managedRevision);
+  if (!env.STAFF_ORIGIN) return env;
+  const current = await env.DB.prepare(`SELECT revision,status FROM collection_release
+      WHERE status<>'cancelled' ORDER BY deployment DESC LIMIT 1`).first<{
+    revision: string;
+    status: string;
+  }>();
+  if (current?.status === "pending") return;
+  return projectCollections(env, current?.revision);
 }

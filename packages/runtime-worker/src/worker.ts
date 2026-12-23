@@ -37,7 +37,8 @@ import * as Schema from "effect/Schema";
 import { siteAuth, type AuthBindings } from "./auth.ts";
 import {
   installCollections,
-  prepareCollections,
+  activeCollections,
+  handleSchema,
   privateRecords,
   projectCollections,
 } from "./collections.ts";
@@ -46,7 +47,6 @@ import { webhook, type WebhookBindings } from "./webhook.ts";
 
 interface Bindings extends AuthBindings, WebhookBindings {
   readonly RUN_ID: string;
-  readonly STAFF_ORIGIN?: string;
   readonly MEDIA?: R2Bucket;
   readonly FORM_FILES?: R2Bucket;
   readonly FORM_REPLAY_SECRET?: string;
@@ -132,7 +132,7 @@ function assemble(env: Bindings) {
     content,
     media,
     notifications: delivery,
-    prepareCollections: (request: Request) => prepareCollections(env, request),
+    handleSchema: (request: Request) => handleSchema(env, request),
     initialize,
     testCodes: signIn?.mailbox?.list,
   };
@@ -368,13 +368,23 @@ export class SiteApi
 }
 
 export default class Runtime extends SiteApi {
-  async ready() {
+  async ready(revision?: string) {
+    await projectCollections(this.env, revision);
     return this.env.RUN_ID;
   }
 
   async managedRecords(request: Request, invoke: InvokeStaff) {
     if (this.env.STAFF_PROJECT) return new Response(null, { status: 403 });
-    return handleStaff(request, this.env, () => assemble(this.env), invoke);
+    return this.#staff(request, invoke);
+  }
+
+  async #staff(request: Request, invoke?: InvokeStaff) {
+    const { pathname } = new URL(request.url);
+    const env = /^\/(content|records)(\/|$)/u.test(pathname)
+      ? await activeCollections(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined)
+      : this.env;
+    if (!env) return new Response("A collection release is in progress.", { status: 503 });
+    return handleStaff(request, env, () => assemble(env), invoke);
   }
 
   override async fetch(request: Request) {
@@ -391,7 +401,7 @@ export default class Runtime extends SiteApi {
           if (asset) return asset;
         }
       }
-      return await handleStaff(request, this.env, () => assemble(this.env));
+      return await this.#staff(request);
     } catch (error) {
       if (error instanceof InvalidEmail) return new Response(error.message, { status: 400 });
       return new Response("The Runtime could not complete the request.", { status: 500 });
@@ -402,8 +412,9 @@ export default class Runtime extends SiteApi {
     return this.drain();
   }
 
-  async drain(authorize?: (actor: string) => Promise<boolean>) {
-    const { content, forms, media, notifications: delivery } = assemble(this.env);
+  async drain(authorize?: (actor: string) => Promise<boolean>, revision?: string) {
+    const env = await activeCollections(this.env, revision);
+    const { forms, media, notifications: delivery, content } = assemble(env ?? this.env);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([
@@ -415,7 +426,7 @@ export default class Runtime extends SiteApi {
             Effect.all([forms.sweep(), forms.drainWebhooks()], { concurrency: "unbounded" }),
           ),
         ),
-      content && check && content.drain(check),
+      env && content && check && content.drain(check),
       media?.drain(),
     ]);
   }
