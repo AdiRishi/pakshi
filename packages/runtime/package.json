@@ -16,6 +16,10 @@
     "compile": "build-package",
     "test": "check-package"
   },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "effect": "catalog:"
+  },
   "devDependencies": {
     "@repo/package-checks": "workspace:*",
     "@repo/protocol": "workspace:*",

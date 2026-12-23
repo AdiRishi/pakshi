@@ -1,0 +1,17 @@
+{
+  "name": "@repo/reservations-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pakshi/runtime": "workspace:*",
+    "effect": "catalog:",
+    "pakshi": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

@@ -129,6 +129,14 @@ export function cloudflareSource(
 
   return {
     databaseId,
+    async moduleTables() {
+      const query = databaseQuery({ accountId, token, databaseId }, send);
+      const { names } = await query(
+        z.object({ names: z.string() }),
+        "SELECT json_group_array(name) AS names FROM sqlite_schema WHERE type='table' AND name GLOB 'ext_*'",
+      );
+      return z.array(z.string()).parse(JSON.parse(names));
+    },
     async hasFormRetention() {
       const query = databaseQuery({ accountId, token, databaseId }, send);
       const { forms, retention } = await query(

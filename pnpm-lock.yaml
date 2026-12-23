@@ -418,6 +418,9 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       mime:
         specifier: 'catalog:'
         version: 4.1.2
@@ -434,6 +437,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
+      '@repo/runtime-assembly':
+        specifier: workspace:*
+        version: link:../../packages/runtime-assembly
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../../packages/runtime-worker
@@ -452,9 +458,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      esbuild:
-        specifier: 'catalog:'
-        version: 0.28.2
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -717,6 +720,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@repo/records':
         specifier: workspace:*
         version: link:../../packages/records
@@ -1146,6 +1152,25 @@ importers:
       '@repo/projects':
         specifier: workspace:*
         version: link:../projects
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
+  examples/reservations:
+    dependencies:
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      pakshi:
+        specifier: workspace:*
+        version: link:../../packages/pakshi
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2545,6 +2570,9 @@ importers:
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
+      '@repo/runtime-assembly':
+        specifier: workspace:*
+        version: link:../runtime-assembly
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
@@ -2830,6 +2858,13 @@ importers:
         version: 7.1.2
 
   packages/runtime:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/package-checks':
         specifier: workspace:*
@@ -2863,6 +2898,15 @@ importers:
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../runtime-worker
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
       '@repo/d1':
         specifier: workspace:*
@@ -2929,12 +2973,21 @@ importers:
 
   packages/runtime-rpc:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2990,6 +3043,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/records':
         specifier: workspace:*
         version: link:../records
@@ -3738,6 +3794,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
+      '@repo/runtime-assembly':
+        specifier: workspace:*
+        version: link:../../packages/runtime-assembly
       '@repo/site-build':
         specifier: workspace:*
         version: link:../../packages/site-build

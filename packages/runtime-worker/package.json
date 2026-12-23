@@ -26,6 +26,7 @@
     "@repo/media-contract": "workspace:*",
     "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/runtime-rpc": "workspace:*",
     "@repo/site-callbacks": "workspace:*",

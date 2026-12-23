@@ -7,7 +7,8 @@
   },
   "type": "module",
   "exports": {
-    "./preview": "./src/preview.ts"
+    "./preview": "./src/preview.ts",
+    "./pack": "./src/pack.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

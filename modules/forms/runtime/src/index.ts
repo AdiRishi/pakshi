@@ -133,7 +133,7 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
     return row && publishedForm(definition, row.revision, decodeQuestions(row.questions));
   });
 
-  const initialize = Effect.fnUntraced(function* () {
+  const prepareInitialization = Effect.fnUntraced(function* () {
     if (options.webhook && !webhooks) {
       return yield* new InvalidFormsConfig({
         message: "Connect the configured Forms webhook on the Runtime.",
@@ -229,7 +229,9 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
         );
       }
     }
-    if (seeds.length) yield* Effect.promise(() => db.batch(seeds));
+    return {
+      seed: seeds.length ? Effect.asVoid(Effect.promise(() => db.batch(seeds))) : Effect.void,
+    };
   });
 
   const overview = Effect.fnUntraced(function* (): Effect.fn.Return<FormSummary[]> {
@@ -459,7 +461,8 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
     retryWebhook: (receipt: string) => webhooks?.retry(receipt) ?? Effect.succeed(false),
     ...Retention.makeRetention(db, definitions, replaySecret),
     ...Uploads.makeUploads(db, files, get),
-    initialize,
+    prepareInitialization,
+    initialize: () => Effect.flatMap(prepareInitialization(), ({ seed }) => seed),
     get,
     submit,
     overview,
