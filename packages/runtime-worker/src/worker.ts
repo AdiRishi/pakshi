@@ -37,7 +37,7 @@ import * as Schema from "effect/Schema";
 import { siteAuth, type AuthBindings } from "./auth.ts";
 import {
   incompatibleSchema,
-  installCollections,
+  planInstallation,
   activeCollections,
   handleSchema,
   privateRecords,
@@ -82,6 +82,16 @@ function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
   return makeMedia(DB, MEDIA);
 }
 
+function collectionChange<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: run,
+    catch(error) {
+      if (incompatibleSchema(error)) return error;
+      throw error;
+    },
+  });
+}
+
 function assemble(env: Bindings) {
   const delivery = notifications(env);
   const signIn = siteAuth(env);
@@ -112,16 +122,9 @@ function assemble(env: Bindings) {
     }
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
-    if (records || content) {
-      yield* Effect.tryPromise({
-        try: () => installCollections(env, records, content),
-        catch(error) {
-          if (incompatibleSchema(error)) return error;
-          throw error;
-        },
-      });
-    }
+    const plan = yield* collectionChange(() => planInstallation(env, records, content));
     for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
+    if (plan) yield* collectionChange(plan.commit);
     // A rejected configuration must not leave the first published revision behind.
     if (initialForms) yield* initialForms.seed;
     return env.RUN_ID;

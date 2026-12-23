@@ -6,7 +6,7 @@ import {
   type RuntimeConfig,
 } from "@repo/module-plan";
 import { makeRecords } from "@repo/records";
-import { initializeCollections } from "@repo/schema-plan";
+import { prepareCollectionChanges } from "@repo/schema-plan";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -30,7 +30,7 @@ const decode = Schema.decodeUnknownSync(Schema.fromJsonString(CollectionSchema),
   onExcessProperty: "error",
 });
 
-export async function installCollections(
+export async function planInstallation(
   env: AuthBindings,
   records: ReturnType<typeof makeRecords> | undefined,
   content: ReturnType<typeof makeContent> | undefined,
@@ -53,8 +53,7 @@ export async function installCollections(
       ) STRICT`),
     ]);
   }
-  await initializeCollections(env.DB, ...plans);
-  return revision || undefined;
+  return { commit: await prepareCollectionChanges(env.DB, ...plans), revision };
 }
 
 async function prepareCollections(env: AuthBindings, request: Request) {
@@ -78,9 +77,10 @@ async function prepareCollections(env: AuthBindings, request: Request) {
   const records = privateRecords(next);
   const content = config.content && makeContent(env.DB, config.content);
   try {
-    const revision = await installCollections(next, records, content);
-    if (!revision) return new Response(null, { status: 404 });
-    return new Response(revision.id);
+    const plan = await planInstallation(next, records, content);
+    if (!plan?.revision) return new Response(null, { status: 404 });
+    await plan.commit();
+    return new Response(plan.revision.id);
   } catch (error) {
     if (incompatibleSchema(error)) return new Response(error.message, { status: 400 });
     throw error;
