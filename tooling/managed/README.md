@@ -51,3 +51,17 @@ The first command stores the build in R2. The second rolls back by publishing an
 The site requires a private access credential. Use the returned `accessFile` value in the `X-Pakshi-Access` header on a POST to `/__pakshi/access` to start a browser session. The dispatcher removes that credential before calling the site. The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both.
 
 The operator retains previous scripts and builds. Budget for Workers, Workers for Platforms, D1, R2, and scheduled delivery checks while the host runs.
+
+## Invite the first Studio owner
+
+Use a new project for Studio. Running setup updates the control Worker, but existing projects keep their original Runtime. A Runtime deployed before Studio lacks the inbox and form management endpoints.
+
+Run this command as the configured project owner.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" invite-owner walks lee@example.com
+```
+
+Send the link in `inviteFile` privately to the recipient. The command does not send email. The link works once and expires after 48 hours. Run the command again to replace a lost invitation before acceptance. After acceptance, the Studio owner manages the team in Studio.
+
+Studio uses the control Worker's address and a separate D1 database for staff accounts. A staff member can use one sign-in across projects on this host. Each project and environment has its own grants. The operator roles in `host.json` give no browser access.

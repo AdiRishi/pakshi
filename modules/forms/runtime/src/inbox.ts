@@ -1,0 +1,55 @@
+import type { D1Database } from "@cloudflare/workers-types";
+import type { InboxQuery } from "@repo/forms-contract";
+
+export const pageSize = 25;
+const columns = "s.form, s.receipt, s.revision, s.answers, s.submitted_at AS submittedAt";
+const state = "coalesce(i.read, 0) AS read, coalesce(i.archived, 0) AS archived";
+const fromInbox = "FROM forms_submissions s LEFT JOIN forms_inbox i USING (receipt)";
+
+const withQuestions = "JOIN forms_revisions r USING (form, revision)";
+
+export const list = `SELECT ${columns}, r.questions FROM forms_submissions s ${withQuestions}
+  ORDER BY s.submitted_at DESC, s.rowid DESC`;
+
+export const detail = `SELECT ${columns}, r.questions, ${state} ${fromInbox} ${withQuestions}
+  WHERE s.receipt = ?`;
+
+export const unread = `SELECT (SELECT count(*) FROM forms_submissions) -
+    (SELECT count(*) FROM forms_inbox WHERE read = 1 OR archived = 1) AS unread`;
+
+export const mark = `INSERT INTO forms_inbox (receipt, read, archived)
+  SELECT receipt, coalesce(?1, 0), coalesce(?2, 0)
+  FROM forms_submissions WHERE receipt = ?3
+  ON CONFLICT (receipt) DO UPDATE SET
+    read = coalesce(?1, read), archived = coalesce(?2, archived)`;
+
+export function page(
+  db: Pick<D1Database, "prepare">,
+  { status = "active", q, form, cursor }: InboxQuery,
+) {
+  const conditions: string[] = [];
+  const params: string[] = [];
+  if (status === "archived") conditions.push("i.archived = 1");
+  else if (status !== "all") conditions.push("coalesce(i.archived, 0) = 0");
+  if (status === "unread") conditions.push("coalesce(i.read, 0) = 0");
+  if (form) {
+    conditions.push("s.form = ?");
+    params.push(form);
+  }
+  if (cursor) {
+    conditions.push(`(s.submitted_at, s.receipt) <
+      (SELECT submitted_at, receipt FROM forms_submissions WHERE receipt = ?)`);
+    params.push(cursor);
+  }
+  const search = q?.trim();
+  if (search) {
+    conditions.push(`(instr(lower(s.receipt), lower(?)) OR instr(lower(s.form), lower(?))
+      OR EXISTS (SELECT 1 FROM json_each(s.answers) WHERE instr(lower(value), lower(?))))`);
+    params.push(search, search, search);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  return db
+    .prepare(`SELECT ${columns}, ${state} ${fromInbox} ${where}
+    ORDER BY s.submitted_at DESC, s.receipt DESC LIMIT ${pageSize + 1}`)
+    .bind(...params);
+}

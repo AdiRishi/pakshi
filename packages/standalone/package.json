@@ -20,7 +20,6 @@
     "@repo/runtime-packages": "workspace:*",
     "@repo/scheduler": "workspace:*",
     "@repo/site-build": "workspace:*",
-    "@repo/standalone-staff": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

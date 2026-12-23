@@ -63,13 +63,17 @@ const readReady = Schema.decodeUnknownOption(
       site: Schema.NonEmptyString,
       staff: Schema.NonEmptyString,
       headerFile: Schema.NonEmptyString,
+      inviteFile: Schema.optionalKey(Schema.NonEmptyString),
       buildId: Schema.NonEmptyString,
       runId: Schema.NonEmptyString,
     }),
   ),
 );
 
-export async function launch(cwd: string, ...flags: ("--built" | "--fresh")[]) {
+export async function launch(
+  cwd: string,
+  ...flags: ("--built" | "--fresh" | `--owner=${string}`)[]
+) {
   await using resources = new AsyncDisposableStack();
   const cli = spawn(join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], {
     cwd,
@@ -98,7 +102,12 @@ export async function launch(cwd: string, ...flags: ("--built" | "--fresh")[]) {
         failOnStatusCode: true,
       }),
     );
-    return Object.assign(resources.move(), { site, staffURL, staff });
+    return Object.assign(resources.move(), {
+      site,
+      staffURL,
+      staff,
+      inviteFile: event.value.inviteFile,
+    });
   }
   clearTimeout(timeout);
   throw new Error(`pakshi dev exited before it was ready\n${logs.join("\n")}`);

@@ -8,7 +8,9 @@ import {
   SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
-import { handleStaff } from "@repo/staff-api";
+import { handleStaff, type StaffBindings } from "@repo/staff-api";
+import { initializeStaff } from "@repo/staff-directory";
+import { serveStudio } from "@repo/studio-assets";
 import { makeTestInbox } from "@repo/test-inbox";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -18,11 +20,10 @@ import * as Schema from "effect/Schema";
 
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 
-interface Bindings {
-  readonly DB: D1Database;
+interface Bindings extends StaffBindings {
   readonly CONFIG: FormsConfig;
   readonly RUN_ID: string;
-  readonly STAFF_TOKEN?: string;
+  readonly STAFF_ORIGIN?: string;
   readonly MODE?: string;
   readonly EMAIL?: SendEmail;
   readonly EMAIL_FROM?: string;
@@ -58,6 +59,7 @@ function assemble(env: Bindings) {
   });
   const initialize = Effect.gen(function* () {
     yield* initializeGuests(env.DB);
+    if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
       if (delivery.inbox) yield* delivery.inbox.initialize();
       yield* delivery.email.initialize();
@@ -123,7 +125,19 @@ export default class Runtime extends SiteApi {
 
   override async fetch(request: Request) {
     try {
-      return await handleStaff(request, this.env.STAFF_TOKEN, () => assemble(this.env));
+      const { STAFF_PROJECT: project, STAFF_ORIGIN: origin } = this.env;
+      if (project) {
+        const url = new URL(request.url);
+        const allowed = origin
+          ? url.origin === origin
+          : project === "local" && url.hostname === "127.0.0.1" && url.protocol === "http:";
+        if (!allowed) return new Response("Forbidden", { status: 403 });
+        if (url.pathname === "/studio" || url.pathname.startsWith("/studio/")) {
+          const asset = serveStudio(request);
+          if (asset) return asset;
+        }
+      }
+      return await handleStaff(request, this.env, () => assemble(this.env));
     } catch (error) {
       if (error instanceof InvalidEmail) return new Response(error.message, { status: 400 });
       return new Response("The Runtime could not complete the request.", { status: 500 });

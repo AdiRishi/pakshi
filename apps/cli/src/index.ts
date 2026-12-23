@@ -12,12 +12,13 @@ import * as Effect from "effect/Effect";
 
 import { version } from "../package.json";
 import { build, deploy, publish, rollback } from "./release.js";
+import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
   return Effect.acquireRelease(
     Effect.tryPromise(async () => {
       const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
-      return launch({ runtimeSource, ...options });
+      return launch({ runtimeSource, fresh: options.fresh, built: options.built });
     }),
     (session) => Effect.promise(() => session.close()),
   );
@@ -26,6 +27,7 @@ function localSite(options: { readonly fresh: boolean; readonly built: boolean }
 const dev = Command.make(
   "dev",
   {
+    owner,
     fresh: Flag.Boolean("fresh").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Start with empty local storage and remove it on exit"),
@@ -39,10 +41,15 @@ const dev = Command.make(
     Effect.scoped(
       Effect.gen(function* () {
         const { site, staff, headerFile, buildId, runId } = yield* localSite(options);
-        yield* Console.log(
-          `Site   ${site}\nStaff  ${staff}\nUse curl --header "@${headerFile}" "${new URL("/submissions", staff).href}" to read the inbox.`,
+        const access = yield* Effect.tryPromise(() =>
+          studioAccess(staff, headerFile, options.owner),
         );
-        yield* Console.log(JSON.stringify({ site, staff, headerFile, runId, buildId }));
+        yield* Console.log(
+          `Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}\nUse curl --header "@${headerFile}" "${new URL("/submissions", staff).href}" to read the inbox.`,
+        );
+        if (access.inviteFile)
+          yield* Console.log(`Open the private invitation in ${access.inviteFile}`);
+        yield* Console.log(JSON.stringify({ site, staff, headerFile, runId, buildId, ...access }));
         return yield* Effect.never;
       }),
     ),

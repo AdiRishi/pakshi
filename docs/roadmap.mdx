@@ -8,6 +8,22 @@ sidebar:
 
 The [club's first request](/product) is an editable listing. For the implementation, start with its [group enquiry](/group-walks#add-a-form-to-the-existing-site). A single submission exercises the SDK, the Runtime, storage, and the staff API before the team needs a working editor.
 
+## Delivery status
+
+The packaged Forms example and deployment to both hosts passed the first two stages. Stage 3 is in progress. Its first checkpoint covers staff sign-in, invitations, the inbox, and editing a published form in English or French Studio sessions.
+
+| Work remaining | What to verify |
+| --- | --- |
+| Content and media | Edit translated fields, blocks, rich text, related records and search metadata. Preview, schedule and restore revisions by locale. Upload and organise media, serve responsive images and enforce private access. |
+| Forms | Build conditional, multi-step forms. Validate attachments, prevent spam, export answers and retry notifications and webhooks. |
+| Site operations | Attach a domain, diagnose a failed request and restore an isolated copy of the data. |
+| Identity and applications | Support password, magic link, social and multi-factor sign-in. Protect private records and custom staff actions. Run scheduled jobs and durable workflows across releases. |
+| Commerce | Manage products, variants, regions, currencies, inventory, discounts, gift cards, internal tax rules and shipping. Complete physical and digital orders, returns, refunds and subscriptions. Reconcile payments with Stripe, Razorpay and MIPS in test environments. |
+| Managed hosting | Verify source recovery, builds, transfers, isolated previews, limits and usage reporting per project. |
+| Portability | Test third-party extensions, Postgres and independent framework and application upgrades. Run the final handoff below. |
+
+Keep distributions local until the owner has tested the release. Pakshi Cloud records usage for operations. Commercial billing comes later.
+
 ## Stage 1. Deliver one form submission
 
 Build enough of Pakshi that a visitor can request a private walk for five people and a staff member can read that request.

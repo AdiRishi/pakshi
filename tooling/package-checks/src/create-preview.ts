@@ -10,4 +10,4 @@ const preview = await installPreview(directory);
 const site = join(directory, "weekend-walks");
 execFileSync(preview.create, [site, "--no-install"], { cwd: directory, stdio: "inherit" });
 await preview.install(site);
-console.log(`\ncd "${site}"\npnpm dev`);
+console.log(`\ncd "${site}"\npnpm dev --owner owner@example.com`);

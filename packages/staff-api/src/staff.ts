@@ -1,15 +1,26 @@
 import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
-import { Draft, PublishInput } from "@repo/forms-contract";
+import { Draft, InboxChange, InboxQuery, PublishInput } from "@repo/forms-contract";
+import { permitsModule } from "@repo/permissions";
+import { Grants } from "@repo/permissions/schema";
+import { authorize } from "@repo/staff-directory";
 import type { makeTestInbox } from "@repo/test-inbox";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+export interface StaffBindings {
+  readonly DB: D1Database;
+  readonly STAFF_TOKEN?: string;
+  readonly STAFF_SECRET?: string;
+  readonly STAFF_PROJECT?: string;
+}
 
 interface StaffServices {
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly forms: Pick<
     ReturnType<typeof makeForms>,
-    "draft" | "saveDraft" | "publish" | "list" | "open"
+    "overview" | "draft" | "saveDraft" | "publish" | "list" | "open" | "inbox" | "mark"
   >;
   readonly notifications:
     | {
@@ -21,17 +32,48 @@ interface StaffServices {
 
 const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(Draft));
 const decodePublish = Schema.decodeEffect(Schema.fromJsonString(PublishInput));
+const decodeQuery = Schema.decodeUnknownEffect(InboxQuery, { onExcessProperty: "error" });
+const decodeChange = Schema.decodeEffect(Schema.fromJsonString(InboxChange), {
+  onExcessProperty: "error",
+});
 const decodeAvailability = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ available: Schema.Boolean })),
 );
 const decodeId = Schema.decodeEffect(Schema.StringFromUriComponent);
 
-function authorized(request: Request, token: string | undefined) {
-  if (!token?.trim()) return false;
+function validBearer(request: Request, token: string) {
+  if (request.headers.has("Origin") || request.headers.has("Sec-Fetch-Site")) return false;
   const encoder = new TextEncoder();
   const expected = encoder.encode(`Bearer ${token}`);
   const supplied = encoder.encode(request.headers.get("Authorization") ?? "");
   return expected.length === supplied.length && crypto.subtle.timingSafeEqual(expected, supplied);
+}
+
+const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
+const unauthorized = () =>
+  new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+
+async function authenticate(request: Request, env: StaffBindings): Promise<Response | "allowed"> {
+  const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
+  if (!token?.trim()) return unauthorized();
+  const trusted = request.headers.has("Authorization");
+  if (trusted && !validBearer(request, token)) return unauthorized();
+  if (project) {
+    if (trusted && new URL(request.url).pathname !== "/bootstrap") return "allowed";
+    if (!secret?.trim()) return unauthorized();
+    const access = await authorize(request, { db: env.DB, secret, project, trusted });
+    return access instanceof Response ? access : "allowed";
+  }
+
+  if (!trusted) return unauthorized();
+  const id = request.headers.get("X-Pakshi-Staff");
+  const grants = request.headers.get("X-Pakshi-Permissions");
+  if (id === null && grants === null) return "allowed";
+  const permissions = decodeGrants(grants ?? "");
+  if (!id || Option.isNone(permissions) || !permitsModule(request, permissions.value)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  return "allowed";
 }
 
 const notFound = () => new Response("Not found", { status: 404 });
@@ -45,7 +87,7 @@ const route = Effect.fnUntraced(function* (
   { initialize, forms, notifications }: StaffServices,
 ) {
   const { method } = request;
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const body = Effect.promise(() => request.text());
   if (pathname === "/initialize" && method === "POST") {
     return yield* Effect.match(initialize, {
@@ -55,6 +97,11 @@ const route = Effect.fnUntraced(function* (
   }
   if (pathname === "/submissions" && method === "GET") {
     return Response.json(yield* forms.list());
+  }
+  if (pathname === "/forms" && method === "GET") return Response.json(yield* forms.overview());
+  if (pathname === "/inbox" && method === "GET") {
+    const query = yield* decodeQuery(Object.fromEntries(searchParams));
+    return Response.json(yield* forms.inbox(query));
   }
   if (pathname === "/test-inbox" && notifications?.inbox) {
     if (method === "GET") return Response.json(yield* notifications.inbox.list());
@@ -67,6 +114,11 @@ const route = Effect.fnUntraced(function* (
 
   const [, resource, id, action, extra] = pathname.split("/");
   if (!id || extra !== undefined) return notFound();
+  if (resource === "inbox" && action === undefined && method === "PATCH") {
+    const receipt = yield* decodeId(id);
+    const change = yield* decodeChange(yield* body);
+    return (yield* forms.mark(receipt, change)) ? new Response(null, { status: 204 }) : notFound();
+  }
   if (resource === "submissions") {
     const receipt = yield* decodeId(id);
     if (action === undefined && method === "GET") return result(yield* forms.open(receipt));
@@ -91,18 +143,19 @@ const route = Effect.fnUntraced(function* (
 
 export async function handleStaff(
   request: Request,
-  token: string | undefined,
+  env: StaffBindings,
   services: () => StaffServices,
 ) {
-  if (!authorized(request, token)) {
-    return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
-  }
-  const response = await Effect.runPromise(
-    Effect.match(route(request, services()), {
-      onSuccess: (response) => response,
-      onFailure: () => new Response("Invalid request", { status: 400 }),
-    }),
-  );
+  const access = await authenticate(request, env);
+  const response =
+    access === "allowed"
+      ? await Effect.runPromise(
+          Effect.match(route(request, services()), {
+            onSuccess: (response) => response,
+            onFailure: () => new Response("Invalid request", { status: 400 }),
+          }),
+        )
+      : access;
   response.headers.set("Cache-Control", "no-store");
   return response;
 }

@@ -1,9 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import { makeEmail } from "@pakshi/email-runtime";
+import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import type { FormDefinition, FormsConfig, Question } from "@repo/forms-contract";
 import { makeTestInbox } from "@repo/test-inbox";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeForms } from "../../src/index.ts";
 
@@ -255,5 +256,140 @@ it.effect("a deployment cannot drop a control used by a published question", () 
     });
     const error = yield* Effect.flip(incompatible.initialize());
     expect(error.message).toContain("group-enquiry.date");
+  }),
+);
+
+it.effect(
+  "the overview shows enabled forms with the latest published questions, excluding drafts",
+  () =>
+    Effect.gen(function* () {
+      const { forms, original, reviewed, questions } = yield* withTimeDraft;
+      const other = makeForms({
+        db: env.DB,
+        options: { ...options, definitions: { retired: definition } },
+      });
+      yield* other.initialize();
+      expect(yield* forms.overview()).toEqual([
+        {
+          id: name,
+          revision: 1,
+          questions: original,
+          controls: definition.controls,
+          required: definition.required,
+          notification: null,
+        },
+      ]);
+      yield* forms.publish(name, reviewed);
+      expect(yield* forms.overview()).toMatchObject([{ revision: 2, questions }]);
+    }),
+);
+
+it.effect("staff share read and archive state without losing concurrent changes", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const other = makeForms({ db: env.DB, options });
+    const saved = yield* forms.submit(name, input, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    const { receipt } = saved;
+    expect(yield* other.inbox({ status: "unread" })).toMatchObject({
+      items: [
+        { receipt, read: false, archived: false, answers: input.answers, notification: null },
+      ],
+      unread: 1,
+    });
+    yield* Effect.all(
+      [forms.mark(receipt, { read: true }), other.mark(receipt, { archived: true })],
+      {
+        concurrency: 2,
+      },
+    );
+    yield* other.initialize();
+    expect(yield* other.open(receipt)).toMatchObject({ read: true, archived: true });
+    expect(yield* forms.inbox({})).toEqual({ items: [], unread: 0, nextCursor: null });
+    expect(yield* forms.mark(receipt, { read: false })).toBe(true);
+    expect(yield* other.inbox({ status: "archived" })).toMatchObject({
+      items: [{ receipt, read: false, archived: true }],
+      unread: 0,
+    });
+    expect(yield* forms.inbox({ status: "unread" })).toMatchObject({ items: [] });
+    expect(yield* other.mark(receipt, { archived: false })).toBe(true);
+    expect(yield* forms.inbox({})).toMatchObject({ items: [{ receipt }], unread: 1 });
+    expect(yield* forms.mark("missing", { read: true })).toBe(false);
+  }),
+);
+
+it.effect("search matches literal answers and receipts within a form", () =>
+  Effect.gen(function* () {
+    const forms = makeForms({
+      db: env.DB,
+      options: { ...options, definitions: { [name]: definition, waitlist: definition } },
+    });
+    yield* forms.initialize();
+    const special = { ...input, answers: { ...input.answers, email: "O'Connor%_@example.com" } };
+    yield* forms.submit("waitlist", special, "member");
+    yield* forms.submit(name, { ...input, idempotencyKey: "other" }, "guest");
+    const saved = yield* forms.submit(name, special, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    const { receipt } = saved;
+    expect(yield* forms.inbox({ form: name, q: "%_" })).toMatchObject({
+      items: [{ receipt }],
+      unread: 3,
+    });
+    expect(yield* forms.inbox({ form: name, q: "o'connor" })).toMatchObject({
+      items: [{ receipt }],
+    });
+    expect(yield* forms.inbox({ q: receipt })).toMatchObject({ items: [{ receipt }] });
+    expect(yield* forms.inbox({ q: "email" })).toMatchObject({ items: [] });
+  }),
+);
+
+it.effect("a cursor keeps same-time submissions reachable after archiving and new arrivals", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const receipts: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const saved = yield* forms.submit(name, { ...input, idempotencyKey: String(i) }, "visitor");
+      if (saved.status !== "accepted") throw new Error(saved.status);
+      receipts.push(saved.receipt);
+    }
+    const first = yield* forms.inbox({});
+    if (!first.nextCursor) throw new Error("Missing inbox cursor");
+    yield* forms.mark(first.nextCursor, { archived: true });
+    yield* TestClock.adjust("1 second");
+    yield* forms.submit(name, input, "visitor");
+    const second = yield* forms.inbox({ cursor: first.nextCursor });
+    expect(second.nextCursor).toBeNull();
+    expect([...first.items, ...second.items].map((row) => row.receipt).sort()).toEqual(
+      receipts.sort(),
+    );
+  }),
+);
+
+it.effect("the inbox keeps earlier delivery statuses after notifications are disabled", () =>
+  Effect.gen(function* () {
+    const inbox = makeTestInbox(env.DB);
+    const email = makeEmail(env.DB, inbox);
+    const forms = makeForms({ db: env.DB, options: { ...options, notify: "duty" }, email });
+    yield* inbox.initialize();
+    yield* email.initialize();
+    yield* forms.initialize();
+    const saved = yield* forms.submit(name, input, "visitor");
+    if (saved.status !== "accepted") throw new Error(saved.status);
+    expect(yield* forms.inbox({})).toMatchObject({
+      items: [{ receipt: saved.receipt, notification: "pending" }],
+    });
+    yield* email.drain();
+
+    const disabled = makeForms({ db: env.DB, options, email: emailHistory(env.DB) });
+    yield* disabled.initialize();
+    yield* TestClock.adjust("1 second");
+    const next = yield* disabled.submit(name, { ...input, idempotencyKey: "another" }, "visitor");
+    if (next.status !== "accepted") throw new Error(next.status);
+    expect(yield* disabled.inbox({})).toMatchObject({
+      items: [
+        { receipt: next.receipt, notification: null },
+        { receipt: saved.receipt, notification: "sent" },
+      ],
+    });
   }),
 );

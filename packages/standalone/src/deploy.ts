@@ -162,6 +162,8 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     if (!("build" in options)) throw new Error("No live Runtime to roll back against.");
     const runId = randomUUID();
     const trusted = {
+      project: name,
+      staffOrigin: new URL(staff).origin,
       mode: options.mode,
       name: runtimeName,
       source: options.runtimeSource,

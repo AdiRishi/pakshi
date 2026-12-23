@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { controlConfigSchema, projectAccessSchema } from "@repo/cloud-client";
 import { projectSchema } from "@repo/domains";
-import { cloudflareToken, provisionControl } from "@repo/provision";
+import { cloudflareToken, provisionControl, provisionDatabase } from "@repo/provision";
 import { getSubdomain, uploadWorker } from "@repo/publish-worker";
 import { build } from "esbuild";
 import { z } from "zod";
@@ -98,6 +98,11 @@ export async function openHost(directory: string, setup: boolean) {
     control.projects.map(({ project }) => [project, secret("runtime-" + project)]),
   );
   if (setup) {
+    const { databaseId } = await provisionDatabase({
+      accountId,
+      name: host + "-staff",
+      stateDirectory,
+    });
     const workers = await installDispatch(
       auth,
       {
@@ -143,6 +148,9 @@ export async function openHost(directory: string, setup: boolean) {
           outbound: { worker: { service: workers.outbound } },
         },
         { name: "STAFF_TOKENS", type: "secret_text", text: JSON.stringify(staff) },
+        { name: "STAFF_DB", type: "d1", id: databaseId },
+        { name: "STAFF_ORIGIN", type: "plain_text", text: url },
+        { name: "STAFF_SECRET", type: "secret_text", text: secret("staff-auth") },
         { name: "ACTIVATION_TOKEN", type: "secret_text", text: activationToken },
         { name: "CONTROL", type: "json", json: JSON.parse(JSON.stringify(control)) },
       ],
