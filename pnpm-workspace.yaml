@@ -16,6 +16,7 @@ packages:
 nodeOptions: "${NODE_OPTIONS:- } --network-family-autoselection-attempt-timeout=2000"
 
 catalog:
+  image-size: 2.4.0
   "@tiptap/core": 3.35.3
   "@tiptap/pm": 3.35.3
   "@tiptap/react": 3.35.3

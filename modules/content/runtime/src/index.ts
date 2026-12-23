@@ -1,11 +1,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import {
+  mediaReferences,
   validateConfig,
   validateValues,
   type Change,
   type ContentConfig,
   type Decision,
   type DraftQuery,
+  type Entry,
   type Restore,
   type Schedule,
   type Values,
@@ -30,7 +32,11 @@ function invalid(key: string, code: string): Change {
   return { status: "invalid", errors: { [key]: code } };
 }
 
-export function makeContent(db: D1Database, config: ContentConfig) {
+interface Media {
+  preview(ids: readonly string[]): Promise<NonNullable<Entry["previewImages"]>>;
+}
+
+export function makeContent(db: D1Database, config: ContentConfig, media?: Media) {
   const collections = new Map(Object.entries(config.collections));
   const staff = draftQueries(db);
   const { list, get, previewEntry } = publicQueries(db, config);
@@ -78,11 +84,7 @@ export function makeContent(db: D1Database, config: ContentConfig) {
       const errors = validateValues(config, name, data, !edit);
       if (Object.keys(errors).length) return { status: "invalid", errors };
       const missing = await missingReferences(db, collection, data);
-      if (missing.length)
-        return {
-          status: "invalid",
-          errors: Object.fromEntries(missing.map((field) => [field, "reference"])),
-        };
+      if (Object.keys(missing).length) return { status: "invalid", errors: missing };
     }
     const transaction = changes({
       db,
@@ -191,18 +193,21 @@ export function makeContent(db: D1Database, config: ContentConfig) {
       WHERE e.id=? AND e.version=?`)
       .bind(grant.locale, grant.id, grant.version)
       .first<{ collection: string; shared: string; data: string | null }>();
-    if (!record || !collections.has(record.collection)) return null;
-    return previewEntry(
+    if (!record) return null;
+    const collection = collections.get(record.collection);
+    if (!collection) return null;
+    const data = { ...decodeValues(record.shared), ...decodeValues(record.data ?? "{}") };
+    const entry = await previewEntry(
       record.collection,
       grant.id,
       grant.locale,
       grant.version,
-      {
-        ...decodeValues(record.shared),
-        ...decodeValues(record.data ?? "{}"),
-      },
+      data,
       fallback,
     );
+    if (!media) return entry;
+    const ids = new Set(mediaReferences(collection.fields, data).values());
+    return ids.size ? { ...entry, previewImages: await media.preview([...ids]) } : entry;
   }
 
   return {

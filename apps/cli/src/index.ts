@@ -47,7 +47,9 @@ const dev = Command.make(
         yield* Console.log(`Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}`);
         const [endpoint, description] = modules.includes("forms")
           ? (["/submissions", "the inbox"] as const)
-          : (["/content", "the collection definitions"] as const);
+          : modules.includes("content")
+            ? (["/content", "the collection definitions"] as const)
+            : (["/media", "the media library"] as const);
         yield* Console.log(
           `Use curl --header "@${headerFile}" "${new URL(endpoint, staff).href}" to read ${description}.`,
         );
@@ -82,6 +84,17 @@ const docs = Command.make("docs", {}, () =>
     );
     for (const [name, module] of Object.entries(config.modules)) {
       const operation = `site[${JSON.stringify(name)}]`;
+      if (module.id === "media") {
+        yield* Console.log(
+          [
+            "Media",
+            `  const images = await ${operation}.getMany(ids)`,
+            `  const response = await ${operation}.read(id, "small")`,
+            "  Public reads require a published reference. Originals stay private.",
+          ].join("\n"),
+        );
+        continue;
+      }
       if (module.id === "content") {
         yield* Console.log(
           `Content · ${module.locales.join(", ")} (default ${module.defaultLocale})`,

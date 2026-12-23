@@ -5,6 +5,7 @@ export const permissions = [
   "forms.publish",
   "content.edit",
   "content.publish",
+  "media.manage",
   "team.manage",
 ] as const;
 
@@ -30,7 +31,21 @@ export interface Invitation {
   expiresAt: number;
 }
 
+const multipart =
+  /^multipart\/form-data\s*;\s*boundary=(?:"[a-z0-9'()+_,./:=?-]{1,70}"|[a-z0-9'._+-]{1,70})$/iu;
+
+export function mediaUploadType(request: Request) {
+  if (request.method !== "POST" || new URL(request.url).pathname !== "/media") return null;
+  const type = request.headers.get("Content-Type");
+  return type && multipart.test(type) ? type : null;
+}
+
 const moduleOperations: [RegExp, Permission[]][] = [
+  [
+    /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,
+    ["media.manage", "content.edit", "content.publish"],
+  ],
+  [/^(?:POST \/media|PUT \/media\/[^/]+)$/, ["media.manage"]],
   [/^GET \/content(?:\/[^/]+(?:\/[^/]+(?:\/history)?)?)?$/, ["content.edit", "content.publish"]],
   [/^POST \/content\/[^/]+(?:\/[^/]+\/restore)?$/, ["content.edit"]],
   [/^POST \/content\/[^/]+\/[^/]+\/preview$/, ["content.edit", "content.publish"]],

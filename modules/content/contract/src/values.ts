@@ -100,3 +100,27 @@ export function validateValues(
   else errors.set("collection", "invalid");
   return Object.fromEntries(errors);
 }
+
+export function mediaReferences(fields: Fields, data: Values) {
+  const assets = new Map<string, string>();
+  function visit(members: Fields, values: Values, prefix: string) {
+    for (const [name, field] of Object.entries(members)) {
+      const value = values[name];
+      if (value == null) continue;
+      const path = prefix + name;
+      if (field.type === "media" && isId(value)) assets.set(path, value);
+      if (field.type === "group" && isGroup(value)) visit(field.fields, value, path + ".");
+      if (field.type === "blocks") {
+        const blocks = decodeBlocks(value);
+        if (Option.isNone(blocks)) continue;
+        for (const [index, block] of blocks.value.entries()) {
+          const members = field.blocks[block.type];
+          if (members && Object.hasOwn(field.blocks, block.type))
+            visit(members, block.data, path + "." + index + ".data.");
+        }
+      }
+    }
+  }
+  visit(fields, data, "");
+  return assets;
+}

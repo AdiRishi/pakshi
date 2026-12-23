@@ -48,6 +48,7 @@
         "create-pakshi#build",
         "@pakshi/forms#compile",
         "@pakshi/content#compile",
+        "@pakshi/media#compile",
         "pakshi#compile"
       ],
       "passThroughEnv": ["CI"],
@@ -74,6 +75,7 @@
         "$TURBO_ROOT$/apps/cli/package.json",
         "$TURBO_ROOT$/modules/forms/site/package.json",
         "$TURBO_ROOT$/modules/content/site/package.json",
+        "$TURBO_ROOT$/modules/media/site/package.json",
         "$TURBO_ROOT$/packages/pakshi/package.json",
         "$TURBO_ROOT$/package.json"
       ],

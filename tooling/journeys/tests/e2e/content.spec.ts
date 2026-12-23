@@ -106,3 +106,89 @@ test("withdrawing a French walk removes it from that calendar and keeps English 
   await page.goto(new URL("/en/walks", site).href);
   await expect(page.getByText(walk.title, { exact: true })).toBeVisible();
 });
+
+test("a walk photo appears in private preview and is public only while the walk is live", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const { site, staff, staffURL } = run;
+
+  async function photo(width: number) {
+    const image = await page.evaluate((width) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = width / 2;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Cannot draw a walk photo");
+      context.fillStyle = "#227d8c";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png");
+    }, width);
+    return {
+      name: `jetty-${width}.png`,
+      mimeType: "image/png",
+      buffer: Buffer.from(image.slice("data:image/png;base64,".length), "base64"),
+    };
+  }
+
+  const small = await photo(640);
+  const uploaded = await authenticatedResponse(
+    staff.post("media", {
+      multipart: {
+        original: await photo(1440),
+        small,
+        large: await photo(1280),
+        folder: "Walks",
+        alt: "Jetty",
+      },
+    }),
+  );
+  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }))(
+    await uploaded.json(),
+  );
+  const alt = "The west jetty at dawn";
+  const draft = await save(staff, { locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
+  const photoURL = new URL(`/__pakshi/media/${id}/small`, site).href;
+  const privateDraft = new URL(`content/walks/${draft.id}?locale=en`, staffURL);
+  expect((await page.request.get(privateDraft.href)).status()).toBe(401);
+  expect((await page.request.get(new URL(`media/${id}/small`, staffURL).href)).status()).toBe(401);
+  expect((await page.request.get(photoURL)).status()).toBe(404);
+
+  const preview = await grant(staff, draft);
+  expect(preview.url).toBe(new URL("/__pakshi/preview", site).href);
+  await page.evaluate(({ url, token }) => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = url;
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "token";
+    input.value = token;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+  }, preview);
+  await page.waitForURL(preview.url);
+  const image = page.getByRole("img", { name: alt });
+  await expect(image).toHaveAttribute(
+    "src",
+    `data:image/png;base64,${small.buffer.toString("base64")}`,
+  );
+  await expect(image).toHaveJSProperty("naturalWidth", 640);
+
+  const live = await saved(action(staff, "publish", draft));
+  await page.goto(new URL(`/en/walks/${walk.slug}`, site).href);
+  await expect(image).toBeVisible();
+  await image.evaluate((photo: HTMLImageElement) => photo.decode());
+  const file = await page.request.get(photoURL);
+  await expect(file).toBeOK();
+  expect(await file.body()).toEqual(small.buffer);
+  expect(file.headers()["cache-control"]).toContain("no-store");
+  expect(
+    (await page.request.get(new URL(`/__pakshi/media/${id}/original`, site).href)).status(),
+  ).toBe(404);
+
+  await saved(action(staff, "withdraw", live));
+  expect((await page.request.get(photoURL)).status()).toBe(404);
+});

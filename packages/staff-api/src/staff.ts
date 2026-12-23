@@ -1,6 +1,7 @@
 import type { makeContent } from "@pakshi/content-runtime";
 import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
+import type { makeMedia } from "@pakshi/media-runtime";
 import { Draft, InboxChange, InboxQuery, PublishInput } from "@repo/forms-contract";
 import type { RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
@@ -12,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { routeContent } from "./content.ts";
+import { routeMedia } from "./media.ts";
 
 export interface StaffBindings {
   readonly CONFIG: RuntimeConfig;
@@ -25,6 +27,7 @@ export interface StaffBindings {
 interface StaffServices {
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly content: ReturnType<typeof makeContent> | undefined;
+  readonly media: ReturnType<typeof makeMedia> | undefined;
   readonly forms:
     | Pick<
         ReturnType<typeof makeForms>,
@@ -99,7 +102,7 @@ function result<A>(value: A | null) {
 
 const route = Effect.fnUntraced(function* (
   request: Request,
-  { initialize, forms, content, notifications }: StaffServices,
+  { initialize, forms, content, media, notifications }: StaffServices,
   env: StaffBindings,
   actor: string,
 ) {
@@ -125,6 +128,9 @@ const route = Effect.fnUntraced(function* (
     return new Response(release);
   }
   if (pathname === "/modules" && method === "GET") return Response.json(Object.keys(env.CONFIG));
+  if (media && (pathname === "/media" || pathname.startsWith("/media/"))) {
+    return yield* Effect.promise(() => routeMedia(request, media));
+  }
   if (pathname === "/content" && method === "GET") return Response.json(env.CONFIG.content ?? null);
   if (pathname.startsWith("/content/") && content && env.CONFIG.content) {
     return yield* routeContent({
@@ -197,6 +203,6 @@ export async function handleStaff(
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),
         );
-  response.headers.set("Cache-Control", "no-store");
+  if (!response.headers.has("Cache-Control")) response.headers.set("Cache-Control", "no-store");
   return response;
 }

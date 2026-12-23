@@ -50,6 +50,8 @@ pnpm --filter @repo/managed operator "$STATE" pull walks "$BUILD_ID" "$NEW_DIREC
 
 The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. Only the first deployment creates the Runtime. Keep the module configuration and provider settings fixed for site releases.
 
+When a build enables Media, the first deployment creates a private R2 bucket for that project and environment. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A site release or rollback retains the bucket and its files.
+
 The site requires a private access credential. Use the returned `accessFile` value in the `X-Pakshi-Access` header on a POST to `/__pakshi/access` to start a browser session. The dispatcher removes that credential before calling the site. The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both.
 
 The operator retains previous scripts and builds. Budget for Workers, Workers for Platforms, D1, R2, and scheduled delivery checks while the host runs.

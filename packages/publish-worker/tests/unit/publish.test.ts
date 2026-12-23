@@ -168,13 +168,15 @@ test("a private Runtime gets host secrets and can send only to the approved addr
     staffToken: "staff-secret",
     mode: "production",
     siteOrigin: "https://walks.example.org",
-    config: { forms: { ...forms, notify: "staff" } },
+    config: { forms: { ...forms, notify: "staff" }, media: { id: "media" } },
+    mediaBucketName: "walks-photos",
     email: { from: "bot@example.org", to: "walks@example.org", destination: "staff" },
   });
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
       { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
       { name: "DB", type: "d1", id: "database" },
+      { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-photos" },
       { name: "SITE_ORIGIN", type: "plain_text", text: "https://walks.example.org" },
       { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
     ]),

@@ -1,5 +1,6 @@
 import type * as Content from "@repo/content-contract/site";
 import type * as Forms from "@repo/forms-contract/site";
+import type * as Media from "@repo/media-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
 
 export type {
@@ -21,6 +22,18 @@ export type {
   Schedule,
   Restore,
 } from "@repo/content-contract/site";
+
+export type {
+  MediaConfig,
+  MediaSize,
+  MediaVariant,
+  MediaView,
+  MediaAsset,
+  MediaQuery,
+  MediaPage,
+  MediaUpdate,
+  MediaUpload,
+} from "@repo/media-contract/site";
 
 export {
   permissions,
@@ -54,7 +67,9 @@ type StaffInput =
   | Pick<Draft, "version">
   | Forms.InboxChange
   | Content.Write
-  | Content.Decision;
+  | Content.Decision
+  | Media.MediaUpdate
+  | FormData;
 
 export class StaffError extends Error {
   readonly status: number;
@@ -75,9 +90,11 @@ function contentPath(collection: string, id?: string) {
   return id === undefined ? path : path + "/" + segment(id);
 }
 
-function search(query: InboxQuery | Content.DraftQuery) {
+function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery) {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && (value !== "" || key === "folder")) params.set(key, String(value));
+  }
   return params;
 }
 
@@ -88,8 +105,12 @@ export function createStaffClient(base: URL) {
       redirect: "error",
       cache: "no-store",
       method,
-      headers: { "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : null,
+      ...(body instanceof FormData
+        ? { body }
+        : {
+            headers: { "Content-Type": "application/json" },
+            body: body ? JSON.stringify(body) : null,
+          }),
     });
     if (!response.ok) throw new StaffError(response.status);
     return response;
@@ -114,6 +135,34 @@ export function createStaffClient(base: URL) {
   }
 
   return {
+    media: {
+      list(query: Media.MediaQuery = {}) {
+        return request<Media.MediaPage>("media?" + search(query));
+      },
+      get(id: string) {
+        return request<Media.MediaAsset | null>("media/" + segment(id));
+      },
+      upload({ original, small, large, alt, folder }: Media.MediaUpload) {
+        const form = new FormData();
+        form.set("original", original);
+        form.set("small", small);
+        if (large) form.set("large", large);
+        form.set("alt", alt);
+        form.set("folder", folder);
+        return request<Media.MediaAsset>("media", "POST", form);
+      },
+      update(id: string, { version, alt, folder, archived }: Media.MediaUpdate) {
+        return request<Media.MediaAsset>("media/" + segment(id), "PUT", {
+          version,
+          alt,
+          folder,
+          archived,
+        });
+      },
+      url(id: string, size: Media.MediaSize | "original") {
+        return new URL("media/" + segment(id) + "/" + segment(size), base).href;
+      },
+    },
     content: {
       config() {
         return request<Content.ContentConfig | null>("content");

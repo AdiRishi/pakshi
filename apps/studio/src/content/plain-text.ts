@@ -7,21 +7,30 @@ import { richTextToPlain } from "./document.ts";
 import { fieldLabel } from "./entries.ts";
 import type { Input, Inputs } from "./inputs.ts";
 
-function joined(inputs: Inputs, t: TFunction, locale: string) {
+interface Reading {
+  t: TFunction;
+  locale: string;
+  /** An image's ID means nothing to a reader, so it needs a name to be worth showing. */
+  imageName: (id: string) => string;
+}
+
+function joined(inputs: Inputs, reading: Reading) {
   return Object.entries(inputs)
     .filter(([, input]) => input.type !== "boolean" || input.value)
     .map(([name, input]) =>
-      input.type === "boolean" ? fieldLabel(name, input.field) : toPlainText(input, t, locale),
+      input.type === "boolean" ? fieldLabel(name, input.field) : toPlainText(input, reading),
     )
     .filter(Boolean)
     .join("\n");
 }
 
-function toPlainText(input: Input, t: TFunction, locale: string): string {
+function toPlainText(input: Input, reading: Reading): string {
+  const { t, locale, imageName } = reading;
   switch (input.type) {
     case "text":
-    case "media":
       return input.value.trim();
+    case "media":
+      return input.value && imageName(input.value);
     case "number":
       return input.value && Number(input.value).toLocaleString(locale);
     case "datetime":
@@ -33,18 +42,18 @@ function toPlainText(input: Input, t: TFunction, locale: string): string {
     case "reference":
       return "";
     case "group":
-      return joined(input.value, t, locale);
+      return joined(input.value, reading);
     case "blocks":
       return input.value
-        .map((block) => (block.known ? joined(block.data, t, locale) : fieldLabel(block.type)))
+        .map((block) => (block.known ? joined(block.data, reading) : fieldLabel(block.type)))
         .filter(Boolean)
         .join("\n");
   }
 }
 
 /** Reads any value as text, for previews, translation help and comparisons. */
-export function usePlainText() {
+export function usePlainText(imageName: Reading["imageName"] = () => "") {
   const { t } = useTranslation();
   const locale = useLocale();
-  return (input: Input) => toPlainText(input, t, locale);
+  return (input: Input) => toPlainText(input, { t, locale, imageName });
 }

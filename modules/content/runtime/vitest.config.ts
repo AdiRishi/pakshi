@@ -4,5 +4,6 @@ export default workerTests({
   miniflare: {
     compatibilityDate: "2026-09-18",
     d1Databases: ["DB"],
+    r2Buckets: ["MEDIA"],
   },
 });

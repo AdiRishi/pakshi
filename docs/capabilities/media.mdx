@@ -1,0 +1,37 @@
+---
+title: "Image library"
+description: "Choose a photo for a walk, review it privately, and control when visitors can request it."
+---
+
+## Add a photo to a walk
+
+1. In Studio, open **Images** and choose **Upload images**. Select one or more JPEG, PNG or WebP files.
+2. Give the images a folder such as `Walks/Spring` and write alt text for each image. Leave alt text empty only for decorative images.
+3. Open a walk in **Content** and choose a photo. The starter shares the photo across languages. Add a **Photo description** in each translation to override the library's alt text.
+4. Save the draft and select **Preview**. Check the image and the meeting point together. Visitors still see the last published revision.
+5. Review and publish the walk. Open its public page to see the resized image.
+
+## Who can see a file
+
+| Caller | Access |
+| --- | --- |
+| Staff with `media.manage` | Upload, search, organise, download originals, edit descriptions, archive and restore. |
+| Staff with `content.edit` or `content.publish` | Browse the library, including originals. Editors can select existing images. |
+| A draft preview | Small copies of the images referenced by that draft. The site receives them with the single-use preview response. |
+| A public page | Resized copies and public metadata while at least one published entry references the image. |
+
+**Archive** removes an image from the picker. Existing pages keep showing it. To remove public access, withdraw or replace every live reference, including those in other languages. The Runtime checks each request against live references. Withdrawing the last one makes the image URL return 404. It cannot recall copies that visitors already downloaded.
+
+## Files and storage
+
+Each environment uses a private R2 bucket. Only the Runtime receives the binding. D1 records the files, their descriptions and their live references. Pakshi retains archived files so editors can restore older revisions. Failed uploads stay hidden. The Runtime cleans up unfinished uploads after 24 hours.
+
+The original must be a static image of at most 8 MiB and 24 million pixels. Studio prepares a small copy up to 640 pixels wide and, for wider originals, a second copy up to 1280 pixels wide. Each copy can be at most 2 MiB. The Runtime checks the file structure, type, dimensions and proportions. It rejects EXIF metadata in public copies. It does not compare their pixels to the original.
+
+A draft preview includes at most 24 small images and 2 MiB of image data before base64 encoding. It omits images beyond that budget. The public page loads its images separately.
+
+## Use Media in a site
+
+Enable `media()` from `@pakshi/media` in the site's module configuration. Use the `media()` field from `@pakshi/content` for references. A media field holds the image ID. Group and block fields can also contain media references.
+
+Use `site.media.getMany(ids)` to request at most 80 IDs. The result omits unpublished images. Serve a copy with `site.media.read(id, "small")` or `site.media.read(id, "large")`. The starter uses `/__pakshi/media/:id/:size` and includes the available widths in the image's `srcset`. No public route serves originals.

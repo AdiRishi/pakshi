@@ -1,10 +1,12 @@
-import { useQueries } from "@tanstack/react-query";
-import { Globe } from "lucide-react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { ArrowRight, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { imageQuery } from "../images/data.ts";
+import { Thumbnail } from "../images/photo.tsx";
 import { entryQuery, useConfig } from "./data.ts";
 import { changedFields, describeTextChange, fieldLabel, titleOf } from "./entries.ts";
-import type { Input, InputOf, Inputs } from "./inputs.ts";
+import { imageFields, type Input, type InputOf, type Inputs } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
 
 interface FieldChangesProps {
@@ -43,11 +45,71 @@ export function FieldChanges({ from, to, locale }: FieldChangesProps) {
 }
 
 export function ValueChange({ from, to, locale }: { from: Input; to: Input; locale: string }) {
-  const plainText = usePlainText();
+  if (from.type === "media" && to.type === "media")
+    return <ImageChange from={from.value} to={to.value} />;
   if (from.type === "reference" && to.type === "reference") {
     return <ReferenceChange from={from} to={to} locale={locale} />;
   }
-  return <TextChange from={plainText(from)} to={plainText(to)} />;
+  return <OtherChange from={from} to={to} />;
+}
+
+function OtherChange({ from, to }: { from: Input; to: Input }) {
+  const { t } = useTranslation();
+  const previous = imageFields(from);
+  const next = imageFields(to);
+  const ids = [...new Set([...previous.values(), ...next.values()])];
+  const names = useQueries({
+    queries: ids.map(imageQuery),
+    combine: (results) => new Map(results.map(({ data }, index) => [ids[index], data?.name])),
+  });
+  const plainText = usePlainText((id) => names.get(id) ?? t("content.image"));
+  const before = plainText(from);
+  const after = plainText(to);
+  const changes = Array.from(new Set([...previous.keys(), ...next.keys()]), (path) => {
+    const removed = previous.get(path) ?? "";
+    const added = next.get(path) ?? "";
+    if (removed === added) return null;
+    return <ImageChange key={path} from={removed} to={added} />;
+  });
+  if (!changes.some(Boolean)) return <TextChange from={before} to={after} />;
+  return (
+    <div className="grid gap-2">
+      {changes}
+      {before !== after && <TextChange from={before} to={after} />}
+    </div>
+  );
+}
+
+function ImageChange({ from, to }: { from: string; to: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {from && (
+        <del className="no-underline opacity-60">
+          <span className="sr-only">{t("content.removedText")} </span>
+          <ChangedImage id={from} />
+        </del>
+      )}
+      {from && to && <ArrowRight aria-hidden className="text-muted size-4" />}
+      {to && (
+        <ins className="no-underline">
+          <span className="sr-only">{t("content.addedText")} </span>
+          <ChangedImage id={to} />
+        </ins>
+      )}
+    </div>
+  );
+}
+
+function ChangedImage({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const { data: image } = useQuery(imageQuery(id));
+  return (
+    <span title={image?.name}>
+      <Thumbnail id={id} className="size-16" />
+      <span className="sr-only">{image?.name ?? t("content.image")}</span>
+    </span>
+  );
 }
 
 function ReferenceChange({

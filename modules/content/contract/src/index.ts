@@ -112,5 +112,5 @@ export const Query = Schema.Struct({
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
   cursor,
 }) satisfies Schema.Codec<Query>;
-export { isScalar, validateConfig } from "./config.ts";
-export { isDate, validateValues } from "./values.ts";
+export { hasMediaFields, isScalar, validateConfig } from "./config.ts";
+export { isDate, mediaReferences, validateValues } from "./values.ts";

@@ -13,7 +13,7 @@ import css from "./preview.css?inline";
 const headers = {
   "Cache-Control": "private, no-store",
   "Content-Security-Policy":
-    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "X-Robots-Tag": "noindex",
@@ -77,6 +77,8 @@ export async function previewDraft(
     draft.collection === "walks" && draft.data.leaderId
       ? await content.leaders.get(draft.data.leaderId, { locale, fallback: true })
       : null;
+  const photoId = draft.collection === "walks" ? draft.data.photo : undefined;
+  const photo = photoId && draft.previewImages?.[photoId];
   return page(
     locale,
     [name, t.draft].filter(Boolean).join(" | "),
@@ -84,6 +86,7 @@ export async function previewDraft(
       <p className="bg-ink text-white">
         <span className="page block py-3">
           <strong>{t.draft}.</strong> {t.draftHint}
+          {photoId && !photo && ` ${t.previewWithoutPhoto}`}
         </span>
       </p>
       <main>
@@ -91,6 +94,7 @@ export async function previewDraft(
           <WalkView
             walk={draft.data}
             leader={leader}
+            photo={photo ? { src: photo.src, alt: draft.data.photoAlt || photo.alt } : undefined}
             locale={locale}
             contentLocale={locale}
             setOff={draft.data.startsAt !== undefined && draft.data.startsAt < new Date()}

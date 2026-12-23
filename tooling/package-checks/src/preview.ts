@@ -11,6 +11,7 @@ export async function installPreview(directory: string) {
     "pakshi",
     "@pakshi/forms",
     "@pakshi/content",
+    "@pakshi/media",
   ]);
   await writeFile(
     join(directory, "package.json"),
@@ -19,7 +20,7 @@ export async function installPreview(directory: string) {
       dependencies: { "create-pakshi": generator },
     }),
   );
-  execFileSync("pnpm", ["install", "--offline", "--ignore-scripts"], { cwd: directory });
+  execFileSync("pnpm", ["install", "--prefer-offline", "--ignore-scripts"], { cwd: directory });
   return {
     create: join(directory, "node_modules/.bin/create-pakshi"),
     async install(site: string) {

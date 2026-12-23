@@ -1,5 +1,6 @@
 import { content } from "@pakshi/content";
 import { forms } from "@pakshi/forms";
+import { media } from "@pakshi/media";
 import { defineSite } from "pakshi";
 
 import { leaders } from "./src/collections/leaders.ts";
@@ -14,5 +15,6 @@ export default defineSite({
       definitions: { "group-enquiry": groupEnquiry },
       notify: "duty",
     }),
+    media: media(),
   },
 });

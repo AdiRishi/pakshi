@@ -1,0 +1,55 @@
+import { StaffError, type MediaAsset, type MediaPage } from "@pakshi/staff";
+import {
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  type QueryClient,
+} from "@tanstack/react-query";
+
+import { api } from "../api.ts";
+
+const listKey = ["images", "list"] as const;
+
+/** Null means the image doesn't exist, which includes values that were never an image's ID. */
+export const imageQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["images", "image", id],
+    queryFn: () =>
+      api.media.get(id).catch((error: Error) => {
+        if (error instanceof StaffError && error.status === 404) return null;
+        throw error;
+      }),
+  });
+
+export interface ImageFilter {
+  q?: string | undefined;
+  /** An empty string finds the images outside any folder. */
+  folder?: string | undefined;
+  archived?: boolean | undefined;
+}
+
+export function useImages({ q, folder, archived }: ImageFilter) {
+  return useInfiniteQuery({
+    queryKey: [...listKey, { q, folder, archived }],
+    queryFn: ({ pageParam }) =>
+      api.media.list({
+        ...(q && { q }),
+        ...(folder !== undefined && { folder }),
+        ...(archived && { archived }),
+        ...(pageParam && { cursor: pageParam }),
+      }),
+    initialPageParam: "",
+    getNextPageParam: (page: MediaPage) => page.nextCursor,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type Images = ReturnType<typeof useImages>;
+
+export function refreshImages(client: QueryClient) {
+  return client.invalidateQueries({ queryKey: listKey });
+}
+
+export function rememberImage(client: QueryClient, asset: MediaAsset) {
+  client.setQueryData(imageQuery(asset.id).queryKey, asset);
+}
