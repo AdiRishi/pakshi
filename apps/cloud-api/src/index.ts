@@ -1,5 +1,13 @@
 import { controlConfigSchema, type ControlConfig, type Project } from "@repo/cloud-contract";
-import { previewKey, runtimeName } from "@repo/domains";
+import {
+  customHostnameSchema,
+  domainChangeSchema,
+  matchesDomain,
+  previewKey,
+  readDomain,
+  runtimeName,
+  setDomain,
+} from "@repo/domains";
 import { mediaUploadType, permissions, permitsModule, type Session } from "@repo/permissions";
 import { authorize, canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -154,6 +162,35 @@ function expired(target: Project) {
   return target.expiresAt !== undefined && target.expiresAt <= Date.now();
 }
 
+function approvedByHost(request: Request, token: string) {
+  if (!token) return false;
+  const encoder = new TextEncoder();
+  const supplied = encoder.encode(request.headers.get("X-Pakshi-Activation") ?? "");
+  const expected = encoder.encode(token);
+  return supplied.length === expected.length && crypto.subtle.timingSafeEqual(expected, supplied);
+}
+
+const domainConflict = () =>
+  new Response("Domain is unavailable or its assignment changed", { status: 409 });
+
+async function domain(request: Request, bucket: R2Bucket, target: Project, hostname: string) {
+  const { route } = await release(bucket, target);
+  if (!route)
+    return new Response("Publish the project before connecting a domain", { status: 409 });
+  if (request.method === "GET") {
+    const claim = await readDomain(bucket, hostname);
+    if (!claim) return Response.json(null);
+    if (claim.state === "detached")
+      return Response.json({ state: claim.state, generation: claim.generation });
+    return matchesDomain(claim, route) ? Response.json(claim) : domainConflict();
+  }
+  const change = domainChangeSchema.safeParse(await request.json().catch(() => null));
+  if (!change.success || change.data.hostname !== hostname)
+    return new Response("Invalid domain change", { status: 400 });
+  const claim = await setDomain(bucket, route, change.data);
+  return claim ? Response.json(claim) : domainConflict();
+}
+
 async function handle(request: Request, env: Bindings) {
   const config = controlConfigSchema.parse(env.CONTROL);
   const [, resource, project, operation, ...rest] = new URL(request.url).pathname.split("/");
@@ -175,7 +212,6 @@ async function handle(request: Request, env: Bindings) {
     return staff(request, env, target, "/" + rest.join("/"), actor, role);
   }
   if (!actor || !role || role === "staff") return forbidden();
-  const publish = role === "owner" || role === "publisher";
   const bucket = env.RELEASES;
   if (operation === undefined && method === "GET") {
     const { owner, hostname, environment, expiresAt } = target;
@@ -192,13 +228,21 @@ async function handle(request: Request, env: Bindings) {
       return upload(bucket, target, id, actor, request);
     }
   }
-  if (operation === "activate" && !rest.length && method === "POST") {
-    if (!publish || !env.ACTIVATION_TOKEN) return forbidden();
-    const encoder = new TextEncoder();
-    const supplied = encoder.encode(request.headers.get("X-Pakshi-Activation") ?? "");
-    const expected = encoder.encode(env.ACTIVATION_TOKEN);
-    if (supplied.length !== expected.length || !crypto.subtle.timingSafeEqual(expected, supplied))
+  if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
+    if (
+      role !== "owner" ||
+      target.environment !== "production" ||
+      !approvedByHost(request, env.ACTIVATION_TOKEN)
+    )
       return forbidden();
+    const hostname = customHostnameSchema.safeParse(rest[0]);
+    if (!hostname.success) return new Response("Invalid custom hostname", { status: 400 });
+    if (config.projects.some((p) => p.hostname === hostname.data)) return domainConflict();
+    return domain(request, bucket, target, hostname.data);
+  }
+  if (operation === "activate" && !rest.length && method === "POST") {
+    const publish = role === "owner" || role === "publisher";
+    if (!publish || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
     const sites = target.environment === "production" ? env.PRODUCTION_SITES : env.PREVIEW_SITES;
     return activate(bucket, target, actor, request, sites);
   }

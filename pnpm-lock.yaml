@@ -910,10 +910,16 @@ importers:
 
   cloud/domains:
     dependencies:
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../../packages/hostnames
       zod:
         specifier: 'catalog:'
         version: 4.6.6
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config

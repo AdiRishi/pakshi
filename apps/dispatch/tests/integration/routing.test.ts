@@ -1,4 +1,4 @@
-import { previewKey, siteName, type Route } from "@repo/domains";
+import { previewKey, readDomain, routeKey, setDomain, siteName, type Route } from "@repo/domains";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -33,6 +33,9 @@ const production: Route = {
   runtime: "runtime-production-weekend-walks",
 };
 
+const other = { ...production, project: "another", hostname: "another.example", owner: "another" };
+const second: Route = { ...other, site: siteName(other), runtime: "runtime-production-another" };
+
 const preview: Route = {
   ...build,
   environment: "preview",
@@ -54,7 +57,7 @@ function visit(request: Request) {
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     PRODUCTION: {
       get(name) {
-        if (name !== production.site) throw new Error("Worker not found");
+        if (name !== production.site && name !== second.site) throw new Error("Worker not found");
         return env.LIVE;
       },
     },
@@ -154,4 +157,131 @@ it("rejects expired draft links and grants issued for a previous deployment", as
   const old = crypto.randomUUID();
   await env.DRAFT_PREVIEWS.put(previewKey(previous, old), String(Date.now() + 60_000));
   expect((await visit(previewPost(old))).status).toBe(403);
+});
+
+function domain(hostname: string) {
+  return {
+    action: "activate",
+    hostname,
+    generation: crypto.randomUUID(),
+    providerId: "provider-" + hostname,
+  } as const;
+}
+
+const primary = domain("walks.example.com");
+const alias = { ...domain("trails.example.com"), primary: primary.hostname };
+const detach = { ...primary, action: "detach" } as const;
+const custom = "https://" + primary.hostname;
+
+it("allows one owner to win a simultaneous claim and rejects a stale release of the name", async () => {
+  const claims = await Promise.all(
+    [production, second].map((route) => setDomain(env.ROUTES, route, primary)),
+  );
+  const winner = claims.find(Boolean);
+  expect(claims.filter(Boolean)).toHaveLength(1);
+  expect(await readDomain(env.ROUTES, primary.hostname)).toEqual(winner);
+  const owner = winner?.owner === production.owner ? production : second;
+  const loser = owner === production ? second : production;
+  expect(await setDomain(env.ROUTES, owner, primary)).toEqual(winner);
+  expect(await setDomain(env.ROUTES, loser, detach)).toBeNull();
+  expect(await setDomain(env.ROUTES, owner, { ...detach, providerId: "wrong" })).toBeNull();
+  expect(await setDomain(env.ROUTES, owner, detach)).toMatchObject({ state: "detached" });
+  expect(await setDomain(env.ROUTES, loser, primary)).toBeNull();
+  const transfer = { ...domain(primary.hostname), previousGeneration: primary.generation };
+  expect(await setDomain(env.ROUTES, loser, transfer)).toMatchObject({ state: "active" });
+  expect(await setDomain(env.ROUTES, owner, detach)).toBeNull();
+  expect(
+    await setDomain(env.ROUTES, loser, { ...detach, generation: transfer.generation }),
+  ).toMatchObject({ state: "detached" });
+  expect(
+    await setDomain(env.ROUTES, owner, {
+      ...domain(primary.hostname),
+      previousGeneration: primary.generation,
+    }),
+  ).toBeNull();
+});
+
+it("requires one active production primary in the same project for each alias", async () => {
+  expect(await setDomain(env.ROUTES, preview, primary)).toBeNull();
+  expect(await setDomain(env.ROUTES, production, alias)).toBeNull();
+  await setDomain(env.ROUTES, production, primary);
+  expect(await setDomain(env.ROUTES, production, domain("another.example.com"))).toBeNull();
+  expect(await setDomain(env.ROUTES, second, alias)).toBeNull();
+  expect(await setDomain(env.ROUTES, production, alias)).toMatchObject({
+    primary: { hostname: primary.hostname, generation: primary.generation },
+  });
+  expect(
+    await setDomain(env.ROUTES, production, {
+      ...domain("next.example.com"),
+      primary: alias.hostname,
+    }),
+  ).toBeNull();
+  expect(await setDomain(env.ROUTES, production, detach)).toBeNull();
+});
+
+it("never leaves a live alias behind when approval races primary detachment", async () => {
+  await setDomain(env.ROUTES, production, primary);
+  const [approved, detached] = await Promise.all([
+    setDomain(env.ROUTES, production, alias),
+    setDomain(env.ROUTES, production, detach),
+  ]);
+  expect([approved, detached].filter(Boolean)).toHaveLength(1);
+  const active = await readDomain(env.ROUTES, primary.hostname);
+  expect(active?.state).toBe(approved ? "active" : "detached");
+  expect(await readDomain(env.ROUTES, alias.hostname)).toEqual(approved);
+});
+
+it("redirects only credential-free alias reads to the current primary and never caches the redirect", async () => {
+  await activate(production);
+  await setDomain(env.ROUTES, production, primary);
+  await setDomain(env.ROUTES, production, alias);
+  const url = "https://" + alias.hostname + "//outside.example/path?language=fr";
+  const result = await visit(new Request(url));
+  expect(result.status).toBe(307);
+  expect(result.headers.get("Location")).toBe(custom + "//outside.example/path?language=fr");
+  expect(result.headers.get("Cache-Control")).toContain("no-store");
+  expect((await visit(new Request(url, { method: "HEAD" }))).status).toBe(307);
+  expect((await visit(new Request(url, { method: "POST" }))).status).toBe(405);
+  for (const credentials of [headers, { Cookie: "session=old" }, { Authorization: "Bearer old" }]) {
+    expect((await visit(new Request(url, { headers: credentials }))).status).toBe(403);
+  }
+  await activate({ ...production, owner: "changed" });
+  expect((await visit(new Request(url))).status).toBe(503);
+  await activate(preview);
+  expect((await visit(new Request(custom, { headers }))).status).toBe(503);
+});
+
+it("isolates the visitor grant and guest cookies when a hostname moves, even with the same access code", async () => {
+  await activate(production);
+  await setDomain(env.ROUTES, production, primary);
+  for (const path of ["/api/ready", "/__pakshi/preview"]) {
+    expect((await visit(new Request(custom + path, { method: "POST", headers }))).status).toBe(404);
+  }
+  const login = await visit(new Request(custom + "/__pakshi/access", { method: "POST", headers }));
+  const grant = login.headers.get("Set-Cookie")?.split(";")[0];
+  const url = custom + "/api/guest";
+  const guest = await visit(new Request(url, { headers: { Cookie: String(grant) } }));
+  const cookie = grant + "; " + guest.headers.get("Set-Cookie")?.split(";")[0];
+  const session = await visit(new Request(url, { headers: { cookie } }));
+  expect(await session.json()).toEqual({
+    url,
+    token: null,
+    authorization: null,
+    cookie: "__Host-guest=walker",
+  });
+
+  await setDomain(env.ROUTES, production, detach);
+  expect((await visit(new Request(url, { headers }))).status).toBe(404);
+  await env.ROUTES.put(routeKey(second.hostname), JSON.stringify(second));
+  await setDomain(env.ROUTES, second, {
+    ...domain(primary.hostname),
+    previousGeneration: primary.generation,
+  });
+  expect((await visit(new Request(url, { headers: { cookie } }))).status).toBe(403);
+  const moved = await visit(
+    new Request(url, {
+      headers: { ...headers, cookie: cookie + "; session=old", Authorization: "Bearer old" },
+    }),
+  );
+  expect(await moved.json()).toEqual({ url, token: null, authorization: null, cookie: null });
 });
