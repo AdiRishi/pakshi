@@ -3,7 +3,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { can, unreadQuery } from "../api.ts";
-import mark from "../assets/pakshi.svg";
+import mark from "../assets/pakshi.svg?inline";
 import { siteName } from "../format.ts";
 import { useSession } from "../session.ts";
 import { AccountMenu } from "./account-menu.tsx";

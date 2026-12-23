@@ -1,1 +1,2 @@
-export declare const assets: ReadonlyMap<string, { type: string; data: string }>;
+export declare const html: string;
+export declare const scriptHash: string;
