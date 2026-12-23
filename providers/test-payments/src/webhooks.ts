@@ -54,7 +54,12 @@ export function signedWebhooks(
       encoder.encode(id),
     );
     const headers = new Headers({ [signatureHeader]: new Uint8Array(signature).toHex() });
-    const accepted = await notify({ ...account, body: id, headers }).catch(() => false);
+    let accepted: boolean;
+    try {
+      accepted = await notify({ ...account, body: id, headers });
+    } catch {
+      accepted = false;
+    }
     await db
       .prepare(`UPDATE test_payment_sessions
       SET webhook_attempts = CASE WHEN ? THEN NULL ELSE webhook_attempts + 1 END

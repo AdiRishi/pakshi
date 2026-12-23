@@ -157,6 +157,23 @@ it("retains a delayed notification until the Runtime accepts it, even across Wor
   expect(restarted.events).toEqual([]);
 });
 
+it("still returns the buyer to the Site if the webhook handler fails before accepting the event", async () => {
+  const { open, fetch, notify, events, provider } = await setup();
+  const { session, url } = await open();
+  const response = await fetch(confirm(url, "pay"), () => {
+    throw new Error("The Runtime could not start the handler");
+  });
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe(audio.returnUrl);
+  await makeTestPayments(config).drain(notify);
+  const [event] = events;
+  if (!event) throw new Error("Missing retried notification");
+  expect(await provider.verify(event.body, event.headers)).toEqual({
+    checkoutId: audio.checkoutId,
+    sessionId: session.id,
+  });
+});
+
 it("reports cumulative refunds after restoring a lost reply from the private R2 history", async () => {
   const test = await setup({ settings: { refund: "lose-reply" } });
   const { payments, options, notify } = await shop(test);

@@ -110,7 +110,7 @@ it("shows the simulated merchant's terms without exposing references or collecti
   expect(page).toContain('method="post"');
   expect(page).toContain('name="decision" value="pay"');
   expect(page).toContain('name="decision" value="cancel"');
-  expect(page).not.toMatch(/<script|<input|<iframe/iu);
+  expect(page).not.toMatch(/<script>|<script[^>]*src=|<input|<iframe/iu);
   expect(page).not.toContain(session.id);
   expect(page).not.toContain(audio.checkoutId);
   expect(page).not.toContain(audio.returnUrl);

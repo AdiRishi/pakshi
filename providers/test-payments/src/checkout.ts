@@ -120,6 +120,11 @@ export function checkoutPage(merchant: string, row: Checkout, location: string) 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} | Pakshi</title>
+<script nonce="${nonce}">
+addEventListener("pageshow", event => {
+  if (event.persisted) location.reload();
+});
+</script>
 <style nonce="${nonce}">
 * { box-sizing: border-box }
 body {
@@ -182,8 +187,9 @@ button[value=cancel]:hover { background: #f3f6f5 }
     headers: {
       ...privateHeaders,
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'none'; style-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' ${new URL(location).origin}`,
-      "Referrer-Policy": "strict-origin",
+      "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' ${new URL(location).origin}`,
+      // A no-referrer policy would also omit the origin of the form POST.
+      "Referrer-Policy": row.status === "open" ? "strict-origin" : "no-referrer",
       "X-Frame-Options": "DENY",
     },
   });
