@@ -52,7 +52,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
   const audio = useRef<HTMLAudioElement>(null);
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [heard, setHeard] = useState<readonly number[]>([]);
-  const [saving, setSaving] = useState<{ stop: string; visited: boolean } | null>(null);
+  const [saving, setSaving] = useState<Record<string, boolean | undefined>>({});
   const [failedStop, setFailedStop] = useState<string | null>(null);
   const { title, stops } = audioWalks[walk];
 
@@ -83,8 +83,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
   }
 
   function mark(stop: string, wanted: boolean) {
-    if (saving) return;
-    setSaving({ stop, visited: wanted });
+    setSaving((pending) => ({ ...pending, [stop]: wanted }));
     setFailedStop(null);
     saveVisit({ data: { walk, stop, visited: wanted } })
       .then((saved) => {
@@ -92,7 +91,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
         return router.invalidate();
       })
       .catch(() => setFailedStop(stop))
-      .finally(() => setSaving(null));
+      .finally(() => setSaving((pending) => ({ ...pending, [stop]: undefined })));
   }
 
   return (
@@ -126,8 +125,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
           const playable = unlocked || index === 0;
           const now = playback?.index === index ? playback : null;
           const active = now?.phase === "playing" || now?.phase === "loading";
-          const been =
-            saving?.stop === stop.id ? saving.visited : visited.some((id) => id === stop.id);
+          const been = saving[stop.id] ?? visited.includes(stop.id);
           const progress = now && now.length > 0 ? now.time / now.length : 0;
           const path = been || heard.includes(index) ? 1 : progress;
           return (
@@ -195,6 +193,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
                     <input
                       type="checkbox"
                       className="check"
+                      disabled={saving[stop.id] !== undefined}
                       checked={been}
                       aria-label={`${name}: ${t.visited}`}
                       onChange={({ target }) => mark(stop.id, target.checked)}
