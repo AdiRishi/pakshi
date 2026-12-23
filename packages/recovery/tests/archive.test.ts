@@ -625,3 +625,39 @@ await test("attachment size mismatches and same-size corruption leave no partial
   await assert.rejects(restoreBackup({ archive, directory }), /object checksums/);
   assert.equal(existsSync(directory), false);
 });
+
+await test("a backup includes the active module's public data tables only", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "module-backup-"));
+  const archive = join(root.path, "archive");
+  const directory = join(root.path, "restored");
+  const moduleBuild = sealBuild({
+    ...build,
+    config: {
+      extensions: [{ id: "extension", name: "places", version: "1.0.0", options: {} }],
+    },
+  });
+  const table = "ext_706c61636573_seats";
+  await createBackup({
+    directory: archive,
+    build: moduleBuild,
+    identity,
+    source: {
+      async moduleTables() {
+        return [table, "ext_6f6c64_orders", "staff_member", "ext_706c61636573_unsafe-name"];
+      },
+      async exportDatabase(tables) {
+        assert.deepEqual(tables, [table]);
+        return {
+          bookmark: "seats",
+          sql: stream(`CREATE TABLE ${table}(reference TEXT PRIMARY KEY) STRICT;
+            INSERT INTO ${table} VALUES ('booking-17');`),
+        };
+      },
+      async readObject() {
+        throw new Error("Unexpected object");
+      },
+    },
+  });
+  const restored = await restoreBackup({ archive, directory });
+  assert.deepEqual(restored.counts, { [table]: 1 });
+});

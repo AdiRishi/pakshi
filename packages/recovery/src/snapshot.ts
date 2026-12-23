@@ -28,12 +28,33 @@ const allowed = new Set([
   "site_factor",
 ]);
 
-export function isBackupTable(name: string) {
-  return allowed.has(name) || /^(?:content_live|records)_(?:[a-f0-9]{2})+$/u.test(name);
+export function isModuleData(name: string) {
+  return /^ext_(?:[a-f0-9]{2})+_[a-z][a-z0-9_]*$/u.test(name);
 }
 
-export function backupTables({ config }: ReleaseBuild, format: 1 | 2 | 3) {
+export function isBackupTable(name: string) {
+  return (
+    allowed.has(name) ||
+    isModuleData(name) ||
+    /^(?:content_live|records)_(?:[a-f0-9]{2})+$/u.test(name)
+  );
+}
+
+export function backupTables(
+  { config }: ReleaseBuild,
+  format: 1 | 2 | 3,
+  moduleTables: string[] = [],
+) {
   const tables: string[] = [];
+  if (config.extensions) {
+    const prefixes = config.extensions.map(
+      ({ name }) => "ext_" + Buffer.from(name).toString("hex") + "_",
+    );
+    for (const name of moduleTables) {
+      if (isModuleData(name) && prefixes.some((prefix) => name.startsWith(prefix)))
+        tables.push(name);
+    }
+  }
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_factor");

@@ -185,3 +185,16 @@ Anyone must be able to write a module or adapter with the same public tools that
 Modules can also call back into the site in two ways. A [hook](/capabilities/checkout#apply-a-custom-discount) asks the site a question during an operation, such as whether the group qualifies for a discount. An [event](/architecture/execution#follow-one-delivery) reports something that has already happened, such as a verified payment. An event handler cannot prevent or undo what it reports. Each module decides which hooks and events it offers.
 
 Code that runs in the Runtime has access to everything the Runtime holds, so it has to be trusted. In standalone hosting, the operator decides which modules to install and pins their versions. Pakshi Cloud only runs versions from its own reviewed list. A site can request one of those by name, but it can never upload code into the Runtime.
+
+## Install an independent module
+
+See the [reservations example](https://github.com/AdiRishi/pakshi/tree/main/examples/reservations). A module has a stable name and an exact version. The site's configuration key only chooses how its agent calls the module.
+
+1. The site package calls `defineSiteModule` from `pakshi`. It provides a name, version, JSON options, and a typed client. Only the name, version, and options go into the deployment plan.
+2. The trusted package exports the result of `defineRuntimeModule` from `@pakshi/runtime`. It declares the same name and version, an Effect schema for the options, and any required module names. Its `setup` function receives the validated options and the environment's database.
+3. The host operator maps each approved `name@version` to its trusted entry file. For local or standalone use, set `PAKSHI_CATALOGUE` to the file containing this JSON map. The private managed operator reads `modules.json` in the host state directory. Keep the catalogue and its implementations outside the site.
+4. The host bundles the selected implementations. Initialization rejects missing dependencies, version mismatches, and cycles. It runs each module's initializer after its dependencies. Make initialization safe to repeat.
+
+A module exposes operations on `site`. Each `operation` has an input schema, a result schema, and a handler. The Runtime resolves the visitor and guest identities for the request. A handler that needs a signed-in visitor must check `caller.user`. A missing or invalid credential provides no identity. Keep internal operations out of `site`.
+
+Use `dataTable("seats")` in `setup` to name a D1 table for a module's application data. The name stays stable across releases and SDK aliases. The backup command includes these tables for enabled modules. Keep provider secrets and transient credentials out of them. The operator must preserve the trusted implementations and catalogue separately.

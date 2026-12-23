@@ -39,18 +39,28 @@ interface ModuleDefinition<Options> {
   readonly version: string;
   readonly requires?: readonly string[];
   readonly options: Schema.Decoder<Options>;
-  setup(context: { db: D1Database; options: Options }): RuntimeOperations;
+  setup(context: {
+    db: D1Database;
+    options: Options;
+    /** Names a module-owned table whose rows belong in the site's backup. */
+    readonly dataTable: (name: string) => string;
+  }): RuntimeOperations;
 }
 
 /** Connect a trusted implementation to one site's database and validated settings. */
 export function defineRuntimeModule<Options>(definition: ModuleDefinition<Options>): RuntimeModule {
   const decode = Schema.decodeUnknownSync(definition.options, strict);
+  const prefix = "ext_" + new TextEncoder().encode(definition.name).toHex() + "_";
+  function dataTable(name: string) {
+    if (!/^[a-z][a-z0-9_]*$/u.test(name)) throw new Error("Invalid module table name.");
+    return prefix + name;
+  }
   return {
     name: definition.name,
     version: definition.version,
     requires: definition.requires ?? [],
     connect(db, options) {
-      return definition.setup({ db, options: decode(options) });
+      return definition.setup({ db, options: decode(options), dataTable });
     },
   };
 }
