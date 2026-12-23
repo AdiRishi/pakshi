@@ -44,14 +44,18 @@ export function createControl(
     const endpoint = new URL(`/projects/${projectSchema.parse(project)}${path}`, base);
     const headers = new Headers(init?.headers);
     headers.set("Authorization", `Bearer ${token}`);
-    const operation = new Request(endpoint, { ...init, headers, redirect: "manual" });
-    let response = await send(operation);
-    // A new workers.dev address can return 1104 on one edge after setup succeeded on another.
-    if (operation.method === "GET") {
-      for (let delay = 250; delay <= 4_000 && response.status >= 500; delay *= 2) {
+    const attempt = () => send(new Request(endpoint, { ...init, headers, redirect: "manual" }));
+    let response = await attempt();
+    // A new workers.dev address can return a Cloudflare error page on one edge after setup succeeds on another.
+    const upload = init?.method === "PUT" && path.startsWith("/builds/");
+    if ((init?.method ?? "GET") === "GET" || upload) {
+      for (let delay = 250; delay <= 4000; delay *= 2) {
+        const missingWorker =
+          response.status === 404 && response.headers.get("Content-Type")?.startsWith("text/html");
+        if (!missingWorker && response.status < 500) break;
         await response.body?.cancel();
         await new Promise((resolve) => setTimeout(resolve, delay));
-        response = await send(new Request(operation));
+        response = await attempt();
       }
     }
     if (!response.ok) throw new ControlError(response.status, await response.text());
