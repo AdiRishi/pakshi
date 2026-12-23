@@ -3,15 +3,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./dispatch": "./dist/dispatch.js",
+    "./types": {
+      "types": "./dist/types.d.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "compile": "tsc"
   },
   "dependencies": {
-    "@pakshi/runtime": "workspace:*",
-    "@repo/protocol": "workspace:*"
+    "@repo/commerce-contract": "workspace:*",
+    "@repo/jobs": "workspace:*",
+    "@repo/records": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",

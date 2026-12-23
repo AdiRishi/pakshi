@@ -142,13 +142,14 @@ export function data(options: Options) {
   return {
     ...options,
     id: "data" as const,
-    client(binding: RecordsApi, { cookie }: ClientOptions = {}) {
+    client(binding: RecordsApi, { cookie, createIfAbsent }: ClientOptions = {}) {
       function collection(name: string) {
         return {
           create({ key, values, retryOnly }: CreateInput<Values>) {
             return binding.recordCreate(name, key, values, cookie, retryOnly);
           },
           createIfAbsent(key: string, values: Values) {
+            if (createIfAbsent) return createIfAbsent(name, key, values);
             return binding.recordCreateIfAbsent(name, key, values, cookie);
           },
           get(id: string) {

@@ -44,7 +44,7 @@ const jobs = makeJobs({
 ```
 
 1. Run `jobs.initialize()` to create the tables. You can repeat this step during staging.
-2. Run `jobs.configure()` when the host activates a release, including a rollback. Pass empty lists to remove handlers or schedules. Only the host that controls activation should run this effect. Calling it on each request could reactivate an old release.
+2. Run `jobs.configure(deployment)` when the host activates a release, including a rollback. Use the host's increasing deployment number. An earlier or repeated number leaves the configuration unchanged, even if the last release removed every handler. Only the host can select a deployment. Local development can omit the number during a serial reload.
 3. If configuration fails with `InvalidJobsConfig`, fix the declaration before activation. The previous configuration remains in D1.
 
 An unchanged schedule keeps its next UTC time across releases. Changing the cron expression or time zone starts a new series after activation. A repeated local minute runs at its first occurrence. A missing local minute never runs.
@@ -87,4 +87,4 @@ Check the caller's diagnostic permission before running `jobs.list({ status, bef
 - A `paused` delivery resumes when a compatible release accepts the saved version.
 - A `failed` delivery needs a staff retry. Check the caller's repair permission separately. Run `jobs.retry(deliveryId, actorId)` and notify the queue if it returns `true`. The same batch saves the actor and previous failure. The next attempt keeps its delivery ID and cumulative attempt number.
 
-Treat `job_deliveries`, `job_retries`, `job_config`, and `job_schedules` as private recovery evidence. Keep restored copies separate from live consumers until the operator reconciles external effects.
+Treat `job_deliveries`, `job_retries`, `job_config`, `job_deployments` and `job_schedules` as private recovery evidence. Keep restored copies separate from live consumers until the operator reconciles external effects.

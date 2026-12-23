@@ -16,14 +16,17 @@ export interface JobsOptions {
   readonly schedules?: readonly Schedule[];
 }
 
-export interface JobEvent {
+interface Subscriber {
   readonly handler: string;
   readonly version: number;
+}
+
+export interface JobEvent extends Subscriber {
   readonly key: string;
   readonly payload: Schema.Json;
 }
 
-export type DeliveryInfo = Pick<JobEvent, "handler" | "version"> & {
+export type DeliveryInfo = Subscriber & {
   readonly deliveryId: string;
   readonly attempts: number;
 } & (
@@ -33,7 +36,24 @@ export type DeliveryInfo = Pick<JobEvent, "handler" | "version"> & {
     | { readonly status: "sent"; readonly dueAt: null; readonly error: null }
   );
 
-interface StoredEvent extends Pick<JobEvent, "handler" | "version"> {
+export interface DeliveryQuery {
+  readonly status?: DeliveryInfo["status"];
+  readonly before?: string;
+}
+
+export interface ScheduleInfo {
+  readonly name: string;
+  readonly cron: string;
+  readonly timezone: string;
+  readonly nextAt: number | null;
+}
+
+export interface JobsReport {
+  readonly deliveries: readonly DeliveryInfo[];
+  readonly schedules: readonly ScheduleInfo[];
+}
+
+interface StoredEvent extends Subscriber {
   readonly payload: string;
 }
 
@@ -86,6 +106,10 @@ export function makeJobs({
     Effect.asVoid(
       Effect.promise(() =>
         db.batch([
+          db.prepare(`CREATE TABLE IF NOT EXISTS job_deployments (
+            environment_id TEXT PRIMARY KEY,
+            deployment INTEGER NOT NULL
+          ) STRICT`),
           db.prepare(`CREATE TABLE IF NOT EXISTS job_config (
             environment_id TEXT NOT NULL,
             revision TEXT NOT NULL,
@@ -124,7 +148,25 @@ export function makeJobs({
       ),
     );
 
-  const configure = Effect.fnUntraced(function* () {
+  const configure = Effect.fnUntraced(function* (deployment?: number) {
+    const guard: SqlCondition =
+      deployment === undefined
+        ? { where: "1", values: [] }
+        : {
+            where:
+              "NOT EXISTS (SELECT 1 FROM job_deployments WHERE environment_id = ? AND deployment >= ?)",
+            values: [environmentId, deployment],
+          };
+    if (deployment !== undefined) {
+      // A managed recovery scan can race a publish. Check again inside the write batch.
+      const newer = yield* Effect.promise(() =>
+        db
+          .prepare(`SELECT 1 WHERE ${guard.where}`)
+          .bind(...guard.values)
+          .first(),
+      );
+      if (!newer) return;
+    }
     if (!handlers.every(validHandler) || registry.size !== handlers.length) {
       return yield* new InvalidJobsConfig({
         message: "Each handler needs a unique name and version.",
@@ -138,18 +180,29 @@ export function makeJobs({
       }
     }
     const changes = yield* Effect.mapError(
-      scheduler.configure(schedules),
+      scheduler.configure(schedules, guard),
       (message) => new InvalidJobsConfig({ message }),
     );
     const keys = handlers.map(({ name, version }) => [name, version]);
     yield* Effect.promise(() =>
       db.batch([
-        db.prepare("DELETE FROM job_config WHERE environment_id = ?").bind(environmentId),
+        db
+          .prepare(`DELETE FROM job_config WHERE environment_id = ? AND ${guard.where}`)
+          .bind(environmentId, ...guard.values),
         db
           .prepare(`INSERT INTO job_config (environment_id, revision, preview, handler, version)
-          SELECT ?, ?, ?, value ->> 0, value ->> 1 FROM json_each(?)`)
-          .bind(environmentId, revision, Number(preview), JSON.stringify(keys)),
+          SELECT ?, ?, ?, value ->> 0, value ->> 1 FROM json_each(?) WHERE ${guard.where}`)
+          .bind(environmentId, revision, Number(preview), JSON.stringify(keys), ...guard.values),
         ...changes,
+        ...(deployment === undefined
+          ? []
+          : [
+              db
+                .prepare(`INSERT INTO job_deployments VALUES (?, ?)
+            ON CONFLICT(environment_id) DO UPDATE SET deployment = excluded.deployment
+            WHERE deployment < excluded.deployment`)
+                .bind(environmentId, deployment),
+            ]),
       ]),
     );
   });
@@ -193,7 +246,7 @@ export function makeJobs({
       }),
     });
 
-  const list = (options: { status?: DeliveryInfo["status"]; before?: string } = {}) =>
+  const list = (options: DeliveryQuery = {}) =>
     Effect.promise(async () => {
       const rows = await db
         .prepare(`WITH deliveries AS (
@@ -213,6 +266,19 @@ export function makeJobs({
         .bind(environmentId, options.status ?? null, options.before ?? null)
         .all<DeliveryInfo>();
       return rows.results;
+    });
+
+  const report = (options: DeliveryQuery): Effect.Effect<JobsReport> =>
+    Effect.all({
+      deliveries: list(options),
+      schedules: Effect.promise(async () => {
+        const { results } = await db
+          .prepare(`SELECT name, cron, timezone, next_at AS nextAt FROM job_schedules
+            WHERE environment_id = ? AND revision = ? ORDER BY name`)
+          .bind(environmentId, revision)
+          .all<ScheduleInfo>();
+        return results;
+      }),
     });
 
   const retry = Effect.fnUntraced(function* (deliveryId: string, actorId: string) {
@@ -245,6 +311,7 @@ export function makeJobs({
     trigger: scheduler.trigger,
     drain,
     list,
+    report,
     retry,
   };
 }

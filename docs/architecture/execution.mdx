@@ -72,23 +72,69 @@ The Runtime processes pending deliveries as follows. Directly queued tasks carry
 - **Wait longer after each failure, then stop.** After the last attempt, keep the delivery and its error, and let authorised staff run it again. Staff must be able to see that an email failed even though the submission itself is safe.
 - **Let a fix repair old work.** Run the current version of the handler if it still accepts the saved event, so that a corrected handler can finish old deliveries. If it doesn't, pause those deliveries and report them. Removing a handler from the code must never discard work that is still pending.
 
+## Register callbacks in the Site Worker
+
+Pass the callbacks as the second argument to `defineSite` in `pakshi.config.ts`. Each handler gets the SDK for the modules you installed. The build saves the declarations in the manifest. The functions stay in the Site Worker.
+
+```ts title="The club's weekly report and recording purchases"
+import { defineSite, on, schedule } from "pakshi"
+
+export default defineSite({ modules }, [
+	schedule({
+		name: "weekly-groups",
+		cron: "0 9 * * MON",
+		timezone: "Europe/London",
+		run: async ({ site, scheduledAt, deliveryId }) =>
+			sendBookingReport(site, scheduledAt, deliveryId),
+	}),
+	on("checkout.paid", async ({ site, checkout }) => {
+		if (checkout.offer !== "harbour-audio" || !checkout.recipientId) return
+		await startJournal(site, checkout.id, checkout.recipientId)
+	}),
+])
+```
+
+The club supplies `sendBookingReport` and `startJournal`. A paid handler can use `createIfAbsent` with the checkout ID to create a record for the saved recipient. The Runtime resolves the recipient's account. The handler has no visitor session to read other records. Check the write result and throw if the write failed.
+
+Add the private `job` method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. A site with a [discount hook](/capabilities/checkout#apply-a-custom-discount) also needs `discount`. Keep both methods off public HTTP routes.
+
+```ts title="Imports in src/worker.ts"
+import { runDiscount, runJob, type DiscountInvocation, type JobInvocation } from "pakshi/server"
+```
+
+```ts title="Methods inside the existing class"
+job(input: JobInvocation) {
+	return runJob(config, this.env, input)
+}
+
+discount(input: DiscountInvocation) {
+	return runDiscount(config, this.env, input)
+}
+```
+
+When an existing standalone Runtime lacks the private connection to the Site Worker, [upgrade it](/operations/releases#upgrade-the-standalone-runtime) before publishing callbacks. Later site releases can add or remove handlers without replacing the Runtime.
+
 ## Schedule a recurring job
 
-Every Monday, the organisers review the week's confirmed groups. The agent can run the club's report at 09:00 local time without waiting for someone to open the calendar.
-
-```ts title="The club's weekly report"
-export default schedule({
-	cron: "0 9 * * MON",
-	timezone: "Europe/London",
-	run: sendBookingReport,
-})
-```
+Every Monday, the organisers review the week's confirmed groups. The report runs at 09:00 in London. Each schedule needs a unique name, a five-field cron expression, and an IANA time zone.
 
 The scheduler stores the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
 
 The environment, the schedule, and the intended time together identify each run. The scheduler saves the delivery before advancing the schedule. If the scheduler crashes and repeats a check, it finds that the delivery already exists.
 
 On managed hosting, one shared scheduler checks every site, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. Anonymous previews never run schedules automatically, but the author can start a run by hand to test it.
+
+### Inspect and retry jobs
+
+Use the staff API for the selected environment. The standalone operator, the managed project owner, and the site's staff owner can start and retry jobs. Managed operators with the staff role can read the report.
+
+| Request | Result |
+| --- | --- |
+| `GET /jobs` | Read the schedules and the latest 100 deliveries. Filter by `status` or use the last delivery ID as `before` for the next page. |
+| `POST /jobs/trigger` | Send `{"name":"weekly-groups","key":"test-1"}`. A repeat with the same key schedules no further work. A manual run keeps the next automatic time. |
+| `POST /jobs/{deliveryId}/retry` | Retry a failed delivery after fixing the cause. The Runtime keeps its ID, records who retried it, and continues the attempt count. |
+
+The report omits payloads and event keys. A `pending` delivery can run again automatically. A `paused` delivery needs a compatible handler. A `failed` delivery has exhausted its retries. A `sent` delivery received a successful reply.
 
 ## Use a workflow for a process that waits
 

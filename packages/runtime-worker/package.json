@@ -13,6 +13,7 @@
   "dependencies": {
     "@pakshi/auth-runtime": "workspace:*",
     "@pakshi/content-runtime": "workspace:*",
+    "@pakshi/customers-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/media-runtime": "workspace:*",

@@ -248,3 +248,41 @@ it("requires Media when a content block embeds a photo in a group", async () => 
   expect(build.config.media).toEqual({ id: "media" });
   expect(build.config.content?.collections.walks?.fields).toEqual(fields);
 });
+
+it("seals the callback declarations without their executable handlers", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    `
+    export default { modules: { members: { id: "auth", client() {} } }, callbacks: [
+      { kind: "checkout.paid", version: 1, async run() { throw new Error("private"); } },
+      { kind: "schedule", version: 1, name: "report", timezone: "Europe/London", cron: "0 9 * * MON", async run() {} },
+    ] };`,
+  );
+  const selected = await captureBuild();
+  expect(selected.config.callbacks).toEqual([
+    { kind: "checkout.paid", version: 1 },
+    {
+      kind: "schedule",
+      version: 1,
+      name: "report",
+      timezone: "Europe/London",
+      cron: "0 9 * * MON",
+    },
+  ]);
+  expect((await loadBuild(selected.id)).config.callbacks).toEqual(selected.config.callbacks);
+});
+
+it.each([
+  '{kind:"schedule", version:1, name:"report", cron:"0 9 31 FEB *", timezone:"UTC", run() {}}',
+  '{kind:"schedule", version:1, name:"report", cron:"0 9 * * MON", timezone:"Europe/Nowhere", run() {}}',
+  '{kind:"checkout.paid", version:1, run() {}}, {kind:"checkout.paid", version:1, run() {}}',
+  '{kind:"checkout.paid", version:1}',
+  '{kind:"checkout.paid", version:1, destination:"other", run() {}}',
+])("rejects invalid site callbacks before publication: %s", async (declaration) => {
+  await writeFile(
+    "pakshi.config.ts",
+    `
+    export default { modules: { members: { id: "auth", client() {} } }, callbacks: [${declaration}] };`,
+  );
+  await expect(captureBuild()).rejects.toThrow(Error);
+});

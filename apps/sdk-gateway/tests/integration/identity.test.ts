@@ -19,9 +19,15 @@ function gateway(props: {
   nonce?: string;
   runtimeAttempt?: string;
   schema?: string;
+  discountSite?: string;
 }) {
   return new Gateway(Object.assign(createExecutionContext(), { props }), {
     ENVIRONMENT: "preview",
+    SITES: {
+      get() {
+        throw new Error("Unexpected site call");
+      },
+    },
     RUNTIMES: {
       get(name) {
         const repair = {
@@ -270,11 +276,30 @@ it("keeps both releases bound to their own Runtime when the run ID stays the sam
   expect(await gateway(preview).invoke(operation)).toMatchObject({ name: "runtime-preview-walks" });
 });
 
+it("includes the publisher's exact discount destination in the readiness proof", async () => {
+  const api = gateway({
+    ...preview,
+    schema: "b".repeat(64),
+    discountSite: "site-0123456789ab-1-cccccccccccccccccccccccccccccccc",
+  });
+  const response = await api.fetch(
+    new Request("https://runtime/ready", {
+      headers: { "X-Pakshi-Site": "site-0123456789ab-2-dddddddddddddddddddddddddddddddd" },
+    }),
+  );
+  expect(await response.text()).toBe(
+    "a5f400af7192cb6c682aa74ede36d04ce03c919e27c1957f3ab97335ff0a9592",
+  );
+  expect((await api.fetch(new Request("https://runtime/discount"))).status).toBe(404);
+});
+
 it.each([
   target,
   { ...preview, nonce: "A".repeat(64) },
   { ...preview, nonce: "a".repeat(63) },
   { ...preview, schema: "unrecognized" },
+  { ...preview, discountSite: "site-0123456789ab-1-cccccccccccccccccccccccccccccccc" },
+  { ...preview, discountSite: "runtime-preview-other", schema: "b".repeat(64) },
   { ...preview, runtime: "runtime-preview-other" },
   { ...preview, runtime: "runtime-production-walks" },
   { ...preview, environment: "production", runtime: "runtime-production-walks" },

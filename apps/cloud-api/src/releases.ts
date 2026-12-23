@@ -8,9 +8,11 @@ import {
   runtimeName,
   siteName,
 } from "@repo/domains";
-import { collectionRevision } from "@repo/module-plan";
+import { releaseRevision } from "@repo/module-plan";
 import type { InvokeStaff } from "@repo/records/types";
 import { decodeBuild } from "@repo/release-format";
+import { dispatchSite } from "@repo/site-callbacks/dispatch";
+import type { InvokeJob } from "@repo/site-callbacks/types";
 
 const createOnly = new Headers({ "If-None-Match": "*" });
 
@@ -88,12 +90,13 @@ const stale = () => new Response("Project or deployment changed", { status: 409 
 export interface SiteNamespace {
   get(...args: Parameters<DispatchNamespace["get"]>): {
     staffAction: InvokeStaff;
+    job: InvokeJob;
     fetch(request: Request): Promise<Response>;
   };
 }
 
 async function ready(sites: SiteNamespace, route: Route, expected: string) {
-  const worker = sites.get(route.site, {}, { limits: { cpuMs: 100, subRequests: 50 } });
+  const worker = dispatchSite(sites, route.site);
   const request = new Request(`https://${route.hostname}/api/ready`, { redirect: "manual" });
   const response = await worker.fetch(request);
   if (response.status !== 200 || response.redirected || !response.body) return false;
@@ -136,19 +139,19 @@ export async function prepareActivation(
   )
     return stale();
   const buildKey = builds(target) + plan.buildId;
-  if (plan.schema) {
-    const saved = await bucket.get(buildKey);
-    if (!saved) return missing();
-    const approved = decodeBuild(new Uint8Array(await saved.arrayBuffer()));
-    if (
-      approved.id !== plan.buildId ||
-      (await collectionRevision(approved.config))?.id !== plan.schema
-    )
-      return stale();
-  } else if (!(await bucket.head(buildKey))) return missing();
+  const saved = await bucket.get(buildKey);
+  if (!saved) return missing();
+  const approved = decodeBuild(new Uint8Array(await saved.arrayBuffer()));
+  const callbacks = Boolean(approved.config.callbacks);
+  if (
+    approved.id !== plan.buildId ||
+    (callbacks && !plan.schema) ||
+    (plan.schema && (await releaseRevision(approved.config)).id !== plan.schema)
+  )
+    return stale();
   const { route, key, onlyIf } = await release(bucket, target);
   if ((route?.deployment ?? 0) !== plan.deployment) return stale();
-  if ((route?.schema && !plan.schema) || (plan.schema && !route)) return stale();
+  if ((route?.schema && !plan.schema) || (plan.schema && !route && !callbacks)) return stale();
   if (upgradeRuntime && route?.schema !== plan.schema) return stale();
   if (upgradeRuntime && (route?.buildId !== plan.buildId || route.runtimeAttempt === plan.attempt))
     return stale();
@@ -158,7 +161,10 @@ export async function prepareActivation(
   const record = routeSchema.parse({
     ...next,
     previousBuildId: route?.buildId === plan.buildId ? route.previousBuildId : route?.buildId,
-    ...(plan.schema && { installationBuild: route?.installationBuild ?? route?.buildId }),
+    ...(callbacks && { callbacks: true }),
+    ...(plan.schema && {
+      installationBuild: route?.installationBuild ?? route?.buildId ?? plan.buildId,
+    }),
     site: siteName(next),
     runtime: runtimeName(target, runtimeAttempt),
     runtimeAttempt,
@@ -166,7 +172,14 @@ export async function prepareActivation(
     accessDigest: target.accessDigest,
     ...expiry(target),
   });
-  return { record, key, onlyIf, expectedReady, upgradeRuntime };
+  return {
+    record,
+    key,
+    onlyIf,
+    expectedReady,
+    upgradeRuntime,
+    configureJobs: callbacks || route?.callbacks,
+  };
 }
 
 export async function activate(
@@ -175,6 +188,7 @@ export async function activate(
   activatedBy: string,
   request: Request,
   sites: SiteNamespace,
+  activateJobs: (route: Route, revision: string) => Promise<void>,
 ) {
   const activation = await prepareActivation(bucket, target, activatedBy, request);
   if (activation instanceof Response) return activation;
@@ -186,7 +200,9 @@ export async function activate(
     return new Response("Preview expired", { status: 410 });
   }
   const saved = await bucket.put(key, JSON.stringify(record), { onlyIf });
-  return saved ? Response.json(record) : stale();
+  if (!saved) return stale();
+  if (activation.configureJobs && record.schema) await activateJobs(record, record.schema);
+  return Response.json(record);
 }
 
 function expiry(target: Project) {

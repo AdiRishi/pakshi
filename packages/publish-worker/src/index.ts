@@ -319,10 +319,9 @@ export async function stageRuntime(
   runtime: Runtime & { owner: string; staffOrigin: string; project: string },
 ) {
   const bindings = runtimeBindings({ ...runtime, paymentUrl: new URL(runtime.staffOrigin).href });
-  if (runtime.config.data) {
-    await ensureWorker(auth, runtime.project, runtime.owner);
-    bindings.push({ name: "SITE", type: "service", service: runtime.project });
-  }
+  // A later site release can add callbacks without replacing the installed Runtime.
+  await ensureWorker(auth, runtime.project, runtime.owner);
+  bindings.push({ name: "SITE", type: "service", service: runtime.project });
   const body = trustedBody(runtime.source, [
     ...bindings,
     { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },
@@ -373,7 +372,10 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
   };
   const bindings: WorkerBinding[] = [binding];
   if (site.namespace === undefined)
-    bindings.push({ name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id });
+    bindings.push(
+      { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id },
+      { name: "PAKSHI_RELEASE", type: "plain_text", text: site.release },
+    );
   const body = workerBody(build.mainModule, build.modules, bindings, { assets });
   if (site.namespace === undefined) return stageVersion(auth, site.name, body);
   await cloudflare(auth, path, { method: "PUT", body });

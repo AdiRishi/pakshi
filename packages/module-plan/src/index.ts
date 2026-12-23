@@ -10,6 +10,7 @@ import {
   SubscriptionsConfig,
 } from "@repo/payments-contract";
 import { DataConfig } from "@repo/records";
+import { Callbacks } from "@repo/site-callbacks";
 import * as Schema from "effect/Schema";
 
 const Extension = Schema.Struct({
@@ -21,6 +22,7 @@ const Extension = Schema.Struct({
 export type Extension = typeof Extension.Type;
 
 export const SiteConfig = Schema.Struct({
+  callbacks: Schema.optionalKey(Callbacks),
   modules: Schema.Record(
     Schema.NonEmptyString,
     Schema.Union([
@@ -52,11 +54,17 @@ export const RuntimeConfig = Schema.Struct({
   subscriptions: Schema.optionalKey(SubscriptionsConfig),
   orders: Schema.optionalKey(OrdersConfig),
   extensions: Schema.optionalKey(Schema.Array(Extension).check(Schema.isNonEmpty())),
-}).check(Schema.isMinProperties(1));
+  callbacks: Schema.optionalKey(Callbacks),
+}).check(
+  Schema.makeFilter(
+    (config) =>
+      Object.keys(config).some((key) => key !== "callbacks") || "Enable at least one module.",
+  ),
+);
 export type RuntimeConfig = typeof RuntimeConfig.Type;
 
 export function moduleNames(config: RuntimeConfig) {
-  const names = Object.keys(config).filter((name) => name !== "extensions");
+  const names = Object.keys(config).filter((name) => name !== "extensions" && name !== "callbacks");
   for (const module of config.extensions ?? []) names.push(module.name);
   return names;
 }
@@ -108,7 +116,7 @@ export function validateModules(config: RuntimeConfig) {
   }
 }
 
-export function planModules({ modules }: SiteConfig): RuntimeConfig {
+export function planModules({ modules, callbacks }: SiteConfig): RuntimeConfig {
   const byId = new Map<string, SiteConfig["modules"][string]>();
   const extensions: Extension[] = [];
   for (const module of Object.values(modules)) {
@@ -123,6 +131,7 @@ export function planModules({ modules }: SiteConfig): RuntimeConfig {
   const config = Schema.decodeSync(RuntimeConfig)({
     ...Object.fromEntries(byId),
     ...(extensions.length && { extensions }),
+    ...(callbacks?.length && { callbacks }),
   });
   validateModules(config);
   return config;
@@ -135,24 +144,32 @@ export function hasFormFiles(config: RuntimeConfig) {
 }
 
 export function hasScheduledWork(config: RuntimeConfig) {
-  return Boolean(config.forms || config.content || config.media || config.payments);
+  return Boolean(
+    config.forms ||
+    config.content ||
+    config.media ||
+    config.payments ||
+    config.callbacks?.some((callback) => callback.kind !== "discount"),
+  );
 }
 
-export const CollectionSchema = Schema.Struct({
+export const ReleaseSchema = Schema.Struct({
   content: Schema.optionalKey(ContentConfig.fields.collections),
   data: Schema.optionalKey(DataConfig.fields.collections),
-}).check(Schema.isMinProperties(1));
-export type CollectionSchema = typeof CollectionSchema.Type;
+  callbacks: Schema.optionalKey(Callbacks),
+});
+export type ReleaseSchema = typeof ReleaseSchema.Type;
 
 export function installationSettings(config: RuntimeConfig) {
   return {
     ...config,
+    callbacks: undefined,
     ...(config.content && { content: { ...config.content, collections: undefined } }),
     ...(config.data && { data: { ...config.data, collections: undefined } }),
   };
 }
 
-export function withCollections(config: RuntimeConfig, schema: CollectionSchema): RuntimeConfig {
+export function withRelease(config: RuntimeConfig, schema: ReleaseSchema): RuntimeConfig {
   if (!!config.content !== !!schema.content || !!config.data !== !!schema.data)
     throw new Error("A collection change cannot add or remove a module.");
   const next = {
@@ -163,15 +180,17 @@ export function withCollections(config: RuntimeConfig, schema: CollectionSchema)
       }),
     ...(config.data && schema.data && { data: { ...config.data, collections: schema.data } }),
   };
+  if (schema.callbacks) next.callbacks = schema.callbacks;
+  else delete next.callbacks;
   validateModules(next);
   return next;
 }
 
-export async function collectionRevision(config: RuntimeConfig) {
-  if (!config.data && !config.content) return;
+export async function releaseRevision(config: RuntimeConfig) {
   const definition = JSON.stringify({
     content: config.content?.collections,
     data: config.data?.collections,
+    callbacks: config.callbacks,
   });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(definition));
   return { id: new Uint8Array(digest).toHex(), definition };

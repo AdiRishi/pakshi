@@ -24,6 +24,7 @@
     "@repo/content-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
     "@repo/forms-contract": "workspace:*",
+    "@repo/jobs": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/orders-contract": "workspace:*",

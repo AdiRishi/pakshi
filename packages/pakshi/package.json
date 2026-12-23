@@ -22,6 +22,7 @@
     "@repo/package-checks": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/sdk-client": "workspace:*",
+    "@repo/site-callbacks": "workspace:*",
     "@repo/site-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"

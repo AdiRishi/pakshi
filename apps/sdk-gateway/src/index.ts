@@ -6,12 +6,17 @@ import type { MediaApi } from "@repo/media-contract/site";
 import type { Shop, ShopBinding, Visitor } from "@repo/payments-contract/api";
 import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import type { RecordsApi } from "@repo/records/types";
+import { dispatchSite } from "@repo/site-callbacks/dispatch";
+import type { InvokeDiscount } from "@repo/site-callbacks/types";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 type Collections = ContentApi & RecordsApi;
 
 interface Bindings {
   ENVIRONMENT: Target["environment"];
+  SITES: {
+    get(...args: Parameters<DispatchNamespace["get"]>): { discount: InvokeDiscount };
+  };
   RUNTIMES: {
     get(name: string): SiteApi &
       AuthApi &
@@ -39,17 +44,27 @@ export default class Gateway
     if (!props.success || props.data.environment !== this.env.ENVIRONMENT) {
       throw new Error("Invalid Runtime identity");
     }
-    const { runtime, nonce, runtimeAttempt, schema } = props.data;
-    return { runtime: this.env.RUNTIMES.get(runtime), nonce, runtimeAttempt, schema };
+    const { runtime, nonce, runtimeAttempt, schema, discountSite } = props.data;
+    const invokeDiscount: InvokeDiscount | undefined = discountSite
+      ? (input) => dispatchSite(this.env.SITES, discountSite).discount(input)
+      : undefined;
+    return {
+      runtime: this.env.RUNTIMES.get(runtime),
+      nonce,
+      runtimeAttempt,
+      schema,
+      discountSite,
+      invokeDiscount,
+    };
   }
 
   override async fetch(request: Request) {
     if (request.method !== "GET" || new URL(request.url).pathname !== "/ready") {
       return new Response(null, { status: 404 });
     }
-    const { runtime, nonce, runtimeAttempt, schema } = this.#connection();
+    const { runtime, nonce, runtimeAttempt, schema, discountSite } = this.#connection();
     return new Response(
-      readinessProof(nonce, await runtime.ready(schema), runtimeAttempt, schema),
+      readinessProof(nonce, await runtime.ready(schema), runtimeAttempt, schema, discountSite),
       {
         headers: { "Cache-Control": "no-store" },
       },

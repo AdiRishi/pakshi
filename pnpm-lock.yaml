@@ -505,6 +505,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../../packages/site-callbacks
       '@repo/staff-directory':
         specifier: workspace:*
         version: link:../../packages/staff-directory
@@ -759,6 +762,9 @@ importers:
       '@repo/records':
         specifier: workspace:*
         version: link:../../packages/records
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../../packages/site-callbacks
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -2980,6 +2986,9 @@ importers:
       '@repo/records':
         specifier: workspace:*
         version: link:../records
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../site-callbacks
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3008,6 +3017,9 @@ importers:
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../site-callbacks
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
@@ -3358,6 +3370,9 @@ importers:
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
+      '@pakshi/customers-runtime':
+        specifier: workspace:*
+        version: link:../../modules/customers/runtime
       '@pakshi/email-runtime':
         specifier: workspace:*
         version: link:../../modules/email/runtime
@@ -3502,6 +3517,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -3574,12 +3592,18 @@ importers:
 
   packages/site-callbacks:
     dependencies:
-      '@pakshi/runtime':
+      '@repo/commerce-contract':
         specifier: workspace:*
-        version: link:../runtime
-      '@repo/protocol':
+        version: link:../../modules/commerce/contract
+      '@repo/jobs':
         specifier: workspace:*
-        version: link:../protocol
+        version: link:../jobs
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -3624,6 +3648,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
@@ -3686,6 +3713,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract

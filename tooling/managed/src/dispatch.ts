@@ -44,6 +44,9 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
       bindings: [
         { name: "ENVIRONMENT", type: "plain_text", text: environment },
         environment === "preview"
+          ? { name: "SITES", type: "dispatch_namespace", namespace: preview.sites, outbound }
+          : { name: "SITES", type: "dispatch_namespace", namespace: production.sites },
+        environment === "preview"
           ? { name: "RUNTIMES", type: "dispatch_namespace", namespace: preview.runtimes, outbound }
           : { name: "RUNTIMES", type: "dispatch_namespace", namespace: production.runtimes },
       ],

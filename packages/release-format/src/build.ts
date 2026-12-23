@@ -97,7 +97,8 @@ function validateBuild(build: Omit<ReleaseBuild, "id">) {
 
 export function sealBuild(build: Omit<ReleaseBuild, "id">): ReleaseBuild {
   validateBuild(build);
-  return { ...build, id: headerFor(build).id };
+  const { id, manifest } = headerFor(build);
+  return { ...build, id, config: manifest.config };
 }
 
 // A single JSON line indexes the following binary files in module, asset and source order.

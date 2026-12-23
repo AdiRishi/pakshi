@@ -1,6 +1,10 @@
-import { data, defineSite, type Client } from "pakshi";
+import { data, defineDiscount, defineSite, on, schedule, type Client } from "pakshi";
 import {
   createClient,
+  runDiscount,
+  runJob,
+  type DiscountInvocation,
+  type JobInvocation,
   type RuntimeBinding,
   type StaffDecision,
   type StaffInvocation,
@@ -37,6 +41,42 @@ const config = defineSite({
 });
 
 const values = { places: 5, requestedDates: ["2032-05-14"] } as const;
+
+const withCallbacks = defineSite(config, [
+  on("checkout.paid", async ({ site, checkout, deliveryId, attempt }) => {
+    if (!checkout.recipientId) return;
+    await site.data.journals.createIfAbsent(checkout.id, { title: checkout.offer });
+    // @ts-expect-error A handler must use the collection's inferred fields.
+    await site.data.journals.createIfAbsent(deliveryId, { title: attempt });
+  }),
+  schedule({
+    name: "weekly-report",
+    cron: "0 9 * * MON",
+    timezone: "Europe/London",
+    async run(input) {
+      const { site, scheduledAt, manual } = input;
+      if (manual) await site.data.journals.list({ where: { title: scheduledAt } });
+      // @ts-expect-error A schedule has no paid checkout.
+      await site.data.journals.get(input.checkout.id);
+    },
+  }),
+  defineDiscount("group", async ({ site, customerId, quantity }) => {
+    if (customerId && quantity >= 10 && (await site.data.journals.get(customerId)))
+      return { label: "Group", percentOff: 15 };
+    return null;
+  }),
+  // @ts-expect-error Only declared event contracts can be subscribed to.
+  on("checkout.payment", async () => {}),
+  // @ts-expect-error A discount must be a proposal or null.
+  defineDiscount("bad", async () => 15),
+]);
+
+export function worker(PAKSHI: RuntimeBinding<typeof withCallbacks>) {
+  return {
+    job: (input: JobInvocation) => runJob(withCallbacks, { PAKSHI }, input),
+    discount: (input: DiscountInvocation) => runDiscount(withCallbacks, { PAKSHI }, input),
+  };
+}
 
 export async function book(binding: RuntimeBinding<typeof config>, cookie: string) {
   const site: Client<typeof config> = createClient(config, binding, { cookie });

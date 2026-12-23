@@ -137,7 +137,13 @@ export async function readRuntimeSource(auth: CloudflareAuth, name: string, vers
 
 export async function stageRuntimeUpgrade(
   auth: CloudflareAuth,
-  { name, versionId, source, forms }: Activation & { source: string; forms: boolean },
+  {
+    name,
+    versionId,
+    source,
+    forms,
+    project,
+  }: Activation & { source: string; forms: boolean; project: string },
 ) {
   const path = versions(name);
   const installed = await cloudflare(auth, `${path}/${encodeURIComponent(versionId)}`);
@@ -170,6 +176,9 @@ export async function stageRuntimeUpgrade(
         ...installed.bindings
           .filter(({ name }) => name !== "PAKSHI_VERSION")
           .map(({ name }) => ({ name, type: "inherit", version_id: versionId })),
+        ...(installed.bindings.some(({ name }) => name === "SITE")
+          ? []
+          : [{ name: "SITE", type: "service", service: project }]),
         { name: "PAKSHI_VERSION", type: "version_metadata" },
       ],
     }),

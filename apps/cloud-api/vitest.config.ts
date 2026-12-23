@@ -14,6 +14,9 @@ export default workerTests({
         modules: true,
         script: `import { WorkerEntrypoint } from "cloudflare:workers";
         export default class Scheduler extends WorkerEntrypoint {
+          async deliver(invoke, input) {
+            await invoke(input);
+          }
           async publish(actors, allowed) {
             const published = [];
             for (const actor of actors) {

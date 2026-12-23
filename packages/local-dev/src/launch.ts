@@ -32,6 +32,10 @@ const runtimeName = "pakshi-runtime";
 const candidate = "pakshi-candidate";
 const isListDecision = Schema.is(StaffListDecision);
 
+function needsSite(config: RuntimeConfig) {
+  return Boolean(config.data || config.callbacks?.length);
+}
+
 function siteWorkerName() {
   const registry = getWorkerRegistry(getDefaultDevRegistryPath());
   const names = Object.keys(registry).filter((name) => name !== runtimeName && name !== candidate);
@@ -65,7 +69,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   function worker({ config, contents }: typeof current) {
     return simulatedWorker(contents, config, {
       ...runtimeSecrets(config, storage),
-      site: config.data && siteOrigin ? siteWorkerName() : undefined,
+      site: needsSite(config) && siteOrigin ? siteWorkerName() : undefined,
       siteOrigin: siteOrigin ?? "http://localhost",
       paymentUrl,
       token,
@@ -145,7 +149,8 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
               async handler(server) {
                 server.watcher.on("all", configChanged);
                 // Cloudflare restarts Vite when the Worker configuration changes.
-                if (siteOrigin && current.config.data) await runtime.setOptions(options(current));
+                if (siteOrigin && needsSite(current.config))
+                  await runtime.setOptions(options(current));
               },
             },
           },

@@ -45,6 +45,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
     await probe(host.fetch, new URL("/modules", staff), { headers });
     const versionId = await host.stageRuntimeUpgrade(auth, {
       name: runtimeName,
+      project: name,
       versionId: runtime.versionId,
       source: await settings.assemble(),
       forms: Boolean(build.config.forms),

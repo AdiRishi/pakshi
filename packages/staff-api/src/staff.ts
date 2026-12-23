@@ -3,9 +3,10 @@ import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
 import type { makeMedia } from "@pakshi/media-runtime";
 import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/forms-contract";
+import type { makeJobs } from "@repo/jobs";
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
-import { Grants } from "@repo/permissions/schema";
+import { ModuleGrants } from "@repo/permissions/schema";
 import type { makeRecords } from "@repo/records";
 import type { InvokeStaff, StaffActor } from "@repo/records/types";
 import { authorize, isOperatorLink } from "@repo/staff-directory";
@@ -15,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { routeContent } from "./content.ts";
+import { routeJobs } from "./jobs.ts";
 import { routeMedia } from "./media.ts";
 import { routeRecords } from "./records.ts";
 import { routeShop, type ShopServices } from "./shop.ts";
@@ -32,6 +34,7 @@ export interface StaffBindings {
 }
 
 export interface StaffServices extends ShopServices {
+  readonly jobs: () => ReturnType<typeof makeJobs>;
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
@@ -103,7 +106,7 @@ function validBearer(request: Request, token: string) {
   return expected.length === supplied.length && crypto.subtle.timingSafeEqual(expected, supplied);
 }
 
-const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
+const decodeGrants = Schema.decodeOption(Schema.fromJsonString(ModuleGrants));
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
@@ -189,6 +192,8 @@ const route = Effect.fnUntraced(function* (
     return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET") return Response.json(moduleNames(env.CONFIG));
+  if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
+    return yield* routeJobs(request, services.jobs(), actor === "operator" ? actor : actor.id);
   if (
     resource === "records" ||
     resource === "commerce" ||

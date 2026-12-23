@@ -45,6 +45,12 @@ function controlWorker() {
         async managedRecords(): Promise<never> {
           throw new Error("No site deployed");
         },
+        async managedJobs(): Promise<never> {
+          throw new Error("No site deployed");
+        },
+        async activateJobs(): Promise<never> {
+          throw new Error("No site deployed");
+        },
         async drain() {},
       };
     },

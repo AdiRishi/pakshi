@@ -138,7 +138,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     throw new Error("Run pakshi upgrade before publishing new code that uses private records.");
   let expectedSite: Deployment | undefined = current ?? ledger.state.siteBinding ?? undefined;
   let siteTarget = ledger.state.siteTarget;
-  if (!expectedSite && !siteTarget && build.config.data) {
+  if (!installed && !expectedSite && !siteTarget) {
     await workers.verify(name);
     await workers.verify(runtimeName);
     const versionId = await host.stageSiteTarget(auth, name, owner);
@@ -192,16 +192,19 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     ledger.save({ runtime });
     await workers.activate(runtimeName, versionId, () => ledger.save({ runtime: null }));
   }
+  const scheduled = hasScheduledWork(build.config);
+  const configureRuntime = () =>
+    host.configureWorker(auth, {
+      name: runtimeName,
+      schedules: scheduled ? ["* * * * *"] : [],
+    });
   let deployedRuntime: Deployment;
   if (runtime.id) {
     deployedRuntime = { id: runtime.id, versionId: runtime.versionId };
     await workers.verify(runtimeName, deployedRuntime);
   } else {
     deployedRuntime = await workers.resolveActivation(runtimeName, runtime.versionId, "only");
-    await host.configureWorker(auth, {
-      name: runtimeName,
-      schedules: hasScheduledWork(build.config) ? ["* * * * *"] : [],
-    });
+    await configureRuntime();
     ledger.save({ runtime: { ...runtime, id: deployedRuntime.id } });
   }
   const { runId } = runtime;
@@ -242,6 +245,8 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   await verifyAssets({ site, build, fetch: host.fetch });
   const confirmed = await workers.confirm(build.id, runId, live, deployedRuntime);
   await openStudio(build, release);
+  if (baseline && (current?.unconfirmed || hasScheduledWork(baseline.config) !== scheduled))
+    await configureRuntime();
   ledger.save({
     runtime: { ...(verified ?? runtime), id: deployedRuntime.id },
     siteBinding: null,

@@ -234,7 +234,19 @@ export async function runOperator(argv: string[]) {
   const installation = route?.installationBuild
     ? (await api.get(project, route.installationBuild)).build
     : (previous ?? build);
-  const proof = (schema?: string) => readinessProof(nonce, runId, runtimeAttempt, schema);
+  const deployment = route?.deployment ?? 0;
+  const name = siteName({
+    project,
+    environment,
+    buildId: build.id,
+    deployment: deployment + 1,
+    attempt,
+  });
+  const discountSite = build.config.callbacks?.some(({ kind }) => kind === "discount")
+    ? name
+    : undefined;
+  const proof = (schema?: string) =>
+    readinessProof(nonce, runId, runtimeAttempt, schema, discountSite);
   const plan = await prepareRuntime({
     auth,
     db: lock,
@@ -279,7 +291,6 @@ export async function runOperator(argv: string[]) {
       route?.schema,
     );
     const expectedReady = proof(schema);
-    const deployment = route?.deployment ?? 0;
     const activation = {
       expectedReady,
       ...(schema && { schema }),
@@ -294,7 +305,7 @@ export async function runOperator(argv: string[]) {
     if (upgrade && (await api.initializeRuntime(project, upgrade, host.activationToken)) !== runId)
       throw new Error("The staged Runtime did not confirm the expected environment.");
     const site = {
-      name: siteName({ ...activation, project, deployment: deployment + 1 }),
+      name,
       namespace: namespace.sites,
       service: host.host + "-gateway-" + environment,
       props: {
@@ -302,6 +313,7 @@ export async function runOperator(argv: string[]) {
         environment,
         runtime,
         nonce,
+        ...(discountSite && { discountSite }),
         ...(runtimeAttempt && { runtimeAttempt }),
         ...(schema && { schema }),
       },

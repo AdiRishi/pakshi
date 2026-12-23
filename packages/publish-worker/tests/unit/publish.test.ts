@@ -120,7 +120,8 @@ test("checkout keeps recovery evidence in a private bucket separate from publish
   } as const;
   let metadata = "";
   api((_request, path, body) => {
-    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
+    if (path === "/workers/walks-runtime" || path === "/workers/walks")
+      return success({ tags: [owner] });
     if (path !== "/scripts/walks-runtime/versions") return new Response(null, { status: 403 });
     metadata = readMetadata(body?.get("metadata"));
     return success({ id: "staged" });
@@ -187,16 +188,19 @@ test("private records reuse the reserved Site Worker after a lost response and r
   });
 });
 
-test("a standalone Runtime without private records needs no Site Worker binding", async () => {
+test("a standalone Runtime can call jobs added after installation without private records", async () => {
   let metadata = "";
   api((_request, path, body) => {
-    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
+    if (path === "/workers/walks-runtime" || path === "/workers/walks")
+      return success({ tags: [owner] });
     if (path !== "/scripts/walks-runtime/versions") return new Response(null, { status: 403 });
     metadata = readMetadata(body?.get("metadata"));
     return success({ id: "staged" });
   });
   await stageRuntime(auth, standaloneRuntime);
-  expect(metadata).not.toContain('"SITE"');
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([{ name: "SITE", type: "service", service: "walks" }]),
+  });
 });
 
 const installed = "36ff6c30-6734-4594-953f-a46a74515890";
@@ -231,6 +235,7 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
   });
   const result = await stageRuntimeUpgrade(auth, {
     name: "walks-runtime",
+    project: "walks",
     versionId: installed,
     source: "export default {}",
     forms: true,
@@ -262,6 +267,7 @@ test("a Forms upgrade needs the installed replay secret", async () => {
       name: "walks-runtime",
       versionId: installed,
       source: "new",
+      project: "walks",
       forms: true,
     }),
   ).rejects.toThrow(/Forms replay secret/);
@@ -278,6 +284,7 @@ test("an upgrade cannot replace a missing staff secret or inherit from a differe
     await expect(
       stageRuntimeUpgrade(auth, {
         name: "walks-runtime",
+        project: "walks",
         versionId: installed,
         source: "new",
         forms: false,
@@ -372,6 +379,7 @@ test("staging preserves both browser releases and gives the site only the privat
         props: { release: "deployment-1" },
       },
       { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build("DWWq-3Ak").id },
+      { name: "PAKSHI_RELEASE", type: "plain_text", text: "deployment-1" },
     ],
   });
 });

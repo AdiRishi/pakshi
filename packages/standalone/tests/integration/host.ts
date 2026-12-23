@@ -5,9 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { deploy, type upgrade } from "@repo/standalone";
+import { build } from "esbuild";
+import type { MiniflareOptions, MiniflareWorkerConfig } from "miniflare";
 
 export const target = { accountId: "a".repeat(32), name: "walks" };
 export const forms = {
@@ -179,4 +182,57 @@ export async function legacyInstallation(
     JSON.stringify(runtime),
   );
   return { ...cloudflare, options, first };
+}
+
+export async function runtimeSource() {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(import.meta.resolve("@repo/runtime-worker"))],
+    bundle: true,
+    platform: "neutral",
+    mainFields: ["module", "main"],
+    conditions: ["workerd", "worker"],
+    format: "esm",
+    external: ["cloudflare:*", "node:*"],
+    write: false,
+  });
+  const [bundle] = outputFiles;
+  assert.ok(bundle);
+  return bundle.text;
+}
+
+export function local(
+  runtime: MiniflareWorkerConfig,
+  site: string,
+  contents = "export default { fetch(request, env) { return env.PAKSHI.authHandle(request) } }",
+): MiniflareOptions {
+  return {
+    cf: false,
+    enableDevRegistry: false,
+    host: "127.0.0.1",
+    port: 0,
+    resourcePersistencePath: process.cwd(),
+    workers: [
+      { config: runtime },
+      {
+        config: {
+          name: "site",
+          triggers: [{ type: "fetch", pattern: site + "/*" }],
+          compatibilityDate: "2026-12-01",
+          manifest: {
+            mainModule: "site.mjs",
+            modulesRoot: process.cwd(),
+            modules: {
+              "site.mjs": {
+                type: "esm",
+                contents,
+              },
+            },
+          },
+          env: {
+            PAKSHI: { type: "worker", worker: runtime.name, exportName: "SiteApi" },
+          },
+        },
+      },
+    ],
+  };
 }

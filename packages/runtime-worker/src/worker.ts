@@ -25,6 +25,7 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
+import type { InvokeJob, JobRelease } from "@repo/site-callbacks/types";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -36,20 +37,21 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
+import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 import {
   incompatibleSchema,
   planInstallation,
-  activeCollections,
+  activeRelease,
   handleSchema,
   privateRecords,
-  projectCollections,
-} from "./collections.ts";
-import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
+  projectRelease,
+  local,
+  runtimeJobs,
+} from "./release.ts";
 import { store, visitShop, type ShopBindings } from "./shop.ts";
 import { webhook, type WebhookBindings } from "./webhook.ts";
 
 interface Bindings extends ShopBindings, WebhookBindings {
-  readonly RUN_ID: string;
   readonly MEDIA?: R2Bucket;
   readonly FORM_FILES?: R2Bucket;
   readonly FORM_REPLAY_SECRET?: string;
@@ -94,7 +96,12 @@ function collectionChange<A>(run: () => Promise<A>) {
   });
 }
 
-function assemble(env: Bindings, context: ExecutionContext) {
+function assemble(
+  env: Bindings,
+  context: ExecutionContext,
+  release?: JobRelease,
+  invokeJob?: InvokeJob,
+) {
   const shop = store(env, context);
   const delivery = notifications(env);
   const signIn = siteAuth(env);
@@ -113,6 +120,8 @@ function assemble(env: Bindings, context: ExecutionContext) {
     });
   const initialize = Effect.gen(function* () {
     const initialization = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
+    const jobs = runtimeJobs(env);
+    yield* jobs.initialize();
     yield* initializeGuests(env.DB);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
@@ -134,6 +143,7 @@ function assemble(env: Bindings, context: ExecutionContext) {
         if (initialForms) yield* initialForms.seed;
       } else yield* step;
     }
+    if (local(env)) yield* jobs.configure();
     return env.RUN_ID;
   });
   return {
@@ -144,6 +154,7 @@ function assemble(env: Bindings, context: ExecutionContext) {
     content,
     media,
     notifications: delivery,
+    jobs: () => runtimeJobs(env, release, invokeJob),
     handleSchema: (request: Request) => handleSchema(env, request),
     initialize,
     testCodes: signIn?.mailbox?.list,
@@ -234,7 +245,7 @@ export class SiteApi
 
   #projection() {
     const props = this.ctx.props;
-    return projectCollections(this.env, hasSchema(props) ? props.schema : undefined);
+    return projectRelease(this.env, hasSchema(props) ? props.schema : undefined);
   }
 
   async #records(cookie?: string) {
@@ -403,12 +414,12 @@ type CollectionCall = {
 
 export default class Runtime extends SiteApi {
   async ready(revision?: string) {
-    await projectCollections(this.env, revision);
+    await projectRelease(this.env, revision);
     return this.env.RUN_ID;
   }
 
   async collection(revision: string, ...[method, args]: CollectionCall) {
-    const site = new SiteApi(this.ctx, await projectCollections(this.env, revision));
+    const site = new SiteApi(this.ctx, await projectRelease(this.env, revision));
     switch (method) {
       case "recordCreate":
         return site.recordCreate(...args);
@@ -434,13 +445,32 @@ export default class Runtime extends SiteApi {
     return this.#staff(request, invoke);
   }
 
-  async #staff(request: Request, invoke?: InvokeStaff) {
+  async managedJobs(request: Request, release: JobRelease, invoke: InvokeJob) {
+    if (this.env.STAFF_PROJECT) return new Response(null, { status: 403 });
+    return this.#staff(request, undefined, release, invoke);
+  }
+
+  async activateJobs(revision: string, release: JobRelease) {
+    if (this.env.STAFF_PROJECT) throw new Error("The Runtime is standalone.");
+    const env = await projectRelease(this.env, revision);
+    await Effect.runPromise(runtimeJobs(env, release).configure(release.deployment));
+  }
+
+  async #staff(
+    request: Request,
+    invoke?: InvokeStaff,
+    managed?: JobRelease,
+    invokeJob?: InvokeJob,
+  ) {
     const { pathname } = new URL(request.url);
-    const env = /^\/(content|records)(\/|$)/u.test(pathname)
-      ? await activeCollections(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined)
-      : this.env;
-    if (!env) return new Response("A collection release is in progress.", { status: 503 });
-    return handleStaff(request, env, () => assemble(env, this.ctx), invoke);
+    if (/^\/jobs(?:\/|$)/u.test(pathname) && !this.env.STAFF_PROJECT && !managed)
+      return new Response(null, { status: 403 });
+    const selected = /^\/(content|records|jobs)(\/|$)/u.test(pathname)
+      ? await activeRelease(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined, managed)
+      : { env: this.env };
+    if (!selected) return new Response("A release is in progress.", { status: 503 });
+    const { env, release } = selected;
+    return handleStaff(request, env, () => assemble(env, this.ctx, release, invokeJob), invoke);
   }
 
   override async fetch(request: Request) {
@@ -472,19 +502,31 @@ export default class Runtime extends SiteApi {
     return this.drain();
   }
 
-  async drain(authorize?: (actor: string) => Promise<boolean>, revision?: string) {
-    const env = await activeCollections(this.env, revision);
+  async drain(
+    authorize?: (actor: string) => Promise<boolean>,
+    revision?: string,
+    managed?: JobRelease,
+    invokeJob?: InvokeJob,
+  ) {
+    const selected = await activeRelease(this.env, revision, managed);
+    const env = selected?.env;
     const {
       forms,
       media,
       notifications: delivery,
       content,
       shop,
-    } = assemble(env ?? this.env, this.ctx);
+    } = assemble(env ?? this.env, this.ctx, selected?.release, invokeJob);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
+    const jobs =
+      env &&
+      (project || managed) &&
+      (env.CONFIG.callbacks || selected?.release) &&
+      runtimeJobs(env, selected?.release, invokeJob);
     await Promise.all([
       shop && Effect.runPromise(shop.drain),
+      jobs && Effect.runPromise(jobs.recover(selected?.release?.deployment)),
       delivery && Effect.runPromise(delivery.email.drain()),
       forms &&
         Effect.runPromise(

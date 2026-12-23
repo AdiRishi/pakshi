@@ -9,10 +9,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { AuthBindings } from "./auth.ts";
 import { identifyGuest } from "./guests.ts";
+import type { ReleaseBindings } from "./release.ts";
 
-export interface ShopBindings extends AuthBindings {
+export interface ShopBindings extends ReleaseBindings {
   readonly PAYMENT_ATTEMPTS?: R2Bucket;
   readonly PAYMENT_URL?: string;
 }

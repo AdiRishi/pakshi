@@ -89,6 +89,35 @@ Staff actions in src/worker.ts
   pnpm check calls list with an empty page and accepts a policy refusal.
   Test apply in Studio and verify privacy with a second visitor.`;
 
+export const jobsGuide = `Site jobs and discount hooks
+  Import { defineSite, on, schedule, defineDiscount } from "pakshi" in pakshi.config.ts.
+  Give defineSite a second argument with the callbacks this release accepts.
+  export default defineSite({ modules }, [
+    schedule({
+      name: "weekly", cron: "0 9 * * MON", timezone: "Europe/London",
+      run: async ({ site, scheduledAt, manual, deliveryId }) => sendReport(site, scheduledAt, manual, deliveryId),
+    }),
+    on("checkout.paid", async ({ site, checkout }) => {
+      if (checkout.recipientId) await startJournal(site, checkout)
+    }),
+    defineDiscount("group", async ({ quantity }) =>
+      quantity >= 10 ? { label: "Group", percentOff: 15 } : null),
+  ])
+  Supply sendReport and startJournal in your site. Every attempt gets a new SDK without a visitor session.
+  Keep the deliveryId as the external idempotency key. A paid handler can use createIfAbsent with checkout.id for the saved recipient.
+  Check the write result and throw if it failed. A discount only calculates and returns a proposal.
+
+  In src/worker.ts import { runJob, runDiscount, type JobInvocation, type DiscountInvocation } from "pakshi/server".
+  Add these private methods beside fetch on the default WorkerEntrypoint. Do not expose them over HTTP.
+  job(input: JobInvocation) { return runJob(config, this.env, input) }
+  discount(input: DiscountInvocation) { return runDiscount(config, this.env, input) }
+
+  Use the staff API with the operator header file for this environment.
+  GET /jobs lists schedules and recent deliveries. Filter by status or page with before=<deliveryId>.
+  POST /jobs/trigger with JSON {"name":"weekly","key":"one-test"} starts a manual run.
+  Reuse the key after a lost reply. Managed previews skip automatic runs.
+  POST /jobs/<deliveryId>/retry retries an exhausted delivery after a fix.`;
+
 export const deploymentGuide = `Deploy to your Cloudflare account
   Set worker.name in cloudflare.config.ts for local development. A built preview uses the saved name.
   Keep the PAKSHI binding to pakshi-runtime with exportName "SiteApi".
