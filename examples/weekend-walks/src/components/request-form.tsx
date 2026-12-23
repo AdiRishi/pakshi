@@ -15,7 +15,7 @@ type Problem = "placesInvalid" | "datesMissing" | "datesPast";
 
 export interface DateRequest {
   /** Another visitor who signs in on this page starts again. */
-  email: string;
+  visitorId: string;
   places: string;
   dates: readonly string[];
   problems: readonly Problem[];
@@ -25,19 +25,25 @@ export interface DateRequest {
 }
 
 interface RequestFormProps {
-  email: string;
+  visitorId: string;
   locale: Locale;
   stored: DateRequest | null;
   onChange: (request: DateRequest) => void;
   onSessionEnded: () => void;
 }
 
-export function RequestForm({ email, locale, stored, onChange, onSessionEnded }: RequestFormProps) {
+export function RequestForm({
+  visitorId,
+  locale,
+  stored,
+  onChange,
+  onSessionEnded,
+}: RequestFormProps) {
   const t = bookingMessages[locale];
   const request: DateRequest =
-    stored?.email === email
+    stored?.visitorId === visitorId
       ? stored
-      : { email, places: "", dates: [], problems: [], submission: { status: "idle" } };
+      : { visitorId, places: "", dates: [], problems: [], submission: { status: "idle" } };
   const { places, dates, problems, submission } = request;
   const [today, setToday] = useState(() => dayKey(new Date()));
 
@@ -120,7 +126,12 @@ export function RequestForm({ email, locale, stored, onChange, onSessionEnded }:
       nextFocus.current = "problem";
       return onChange({ ...request, problems: found, submission: { status: "idle" } });
     }
-    send({ key: crypto.randomUUID(), places: size, requestedDates: dates });
+    send({
+      key: crypto.randomUUID(),
+      expectedVisitorId: visitorId,
+      places: size,
+      requestedDates: dates,
+    });
   }
 
   function choose(chosen: readonly string[]) {

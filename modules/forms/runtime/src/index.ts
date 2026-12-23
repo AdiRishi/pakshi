@@ -304,6 +304,9 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
         db
           .prepare("UPDATE forms_drafts SET version = version + 1 WHERE form = ? AND version = ?")
           .bind(name, input.version),
+        ...(definition.controls.includes("file")
+          ? [db.prepare(Uploads.expireObsolete).bind(name)]
+          : []),
       ]),
     );
     const row = published?.results[0];

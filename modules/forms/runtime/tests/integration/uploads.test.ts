@@ -289,6 +289,7 @@ it.effect(
         (yield* Effect.promise(() => env.FORM_FILES.list())).objects.map((object) => object.key),
       ).toEqual(["forms/" + id]);
       yield* forms.publish("trip", { version: 1 });
+      expect(yield* forms.sweep()).toBe(0);
       expect(yield* submit).toEqual(first);
       expect(yield* forms.submit("trip", submission(id), "stranger")).toEqual({
         status: "forbidden",
@@ -311,7 +312,33 @@ it.effect("publication makes an unclaimed upload unusable on the next revision",
       status: "invalid",
       errors: { photo: "file" },
     });
+    expect(yield* forms.sweep()).toBe(1);
+    expect(yield* Effect.promise(() => env.FORM_FILES.head("forms/" + id))).toBeNull();
   }),
+);
+
+it.effect(
+  "a guest can replace eight files concurrently after publication despite a cleanup backlog",
+  () =>
+    Effect.gen(function* () {
+      const { forms, upload } = yield* setup;
+      const receipts = [];
+      for (let i = 0; i < 34; i++) {
+        const saved = yield* forms.submit("trip", submission(yield* upload(), String(i)), "guest");
+        if (saved.status !== "accepted") throw new Error(saved.status);
+        receipts.push(saved.receipt);
+      }
+      for (let i = 0; i < 8; i++) yield* upload();
+      expect(yield* forms.upload("trip", input, request(), "guest")).toEqual({ status: "limited" });
+      for (const receipt of receipts) yield* forms.remove(receipt);
+      yield* forms.publish("trip", { version: 1 });
+      const replacements = yield* Effect.forEach(
+        Array.from({ length: 8 }, () => request()),
+        (body) => forms.upload("trip", { ...input, revision: 2 }, body, "guest"),
+        { concurrency: 8 },
+      );
+      expect(replacements.filter((result) => result.status === "uploaded")).toHaveLength(8);
+    }),
 );
 
 it.effect("a failed outbox write leaves the same key and file available for retry", () =>
@@ -368,22 +395,27 @@ it.effect("reserves outstanding bytes across forms for each guest and the whole 
       );
     const body = request();
     yield* reserve(["guest", "guest", "guest"]);
-    expect(yield* forms.upload("trip", input, body, "guest")).toEqual({ status: "limited" });
+    yield* forms.publish("trip", { version: 1 });
+    const current = { ...input, revision: 2 };
+    expect(yield* forms.upload("trip", current, body, "guest")).toEqual({ status: "limited" });
     yield* reserve(Array.from({ length: 29 }, () => crypto.randomUUID()));
-    expect(yield* forms.upload("trip", input, body, "new")).toEqual({ status: "limited" });
+    expect(yield* forms.upload("trip", current, body, "new")).toEqual({ status: "limited" });
     expect(body.bodyUsed).toBe(false);
-    yield* Effect.promise(() => env.DB.prepare("UPDATE forms_uploads SET expires_at = 0").run());
-    expect((yield* forms.upload("trip", input, body, "guest")).status).toBe("uploaded");
+    yield* forms.publish("other", { version: 1 });
+    expect((yield* forms.upload("trip", current, body, "guest")).status).toBe("uploaded");
   }),
 );
 
-function duringWrite(action: (id: string) => Promise<void>) {
+function duringWrite(
+  action: (id: string) => Promise<void>,
+  remove: R2Bucket["delete"] = (keys) => env.FORM_FILES.delete(keys),
+) {
   return makeForms({
     db: env.DB,
     options,
     files: {
       get: (key) => env.FORM_FILES.get(key),
-      delete: (keys) => env.FORM_FILES.delete(keys),
+      delete: remove,
       async put(key, value) {
         const stored = await env.FORM_FILES.put(key, value, {});
         await action(key.slice("forms/".length));
@@ -425,13 +457,34 @@ it.effect("a publish during the R2 write returns changed and leaves no stale obj
   Effect.gen(function* () {
     const { forms } = yield* setup;
     const run = Effect.runPromiseWith(yield* Effect.context());
-    const writer = duringWrite(async () => {
+    const writer = duringWrite(async (id) => {
       await run(forms.publish("trip", { version: 1 }));
+      await run(forms.sweep());
+      expect(await env.FORM_FILES.head("forms/" + id)).not.toBeNull();
     });
     expect(yield* writer.upload("trip", input, request(), "guest")).toMatchObject({
       status: "changed",
       form: { revision: 2 },
     });
+    expect((yield* Effect.promise(() => env.FORM_FILES.list())).objects).toEqual([]);
+  }),
+);
+
+it.effect("a failed delete after publication during a write can be swept immediately", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const run = Effect.runPromiseWith(yield* Effect.context());
+    const writer = duringWrite(
+      async () => {
+        await run(forms.publish("trip", { version: 1 }));
+      },
+      async () => {
+        throw new Error("Temporarily unavailable");
+      },
+    );
+    const upload = writer.upload("trip", input, request(), "guest");
+    expect(Exit.isFailure(yield* Effect.exit(upload))).toBe(true);
+    expect(yield* forms.sweep()).toBe(1);
     expect((yield* Effect.promise(() => env.FORM_FILES.list())).objects).toEqual([]);
   }),
 );
