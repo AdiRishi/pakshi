@@ -46,7 +46,7 @@ export function formatAnswer(
   }
   const text = String(answer);
   if (question?.control === "integer" || question?.control === "number") {
-    return Number(answer).toLocaleString(locale, { maximumFractionDigits: 20 });
+    return Number(answer).toLocaleString(locale, { maximumSignificantDigits: 17 });
   }
   if (question?.control === "choice" || question?.control === "multiChoice") {
     return optionLabel(question.optionLabels, text);

@@ -54,7 +54,7 @@ export function describeLimits(t: TFunction, question: Question, locale: string)
         : t("forms.limits.maxLength", { max: question.maxLength.toLocaleString(locale) });
     case "integer":
     case "number": {
-      const format = { maximumFractionDigits: 20 };
+      const format = { maximumSignificantDigits: 17 };
       const min = question.min?.toLocaleString(locale, format);
       const max = question.max?.toLocaleString(locale, format);
       if (min !== undefined && max !== undefined) return t("forms.limits.range", { min, max });
