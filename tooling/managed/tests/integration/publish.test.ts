@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
 import {
@@ -104,8 +105,11 @@ function build(layout: string, buckets: boolean) {
 
 function operator(t: TestContext, buckets = false) {
   const state = mkdtempDisposableSync(join(tmpdir(), "managed-publish-"));
+  const database = new DatabaseSync(":memory:");
+  if (buckets) database.exec("CREATE TABLE media_assets (status TEXT, created_at INTEGER)");
   const original = process.env;
   t.after(() => {
+    database.close();
     process.env = original;
     state.remove();
   });
@@ -252,23 +256,13 @@ function operator(t: TestContext, buckets = false) {
       const { name } = z.object({ name: z.string() }).parse(await request.json());
       return success({ name, uuid: databaseId });
     }
-    if (path === "/d1/database/" + databaseId + "/query")
-      return success([
-        {
-          success: true,
-          results: [
-            {
-              submissions: 4,
-              pendingEmails: 0,
-              failedEmails: 0,
-              dueSchedules: null,
-              staleUploads: null,
-              submission: "unknown",
-              delivery: "unknown",
-            },
-          ],
-        },
-      ]);
+    if (path === "/d1/database/" + databaseId + "/query") {
+      const { sql, params } = z
+        .object({ sql: z.string(), params: z.array(z.string()) })
+        .parse(await request.json());
+      const results = database.prepare(sql).all(...params);
+      return success([{ success: true, results }]);
+    }
     if (path === "/r2/buckets" && request.method === "POST") {
       const { name } = z.object({ name: z.string() }).parse(await request.json());
       return success({ name, jurisdiction: "default", location: "APAC" });
