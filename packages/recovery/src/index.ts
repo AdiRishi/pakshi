@@ -27,6 +27,7 @@ export { cloudflareSource, inspectDeployment };
 
 export interface BackupSource {
   readonly databaseId?: string;
+  hasFormRetention?(): Promise<boolean>;
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
@@ -44,9 +45,9 @@ const identity = z.strictObject({
 export type BackupIdentity = z.infer<typeof identity>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
-const currentFormat = 2;
+const currentFormat = 3;
 const manifest = z.strictObject({
-  format: z.literal([1, currentFormat]),
+  format: z.literal([1, 2, currentFormat]),
   identity,
   buildId: digest,
   bookmark: z.string().min(1),
@@ -158,7 +159,9 @@ export async function createBackup(options: {
     const build = decodeBuild(data);
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
-    const tables = backupTables(build, currentFormat);
+    const format =
+      build.config.forms && (await source.hasFormRetention?.()) === false ? 2 : currentFormat;
+    const tables = backupTables(build, format);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
@@ -167,7 +170,7 @@ export async function createBackup(options: {
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
-      format: currentFormat,
+      format,
       identity: target,
       buildId: build.id,
       bookmark,
