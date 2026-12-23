@@ -86,3 +86,32 @@ export async function giftChanges(db: Database, id: string) {
     ).results,
   );
 }
+
+export function movements(
+  db: Database,
+  transition: string,
+  kind: "hold" | "sale" | "release",
+  now: number,
+) {
+  const units = kind === "sale" ? -1 : 0;
+  const held = kind === "hold" ? 1 : -1;
+  return [
+    db
+      .prepare(`INSERT INTO commerce_stock_changes
+        (variant_id,revision,kind,quote_id,delta,held_delta,created_at)
+      SELECT json_extract(line.value,'$.variantId'),p.transition,?,p.quote_id,
+        ?*json_extract(line.value,'$.quantity'),?*json_extract(line.value,'$.quantity'),?
+      FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id,
+        json_each(q.terms,'$.lines') line
+      WHERE p.transition=? AND json_extract(line.value,'$.fulfilment.kind')='physical'`)
+      .bind(kind, units, held, now, transition),
+    db
+      .prepare(`INSERT INTO commerce_gift_changes
+        (gift_card_id,revision,kind,quote_id,delta,held_delta,created_at)
+      SELECT q.gift_card_id,p.transition,?,p.quote_id,
+        ?*json_extract(q.terms,'$.giftCard'),?*json_extract(q.terms,'$.giftCard'),?
+      FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
+      WHERE p.transition=? AND json_extract(q.terms,'$.giftCard')>0`)
+      .bind(kind, units, held, now, transition),
+  ];
+}

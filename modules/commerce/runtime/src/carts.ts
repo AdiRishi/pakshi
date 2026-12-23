@@ -35,6 +35,7 @@ export const tables = [
   ) STRICT`,
   `CREATE UNIQUE INDEX IF NOT EXISTS commerce_cart_claim
     ON commerce_purchases(buyer,cart_id) WHERE state!='released'`,
+  `CREATE INDEX IF NOT EXISTS commerce_due_holds ON commerce_purchases(held_until,quote_id) WHERE state='held'`,
 ];
 
 export const buyer = Schema.NonEmptyString.check(Schema.isTrimmed());
