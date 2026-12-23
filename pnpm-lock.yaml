@@ -246,6 +246,9 @@ catalogs:
     esbuild:
       specifier: 0.28.2
       version: 0.28.2
+    mime:
+      specifier: 4.1.2
+      version: 4.1.2
     miniflare:
       specifier: 5.20261217.1
       version: 5.20261217.1
@@ -340,12 +343,21 @@ importers:
 
   apps/cli:
     dependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(patch_hash=b345fcf1d2723780acc6c379097fcfa7f23637d533d6722f7cd778f791966b97)(@cloudflare/workers-types@5.20261217.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4))(effect@4.2.1)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      alchemy:
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      mime:
+        specifier: 'catalog:'
+        version: 4.1.2
       miniflare:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
@@ -359,6 +371,15 @@ importers:
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../../packages/runtime-worker
+      '@repo/site-build':
+        specifier: workspace:*
+        version: link:../../packages/site-build
+      '@repo/site-config':
+        specifier: workspace:*
+        version: link:../../packages/site-config
+      '@repo/standalone':
+        specifier: workspace:*
+        version: link:../../packages/standalone
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -2087,6 +2108,9 @@ importers:
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../publish-worker
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../release-format
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2201,6 +2225,12 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/site-build':
+        specifier: workspace:*
+        version: link:../site-build
+      '@repo/site-config':
+        specifier: workspace:*
+        version: link:../site-config
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2319,12 +2349,6 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@repo/bindings':
-        specifier: workspace:*
-        version: link:../bindings
-      '@repo/deployment-plan':
-        specifier: workspace:*
-        version: link:../deployment-plan
       alchemy:
         specifier: 'catalog:'
         version: 2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)
@@ -2344,15 +2368,18 @@ importers:
 
   packages/publish-worker:
     dependencies:
-      '@repo/bindings':
+      '@repo/email-provider':
         specifier: workspace:*
-        version: link:../bindings
-      '@repo/hostnames':
-        specifier: workspace:*
-        version: link:../hostnames
+        version: link:../../providers/email
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      mime:
+        specifier: 'catalog:'
+        version: 4.1.2
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2363,6 +2390,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/queries:
     dependencies:
@@ -2404,16 +2434,19 @@ importers:
 
   packages/release-format:
     dependencies:
-      '@repo/protocol':
+      '@repo/forms-contract':
         specifier: workspace:*
-        version: link:../protocol
-      '@repo/site-config':
-        specifier: workspace:*
-        version: link:../site-config
+        version: link:../../modules/forms/contract
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -2655,24 +2688,15 @@ importers:
 
   packages/site-build:
     dependencies:
-      '@repo/module-plan':
-        specifier: workspace:*
-        version: link:../module-plan
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
-      '@repo/schema-plan':
-        specifier: workspace:*
-        version: link:../schema-plan
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
-      '@repo/workflow-protocol':
-        specifier: workspace:*
-        version: link:../workflow-protocol
-      vite:
-        specifier: 'catalog:'
-        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2683,6 +2707,12 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/site-callbacks:
     dependencies:
@@ -2705,16 +2735,25 @@ importers:
 
   packages/site-config:
     dependencies:
-      '@repo/protocol':
+      '@repo/forms-contract':
         specifier: workspace:*
-        version: link:../protocol
+        version: link:../../modules/forms/contract
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
   packages/staff:
     devDependencies:
@@ -2775,6 +2814,18 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../deploy
+      '@repo/email-provider':
+        specifier: workspace:*
+        version: link:../../providers/email
+      '@repo/provision':
+        specifier: workspace:*
+        version: link:../provision
+      '@repo/publish-worker':
+        specifier: workspace:*
+        version: link:../publish-worker
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../release-format
       '@repo/runtime-assembly':
         specifier: workspace:*
         version: link:../runtime-assembly
@@ -2784,9 +2835,15 @@ importers:
       '@repo/scheduler':
         specifier: workspace:*
         version: link:../scheduler
+      '@repo/site-build':
+        specifier: workspace:*
+        version: link:../site-build
       '@repo/standalone-staff':
         specifier: workspace:*
         version: link:../standalone-staff
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -14267,7 +14324,7 @@ snapshots:
   rolldown@1.2.16:
     dependencies:
       '@oxc-project/types': 0.156.0
-      '@rolldown/pluginutils': 1.0.1
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.2.16
       '@rolldown/binding-android-arm64': 1.2.16

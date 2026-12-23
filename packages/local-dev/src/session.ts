@@ -1,7 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 export function startSession(resources: AsyncDisposableStack, fresh: boolean) {
@@ -42,17 +42,4 @@ export function startSession(resources: AsyncDisposableStack, fresh: boolean) {
   }
 
   return { storage, runId, cacheDir, headerFile: join(session, "staff-header") };
-}
-
-export function identifyBuild(runtimeSource: string, config: string) {
-  const output = resolve(".cloudflare/output/v1");
-  const hash = createHash("sha256").update(runtimeSource).update(config);
-  const files = readdirSync(output, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort();
-  for (const file of files) {
-    hash.update(relative(output, file)).update(readFileSync(file));
-  }
-  return hash.digest("hex");
 }

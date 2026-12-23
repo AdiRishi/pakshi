@@ -1,0 +1,217 @@
+import {
+  activeDeployment,
+  cloudflare,
+  publishRuntime,
+  stageSite,
+  verifySiteBinding,
+} from "@repo/publish-worker";
+import { sealBuild } from "@repo/release-format";
+import * as Schema from "effect/Schema";
+import { afterEach, expect, test, vi } from "vitest";
+
+const auth = { accountId: "a".repeat(32), token: "management-token" };
+const owner = "site-42";
+const gateway = {
+  name: "walks-2",
+  namespace: "preview-sites",
+  service: "preview-gateway",
+  props: { project: "walks", environment: "preview", runtime: "walks-preview" },
+};
+const service = { name: "PAKSHI", type: "service", service: gateway.service, props: gateway.props };
+
+function build(chunk: string) {
+  const source = (path: string) => ({ path, bytes: Buffer.from("private") });
+  return sealBuild({
+    config: {
+      id: "forms",
+      definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+    },
+    mainModule: "server.mjs",
+    modules: [{ path: "server.mjs", bytes: Buffer.from("export default {}") }],
+    assets: [{ path: `assets/walk-${chunk}.js`, bytes: Buffer.from(chunk) }],
+    source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
+      source,
+    ),
+  });
+}
+
+const readMetadata = Schema.decodeUnknownSync(Schema.String);
+
+function api(
+  handle: (
+    request: Request,
+    path: string,
+    body: FormData | undefined,
+  ) => Response | Promise<Response>,
+) {
+  const fetcher: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname.replace(
+      `/client/v4/accounts/${auth.accountId}/workers`,
+      "",
+    );
+    return Promise.resolve(
+      handle(request, path, init?.body instanceof FormData ? init.body : undefined),
+    );
+  };
+  vi.stubGlobal("fetch", fetcher);
+}
+
+function success(result: Schema.Json, status = 200) {
+  return Response.json({ success: true, errors: [], result }, { status });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("staging preserves both browser releases and gives the site only the private Runtime entrypoint", async () => {
+  const read = Schema.decodeUnknownSync(
+    Schema.Struct({
+      manifest: Schema.Record(
+        Schema.String,
+        Schema.Struct({ hash: Schema.String, size: Schema.Finite }),
+      ),
+    }),
+  );
+  let paths: string[] = [];
+  const scripts: string[] = [];
+  let metadata = "";
+  let parts: string[] = [];
+  api(async (request, path, body) => {
+    if (path === "/workers/walks") return success({ tags: [owner] });
+    if (path === "/scripts/walks/assets-upload-session") {
+      const { manifest } = read(await request.json());
+      paths = Object.keys(manifest);
+      return success({
+        jwt: "session",
+        buckets: Object.values(manifest).map((file) => [file.hash]),
+      });
+    }
+    if (path === "/assets/upload" && request.headers.get("authorization") === "Bearer session") {
+      for (const part of body?.values() ?? []) {
+        if (part instanceof File) scripts.push(Buffer.from(await part.text(), "base64").toString());
+      }
+      return scripts.length === 2 ? success({ jwt: "complete" }, 201) : success({}, 202);
+    }
+    if (request.method === "POST" && path === "/scripts/walks/versions") {
+      metadata = readMetadata(body?.get("metadata"));
+      parts = [...(body?.keys() ?? [])];
+      return success({ id: "staged" });
+    }
+    return new Response(null, { status: 403 });
+  });
+  const previous = build("BOypkAGK");
+  const id = await stageSite(auth, {
+    name: "walks",
+    owner,
+    service: "walks-runtime",
+    build: build("DWWq-3Ak"),
+    previous: sealBuild({
+      ...previous,
+      assets: [
+        ...previous.assets,
+        { path: "assets/withdrawn.html", bytes: Buffer.from("removed") },
+      ],
+    }),
+  });
+  expect(id).toBe("staged");
+  expect(paths.sort()).toEqual(["/assets/walk-BOypkAGK.js", "/assets/walk-DWWq-3Ak.js"]);
+  expect(scripts.sort()).toEqual(["BOypkAGK", "DWWq-3Ak"]);
+  expect(parts.sort()).toEqual(["metadata", "server.mjs"]);
+  expect(JSON.parse(metadata)).toMatchObject({
+    main_module: "server.mjs",
+    assets: { jwt: "complete" },
+    bindings: [
+      { name: "PAKSHI", type: "service", service: "walks-runtime", entrypoint: "SiteApi" },
+      { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build("DWWq-3Ak").id },
+    ],
+  });
+});
+
+test("a managed site uses the publisher's gateway identity and the cached asset completion token", async () => {
+  let metadata = "";
+  api((request, path, body) => {
+    const target = "/dispatch/namespaces/preview-sites/scripts/walks-2";
+    if (path === target + "/assets-upload-session") return success({ buckets: [], jwt: "cached" });
+    if (path === target && request.method === "PUT") {
+      metadata = readMetadata(body?.get("metadata"));
+      return success({});
+    }
+    return new Response(null, { status: 403 });
+  });
+  await stageSite(auth, { ...gateway, build: build("BOypkAGK") });
+  expect(JSON.parse(metadata)).toMatchObject({ assets: { jwt: "cached" }, bindings: [service] });
+});
+
+test("a private Runtime gets host secrets and can send only to the approved address", async () => {
+  let metadata = "";
+  api((_request, path, body) => {
+    if (path !== "/dispatch/namespaces/live-runtimes/scripts/walks")
+      return new Response(null, { status: 403 });
+    metadata = readMetadata(body?.get("metadata"));
+    return success({});
+  });
+  await publishRuntime(auth, {
+    name: "walks",
+    namespace: "live-runtimes",
+    databaseId: "database",
+    source: "export default {}",
+    runId: "test",
+    staffToken: "staff-secret",
+    mode: "production",
+    config: { ...build("BOypkAGK").config, notify: "staff" },
+    email: { from: "bot@example.org", to: "walks@example.org", destination: "staff" },
+  });
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([
+      { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
+      { name: "DB", type: "d1", id: "database" },
+      { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
+    ]),
+  });
+});
+
+test("a missing or mismatched gateway identity blocks activation", async () => {
+  for (const props of [null, { ...gateway.props, runtime: "elsewhere" }]) {
+    api(() => success([{ ...service, props }]));
+    await expect(verifySiteBinding(auth, gateway)).rejects.toThrow(/Runtime connection/);
+  }
+  api(() => success([{ type: "assets", name: "ASSETS" }, service]));
+  await verifySiteBinding(auth, gateway);
+});
+
+test("an existing Worker under another owner's name cannot be adopted", async () => {
+  api(() => success({ tags: ["other-owner"] }));
+  await expect(activeDeployment(auth, "walks", owner)).rejects.toThrow(/does not belong/);
+});
+
+test("Cloudflare errors preserve status and codes without repeating provider output", async () => {
+  api(() =>
+    Response.json(
+      { success: false, errors: [{ code: 10021, message: auth.token }] },
+      { status: 400 },
+    ),
+  );
+  await expect(cloudflare(auth, "/workers/scripts/walks")).rejects.toMatchObject({
+    status: 400,
+    codes: [10021],
+    message: expect.not.stringContaining(auth.token),
+  });
+});
+
+test("recovery reads the active deployment, even when the same version was deployed twice", async () => {
+  const versions = [{ version_id: "site-version", percentage: 100 }];
+  api((_request, path) =>
+    path === "/workers/walks"
+      ? success({ tags: [owner] })
+      : success({
+          deployments: [
+            { id: "rollback", versions },
+            { id: "initial", versions },
+          ],
+        }),
+  );
+  await expect(activeDeployment(auth, "walks", owner)).resolves.toEqual({
+    id: "rollback",
+    versionId: "site-version",
+  });
+});

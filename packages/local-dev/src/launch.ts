@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { FormsConfig, SiteConfig } from "@repo/forms-contract";
+import type { FormsConfig } from "@repo/forms-contract";
+import { loadPreview } from "@repo/site-build";
+import { loadSiteConfig, siteVite } from "@repo/site-config";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareOptions } from "miniflare";
 
-import { loadSiteConfig, siteVite } from "./config.ts";
-import { identifyBuild, startSession } from "./session.ts";
+import { startSession } from "./session.ts";
 
 interface LaunchOptions {
   runtimeSource: string;
@@ -15,19 +16,14 @@ interface LaunchOptions {
   built: boolean;
 }
 
-function forms(config: SiteConfig) {
-  const [module] = Object.values(config.modules);
-  if (!module) throw new Error("Enable Forms in pakshi.config.ts.");
-  return module;
-}
-
 export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   await using startup = new AsyncDisposableStack();
   const { storage, runId, cacheDir, headerFile } = startSession(startup, fresh);
   const vite = await siteVite();
-  let { config, dependencies } = await loadSiteConfig();
-  let current = forms(config);
-  const buildId = built ? identifyBuild(runtimeSource, JSON.stringify(config)) : runId;
+  const siteConfig = built ? await loadPreview() : await loadSiteConfig();
+  const buildId = "id" in siteConfig ? siteConfig.id : runId;
+  let current = siteConfig.forms;
+  let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
   const authorization = `Bearer ${token}`;
 
@@ -50,6 +46,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
             },
             env: {
               DB: { type: "d1", id: "site" },
+              MODE: { type: "text", value: "simulated" },
               CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(module) },
               RUN_ID: { type: "text", value: runId },
               STAFF_TOKEN: { type: "text", value: token },
@@ -79,7 +76,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   async function reload() {
     const next = await loadSiteConfig();
     dependencies = next.dependencies;
-    const updated = forms(next.config);
+    const updated = next.forms;
     try {
       await runtime.setOptions(options(updated));
       await initialize();
@@ -136,7 +133,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
               ".npmrc",
               ".yarnrc.yml",
               "**/.git/**",
-              "**/.pakshi/data/**",
+              "**/.pakshi/!(vite/**)",
             ],
           },
         },

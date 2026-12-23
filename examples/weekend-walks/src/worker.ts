@@ -12,6 +12,7 @@ declare module "@tanstack/react-start" {
 }
 
 interface Bindings {
+  PAKSHI_BUILD_ID?: string;
   PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
 }
 
@@ -27,7 +28,11 @@ export default {
   async fetch(request: Request, env: Bindings) {
     const url = new URL(request.url);
     if (url.pathname === "/api/ready" && request.method === "GET") {
-      return env.PAKSHI.fetch("https://runtime/ready");
+      const ready = await env.PAKSHI.fetch("https://runtime/ready");
+      if (!ready.ok || !env.PAKSHI_BUILD_ID) return ready;
+      return new Response(env.PAKSHI_BUILD_ID + ":" + (await ready.text()), {
+        headers: { "Cache-Control": "no-store" },
+      });
     }
 
     // Local sites share a hostname, and browser cookies ignore ports.

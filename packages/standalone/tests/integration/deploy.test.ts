@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempDisposableSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+
+import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
+import { deploy, rollback } from "@repo/standalone";
+
+const target = { accountId: "a".repeat(32), name: "walks" };
+
+function save(layout: string) {
+  const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
+  const build = sealBuild({
+    config: {
+      id: "forms",
+      definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+    },
+    mainModule: "site.js",
+    modules: [file("site.js")],
+    assets: [file(`assets/${layout}-Xb6x2vDt.js`), file(`assets/${layout}-q4x5evDX.css`)],
+    source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
+      file,
+    ),
+  });
+  writeFileSync(join(".pakshi/builds", build.id), encodeBuild(build));
+  return build;
+}
+
+function publish(build: ReleaseBuild) {
+  return { ...target, runtimeSource: "trusted", mode: "simulated" as const, build };
+}
+
+type Host = NonNullable<Parameters<typeof deploy>[1]>;
+function cloud(context: TestContext) {
+  const directory = mkdtempDisposableSync(join(tmpdir(), "standalone-"));
+  const original = process.cwd();
+  context.after(() => {
+    process.chdir(original);
+    directory.remove();
+  });
+  process.chdir(directory.path);
+  mkdirSync(".pakshi/builds", { recursive: true });
+  const active = new Map<string, { id: string; versionId: string }>();
+  const builds = new Map<string, ReleaseBuild>();
+  let runId = "";
+  let authorization = "";
+  const host: Host = {
+    async cloudflareToken() {
+      return "token";
+    },
+    async getSubdomain() {
+      return "test";
+    },
+    async provisionDatabase() {
+      return { databaseId: "db-1", databaseName: "walks-db" };
+    },
+    async cloudflare() {
+      return { uuid: "db-1", name: "walks-db" };
+    },
+    async activeDeployment(_auth, name) {
+      return active.get(name) ?? null;
+    },
+    async stageRuntime(_auth, runtime) {
+      runId = runtime.runId;
+      authorization = "Bearer " + runtime.staffToken;
+      return randomUUID();
+    },
+    async activateWorker(_auth, { name, versionId }) {
+      active.set(name, { id: randomUUID(), versionId });
+    },
+    async configureWorker() {},
+    async stageSite(_auth, { build }) {
+      const versionId = randomUUID();
+      builds.set(versionId, build);
+      return versionId;
+    },
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.hostname === "walks-runtime.test.workers.dev") {
+        if (request.headers.get("authorization") !== authorization)
+          return new Response(null, { status: 401 });
+        if (url.pathname === "/initialize" && request.method === "POST") return new Response(runId);
+        if (url.pathname === "/submissions") return Response.json([]);
+      }
+      if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {
+        if (url.pathname === "/") return new Response("Welcome");
+        const live = active.get(target.name);
+        if (url.pathname === "/api/ready" && live)
+          return new Response(builds.get(live.versionId)?.id + ":" + runId);
+        const asset =
+          live &&
+          builds.get(live.versionId)?.assets.find((file) => "/" + file.path === url.pathname);
+        if (asset) return new Response(new Uint8Array(asset.bytes));
+      }
+      return new Response(null, { status: 404 });
+    },
+  };
+  return { host, active, builds };
+}
+
+await test("a retry keeps its provisioned database and rollback uses the sealed build and current Runtime", async (context) => {
+  const { host, builds } = cloud(context);
+  const first = save("map");
+  const stageRuntime = host.stageRuntime;
+  host.stageRuntime = async () => {
+    throw new Error("interrupted");
+  };
+  await assert.rejects(deploy(publish(first), host), /interrupted/u);
+  host.stageRuntime = stageRuntime;
+  host.provisionDatabase = async () => ({ databaseId: "db-2", databaseName: "replacement" });
+  const initial = await deploy(publish(first), host);
+  assert.equal(initial.databaseId, "db-1");
+  assert.equal(statSync(initial.headerFile).mode & 0o777, 0o600);
+  const header = readFileSync(initial.headerFile, "utf8");
+  const next = await deploy(publish(save("list")), host);
+  const restored = await rollback(target, host);
+  assert.deepEqual([initial.deployment, next.deployment, restored.deployment], [1, 2, 3]);
+  assert.equal(restored.runtimeVersion, initial.runtimeVersion);
+  assert.equal(restored.databaseId, initial.databaseId);
+  assert.equal(readFileSync(restored.headerFile, "utf8"), header);
+  assert.equal(restored.buildId, first.id);
+  assert.equal(builds.get(restored.siteVersion)?.id, first.id);
+  assert.notEqual(restored.siteVersion, initial.siteVersion);
+});
+
+await test("a delayed activation blocks other releases until Cloudflare reports its version", async (context) => {
+  const { host, active } = cloud(context);
+  await deploy(publish(save("map")), host);
+  const next = publish(save("list"));
+  let late = "";
+  host.activateWorker = async (_auth, { versionId }) => {
+    late = versionId;
+    throw new Error("timeout");
+  };
+  await assert.rejects(deploy(next, host), /timeout/u);
+  await assert.rejects(deploy(publish(save("grid")), host), /unresolved/u);
+  await assert.rejects(deploy(next, host), /unresolved/u);
+  active.set(target.name, { id: "delayed", versionId: late });
+  const live = await deploy(next, host);
+  assert.equal(live.deployment, 2);
+  assert.equal(live.siteVersion, late);
+});
+
+await test("another deployment cannot race a running release or overwrite a replacement of the same version", async (context) => {
+  const { host, active } = cloud(context);
+  const first = publish(save("map"));
+  const next = publish(save("list"));
+  const running = deploy(first, host);
+  await assert.rejects(deploy(next, host), /deployment is running/u);
+  const initial = await running;
+  active.set(target.name, { id: "other", versionId: initial.siteVersion });
+  await assert.rejects(deploy(next, host), /outside this ledger/u);
+  assert.equal(active.get(target.name)?.id, "other");
+});
+
+await test("rollback can restore a healthy build after an activation whose response was lost", async (context) => {
+  const { host } = cloud(context);
+  const initial = await deploy(publish(save("map")), host);
+  const activate = host.activateWorker;
+  host.activateWorker = async (auth, worker) => {
+    await activate(auth, worker);
+    throw new Error("connection reset");
+  };
+  await assert.rejects(deploy(publish(save("list")), host), /connection reset/u);
+  host.activateWorker = activate;
+  const restored = await rollback(target, host);
+  assert.equal(restored.buildId, initial.buildId);
+  assert.equal(restored.deployment, 3);
+});
+
+await test("an incompatible Forms build leaves the live site and Runtime untouched", async (context) => {
+  const { host, active } = cloud(context);
+  const first = save("map");
+  const initial = await deploy(publish(first), host);
+  const changed = sealBuild({ ...first, config: { ...first.config, notify: "team" } });
+  await assert.rejects(deploy(publish(changed), host), /different Forms configuration/u);
+  assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
+  assert.equal(active.get(target.name + "-runtime")?.versionId, initial.runtimeVersion);
+});
+
+await test("a reachable page cannot confirm a release while its scripts or styles are stale", async (context) => {
+  const { host } = cloud(context);
+  await deploy(publish(save("map")), host);
+  const next = save("list");
+  const request = host.fetch;
+  const stale = new Set(["/assets/list-Xb6x2vDt.js", "/assets/list-q4x5evDX.css"]);
+  const waiting = new Set(stale);
+  host.fetch = async (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (stale.delete(url.pathname)) return new Response("map");
+    const response = await request(input, init);
+    if (response.ok) waiting.delete(url.pathname);
+    return response;
+  };
+  const live = await deploy(publish(next), host);
+  assert.equal(live.buildId, next.id);
+  assert.deepEqual([...waiting], []);
+});
+
+await test("retrying a rollback after the activation reply is lost keeps the restored build", async (context) => {
+  const { host } = cloud(context);
+  const original = await deploy(publish(save("map")), host);
+  await deploy(publish(save("list")), host);
+  const activate = host.activateWorker;
+  host.activateWorker = async (...args) => {
+    await activate(...args);
+    throw new Error("lost reply");
+  };
+  await assert.rejects(rollback(target, host), /lost reply/u);
+  host.activateWorker = activate;
+  const recovered = await rollback(target, host);
+  assert.equal(recovered.buildId, original.buildId);
+  assert.equal(recovered.deployment, 3);
+});

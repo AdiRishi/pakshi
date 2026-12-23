@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@repo/forms-contract": "workspace:*",
+    "@repo/site-build": "workspace:*",
+    "@repo/site-config": "workspace:*",
     "effect": "catalog:",
     "miniflare": "catalog:"
   },

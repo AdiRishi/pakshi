@@ -1,1 +1,196 @@
-export {};
+import { checkEmail, type EmailRoute } from "@repo/email-provider";
+import type { BuildFile, ReleaseBuild } from "@repo/release-format";
+import * as Schema from "effect/Schema";
+
+import { cloudflare, type CloudflareAuth, script } from "./api.ts";
+import { uploadAssets } from "./assets.ts";
+import { configureWorker, ensureWorker, stageVersion } from "./standalone.ts";
+
+export { cloudflare, type CloudflareAuth, CloudflareError } from "./api.ts";
+export {
+  activateWorker,
+  activeDeployment,
+  configureWorker,
+  ensureWorker,
+  getSubdomain,
+} from "./standalone.ts";
+
+export type WorkerBinding = { name: string } & (
+  | { type: "dispatch_namespace"; namespace: string; outbound?: { worker: { service: string } } }
+  | { type: "r2_bucket"; bucket_name: string }
+  | { type: "service"; service: string; entrypoint?: string; props?: Record<string, string> }
+  | { type: "plain_text" | "secret_text"; text: string }
+  | { type: "json"; json: Schema.Json }
+  | { type: "d1"; id: string }
+  | { type: "send_email"; destination_address: string }
+);
+
+function workerBody(
+  mainModule: string,
+  modules: readonly BuildFile[],
+  bindings: readonly WorkerBinding[],
+  options: { assets?: { jwt: string } | undefined; tags?: string[] } = {},
+) {
+  const body = new FormData();
+  body.set(
+    "metadata",
+    JSON.stringify({
+      main_module: mainModule,
+      compatibility_date: "2026-12-01",
+      compatibility_flags: ["nodejs_compat"],
+      bindings,
+      ...options,
+    }),
+  );
+  for (const { path, bytes } of modules) {
+    body.set(
+      path,
+      new Blob([new Uint8Array(bytes)], { type: "application/javascript+module" }),
+      path,
+    );
+  }
+  return body;
+}
+
+function trustedBody(source: string, bindings: readonly WorkerBinding[], owner?: string) {
+  const path = "worker.mjs";
+  return workerBody(
+    path,
+    [{ path, bytes: new TextEncoder().encode(source) }],
+    bindings,
+    owner ? { tags: [owner] } : undefined,
+  );
+}
+
+type TrustedWorker = { name: string; source: string; bindings: readonly WorkerBinding[] } & (
+  | { namespace: string }
+  | { namespace?: never; owner: string; workersDev?: boolean; schedules?: readonly string[] }
+);
+
+export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) {
+  if (worker.namespace === undefined) await ensureWorker(auth, worker.name, worker.owner);
+  const body = trustedBody(
+    worker.source,
+    worker.bindings,
+    worker.namespace === undefined ? worker.owner : undefined,
+  );
+  await cloudflare(auth, script(worker), { method: "PUT", body });
+  if (worker.namespace === undefined) {
+    await configureWorker(auth, { ...worker, workersDev: worker.workersDev ?? false });
+  }
+}
+
+interface Runtime {
+  name: string;
+  source: string;
+  databaseId: string;
+  staffToken: string;
+  runId: string;
+  config: ReleaseBuild["config"];
+  mode: "production" | "simulated";
+  email?: EmailRoute;
+}
+
+function runtimeBindings(runtime: Runtime) {
+  const { mode, staffToken, runId, config, databaseId } = runtime;
+  if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
+  const email = checkEmail({ ...runtime, notify: config.notify });
+  const bindings: WorkerBinding[] = [
+    { name: "DB", type: "d1", id: databaseId },
+    { name: "CONFIG", type: "json", json: config },
+    { name: "RUN_ID", type: "plain_text", text: runId },
+    { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
+    { name: "MODE", type: "plain_text", text: mode },
+  ];
+  if (email && email !== "simulated") {
+    bindings.push(
+      { name: "EMAIL", type: "send_email", destination_address: email.to },
+      { name: "EMAIL_FROM", type: "secret_text", text: email.from },
+      { name: "EMAIL_TO", type: "secret_text", text: email.to },
+      { name: "EMAIL_DESTINATION", type: "plain_text", text: email.destination },
+    );
+  }
+  return bindings;
+}
+
+export async function publishRuntime(
+  auth: CloudflareAuth,
+  runtime: Runtime & { namespace: string },
+) {
+  await uploadWorker(auth, { ...runtime, bindings: runtimeBindings(runtime) });
+}
+
+export async function stageRuntime(auth: CloudflareAuth, runtime: Runtime & { owner: string }) {
+  const body = trustedBody(runtime.source, runtimeBindings(runtime));
+  await ensureWorker(auth, runtime.name, runtime.owner);
+  return stageVersion(auth, runtime.name, body);
+}
+
+interface Gateway {
+  name: string;
+  namespace: string;
+  service: string;
+  props: Record<string, string>;
+}
+
+type Site = {
+  build: ReleaseBuild;
+  previous?: ReleaseBuild | undefined;
+} & (Gateway | { name: string; owner: string; service: string; namespace?: never });
+
+export async function stageSite(auth: CloudflareAuth, site: Site) {
+  const path = script(site);
+  if (site.namespace === undefined) await ensureWorker(auth, site.name, site.owner);
+  const { build, previous, service } = site;
+  const assets = await uploadAssets(auth, path, build.assets, previous?.assets);
+  const binding: WorkerBinding = {
+    type: "service",
+    name: "PAKSHI",
+    service,
+    ...(site.namespace === undefined ? { entrypoint: "SiteApi" } : { props: site.props }),
+  };
+  const bindings: WorkerBinding[] = [binding];
+  if (site.namespace === undefined)
+    bindings.push({ name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id });
+  const body = workerBody(build.mainModule, build.modules, bindings, { assets });
+  if (site.namespace === undefined) return stageVersion(auth, site.name, body);
+  await cloudflare(auth, path, { method: "PUT", body });
+  return site.name;
+}
+
+const isSiteBindings = Schema.is(
+  Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        name: Schema.Literal("PAKSHI"),
+        type: Schema.Literal("service"),
+        service: Schema.NonEmptyString,
+        entrypoint: Schema.optionalKey(Schema.Null),
+        environment: Schema.optionalKey(Schema.NullOr(Schema.Literal("production"))),
+        cross_account_grant: Schema.optionalKey(Schema.Null),
+        props: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+      }),
+      Schema.Struct({ name: Schema.Literal("ASSETS"), type: Schema.Literal("assets") }),
+    ]),
+  ),
+);
+
+export async function verifySiteBinding(auth: CloudflareAuth, site: Gateway) {
+  const bindings = await cloudflare(auth, `${script(site)}/bindings`);
+  const services = isSiteBindings(bindings)
+    ? bindings.filter((binding) => binding.type === "service")
+    : [];
+  const [gateway] = services;
+  // Cloudflare omits service props on readback. The control Worker also checks
+  // a fresh proof through the staged site before allowing the traffic switch.
+  const props = gateway?.props;
+  if (
+    services.length !== 1 ||
+    gateway?.service !== site.service ||
+    (props &&
+      (Object.keys(props).length !== Object.keys(site.props).length ||
+        Object.entries(site.props).some(([key, value]) => props[key] !== value)))
+  ) {
+    throw new Error("Cloudflare did not confirm the expected Runtime connection.");
+  }
+}
