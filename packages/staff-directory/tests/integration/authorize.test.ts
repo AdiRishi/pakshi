@@ -34,8 +34,8 @@ function browser(cookie = "", target = project) {
   };
 }
 
-async function bootstrap(target = project, address = email) {
-  const request = new Request(origin + "/bootstrap", {
+async function issue(path: "/bootstrap" | "/password-resets", target: string, address: string) {
+  const request = new Request(origin + path, {
     method: "POST",
     body: JSON.stringify({ email: address }),
   });
@@ -48,6 +48,24 @@ async function bootstrap(target = project, address = email) {
   });
   assert(result instanceof Response);
   return result;
+}
+
+function bootstrap(target = project, address = email) {
+  return issue("/bootstrap", target, address);
+}
+
+function recover(address = email, target = project) {
+  return issue("/password-resets", target, address);
+}
+
+const replacement = "walking along the river";
+const complete = "/password-resets/complete";
+function reset(token: string, address = email, target = project) {
+  return browser("", target)(
+    "POST",
+    complete,
+    JSON.stringify({ email: address, password: replacement, token }),
+  );
 }
 
 async function tokenOf(result: Response | Session) {
@@ -124,6 +142,73 @@ it("checks the project, existing password and single use of a shared-account inv
   expect(session).toMatchObject({ project: preview, name: "Ada", owner: true });
   expect(session.id).not.toBe(primary.session.id);
   expect(await browser(primary.cookie, preview)("GET", "/inbox")).toEqual(session);
+});
+
+it("lets a sole owner reset once, revokes all sessions and preserves both memberships", async () => {
+  const primary = await owner();
+  const other = await signedIn(await accept(await tokenOf(await bootstrap(preview)), "", preview));
+  const token = await tokenOf(await recover(email.toUpperCase()));
+  expect(await reset(token, email, preview)).toMatchObject({ status: 410 });
+  expect(await primary.send("GET", "/session")).toMatchObject({ status: 200 });
+  const attempts = await Promise.all([reset(token), reset(token)]);
+  expect(attempts).toContainEqual(expect.objectContaining({ status: 204 }));
+  expect(attempts).toContainEqual(expect.objectContaining({ status: 410 }));
+  for (const { send } of [primary, other]) {
+    expect(await send("GET", "/session")).toMatchObject({ status: 401 });
+  }
+  expect(await browser()("POST", "/session", JSON.stringify({ email, password }))).toMatchObject({
+    status: 401,
+  });
+  const login = await signedIn(
+    await browser()("POST", "/session", JSON.stringify({ email, password: replacement })),
+  );
+  expect(login.session).toEqual(primary.session);
+  expect(await browser(login.cookie, preview)("GET", "/inbox")).toEqual(other.session);
+  expect(await bootstrap()).toMatchObject({ status: 409 });
+});
+
+it("requires a current member and invalidates a link when that membership ends", async () => {
+  const admin = await owner();
+  const address = "sam@example.com";
+  const invitation = await tokenOf(await invite(admin.send, address, ["inbox.read"]));
+  expect(await recover(address)).toMatchObject({ status: 404 });
+  const sam = await signedIn(await accept(invitation, "Sam"));
+  const token = await tokenOf(await recover(address));
+  expect(await reset(token, email)).toMatchObject({ status: 410 });
+  expect(await admin.send("DELETE", "/team/" + sam.session.id)).toMatchObject({ status: 204 });
+  expect(await recover(address)).toMatchObject({ status: 404 });
+  expect(await reset(token, address)).toMatchObject({ status: 410 });
+  const rejoin = await tokenOf(await invite(admin.send, address, ["forms.edit"]));
+  await signedIn(await accept(rejoin, ""));
+  expect(await reset(token, address)).toMatchObject({ status: 410 });
+});
+
+it("replaces earlier reset links across the account and expires the latest after 30 minutes", async () => {
+  await owner();
+  await signedIn(await accept(await tokenOf(await bootstrap(preview)), "", preview));
+  const older = await tokenOf(await recover());
+  const newer = await tokenOf(await recover(email, preview));
+  expect(await reset(older)).toMatchObject({ status: 410 });
+  vi.setSystemTime(Date.now() + 31 * 60 * 1000);
+  expect(await reset(newer, email, preview)).toMatchObject({ status: 410 });
+  await signedIn(await browser()("POST", "/session", JSON.stringify({ email, password })));
+});
+
+it("keeps reset issuance out of Studio and checks the origin and password before spending a link", async () => {
+  const admin = await owner();
+  expect(await admin.send("POST", "/password-resets", JSON.stringify({ email }))).toMatchObject({
+    status: 403,
+  });
+  const token = await tokenOf(await recover());
+  const body = { token, email, password: replacement };
+  const request = browser();
+  expect(
+    await request("POST", complete, JSON.stringify(body), { origin: "https://site.example.com" }),
+  ).toMatchObject({ status: 403 });
+  expect(
+    await request("POST", complete, JSON.stringify({ ...body, password: "short" })),
+  ).toMatchObject({ status: 400 });
+  expect(await reset(token)).toMatchObject({ status: 204 });
 });
 
 it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer credentials", async () => {
@@ -259,6 +344,17 @@ it("shares the password limit across projects and routes, then allows another at
   vi.setSystemTime(Date.now() + 60_000);
   const accepted = await signedIn(await accept(token, "", preview));
   expect(accepted.session.project).toBe(preview);
+});
+
+it("allows immediate sign-in after recovering a locked account", async () => {
+  await owner();
+  const login = (password: string) =>
+    browser()("POST", "/session", JSON.stringify({ email, password }));
+  await Promise.all(Array.from({ length: 5 }, () => login("the wrong password")));
+  expect(await login(password)).toMatchObject({ status: 429 });
+  const token = await tokenOf(await recover());
+  expect(await reset(token)).toMatchObject({ status: 204 });
+  expect(await login(replacement)).toMatchObject({ status: 200 });
 });
 
 it("withdraws pending invitations that the issuer can no longer grant", async () => {

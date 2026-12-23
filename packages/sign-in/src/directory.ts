@@ -50,6 +50,24 @@ export function options(name: DirectoryName, { db, origin, secret }: Directory) 
   } satisfies BetterAuthOptions;
 }
 
+export async function signInWithPassword<T extends { response: { token: string } }>(
+  name: DirectoryName,
+  db: D1Database,
+  email: string,
+  authenticate: () => Promise<T>,
+) {
+  const credential = db
+    .prepare(`SELECT a.password FROM ${name}_account a JOIN ${name}_user u ON a.userId = u.id
+      WHERE u.email = ? AND a.providerId = 'credential' AND a.accountId = u.id`)
+    .bind(email.toLowerCase());
+  const before = await credential.first<string>("password");
+  const result = await authenticate();
+  // A reset can finish revoking sessions between password verification and session creation.
+  if (before && before === (await credential.first<string>("password"))) return result;
+  await db.prepare(`DELETE FROM ${name}_session WHERE token = ?`).bind(result.response.token).run();
+  return null;
+}
+
 interface Identity {
   id: string;
   email: string;

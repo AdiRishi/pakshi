@@ -10,7 +10,7 @@ import {
 } from "@repo/domains";
 import { mediaUploadType, moduleGrants, permissions, type Permission } from "@repo/permissions";
 import type { InvokeStaff } from "@repo/records/types";
-import { authorize, canPublish, initializeStaff } from "@repo/staff-directory";
+import { authorize, canPublish, initializeStaff, isOperatorLink } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
@@ -159,9 +159,11 @@ async function staff(
     await initializeStaff(env.STAFF_DB);
     return proxyStaff(scoped, env, target);
   }
-  const bootstrap = path === "/bootstrap";
-  if (bootstrap) {
+  const issueLink = isOperatorLink(path);
+  if (issueLink) {
     if (role !== "owner") return forbidden();
+    if (path === "/password-resets" && !approvedByHost(request, env.ACTIVATION_TOKEN))
+      return forbidden();
     if (method !== "POST") return notFound();
     await initializeStaff(env.STAFF_DB);
   } else if (actor && role) {
@@ -185,7 +187,7 @@ async function staff(
     db: env.STAFF_DB,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
     project: `${target.environment}:${target.project}`,
-    trusted: bootstrap,
+    trusted: issueLink,
     modules: session ? await enabledModules(env, target) : [],
   });
   if (result instanceof Response) return result;

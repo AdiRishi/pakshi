@@ -62,18 +62,6 @@ export function factors({ db, secret: key, origin }: Directory) {
   const open = (data: string) => symmetricDecrypt({ key, data });
   const digest = (token: string) => makeSignature(`site-challenge:${token}`, key);
 
-  function passwordHash(email: string) {
-    return db
-      .prepare(`SELECT a.password FROM site_account a JOIN site_user u ON a.userId = u.id
-        WHERE u.email = ? AND a.providerId = 'credential' AND a.accountId = u.id`)
-      .bind(email.toLowerCase())
-      .first<string>("password");
-  }
-
-  async function discardSession(token: string) {
-    await db.prepare("DELETE FROM site_session WHERE token = ?").bind(token).run();
-  }
-
   async function beginPasswordChange({ id, sessionId }: Visitor, enrolled: boolean) {
     // Better Auth writes the password outside D1's batch. Revoke first so a failed
     // revocation cannot leave a changed credential with active old sessions.
@@ -273,8 +261,6 @@ export function factors({ db, secret: key, origin }: Directory) {
     enroll,
     confirm,
     verify,
-    passwordHash,
-    discardSession,
     beginPasswordChange,
     finishPasswordChange,
     sessionCookie: (pending: string) => open(pending.slice("pending-".length)),

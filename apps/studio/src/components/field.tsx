@@ -64,6 +64,8 @@ export function TextField({ label, help, error, ...props }: TextFieldProps) {
   );
 }
 
+export const minimumPassword = 12;
+
 export function PasswordField({ label, help, error, ...props }: TextFieldProps) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);

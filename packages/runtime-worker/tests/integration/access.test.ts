@@ -236,12 +236,45 @@ it("lets the first standalone owner archive a submission in Studio", async () =>
   });
 });
 
-it("rejects browser requests using a deployment credential to bootstrap Studio", async () => {
+it("allows the standalone operator to recover the sole owner without reopening setup", async () => {
   const { runtime } = await start(standalone);
-  const request = staff("bootstrap", "POST", owner);
-  request.headers.set("Origin", standalone.STAFF_ORIGIN);
-  expect((await runtime.fetch(request)).status).toBe(401);
+  const post = (path: string, body: Record<string, string>) =>
+    runtime.fetch(
+      new Request("https://staff/" + path, {
+        method: "POST",
+        headers: { origin: standalone.STAFF_ORIGIN, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  const issue = (path: string) => runtime.fetch(staff(path, "POST", owner));
+  const bootstrap = await issue("bootstrap");
+  const first = await post("invitations/accept", {
+    ...(await bootstrap.json<{ token: string }>()),
+    name: "Ada",
+    password: "the mountain trail",
+  });
+  expect(first.ok).toBe(true);
+  const link = await issue("password-resets");
+  expect(link.headers.get("Cache-Control")).toBe("no-store");
+  const login = { ...owner, password: "the coastal path" };
+  const reset = await post("password-resets/complete", {
+    ...(await link.json<{ token: string }>()),
+    ...login,
+  });
+  expect(reset.status).toBe(204);
+  expect(await (await post("session", login)).json()).toEqual(await first.json());
+  expect((await issue("bootstrap")).status).toBe(409);
 });
+
+it.each(["bootstrap", "password-resets"])(
+  "rejects a browser using the deployment credential for %s",
+  async (path) => {
+    const { runtime } = await start(standalone);
+    const request = staff(path, "POST", owner);
+    request.headers.set("Origin", standalone.STAFF_ORIGIN);
+    expect((await runtime.fetch(request)).status).toBe(401);
+  },
+);
 
 it("rejects cross-origin sign-in while keeping CLI access available", async () => {
   const { runtime } = await start(standalone);
@@ -280,6 +313,7 @@ it("refuses a rebound hostname on the local Studio port", async () => {
 it("keeps accounts and Studio on the control plane for managed projects", async () => {
   const { runtime } = await start();
   expect((await runtime.fetch(staff("bootstrap", "POST", owner))).status).toBe(404);
+  expect((await runtime.fetch(staff("password-resets", "POST", owner))).status).toBe(404);
   expect((await runtime.fetch(staff("studio/"))).status).toBe(404);
   expect((await runtime.fetch(new Request("https://staff/session"))).status).toBe(401);
 });

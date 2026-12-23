@@ -47,8 +47,14 @@ export const fr: typeof en = {
     password: "Mot de passe",
     signIn: "Se connecter",
     wrong: "Cet e-mail et ce mot de passe ne correspondent à aucun compte de l'équipe.",
-    forgot:
-      "Connexion impossible ? Demandez une nouvelle invitation à une personne qui gère l'équipe.",
+    forgot: "Mot de passe oublié ? Demandez un lien de réinitialisation privé à votre hébergeur.",
+    resetTitle: "Réinitialiser votre mot de passe Studio",
+    resetHelp:
+      "Saisissez l'adresse e-mail associée à ce lien. Le changement de mot de passe vous déconnectera de Studio sur tous vos appareils.",
+    reset: "Réinitialiser le mot de passe",
+    resetInvalid:
+      "Vérifiez votre adresse e-mail. Si ce lien a expiré ou a déjà servi, demandez-en un nouveau à votre hébergeur.",
+    changed: "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.",
     inviteTitle: "Accepter votre invitation",
     inviteHelp: "Créez votre compte d'équipe pour ce site.",
     inviteReturning: "Utilisez le compte que vous avez déjà sur ce site.",

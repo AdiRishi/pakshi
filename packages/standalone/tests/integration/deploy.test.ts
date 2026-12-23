@@ -13,7 +13,14 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
-import { deploy, manageDomain, readStandalone, reconcile, rollback } from "@repo/standalone";
+import {
+  deploy,
+  manageDomain,
+  readStandalone,
+  reconcile,
+  resetStaffPassword,
+  rollback,
+} from "@repo/standalone";
 
 const target = { accountId: "a".repeat(32), name: "walks" };
 
@@ -55,6 +62,7 @@ function cloud(context: TestContext) {
   const builds = new Map<string, ReleaseBuild>();
   let runId = "";
   let authorization = "";
+  const resetToken = randomUUID();
   const host: Host = {
     async cloudflareToken() {
       return "token";
@@ -100,6 +108,10 @@ function cloud(context: TestContext) {
         if (request.headers.get("authorization") !== authorization)
           return new Response(null, { status: 401 });
         if (url.pathname === "/initialize" && request.method === "POST") return new Response(runId);
+        if (url.pathname === "/password-resets" && request.method === "POST") {
+          assert.deepEqual(await request.json(), { email: "ada@example.com" });
+          return Response.json({ token: resetToken });
+        }
         if (url.pathname === "/preview-release" && request.method === "POST")
           return new Response(request.headers.get("X-Pakshi-Release"));
         if (url.pathname === "/modules") return Response.json([]);
@@ -117,8 +129,24 @@ function cloud(context: TestContext) {
       return new Response(null, { status: 404 });
     },
   };
-  return { host, active, builds };
+  return { host, active, builds, resetToken };
 }
+
+await test("writes the selected member's reset link only to a private file for the verified Runtime", async (context) => {
+  const { host, active, resetToken } = cloud(context);
+  const { stateDirectory } = await deploy(publish(save("calendar")), host);
+  const selected = { ...target, email: "ada@example.com" };
+  const result = await resetStaffPassword(selected, host);
+  assert.deepEqual(Object.keys(result), ["resetFile"]);
+  assert.equal(statSync(result.resetFile).mode & 0o777, 0o600);
+  assert.ok(result.resetFile.startsWith(stateDirectory + "/"));
+  const link = new URL(readFileSync(result.resetFile, "utf8").trim());
+  assert.equal(link.origin + link.pathname, "https://walks-runtime.test.workers.dev/studio/");
+  assert.equal(link.search, "?access");
+  assert.ok(link.hash === "#reset=" + resetToken);
+  active.delete("walks-runtime");
+  await assert.rejects(resetStaffPassword(selected, host), /Deployment changed/u);
+});
 
 function calendar() {
   return save("calendar", {

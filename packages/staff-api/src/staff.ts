@@ -8,7 +8,7 @@ import { permitsModule } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import type { makeRecords } from "@repo/records";
 import type { InvokeStaff, StaffActor } from "@repo/records/types";
-import { authorize } from "@repo/staff-directory";
+import { authorize, isOperatorLink } from "@repo/staff-directory";
 import type { makeTestInbox } from "@repo/test-inbox";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -111,7 +111,7 @@ async function authenticate(
   const trusted = request.headers.has("Authorization");
   if (trusted && !validBearer(request, token)) return unauthorized();
   if (project) {
-    if (trusted && new URL(request.url).pathname !== "/bootstrap") return "operator";
+    if (trusted && !isOperatorLink(new URL(request.url).pathname)) return "operator";
     if (!secret?.trim()) return unauthorized();
     const access = await authorize(request, {
       db: env.DB,
