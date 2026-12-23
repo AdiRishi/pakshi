@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
+    "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/typescript-config": "workspace:*",

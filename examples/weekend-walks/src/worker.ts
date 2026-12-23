@@ -4,6 +4,7 @@ import { createClient, type RuntimeBinding } from "pakshi/server";
 import { z } from "zod";
 
 import config from "../pakshi.config";
+import { previewDraft } from "./preview";
 
 declare module "@tanstack/react-start" {
   interface Register {
@@ -33,6 +34,10 @@ export default {
       return new Response(env.PAKSHI_BUILD_ID + ":" + (await ready.text()), {
         headers: { "Cache-Control": "no-store" },
       });
+    }
+
+    if (url.pathname === "/__pakshi/preview") {
+      return previewDraft(request, createClient(config, env.PAKSHI).content);
     }
 
     // Local sites share a hostname, and browser cookies ignore ports.

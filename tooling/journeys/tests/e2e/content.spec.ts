@@ -1,0 +1,108 @@
+import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { Decision, type Write } from "@repo/content-contract";
+import * as Schema from "effect/Schema";
+
+import { authenticatedResponse } from "../http.ts";
+import { launch, test } from "../installed-site.ts";
+
+const walk = {
+  title: "Lighthouse Circuit",
+  meetingPoint: "West jetty",
+  startsAt: "2099-05-14T09:30:00.000Z",
+  slug: "lighthouse-circuit",
+};
+
+const readSaved = Schema.decodeUnknownSync(
+  Schema.Struct({ status: Schema.Literal("saved"), draft: Decision }),
+);
+
+const readGrant = Schema.decodeUnknownSync(
+  Schema.Struct({ url: Schema.NonEmptyString, token: Schema.NonEmptyString }),
+);
+
+async function saved(pending: Promise<APIResponse>) {
+  const response = await authenticatedResponse(pending);
+  return readSaved(await response.json()).draft;
+}
+
+function save(staff: APIRequestContext, data: Write) {
+  return saved(staff.post("content/walks", { data }));
+}
+
+function action(
+  staff: APIRequestContext,
+  name: "publish" | "withdraw" | "preview",
+  data: Decision,
+) {
+  return staff.post(`content/walks/${encodeURIComponent(data.id)}/${name}`, { data });
+}
+
+async function grant(staff: APIRequestContext, draft: Decision) {
+  const response = await authenticatedResponse(action(staff, "preview", draft));
+  return readGrant(await response.json());
+}
+
+test("a stale publication leaves the draft private and its current preview works once", async ({
+  weekendWalks,
+  request,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const { site, staff } = run;
+  const first = await save(staff, { locale: "en", data: walk });
+  const stale = await grant(staff, first);
+  const revised = await save(staff, { ...first, data: { ...walk, meetingPoint: "Clock tower" } });
+  const stalePublish = await authenticatedResponse(action(staff, "publish", first));
+  expect(await stalePublish.json()).toMatchObject({ status: "conflict" });
+
+  function preview({ url, token }: typeof stale) {
+    expect(url).toBe(new URL("/__pakshi/preview", site).href);
+    return request.post(url, { form: { token }, maxRedirects: 0 });
+  }
+
+  expect((await preview(stale)).status()).toBe(410);
+  const current = await grant(staff, revised);
+  const page = await preview(current);
+  await expect(page).toBeOK();
+  expect(page.headers()["cache-control"]).toContain("no-store");
+  expect(await page.text()).toContain("Clock tower");
+  expect((await preview(current)).status()).toBe(410);
+
+  const calendar = await request.get(new URL("/en/walks", site).href);
+  await expect(calendar).toBeOK();
+  expect(await calendar.text()).not.toContain(walk.title);
+});
+
+test("withdrawing a French walk removes it from that calendar and keeps English live", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const { site, staff } = run;
+  const first = await save(staff, { locale: "en", data: walk });
+  const english = await saved(action(staff, "publish", first));
+  const frenchDraft = await authenticatedResponse(
+    staff.get(`content/walks/${english.id}?locale=fr`),
+  );
+  const translation = await save(staff, {
+    ...Schema.decodeUnknownSync(Decision)(await frenchDraft.json()),
+    data: { ...walk, title: "Circuit du phare", meetingPoint: "Jetée ouest" },
+  });
+  const french = await saved(action(staff, "publish", translation));
+
+  await page.goto(new URL("/fr/walks", site).href);
+  await expect(page.getByText("Circuit du phare", { exact: true })).toBeVisible();
+  const detail = new URL(`/fr/walks/${walk.slug}`, site).href;
+  const published = await page.request.get(detail);
+  await expect(published).toBeOK();
+  expect(await published.text()).toContain("Jetée ouest");
+
+  await saved(action(staff, "withdraw", french));
+  const calendar = await page.reload();
+  expect(calendar?.status()).toBe(200);
+  await expect(page.getByText("Circuit du phare", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(walk.title, { exact: true })).toHaveCount(0);
+  expect((await page.request.get(detail)).status()).toBe(404);
+
+  await page.goto(new URL("/en/walks", site).href);
+  await expect(page.getByText(walk.title, { exact: true })).toBeVisible();
+});

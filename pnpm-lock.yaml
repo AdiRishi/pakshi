@@ -1102,6 +1102,9 @@ importers:
       '@fontsource-variable/dm-sans':
         specifier: 'catalog:'
         version: 5.3.1
+      '@pakshi/content':
+        specifier: workspace:*
+        version: link:../../modules/content/site
       '@pakshi/forms':
         specifier: workspace:*
         version: link:../../modules/forms/site
@@ -3346,6 +3349,9 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1
+      '@repo/content-contract':
+        specifier: workspace:*
+        version: link:../../modules/content/contract
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract

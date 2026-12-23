@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 
 import {
   answers,
-  authenticatedResponse,
   fillEnquiry,
   inbox,
   openEnquiry,
@@ -16,6 +15,7 @@ import {
   readReceipt,
   send,
 } from "./group-enquiry.ts";
+import { authenticatedResponse } from "./http.ts";
 
 const readTarget = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -119,7 +119,7 @@ export async function checkRelease({ env = process.env, runId, deploy, rollback 
     const original = await download(page, files);
     async function submitAfterSwitch() {
       expect(await download(page, files)).toEqual(original);
-      // The starter has no navigation links, so revalidate its loader without reloading the tab.
+      // Keep the old application running while its loader reads from the new deployment.
       const [response] = await Promise.all([
         page.waitForResponse("**/_serverFn/**", { timeout: 15_000 }),
         page.evaluate("window.__TSR_ROUTER__.invalidate()"),
