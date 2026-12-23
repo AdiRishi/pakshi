@@ -1,12 +1,12 @@
-import { Accept, Quote, type AcceptResult } from "@repo/commerce-contract";
+import { Accept, DiscountInput, Quote, type AcceptResult } from "@repo/commerce-contract";
 import { movements } from "@repo/inventory";
 import { Clock, Effect, Option, Schema } from "effect";
 
-import { buyer, quoteTerms, recipientId } from "./carts.js";
+import { buyer, customers, quoteTerms } from "./carts.js";
 import type { Database } from "./writes.js";
 
 const Claim = Schema.Struct({ buyer, ...Accept.fields });
-const Acceptance = Schema.Struct({ ...Claim.fields, recipientId });
+const Acceptance = Schema.Struct({ ...Claim.fields, ...customers });
 const Payment = Schema.Struct({
   ...Claim.fields,
   checkoutId: Quote.fields.id,
@@ -25,6 +25,7 @@ const result = Schema.decodeUnknownSync(
     state: Schema.NullOr(Schema.Literals(["held", "paid", "released"])),
     revision: Quote.fields.revision,
     claimed: Schema.BooleanFromBit,
+    customerId: DiscountInput.fields.customerId,
   }),
 );
 
@@ -36,7 +37,7 @@ const due = Schema.decodeUnknownSync(
 const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,state,held_until,transition)
   SELECT q.id,q.buyer,q.cart_id,'held',?1,?2
   FROM commerce_quotes q JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
-  WHERE q.id=?3 AND q.buyer=?4 AND json_extract(q.terms,'$.recipientId') IS ?5
+  WHERE q.id=?3 AND q.buyer=?4 AND json_extract(q.terms,'$.recipientId') IS ?5 AND q.customer_id IS ?7
     AND json_extract(q.terms,'$.expiresAt')>?6 AND json_extract(q.terms,'$.revision')=c.revision
     AND EXISTS (SELECT 1 FROM commerce_tax
       WHERE market=json_extract(q.terms,'$.market') AND currency=json_extract(q.terms,'$.currency')
@@ -70,14 +71,17 @@ export function purchaseOperations(db: Database) {
     if (Option.isNone(decoded)) return { status: "invalid" };
     const { buyer, quoteId } = decoded.value;
     const recipientId = decoded.value.recipientId ?? null;
+    const customerId = decoded.value.customerId ?? null;
     const now = yield* Clock.currentTimeMillis;
     const transition = crypto.randomUUID();
     const batch = yield* Effect.promise(() =>
       db.batch([
-        db.prepare(reserve).bind(now + holdMillis, transition, quoteId, buyer, recipientId, now),
+        db
+          .prepare(reserve)
+          .bind(now + holdMillis, transition, quoteId, buyer, recipientId, now, customerId),
         ...movements(db, transition, "hold", now),
         db
-          .prepare(`SELECT q.terms,p.state,c.revision,EXISTS (
+          .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state,c.revision,EXISTS (
           SELECT 1 FROM commerce_purchases WHERE buyer=q.buyer AND cart_id=q.cart_id AND state!='released'
         ) AS claimed
         FROM commerce_quotes q JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
@@ -87,11 +91,11 @@ export function purchaseOperations(db: Database) {
     );
     const row = batch.at(-1)?.results[0];
     if (!row) return { status: "missing" };
-    const { state, terms, claimed, revision } = result(row);
+    const { state, terms, claimed, revision, customerId: previous } = result(row);
     if (state === "held" || state === "paid") return { status: "accepted", quote: terms };
     if (state === "released" || terms.expiresAt <= now) return { status: "expired" };
     if (claimed) return { status: "conflict" };
-    if (revision !== terms.revision || recipientId !== terms.recipientId)
+    if (revision !== terms.revision || recipientId !== terms.recipientId || customerId !== previous)
       return { status: "changed" };
     return { status: "unavailable" };
   });

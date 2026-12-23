@@ -24,6 +24,7 @@ export function distinct(lines: readonly CartLine[]) {
 interface Calculation {
   readonly cart: Cart;
   readonly recipientId: string | null;
+  readonly customerId: string | null;
   readonly catalogue: Awaited<ReturnType<typeof terms>>;
   readonly gift: GiftCard | null;
   readonly hooks: ReadonlyMap<string, DiscountHook>;
@@ -42,6 +43,7 @@ function eligible(rule: Discount, now: number, net: number) {
 export const calculate = Effect.fnUntraced(function* ({
   cart,
   recipientId,
+  customerId,
   catalogue,
   gift,
   hooks,
@@ -98,7 +100,7 @@ export const calculate = Effect.fnUntraced(function* ({
                 variantId,
                 unitPrice,
                 quantity,
-                customerId: recipientId,
+                customerId,
               }),
             )
           : null;

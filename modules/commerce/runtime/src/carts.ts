@@ -2,6 +2,7 @@ import { calculate, distinct, type DiscountHook } from "@repo/carts";
 import {
   Cart,
   CartQuery,
+  DiscountInput,
   Prepare,
   Quote,
   SaveCart,
@@ -21,7 +22,7 @@ export const tables = [
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS commerce_quotes (
     id TEXT PRIMARY KEY, buyer TEXT NOT NULL, cart_id TEXT NOT NULL, idempotency_key TEXT,
-    terms TEXT NOT NULL, gift_card_id TEXT REFERENCES commerce_gift_cards(id),
+    customer_id TEXT, terms TEXT NOT NULL, gift_card_id TEXT REFERENCES commerce_gift_cards(id),
     FOREIGN KEY(buyer,cart_id) REFERENCES commerce_carts(buyer,id),
     UNIQUE(buyer,idempotency_key)
   ) STRICT`,
@@ -39,10 +40,13 @@ export const tables = [
 ];
 
 export const buyer = Schema.NonEmptyString.check(Schema.isTrimmed());
-export const recipientId = Schema.optionalKey(Quote.fields.recipientId);
+export const customers = {
+  recipientId: Schema.optionalKey(Quote.fields.recipientId),
+  customerId: Schema.optionalKey(DiscountInput.fields.customerId),
+};
 const Get = Schema.Struct({ buyer, ...CartQuery.fields });
 const Save = Schema.Struct({ buyer, ...SaveCart.fields });
-const PrepareCart = Schema.Struct({ buyer, recipientId, ...Prepare.fields });
+const PrepareCart = Schema.Struct({ buyer, ...customers, ...Prepare.fields });
 const strict = { onExcessProperty: "error" } as const;
 const getInput = Schema.decodeUnknownOption(Get, strict);
 const prepareInput = Schema.decodeUnknownOption(PrepareCart, strict);
@@ -70,7 +74,9 @@ const decodeCart = Schema.decodeUnknownSync(
 );
 export const quoteTerms = Schema.fromJsonString(Quote);
 const encodeTerms = Schema.encodeSync(quoteTerms);
-const decodeQuote = Schema.decodeUnknownSync(Schema.NullOr(Schema.Struct({ terms: quoteTerms })));
+const decodeQuote = Schema.decodeUnknownSync(
+  Schema.NullOr(Schema.Struct({ terms: quoteTerms, customerId: DiscountInput.fields.customerId })),
+);
 
 async function read(db: Database, { buyer, cartId }: typeof Get.Type) {
   const row = decodeCart(
@@ -132,6 +138,7 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     if (Option.isNone(data)) return { status: "blocked", reason: "invalid" };
     const { buyer, cartId, idempotencyKey } = data.value;
     const recipientId = data.value.recipientId ?? null;
+    const customerId = data.value.customerId ?? null;
     const found = yield* Effect.promise(() => read(db, data.value));
     if (!found) return { status: "blocked", reason: "missing" };
     const { cart, giftHash } = found;
@@ -142,7 +149,7 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
       if (idempotencyKey === undefined) return null;
       const previous = decodeQuote(
         await db
-          .prepare(`SELECT terms FROM commerce_quotes
+          .prepare(`SELECT terms,customer_id AS customerId FROM commerce_quotes
         WHERE buyer=? AND idempotency_key=?`)
           .bind(buyer, idempotencyKey)
           .first(),
@@ -152,6 +159,7 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
       return quote.cartId === cartId &&
         quote.revision === cart.revision &&
         quote.recipientId === recipientId &&
+        previous.customerId === customerId &&
         quote.expiresAt > now
         ? { status: "ready", quote }
         : { status: "blocked", reason: "changed" };
@@ -164,6 +172,7 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     const result = yield* calculate({
       cart,
       recipientId,
+      customerId,
       catalogue,
       gift,
       hooks,
@@ -174,13 +183,14 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     const { quote } = result;
     const inserted = yield* Effect.promise(() =>
       db
-        .prepare(`INSERT INTO commerce_quotes(id,buyer,cart_id,idempotency_key,terms,gift_card_id)
-        SELECT ?,buyer,id,?,?,? FROM commerce_carts WHERE buyer=? AND id=? AND revision=?
+        .prepare(`INSERT INTO commerce_quotes(id,buyer,cart_id,idempotency_key,customer_id,terms,gift_card_id)
+        SELECT ?,buyer,id,?,?,?,? FROM commerce_carts WHERE buyer=? AND id=? AND revision=?
         AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE buyer=? AND cart_id=? AND state!='released')
         ON CONFLICT DO NOTHING RETURNING id`)
         .bind(
           quote.id,
           idempotencyKey ?? null,
+          customerId,
           encodeTerms(quote),
           gift?.id ?? null,
           buyer,

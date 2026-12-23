@@ -186,7 +186,9 @@ it.effect(
           delivery: { methodId: shipping.id, address },
         }),
       );
-      const quote = yield* ready(site.prepare({ ...owner, recipientId: "club-member" }));
+      const quote = yield* ready(
+        site.prepare({ ...owner, recipientId: "listener", customerId: "club-member" }),
+      );
       expect(quote).toMatchObject({
         subtotal: 2300,
         lines: [{ discount: 225, discountLabel: "Group rate" }, { discount: 0 }],
@@ -347,5 +349,37 @@ it.effect("overflowing a line or the final charge cannot produce a rounded payab
       staff.saveTax({ ...tax, revision: taxRevision, idempotencyKey: "taxable", rateBps: 1 }),
     );
     expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "amount" });
+  }),
+);
+
+it.effect("a personal discount follows the verified buyer when the listener is someone else", () =>
+  Effect.gen(function* () {
+    const { staff } = yield* setup();
+    yield* withAudio(staff);
+    const { site } = makeCommerce({
+      db: env.DB,
+      discounts: {
+        audio: ({ customerId }) =>
+          customerId === "member" ? { percentOff: 25, label: "Member" } : null,
+      },
+    });
+    yield* saved(site.saveCart({ ...cart, lines: [audio] }));
+    const guest = yield* ready(site.prepare({ ...owner, recipientId: "member" }));
+    expect(guest.amount).toBe(800);
+    const request = {
+      ...owner,
+      idempotencyKey: "member-quote",
+      recipientId: "friend",
+      customerId: "member",
+    };
+    const member = yield* ready(site.prepare(request));
+    expect(member).toMatchObject({ recipientId: "friend", amount: 600 });
+    const changed = { ...request, customerId: "another-member" };
+    expect(yield* site.prepare(changed)).toEqual({ status: "blocked", reason: "changed" });
+    const fresh = makeCommerce({ db: env.DB });
+    const accept = { buyer: owner.buyer, recipientId: "friend", quoteId: member.id };
+    expect(yield* fresh.accept(accept)).toEqual({ status: "changed" });
+    const original = { ...accept, customerId: "member" };
+    expect(yield* fresh.accept(original)).toEqual({ status: "accepted", quote: member });
   }),
 );
