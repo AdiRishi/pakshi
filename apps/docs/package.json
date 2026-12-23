@@ -3,23 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "tsc"
-  },
-  "dependencies": {
-    "@repo/agent-guides": "workspace:*",
-    "@repo/ui": "workspace:*",
-    "react": "catalog:",
-    "react-dom": "catalog:"
+    "audit": "blume audit",
+    "build": "blume build",
+    "dev": "blume dev",
+    "test": "blume doctor && blume validate --strict",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@tailwindcss/vite": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "catalog:",
-    "tailwindcss": "catalog:",
-    "typescript": "catalog:",
-    "vite": "catalog:"
+    "blume": "catalog:",
+    "typescript": "catalog:"
   }
 }

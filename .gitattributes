@@ -1,2 +1,4 @@
 # Unified diffs mark an empty line of context with one space.
 patches/*.patch whitespace=-blank-at-eol
+
+.repos/** linguist-vendored
