@@ -109,12 +109,17 @@ Import `projectForm` from `@pakshi/forms`. Recalculate the visible steps as the 
 
 When the visitor submits, the site sends back the revision they saw, an idempotency key, and the answers, keyed by question ID.
 
-```ts title="Submit the answers" {2-3}
+```ts title="Submit the answers"
+const { email, places } = visible.answers
+if (typeof email !== "string" || typeof places !== "number") {
+  return showFieldErrors(visible.errors)
+}
+
 const result = await site.forms.submit("group-enquiry", {
 	revision: displayedRevision,
 	idempotencyKey: submissionKey,
 	locale,
-	answers: visible.answers,
+	answers: { ...visible.answers, email, places },
 })
 
 switch (result.status) {

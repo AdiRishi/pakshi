@@ -228,9 +228,13 @@ const fr: Messages = {
 export const messages: Record<Locale, Messages> = { en, fr };
 
 /** Explains an error code from Forms. */
+export function formatQuantity(value: number, locale: Locale) {
+  return new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 }).format(value);
+}
+
 export function describeProblem(code: string, question: Question, locale: Locale) {
   const t = messages[locale].answerProblems;
-  const limit = (value: number | undefined) => new Intl.NumberFormat(locale).format(value ?? 0);
+  const limit = (value: number | undefined) => formatQuantity(value ?? 0, locale);
   switch (code) {
     case "required":
       if (question.control === "checkbox") return t.requiredTick;

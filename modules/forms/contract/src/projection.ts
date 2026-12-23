@@ -28,6 +28,10 @@ export function localizeQuestion(question: Question, locale?: string): Question 
   return localized;
 }
 
+// Use the HTML email syntax with at least one dot in the domain.
+const emailAddress =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/u;
+
 /* oxlint-disable anti-slop/no-runtime-typeof -- Answers are decoded before projection. Browser clients must be able to narrow their values without loading Effect. */
 function answerError(question: Question, value: Answers[string] | undefined) {
   if (value === undefined) return question.required ? "required" : undefined;
@@ -47,7 +51,7 @@ function answerError(question: Question, value: Answers[string] | undefined) {
       if (question.max !== undefined && value > question.max) return "max";
       return;
     case "email":
-      if (typeof value !== "string" || !/^[^\s@,<>]+@[^\s@,<>.]+(?:\.[^\s@,<>.]+)+$/u.test(value)) {
+      if (typeof value !== "string" || !emailAddress.test(value)) {
         return "email";
       }
       return;

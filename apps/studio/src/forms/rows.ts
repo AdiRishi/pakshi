@@ -1,5 +1,7 @@
 import type { Control, FormSummary, Question } from "@pakshi/staff";
 
+import { optionLabel } from "../format.ts";
+
 /** What the site's code can handle, whatever the questions are. */
 export type Contract = Pick<FormSummary, "controls" | "required" | "features" | "locales">;
 
@@ -191,7 +193,7 @@ function readChoices(question: Question, form: Form, original: string): Choice[]
   return question.options.map((value) => {
     const translated = Object.entries(question.translations ?? {}).map(([locale, translation]) => [
       locale,
-      translation.optionLabels?.[value] ?? "",
+      optionLabel(translation.optionLabels, value, ""),
     ]);
     return {
       key: crypto.randomUUID(),
@@ -199,7 +201,7 @@ function readChoices(question: Question, form: Form, original: string): Choice[]
       fixed: live.has(value),
       label: Object.fromEntries([
         ...translated,
-        [original, question.optionLabels?.[value] ?? value],
+        [original, optionLabel(question.optionLabels, value)],
       ]),
     };
   });
@@ -274,7 +276,7 @@ function writeQuestion(
   for (const locale of all.filter((name) => name !== original)) {
     const translation: Translation = {};
     const translatedLabel = textOf(row.label, locale);
-    const translatedHelp = help && textOf(row.help, locale);
+    const translatedHelp = textOf(row.help, locale);
     const translatedStep = title && step && textOf(step, locale);
     const optionLabels = writeLabels(choices, (choice) => textOf(choice.label, locale));
     if (translatedLabel) translation.label = translatedLabel;

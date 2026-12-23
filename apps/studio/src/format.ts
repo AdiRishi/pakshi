@@ -26,6 +26,14 @@ export function isEmail(value: string) {
   return regexes.html5Email.test(value);
 }
 
+export function optionLabel(
+  labels: Readonly<Record<string, string>> | undefined,
+  value: string,
+  fallback = value,
+) {
+  return labels && Object.hasOwn(labels, value) ? (labels[value] ?? fallback) : fallback;
+}
+
 /** Without its question, an answer reads exactly as it was stored. */
 export function formatAnswer(
   answer: Answer,
@@ -41,7 +49,7 @@ export function formatAnswer(
     return Number(answer).toLocaleString(locale, { maximumFractionDigits: 20 });
   }
   if (question?.control === "choice" || question?.control === "multiChoice") {
-    return question.optionLabels?.[text] ?? text;
+    return optionLabel(question.optionLabels, text);
   }
   if (question?.control === "date") {
     const date = new Date(`${answer}T00:00:00Z`);

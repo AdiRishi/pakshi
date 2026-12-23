@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { optionLabel } from "../format.ts";
 import type { ShownWhen } from "./questions.ts";
 
 export const controlIcons: Record<Control, LucideIcon> = {
@@ -63,7 +64,7 @@ export function describeLimits(t: TFunction, question: Question, locale: string)
     case "choice":
     case "multiChoice": {
       const { options, optionLabels } = question;
-      const labels = options.map((value) => optionLabels?.[value] ?? value);
+      const labels = options.map((value) => optionLabel(optionLabels, value));
       return labels.filter(Boolean).join(", ") || undefined;
     }
     default:

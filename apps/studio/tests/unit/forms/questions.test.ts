@@ -78,6 +78,21 @@ describe("editing a stored form", () => {
     expect(changesBetween(form.questions, stored)).toEqual([]);
   });
 
+  it("preserves translated help without default help and choices named after object properties", () => {
+    const question: Question = {
+      id: "constructor",
+      control: "choice",
+      label: "Topic",
+      options: ["constructor", "other"],
+      optionLabels: { other: "Something else" },
+      translations: { fr: { help: "Choisissez un sujet", optionLabels: { other: "Autre" } } },
+    };
+    const rows = toRows([question], form);
+    expect(sameQuestions(toQuestions(rows, form), [question])).toBe(true);
+    const edited = replace(rows, "constructor", (row) => ({ ...row, required: true }));
+    expect(toQuestions(edited, form)).toMatchObject([{ ...question, required: true }]);
+  });
+
   it("keeps the value, translation and condition of a live choice when its words change", () => {
     const rows = replace(toRows(form.questions, form), "timeOfDay", (row) => ({
       ...row,

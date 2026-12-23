@@ -23,7 +23,7 @@ import {
   startEnquiry,
 } from "../enquiry";
 import { type Locale, defaultLocale } from "../locale";
-import { messages } from "../messages";
+import { formatQuantity, messages } from "../messages";
 import { Button } from "./button";
 import { QuestionField } from "./question-field";
 import { Stop, type StopState } from "./stop";
@@ -59,7 +59,7 @@ function describeEntry(question: Question, entry: Entry, locale: Locale) {
       return entry.length > 0 ? messages[locale].yes : messages[locale].no;
     case "integer":
     case "number":
-      return new Intl.NumberFormat(locale).format(Number(value));
+      return formatQuantity(Number(value), locale);
     case "date":
       return formatDay(value, locale, { day: "numeric", month: "long", year: "numeric" });
     case "choice":

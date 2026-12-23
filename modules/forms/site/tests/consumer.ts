@@ -60,7 +60,14 @@ export async function submit(binding: RuntimeBinding<typeof config>) {
   if (!form) return;
   const attempt = { revision: form.revision, idempotencyKey: "group-1" };
   const answers = { places: 5, email: "organiser@example.com", time: "Morning" };
-  const result = await site.enquiries.submit("booking", { ...attempt, answers });
+  const visible = projectForm(form.questions, answers);
+  const { email, places } = visible.answers;
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- The browser example narrows already validated answers without a schema dependency.
+  if (typeof email !== "string" || typeof places !== "number") return;
+  const result = await site.enquiries.submit("booking", {
+    ...attempt,
+    answers: { ...visible.answers, email, places },
+  });
   if (result.status === "accepted") return result.receipt.toUpperCase();
   if (result.status === "changed") return result.form.questions;
   // @ts-expect-error Only accepted submissions have a receipt.

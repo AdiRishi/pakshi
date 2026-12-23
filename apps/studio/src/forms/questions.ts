@@ -1,5 +1,7 @@
 import type { Control, Question } from "@pakshi/staff";
 
+import { optionLabel } from "../format.ts";
+
 /** The answer that makes a question appear, in the words visitors read. */
 export interface ShownWhen {
   question: string;
@@ -40,9 +42,11 @@ function options(question: Question) {
 function choiceLabels(question: Question, locale?: string) {
   const labels =
     locale === undefined
-      ? "optionLabels" in question && question.optionLabels
+      ? "optionLabels" in question
+        ? question.optionLabels
+        : undefined
       : question.translations?.[locale]?.optionLabels;
-  return options(question).map((value) => (labels && labels[value]) || (locale ? "" : value));
+  return options(question).map((value) => optionLabel(labels, value, locale ? "" : value));
 }
 
 function fingerprint(question: Question) {

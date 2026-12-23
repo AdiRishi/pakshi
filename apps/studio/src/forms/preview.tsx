@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { controlClass, Field } from "../components/field.tsx";
+import { optionLabel } from "../format.ts";
 import { Language } from "../i18n/index.ts";
 import { runForm } from "./visitor.ts";
 
@@ -68,7 +69,9 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
 
   function advance() {
     // An earlier step can need attention again after the author edits its questions.
-    const failing = steps.findIndex(({ questions: asked }) => asked.some(({ id }) => errors[id]));
+    const failing = steps.findIndex(({ questions: asked }) =>
+      asked.some(({ id }) => Object.hasOwn(errors, id)),
+    );
     if (failing !== -1 && failing <= current) {
       flushSync(() => {
         setPosition(failing);
@@ -160,8 +163,10 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
                   key={`${question.id} ${question.control}`}
                   t={visitor}
                   question={question}
-                  value={answers[question.id]}
-                  error={checked ? errors[question.id] : undefined}
+                  value={Object.hasOwn(answers, question.id) ? answers[question.id] : undefined}
+                  error={
+                    checked && Object.hasOwn(errors, question.id) ? errors[question.id] : undefined
+                  }
                   onChange={(value) => answer(question.id, value)}
                 />
               ))}
@@ -394,7 +399,7 @@ function ChoiceGroup({ question, label, tag, error, value, onChange }: ChoiceGro
               className={markClass}
             />
             <span className="min-w-0 wrap-anywhere">
-              {question.optionLabels?.[option] ?? option}
+              {optionLabel(question.optionLabels, option)}
             </span>
           </label>
         ))}

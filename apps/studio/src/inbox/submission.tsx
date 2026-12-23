@@ -146,7 +146,12 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
                 <div key={question.id}>
                   <dt className="text-muted text-pretty">{question.label}</dt>
                   <dd className="mt-1 text-base wrap-anywhere whitespace-pre-wrap">
-                    <AnswerText question={question} answer={answers[question.id]} />
+                    <AnswerText
+                      question={question}
+                      answer={
+                        Object.hasOwn(answers, question.id) ? answers[question.id] : undefined
+                      }
+                    />
                   </dd>
                 </div>
               ))}

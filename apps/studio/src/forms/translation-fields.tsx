@@ -36,14 +36,12 @@ export function TranslationFields({ row, original, language, onChange }: Transla
         texts={row.label}
         onChange={(label) => onChange({ ...row, label })}
       />
-      {row.help[original]?.trim() && (
-        <Translation
-          {...languages}
-          label={t("forms.field.help")}
-          texts={row.help}
-          onChange={(help) => onChange({ ...row, help })}
-        />
-      )}
+      <Translation
+        {...languages}
+        label={t("forms.field.help")}
+        texts={row.help}
+        onChange={(help) => onChange({ ...row, help })}
+      />
       {choices.length > 0 && (
         <fieldset>
           <legend className="mb-1.5 font-medium">{t("forms.field.options")}</legend>
@@ -90,16 +88,18 @@ function Translation({
     <Field label={label}>
       {(control) => (
         <>
-          <p
-            id={`${id}-original`}
-            lang={original}
-            className="bg-mist rounded-lg px-3 py-2 wrap-anywhere"
-          >
-            {texts[original]}
-          </p>
+          {texts[original] && (
+            <p
+              id={`${id}-original`}
+              lang={original}
+              className="bg-mist rounded-lg px-3 py-2 wrap-anywhere"
+            >
+              {texts[original]}
+            </p>
+          )}
           <input
             {...control}
-            aria-describedby={`${id}-original`}
+            aria-describedby={texts[original] ? `${id}-original` : undefined}
             lang={language}
             value={texts[language] ?? ""}
             onChange={({ target }) => onChange({ ...texts, [language]: target.value })}

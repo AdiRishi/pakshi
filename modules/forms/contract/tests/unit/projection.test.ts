@@ -149,3 +149,12 @@ it("treats property names as question IDs and option values", () => {
     constructor: "__proto__",
   });
 });
+
+it.each(["lou@example.com;", "lou@example.com/", "lou@-example.com", "lou@localhost"])(
+  "rejects an unusable reply address %s",
+  (contact) => {
+    expect(
+      projectForm([{ id: "contact", label: "Reply to", control: "email" }], { contact }).errors,
+    ).toEqual({ contact: "email" });
+  },
+);
