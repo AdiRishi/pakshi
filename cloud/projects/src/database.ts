@@ -94,31 +94,28 @@ export function rolesFor(scope: ProjectScope) {
 }
 
 export async function permission({ actor, project, scope }: AccessRequest) {
-  const credential = "credential" in actor ? await tokenHash(actor.credential) : null;
-  const account = "credential" in actor ? null : actor.account;
+  const roles = JSON.stringify(rolesFor(scope));
+  if (!("credential" in actor)) {
+    return {
+      sql: `SELECT account, role, NULL AS credential, NULL AS scopes, NULL AS credential_expiry
+        FROM cloud_access WHERE project = ? AND account = ?
+          AND role IN (SELECT value FROM json_each(?))`,
+      args: [project, actor.account, roles],
+    };
+  }
+  const credential = await tokenHash(actor.credential);
   const now = Date.now();
   return {
     sql: `SELECT * FROM (
       SELECT a.account, a.role, c.id AS credential, c.scopes, c.expires_at AS credential_expiry
-      FROM cloud_access a LEFT JOIN cloud_credential c
-        ON c.project = a.project AND c.account = a.account AND c.token_hash = ?
-      WHERE a.project = ? AND (a.account = ? OR
-        (c.expires_at > ? AND ? IN (SELECT value FROM json_each(c.scopes))))
+      FROM cloud_credential c JOIN cloud_access a USING (project, organization, account)
+      WHERE c.token_hash = ? AND c.project = ? AND c.expires_at > ?
+        AND ? IN (SELECT value FROM json_each(c.scopes))
       UNION ALL
       SELECT NULL, 'author', NULL, NULL, NULL FROM cloud_project
       WHERE project = ? AND author_hash = ? AND expires_at > ?
     ) WHERE role IN (SELECT value FROM json_each(?))`,
-    args: [
-      credential,
-      project,
-      account,
-      now,
-      scope,
-      project,
-      credential,
-      now,
-      JSON.stringify(rolesFor(scope)),
-    ],
+    args: [credential, project, now, scope, project, credential, now, roles],
   };
 }
 

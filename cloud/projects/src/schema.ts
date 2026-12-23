@@ -70,6 +70,8 @@ export async function initializeProjects(db: D1Database) {
       expires_at INTEGER NOT NULL,
       FOREIGN KEY (organization, account) REFERENCES cloud_member ON DELETE CASCADE
     ) STRICT`,
+    "CREATE INDEX IF NOT EXISTS cloud_project_tokens ON cloud_credential(project, account)",
+    "CREATE INDEX IF NOT EXISTS cloud_member_tokens ON cloud_credential(organization, account)",
     `CREATE TABLE IF NOT EXISTS cloud_transfer (
       id TEXT PRIMARY KEY,
       project TEXT NOT NULL UNIQUE REFERENCES cloud_project(project),
@@ -81,6 +83,8 @@ export async function initializeProjects(db: D1Database) {
       expires_at INTEGER NOT NULL,
       FOREIGN KEY (organization, sender) REFERENCES cloud_member ON DELETE CASCADE
     ) STRICT`,
+    "CREATE INDEX IF NOT EXISTS cloud_sender ON cloud_transfer(organization, sender)",
+    "CREATE INDEX IF NOT EXISTS cloud_offer_token ON cloud_transfer(credential) WHERE credential IS NOT NULL",
     `CREATE TABLE IF NOT EXISTS cloud_cleanup (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       reason TEXT NOT NULL CHECK (reason IN ('claim', 'transfer', 'expire', 'stop')),
@@ -93,6 +97,8 @@ export async function initializeProjects(db: D1Database) {
       source TEXT,
       drafts TEXT
     ) STRICT`,
+    "CREATE INDEX IF NOT EXISTS cloud_retiring_project ON cloud_cleanup(project) WHERE reason <> 'claim'",
+    "CREATE INDEX IF NOT EXISTS cloud_retiring_hostname ON cloud_cleanup(hostname) WHERE reason <> 'claim'",
     `CREATE TRIGGER IF NOT EXISTS cloud_member_changed
       AFTER UPDATE OF role ON cloud_member WHEN NEW.role <> OLD.role BEGIN
         DELETE FROM cloud_credential WHERE organization = OLD.organization AND account = OLD.account;
