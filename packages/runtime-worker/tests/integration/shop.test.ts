@@ -1,0 +1,145 @@
+import { env } from "cloudflare:workers";
+import { assert, expect, it } from "vitest";
+
+import type Runtime from "../../src/index.ts";
+import { startWithVisitors } from "../visitors.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      PAYMENT_ATTEMPTS: R2Bucket;
+    }
+  }
+}
+
+const shop = () =>
+  startWithVisitors({
+    DB: env.DB,
+    RUN_ID: "walks",
+    SITE_AUTH_SECRET: crypto.randomUUID(),
+    STAFF_TOKEN: "private",
+    MODE: "simulated",
+    SITE_ORIGIN: "https://walks.example",
+    PAYMENT_URL: "https://staff.example/projects/walks/staff/",
+    PAYMENT_ATTEMPTS: env.PAYMENT_ATTEMPTS,
+    CONFIG: {
+      auth: { id: "auth" },
+      access: { id: "access" },
+      subscriptions: { id: "subscriptions" },
+      orders: { id: "orders", path: "/order" },
+      commerce: { id: "commerce" },
+      payments: {
+        id: "payments",
+        presentation: "hosted",
+        returnPath: "/checkout",
+        offers: {
+          audio: {
+            title: "Harbour Loop",
+            amount: 800,
+            currency: "GBP",
+            fulfilment: { kind: "access", resource: "harbour" },
+          },
+          map: {
+            title: "Folded map",
+            amount: 325,
+            currency: "GBP",
+            fulfilment: { kind: "order", collection: "Ferry steps" },
+          },
+          monthly: {
+            title: "All walks",
+            amount: 1500,
+            currency: "GBP",
+            fulfilment: {
+              kind: "pass",
+              plan: "library",
+              resources: ["harbour", "marsh"],
+              periodMonths: 1,
+            },
+          },
+        },
+      },
+    },
+  });
+
+async function pay(runtime: Runtime, url: string) {
+  const response = await runtime.fetch(
+    new Request(url, {
+      method: "POST",
+      headers: {
+        Origin: "https://staff.example",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: "decision=pay",
+    }),
+  );
+  assert.equal(response.status, 303);
+  expect(response.headers.get("location")).toBe("https://walks.example/checkout");
+}
+
+it("delivers the purchase to the original listener after sign-out without a return visit", async () => {
+  const { runtime, site, login, auth } = await shop();
+  const cookie = await login("camille@example.com");
+  const listener = await site.authUser(cookie);
+  assert(listener);
+  const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
+  const purchase = await site.shop("start", input, { cookie });
+  assert(purchase.status === "ready" && purchase.action.kind === "hosted");
+  expect(await site.shop("resources", null, { cookie })).toEqual([]);
+  await auth("sign-out", {}, cookie);
+  const second = { cookie: await login("sam@example.com") };
+  expect(await site.shop("start", input, second)).toEqual({ status: "forbidden" });
+  expect(await site.shop("status", purchase.checkoutId, second)).toBeNull();
+  await pay(runtime, purchase.action.url);
+  await runtime.drain();
+  expect(await site.shop("resources", ["harbour"], second)).toEqual([]);
+  const phone = { cookie: await login("camille@example.com") };
+  expect(await site.shop("resources", ["harbour", "marsh"], phone)).toEqual(["harbour"]);
+  expect(await site.shop("recover", { idempotencyKey: "first" }, phone)).toMatchObject({
+    checkoutId: purchase.checkoutId,
+    status: "paid",
+    fulfilment: "fulfilled",
+  });
+});
+
+it("issues a guest order once and keeps the receipt private across checkout retries", async () => {
+  const { runtime, site } = await shop();
+  const guest = await site.guest();
+  const input = { offer: "map", idempotencyKey: "one" };
+  const result = await site.shop("start", input, { guest });
+  assert(result.status === "ready" && result.action.kind === "hosted");
+  const url = result.action.url;
+  expect((await runtime.fetch(new Request(url))).status).toBe(200);
+  await pay(runtime, url);
+  await pay(runtime, url);
+  await runtime.drain();
+  const retry = await site.shop("start", input, { guest });
+  expect(retry).toMatchObject({ status: "paid", checkoutId: result.checkoutId });
+  const query = { checkoutId: result.checkoutId };
+  const order = await site.shop("byCheckout", query, { guest });
+  assert(order);
+  expect(order.terms.delivery).toEqual({ kind: "collection", label: "Ferry steps" });
+  expect(order.amount).toBe(325);
+  const other = { guest: await site.guest() };
+  expect(await site.shop("byCheckout", query, other)).toBeNull();
+  expect(await site.shop("order", { orderId: order.orderId }, other)).toBeNull();
+});
+
+it("only lets the subscriber close renewals and retains their paid period", async () => {
+  const { runtime, site, login } = await shop();
+  const cookie = await login("walker@example.com");
+  const user = await site.authUser(cookie);
+  assert(user);
+  const input = { offer: "monthly", idempotencyKey: "spring", subscriber: user.id };
+  const result = await site.shop("start", input, { cookie });
+  assert(result.status === "ready" && result.action.kind === "hosted");
+  await pay(runtime, result.action.url);
+  await runtime.drain();
+  const [pass] = await site.shop("subscriptions", null, { cookie });
+  assert(pass);
+  expect(pass.status).toBe("active");
+  const other = { cookie: await login("other@example.com") };
+  expect(await site.shop("stopRenewals", pass.agreementId, other)).toBe(false);
+  expect(await site.shop("stopRenewals", pass.agreementId, { cookie })).toBe(true);
+  expect(await site.shop("resources", ["marsh"], { cookie })).toEqual(["marsh"]);
+  expect(await site.shop("subscriptions", null, { cookie })).toMatchObject([{ renews: false }]);
+});

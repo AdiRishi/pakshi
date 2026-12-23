@@ -735,6 +735,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../modules/payments/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -3292,12 +3295,18 @@ importers:
       '@pakshi/media-runtime':
         specifier: workspace:*
         version: link:../../modules/media/runtime
+      '@pakshi/payments-runtime':
+        specifier: workspace:*
+        version: link:../../modules/payments/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../../modules/auth/contract
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -3322,6 +3331,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../modules/payments/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -3349,6 +3361,9 @@ importers:
       '@repo/test-inbox':
         specifier: workspace:*
         version: link:../../providers/test-inbox
+      '@repo/test-payments':
+        specifier: workspace:*
+        version: link:../../providers/test-payments
       effect:
         specifier: 4.2.1
         version: 4.2.1

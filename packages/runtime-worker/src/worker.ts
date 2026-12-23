@@ -14,6 +14,7 @@ import {
   type UploadResult,
 } from "@repo/forms-contract";
 import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
+import type { Shop, ShopBinding, Visitor } from "@repo/payments-contract/api";
 import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import {
   type Changes,
@@ -34,7 +35,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { siteAuth, type AuthBindings } from "./auth.ts";
+import { siteAuth } from "./auth.ts";
 import {
   incompatibleSchema,
   planInstallation,
@@ -44,9 +45,10 @@ import {
   projectCollections,
 } from "./collections.ts";
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
+import { store, visitShop, type ShopBindings } from "./shop.ts";
 import { webhook, type WebhookBindings } from "./webhook.ts";
 
-interface Bindings extends AuthBindings, WebhookBindings {
+interface Bindings extends ShopBindings, WebhookBindings {
   readonly RUN_ID: string;
   readonly MEDIA?: R2Bucket;
   readonly FORM_FILES?: R2Bucket;
@@ -93,6 +95,7 @@ function collectionChange<A>(run: () => Promise<A>) {
 }
 
 function assemble(env: Bindings) {
+  const shop = store(env);
   const delivery = notifications(env);
   const signIn = siteAuth(env);
   const media = mediaService(env);
@@ -120,6 +123,7 @@ function assemble(env: Bindings) {
       yield* Effect.promise(() => signIn.auth.initialize());
       if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
     }
+    if (shop) yield* shop.initialize;
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
     const plan = yield* collectionChange(() => planInstallation(env, records, content));
@@ -133,6 +137,8 @@ function assemble(env: Bindings) {
     return env.RUN_ID;
   });
   return {
+    ...shop?.staff,
+    shop,
     records,
     forms,
     content,
@@ -178,9 +184,26 @@ const isMediaSize = Schema.is(MediaSize);
 
 export class SiteApi
   extends WorkerEntrypoint<Bindings>
-  implements SiteContract, ContentApi, MediaApi, AuthApi, RecordsApi, ModuleBinding
+  implements
+    SiteContract,
+    ContentApi,
+    MediaApi,
+    AuthApi,
+    RecordsApi,
+    ModuleBinding,
+    ShopBinding<Shop>
 {
   static readonly catalogue = new ModuleCatalogue();
+
+  async shop<K extends keyof Shop>(operation: K, input: Shop[K]["input"], visitor: Visitor) {
+    const user =
+      visitor.cookie && operation !== "catalogue" ? await this.authUser(visitor.cookie) : null;
+    try {
+      return await visitShop(this.env, operation, input, visitor, user);
+    } catch {
+      throw new Error("The Runtime could not complete the shop request.");
+    }
+  }
 
   invoke(request: ModuleRequest) {
     const { DB, CONFIG } = this.env;
@@ -434,6 +457,10 @@ export default class Runtime extends SiteApi {
           if (asset) return asset;
         }
       }
+      if (this.env.PAYMENT_URL && request.url.startsWith(this.env.PAYMENT_URL + "test-payments/")) {
+        const shop = store(this.env);
+        if (shop) return await shop.fetch(request);
+      }
       return await this.#staff(request);
     } catch (error) {
       if (error instanceof InvalidEmail) return new Response(error.message, { status: 400 });
@@ -447,10 +474,11 @@ export default class Runtime extends SiteApi {
 
   async drain(authorize?: (actor: string) => Promise<boolean>, revision?: string) {
     const env = await activeCollections(this.env, revision);
-    const { forms, media, notifications: delivery, content } = assemble(env ?? this.env);
+    const { forms, media, notifications: delivery, content, shop } = assemble(env ?? this.env);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([
+      shop && Effect.runPromise(shop.drain),
       delivery && Effect.runPromise(delivery.email.drain()),
       forms &&
         Effect.runPromise(

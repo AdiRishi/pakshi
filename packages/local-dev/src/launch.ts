@@ -53,6 +53,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   }
   let current = await prepare(siteConfig.runtime);
   let siteOrigin: string | undefined;
+  let paymentUrl: string | undefined;
   let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
@@ -63,6 +64,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
       ...runtimeSecrets(config, storage),
       site: config.data && siteOrigin ? siteWorkerName() : undefined,
       siteOrigin: siteOrigin ?? "http://localhost",
+      paymentUrl,
       token,
       runId,
       staffSecret,
@@ -85,6 +87,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   const runtime = new Miniflare(options(current));
   startup.defer(() => runtime.dispose());
   const staff = (await runtime.ready).href;
+  paymentUrl = staff;
 
   await initializeRuntime(runtime, token, runId);
 

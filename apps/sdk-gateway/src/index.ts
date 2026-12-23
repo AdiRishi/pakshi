@@ -3,6 +3,7 @@ import type { ContentApi } from "@repo/content-contract";
 import { gatewayPropsSchema, readinessProof, type Target } from "@repo/domains";
 import type { SiteApi } from "@repo/forms-contract";
 import type { MediaApi } from "@repo/media-contract/site";
+import type { Shop, ShopBinding, Visitor } from "@repo/payments-contract/api";
 import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import type { RecordsApi } from "@repo/records/types";
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -17,7 +18,8 @@ interface Bindings {
       ContentApi &
       MediaApi &
       RecordsApi &
-      ModuleBinding & {
+      ModuleBinding &
+      ShopBinding<Shop> & {
         ready(schema?: string): Promise<string>;
         collection<K extends keyof Collections>(
           schema: string,
@@ -30,7 +32,7 @@ interface Bindings {
 
 export default class Gateway
   extends WorkerEntrypoint<Bindings>
-  implements SiteApi, AuthApi, ContentApi, MediaApi, RecordsApi, ModuleBinding
+  implements SiteApi, AuthApi, ContentApi, MediaApi, RecordsApi, ModuleBinding, ShopBinding<Shop>
 {
   #connection() {
     const props = gatewayPropsSchema.safeParse(this.ctx.props);
@@ -56,6 +58,10 @@ export default class Gateway
 
   authHandle(request: Request) {
     return this.#connection().runtime.authHandle(request);
+  }
+
+  shop<K extends keyof Shop>(operation: K, input: Shop[K]["input"], visitor: Visitor) {
+    return this.#connection().runtime.shop(operation, input, visitor);
   }
 
   invoke(request: ModuleRequest) {
