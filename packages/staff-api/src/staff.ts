@@ -14,7 +14,7 @@ interface StaffServices {
   readonly notifications:
     | {
         readonly email: Pick<ReturnType<typeof makeEmail>, "retry">;
-        readonly inbox: Pick<ReturnType<typeof makeTestInbox>, "setAvailable" | "list">;
+        readonly inbox: Pick<ReturnType<typeof makeTestInbox>, "setAvailable" | "list"> | undefined;
       }
     | undefined;
 }
@@ -26,7 +26,8 @@ const decodeAvailability = Schema.decodeEffect(
 );
 const decodeId = Schema.decodeEffect(Schema.StringFromUriComponent);
 
-function authorized(request: Request, token: string) {
+function authorized(request: Request, token: string | undefined) {
+  if (!token?.trim()) return false;
   const encoder = new TextEncoder();
   const expected = encoder.encode(`Bearer ${token}`);
   const supplied = encoder.encode(request.headers.get("Authorization") ?? "");
@@ -55,7 +56,7 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/submissions" && method === "GET") {
     return Response.json(yield* forms.list());
   }
-  if (pathname === "/test-inbox" && notifications) {
+  if (pathname === "/test-inbox" && notifications?.inbox) {
     if (method === "GET") return Response.json(yield* notifications.inbox.list());
     if (method === "PUT") {
       const settings = yield* decodeAvailability(yield* body);
@@ -88,12 +89,16 @@ const route = Effect.fnUntraced(function* (
   return notFound();
 });
 
-export async function handleStaff(request: Request, token: string, services: StaffServices) {
+export async function handleStaff(
+  request: Request,
+  token: string | undefined,
+  services: () => StaffServices,
+) {
   if (!authorized(request, token)) {
     return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
   }
   const response = await Effect.runPromise(
-    Effect.match(route(request, services), {
+    Effect.match(route(request, services()), {
       onSuccess: (response) => response,
       onFailure: () => new Response("Invalid request", { status: 400 }),
     }),

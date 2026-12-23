@@ -135,3 +135,5 @@ export const SubmissionDetail = Schema.Struct({
   notification: Schema.NullOr(Notification),
 });
 export type SubmissionDetail = typeof SubmissionDetail.Type;
+
+export { initialQuestions, validateQuestions } from "./questions.ts";

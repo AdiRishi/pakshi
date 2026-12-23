@@ -6,14 +6,13 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "compile": "tsc",
+    "test": "node --test tests/**/*.test.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@effect/platform-node": "catalog:",
-    "@repo/bindings": "workspace:*",
-    "@repo/deployment-plan": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   },

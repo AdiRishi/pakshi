@@ -1,1 +1,89 @@
-export {};
+import {
+  type Activation,
+  type Current,
+  buildListSchema,
+  currentSchema,
+  maxUploadBytes,
+} from "@repo/cloud-contract";
+import {
+  digestSchema,
+  operatorSchema,
+  projectSchema,
+  routeSchema,
+  type Route,
+} from "@repo/domains";
+import { decodeBuild, encodeBuild, type ReleaseBuild } from "@repo/release-format";
+
+export { controlConfigSchema, projectAccessSchema, type ControlConfig } from "@repo/cloud-contract";
+
+export class ControlError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function createControl(
+  url: string,
+  token: string,
+  send = (request: Request) => fetch(request),
+) {
+  const base = new URL(url);
+  if (base.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)) {
+    throw new Error("Use HTTPS for the control API.");
+  }
+  async function request(project: string, path: string, init?: RequestInit) {
+    const endpoint = new URL(`/projects/${projectSchema.parse(project)}${path}`, base);
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    const response = await send(
+      new Request(endpoint, {
+        ...init,
+        headers,
+        redirect: "manual",
+      }),
+    );
+    if (!response.ok) throw new ControlError(response.status, await response.text());
+    return response;
+  }
+  return {
+    async current(project: string): Promise<Current> {
+      const response = await request(project, "");
+      return currentSchema.parse(await response.json());
+    },
+    async upload(project: string, build: ReleaseBuild) {
+      const bytes = encodeBuild(build);
+      if (bytes.byteLength > maxUploadBytes) throw new Error("The managed build exceeds 8 MiB.");
+      await request(project, `/builds/${digestSchema.parse(build.id)}`, {
+        method: "PUT",
+        headers: { "Content-Length": String(bytes.byteLength) },
+        body: Uint8Array.from(bytes),
+      });
+    },
+    async list(project: string) {
+      const response = await request(project, "/builds");
+      return buildListSchema.parse(await response.json());
+    },
+    async get(project: string, buildId: string) {
+      const response = await request(project, `/builds/${digestSchema.parse(buildId)}`);
+      const uploadedBy = operatorSchema.parse(response.headers.get("X-Pakshi-Uploaded-By"));
+      const build = decodeBuild(new Uint8Array(await response.arrayBuffer()));
+      if (build.id !== buildId) throw new Error("The saved build does not match its ID.");
+      return { build, uploadedBy };
+    },
+    async activate(
+      project: string,
+      activation: Activation,
+      activationToken: string,
+    ): Promise<Route> {
+      const response = await request(project, "/activate", {
+        method: "POST",
+        headers: { "X-Pakshi-Activation": activationToken },
+        body: JSON.stringify(activation),
+      });
+      return routeSchema.parse(await response.json());
+    },
+  };
+}

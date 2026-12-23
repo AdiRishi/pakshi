@@ -28,7 +28,7 @@ const manifest = {
   ...site,
   packageManager: workspace.packageManager,
   engines: workspace.engines,
-  scripts: { ...site.scripts, dev: "pakshi dev", check: "pakshi check" },
+  scripts: { ...site.scripts, build: "pakshi build", dev: "pakshi dev", check: "pakshi check" },
   dependencies: installedVersions(site.dependencies),
   devDependencies: { ...installedVersions(site.devDependencies), [cli.name]: cli.version },
 };

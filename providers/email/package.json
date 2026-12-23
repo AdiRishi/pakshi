@@ -10,9 +10,11 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@pakshi/email-service": "workspace:*"
+    "@pakshi/email-service": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }

@@ -1,0 +1,159 @@
+import { activationSchema, maxUploadBytes, type Project } from "@repo/cloud-contract";
+import {
+  digestSchema,
+  operatorSchema,
+  type Route,
+  routeKey,
+  routeSchema,
+  runtimeName,
+  siteName,
+} from "@repo/domains";
+import { decodeBuild } from "@repo/release-format";
+
+const createOnly = new Headers({ "If-None-Match": "*" });
+
+export async function release(bucket: R2Bucket, target: Project) {
+  const key = routeKey(target.hostname);
+  const object = await bucket.get(key);
+  if (!object) return { route: null, key, onlyIf: createOnly };
+  const route = routeSchema.parse(await object.json());
+  if (
+    route.hostname !== target.hostname ||
+    route.project !== target.project ||
+    route.environment !== target.environment ||
+    route.owner !== target.owner
+  ) {
+    throw new Error("The saved route belongs to a different project or owner.");
+  }
+  return { route, key, onlyIf: { etagMatches: object.etag } };
+}
+
+function builds(target: Project) {
+  return `builds/${target.environment}/${target.project}/`;
+}
+
+export async function list(bucket: R2Bucket, target: Project) {
+  const prefix = builds(target);
+  const ids = [];
+  let page = await bucket.list({ prefix });
+  for (;;) {
+    for (const object of page.objects) ids.push(object.key.slice(prefix.length));
+    if (!page.truncated) return Response.json(ids);
+    page = await bucket.list({ prefix, cursor: page.cursor });
+  }
+}
+
+const missing = () => new Response("Build not found", { status: 404 });
+
+export async function get(bucket: R2Bucket, target: Project, id: string) {
+  if (!digestSchema.safeParse(id).success) return missing();
+  const object = await bucket.get(builds(target) + id);
+  if (!object) return missing();
+  return new Response(object.body, {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "X-Pakshi-Uploaded-By": operatorSchema.parse(object.customMetadata?.uploadedBy),
+    },
+  });
+}
+
+export async function upload(
+  bucket: R2Bucket,
+  target: Project,
+  id: string,
+  uploadedBy: string,
+  request: Request,
+) {
+  const length = request.headers.get("Content-Length");
+  if (!length) return new Response("Missing content length", { status: 411 });
+  if (Number(length) > maxUploadBytes) return new Response("Build exceeds 8 MiB", { status: 413 });
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  try {
+    if (decodeBuild(bytes).id !== id) return new Response("Unexpected build ID", { status: 400 });
+  } catch {
+    return new Response("Invalid release build", { status: 400 });
+  }
+  // A retry of the same content must preserve the original source attribution.
+  await bucket.put(builds(target) + id, bytes, {
+    onlyIf: createOnly,
+    customMetadata: { uploadedBy },
+  });
+  return new Response(null, { status: 204 });
+}
+
+const stale = () => new Response("Project or deployment changed", { status: 409 });
+
+export interface SiteNamespace {
+  get(...args: Parameters<DispatchNamespace["get"]>): {
+    fetch(request: Request): Promise<Response>;
+  };
+}
+
+async function ready(sites: SiteNamespace, route: Route, expected: string) {
+  const worker = sites.get(route.site, {}, { limits: { cpuMs: 100, subRequests: 50 } });
+  const request = new Request(`https://${route.hostname}/api/ready`, { redirect: "manual" });
+  const response = await worker.fetch(request);
+  if (response.status !== 200 || response.redirected || !response.body) return false;
+
+  // Limit the untrusted response to the 64 ASCII bytes of the expected digest.
+  const bytes = new Uint8Array(expected.length);
+  let offset = 0;
+  for await (const chunk of response.body) {
+    if (offset + chunk.byteLength > bytes.length) return false;
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  if (
+    offset !== bytes.length ||
+    !crypto.subtle.timingSafeEqual(bytes, new TextEncoder().encode(expected))
+  )
+    return false;
+  const page = await worker.fetch(
+    new Request(`https://${route.hostname}/`, { redirect: "manual" }),
+  );
+  await page.body?.cancel();
+  return page.status === 200 && !page.redirected;
+}
+
+export async function activate(
+  bucket: R2Bucket,
+  target: Project,
+  activatedBy: string,
+  request: Request,
+  sites: SiteNamespace,
+) {
+  const input = activationSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return new Response("Invalid activation", { status: 400 });
+  const { expectedReady, ...plan } = input.data;
+  if (
+    plan.owner !== target.owner ||
+    plan.hostname !== target.hostname ||
+    plan.environment !== target.environment
+  )
+    return stale();
+  if (!(await bucket.head(builds(target) + plan.buildId))) return missing();
+  const { route, key, onlyIf } = await release(bucket, target);
+  if ((route?.deployment ?? 0) !== plan.deployment) return stale();
+
+  const next = { ...plan, project: target.project, deployment: plan.deployment + 1 };
+  const record = routeSchema.parse({
+    ...next,
+    site: siteName(next),
+    runtime: runtimeName(target),
+    activatedBy,
+    accessDigest: target.accessDigest,
+    ...expiry(target),
+  });
+  if (!(await ready(sites, record, expectedReady))) {
+    return new Response("Staged site failed its Runtime readiness check", { status: 502 });
+  }
+  if (record.environment === "preview" && record.expiresAt <= Date.now()) {
+    return new Response("Preview expired", { status: 410 });
+  }
+  const saved = await bucket.put(key, JSON.stringify(record), { onlyIf });
+  return saved ? Response.json(record) : stale();
+}
+
+function expiry(target: Project) {
+  if (target.environment === "preview") return { expiresAt: target.expiresAt };
+}

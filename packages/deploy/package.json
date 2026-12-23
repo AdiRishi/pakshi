@@ -13,7 +13,8 @@
     "@repo/deployment-plan": "workspace:*",
     "@repo/migrations": "workspace:*",
     "@repo/provision": "workspace:*",
-    "@repo/publish-worker": "workspace:*"
+    "@repo/publish-worker": "workspace:*",
+    "@repo/release-format": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

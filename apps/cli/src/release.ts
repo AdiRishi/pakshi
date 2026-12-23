@@ -1,0 +1,97 @@
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+
+import { captureBuild, loadBuild } from "@repo/site-build";
+import { Argument, Command, Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+
+async function compile() {
+  execFileSync("pnpm", ["exec", "cf", "build"], { stdio: "inherit" });
+  return captureBuild();
+}
+
+export const build = Command.make("build", {}, () =>
+  Effect.tryPromise(async () => {
+    const release = await compile();
+    console.log(JSON.stringify({ buildId: release.id }));
+  }),
+).pipe(Command.withDescription("Compile and save the site, configuration and source together"));
+
+const target = {
+  accountId: Flag.String("account-id").pipe(Flag.withDescription("Cloudflare account ID")),
+  name: Flag.String("name").pipe(Flag.withDescription("Standalone Site Worker name")),
+};
+const publication = {
+  ...target,
+  simulateEmail: Flag.Boolean("simulate-email").pipe(
+    Flag.withDefault(false),
+    Flag.withDescription("Use a test inbox on a dedicated test environment"),
+  ),
+};
+
+interface Publication {
+  accountId: string;
+  name: string;
+  simulateEmail: boolean;
+}
+
+async function publishSite(
+  { accountId, name, simulateEmail }: Publication,
+  selected: Awaited<ReturnType<typeof loadBuild>>,
+) {
+  const { deploy } = await import("@repo/standalone");
+  const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
+  const {
+    PAKSHI_EMAIL_FROM: from,
+    PAKSHI_EMAIL_TO: to,
+    PAKSHI_EMAIL_DESTINATION: destination,
+  } = process.env;
+  const options = { accountId, name, runtimeSource, build: selected };
+  const release = await deploy(
+    simulateEmail
+      ? { ...options, mode: "simulated" }
+      : from && to && destination
+        ? { ...options, mode: "production", email: { from, to, destination } }
+        : { ...options, mode: "production" },
+  );
+  console.log(JSON.stringify(release));
+}
+
+export const deploy = Command.make(
+  "deploy",
+  {
+    ...publication,
+    prebuilt: Flag.Boolean("prebuilt").pipe(Flag.withDefault(false)),
+  },
+  (options) =>
+    Effect.tryPromise(async () =>
+      publishSite(options, options.prebuilt ? await loadBuild() : await compile()),
+    ),
+).pipe(Command.withDescription("Deploy a new or prebuilt site into your Cloudflare account"));
+
+export const publish = Command.make(
+  "publish",
+  {
+    ...publication,
+    buildId: Argument.String("build-id"),
+  },
+  (options) =>
+    Effect.tryPromise(async () => publishSite(options, await loadBuild(options.buildId))),
+).pipe(Command.withDescription("Publish the selected saved build without rebuilding"));
+
+export const rollback = Command.make(
+  "rollback",
+  {
+    ...target,
+    buildId: Argument.String("build-id").pipe(Argument.optional),
+  },
+  ({ name, accountId, buildId }) =>
+    Effect.tryPromise(async () => {
+      const { rollback } = await import("@repo/standalone");
+      const release = await rollback(
+        Option.isSome(buildId) ? { accountId, name, buildId: buildId.value } : { accountId, name },
+      );
+      console.log(JSON.stringify(release));
+    }),
+).pipe(Command.withDescription("Restore a previous site build and retain the live data"));

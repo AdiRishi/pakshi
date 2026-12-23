@@ -10,11 +10,12 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/protocol": "workspace:*",
-    "@repo/site-config": "workspace:*"
+    "@repo/forms-contract": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }

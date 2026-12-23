@@ -1,1 +1,1 @@
-export {};
+export { deploy, rollback } from "./deploy.ts";
