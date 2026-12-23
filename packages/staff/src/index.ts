@@ -57,6 +57,7 @@ export type FormSummary = Editable<Forms.FormSummary>;
 export type InboxItem = Editable<Forms.InboxItem>;
 export type InboxQuery = Forms.InboxQuery;
 export type InboxPage = Editable<Forms.InboxPage>;
+export type RetentionDays = Forms.Retention["days"];
 export type SubmissionDetail = Editable<Forms.SubmissionDetail>;
 
 export function localizeQuestion(question: Question, locale?: string): Question;
@@ -84,6 +85,7 @@ type StaffInput =
   | Draft
   | Pick<Draft, "version">
   | Forms.InboxChange
+  | Forms.Retention
   | Content.Write
   | Content.Decision
   | Media.MediaUpdate
@@ -260,6 +262,11 @@ export function createStaffClient(base: URL) {
     inbox(query: InboxQuery = {}) {
       return request<InboxPage>("inbox?" + search(query));
     },
+    exportUrl(query: Omit<InboxQuery, "cursor"> & { form: string }) {
+      const params = search(query);
+      params.delete("cursor");
+      return new URL("inbox/export?" + params, base).href;
+    },
     async open(receipt: string) {
       const detail = await request<SubmissionDetail>("submissions/" + segment(receipt));
       // Managed Studio can run against a Runtime deployed before file questions.
@@ -274,11 +281,20 @@ export function createStaffClient(base: URL) {
     async mark(receipt: string, change: Forms.InboxChange) {
       await send("inbox/" + segment(receipt), "PATCH", change);
     },
+    async deleteSubmission(receipt: string) {
+      await send("submissions/" + segment(receipt), "DELETE");
+    },
     retry(receipt: string) {
       return request<{ retried: boolean }>("submissions/" + segment(receipt) + "/retry", "POST");
     },
     forms() {
       return request<FormSummary[]>("forms");
+    },
+    retention(form: string) {
+      return request<Editable<Forms.Retention>>("forms/" + segment(form) + "/retention");
+    },
+    async setRetention(form: string, days: RetentionDays) {
+      await send("forms/" + segment(form) + "/retention", "PUT", { days });
     },
     draft(id: string) {
       return request<Draft>("forms/" + segment(id) + "/draft");

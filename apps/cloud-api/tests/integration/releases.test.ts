@@ -328,6 +328,7 @@ it("authenticates staff separately and selects the Runtime and its private crede
     path: "/submissions",
     environment: "production",
     authorization: "Bearer runtime-credential",
+    permissions: '["inbox.read"]',
   });
   const other = await staff("other/staff/submissions", "kim");
   expect(await other.json()).toMatchObject({
@@ -443,6 +444,63 @@ it("uses current project grants and sends only verified staff details to the Run
   );
   expect(removal.ok).toBe(true);
   expect((await send(inbox())).status).toBe(401);
+});
+
+it("keeps new grants off requests to older Runtimes", async () => {
+  const { admin } = await inviteInboxReader();
+  expect(admin.session.permissions).toContain("inbox.delete");
+  const inbox = await send(new Request(staffBase + "inbox", { headers: admin.headers }));
+  expect(await inbox.json()).toMatchObject({ permissions: '["inbox.read"]' });
+  const schedule = await post("content/walks/one/schedule", { Authorization: "Bearer lee" }, {});
+  expect(await schedule.json()).toMatchObject({ permissions: '["content.publish"]' });
+});
+
+it("allows readers to export but requires a separate grant to delete or set retention", async () => {
+  const { admin, reader } = await inviteInboxReader();
+  const search = "?form=enquiry&status=unread&q=hill";
+  const csv = await send(
+    new Request(staffBase + "inbox/export" + search, { headers: reader.headers }),
+  );
+  expect(await csv.json()).toMatchObject({
+    path: "/inbox/export",
+    search,
+    permissions: '["inbox.read"]',
+  });
+  const update = (permissions: string[]) =>
+    send(
+      new Request(staffBase + "team/" + reader.session.id, {
+        method: "PUT",
+        headers: { ...admin.headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ permissions }),
+      }),
+    );
+  const operations = [
+    ["DELETE", "submissions/first"],
+    ["GET", "forms/enquiry/retention"],
+    ["PUT", "forms/enquiry/retention"],
+  ] as const;
+  const request = (method: string, path: string, headers: Record<string, string>) =>
+    send(
+      new Request(staffBase + path, {
+        method,
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: method === "PUT" ? JSON.stringify({ days: 30 }) : null,
+      }),
+    );
+  expect((await update(["inbox.read", "inbox.manage", "forms.publish"])).ok).toBe(true);
+  for (const [method, path] of operations) {
+    expect((await request(method, path, reader.headers)).status).toBe(403);
+    expect((await request(method, path, { Authorization: "Bearer sam" })).status).toBe(403);
+  }
+  expect((await update(["inbox.delete"])).ok).toBe(true);
+  expect((await request("GET", "inbox/export" + search, reader.headers)).status).toBe(403);
+  for (const [method, path] of operations) {
+    const response = await request(method, path, reader.headers);
+    expect(await response.json()).toMatchObject({
+      path: "/" + path,
+      permissions: '["inbox.delete"]',
+    });
+  }
 });
 
 it("only forwards attachment downloads for current inbox readers in the same project", async () => {
@@ -692,7 +750,7 @@ it("forwards uploads only with current media access and the original multipart b
     bytes: [0, 42, 255],
     alt: "Île aux Aigrettes",
     cookie: null,
-    permissions: JSON.stringify(owner.session.permissions),
+    permissions: '["media.manage"]',
   });
   const file = new Request(staffBase + "media/harbour/small", { headers: editor.headers });
   const photo = await send(file);

@@ -8,7 +8,7 @@ import {
   runtimeName,
   setDomain,
 } from "@repo/domains";
-import { mediaUploadType, permissions, permitsModule, type Session } from "@repo/permissions";
+import { mediaUploadType, moduleGrants, permissions, type Permission } from "@repo/permissions";
 import { authorize, canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
@@ -57,7 +57,7 @@ async function proxyStaff(
   request: Request,
   env: Bindings,
   target: Project,
-  session?: Pick<Session, "id" | "permissions">,
+  session?: { id: string; permissions: readonly Permission[] },
 ) {
   const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
   const token = tokens[target.project];
@@ -67,14 +67,16 @@ async function proxyStaff(
   url.pathname = pathname;
   url.search = search;
   const headers = new Headers({ Authorization: `Bearer ${token}` });
+  if (session) {
+    const grants = moduleGrants(request, session.permissions);
+    if (!grants.length) return forbidden();
+    headers.set("X-Pakshi-Staff", session.id);
+    headers.set("X-Pakshi-Permissions", JSON.stringify(grants));
+  }
   if (request.method === "POST" && pathname === "/media") {
     const type = mediaUploadType(request);
     if (!type) return new Response("Expected a multipart upload", { status: 415 });
     headers.set("Content-Type", type);
-  }
-  if (session) {
-    headers.set("X-Pakshi-Staff", session.id);
-    headers.set("X-Pakshi-Permissions", JSON.stringify(session.permissions));
   }
   const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
   const route = preview ? (await release(env.RELEASES, target)).route : null;
@@ -104,6 +106,16 @@ async function enabledModules(env: Bindings, target: Project) {
   if (!result.ok) throw new Error("Could not load project modules");
   return z.array(z.string()).parse(await result.json());
 }
+
+const staffOperatorGrants: readonly Permission[] = [
+  "inbox.read",
+  "inbox.manage",
+  "forms.edit",
+  "forms.publish",
+  "content.edit",
+  "content.publish",
+  "media.manage",
+];
 
 async function staff(
   request: Request,
@@ -138,12 +150,13 @@ async function staff(
       if (role !== "owner" || method !== "GET") return forbidden();
       return proxyStaff(scoped, env, target);
     }
-    const testInbox = path === "/test-inbox" && (method === "GET" || method === "PUT");
-    if (!testInbox && !permitsModule(scoped, permissions)) return forbidden();
-    const operator = path.startsWith("/content/")
-      ? { id: "operator:" + actor, permissions: [...permissions] }
-      : undefined;
-    return proxyStaff(scoped, env, target, operator);
+    if (path === "/test-inbox" && (method === "GET" || method === "PUT")) {
+      return proxyStaff(scoped, env, target);
+    }
+    return proxyStaff(scoped, env, target, {
+      id: "operator:" + actor,
+      permissions: role === "owner" ? permissions : staffOperatorGrants,
+    });
   }
   const session =
     (path === "/session" && (method === "GET" || method === "POST")) ||

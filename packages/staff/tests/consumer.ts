@@ -7,6 +7,7 @@ import {
   type Answers,
   type FormSummary,
   type Question,
+  type RetentionDays,
   type StaffClient,
 } from "@pakshi/staff";
 
@@ -43,4 +44,17 @@ export async function reviewSubmission(staff: StaffClient, receipt: string) {
       ? staff.attachmentUrl(receipt, question.id)
       : answers[question.id],
   }));
+}
+
+export function exportUnread(staff: StaffClient, form: string, q: string): string {
+  return staff.exportUrl({ form, status: "unread", q });
+}
+
+export async function updateRetention(staff: StaffClient, form: string, days: RetentionDays) {
+  const current = await staff.retention(form);
+  if (current.days !== days) await staff.setRetention(form, days);
+}
+
+export function deleteSubmission(staff: StaffClient, receipt: string): Promise<void> {
+  return staff.deleteSubmission(receipt);
 }
