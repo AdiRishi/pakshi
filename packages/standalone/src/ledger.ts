@@ -33,7 +33,7 @@ const runtime = Schema.Union([
   Schema.Struct({
     ...runtimeFields,
     major: Schema.Natural,
-    sdk: Schema.Literal("modules-v2"),
+    sdk: Schema.Literals(["legacy", "modules-v2"]),
     providerFingerprint: Schema.NonEmptyString,
   }),
   Schema.Struct({ ...runtimeFields, fingerprint: Schema.NonEmptyString }),

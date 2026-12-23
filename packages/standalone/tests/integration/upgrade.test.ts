@@ -7,7 +7,7 @@ import { CloudflareError } from "@repo/publish-worker";
 import { encodeBuild } from "@repo/release-format";
 import { deploy, readStandalone, reconcile, rollback, upgrade } from "@repo/standalone";
 
-import { cloud, legacyInstallation, publish, save, target } from "./host.ts";
+import { cloud, forms, legacyInstallation, publish, save, target } from "./host.ts";
 
 const upgradeOptions = {
   ...target,
@@ -59,6 +59,44 @@ await test("upgrading a legacy Runtime requires the original provider settings a
   assert.equal(readFileSync(secret, "utf8"), previous);
   const next = await deploy(options, host);
   assert.equal(next.runtimeVersion, upgraded.runtimeVersion);
+});
+
+await test("an older Forms database stays on its working Runtime until retention is installed", async (context) => {
+  const { host, options, first, active } = await legacyInstallation(context, {
+    auth: { id: "auth" },
+    forms,
+  });
+  const send = host.fetch;
+  host.fetch = async (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.pathname.endsWith("/d1/database/db-1/query"))
+      return Response.json({
+        success: true,
+        result: [{ success: true, results: [{ forms: 4, retention: 0 }] }],
+      });
+    return send(input, init);
+  };
+  await assert.rejects(upgrade(options, host), /Forms retention/u);
+  assert.equal(active.get("walks-runtime")?.versionId, first.runtimeVersion);
+  assert.deepEqual(await reconcile(target, host), { status: "none" });
+});
+
+await test("a new private records build requires an explicit upgrade of a legacy Runtime", async (context) => {
+  const { host, options, first, active } = await legacyInstallation(context, {
+    auth: { id: "auth" },
+    data: {
+      id: "data",
+      collections: { visits: { label: "Visits", fields: { date: "date" }, managed: {} } },
+    },
+  });
+  const next = { ...options, build: save("history", options.build.config) };
+  await deploy(options, host);
+  await assert.rejects(deploy(next, host), /pakshi upgrade/u);
+  assert.equal(active.get("walks-runtime")?.versionId, first.runtimeVersion);
+  const upgraded = await upgrade(options, host);
+  const release = await deploy(next, host);
+  assert.equal(release.runtimeVersion, upgraded.runtimeVersion);
+  assert.equal(release.buildId, next.build.id);
 });
 
 await test("an upgrade needs an installed site, a compatible SDK and the installed Pakshi major", async (context) => {

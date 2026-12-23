@@ -192,6 +192,7 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
     name: "walks-runtime",
     versionId: installed,
     source: "export default {}",
+    forms: true,
   });
   expect(result).toBe(upgraded);
   expect(deploy).toBe("false");
@@ -213,6 +214,18 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
   });
 });
 
+test("a Forms upgrade needs the installed replay secret", async () => {
+  api(() => success({ id: installed, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] }));
+  await expect(
+    stageRuntimeUpgrade(auth, {
+      name: "walks-runtime",
+      versionId: installed,
+      source: "new",
+      forms: true,
+    }),
+  ).rejects.toThrow(/Forms replay secret/);
+});
+
 test("an upgrade cannot replace a missing staff secret or inherit from a different version", async () => {
   for (const response of [
     { id: installed, bindings: [{ name: "STAFF_TOKEN", type: "secret_text" }] },
@@ -222,7 +235,12 @@ test("an upgrade cannot replace a missing staff secret or inherit from a differe
       path === versions + "/" + installed ? success(response) : success({ id: "staged" }),
     );
     await expect(
-      stageRuntimeUpgrade(auth, { name: "walks-runtime", versionId: installed, source: "new" }),
+      stageRuntimeUpgrade(auth, {
+        name: "walks-runtime",
+        versionId: installed,
+        source: "new",
+        forms: false,
+      }),
     ).rejects.toThrow(/Runtime bindings/);
   }
 });

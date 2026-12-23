@@ -64,6 +64,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   const { owner, switching, runtime: installed } = ledger.state;
   const source = !installed && settings ? await settings.assemble() : undefined;
   const workers = await connect(ledger, host);
+  await workers.verifyDatabase();
   const { auth, runtimeName, site, staff, headers } = workers;
   const verified =
     settings && installed
@@ -98,6 +99,15 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (previous) checkCompatibility(previous, build);
   else if (installed && installed.buildId !== build.id)
     checkCompatibility(await loadBuild(installed.buildId), build);
+  if (
+    build.config.data &&
+    verified &&
+    "sdk" in verified &&
+    verified.sdk === "legacy" &&
+    verified.buildId !== build.id &&
+    !releases.some((release) => release.buildId === build.id)
+  )
+    throw new Error("Run pakshi upgrade before publishing new code that uses private records.");
   let expectedSite: Deployment | undefined = current ?? ledger.state.siteBinding ?? undefined;
   let siteTarget = ledger.state.siteTarget;
   if (!expectedSite && !siteTarget && build.config.data) {

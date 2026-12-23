@@ -153,11 +153,14 @@ export function cloud(context: TestContext) {
   return { host, active, builds, sources, resetToken };
 }
 
-export async function legacyInstallation(context: TestContext) {
+export async function legacyInstallation(
+  context: TestContext,
+  config: ReleaseBuild["config"] = { auth: { id: "auth" } },
+) {
   const cloudflare = cloud(context);
   const { host, active } = cloudflare;
   const options = {
-    ...publish(save("members", { auth: { id: "auth" } })),
+    ...publish(save("members", config)),
     mode: "production" as const,
     authEmailFrom: "members@example.com",
   };

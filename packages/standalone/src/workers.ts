@@ -36,7 +36,8 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
   const staff = `https://${runtimeName}.${subdomain}.workers.dev/`;
   const headers = { authorization: `Bearer ${ledger.staffToken}` };
 
-  if (database) {
+  async function verifyDatabase() {
+    if (!database) return;
     const existing = parseDatabase(
       await host.cloudflare(auth, `/d1/database/${encodeURIComponent(database.databaseId)}`),
     );
@@ -105,6 +106,7 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     staff,
     headers,
     verify,
+    verifyDatabase,
     activate,
     resolveActivation,
     initialize,

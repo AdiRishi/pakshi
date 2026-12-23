@@ -1,5 +1,6 @@
 import { probe } from "@repo/deploy";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
+import { cloudflareSource } from "@repo/recovery-kit";
 import { loadBuild } from "@repo/site-build";
 
 import { openLedger, verifyDeployment } from "./ledger.ts";
@@ -20,6 +21,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   const build = await loadBuild(current.buildId);
   const settings = runtimeSettings(options, build.config);
   const workers = await connect(ledger, host);
+  await workers.verifyDatabase();
   const { auth, runtimeName, staff, headers } = workers;
   await workers.verify(name, current);
   const installed = await settings.verify(runtime, ledger.staffToken, () =>
@@ -33,11 +35,19 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   let pending = ledger.state.upgrading;
   if (!pending) {
     await verifiedStorage(auth, ledger, build.config, host);
+    if (build.config.forms && installed.sdk === "legacy") {
+      const source = cloudflareSource({ ...auth, databaseId: database.databaseId }, host.fetch);
+      if (!(await source.hasFormRetention?.()))
+        throw new Error(
+          "This installation predates Forms retention. Install the retention tables and replay secret with a compatible intermediate release before upgrading.",
+        );
+    }
     await probe(host.fetch, new URL("/modules", staff), { headers });
     const versionId = await host.stageRuntimeUpgrade(auth, {
       name: runtimeName,
       versionId: runtime.versionId,
       source: await settings.assemble(),
+      forms: Boolean(build.config.forms),
     });
     await workers.verify(name, current);
     await workers.verify(runtimeName, { id: runtime.id, versionId: runtime.versionId });
@@ -54,7 +64,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   await workers.initialize(runtime.runId, live.versionId);
   const confirmed = await workers.confirm(build.id, runtime.runId, current, live);
   ledger.save({
-    runtime: { ...installed, ...live, buildId: build.id },
+    runtime: { ...installed, ...settings.identity(ledger.staffToken), ...live, buildId: build.id },
     upgrading: null,
     upgrades: (upgrades ?? 0) + 1,
   });

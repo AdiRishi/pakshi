@@ -37,7 +37,7 @@ export function runtimeSettings(options: RuntimeOptions, config: ReleaseBuild["c
         });
         if (fingerprint !== previous)
           throw new Error("Cannot verify the installed Runtime source and provider settings.");
-        return { ...installed, ...identity(staffToken, 0) };
+        return { ...installed, ...identity(staffToken, 0), sdk: "legacy" as const };
       }
       if (runtime.providerFingerprint !== identity(staffToken).providerFingerprint)
         throw new Error("Restore the installed Runtime provider settings before continuing.");

@@ -20,6 +20,9 @@ import { cloud, forms, legacyInstallation, publish, save, target } from "./host.
 await test("writes the selected member's reset link only to a private file for the verified Runtime", async (context) => {
   const { host, active, resetToken } = cloud(context);
   const { stateDirectory } = await deploy(publish(save("calendar")), host);
+  host.cloudflare = async () => {
+    throw new Error("D1 metadata access denied.");
+  };
   const selected = { ...target, email: "ada@example.com" };
   const result = await resetStaffPassword(selected, host);
   assert.deepEqual(Object.keys(result), ["resetFile"]);

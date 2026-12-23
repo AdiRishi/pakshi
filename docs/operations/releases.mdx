@@ -85,6 +85,10 @@ Publishing code never copies data from a preview into production. Staff publish 
 
 Installing a newer CLI leaves the deployed Runtime in place. Use `pakshi upgrade` to install the Runtime that comes with the CLI. The command supports the `modules-v2` SDK contract within the installed Pakshi major version.
 
+On an older installation that only recorded a bundle fingerprint, upgrade before publishing a new site build with private records. The host cannot establish which query and edit operations the installed Runtime supports. You can still retry an existing release or roll back to a previously deployed build.
+
+For Forms, the upgrade requires the retention tables and the original replay secret. Sites that predate retention need a compatible intermediate release to install them. The CLI stops before it moves traffic if either prerequisite is missing.
+
 1. Use the site's original private `.pakshi` directory. Keep the saved build for the last confirmed deployment, even if you have built the site again since then.
 2. Supply the same email and webhook settings you used to publish. For a site with approved extensions, set [`PAKSHI_CATALOGUE`](/architecture/modules#install-an-independent-module) to the trusted catalogue.
 3. Set `SITE` to the Site Worker name. If the site uses simulated delivery, add `--simulate-email` to the command.
