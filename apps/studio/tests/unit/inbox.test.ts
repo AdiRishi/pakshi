@@ -1,3 +1,4 @@
+import type { FormSummary, InboxItem } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
 import { contactOf, summarize } from "../../src/inbox/summary.ts";
@@ -41,4 +42,47 @@ it("keeps a past text answer readable when a question now accepts numbers", () =
     "en",
   );
   expect(summary.rest).toEqual(["four adults"]);
+});
+
+it("shows choices in the words the visitor read and leaves out bare ticks", () => {
+  const item: InboxItem = {
+    form: "walk",
+    receipt: "walk-2",
+    submittedAt: 1000,
+    revision: 1,
+    read: false,
+    archived: false,
+    notification: null,
+    locale: "fr",
+    answers: {
+      email: "guide@example.com",
+      dog: true,
+      extras: ["lunch", "photos"],
+      distance: 4.125,
+    },
+  };
+  const form: FormSummary = {
+    id: "walk",
+    revision: 1,
+    controls: ["email", "checkbox", "multiChoice", "number"],
+    required: {},
+    locales: ["en", "fr"],
+    notification: null,
+    questions: [
+      { id: "email", label: "Email", control: "email" },
+      { id: "dog", label: "Bringing a dog", control: "checkbox" },
+      {
+        id: "extras",
+        label: "Extras",
+        control: "multiChoice",
+        options: ["lunch", "photos"],
+        optionLabels: { lunch: "Packed lunch", photos: "Photos" },
+        translations: { fr: { optionLabels: { lunch: "Panier-repas" } } },
+      },
+      { id: "distance", label: "Distance", control: "number" },
+    ],
+  };
+  expect(summarize(item, form, "en").rest).toEqual(["Panier-repas, Photos", "4.125"]);
+  // The live labels may no longer mean what they did when an earlier revision was sent.
+  expect(summarize(item, { ...form, revision: 2 }, "en").rest).toEqual(["lunch, photos", "4.125"]);
 });

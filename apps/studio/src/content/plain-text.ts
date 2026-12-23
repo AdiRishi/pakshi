@@ -36,7 +36,7 @@ function toPlainText(input: Input, reading: Reading): string {
     case "datetime":
       return input.value && formatMoment(Date.parse(input.value), locale);
     case "boolean":
-      return t(input.value ? "content.yes" : "content.no");
+      return t(input.value ? "common.yes" : "common.no");
     case "richText":
       return input.value.document ? richTextToPlain(input.value.document) : "";
     case "reference":

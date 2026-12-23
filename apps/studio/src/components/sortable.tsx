@@ -91,12 +91,22 @@ interface SortableRowProps {
   name: string;
   summary: ReactNode;
   disabled: boolean;
+  /** Sets a row apart when it introduces the ones below it. */
+  heading?: boolean;
   /** Sits beside the row, outside the button that expands it. */
   action?: ReactNode;
   panel?: { id: string; expanded: boolean; onToggle: () => void; children: ReactNode } | undefined;
 }
 
-export function SortableRow({ id, name, summary, disabled, action, panel }: SortableRowProps) {
+export function SortableRow({
+  id,
+  name,
+  summary,
+  disabled,
+  heading = false,
+  action,
+  panel,
+}: SortableRowProps) {
   const { t } = useTranslation();
   const sortable = useSortable({ id });
   return (
@@ -108,8 +118,9 @@ export function SortableRow({ id, name, summary, disabled, action, panel }: Sort
       }}
       className={clsx(
         "relative rounded-xl bg-white",
+        heading && "mt-5 first:mt-0",
         sortable.isDragging && "z-10 shadow-pop",
-        panel?.expanded && "my-2 ring-1 ring-line",
+        panel?.expanded && ["mb-2 ring-1 ring-line", !heading && "mt-2"],
       )}
     >
       <div className="hover:bg-mist flex items-stretch rounded-xl transition-colors duration-150">

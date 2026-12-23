@@ -1,4 +1,4 @@
-import type { FormSummary, InboxItem } from "@pakshi/staff";
+import { localizeQuestion, type FormSummary, type InboxItem } from "@pakshi/staff";
 
 import { formatAnswer, isEmail } from "../format.ts";
 
@@ -15,10 +15,13 @@ export function summarize(item: InboxItem, form: FormSummary | undefined, locale
   const questions = form?.revision === item.revision ? form.questions : [];
   const order = new Map(questions.map(({ id }, index) => [id, index]));
   const texts = Object.entries(item.answers)
+    // "Yes" says nothing without its question.
+    .filter(([, answer]) => answer !== true && answer !== false)
     .toSorted(([a], [b]) => (order.get(a) ?? order.size) - (order.get(b) ?? order.size))
     .map(([id, answer]) => {
-      const control = questions.find((question) => question.id === id)?.control;
-      return formatAnswer(answer, control, locale, "medium");
+      const question = questions.find((candidate) => candidate.id === id);
+      const asked = question && localizeQuestion(question, item.locale);
+      return formatAnswer(answer, asked, locale, "medium");
     })
     .filter((text) => text.trim());
   const title = contactOf(item.answers) ?? texts[0] ?? item.receipt;

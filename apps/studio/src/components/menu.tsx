@@ -21,13 +21,17 @@ export function Menu({ trigger, side = "bottom", align = "start", children }: Me
           collisionPadding={8}
           className="z-40 outline-none"
         >
-          <BaseMenu.Popup className="text-ink shadow-pop min-w-52 origin-(--transform-origin) rounded-xl bg-white p-1.5 transition duration-150 ease-out outline-none data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
+          <BaseMenu.Popup className="text-ink shadow-pop max-h-(--available-height) min-w-52 origin-(--transform-origin) overflow-y-auto rounded-xl bg-white p-1.5 transition duration-150 ease-out outline-none data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
   );
+}
+
+export function MenuSeparator() {
+  return <BaseMenu.Separator className="bg-line mx-2.5 my-1.5 h-px" />;
 }
 
 export function MenuItem(props: Omit<ComponentProps<typeof BaseMenu.Item>, "className">) {

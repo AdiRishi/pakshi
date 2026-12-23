@@ -13,19 +13,11 @@ import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
-import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
+import { capitalize, formatMoment } from "../format.ts";
+import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { ConflictDialog } from "./conflict-dialog.tsx";
-import {
-  capitalize,
-  entryQuery,
-  historyQuery,
-  unsaved,
-  useConfig,
-  useLanguageName,
-  usePlace,
-} from "./data.ts";
+import { entryQuery, historyQuery, unsaved, useConfig, usePlace } from "./data.ts";
 import { changedFields, collectionLabel, titleOf } from "./entries.ts";
 import { EntryTitle } from "./entry-title.tsx";
 import { FieldList } from "./fields.tsx";

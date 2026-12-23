@@ -3,6 +3,7 @@ import {
   Draft,
   DraftResult,
   PublishResult,
+  type Question,
   Submission,
   SubmissionDetail,
   SubmitInput,
@@ -18,7 +19,7 @@ export const preference = {
   label: "When would you like to start?",
   options: ["Morning", "Afternoon"],
   required: true,
-};
+} satisfies Question;
 
 export async function fillEnquiry(page: Page, site: string, email = answers.email) {
   await page.goto(site);
@@ -54,7 +55,11 @@ export async function openEnquiry(staff: APIRequestContext, receipt: string) {
   return Schema.decodeUnknownSync(SubmissionDetail)(await response.json());
 }
 
-export async function publishPreference(staff: APIRequestContext) {
+export function publishPreference(staff: APIRequestContext) {
+  return publishQuestions(staff, [preference]);
+}
+
+export async function publishQuestions(staff: APIRequestContext, additions: readonly Question[]) {
   const path = "forms/group-enquiry/draft";
   const response = await authenticatedResponse(staff.get(path));
   const draft = Schema.decodeUnknownSync(Draft)(await response.json());
@@ -62,7 +67,10 @@ export async function publishPreference(staff: APIRequestContext) {
     staff.put(path, {
       data: {
         version: draft.version,
-        questions: [...draft.questions.filter(({ id }) => id !== preference.id), preference],
+        questions: [
+          ...draft.questions.filter(({ id }) => !additions.some((q) => q.id === id)),
+          ...additions,
+        ],
       },
     }),
   );

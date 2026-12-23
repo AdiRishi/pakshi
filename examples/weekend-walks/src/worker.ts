@@ -23,9 +23,10 @@ const photoAddress = z.tuple([z.uuidv4(), z.enum(["small", "large"])]);
 const enquiry = z.object({
   revision: z.int().positive(),
   idempotencyKey: z.string().min(1),
+  locale: z.string().min(1).optional(),
   answers: z
     .object({ email: z.string(), places: z.number() })
-    .catchall(z.union([z.string(), z.number()])),
+    .catchall(z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
 });
 
 export default {

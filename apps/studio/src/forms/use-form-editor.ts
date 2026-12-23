@@ -5,56 +5,47 @@ import { useTranslation } from "react-i18next";
 
 import { api, describeError, formsQuery } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
-import {
-  changesBetween,
-  editable,
-  findProblems,
-  missingQuestions,
-  sameQuestions,
-  trimQuestions,
-  type EditableQuestion,
-} from "./questions.ts";
+import { findProblems, missingQuestions } from "./problems.ts";
+import { changesBetween, sameQuestions } from "./questions.ts";
+import { isQuestion, settle, toQuestions, toRows, type Row } from "./rows.ts";
 
 export function useFormEditor(form: FormSummary, initial: Draft) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [base, setBase] = useState(initial);
-  const [items, setItems] = useState(() => editable(initial.questions));
+  const [items, setItems] = useState(() => toRows(initial.questions, form));
   const [rejections, setRejections] = useState<ReadonlyMap<string, string>>(new Map());
   const [conflict, setConflict] = useState<Draft>();
 
-  const questions = trimQuestions(items.map(({ question }) => question));
-  const dirty = !sameQuestions(trimQuestions(base.questions), questions);
+  const questions = toQuestions(items, form);
   const problems = findProblems(form, items);
-  for (const { key, question } of items) {
-    const reason = rejections.get(question.id);
+  // A draft has no place for a step without questions, so comparing drafts would miss it.
+  const dirty =
+    !sameQuestions(base.questions, questions) ||
+    problems.values().some((found) => found.some(({ kind }) => kind === "stepEmpty"));
+  for (const { key, id } of items.filter(isQuestion)) {
+    const reason = rejections.get(id.trim());
     if (reason) problems.set(key, [...(problems.get(key) ?? []), { kind: "server", reason }]);
   }
 
-  function edit(next: EditableQuestion[]) {
+  function edit(next: Row[]) {
     setItems(next);
     setRejections(new Map());
   }
 
   /** Undo can run after later edits, so it reads the latest questions instead of a stale copy. */
-  function restoreAt(index: number, item: EditableQuestion) {
+  function restoreAt(index: number, item: Row) {
     setItems((current) => current.toSpliced(index, 0, item));
   }
 
-  function adopt(draft: Draft) {
+  function adopt(draft: Draft, live = form.questions) {
     setBase(draft);
     setConflict(undefined);
-    if (!sameQuestions(draft.questions, questions)) {
-      edit(editable(draft.questions));
-      return;
+    if (sameQuestions(draft.questions, questions)) {
+      setItems((current) => settle(current, items, live));
+    } else {
+      edit(toRows(draft.questions, { ...form, questions: live }));
     }
-    setItems((current) =>
-      current.map((item) =>
-        item.idFollowsLabel && items.some((saved) => saved.key === item.key)
-          ? { ...item, idFollowsLabel: false }
-          : item,
-      ),
-    );
   }
 
   async function resolveConflict() {
@@ -99,7 +90,7 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
         await resolveConflict();
         return result;
       }
-      adopt(await api.draft(form.id));
+      adopt(await api.draft(form.id), result.form.questions);
       return result;
     },
     onSuccess: (result) => {
@@ -123,6 +114,7 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
 
   return {
     items,
+    questions,
     edit,
     restoreAt,
     dirty,
@@ -133,7 +125,7 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
     saving: save.isPending,
     publish: publish.mutateAsync,
     publishing: publish.isPending,
-    discard: () => edit(editable(base.questions)),
+    discard: () => edit(toRows(base.questions, form)),
     conflict: conflict && {
       changes: changesBetween(conflict.questions, questions),
       keepMine: () => save.mutate(conflict.version),

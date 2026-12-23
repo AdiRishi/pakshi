@@ -8,9 +8,9 @@ import { useTranslation } from "react-i18next";
 
 import { formsQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
-import { controlClass } from "../components/field.tsx";
 import { SearchBox } from "../components/search-box.tsx";
 import { Segments } from "../components/segments.tsx";
+import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { displayName, formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
@@ -84,14 +84,13 @@ function Filters() {
         ]}
       />
       {(forms.length > 1 || search.form) && (
-        <select
+        <Select
           aria-label={t("inbox.form")}
           value={search.form ?? ""}
           onChange={(event) => {
             const form = event.target.value || undefined;
             navigate({ to: ".", search: (previous) => ({ ...previous, form }) }).catch(reportError);
           }}
-          className={controlClass}
         >
           <option value="">{t("inbox.allForms")}</option>
           {forms.map(({ id }) => (
@@ -99,7 +98,7 @@ function Filters() {
               {displayName(id)}
             </option>
           ))}
-        </select>
+        </Select>
       )}
     </header>
   );
