@@ -7,7 +7,7 @@ export async function startWithVisitors(
   bindings: ConstructorParameters<typeof Runtime>[1] & { SITE_ORIGIN: string; STAFF_TOKEN: string },
 ) {
   function staff(path: string, method = "GET") {
-    return new Request("https://staff/" + path, {
+    return new Request((bindings.STAFF_ORIGIN ?? "https://staff") + "/" + path, {
       method,
       headers: { Authorization: "Bearer " + bindings.STAFF_TOKEN },
     });

@@ -201,19 +201,24 @@ export async function handleSchema(env: ReleaseBindings, request: Request) {
       WHERE status<>'active' AND revision=excluded.revision AND deployment=excluded.deployment`)
       .bind(version, deployment, revision);
   } else if (pathname === "/schema/confirm") {
-    write = db
-      .prepare(`UPDATE collection_release SET status='active'
-      WHERE version=? AND deployment=? AND revision=? AND status<>'cancelled'
-      AND NOT EXISTS (SELECT 1 FROM collection_release WHERE deployment>? AND status<>'cancelled')`)
-      .bind(version, deployment, revision, deployment);
-  } else return new Response(null, { status: 404 });
-  if (!(await write.run()).meta.changes) return new Response("Release changed", { status: 409 });
-  if (pathname === "/schema/confirm") {
+    const latest = `version=? AND deployment=? AND revision=? AND status<>'cancelled'
+      AND NOT EXISTS (SELECT 1 FROM collection_release WHERE deployment>? AND status<>'cancelled')`;
+    const values = [version, deployment, revision, deployment];
+    const pending = await db
+      .prepare(`SELECT 1 FROM collection_release WHERE ${latest}`)
+      .bind(...values)
+      .first();
+    if (!pending) return new Response("Release changed", { status: 409 });
+    // Paid events wait for a pending release, so its handlers must be registered before it ends.
     const next = await projectRelease(env, revision);
     await Effect.runPromise(
       runtimeJobs(next, { deployment, preview: false }).configure(deployment),
     );
-  }
+    write = db
+      .prepare(`UPDATE collection_release SET status='active' WHERE ${latest}`)
+      .bind(...values);
+  } else return new Response(null, { status: 404 });
+  if (!(await write.run()).meta.changes) return new Response("Release changed", { status: 409 });
   return new Response(revision || version);
 }
 

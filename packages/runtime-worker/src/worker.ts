@@ -117,8 +117,9 @@ function assemble(
   context: ExecutionContext,
   release?: JobRelease,
   invokeJob?: InvokeJob,
+  handlersReady = false,
 ) {
-  const shop = store(env, context);
+  const shop = store(env, context, { handlersReady });
   const runs = workflows(env);
   const delivery = notifications(env);
   const signIn = siteAuth(env);
@@ -588,7 +589,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       content,
       shop,
       workflows,
-    } = assemble(env ?? this.env, this.ctx, selected?.release, invokeJob);
+    } = assemble(env ?? this.env, this.ctx, selected?.release, invokeJob, managed !== undefined);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     const jobs =
@@ -596,6 +597,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       (project || managed) &&
       (env.CONFIG.callbacks || selected?.release) &&
       runtimeJobs(env, selected?.release, invokeJob);
+    // A managed route can switch before its handlers are registered.
+    if (managed && jobs && selected.release)
+      await Effect.runPromise(jobs.configure(managed.deployment));
     await Promise.all([
       shop && Effect.runPromise(shop.drain),
       jobs && Effect.runPromise(jobs.recover(selected?.release?.deployment)),

@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { identifyGuest } from "./guests.ts";
-import { runtimeJobs, type ReleaseBindings } from "./release.ts";
+import { activeRelease, runtimeJobs, type ReleaseBindings } from "./release.ts";
 
 export interface ShopBindings extends ReleaseBindings {
   readonly PAYMENT_ATTEMPTS?: R2Bucket;
@@ -21,7 +21,10 @@ export interface ShopBindings extends ReleaseBindings {
 export function store(
   env: ShopBindings,
   context: ExecutionContext,
-  discounts: CheckoutOptions["discounts"] = {},
+  {
+    discounts = {},
+    handlersReady = false,
+  }: { discounts?: CheckoutOptions["discounts"]; handlersReady?: boolean } = {},
 ) {
   const { CONFIG: config, DB: db, PAYMENT_ATTEMPTS: attempts, SITE_ORIGIN: siteOrigin } = env;
   if (!config.payments) return;
@@ -42,8 +45,14 @@ export function store(
     offers,
     presentation,
     discounts,
-    enqueuePaid: ({ checkoutId: id, offer, recipientId, resources }) =>
-      runtimeJobs(env).emit(checkoutPaid({ id, offer, recipientId, resources })),
+    enqueuePaid: Effect.fnUntraced(function* ({ checkoutId: id, offer, recipientId, resources }) {
+      // The old handler list would discard this event, so leave it saved until the switch ends.
+      const ready = env.STAFF_PROJECT
+        ? yield* Effect.promise(async () => (await activeRelease(env)) !== undefined)
+        : handlersReady;
+      if (!ready) return yield* Effect.fail("The release's handlers are not registered yet.");
+      yield* runtimeJobs(env).emit(checkoutPaid({ id, offer, recipientId, resources }));
+    }),
     returnOrigin: new URL(returnPath, siteOrigin).href,
     provider: test.provider,
   });
@@ -103,7 +112,7 @@ export async function visitShop<K extends keyof Shop>(
   context: ExecutionContext,
   discounts?: CheckoutOptions["discounts"],
 ): Promise<Shop[K]["result"]> {
-  const shop = store(env, context, discounts);
+  const shop = store(env, context, { discounts });
   if (!shop) throw new Error("Payments are disabled.");
   const { checkout } = shop;
   const { commerce, orders, access, customers, subscriptions } = checkout;
