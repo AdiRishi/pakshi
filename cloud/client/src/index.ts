@@ -20,26 +20,18 @@ import {
 } from "@repo/domains";
 import { decodeBuild, encodeBuild, type ReleaseBuild } from "@repo/release-format";
 
+import { controlBase, ControlError } from "./http.ts";
+
+export { cloudOrigin, ControlError } from "./http.ts";
+export { createAccounts } from "./accounts.ts";
 export { controlConfigSchema, projectAccessSchema, type ControlConfig } from "@repo/cloud-contract";
-
-export class ControlError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 export function createControl(
   url: string,
   token: string,
   send = (request: Request) => fetch(request),
 ) {
-  const base = new URL(url);
-  if (base.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)) {
-    throw new Error("Use HTTPS for the control API.");
-  }
+  const base = controlBase(url);
   async function request(project: string, path: string, init?: RequestInit) {
     const endpoint = new URL(`/projects/${projectSchema.parse(project)}${path}`, base);
     const headers = new Headers(init?.headers);

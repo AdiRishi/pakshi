@@ -953,6 +953,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2625,12 +2628,18 @@ importers:
 
   packages/cli-session:
     dependencies:
-      '@repo/permissions':
+      '@repo/cloud-client':
         specifier: workspace:*
-        version: link:../permissions
-      '@repo/protocol':
+        version: link:../../cloud/client
+      '@repo/cloud-contract':
         specifier: workspace:*
-        version: link:../protocol
+        version: link:../../cloud/contract
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2641,6 +2650,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/contract-generator:
     dependencies:

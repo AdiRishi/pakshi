@@ -1,0 +1,140 @@
+import {
+  accountEmailSchema,
+  credentialInputSchema,
+  grantInputSchema,
+  issuedCredentialSchema,
+  loginChallengeSchema,
+  loginRequestSchema,
+  membershipInputSchema,
+  organizationMemberSchema,
+  organizationSchema,
+  projectInfoSchema,
+  projectInputSchema,
+  projectMemberSchema,
+  sessionScopesSchema,
+  visibleProjectSchema,
+} from "@repo/cloud-contract";
+import { operatorSchema, projectSchema } from "@repo/domains";
+import { z } from "zod";
+
+import { cloudOrigin, ControlError } from "./http.ts";
+
+const invitation = z.strictObject({
+  token: z.string().regex(/^[a-f0-9]{64}$/u),
+  expiresAt: z.int().positive(),
+});
+
+async function result<S extends z.ZodType>(response: Response, schema: S) {
+  const parsed = schema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new ControlError(response.status, "Unexpected Pakshi Cloud response.");
+  return parsed.data;
+}
+
+export function createAccounts(
+  url: string,
+  token?: string,
+  send = (request: Request) => fetch(request),
+) {
+  const base = cloudOrigin(url);
+  async function request(path: string, init?: RequestInit) {
+    const headers = new Headers(init?.headers);
+    if (token) headers.set("Authorization", "Bearer " + token);
+    if (init?.body) headers.set("Content-Type", "application/json");
+    const response = await send(
+      new Request(base + "/cloud" + path, {
+        ...init,
+        headers,
+        redirect: "manual",
+      }),
+    );
+    if (!response.ok) {
+      const plain = response.headers.get("Content-Type")?.startsWith("text/plain");
+      const message = plain && response.status < 500 ? await response.text() : "";
+      throw new ControlError(
+        response.status,
+        message || `Pakshi Cloud request failed (HTTP ${response.status}).`,
+      );
+    }
+    return response;
+  }
+
+  return {
+    async invite(email: string, activation: string) {
+      const response = await request("/auth/bootstrap", {
+        method: "POST",
+        headers: { "X-Pakshi-Activation": activation },
+        body: JSON.stringify({ email: accountEmailSchema.parse(email) }),
+      });
+      return result(response, invitation);
+    },
+    async startLogin(input: z.input<typeof loginRequestSchema>) {
+      const response = await request("/auth/device", {
+        method: "POST",
+        body: JSON.stringify(loginRequestSchema.parse(input)),
+      });
+      return result(response, loginChallengeSchema);
+    },
+    async scopes() {
+      const response = await request("/auth/scopes");
+      return response.status === 202 ? null : result(response, sessionScopesSchema);
+    },
+    async logout() {
+      await request("/auth/session", { method: "DELETE" });
+    },
+    async organizations() {
+      return result(await request("/organizations"), organizationSchema.array());
+    },
+    async createOrganization(organization: string) {
+      const response = await request("/organizations", {
+        method: "POST",
+        body: JSON.stringify({ organization: projectSchema.parse(organization) }),
+      });
+      return result(response, organizationSchema.pick({ organization: true }));
+    },
+    async members(organization: string) {
+      const response = await request(
+        `/organizations/${operatorSchema.parse(organization)}/members`,
+      );
+      return result(response, organizationMemberSchema.array());
+    },
+    async setMember(organization: string, input: z.input<typeof membershipInputSchema>) {
+      await request(`/organizations/${operatorSchema.parse(organization)}/members`, {
+        method: "PUT",
+        body: JSON.stringify(membershipInputSchema.parse(input)),
+      });
+    },
+    async projects() {
+      return result(await request("/projects"), visibleProjectSchema.array());
+    },
+    async createProject(input: z.input<typeof projectInputSchema>) {
+      const response = await request("/projects", {
+        method: "POST",
+        body: JSON.stringify(projectInputSchema.parse(input)),
+      });
+      return result(response, projectInfoSchema);
+    },
+    async grants(project: string) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/grants`);
+      return result(response, projectMemberSchema.array());
+    },
+    async grant(project: string, input: z.input<typeof grantInputSchema>) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/grants`, {
+        method: "PUT",
+        body: JSON.stringify(grantInputSchema.parse(input)),
+      });
+      return result(response, projectInfoSchema);
+    },
+    async issueCredential(project: string, input: z.input<typeof credentialInputSchema>) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/credentials`, {
+        method: "POST",
+        body: JSON.stringify(credentialInputSchema.parse(input)),
+      });
+      return result(response, issuedCredentialSchema);
+    },
+    async revokeCredential(project: string, id: string) {
+      await request(`/projects/${projectSchema.parse(project)}/credentials/${z.uuid().parse(id)}`, {
+        method: "DELETE",
+      });
+    },
+  };
+}
