@@ -52,7 +52,10 @@ function template(name: string) {
     engines: workspace.engines,
     scripts: { ...site.scripts, build: "pakshi build", dev: "pakshi dev", check: "pakshi check" },
     dependencies: installedVersions(example, site.dependencies),
-    devDependencies: { ...installedVersions(example, site.devDependencies), [cli.name]: cli.version },
+    devDependencies: {
+      ...installedVersions(example, site.devDependencies),
+      [cli.name]: cli.version,
+    },
   };
 }
 
