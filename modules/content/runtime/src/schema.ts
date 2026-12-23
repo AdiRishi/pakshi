@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { mediaReferenceSchema } from "@pakshi/media-runtime/references";
 import {
   isScalar,
   validateValues,
@@ -8,7 +9,6 @@ import {
   Field,
   type Fields,
 } from "@repo/content-contract";
-import { contentMediaTable } from "@repo/media-contract";
 import {
   IncompatibleSchema,
   legacyRows,
@@ -231,7 +231,6 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
       due INTEGER NOT NULL, PRIMARY KEY (id,locale)
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_due ON content_schedule(due)",
-    contentMediaTable,
     `CREATE TABLE IF NOT EXISTS content_links (
       collection TEXT NOT NULL, id TEXT NOT NULL REFERENCES content_entries(id),
       locale TEXT NOT NULL, field TEXT NOT NULL, position INTEGER NOT NULL,
@@ -254,7 +253,11 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
       projection(db, config, name, collection),
     ),
   );
-  return [...statements.map((statement) => db.prepare(statement)), ...projections];
+  return [
+    ...statements.map((statement) => db.prepare(statement)),
+    ...mediaReferenceSchema(db),
+    ...projections,
+  ];
 }
 
 export async function digest(text: string) {

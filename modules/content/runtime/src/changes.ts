@@ -1,4 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import { replaceMediaReferences } from "@pakshi/media-runtime/references";
 import {
   mediaReferences,
   type Collection,
@@ -161,20 +162,14 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
       db
         .prepare(`DELETE FROM content_links WHERE collection=? AND id=? AND locale=? AND ${guard}`)
         .bind(name, id, locale, version),
-      db
-        .prepare(`DELETE FROM content_media WHERE id=? AND locale=? AND ${guard}`)
-        .bind(id, locale, version),
+      ...replaceMediaReferences(db, {
+        id,
+        locale,
+        assets: withdrawn ? [] : mediaReferences(projection.fields, data).values(),
+        guard,
+        version,
+      }),
     );
-    if (!withdrawn) {
-      const ids = new Set(mediaReferences(projection.fields, data).values());
-      if (ids.size)
-        statements.push(
-          db
-            .prepare(`INSERT INTO content_media(asset,id,locale)
-            SELECT value,?,? FROM json_each(?) WHERE ${guard}`)
-            .bind(id, locale, JSON.stringify([...ids]), version),
-        );
-    }
     const links = references(projection, data).filter((link) => link.many);
     if (!withdrawn && links.length) {
       statements.push(
