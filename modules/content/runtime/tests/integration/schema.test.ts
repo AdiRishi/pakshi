@@ -304,6 +304,9 @@ it("counts hidden and system columns against the D1 limit", async () => {
   const previous = await saved(first.publish("walks", initial, actor));
   const last = phase("added", 15);
   await last.initialize();
+  const renamed = open({ distance: { type: "number", key: "original0" } }, [["distance"]]);
+  await renamed.initialize();
+  expect((await renamed.get("walks", previous.id, {}))?.data).toEqual({ distance: 10 });
   await expect(phase("overflow", 1).initialize()).rejects.toThrow(/walks.*100/u);
   const current = await last.draft("walks", previous.id, "en");
   assert(current);

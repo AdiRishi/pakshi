@@ -47,8 +47,8 @@ const build = sealBuild({
       collections: {
         bookings: {
           label: "Bookings",
-          fields: { places: "integer", requestedDates: "dates" },
-          managed: { confirmedDate: "date" },
+          fields: { partySize: { type: "integer", key: "places" }, requestedDates: "dates" },
+          managed: { date: { type: "date", key: "confirmedDate" } },
         },
       },
     },
@@ -172,7 +172,11 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(report.counts.records_626f6f6b696e6773, 1);
   assert.equal(report.counts.collection_fields, 4);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
-  assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, build.id);
+  const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
+  assert.equal(restored.id, build.id);
+  const bookings = restored.config.data?.collections.bookings;
+  assert.deepEqual(bookings?.fields.partySize, { type: "integer", key: "places" });
+  assert.deepEqual(bookings?.managed.date, { type: "date", key: "confirmedDate" });
   assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
   assert.equal(readFileSync(join(directory, "media", archived, "large"), "utf8"), "big");
   const file = join(directory, "database.sqlite");
@@ -180,10 +184,10 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(statSync(file).mode & 0o777, 0o400);
   using db = new DatabaseSync(file, { readOnly: true });
   const booking = db
-    .prepare(`SELECT field_706c61636573 AS places, field_657374696d617465 AS estimate
+    .prepare(`SELECT field_706c61636573 AS places, field_636f6e6669726d656444617465 AS confirmedDate, field_657374696d617465 AS estimate
     FROM records_626f6f6b696e6773 WHERE owner='visitor'`)
     .get();
-  assert.deepEqual({ ...booking }, { places: 3, estimate: 95 });
+  assert.deepEqual({ ...booking }, { places: 3, confirmedDate: "2027-01-03", estimate: 95 });
   assert.equal(
     db.prepare("SELECT definition FROM collection_fields WHERE name='estimate'").get()?.definition,
     "integer",
@@ -599,7 +603,7 @@ await test("an export cannot omit installed collection metadata", async () => {
   );
 });
 
-await test("content projections follow the release and schedules remain inert", async () => {
+await test("a restored release binds renamed Content fields to the saved projections and leaves schedules inert", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "content-"));
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
@@ -624,8 +628,26 @@ await test("content projections follow the release and schedules remain inert", 
     }),
     /database differ/,
   );
-  await createBackup({ directory: archive, identity, build: contentRelease, source });
+  const { content } = contentRelease.config;
+  assert.ok(content);
+  const selected = sealBuild({
+    ...contentRelease,
+    config: {
+      content: {
+        ...content,
+        collections: {
+          walks: {
+            publishing: true,
+            fields: { headline: { type: "text", key: "title", localized: true } },
+          },
+        },
+      },
+    },
+  });
+  await createBackup({ directory: archive, identity, build: selected, source });
   await restoreBackup({ archive, directory });
+  const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
+  assert.equal(restored.config.content?.collections.walks?.fields.headline?.key, "title");
   using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
   assert.equal(
     db.prepare("SELECT f_7469746c65 FROM content_live_77616c6b73 WHERE locale='fr'").get()
