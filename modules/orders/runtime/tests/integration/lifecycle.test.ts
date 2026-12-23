@@ -1,9 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
-import { makeOrders, type StockRestoration } from "../../src/index.ts";
-import { edit, map, parcel, place, setup, update } from "../orders.ts";
+import { edit, map, parcel, place, setup, update, withStock } from "../orders.ts";
 
 it.effect("a guest can collect a packed map and return it without a shop", () =>
   Effect.gen(function* () {
@@ -90,15 +88,7 @@ it.effect("only a packed shipment can be dispatched, tracked and delivered", () 
 
 it.effect("returns restock only the physical quantities received, once per accepted revision", () =>
   Effect.gen(function* () {
-    const stock = new Map<string, StockRestoration>();
-    const orders = makeOrders({
-      db: env.DB,
-      restoreStock: (request) =>
-        Effect.sync(() => {
-          stock.set(request.idempotencyKey, request);
-        }),
-    });
-    yield* orders.initialize();
+    const { orders, restored } = yield* withStock;
     const placed = yield* place(orders, parcel);
     const packed = yield* update(orders, { ...edit(placed), action: "pack" });
     const sent = yield* update(orders, { ...edit(packed), action: "dispatch" });
@@ -131,7 +121,7 @@ it.effect("returns restock only the physical quantities received, once per accep
         { variantId: "guide", quantity: 1 },
       ],
     });
-    expect([...stock.values()]).toMatchObject([
+    expect(restored()).toMatchObject([
       { reference: "quote-7", reason: "return", lines: one },
       { reference: "quote-7", reason: "return", lines: rest },
     ]);

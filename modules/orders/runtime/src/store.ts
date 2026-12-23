@@ -1,5 +1,12 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { Order, OrderPage, StaffOrder, type OrderList } from "@repo/orders-contract";
+import {
+  Order,
+  OrderPage,
+  StaffOrder,
+  type OrderList,
+  type OrderLookup,
+  type OrderByCheckout,
+} from "@repo/orders-contract";
 import { Schema } from "effect";
 
 export type Database = Pick<D1Database, "prepare" | "batch">;
@@ -83,15 +90,16 @@ export const detail = `${summary}, o.terms, o.tracking, o.returned`;
 const stockPending = `EXISTS (SELECT 1 FROM orders_actions a WHERE a.order_id = o.order_id
   AND a.restore IS NOT NULL AND a.restored_at IS NULL) AS stockPending`;
 
-export async function find(db: Database, orderId: string) {
+export async function find(db: Database, key: OrderLookup | OrderByCheckout) {
+  const byOrder = "orderId" in key;
   return readStaff(
     await db
       .prepare(`SELECT ${detail}, ${stockPending},
     o.buyer, o.payment_id AS paymentId, o.revision,
     (SELECT json_group_array(json_object('refundId', refund_id, 'refunded', refunded))
        FROM orders_refunds r WHERE r.order_id = o.order_id) AS refunds
-    FROM orders o WHERE o.order_id = ?`)
-      .bind(orderId)
+    FROM orders o WHERE ${byOrder ? "o.order_id" : "o.checkout_id"} = ?`)
+      .bind(byOrder ? key.orderId : key.checkoutId)
       .first(),
   );
 }

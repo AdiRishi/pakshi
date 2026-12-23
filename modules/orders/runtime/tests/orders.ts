@@ -80,6 +80,19 @@ export const setup = Effect.gen(function* () {
   return orders;
 });
 
+export const withStock = Effect.gen(function* () {
+  const receipts = new Map<string, Orders.StockRestoration>();
+  const orders = Orders.makeOrders({
+    db: env.DB,
+    restoreStock: (request) =>
+      Effect.sync(() => {
+        receipts.set(request.idempotencyKey, request);
+      }),
+  });
+  yield* orders.initialize();
+  return { orders, restored: () => [...receipts.values()] };
+});
+
 type Runtime = ReturnType<typeof Orders.makeOrders>;
 
 export const place = Effect.fnUntraced(function* (orders: Runtime, receipt: Orders.PaidOrder) {

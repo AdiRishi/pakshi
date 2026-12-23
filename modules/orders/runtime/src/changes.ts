@@ -1,6 +1,7 @@
 import {
   Order,
   OrderChange,
+  OrderRefund,
   StockRestoration,
   type OrderUpdate,
   type StaffOrder,
@@ -13,10 +14,12 @@ import { find, type Database } from "./store.js";
 export type RestoreStock = (request: StockRestoration) => Effect.Effect<void, string>;
 
 const decodeChange = Schema.decodeUnknownOption(OrderChange, { onExcessProperty: "error" });
+const decodeRefund = Schema.decodeUnknownOption(OrderRefund);
 const encodeChange = Schema.encodeSync(Schema.fromJsonString(OrderChange));
 const encodeReturned = Schema.encodeSync(Schema.fromJsonString(Order.fields.returned));
 const restore = Schema.fromJsonString(StockRestoration);
 const encodeRestore = Schema.encodeSync(Schema.NullOr(restore));
+const beforeHandover = "status IN ('placed', 'packed')";
 const pending = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Struct({
@@ -62,7 +65,7 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
     if (Option.isNone(decoded)) return { status: "invalid" };
     const change = decoded.value;
     const { orderId, revision } = change;
-    const order = yield* Effect.promise(() => find(db, orderId));
+    const order = yield* Effect.promise(() => find(db, { orderId }));
     if (!order) return { status: "missing" };
     const command = encodeChange(change);
     if (order.revision === revision) {
@@ -97,9 +100,52 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
     );
     if (!accepted) return { status: "conflict" };
     if (change.action === "cancel" || change.action === "return") yield* drain(orderId);
-    const current = yield* Effect.promise(() => find(db, orderId));
+    const current = yield* Effect.promise(() => find(db, { orderId }));
     return current ? { status: "updated", order: current } : { status: "missing" };
   });
 
-  return { update, drain };
+  const onRefund = Effect.fnUntraced(function* (input: OrderRefund) {
+    const decoded = decodeRefund(input);
+    if (Option.isNone(decoded)) return yield* Effect.fail("invalid" as const);
+    const { checkoutId, paymentId, buyer, amount, currency, refundId, refunded } = decoded.value;
+    const order = yield* Effect.promise(() => find(db, { checkoutId }));
+    if (!order) return yield* Effect.fail("missing" as const);
+    if (
+      order.paymentId !== paymentId ||
+      order.buyer !== buyer ||
+      order.amount !== amount ||
+      order.currency !== currency
+    )
+      return yield* Effect.fail("conflict" as const);
+
+    const { orderId, revision } = order;
+    const writes = [
+      db
+        .prepare(`INSERT INTO orders_refunds (order_id, refund_id, refunded) VALUES (?, ?, ?)
+        ON CONFLICT(order_id, refund_id) DO UPDATE SET refunded = excluded.refunded
+        WHERE excluded.refunded > orders_refunds.refunded`)
+        .bind(orderId, refundId, refunded),
+    ];
+    // Dispatch may have won since the payment check. Decide whether goods are
+    // still in hand in the same batch that records the verified total.
+    if (refunded === amount && restoreStock) {
+      writes.push(
+        db
+          .prepare(`INSERT INTO orders_actions (order_id, revision, restore)
+        SELECT order_id, revision, ? FROM orders WHERE order_id = ? AND ${beforeHandover}`)
+          .bind(request(order, { orderId, revision, action: "cancel" }), orderId),
+      );
+    }
+    writes.push(
+      db
+        .prepare(`UPDATE orders SET refunded = ?1, revision = ?2,
+      status = CASE WHEN ?1 = amount AND ${beforeHandover} THEN 'cancelled' ELSE status END
+      WHERE order_id = ?3 AND refunded < ?1`)
+        .bind(refunded, crypto.randomUUID(), orderId),
+    );
+    yield* Effect.promise(() => db.batch(writes));
+    if (refunded === amount) yield* drain(orderId);
+  });
+
+  return { update, drain, onRefund };
 }

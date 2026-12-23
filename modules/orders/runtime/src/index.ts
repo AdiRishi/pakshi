@@ -12,7 +12,7 @@ import { changes, type RestoreStock } from "./changes.js";
 import { detail, find, page, readOrder, tables, type Database } from "./store.js";
 
 export type * from "@repo/orders-contract/site";
-export type { PaidOrder, StockRestoration } from "@repo/orders-contract";
+export type { OrderRefund, PaidOrder, StockRestoration } from "@repo/orders-contract";
 
 export interface OrdersOptions {
   readonly db: Database;
@@ -34,7 +34,7 @@ async function digest(value: string) {
 }
 
 export function makeOrders({ db, restoreStock }: OrdersOptions) {
-  const { update, drain } = changes(db, restoreStock);
+  const { update, drain, onRefund } = changes(db, restoreStock);
   const initialize = () =>
     Effect.asVoid(Effect.promise(() => db.batch(tables.map((sql) => db.prepare(sql)))));
 
@@ -122,11 +122,12 @@ export function makeOrders({ db, restoreStock }: OrdersOptions) {
   });
 
   const staffOrder = (input: OrderLookup) =>
-    lookup(input) ? Effect.promise(() => find(db, input.orderId)) : Effect.succeed(null);
+    lookup(input) ? Effect.promise(() => find(db, input)) : Effect.succeed(null);
 
   return {
     initialize,
     fulfil,
+    onRefund,
     drain,
     site: { get, byCheckout },
     staff: { list, get: staffOrder, issueLink, update },
