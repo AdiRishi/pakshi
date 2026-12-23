@@ -13,8 +13,8 @@ export function ReturnDialog({ order, onClose }: { order: Order; onClose: () => 
   const change = useChange({ order, onClose });
   const [counts, setCounts] = useState<Readonly<Partial<Record<string, number>>>>({});
   const [checked, setChecked] = useState(false);
-  const { orderId, revision } = order;
-  const goods = returnable(order);
+  const { orderId, revision } = change.order;
+  const goods = returnable(change.order);
   const lines = goods.flatMap(({ variantId, left }) => {
     const quantity = Math.min(counts[variantId] ?? 0, left);
     return quantity ? [{ variantId, quantity }] : [];

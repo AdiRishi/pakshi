@@ -119,3 +119,55 @@ test("a guest keeps gift credit at sign-in and a staff refund reaches the linked
   await expect(recipient.getByText("This order was cancelled")).toBeVisible();
   await expect(recipient.getByText("We've refunded £5.80.")).toBeVisible();
 });
+
+test("retrying a return after a lost reply and a refresh records the goods once", async ({
+  createSite,
+  page,
+  browser,
+}) => {
+  await using run = await launchDemo(await createSite("returns", "weekend-walks"));
+  await page.goto(new URL("/en/shop", run.site).href);
+  const pack = page.getByRole("button", { name: "Add Postcards from the quay to basket" });
+  await pack.click();
+  await pack.click();
+  await page.getByRole("link", { name: "Basket (2)" }).click();
+  await page.getByRole("radio", { name: /Ferry steps/u }).check();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await page.getByRole("button", { name: /^Pay £/u }).click();
+  await page.getByRole("button", { name: "Simulate payment" }).click();
+  await expect(page.getByRole("heading", { name: "What you ordered" })).toBeVisible();
+
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: "Orders", exact: true }).click();
+  await owner.getByRole("link", { name: /Postcards from the quay/u }).click();
+  await owner.getByRole("button", { name: "Mark as packed" }).click();
+  await owner.getByRole("checkbox", { name: /Postcards from the quay/u }).check();
+  await owner.getByRole("dialog").getByRole("button", { name: "Mark as packed" }).click();
+  await owner.getByRole("button", { name: "Mark as collected" }).click();
+  await owner.getByRole("alertdialog").getByRole("button", { name: "Mark as collected" }).click();
+
+  await owner.getByRole("button", { name: "Record a return" }).click();
+  const dialog = owner.getByRole("dialog", { name: "Record a return" });
+  await dialog.getByRole("button", { name: /^One more/u }).click();
+  await owner.route(
+    (url) => url.pathname.endsWith("/orders/update"),
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const submit = dialog.getByRole("button", { name: "Record a return" });
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  const refreshed = owner.waitForResponse((response) => response.url().includes("/orders/"));
+  await owner.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await refreshed;
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  const another = owner.getByRole("button", { name: "Record a return" });
+  await expect(another).toBeVisible();
+  await another.click();
+  await expect(dialog.getByText("1 can come back")).toBeVisible();
+});

@@ -23,12 +23,15 @@ export function useChange({ order, onClose }: ChangeDialogProps) {
   const { t } = useTranslation();
   const change = useOrderChange(order.orderId, onClose);
   const status = change.data?.status;
+  // A retry after a lost reply must repeat the reviewed revision, even if the page has refreshed.
+  const [reviewed, setReviewed] = useState(order);
+  if (status === "conflict" && order.revision !== reviewed.revision) setReviewed(order);
   const problem = change.error
     ? describeError(t, change.error)
     : status && status !== "updated"
       ? t(`orders.problem.${status}`)
       : undefined;
-  return { ...change, problem };
+  return { ...change, order: reviewed, problem };
 }
 
 /** Goods to tick off while they go in the parcel. */
@@ -37,7 +40,7 @@ export function PackDialog({ order, onClose }: ChangeDialogProps) {
   const change = useChange({ order, onClose });
   const [packed, setPacked] = useState<readonly string[]>([]);
   const [checked, setChecked] = useState(false);
-  const { orderId, revision, terms } = order;
+  const { orderId, revision, terms } = change.order;
   const goods = terms.lines.filter(({ kind }) => kind === "physical");
   const complete = packed.length === goods.length;
 
@@ -83,7 +86,7 @@ export function DispatchDialog({ order, onClose }: ChangeDialogProps) {
   const change = useChange({ order, onClose });
   const [text, setText] = useState("");
   const locale = useLocale();
-  const { orderId, revision, terms } = order;
+  const { orderId, revision, terms } = change.order;
   const tracking = text.trim();
   return (
     <FormDialog
@@ -118,7 +121,7 @@ export function TrackDialog({ order, onClose }: ChangeDialogProps) {
   const change = useChange({ order, onClose });
   const [text, setText] = useState(order.tracking ?? "");
   const [checked, setChecked] = useState(false);
-  const { orderId, revision } = order;
+  const { orderId, revision } = change.order;
   const tracking = text.trim();
   return (
     <FormDialog
@@ -150,7 +153,7 @@ type ConfirmDialogProps = ChangeDialogProps & { action: "collect" | "deliver" | 
 export function ConfirmDialog({ order, action, onClose }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const change = useChange({ order, onClose });
-  const { orderId, revision } = order;
+  const { orderId, revision } = change.order;
   return (
     <Dialog
       open
