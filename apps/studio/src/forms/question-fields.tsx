@@ -10,6 +10,7 @@ import { Select } from "../components/select.tsx";
 import { ChoiceFields } from "./choice-fields.tsx";
 import { ConditionFields } from "./condition-fields.tsx";
 import { groupControls } from "./controls.ts";
+import { FileFields } from "./file-fields.tsx";
 import type { Problem } from "./problems.ts";
 import {
   hasChoices,
@@ -140,6 +141,15 @@ export function QuestionFields({
           original={original}
           error={message("options", "blankOption", "duplicateOption")}
           onChange={(choices) => onChange({ ...row, choices })}
+        />
+      )}
+
+      {control === "file" && (
+        <FileFields
+          accept={row.accept}
+          maxBytes={row.maxBytes}
+          error={message("fileTypes")}
+          onChange={(limits) => onChange({ ...row, ...limits })}
         />
       )}
 

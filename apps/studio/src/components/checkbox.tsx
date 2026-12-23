@@ -7,10 +7,18 @@ interface CheckboxProps {
   help?: string | undefined;
   checked: boolean;
   disabled?: boolean;
+  invalid?: boolean;
   onChange: (checked: boolean) => void;
 }
 
-export function Checkbox({ label, help, checked, disabled = false, onChange }: CheckboxProps) {
+export function Checkbox({
+  label,
+  help,
+  checked,
+  disabled = false,
+  invalid = false,
+  onChange,
+}: CheckboxProps) {
   const id = useId();
   return (
     <div className="flex gap-3">
@@ -19,8 +27,9 @@ export function Checkbox({ label, help, checked, disabled = false, onChange }: C
         checked={checked}
         disabled={disabled}
         onCheckedChange={(next) => onChange(next)}
+        aria-invalid={invalid}
         aria-describedby={help ? `${id}-help` : undefined}
-        className="ring-control data-checked:bg-river data-checked:ring-river mt-px grid size-5 shrink-0 cursor-pointer place-items-center rounded-md bg-white text-white ring-1 transition-colors duration-150 ring-inset data-disabled:cursor-default data-disabled:opacity-50 lg:size-4.5"
+        className="ring-control data-checked:bg-river data-checked:ring-river aria-invalid:ring-danger mt-px grid size-5 shrink-0 cursor-pointer place-items-center rounded-md bg-white text-white ring-1 transition-colors duration-150 ring-inset aria-invalid:ring-2 data-disabled:cursor-default data-disabled:opacity-50 lg:size-4.5"
       >
         <BaseCheckbox.Indicator>
           <Check aria-hidden strokeWidth={3} className="size-3.5" />

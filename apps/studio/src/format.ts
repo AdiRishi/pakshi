@@ -120,11 +120,14 @@ export function timeZoneName(locale: string) {
   return parts.find(({ type }) => type === "timeZoneName")?.value ?? "UTC";
 }
 
+/** Rounds up, so a file just over a limit never seems to fit. */
 export function formatBytes(bytes: number, locale: string) {
-  const large = bytes >= 1_000_000;
+  const megabyte = 1024 * 1024;
+  const large = bytes >= megabyte;
   return new Intl.NumberFormat(locale, {
     style: "unit",
     unit: large ? "megabyte" : "kilobyte",
     maximumFractionDigits: large ? 1 : 0,
-  }).format(Math.max(1_000, bytes) / (large ? 1_000_000 : 1_000));
+    roundingMode: "ceil",
+  }).format(bytes / (large ? megabyte : 1024));
 }

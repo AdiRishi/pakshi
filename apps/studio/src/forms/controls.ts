@@ -8,6 +8,7 @@ import {
   Link2,
   ListChecks,
   Mail,
+  Paperclip,
   DecimalsArrowRight,
   Phone,
   SquareCheck,
@@ -15,7 +16,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { optionLabel } from "../format.ts";
+import { formatBytes, optionLabel } from "../format.ts";
+import { fileTypeNames, inOrder, type FileQuestion } from "./files.ts";
 import type { ShownWhen } from "./questions.ts";
 
 export const controlIcons: Record<Control, LucideIcon> = {
@@ -30,12 +32,14 @@ export const controlIcons: Record<Control, LucideIcon> = {
   choice: CircleDot,
   multiChoice: ListChecks,
   checkbox: SquareCheck,
+  file: Paperclip,
 };
 
 const groups: readonly (readonly Control[])[] = [
   ["text", "textarea", "email", "phone", "url"],
   ["integer", "number", "date"],
   ["choice", "multiChoice", "checkbox"],
+  ["file"],
 ];
 
 /** The controls a site supports, with similar ones together whatever order its code lists them in. */
@@ -43,6 +47,17 @@ export function groupControls(controls: readonly Control[]) {
   return groups
     .map((group) => group.filter((control) => controls.includes(control)))
     .filter((group) => group.length > 0);
+}
+
+export function describeTypes({ accept }: Pick<FileQuestion, "accept">, locale: string) {
+  const names = inOrder(accept).map((type) => fileTypeNames[type]);
+  return new Intl.ListFormat(locale, { type: "disjunction" }).format(names);
+}
+
+export function describeFiles(t: TFunction, question: FileQuestion, locale: string) {
+  const size = formatBytes(question.maxBytes, locale);
+  if (!question.accept.length) return t("forms.limits.fileSize", { size });
+  return t("forms.limits.file", { types: describeTypes(question, locale), size });
 }
 
 export function describeLimits(t: TFunction, question: Question, locale: string) {
@@ -61,6 +76,8 @@ export function describeLimits(t: TFunction, question: Question, locale: string)
       if (min !== undefined) return t("forms.limits.min", { min });
       return max === undefined ? undefined : t("forms.limits.max", { max });
     }
+    case "file":
+      return describeFiles(t, question, locale);
     case "choice":
     case "multiChoice": {
       const { options, optionLabels } = question;

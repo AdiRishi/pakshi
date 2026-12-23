@@ -1,9 +1,11 @@
+import type { Question } from "@pakshi/staff";
 import { useTranslation } from "react-i18next";
 
 import { TextChange } from "../components/text-change.tsx";
-import { capitalize } from "../format.ts";
+import { capitalize, formatBytes } from "../format.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
-import { describeCondition, describeLimits } from "./controls.ts";
+import { describeCondition, describeLimits, describeTypes } from "./controls.ts";
+import type { FileQuestion } from "./files.ts";
 import type { Change, Detail } from "./questions.ts";
 
 const tone = {
@@ -66,6 +68,7 @@ function DetailText({ detail }: { detail: Detail }) {
         />
       );
     case "limits":
+      if (detail.to.control === "file") return <FileLimits from={detail.from} to={detail.to} />;
       return (
         <Difference
           name={t("forms.change.limits")}
@@ -99,6 +102,29 @@ function DetailText({ detail }: { detail: Detail }) {
       );
     }
   }
+}
+
+/** Types and size change separately, and reading them as one phrase would blur which one did. */
+function FileLimits({ from, to }: { from: Question | undefined; to: FileQuestion }) {
+  const { t } = useTranslation();
+  const locale = useLocale();
+  const before = from?.control === "file" ? from : undefined;
+  const oldTypes = before && describeTypes(before, locale);
+  const newTypes = describeTypes(to, locale);
+  return (
+    <div className="grid gap-1.5">
+      {oldTypes !== newTypes && (
+        <Difference name={t("forms.field.fileTypes")} from={oldTypes} to={newTypes} />
+      )}
+      {before?.maxBytes !== to.maxBytes && (
+        <Difference
+          name={t("forms.field.maxBytes")}
+          from={before && formatBytes(before.maxBytes, locale)}
+          to={formatBytes(to.maxBytes, locale)}
+        />
+      )}
+    </div>
+  );
 }
 
 interface DifferenceProps {
