@@ -20,9 +20,9 @@ export const OrderDelivery = Schema.Union([
     address: Schema.Struct({
       name,
       line1: name,
-      line2: Schema.optionalKey(name),
+      line2: Schema.optional(name),
       city: name,
-      region: Schema.optionalKey(name),
+      region: Schema.optional(name),
       postalCode: name,
       country: Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u)),
     }),

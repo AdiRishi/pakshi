@@ -69,25 +69,11 @@ const basketChange = z.object({
 
 export type BasketChange = z.infer<typeof basketChange>;
 
-function withAddress({ methodId, address }: NonNullable<BasketChange["delivery"]>) {
-  if (!address) return { methodId };
-  const { line2, ...required } = address;
-  return { methodId, address: { ...required, ...(line2 && { line2 }) } };
-}
-
 /** Replies with the basket as it stands, so a tab that lost a race can catch up. */
 export const saveBasket = createServerFn({ method: "POST" })
   .validator(basketChange)
   .handler(async ({ context, data }) => {
-    const { delivery, discountCode, giftCardCode, ...basket } = data;
-    // The shop refuses a field that is present but undefined.
-    const { status } = await context.site.commerce.saveCart({
-      ...basket,
-      ...market,
-      ...(delivery && { delivery: withAddress(delivery) }),
-      ...(discountCode && { discountCode }),
-      ...(giftCardCode !== undefined && { giftCardCode }),
-    });
+    const { status } = await context.site.commerce.saveCart({ ...data, ...market });
     return { status, basket: await readBasket(context, data.cartId) };
   });
 

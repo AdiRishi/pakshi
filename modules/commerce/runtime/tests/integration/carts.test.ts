@@ -87,6 +87,28 @@ it.effect("a guest cannot read or overwrite another cart by knowing its ID and r
   }),
 );
 
+it.effect("a blank optional field keeps the applied gift card until the buyer removes it", () =>
+  Effect.gen(function* () {
+    const { site, staff } = yield* setup();
+    yield* saved(staff.issueGiftCard(gift));
+    const revision = yield* saved(site.saveCart({ ...cart, giftCardCode: gift.code }));
+    const changed = yield* saved(
+      site.saveCart({
+        ...cart,
+        revision,
+        idempotencyKey: "no-discount",
+        discountCode: undefined,
+        giftCardCode: undefined,
+      }),
+    );
+    expect(yield* ready(site.prepare(owner))).toMatchObject({ amount: 200, giftCard: 300 });
+    yield* saved(
+      site.saveCart({ ...cart, revision: changed, idempotencyKey: "clear", giftCardCode: null }),
+    );
+    expect(yield* ready(site.prepare(owner))).toMatchObject({ amount: 500, giftCard: 0 });
+  }),
+);
+
 it.effect("a lost cart reply cannot overwrite a later edit or replay with different lines", () =>
   Effect.gen(function* () {
     const { site } = yield* setup();
