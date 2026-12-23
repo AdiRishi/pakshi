@@ -101,14 +101,21 @@ const withinGrants = `EXISTS (
     )))
 )`;
 
-export async function canPublish(db: D1Database, project: string, actor: string) {
+export async function canPublish(
+  db: D1Database,
+  project: string,
+  actor: string,
+  hasAccess?: (account: string) => Promise<boolean>,
+) {
   if (actor === "operator") return true;
   const row = await db
-    .prepare("SELECT owner, permissions FROM staff_member WHERE project = ? AND id = ?")
+    .prepare("SELECT user_id, owner, permissions FROM staff_member WHERE project = ? AND id = ?")
     .bind(project, actor)
-    .first<Pick<MemberRow, "owner" | "permissions">>();
+    .first<Pick<MemberRow, "owner" | "permissions"> & { user_id: string }>();
   return (
-    row !== null && (row.owner === 1 || decodeGrants(row.permissions).includes("content.publish"))
+    row !== null &&
+    (row.owner === 1 || decodeGrants(row.permissions).includes("content.publish")) &&
+    (!hasAccess || (await hasAccess(row.user_id)))
   );
 }
 

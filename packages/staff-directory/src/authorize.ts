@@ -14,6 +14,7 @@ interface StaffContext {
   readonly secret: string;
   readonly trusted: boolean;
   readonly modules: readonly string[];
+  readonly hasAccess?: ((account: string) => Promise<boolean>) | undefined;
 }
 
 const email = Schema.Trim.check(Schema.isMaxLength(254), Schema.isPattern(regexes.email));
@@ -50,7 +51,7 @@ export function isOperatorLink(path: string) {
   return path === "/bootstrap" || path === "/password-resets";
 }
 
-function sameOrigin(request: Request, origin: string) {
+export function sameOrigin(request: Request, origin: string) {
   const source = request.headers.get("Origin");
   const site = request.headers.get("Sec-Fetch-Site");
   if (site !== null && site !== "same-origin") return false;
@@ -58,7 +59,10 @@ function sameOrigin(request: Request, origin: string) {
   return source === origin;
 }
 
-async function route(request: Request, { db, project, secret, trusted, modules }: StaffContext) {
+async function route(
+  request: Request,
+  { db, project, secret, trusted, modules, hasAccess }: StaffContext,
+) {
   const { method, headers } = request;
   const { pathname, origin } = new URL(request.url);
   const staff = directory(db, project, modules);
@@ -97,6 +101,7 @@ async function route(request: Request, { db, project, secret, trusted, modules }
     if (!body) return error(400);
     const login = await checkPassword(db, secret, body.email, () => identity.signIn(body));
     if (login instanceof Response) return login;
+    if (hasAccess && !(await hasAccess(login.user.id))) return error(403);
     const session = await staff.session(login.user.id);
     return session ? Response.json(session, { headers: login.headers }) : error(403);
   }
@@ -112,12 +117,14 @@ async function route(request: Request, { db, project, secret, trusted, modules }
       identity.accept({ email: pending.email, name: body.name, password: body.password }),
     );
     if (login instanceof Response) return login;
+    if (hasAccess && !(await hasAccess(login.user.id))) return error(403);
     const session = await staff.redeem(pending.id, login.user.id);
     return session ? Response.json(session, { headers: login.headers }) : error(410);
   }
 
   const user = await identity.getSession(headers);
   if (!user) return error(401);
+  if (hasAccess && !(await hasAccess(user.id))) return error(403);
   const session = await staff.session(user.id);
   if (!session) return error(401);
   if (pathname === "/session" && method === "GET") return Response.json(session);
