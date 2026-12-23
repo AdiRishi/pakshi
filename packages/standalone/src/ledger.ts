@@ -47,6 +47,12 @@ const ledger = Schema.Struct({
     Schema.Struct({ databaseId: Schema.NonEmptyString, databaseName: Schema.NonEmptyString }),
   ),
   runtime: Schema.NullOr(runtime),
+  upgrades: Schema.optionalKey(Schema.Natural),
+  upgrading: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({ versionId: Schema.NonEmptyString, id: Schema.NullOr(Schema.NonEmptyString) }),
+    ),
+  ),
   siteTarget: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
   siteBinding: Schema.optionalKey(Schema.NullOr(deployment)),
   domain: Schema.optionalKey(
@@ -159,6 +165,9 @@ export function openLedger(
     staffToken,
     get state() {
       return state;
+    },
+    get deployment() {
+      return state.releases.length + (state.upgrades ?? 0);
     },
     save,
   };

@@ -1,0 +1,106 @@
+import { probe } from "@repo/deploy";
+import { cloudflareToken } from "@repo/provision";
+import {
+  activeDeployment,
+  activateWorker,
+  cloudflare,
+  CloudflareError,
+  getSubdomain,
+  readRuntimeSource,
+} from "@repo/publish-worker";
+import * as Schema from "effect/Schema";
+
+import { type openLedger, verifyDeployment, type Deployment } from "./ledger.ts";
+
+export const workerHost = {
+  cloudflareToken,
+  activeDeployment,
+  activateWorker,
+  cloudflare,
+  getSubdomain,
+  readRuntimeSource,
+  fetch,
+};
+
+const parseDatabase = Schema.decodeUnknownSync(
+  Schema.Struct({ uuid: Schema.NonEmptyString, name: Schema.NonEmptyString }),
+);
+
+export async function connect(ledger: ReturnType<typeof openLedger>, host: typeof workerHost) {
+  const { accountId, name, owner, database } = ledger.state;
+  const auth = { accountId, token: await host.cloudflareToken(accountId) };
+  const runtimeName = name + "-runtime";
+  const subdomain = await host.getSubdomain(auth);
+  if (!/^[a-z0-9-]+$/u.test(subdomain)) throw new Error("Invalid workers.dev subdomain.");
+  const site = `https://${name}.${subdomain}.workers.dev/`;
+  const staff = `https://${runtimeName}.${subdomain}.workers.dev/`;
+  const headers = { authorization: `Bearer ${ledger.staffToken}` };
+
+  if (database) {
+    const existing = parseDatabase(
+      await host.cloudflare(auth, `/d1/database/${encodeURIComponent(database.databaseId)}`),
+    );
+    if (existing.uuid !== database.databaseId || existing.name !== database.databaseName)
+      throw new Error("The deployment's database has changed.");
+  }
+
+  async function verify(worker: string, expected?: Deployment) {
+    verifyDeployment(worker, await host.activeDeployment(auth, worker, owner), expected);
+  }
+
+  async function activate(worker: string, versionId: string, rejected: () => void) {
+    try {
+      await host.activateWorker(auth, { name: worker, versionId });
+    } catch (error) {
+      if (error instanceof CloudflareError && error.rejected) rejected();
+      throw error;
+    }
+  }
+
+  async function resolveActivation(worker: string, versionId: string, history?: "only") {
+    const live = await host.activeDeployment(auth, worker, owner, history);
+    if (live?.versionId !== versionId) {
+      throw new Error(
+        `Activation of ${worker} version ${versionId} is unresolved. Retry after Cloudflare confirms it. Run pakshi reconcile --account-id ${accountId} --name ${name} to check the pending activation.`,
+      );
+    }
+    return live;
+  }
+
+  async function initialize(runId: string) {
+    await probe(host.fetch, new URL("/initialize", staff), { headers, method: "POST" }, runId);
+    await probe(host.fetch, new URL("/modules", staff), { headers });
+  }
+
+  async function confirm(buildId: string, runId: string, live: Deployment, runtime: Deployment) {
+    await probe(host.fetch, new URL("/api/ready", site), {}, buildId + ":" + runId);
+    await probe(host.fetch, new URL(site), {});
+    await verify(name, live);
+    await verify(runtimeName, runtime);
+    return {
+      accountId,
+      name,
+      buildId,
+      site,
+      staff,
+      headerFile: ledger.headerFile,
+      stateDirectory: ledger.stateDirectory,
+      runId,
+      runtimeVersion: runtime.versionId,
+      siteVersion: live.versionId,
+    };
+  }
+
+  return {
+    auth,
+    runtimeName,
+    site,
+    staff,
+    headers,
+    verify,
+    activate,
+    resolveActivation,
+    initialize,
+    confirm,
+  };
+}

@@ -9,16 +9,18 @@ export async function reconcile(
 ) {
   using resources = new DisposableStack();
   const ledger = openLedger(resources, { accountId, name }, "existing");
-  const { owner, runtime, siteTarget, siteBinding, releases, switching } = ledger.state;
+  const { owner, runtime, siteTarget, siteBinding, releases, switching, upgrading } = ledger.state;
   const runtimeName = name + "-runtime";
   const current = releases.at(-1);
-  const pending = switching
-    ? { worker: name, versionId: switching.versionId, clear: { switching: null } }
-    : runtime && !runtime.id
-      ? { worker: runtimeName, versionId: runtime.versionId, clear: { runtime: null } }
-      : siteTarget && !runtime
-        ? { worker: name, versionId: siteTarget, clear: { siteTarget: null } }
-        : undefined;
+  const pending = upgrading
+    ? { worker: runtimeName, versionId: upgrading.versionId, clear: { upgrading: null } }
+    : switching
+      ? { worker: name, versionId: switching.versionId, clear: { switching: null } }
+      : runtime && !runtime.id
+        ? { worker: runtimeName, versionId: runtime.versionId, clear: { runtime: null } }
+        : siteTarget && !runtime
+          ? { worker: name, versionId: siteTarget, clear: { siteTarget: null } }
+          : undefined;
   if (!pending) {
     if (confirmNotSent !== undefined)
       throw new Error("There is no pending activation for this site.");
@@ -35,8 +37,12 @@ export async function reconcile(
   const firstBinding = !current && runtime && siteTarget;
   const liveSite = await host.activeDeployment(auth, name, owner, firstBinding ? "only" : "latest");
   const live = activation.worker === name ? liveSite : liveRuntime;
-  if (live?.versionId === activation.versionId)
-    throw new Error("The pending version is already active. Retry the interrupted release.");
+  if (upgrading?.id || live?.versionId === activation.versionId)
+    throw new Error(
+      upgrading
+        ? "The pending Runtime version was already active. Retry pakshi upgrade."
+        : "The pending version is already active. Retry the interrupted release.",
+    );
   verifyDeployment(
     runtimeName,
     liveRuntime,
