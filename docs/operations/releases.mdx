@@ -1,17 +1,15 @@
 ---
 title: "Build, publish, and roll back"
-description: "How code becomes a build, how a build goes live, and what must keep working when a deployment fails or is rolled back."
+description: "The publisher deploys the exact build a team selects. A rollback restores compatible site code while preserving production data."
 ---
 
-This page specifies how a site gets from source code to a live release. The main promise is that **what a team reviews is exactly what gets published**.
+A team reviews build 42. An agent then pushes a change and the preview link advances to build 43. Publishing build 42 must still deploy the files the team reviewed. If those files have expired, the publisher must stop and request a new review.
 
-Suppose a team reviews build 42, and an agent pushes a change that creates build 43. Publishing build 42 must still release build 42, even though the preview link now shows 43. If the files for build 42 have been deleted, Pakshi must ask for a new review and must not quietly publish something else.
-
-Review is optional. Anyone with permission can also deploy directly.
+Review is optional. An authorised caller can also deploy directly.
 
 ## Source, build, and deployment number
 
-These three identify different things, and confusing them causes mistakes during a rollback.
+A rollback reuses a build but always gets a new deployment number.
 
 | Identifier | What it refers to | What it does not control |
 | --- | --- | --- |
@@ -19,7 +17,7 @@ These three identify different things, and confusing them causes mistakes during
 | Build ID | The compiled code, the browser files, and the manifest | Which environment it runs in, and which providers are connected |
 | Deployment number | One switch of one environment to a particular build and Runtime | Content edits, submissions, and purchases |
 
-The deployment number goes up with every switch, including rollbacks and Runtime upgrades. That is what stops an old deployment from coming back. Suppose a deployment job starts while build 42 is live and then crashes. Build 43 goes out, and is rolled back to 42. If the old job now restarts, the live build matches what it expects, but the deployment number does not, so the job stops.
+The deployment number goes up with every switch, including rollbacks and Runtime upgrades. The publisher uses it to reject stale plans. Suppose a deployment job starts while build 42 is live and then crashes. Build 43 goes out, and is rolled back to 42. If the old job now restarts, the live build matches what it expects, but the deployment number does not, so the job stops.
 
 ## Build once, in any of three places
 
@@ -31,11 +29,13 @@ The deployment number goes up with every switch, including rollbacks and Runtime
 
 All three produce the same format, and each can go to a preview or to production. `pakshi publish <build-id>` releases a saved build exactly as it is. It never compiles the site again, because a second build could produce something that nobody reviewed.
 
-Save the source that went into each build, including uncommitted files from a developer's machine, so that another agent can [pick up the project later](/operations/ownership#recover-the-source-for-a-new-agent). When someone uploads a finished build, record who supplied it. Pakshi cannot prove that an uploaded build came from the source that was sent with it.
+For managed projects, the builder captures a source snapshot with each build, including eligible uncommitted files from a developer's machine. A prebuilt upload must include the snapshot captured by that build job. Pakshi Cloud records who supplied it so [another agent can recover the source](/operations/ownership#recover-the-source-for-a-new-agent). Matching file checksums cannot prove that an uploaded build came from the supplied source.
+
+Standalone teams keep their source and build artifacts in their own systems.
 
 The manifest lists the source revision, a checksum for each file, the build tools, the compatibility settings, the SDK contract, the modules, the event handlers, the workflow versions, and the schema changes.
 
-Settings that differ between environments should come from the Runtime. If a value is compiled into the browser files or into a prerendered page, it cannot change without a new build. A test key in a preview build would then end up in production.
+The Runtime supplies settings that differ between environments. If a value is compiled into the browser files or into a prerendered page, it cannot change without a new build. A test key in a preview build would then end up in production.
 
 ## Do not trust the build
 
@@ -47,33 +47,31 @@ The standalone CLI follows the same deployment plan, using the operator's own Cl
 
 ## Check for unfinished payments
 
-A payment can outlast the code that started it. Someone may have a payment page open right now, and subscriptions can continue for years. The new release may not contain the module that knows how to complete them.
+A buyer can still pay on a page opened before a deployment. A subscription can outlast the release that started it by years. Removing a module or replacing an account could leave Pakshi unable to fulfil those purchases.
 
-Before every deployment, rollback, or [change of provider account](/operations/hosting#connect-a-provider), look for open payments, payments with an unknown outcome, purchases that have not been fulfilled, and active subscriptions. The new release must be able to do three things for each of them.
+Before deploying or rolling back, the publisher checks for open payments, payments with an unknown outcome, unfulfilled purchases, and active subscriptions. The host runs the same check before a [provider account change](/operations/hosting#connect-a-provider). For each outstanding operation, the Runtime must retain the ability to verify webhooks from the original merchant account, resolve uncertain payment outcomes, and fulfil the purchase for the original recipient.
 
-1. Verify messages from the original merchant account.
-2. Find out what happened to a payment whose outcome is unknown.
-3. Deliver what was agreed to the original recipient.
-
-If it cannot, stop the deployment and list the purchases affected. A new purchase must not slip in between this check and the switch. Pause new checkouts for that short time if the release changes how payments are handled.
+If any obligation would become impossible to fulfil, the host blocks the change and lists the affected purchases. When the change affects payment handling, the Runtime must prevent new checkouts from bypassing the final check. It can pause new starts until the switch completes.
 
 ## Put a build live
 
+The publisher executes the same deployment plan on both hosts. It serialises changes to each environment.
+
 <Steps>
   <Step title="Check the target">
-    Confirm the project, the environment, the caller's permission, the current deployment number, and the file checksums. Confirm that connected providers can do what the site needs. Check that the build is compatible with running code, pending jobs, and unfinished purchases.
+    The publisher verifies the project, environment, caller's permissions, current deployment number, and file checksums. It checks provider capabilities and compatibility with running code, pending jobs, and unfinished purchases.
   </Step>
   <Step title="Create any missing resources">
-    Alchemy manages databases, storage buckets, and other lasting resources. Skip this step when nothing has changed, such as for a layout edit. If a site stops using media, disconnect its bucket and keep the files. If a retry finds an existing resource, check that it belongs to this environment before using it.
+    Alchemy manages databases, storage buckets, and other lasting resources. The publisher skips provisioning for a layout change. If a site disables media, the publisher removes the binding and preserves the bucket. On retry it verifies ownership before reusing a resource.
   </Step>
   <Step title="Prepare the Runtime">
-    Apply the [migrations that are safe for the current release](/architecture/migrations#apply-migrations-safely), and assemble the Runtime with the chosen modules and adapters. The current release keeps serving visitors throughout.
+    The publisher runs [compatible migrations](/architecture/migrations#apply-migrations-safely) and assembles the Runtime with the selected modules and adapters. The current release keeps serving visitors during a compatible migration. An incompatible migration requires a [planned interruption](/architecture/migrations#tighten-rules-last).
   </Step>
   <Step title="Keep the browser files from both releases">
-    A visitor may have a page open from before the deployment, and it will request its old scripts afterwards. Name each file after a hash of its content, so that files from different builds never overwrite each other. Upload the public files for both releases before switching. Leave out private files, drafts, and source maps. Check that old pages can still call the new release's server functions.
+    An open page can request an older script after deployment. The builder names public assets by content hash. The publisher uploads both sets before switching and excludes private files, drafts, and source maps. Release checks must also exercise the new server functions from an old page.
   </Step>
   <Step title="Switch and confirm">
-    Allow only one deployment at a time for each environment. Check the permission, the project's owner, and the deployment number once more, because any of them may have changed. Switch to the new build, then confirm that it is actually serving visitors before you mark it as live.
+    The publisher rechecks the caller's permission, the project's owner, and the deployment number before switching builds. It records the new release as live only after confirming that it serves visitor requests.
   </Step>
 </Steps>
 
@@ -81,26 +79,26 @@ Publishing code never copies data from a preview into production. Staff publish 
 
 ## Recover from an interrupted deployment
 
-If a deployment fails before the switch, the current release stays live. Record the completed steps and keep any resources that were created, so that a retry can continue.
+If a deployment fails before the switch, the current release stays live. The publisher records completed steps and retains the resources it created so a retry can resume.
 
-A timeout during the upload is harder, because the upload may still finish later. Checking the deployment number locally does not help, since it cannot stop a request that Cloudflare has already received. Block other changes to that environment, and look at what Cloudflare is actually serving.
+A timeout during the upload is harder, because the upload may still finish later. Checking the deployment number locally does not help, since it cannot stop a request that Cloudflare has already received. The publisher blocks further changes to that environment and checks which build Cloudflare is serving.
 
-Seeing the approved release at one moment is not enough, because the late upload could still replace it. Allow new changes only when the upload is known to have finished or failed, and the approved release is live. This also holds up an urgent rollback. If Cloudflare gives us no reliable way to tell, use the [R2 route records](/operations/hosting#the-fallback-route-records-in-r2), which don't have this problem.
+Seeing the approved release at one moment is not enough, because the late upload could still replace it. Once the upload has finished or failed, the publisher restores the approved release if necessary. It confirms that release is live before allowing new changes. This restriction also applies to urgent rollbacks. If Cloudflare cannot establish the final upload status, the managed host must switch releases through [R2 route records](/operations/hosting#the-fallback-route-records-in-r2).
 
 ## Roll back
 
-A rollback follows the same steps with an earlier build. Only the code changes. The database, published content, submissions, and provider connections all stay as they are. The version of Pakshi stays the same too. Undoing a Pakshi upgrade is a separate operation, because older module code may not work with the upgraded tables.
+A site rollback pairs an earlier compatible build with the current Runtime. The database, published content, submissions, and provider connections stay in place. Undoing a Pakshi upgrade is a separate operation, because older module code may not work with the upgraded tables.
 
 - The earlier build must be compatible with the current data. This is why [new migrations have to work with every release you might roll back to](/architecture/migrations#tighten-rules-last).
-- Pages opened from the newer release must keep working, so keep its browser files too.
-- Keep the [code for running workflows](/architecture/execution#keeping-old-workflow-code-available) until every run has finished, even if that is long after you would normally delete an old release.
+- The publisher retains the newer build's browser assets for pages still open during rollback.
+- The host retains the [code for running workflows](/architecture/execution#keeping-old-workflow-code-available) until every run has finished, even if that is long after you would normally delete an old release.
 
 ## Acceptance test
 
 Before you accept an implementation of the publisher, run this test.
 
-1. Start an upgrade, and interrupt it after its resources have been created.
+1. Deploy a site build that requires a new resource. Interrupt the deployment after provisioning.
 2. Submit a form through the release that is still live.
-3. Retry the upgrade and let it finish.
+3. Retry the deployment and let it finish.
 4. Open a page from the new release, and roll back while it is still open.
 5. Check that staff can still find the submission and that the open page still works.
