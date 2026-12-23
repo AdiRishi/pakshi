@@ -5,4 +5,4 @@ export {
   type Message,
   type Notification,
 } from "./notifications.ts";
-export { drainQueue, retryDelays, runTurn } from "./queue.ts";
+export { drainQueue, retryDelays, runTurn, type SqlCondition } from "./queue.ts";

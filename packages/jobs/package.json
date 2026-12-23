@@ -13,6 +13,7 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@repo/delivery": "workspace:*",
+    "@repo/scheduler": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

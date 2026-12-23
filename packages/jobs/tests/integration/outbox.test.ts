@@ -37,7 +37,7 @@ function payment(run: (delivery: Payment) => Effect.Effect<void, string>, versio
 }
 
 function runtime(handlers: readonly Handler[], revision = "build-1", environmentId = "walks") {
-  return makeJobs({ db: env.DB, environmentId, revision, handlers });
+  return makeJobs({ db: env.DB, environmentId, revision, handlers, preview: false });
 }
 
 const activate = Effect.fnUntraced(function* (handlers: readonly Handler[]) {

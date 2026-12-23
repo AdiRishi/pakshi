@@ -32,10 +32,15 @@ interface Claim {
   readonly status: "pending" | "failed";
 }
 
+export interface SqlCondition {
+  readonly where: string;
+  readonly values: readonly (string | number)[];
+}
+
 interface Queue<Row> {
   readonly table: string;
   readonly columns: string;
-  readonly scope?: { readonly where: string; readonly values: readonly string[] };
+  readonly scope?: SqlCondition;
   readonly delays: readonly number[];
   send(delivery: Row & Claim, deadline: number): Effect.Effect<void, string>;
 }

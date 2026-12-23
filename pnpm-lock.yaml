@@ -2686,6 +2686,9 @@ importers:
       '@repo/delivery':
         specifier: workspace:*
         version: link:../delivery
+      '@repo/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3257,12 +3260,15 @@ importers:
 
   packages/scheduler:
     dependencies:
-      '@repo/protocol':
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/delivery':
         specifier: workspace:*
-        version: link:../protocol
-      '@repo/workflow-protocol':
-        specifier: workspace:*
-        version: link:../workflow-protocol
+        version: link:../delivery
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*

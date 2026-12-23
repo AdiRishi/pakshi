@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { drainQueue, retryDelays } from "@repo/delivery";
+import { drainQueue, retryDelays, type SqlCondition } from "@repo/delivery";
+import { makeScheduler, type Schedule } from "@repo/scheduler";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,7 +11,9 @@ export interface JobsOptions {
   readonly db: Pick<D1Database, "prepare" | "batch">;
   readonly environmentId: string;
   readonly revision: string;
+  readonly preview: boolean;
   readonly handlers: readonly Handler[];
+  readonly schedules?: readonly Schedule[];
 }
 
 export interface JobEvent {
@@ -34,9 +37,11 @@ interface StoredEvent extends Pick<JobEvent, "handler" | "version"> {
   readonly payload: string;
 }
 
-const compatible = `(handler, version) IN (
-  SELECT handler, version FROM job_config WHERE environment_id = ? AND revision = ?
-)`;
+const compatible = `c.environment_id = job_deliveries.environment_id
+  AND c.handler = job_deliveries.handler AND c.version = job_deliveries.version
+  AND (c.preview = 0 OR event_key ->> 0 <> 'schedule')`;
+const active = `EXISTS (SELECT 1 FROM job_config c
+  WHERE ${compatible} AND c.revision = ? AND c.preview = ?)`;
 
 const validHandler = Schema.is(
   Schema.Struct({
@@ -47,8 +52,35 @@ const validHandler = Schema.is(
 
 const handlerKey = (name: string, version: number) => `${version}:${name}`;
 
-export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions) {
+export function makeJobs({
+  db,
+  environmentId,
+  revision,
+  preview,
+  handlers,
+  schedules = [],
+}: JobsOptions) {
   const registry = new Map(handlers.map((entry) => [handlerKey(entry.name, entry.version), entry]));
+
+  const insert = (
+    { handler, version, key, payload }: Omit<JobEvent, "key"> & { readonly key: readonly string[] },
+    guard: SqlCondition,
+  ) =>
+    db
+      .prepare(`INSERT INTO job_deliveries
+        (delivery_id, environment_id, event_key, handler, version, payload)
+        SELECT hex(randomblob(16)), ?, ?, ?, ?, ? WHERE ${guard.where}
+        ON CONFLICT(environment_id, event_key) DO NOTHING`)
+      .bind(
+        environmentId,
+        JSON.stringify(key),
+        handler,
+        version,
+        JSON.stringify(payload),
+        ...guard.values,
+      );
+
+  const scheduler = makeScheduler({ db, environmentId, revision, preview, prepare: insert });
 
   const initialize = () =>
     Effect.asVoid(
@@ -57,6 +89,7 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
           db.prepare(`CREATE TABLE IF NOT EXISTS job_config (
             environment_id TEXT NOT NULL,
             revision TEXT NOT NULL,
+            preview INTEGER NOT NULL,
             handler TEXT NOT NULL,
             version INTEGER NOT NULL,
             PRIMARY KEY (environment_id, handler, version)
@@ -86,6 +119,7 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
             retried_at INTEGER NOT NULL,
             PRIMARY KEY (delivery_id, attempts)
           ) STRICT`),
+          ...scheduler.initialize(),
         ]),
       ),
     );
@@ -96,34 +130,41 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
         message: "Each handler needs a unique name and version.",
       });
     }
+    for (const schedule of schedules) {
+      if (!registry.has(handlerKey(schedule.handler, schedule.version))) {
+        return yield* new InvalidJobsConfig({
+          message: `Schedule "${schedule.name}" needs handler "${schedule.handler}" version ${schedule.version}.`,
+        });
+      }
+    }
+    const changes = yield* Effect.mapError(
+      scheduler.configure(schedules),
+      (message) => new InvalidJobsConfig({ message }),
+    );
     const keys = handlers.map(({ name, version }) => [name, version]);
     yield* Effect.promise(() =>
       db.batch([
         db.prepare("DELETE FROM job_config WHERE environment_id = ?").bind(environmentId),
         db
-          .prepare(`INSERT INTO job_config (environment_id, revision, handler, version)
-          SELECT ?, ?, value ->> 0, value ->> 1 FROM json_each(?)`)
-          .bind(environmentId, revision, JSON.stringify(keys)),
+          .prepare(`INSERT INTO job_config (environment_id, revision, preview, handler, version)
+          SELECT ?, ?, ?, value ->> 0, value ->> 1 FROM json_each(?)`)
+          .bind(environmentId, revision, Number(preview), JSON.stringify(keys)),
+        ...changes,
       ]),
     );
   });
 
   const prepare = (
-    { handler, version, key, payload }: JobEvent,
+    event: JobEvent,
     { onlyIfChanged = false }: { readonly onlyIfChanged?: boolean } = {},
   ) =>
-    db
-      .prepare(`INSERT INTO job_deliveries
-      (delivery_id, environment_id, event_key, handler, version, payload)
-      SELECT hex(randomblob(16)), ?, ?, ?, ?, ? WHERE ${onlyIfChanged ? "changes() = 1" : "1"}
-      ON CONFLICT(environment_id, event_key) DO NOTHING`)
-      .bind(
-        environmentId,
-        JSON.stringify(["event", handler, key]),
-        handler,
-        version,
-        JSON.stringify(payload),
-      );
+    insert(
+      { ...event, key: ["event", event.handler, event.key] },
+      {
+        where: onlyIfChanged ? "changes() = 1" : "1",
+        values: [],
+      },
+    );
 
   const enqueue = (event: JobEvent) =>
     Effect.promise(async () => (await prepare(event).run()).meta.changes === 1);
@@ -133,8 +174,8 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
       table: "job_deliveries",
       columns: "handler, version, payload",
       scope: {
-        where: `environment_id = ? AND ${compatible}`,
-        values: [environmentId, environmentId, revision],
+        where: `environment_id = ? AND ${active}`,
+        values: [environmentId, revision, Number(preview)],
       },
       delays: retryDelays,
       send: Effect.fnUntraced(function* (delivery, deadline) {
@@ -156,15 +197,15 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
     Effect.promise(async () => {
       const rows = await db
         .prepare(`WITH deliveries AS (
-          SELECT d.rowid AS position, d.delivery_id AS deliveryId, d.handler, d.version,
-            d.previous_attempts + d.attempts AS attempts, d.error,
-            CASE WHEN d.status = 'pending' AND c.handler IS NULL THEN 'paused'
-                 ELSE d.status END AS status,
-            CASE WHEN d.status = 'pending' AND c.handler IS NOT NULL THEN d.due_at END AS dueAt
-          FROM job_deliveries d LEFT JOIN job_config c USING (environment_id, handler, version)
-          WHERE d.environment_id = ?1
+          SELECT rowid AS position, delivery_id AS deliveryId, handler, version,
+            previous_attempts + attempts AS attempts, error, due_at,
+            CASE WHEN status = 'pending' AND NOT EXISTS (
+              SELECT 1 FROM job_config c WHERE ${compatible}
+            ) THEN 'paused' ELSE status END AS status
+          FROM job_deliveries WHERE environment_id = ?1
         )
-        SELECT deliveryId, handler, version, attempts, status, dueAt, error
+        SELECT deliveryId, handler, version, attempts, status, error,
+          CASE WHEN status = 'pending' THEN due_at END AS dueAt
         FROM deliveries WHERE (?2 IS NULL OR status = ?2) AND
           (?3 IS NULL OR position < (SELECT rowid FROM job_deliveries
             WHERE environment_id = ?1 AND delivery_id = ?3))
@@ -182,8 +223,8 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
           .prepare(`INSERT INTO job_retries (delivery_id, attempts, error, actor_id, retried_at)
           SELECT delivery_id, previous_attempts + attempts, error, ?, ?
           FROM job_deliveries WHERE environment_id = ? AND delivery_id = ?
-            AND status = 'failed' AND ${compatible}`)
-          .bind(actorId, now, environmentId, deliveryId, environmentId, revision),
+            AND status = 'failed' AND ${active}`)
+          .bind(actorId, now, environmentId, deliveryId, revision, Number(preview)),
         db
           .prepare(`UPDATE job_deliveries
           SET status = 'pending', previous_attempts = previous_attempts + attempts,
@@ -195,5 +236,15 @@ export function makeJobs({ db, environmentId, revision, handlers }: JobsOptions)
     return audit?.meta.changes === 1;
   });
 
-  return { initialize, configure, prepare, enqueue, drain, list, retry };
+  return {
+    initialize,
+    configure,
+    prepare,
+    enqueue,
+    tick: scheduler.tick,
+    trigger: scheduler.trigger,
+    drain,
+    list,
+    retry,
+  };
 }
