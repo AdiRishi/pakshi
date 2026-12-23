@@ -149,7 +149,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(
     db
       .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages','site_session','site_account','site_factor_session','site_enrollment')",
+        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages','site_account','site_factor_session','site_enrollment')",
       )
       .get(),
     undefined,

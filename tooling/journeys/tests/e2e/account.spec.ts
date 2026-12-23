@@ -1,7 +1,11 @@
+import { base32 } from "@better-auth/utils/base32";
+import { createOTP } from "@better-auth/utils/otp";
 import { expect } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
 import { launch, test } from "../installed-site.ts";
+
+test.use({ screenshot: "off" });
 
 const mailbox = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -38,4 +42,63 @@ test("a visitor can sign in from the French calendar and sign out in English", a
   await expect(page.getByLabel("Your email")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Your email")).toBeVisible();
+});
+
+test("a password alone cannot open an account protected by an authenticator", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const { site, staff } = run;
+  const email = "river@example.com";
+  const password = crypto.randomUUID();
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  async function confirmEmail(label: string) {
+    await click("Email me a code");
+    const field = page.getByLabel(label, { exact: true });
+    await expect(field).toBeVisible();
+    const { messages } = mailbox(await (await staff.get("/test-auth-inbox")).json());
+    const message = messages.find((m) => m.email === email);
+    if (!message) throw new Error("Missing verification message.");
+    await field.fill(message.code);
+  }
+  await page.goto(new URL("/en/account", site).href);
+  await page.getByLabel("Your email").fill(email);
+  await confirmEmail("Your six-digit code");
+  await click("Sign in");
+  await click("Create password");
+  await confirmEmail("Code from our email");
+  await page.getByLabel("New password", { exact: true }).fill(password);
+  await click("Save password");
+  await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
+  await click("Set up");
+  await confirmEmail("Code from our email");
+  const enrollment = page.waitForResponse("**/__pakshi/auth/enroll-mfa");
+  await click("Continue");
+  const { secret } = Schema.decodeUnknownSync(Schema.Struct({ secret: Schema.String }))(
+    await (await enrollment).json(),
+  );
+  const appCode = await createOTP(base32.decode(secret)).totp();
+  await page.getByLabel("Code from your authenticator app").fill(appCode);
+  await click("Turn on");
+  const codes = await page.locator("pre").innerText();
+  const code = codes.match(/[a-z0-9]{6}-[a-z0-9]{6}-[a-z0-9]{6}/u)?.[0];
+  if (!code) throw new Error("No recovery code was provided.");
+  await click("I've saved them");
+  await click("Sign out");
+  await click("Use a password");
+  await page.getByLabel("Your email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await click("Sign in");
+  await expect(page.getByLabel("Code from your authenticator app")).toBeVisible();
+  const securityURL = new URL("/__pakshi/auth/security", site).href;
+  expect((await page.request.get(securityURL)).status()).toBe(401);
+  await click("Use a backup code");
+  await page.getByLabel("Backup code", { exact: true }).fill(code);
+  await page.getByLabel("Backup code", { exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "New backup codes" })).toBeVisible();
+  expect(await (await page.request.get(securityURL)).json()).toEqual({
+    passwordEnabled: true,
+    mfaEnabled: true,
+  });
 });
