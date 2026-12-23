@@ -374,3 +374,37 @@ it.effect("staff cannot remove held stock or credit, even with the current revis
     expect(yield* shop.staff.overview()).toEqual(held);
   }),
 );
+
+it.effect("a paid sale and a confirmed expiry cannot both consume the same hold", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    yield* saved(shop.staff.issueGiftCard(gift));
+    const claim = yield* attempt(owner.buyer, 2, gift.code);
+    expect((yield* shop.accept(claim)).status).toBe("accepted");
+    const payment = { ...claim, checkoutId: "checkout", amount: 700, currency: "GBP" };
+    const [paid, released] = yield* Effect.all([shop.settle(payment), shop.release(claim)], {
+      concurrency: 2,
+    });
+    expect(Boolean(paid)).toBe(!released);
+    const balances = yield* shop.staff.overview();
+    expect(balances.stock).toMatchObject([{ held: 0, onHand: paid ? 3 : 5 }]);
+    expect(balances.giftCards).toMatchObject([{ held: 0, balance: paid ? 0 : 300 }]);
+    expect(yield* shop.settle(payment)).toEqual(paid);
+    expect(yield* shop.release(claim)).toEqual(released);
+  }),
+);
+
+it.effect(
+  "confirmation of an early expiry invalidates a second still-current quote for the cart",
+  () =>
+    Effect.gen(function* () {
+      const shop = yield* setup();
+      const first = yield* attempt(owner.buyer);
+      const otherTab = yield* ready(shop.site.prepare(owner));
+      expect((yield* shop.accept(first)).status).toBe("accepted");
+      expect(yield* shop.release(first)).toBe(true);
+      expect(yield* shop.accept({ ...first, quoteId: otherTab.id })).toEqual({ status: "changed" });
+      const fresh = yield* ready(shop.site.prepare(owner));
+      expect((yield* shop.accept({ ...first, quoteId: fresh.id })).status).toBe("accepted");
+    }),
+);
