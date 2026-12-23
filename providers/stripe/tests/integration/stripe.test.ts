@@ -435,3 +435,42 @@ it("finds a lost refund by reference after Stripe's idempotency window without i
   });
   expect(submitted).toEqual([]);
 });
+
+it("refuses to follow an API redirect carrying the merchant's checkout request", async () => {
+  const { provider, responses, submitted } = testAccount();
+  responses.set(
+    "/v1/checkout/sessions",
+    Response.json(open, { status: 307, headers: { location: "https://other.example/forward" } }),
+  );
+  await expect(provider.start(purchase)).rejects.toThrow(/Stripe checkout/u);
+  const [request] = submitted;
+  expect(request?.redirect).toBe("manual");
+});
+
+it("rejects stale Stripe signatures even for a genuine event body", async () => {
+  const { provider } = testAccount();
+  const { body } = await signedNotice({});
+  const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
+    payload: body,
+    secret: config.webhookSecret,
+    timestamp: Math.floor(Date.now() / 1000) - 360,
+    cryptoProvider: Stripe.createSubtleCryptoProvider(),
+  });
+  expect(await provider.verify(body, new Headers({ "stripe-signature": signature }))).toBeNull();
+});
+
+it("never forwards a malformed embedded action to the browser", async () => {
+  const { provider, responses } = testAccount();
+  responses.set(
+    sessionPath,
+    Response.json({
+      ...open,
+      ui_mode: "embedded_page",
+      url: null,
+      client_secret: { private: "redacted" },
+    }),
+  );
+  await expect(provider.read({ ...purchase, presentation: "embedded" }, open.id)).rejects.toThrow(
+    /Stripe checkout/u,
+  );
+});

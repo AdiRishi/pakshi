@@ -48,7 +48,11 @@ export function stripeProvider({
     throw new Error("Expected Stripe test credentials and a merchant account ID.");
   }
   const stripe = new Stripe(secretKey, {
-    httpClient: Stripe.createFetchHttpClient(),
+    httpClient: Stripe.createFetchHttpClient(async (url, init) => {
+      const response = await fetch(url, { ...init, redirect: "manual" });
+      if (!response.ok) throw new Error("Stripe request failed.");
+      return response;
+    }),
     maxNetworkRetries: 0,
     timeout,
   });
@@ -127,7 +131,7 @@ export function stripeProvider({
       if (presentation === "hosted" && session.url?.startsWith("https://checkout.stripe.com/")) {
         return { ...terms, status: "open", action: { kind: "hosted", url: session.url } };
       }
-      if (presentation === "embedded" && session.client_secret && publishableKey) {
+      if (presentation === "embedded" && session.client_secret?.trim() && publishableKey) {
         return {
           ...terms,
           status: "open",
