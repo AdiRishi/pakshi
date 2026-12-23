@@ -31,6 +31,7 @@ export function loginPage() {
 <title>Sign in to Pakshi Cloud</title>
 <style nonce="${nonce}">
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   body{margin:0;background:#f3f6f5;color:#0a2627;font:1rem/1.5 Inter,system-ui,sans-serif}
   main{max-width:32rem;margin:clamp(1rem,9vh,6rem) auto;padding:1.5rem}
   header{display:flex;align-items:center;justify-content:space-between;color:#003b3c;font-weight:700}
@@ -94,6 +95,9 @@ export function loginPage() {
 const byId = id => document.getElementById(id);
 const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
 history.replaceState(null, "", location.pathname);
+addEventListener("hashchange", () => {
+  if (new URLSearchParams(location.hash.slice(1)).has("invite")) location.reload();
+});
 const labels = ${JSON.stringify(permissions)};
 const routine = ${JSON.stringify(routine)};
 const choice = byId("choice");
