@@ -1,11 +1,12 @@
 import { Schema } from "effect";
 
-const name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(256));
+const identifier = Schema.NonEmptyString.check(Schema.isTrimmed());
+const name = identifier.check(Schema.isMaxLength(256));
 const positive = Schema.Int.check(Schema.isGreaterThan(0));
 const uuid = Schema.String.check(Schema.isUUID(4));
 const orderId = Schema.String.check(Schema.isPattern(/^ord_[a-f0-9]{32}$/u));
 const payment = {
-  checkoutId: name,
+  checkoutId: identifier,
   amount: positive,
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
 };
@@ -44,7 +45,7 @@ export const OrderLine = Schema.Struct({
 export type OrderLine = typeof OrderLine.Type;
 
 export const OrderTerms = Schema.Struct({
-  reference: name,
+  reference: identifier,
   lines: Schema.Array(OrderLine).check(Schema.isNonEmpty(), Schema.isMaxLength(100)),
   delivery: OrderDelivery,
   subtotal: Schema.Natural,
@@ -60,7 +61,7 @@ export const OrderLookup = Schema.Struct({ orderId });
 export type OrderLookup = typeof OrderLookup.Type;
 export const OrderQuery = Schema.Struct({ orderId, token: Schema.optionalKey(uuid) });
 export type OrderQuery = typeof OrderQuery.Type;
-export const OrderByCheckout = Schema.Struct({ checkoutId: name });
+export const OrderByCheckout = Schema.Struct({ checkoutId: payment.checkoutId });
 export type OrderByCheckout = typeof OrderByCheckout.Type;
 export const OrderLink = Schema.Struct({ orderId, token: uuid, expiresAt: Schema.Natural });
 export type OrderLink = typeof OrderLink.Type;
@@ -94,13 +95,13 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-export const RefundEvidence = Schema.Struct({ refundId: name, refunded: positive });
+export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: positive });
 export type RefundEvidence = typeof RefundEvidence.Type;
 
 export const StaffOrder = Schema.Struct({
   ...Order.fields,
-  buyer: name,
-  paymentId: name,
+  buyer: identifier,
+  paymentId: identifier,
   revision: uuid,
   refunds: Schema.Array(RefundEvidence),
   stockPending: Schema.Boolean,

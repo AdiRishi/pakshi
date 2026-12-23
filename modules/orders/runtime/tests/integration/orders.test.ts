@@ -32,6 +32,17 @@ it.effect("simultaneous fulfilment creates a single guest order independent of c
   }),
 );
 
+it.effect("the complete opaque checkout identity distinguishes buyers with a shared prefix", () =>
+  Effect.gen(function* () {
+    const orders = yield* setup;
+    const issuer = "tenant/".repeat(40);
+    const buyer = issuer + "robin";
+    const orderId = yield* orders.fulfil({ ...map, buyer });
+    expect(yield* orders.site.get({ orderId }, issuer + "alex")).toBeNull();
+    expect(yield* orders.site.get({ orderId }, buyer)).toMatchObject({ orderId });
+  }),
+);
+
 it.effect("a replay cannot replace the buyer, payment or accepted shipping terms", () =>
   Effect.gen(function* () {
     const orders = yield* setup;

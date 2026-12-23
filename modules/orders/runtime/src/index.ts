@@ -49,20 +49,21 @@ export function makeOrders({ db, restoreStock }: OrdersOptions) {
     const now = yield* Clock.currentTimeMillis;
     const purchase = [checkoutId, paymentId, buyer, amount, currency, encodeTerms(terms)];
     const [, match] = yield* Effect.promise(() =>
-      db.batch([
+      db.batch<{ orderId: string }>([
         db
           .prepare(`INSERT INTO orders
         (checkout_id, payment_id, buyer, amount, currency, terms, order_id, created_at, revision)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(checkout_id) DO NOTHING`)
           .bind(...purchase, orderId, now, crypto.randomUUID()),
         db
-          .prepare(`SELECT order_id FROM orders WHERE checkout_id = ? AND payment_id = ?
+          .prepare(`SELECT order_id AS orderId FROM orders WHERE checkout_id = ? AND payment_id = ?
         AND buyer = ? AND amount = ? AND currency = ? AND terms = ?`)
           .bind(...purchase),
       ]),
     );
-    if (!match?.results.length) return yield* Effect.fail("conflict" as const);
-    return orderId;
+    const saved = match?.results[0];
+    if (!saved) return yield* Effect.fail("conflict" as const);
+    return saved.orderId;
   });
 
   const get = Effect.fnUntraced(function* (input: OrderQuery, buyer: string | null) {
