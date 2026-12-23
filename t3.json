@@ -17,40 +17,9 @@
       "stopOnSettle": true
     },
     {
-      "name": "Docs",
-      "command": "pnpm docs:dev",
-      "icon": "play",
-      "stopOnSettle": true
-    },
-    {
       "name": "Lint",
       "command": "pnpm lint",
       "icon": "lint"
-    },
-    {
-      "name": "Fix",
-      "command": "pnpm lint:fix",
-      "icon": "lint"
-    },
-    {
-      "name": "Boundaries",
-      "command": "pnpm check:boundaries",
-      "icon": "test"
-    },
-    {
-      "name": "Typecheck",
-      "command": "pnpm typecheck",
-      "icon": "test"
-    },
-    {
-      "name": "Test",
-      "command": "pnpm test",
-      "icon": "test"
-    },
-    {
-      "name": "Build",
-      "command": "pnpm build",
-      "icon": "build"
     }
   ]
 }
