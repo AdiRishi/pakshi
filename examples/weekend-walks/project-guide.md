@@ -18,6 +18,16 @@ For first access, run `pnpm dev --owner` with the owner's email address. Give th
 
 Read the collections in `src/collections` and the enabled locales in `pakshi.config.ts`. Use Studio for editorial changes. Check `/en/walks` and `/fr/walks` after publishing. Preview links grant access to a private revision. Keep them out of logs.
 
+## Change the audio walks and offers
+
+`src/offers.ts` sets each price and what the buyer receives. `src/audio-walks.ts` lists the stops and the listening notes in both languages. Each recording's address uses the stop's position, so add new stops at the end of a walk. Keep the stop IDs, because saved journals refer to them.
+
+Products, stock, delivery methods, discounts, and gift cards belong to the shop. Change them in Studio.
+
+A purchase keeps one key in `src/purchase-log.ts` until it is paid or expires. Keep that rule when you change a buy button. A second key can charge the buyer twice.
+
+Signing in changes the buyer from the guest to the account. `context.site` acts for the account when there is one. `context.guestSite` always acts for the guest. The printed map uses the guest, and a guest's basket moves to the account at sign-in.
+
 ## Verify visitor sign-in
 
 Open `/en/account` or `/fr/account` and request a code with a fictional email address. Read the simulated code using the launcher's private test inbox command. Keep the code out of logs and chat. Check sign-in across a reload and sign out. A visitor account is separate from staff access. When creating the server SDK client, keep the guest credential and the visitor cookie in their respective options.
