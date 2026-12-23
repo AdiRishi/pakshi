@@ -20,7 +20,7 @@ import { validateAnswers, validateQuestions } from "./validation.js";
 interface FormsOptions {
   db: Pick<D1Database, "prepare" | "batch">;
   options: FormsConfig;
-  email?: Email;
+  email?: Email | Pick<Email, "status">;
 }
 
 export class InvalidFormsConfig extends Schema.TaggedError<
@@ -39,6 +39,7 @@ const inbox = `SELECT s.form, s.receipt, s.revision, s.answers, s.submitted_at A
   FROM forms_submissions s JOIN forms_revisions r USING (form, revision)`;
 
 export function makeForms({ db, options, email }: FormsOptions) {
+  const sender = email && "enqueue" in email ? email : undefined;
   const definitions = new Map(Object.entries(options.definitions));
 
   const get = Effect.fnUntraced(function* (name: string): Effect.fn.Return<PublishedForm | null> {
@@ -54,7 +55,7 @@ export function makeForms({ db, options, email }: FormsOptions) {
   });
 
   const initialize = Effect.fnUntraced(function* () {
-    if (options.notify && !email) {
+    if (options.notify && !sender) {
       return yield* new InvalidFormsConfig({
         message: `forms.notify requires Email for ${options.notify}.`,
       });
@@ -218,8 +219,8 @@ export function makeForms({ db, options, email }: FormsOptions) {
           ON CONFLICT (form, idempotency_key) DO NOTHING`)
         .bind(receipt, name, input.revision, input.idempotencyKey, guestId, answers, submittedAt),
     ];
-    if (options.notify && email) {
-      writes.push(email.enqueue({ receipt, form: name, destination: options.notify }));
+    if (options.notify && sender) {
+      writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));
     }
     const [insert] = yield* Effect.promise(() => db.batch(writes));
     if (insert?.meta.changes) return { status: "accepted", receipt };

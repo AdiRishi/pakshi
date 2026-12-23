@@ -1,5 +1,5 @@
 import type { FormsConfig } from "@repo/forms-contract";
-import { createExecutionContext } from "cloudflare:test";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -24,8 +24,8 @@ const config: FormsConfig = {
   },
 };
 
-async function start() {
-  const bindings = { DB: env.DB, CONFIG: config, RUN_ID: "walks", STAFF_TOKEN: "test-staff" };
+async function start(options = config) {
+  const bindings = { DB: env.DB, CONFIG: options, RUN_ID: "walks", STAFF_TOKEN: "test-staff" };
   const initialize = await runtime.fetch(
     new Request("https://staff/initialize", {
       method: "POST",
@@ -34,7 +34,8 @@ async function start() {
     bindings,
   );
   expect(initialize.ok).toBe(true);
-  return { bindings, site: new SiteApi(createExecutionContext(), bindings) };
+  const context = createExecutionContext();
+  return { bindings, context, site: new SiteApi(context, bindings) };
 }
 
 const input = { revision: 1, idempotencyKey: "first", answers: { places: 5 } };
@@ -64,4 +65,20 @@ it("keeps the staff inbox off the Site Worker binding even with a staff token", 
   });
   expect((await runtime.fetch(request, bindings)).status).toBe(200);
   expect(site.fetch(request).status).toBe(404);
+});
+
+it("keeps the delivery status of an earlier enquiry after notifications are disabled", async () => {
+  const { site, context } = await start({ ...config, notify: "duty" });
+  const saved = await site.submit("enquiry", input, await site.guest());
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  await waitOnExecutionContext(context);
+
+  const { bindings } = await start();
+  const result = await runtime.fetch(
+    new Request(`https://staff/submissions/${saved.receipt}`, {
+      headers: { Authorization: "Bearer test-staff" },
+    }),
+    bindings,
+  );
+  expect(await result.json()).toMatchObject({ notification: { status: "sent" } });
 });

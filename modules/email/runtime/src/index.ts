@@ -15,6 +15,27 @@ interface Claim extends Message {
   readonly status: "pending" | "failed";
 }
 
+function readStatus(db: D1Database, receipt: string) {
+  return db
+    .prepare(`SELECT status, previous_attempts + attempts AS attempts, error
+    FROM email_deliveries WHERE receipt = ?`)
+    .bind(receipt)
+    .first<Notification>();
+}
+
+export function emailHistory(db: D1Database) {
+  return {
+    status: (receipt: string) =>
+      Effect.promise(async () => {
+        // An environment that has never enabled Email has no delivery table.
+        const initialized = await db
+          .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'email_deliveries'")
+          .first();
+        return initialized ? readStatus(db, receipt) : null;
+      }),
+  };
+}
+
 export function makeEmail(db: D1Database, provider: EmailProvider) {
   const initialize = () =>
     Effect.asVoid(
@@ -44,14 +65,7 @@ export function makeEmail(db: D1Database, provider: EmailProvider) {
         SELECT hex(randomblob(16)), ?, ?, ? WHERE changes() = 1`)
       .bind(receipt, form, destination);
 
-  const status = (receipt: string) =>
-    Effect.promise(() =>
-      db
-        .prepare(`SELECT status, previous_attempts + attempts AS attempts, error
-          FROM email_deliveries WHERE receipt = ?`)
-        .bind(receipt)
-        .first<Notification>(),
-    );
+  const status = (receipt: string) => Effect.promise(() => readStatus(db, receipt));
 
   const retry = Effect.fnUntraced(function* (receipt: string) {
     const result = yield* Effect.promise(() =>

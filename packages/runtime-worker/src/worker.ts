@@ -1,4 +1,4 @@
-import { makeEmail } from "@pakshi/email-runtime";
+import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms } from "@pakshi/forms-runtime";
 import {
   type FormsConfig,
@@ -31,8 +31,11 @@ function notifications({ DB, CONFIG }: Bindings) {
 
 function assemble(env: Bindings) {
   const delivery = notifications(env);
-  const options = { db: env.DB, options: env.CONFIG };
-  const forms = makeForms(delivery ? { ...options, email: delivery.email } : options);
+  const forms = makeForms({
+    db: env.DB,
+    options: env.CONFIG,
+    email: delivery?.email ?? emailHistory(env.DB),
+  });
   const initialize = Effect.gen(function* () {
     yield* initializeGuests(env.DB);
     if (delivery) {
