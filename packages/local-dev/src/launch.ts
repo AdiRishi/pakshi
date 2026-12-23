@@ -91,11 +91,35 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   }
 
   let pending = Promise.resolve();
+  let loadFailed = false;
+  function configChanged(event: string, file: string) {
+    pending = pending.then(async () => {
+      // Failed imports are absent from Vite's last successful dependency list.
+      const possibleFix = loadFailed && (event === "add" || event === "change");
+      if (!possibleFix && !dependencies.includes(resolve(file))) return;
+      try {
+        await reload();
+        loadFailed = false;
+      } catch (error) {
+        loadFailed = true;
+        console.error("Cannot reload pakshi.config.ts", error);
+      }
+    });
+  }
+
   const listen = { host: "localhost", port: 0 };
   const server = built
     ? await vite.preview({ preview: listen })
     : await vite.createServer({
         cacheDir,
+        plugins: [
+          {
+            name: "pakshi:site-config",
+            configureServer(server) {
+              server.watcher.on("all", configChanged);
+            },
+          },
+        ],
         server: {
           ...listen,
           watch: {
@@ -118,16 +142,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
         },
       });
   startup.defer(() => server.close());
-  if ("listen" in server) {
-    server.watcher.on("all", (_, file) => {
-      if (dependencies.includes(resolve(file))) {
-        pending = pending
-          .then(reload)
-          .catch((error) => console.error("Cannot reload pakshi.config.ts", error));
-      }
-    });
-    await server.listen();
-  }
+  if ("listen" in server) await server.listen();
 
   const site = server.resolvedUrls?.local[0];
   if (!site) throw new Error("Vite did not start a local server.");
