@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import * as Effect from "effect/Effect";
 
 type Database = Pick<D1Database, "prepare" | "batch">;
 
@@ -29,6 +30,16 @@ export class MigrationError extends Error {
     this.owner = step.owner;
     this.id = step.id;
   }
+}
+
+export function migrationEffect<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: run,
+    catch(error) {
+      if (error instanceof MigrationError) return error;
+      throw error;
+    },
+  });
 }
 
 function order(migrations: readonly ModuleMigration[]) {
@@ -100,10 +111,16 @@ async function apply(db: Database, step: ModuleMigration, digest: string) {
   }
 }
 
-export async function applyModuleMigrations(db: Database, migrations: readonly ModuleMigration[]) {
+/** Verify all participating owners before the Runtime starts their initializers. */
+export async function prepareModuleMigrations(
+  db: Database,
+  migrations: readonly ModuleMigration[],
+  participatingOwners: Iterable<string> = [],
+) {
   const plan = order(migrations);
-  if (!plan.size) return;
-  const owners = new Set(migrations.map((step) => step.owner));
+  const owners = new Set(participatingOwners);
+  for (const { owner } of migrations) owners.add(owner);
+  if (!owners.size) return [];
   await db
     .prepare(`CREATE TABLE IF NOT EXISTS module_migrations (
     owner TEXT NOT NULL, id INTEGER NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY (owner,id)
@@ -126,7 +143,7 @@ export async function applyModuleMigrations(db: Database, migrations: readonly M
     const recorded = history.get(name);
     const digest = await checksum(step, requires);
     if (recorded === undefined) {
-      pending.push({ step, digest });
+      pending.push({ owner: step.owner, run: () => apply(db, step, digest) });
       continue;
     }
     verify(step, digest, recorded);
@@ -135,5 +152,9 @@ export async function applyModuleMigrations(db: Database, migrations: readonly M
         throw new MigrationError(step, `Missing history for ${prerequisite}.`);
     }
   }
-  for (const { step, digest } of pending) await apply(db, step, digest);
+  return pending;
+}
+
+export async function applyModuleMigrations(db: Database, migrations: readonly ModuleMigration[]) {
+  for (const change of await prepareModuleMigrations(db, migrations)) await change.run();
 }

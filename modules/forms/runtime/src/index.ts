@@ -21,7 +21,7 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
-import { applyModuleMigrations, MigrationError } from "@repo/migrations";
+import { applyModuleMigrations, migrationEffect } from "@repo/migrations";
 import { Clock, Effect, Schema, SchemaTransformation } from "effect";
 
 import * as Csv from "./export.js";
@@ -147,13 +147,7 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
         message: `forms.notify requires Email for ${options.notify}.`,
       });
     }
-    yield* Effect.tryPromise({
-      try: () => applyModuleMigrations(db, migrations),
-      catch(error) {
-        if (error instanceof MigrationError) return error;
-        throw error;
-      },
-    });
+    yield* migrationEffect(() => applyModuleMigrations(db, migrations));
 
     const seeds: D1PreparedStatement[] = [];
     for (const [name, definition] of definitions) {

@@ -3311,6 +3311,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../migrations
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -3424,6 +3427,9 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/migrations':
+        specifier: workspace:*
+        version: link:../migrations
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan

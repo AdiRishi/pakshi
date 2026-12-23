@@ -1,4 +1,10 @@
-export { applyModuleMigrations, MigrationError, type ModuleMigration } from "./modules.js";
+export {
+  applyModuleMigrations,
+  prepareModuleMigrations,
+  migrationEffect,
+  MigrationError,
+  type ModuleMigration,
+} from "./modules.js";
 export {
   runBackfillBatch,
   BackfillError,
