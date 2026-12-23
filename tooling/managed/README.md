@@ -42,9 +42,15 @@ Setup generates credentials in `$STATE/credentials`. A grant change takes effect
 
 Build the site in its own directory, without deployment credentials, using `pnpm build`. Transfer the file `.pakshi/builds/<build-id>` to the operator. Use a trusted channel and check the selected ID. The file contains source as well as executable code. Keep secrets out of source and public files.
 
-If the build enables Auth and the project uses `"mode": "production"`, set `PAKSHI_AUTH_EMAIL_FROM` to a Cloudflare Email Service sender before publishing. Keep that address for subsequent releases. The first deployment restricts the Auth email binding to this sender and saves a separate site secret in `$STATE/credentials`.
+For a project in `"mode": "production"`, supply the same provider settings on every publish, including retries and rollbacks. Load them into the operator process from private storage. Keep them out of the build, command line, and logs.
 
-Use `"mode": "simulated"` to test sign-in without sending mail. To retrieve unexpired codes, send a GET request to `test-auth-inbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
+| Enabled capability | Settings                                                                                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth               | Set `PAKSHI_AUTH_EMAIL_FROM` to a Cloudflare Email Service sender. The Runtime can send sign-in email only from this address.                                                                                                  |
+| Form email         | Set `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION`. The destination must match `forms.notify`.                                                                                                         |
+| Form webhooks      | Set `PAKSHI_WEBHOOK_DESTINATION` to match `forms.webhook`. Supply the public HTTPS endpoint in `PAKSHI_WEBHOOK_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_WEBHOOK_SECRET`. |
+
+Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. To retrieve unexpired codes, send a GET request to `test-auth-inbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
 
 ```sh
 pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE"
@@ -59,6 +65,22 @@ When a build enables Media, the first deployment creates a private R2 bucket for
 The site requires a private access credential. Use the returned `accessFile` value in the `X-Pakshi-Access` header on a POST to `/__pakshi/access` to start a browser session. The dispatcher removes that credential before calling the site. The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both.
 
 The operator retains previous scripts and builds. Budget for Workers, Workers for Platforms, D1, R2, and scheduled delivery checks while the host runs.
+
+### Recover an interrupted release
+
+Keep `operator.sqlite` with the installation's credentials and Alchemy state. The operator records a keyed fingerprint of the effective provider settings and the Runtime deployment ID. New Runtimes also carry the fingerprint. If the first upload loses its reply, repeat the command with the original settings. The operator checks for the installed Runtime before it uploads again.
+
+If a release reports changed provider settings, restore the original values and mode. Changing a URL or signing key under the same destination name cannot update the installed Runtime. If someone replaced the Runtime, investigate the deployment before retrying. Do not delete the operator state to bypass a mismatch.
+
+Older Runtimes have no fingerprint. The operator checks the installed mode, storage, module configuration, site origin, and email restrictions. For an older Runtime with real providers, only the project owner can confirm the hidden values. Verify every original setting against the records for that deployment, including the exact endpoint and key. If you cannot verify them, leave the live release in place.
+
+After verification, use the Runtime deployment ID from the operator's message. You can publish the current build ID to record the settings without switching releases.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_ID" --confirm-existing-runtime "$RUNTIME_DEPLOYMENT_ID"
+```
+
+This one-time confirmation cannot override a saved fingerprint or a different deployment. Older simulated projects need no confirmation.
 
 ## Invite the first Studio owner
 

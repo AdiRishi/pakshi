@@ -148,10 +148,9 @@ export async function openHost(directory: string, action: string, client = provi
     throw new Error("Shorten the installation or project name.");
   const api = host + "-api";
   const url = "https://" + api + suffix;
-  const resources =
-    setup || action === "publish"
-      ? await client.provisionControl({ accountId, name, stateDirectory })
-      : await installedControl(client, auth, api, host);
+  const resources = setup
+    ? await client.provisionControl({ accountId, name, stateDirectory })
+    : await installedControl(client, auth, api, host);
   const { production, preview } = resources;
   if (new Set([production.sites, production.runtimes, preview.sites, preview.runtimes]).size !== 4)
     throw new Error(

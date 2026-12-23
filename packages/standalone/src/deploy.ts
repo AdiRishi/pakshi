@@ -1,19 +1,19 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { checkCompatibility, probe, verifyAssets } from "@repo/deploy";
-import { checkEmail, type EmailRoute } from "@repo/email-provider";
+import type { EmailRoute } from "@repo/email-provider";
 import { hasScheduledWork } from "@repo/module-plan";
 import { cloudflareToken, provisionDatabase, provisionBuckets } from "@repo/provision";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import {
   activeDeployment,
   activateWorker,
-  checkAuthSender,
-  checkWebhook,
+  checkProviders,
   cloudflare,
   CloudflareError,
   configureWorker,
   getSubdomain,
+  runtimeFingerprint,
   stageRuntime,
   stageSite,
   stageSiteTarget,
@@ -53,24 +53,12 @@ interface Rollback extends Target {
 }
 
 export async function deploy(options: Publish, host = cloudflareHost) {
-  checkEmail({ ...options, notify: options.build.config.forms?.notify });
-  const runtime = { ...options, config: options.build.config };
-  const authEmailFrom = checkAuthSender(runtime);
-  const webhook = checkWebhook(runtime);
-  return release({ ...options, authEmailFrom, webhook }, host);
+  const providers = checkProviders({ ...options, config: options.build.config });
+  return release({ ...options, ...providers }, host);
 }
 
 export function rollback(options: Rollback, host = cloudflareHost) {
   return release(options, host);
-}
-
-function fingerprint(options: Publish) {
-  const { runtimeSource, mode, email } = options;
-  const settings = [runtimeSource, mode, email?.from, email?.to, email?.destination];
-  if (options.authEmailFrom) settings.push(options.authEmailFrom);
-  if (options.webhook)
-    settings.push(options.webhook.destination, options.webhook.url, options.webhook.secret);
-  return createHash("sha256").update(JSON.stringify(settings)).digest("hex");
 }
 
 const parseDatabase = Schema.decodeUnknownSync(
@@ -83,7 +71,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   const { accountId, name } = options;
   const { owner, switching } = ledger.state;
   let runtime = ledger.state.runtime;
-  if ("build" in options && runtime && runtime.fingerprint !== fingerprint(options)) {
+  if ("build" in options && runtime && runtime.fingerprint !== runtimeFingerprint(options)) {
     throw new Error(
       "The Runtime or its provider settings have changed. Keep the deployed Runtime and settings for a site release.",
     );
@@ -103,15 +91,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     try {
       await host.activateWorker(auth, { name: worker, versionId });
     } catch (error) {
-      if (
-        error instanceof CloudflareError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408 &&
-        error.status !== 499
-      ) {
-        rejected();
-      }
+      if (error instanceof CloudflareError && error.rejected) rejected();
       throw error;
     }
   }
@@ -213,7 +193,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       versionId,
       runId,
       buildId: build.id,
-      fingerprint: fingerprint(options),
+      fingerprint: runtimeFingerprint(options),
       ...(build.config.auth && { siteAuth: true }),
     };
     ledger.save({ runtime });

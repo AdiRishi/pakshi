@@ -7,13 +7,9 @@ import { createControl } from "@repo/cloud-client";
 import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/deploy";
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
-import { installedStorage, provisionBuckets, provisionDatabase } from "@repo/provision";
-import { runtimeSecrets } from "@repo/provision/runtime-secrets";
+import { installedStorage } from "@repo/provision";
 import {
   activeDeployment,
-  checkAuthSender,
-  checkWebhook,
-  publishRuntime,
   stageSite,
   syncAuthOrigin,
   verifySiteBinding,
@@ -21,14 +17,14 @@ import {
 } from "@repo/publish-worker";
 import { readDeployment } from "@repo/recovery-kit";
 import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
-import { deploymentRuntime } from "@repo/runtime-assembly";
 import { restoreSource } from "@repo/site-build";
 
 import { lockOperator, manageDomain } from "./domains.ts";
-import { bundle, openHost } from "./host.ts";
+import { openHost } from "./host.ts";
+import { prepareRuntime } from "./runtime.ts";
 
-async function main() {
-  const [directory, action, project, ...args] = process.argv.slice(2);
+export async function runOperator(argv: string[]) {
+  const [directory, action, project, ...args] = argv;
   const [selection, destination] = args;
   if (
     !directory ||
@@ -36,7 +32,7 @@ async function main() {
     !["setup", "publish", "pull", "invite-owner", "domain", "inspect", "backup"].includes(action)
   )
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> | pull <project> <build-id> <directory> | invite-owner <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id>] | pull <project> <build-id> <directory> | invite-owner <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
     );
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
   lockOperator(lock);
@@ -164,60 +160,36 @@ async function main() {
     console.log(JSON.stringify(result));
     return;
   }
+  const [, flag, confirm] = args;
+  if (args.length !== 1 && (args.length !== 3 || flag !== "--confirm-existing-runtime" || !confirm))
+    throw new Error("Expected a build and optional --confirm-existing-runtime <deployment-id>.");
+  if (confirm && (role !== "owner" || actor !== owner))
+    throw new Error("Only the project owner can confirm an existing Runtime.");
   const stored = digestSchema.safeParse(selection);
   const build = stored.success
     ? (await api.get(project, stored.data)).build
     : decodeBuild(readFileSync(selection));
   const previous = route ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);
-  const authEmailFrom = checkAuthSender({
-    mode,
-    config: build.config,
-    authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
-  });
-  const webhook = checkWebhook({
-    mode,
-    config: build.config,
-    webhook: {
-      destination: process.env.PAKSHI_WEBHOOK_DESTINATION,
-      url: process.env.PAKSHI_WEBHOOK_URL,
-      secret: process.env.PAKSHI_WEBHOOK_SECRET,
-    },
-  });
-  if (!stored.success) await api.upload(project, build);
-
-  if (!previous) {
-    const source = await deploymentRuntime(
-      await bundle("packages/runtime-worker/src/index.ts"),
-      build.config,
-      join(host.stateDirectory, "modules.json"),
-    );
-    const { databaseId } = await provisionDatabase(environmentTarget);
-    const {
-      PAKSHI_EMAIL_FROM: from,
-      PAKSHI_EMAIL_TO: to,
-      PAKSHI_EMAIL_DESTINATION: logical,
-    } = process.env;
-    const options = {
+  const plan = await prepareRuntime({
+    auth,
+    db: lock,
+    storage: environmentTarget,
+    credentials: host.credentials,
+    routed: route !== null,
+    confirm,
+    runtime: {
       name: runtime,
-      source,
       namespace: namespace.runtimes,
-      databaseId,
-      ...(await provisionBuckets(environmentTarget, build.config)),
       config: build.config,
       siteOrigin: "https://" + hostname,
-      ...runtimeSecrets(build.config, host.credentials, runtime),
-      authEmailFrom,
-      webhook,
       staffToken: secret("runtime-" + project),
       runId,
       mode,
-    };
-    await publishRuntime(
-      auth,
-      from && to && logical ? { ...options, email: { from, to, destination: logical } } : options,
-    );
-  }
+    },
+  });
+  if (!stored.success) await api.upload(project, build);
+  const verifyRuntime = plan.install ? await plan.install() : plan.verify;
   await probe(
     fetch,
     new URL(staff + "initialize"),
@@ -248,6 +220,7 @@ async function main() {
     };
     await stageSite(auth, { ...site, build, previous });
     await verifySiteBinding(auth, site);
+    await verifyRuntime();
     live = await api.activate(project, activation, host.activationToken);
     await probe(fetch, new URL("api/ready", siteURL), { headers }, expectedReady);
   }
@@ -260,6 +233,7 @@ async function main() {
   if (page.status !== 200 || page.headers.get("X-Pakshi-Deployment") !== String(live.deployment))
     throw new Error("The site is not serving the selected deployment.");
   await verifyAssets({ site: siteURL, build, headers });
+  await verifyRuntime();
   const headerFile =
     role === "owner" ? join(host.credentials, "staff-" + project + ".header") : undefined;
   if (headerFile) writeFileSync(headerFile, "Authorization: Bearer " + token, { mode: 0o600 });
@@ -277,4 +251,4 @@ async function main() {
   );
 }
 
-await main();
+if (import.meta.main) await runOperator(process.argv.slice(2));
