@@ -7,7 +7,18 @@ import Gateway from "../../src/index.ts";
 const photo =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC";
 
-function gateway(props: { project: string; environment: string; runtime: string; nonce?: string }) {
+const upgraded = {
+  runtime: "runtime-33f648e44a25e29633296dface0e5b961b1bdc8e",
+  runtimeAttempt: "06f6fa0c-6ade-4636-8d48-536c9c9d8065",
+};
+
+function gateway(props: {
+  project: string;
+  environment: string;
+  runtime: string;
+  nonce?: string;
+  runtimeAttempt?: string;
+}) {
   return new Gateway(Object.assign(createExecutionContext(), { props }), {
     ENVIRONMENT: "preview",
     RUNTIMES: {
@@ -21,7 +32,9 @@ function gateway(props: { project: string; environment: string; runtime: string;
         };
         return {
           async ready() {
-            return name === "runtime-preview-walks" ? "walks-preview-run-42" : "other-run";
+            return name === "runtime-preview-walks" || name === upgraded.runtime
+              ? "walks-preview-run-42"
+              : "other-run";
           },
           async invoke({ method }) {
             return { name, method };
@@ -215,6 +228,22 @@ it.each([
   expect(await response.text()).toBe(proof);
 });
 
+it("keeps both releases bound to their own Runtime when the run ID stays the same", async () => {
+  const candidate = gateway({ ...preview, ...upgraded });
+  const request = new Request("https://runtime/ready");
+  expect(await (await candidate.fetch(request)).text()).toBe(
+    "b2409622729faf2e59f9a8954ba411b0b7d36f1b8877ec4a510a2926efca88d4",
+  );
+  const operation = {
+    name: "reservations",
+    version: "1.0.0",
+    method: "reserve",
+    input: { runtime: "runtime-preview-walks" },
+  };
+  expect(await candidate.invoke(operation)).toMatchObject({ name: upgraded.runtime });
+  expect(await gateway(preview).invoke(operation)).toMatchObject({ name: "runtime-preview-walks" });
+});
+
 it.each([
   target,
   { ...preview, nonce: "A".repeat(64) },
@@ -222,6 +251,10 @@ it.each([
   { ...preview, runtime: "runtime-preview-other" },
   { ...preview, runtime: "runtime-production-walks" },
   { ...preview, environment: "production", runtime: "runtime-production-walks" },
+  { ...preview, ...upgraded, project: "other" },
+  { ...preview, ...upgraded, runtimeAttempt: crypto.randomUUID() },
+  { ...preview, ...upgraded, runtime: "runtime-preview-walks" },
+  { ...preview, runtime: upgraded.runtime },
 ])("rejects inconsistent identity %o before issuing a guest", async (props) => {
   await expect(async () => gateway(props).guest()).rejects.toThrow("Invalid Runtime identity");
 });

@@ -30,15 +30,16 @@ export default class Gateway
     if (!props.success || props.data.environment !== this.env.ENVIRONMENT) {
       throw new Error("Invalid Runtime identity");
     }
-    return { runtime: this.env.RUNTIMES.get(props.data.runtime), nonce: props.data.nonce };
+    const { runtime, nonce, runtimeAttempt } = props.data;
+    return { runtime: this.env.RUNTIMES.get(runtime), nonce, runtimeAttempt };
   }
 
   override async fetch(request: Request) {
     if (request.method !== "GET" || new URL(request.url).pathname !== "/ready") {
       return new Response(null, { status: 404 });
     }
-    const { runtime, nonce } = this.#connection();
-    return new Response(readinessProof(nonce, await runtime.ready()), {
+    const { runtime, nonce, runtimeAttempt } = this.#connection();
+    return new Response(readinessProof(nonce, await runtime.ready(), runtimeAttempt), {
       headers: { "Cache-Control": "no-store" },
     });
   }
