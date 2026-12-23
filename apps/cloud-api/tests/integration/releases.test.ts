@@ -1,5 +1,6 @@
 import { createControl, type ControlConfig } from "@repo/cloud-client";
 import { siteName } from "@repo/domains";
+import type { Session } from "@repo/permissions";
 import { encodeBuild, sealBuild } from "@repo/release-format";
 import {
   createExecutionContext,
@@ -15,6 +16,7 @@ declare global {
   namespace Cloudflare {
     interface Env {
       RELEASES: R2Bucket;
+      STAFF_DB: D1Database;
     }
   }
 }
@@ -92,7 +94,11 @@ function namespace(environment: string, pending = new Set<string>()) {
             name,
             environment,
             path,
+            search: new URL(request.url).search,
             authorization: request.headers.get("Authorization"),
+            cookie: request.headers.get("Cookie"),
+            staff: request.headers.get("X-Pakshi-Staff"),
+            permissions: request.headers.get("X-Pakshi-Permissions"),
           });
         },
         async drain() {
@@ -133,6 +139,9 @@ function bindings(settings: ControlConfig, pending?: Set<string>) {
     CONTROL: settings,
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
+    STAFF_DB: env.STAFF_DB,
+    STAFF_ORIGIN: "https://control",
+    STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
     PRODUCTION_SITES: sites(target.hostname, productionReady),
     PREVIEW_SITES: sites("other.example.com", previewReady),
     PRODUCTION_RUNTIMES: namespace("production", pending),
@@ -263,6 +272,128 @@ it("authenticates staff separately and selects the Runtime and its private crede
     environment: "preview",
     authorization: "Bearer other-credential",
   });
+});
+
+const staffBase = "https://control/projects/walks/staff/";
+
+function post(path: string, headers: HeadersInit, body: Record<string, string | string[]>) {
+  const requestHeaders = new Headers(headers);
+  requestHeaders.set("Content-Type", "application/json");
+  return send(
+    new Request(staffBase + path, {
+      method: "POST",
+      headers: requestHeaders,
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+it("limits bootstrap to the owner and keeps management paths off the trusted Runtime connection", async () => {
+  const ownerEmail = { email: "lee@example.com" };
+  for (const actor of ["sam", "alex", "kim"]) {
+    expect((await post("bootstrap", { Authorization: "Bearer " + actor }, ownerEmail)).status).toBe(
+      403,
+    );
+  }
+  expect((await post("bootstrap", { Origin: "https://control" }, ownerEmail)).status).toBe(403);
+  for (const headers of [{ Origin: "https://control" }, { "Sec-Fetch-Site": "same-origin" }]) {
+    const result = await post("bootstrap", { Authorization: "Bearer lee", ...headers }, ownerEmail);
+    expect(result.status).toBe(401);
+  }
+  for (const path of ["team", "session", "private", "invitations"]) {
+    const result = await send(
+      new Request(staffBase + path, { headers: { Authorization: "Bearer lee" } }),
+    );
+    expect(result.status).toBe(403);
+  }
+});
+
+async function accept(invitation: Response, name: string) {
+  expect(invitation.ok).toBe(true);
+  const { token } = await invitation.json<{ token: string }>();
+  const result = await post(
+    "invitations/accept",
+    { Origin: "https://control" },
+    {
+      token,
+      name,
+      password: "a long enough password",
+    },
+  );
+  expect(result.ok).toBe(true);
+  const Cookie = result.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+  return { headers: { Cookie, Origin: "https://control" }, session: await result.json<Session>() };
+}
+
+it("uses current project grants and sends only verified staff details to the Runtime", async () => {
+  const admin = await accept(
+    await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
+    "Lee",
+  );
+  const reader = await accept(
+    await post("invitations", admin.headers, {
+      email: "reader@example.com",
+      permissions: ["inbox.read"],
+    }),
+    "Guide",
+  );
+  const headers = {
+    ...reader.headers,
+    "X-Pakshi-Staff": admin.session.id,
+    "X-Pakshi-Permissions": '["inbox.manage"]',
+  };
+  const inbox = () => new Request(staffBase + "inbox?q=hill", { headers });
+  expect(await (await send(inbox())).json()).toMatchObject({
+    path: "/inbox",
+    search: "?q=hill",
+    authorization: "Bearer runtime-credential",
+    staff: reader.session.id,
+    permissions: '["inbox.read"]',
+    cookie: null,
+  });
+  expect((await post("submissions/first/retry", headers, {})).status).toBe(403);
+  expect(
+    (await send(new Request("https://control/projects/other/staff/inbox", { headers }))).status,
+  ).toBe(401);
+  const preview = {
+    ...config,
+    projects: config.projects.map((p) => ({
+      ...p,
+      environment: "preview" as const,
+      expiresAt: 4102444800000,
+    })),
+  };
+  expect((await send(inbox(), preview)).status).toBe(401);
+  const removal = await send(
+    new Request(staffBase + "team/" + reader.session.id, {
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+      method: "DELETE",
+    }),
+  );
+  expect(removal.ok).toBe(true);
+  expect((await send(inbox())).status).toBe(401);
+});
+
+it("serves Studio under the staff prefix and stops serving expired previews", async () => {
+  expect((await send(new Request("https://alias/projects/walks/staff/studio/"))).status).toBe(403);
+  const page = await send(new Request(staffBase + "studio/"));
+  expect(page.headers.get("Content-Type")).toContain("text/html");
+  const expired = {
+    ...config,
+    projects: config.projects.map((p) =>
+      p.environment === "preview" ? { ...p, expiresAt: 1 } : p,
+    ),
+  };
+  for (const path of ["studio/", "session", "inbox"]) {
+    const response = await send(
+      new Request("https://control/projects/other/staff/" + path),
+      expired,
+    );
+    expect(response.status).toBe(410);
+  }
 });
 
 it("recovers pending notifications on live sites and leaves expired previews stopped", async () => {

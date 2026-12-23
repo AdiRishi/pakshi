@@ -6,6 +6,8 @@ import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { owner, studioAccess } from "./studio.js";
+
 async function compile() {
   execFileSync("pnpm", ["exec", "cf", "build"], { stdio: "inherit" });
   return captureBuild();
@@ -24,6 +26,7 @@ const target = {
 };
 const publication = {
   ...target,
+  owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
     Flag.withDescription("Use a test inbox on a dedicated test environment"),
@@ -34,10 +37,11 @@ interface Publication {
   accountId: string;
   name: string;
   simulateEmail: boolean;
+  owner: Option.Option<string>;
 }
 
 async function publishSite(
-  { accountId, name, simulateEmail }: Publication,
+  { accountId, name, simulateEmail, owner: email }: Publication,
   selected: Awaited<ReturnType<typeof loadBuild>>,
 ) {
   const { deploy } = await import("@repo/standalone");
@@ -55,7 +59,8 @@ async function publishSite(
         ? { ...options, mode: "production", email: { from, to, destination } }
         : { ...options, mode: "production" },
   );
-  console.log(JSON.stringify(release));
+  const access = await studioAccess(release.staff, release.headerFile, email);
+  console.log(JSON.stringify({ ...release, ...access }));
 }
 
 export const deploy = Command.make(

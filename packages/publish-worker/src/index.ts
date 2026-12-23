@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { checkEmail, type EmailRoute } from "@repo/email-provider";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
@@ -120,8 +122,16 @@ export async function publishRuntime(
   await uploadWorker(auth, { ...runtime, bindings: runtimeBindings(runtime) });
 }
 
-export async function stageRuntime(auth: CloudflareAuth, runtime: Runtime & { owner: string }) {
-  const body = trustedBody(runtime.source, runtimeBindings(runtime));
+export async function stageRuntime(
+  auth: CloudflareAuth,
+  runtime: Runtime & { owner: string; staffOrigin: string; project: string },
+) {
+  const body = trustedBody(runtime.source, [
+    ...runtimeBindings(runtime),
+    { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },
+    { name: "STAFF_ORIGIN", type: "plain_text", text: runtime.staffOrigin },
+    { name: "STAFF_SECRET", type: "secret_text", text: randomBytes(32).toString("hex") },
+  ]);
   await ensureWorker(auth, runtime.name, runtime.owner);
   return stageVersion(auth, runtime.name, body);
 }

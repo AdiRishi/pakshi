@@ -25,6 +25,7 @@
     "miniflare": "catalog:"
   },
   "devDependencies": {
+    "@repo/deploy": "workspace:*",
     "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
