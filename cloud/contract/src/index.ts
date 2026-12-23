@@ -78,8 +78,9 @@ export const activationSchema = z.strictObject({
   environment: targetSchema.shape.environment,
   deployment: z.int().nonnegative(),
   buildId: digestSchema,
-  attempt: z.uuid(),
+  attempt: z.uuidv4(),
   expectedReady: digestSchema,
+  upgradeRuntime: z.literal(true).optional(),
 });
 
 export type Activation = z.infer<typeof activationSchema>;

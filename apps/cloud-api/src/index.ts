@@ -14,7 +14,15 @@ import { authorize, canPublish, initializeStaff, isOperatorLink } from "@repo/st
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
-import { activate, get, list, release, upload, type SiteNamespace } from "./releases.ts";
+import {
+  activate,
+  get,
+  list,
+  prepareActivation,
+  release,
+  upload,
+  type SiteNamespace,
+} from "./releases.ts";
 
 interface RuntimeNamespace {
   get(name: string): {
@@ -49,10 +57,16 @@ async function authenticate(request: Request, config: ControlConfig) {
   )?.id;
 }
 
-function runtime(env: Bindings, target: Project) {
+function runtime(env: Bindings, target: Project, name: string) {
   const namespace =
     target.environment === "production" ? env.PRODUCTION_RUNTIMES : env.PREVIEW_RUNTIMES;
-  return namespace.get(runtimeName(target));
+  return namespace.get(name);
+}
+
+function staffHeaders(env: Bindings, target: Project) {
+  const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
+  if (!Object.hasOwn(tokens, target.project)) throw new Error("Missing Runtime staff credential.");
+  return new Headers({ Authorization: `Bearer ${tokens[target.project]}` });
 }
 
 async function proxyStaff(
@@ -61,14 +75,11 @@ async function proxyStaff(
   target: Project,
   session?: { id: string; owner?: boolean; permissions: readonly Permission[] },
 ) {
-  const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
-  const token = tokens[target.project];
-  if (!Object.hasOwn(tokens, target.project)) throw new Error("Missing Runtime staff credential.");
   const { pathname, search } = new URL(request.url);
   const url = new URL("https://staff");
   url.pathname = pathname;
   url.search = search;
-  const headers = new Headers({ Authorization: `Bearer ${token}` });
+  const headers = staffHeaders(env, target);
   if (session) {
     const grants = moduleGrants(request, session.permissions);
     if (!grants.length) return forbidden();
@@ -80,9 +91,9 @@ async function proxyStaff(
     if (!type) return new Response("Expected a multipart upload", { status: 415 });
     headers.set("Content-Type", type);
   }
+  const { route } = await release(env.RELEASES, target);
   if (pathname === "/records" || pathname.startsWith("/records/")) {
     if (!session || session.id.startsWith("operator:")) return forbidden();
-    const { route } = await release(env.RELEASES, target);
     if (!route) return notFound();
     const sites = target.environment === "preview" ? env.PREVIEW_SITES : env.PRODUCTION_SITES;
     if (session.owner) headers.set("X-Pakshi-Owner", "1");
@@ -92,16 +103,15 @@ async function proxyStaff(
       headers,
       redirect: "manual",
     });
-    return runtime(env, target).managedRecords(scoped, (invocation) =>
+    return runtime(env, target, route.runtime).managedRecords(scoped, (invocation) =>
       sites
         .get(route.site, {}, { limits: { cpuMs: 100, subRequests: 50 } })
         .staffAction(invocation),
     );
   }
   const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
-  const route = preview ? (await release(env.RELEASES, target)).route : null;
   if (preview && !route) return notFound();
-  const service = runtime(env, target);
+  const service = runtime(env, target, route?.runtime ?? runtimeName(target));
   const result = await service.fetch(
     new Request(url, {
       method: request.method,
@@ -118,7 +128,7 @@ async function proxyStaff(
     if (!page.ok) return result;
     return Response.json(z.object({ unread: z.int().nonnegative() }).parse(await page.json()));
   }
-  if (!route || !result.ok) return result;
+  if (!preview || !route || !result.ok) return result;
   const grant = z
     .object({
       token: z.string().min(1),
@@ -253,7 +263,8 @@ async function handle(request: Request, env: Bindings) {
     actor === target.owner ? "owner" : target.grants.find((g) => g.operator === actor)?.role;
   if (actor && !role) return forbidden();
   const { method } = request;
-  if (expired(target) && (operation === "staff" || method !== "GET")) {
+  const upgrading = operation === "upgrade-runtime" && !rest.length;
+  if (expired(target) && (operation === "staff" || upgrading || method !== "GET")) {
     return new Response("Preview expired", { status: 410 });
   }
   if (operation === "staff") {
@@ -261,7 +272,23 @@ async function handle(request: Request, env: Bindings) {
   }
   if (!actor || !role || role === "staff") return forbidden();
   const bucket = env.RELEASES;
-  if (operation === undefined && method === "GET") {
+  if (upgrading) {
+    if (role !== "owner" || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
+    if (method === "POST") {
+      const activation = await prepareActivation(bucket, target, actor, request);
+      if (activation instanceof Response) return activation;
+      if (!activation.upgradeRuntime)
+        return new Response("Expected a Runtime upgrade", { status: 400 });
+      return runtime(env, target, activation.record.runtime).fetch(
+        new Request("https://staff/initialize", {
+          method: "POST",
+          headers: staffHeaders(env, target),
+          redirect: "manual",
+        }),
+      );
+    }
+  }
+  if ((operation === undefined || upgrading) && method === "GET") {
     const { owner, hostname, environment, expiresAt } = target;
     const { route } = await release(bucket, target);
     return Response.json({ owner, hostname, environment, expiresAt, role, route });
@@ -298,8 +325,10 @@ async function handle(request: Request, env: Bindings) {
 }
 
 async function deliver(env: Bindings, target: Project) {
-  if (!expired(target) && (await release(env.RELEASES, target)).route) {
-    await runtime(env, target).drain(async (actor) => {
+  if (expired(target)) return;
+  const { route } = await release(env.RELEASES, target);
+  if (route) {
+    await runtime(env, target, route.runtime).drain(async (actor) => {
       if (actor.startsWith("operator:")) {
         const id = actor.slice("operator:".length);
         return (

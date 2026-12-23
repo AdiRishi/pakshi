@@ -117,16 +117,17 @@ async function ready(sites: SiteNamespace, route: Route, expected: string) {
   return page.status === 200 && !page.redirected;
 }
 
-export async function activate(
+export async function prepareActivation(
   bucket: R2Bucket,
   target: Project,
   activatedBy: string,
   request: Request,
-  sites: SiteNamespace,
 ) {
   const input = activationSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return new Response("Invalid activation", { status: 400 });
-  const { expectedReady, ...plan } = input.data;
+  const { expectedReady, upgradeRuntime, ...plan } = input.data;
+  if (upgradeRuntime && activatedBy !== target.owner)
+    return new Response("Forbidden", { status: 403 });
   if (
     plan.owner !== target.owner ||
     plan.hostname !== target.hostname ||
@@ -136,16 +137,33 @@ export async function activate(
   if (!(await bucket.head(builds(target) + plan.buildId))) return missing();
   const { route, key, onlyIf } = await release(bucket, target);
   if ((route?.deployment ?? 0) !== plan.deployment) return stale();
+  if (upgradeRuntime && (route?.buildId !== plan.buildId || route.runtimeAttempt === plan.attempt))
+    return stale();
 
+  const runtimeAttempt = upgradeRuntime ? plan.attempt : route?.runtimeAttempt;
   const next = { ...plan, project: target.project, deployment: plan.deployment + 1 };
   const record = routeSchema.parse({
     ...next,
     site: siteName(next),
-    runtime: runtimeName(target),
+    runtime: runtimeName(target, runtimeAttempt),
+    runtimeAttempt,
     activatedBy,
     accessDigest: target.accessDigest,
     ...expiry(target),
   });
+  return { record, key, onlyIf, expectedReady, upgradeRuntime };
+}
+
+export async function activate(
+  bucket: R2Bucket,
+  target: Project,
+  activatedBy: string,
+  request: Request,
+  sites: SiteNamespace,
+) {
+  const activation = await prepareActivation(bucket, target, activatedBy, request);
+  if (activation instanceof Response) return activation;
+  const { record, key, onlyIf, expectedReady } = activation;
   if (!(await ready(sites, record, expectedReady))) {
     return new Response("Staged site failed its Runtime readiness check", { status: 502 });
   }

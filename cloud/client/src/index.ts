@@ -66,6 +66,24 @@ export function createControl(
       const response = await request(project, "");
       return currentSchema.parse(await response.json());
     },
+    async upgradeTarget(project: string, activationToken: string): Promise<Current> {
+      const response = await request(project, "/upgrade-runtime", {
+        headers: { "X-Pakshi-Activation": activationToken },
+      });
+      return currentSchema.parse(await response.json());
+    },
+    async initializeRuntime(
+      project: string,
+      activation: Activation & { upgradeRuntime: true },
+      activationToken: string,
+    ) {
+      const response = await request(project, "/upgrade-runtime", {
+        method: "POST",
+        headers: { "X-Pakshi-Activation": activationToken },
+        body: JSON.stringify(activation),
+      });
+      return response.text();
+    },
     async readDomain(
       project: string,
       hostname: string,
