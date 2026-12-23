@@ -18,6 +18,7 @@ function gateway(props: {
   runtime: string;
   nonce?: string;
   runtimeAttempt?: string;
+  schema?: string;
 }) {
   return new Gateway(Object.assign(createExecutionContext(), { props }), {
     ENVIRONMENT: "preview",
@@ -31,7 +32,12 @@ function gateway(props: {
           values: { bike: name },
         };
         return {
-          async ready() {
+          async collection() {
+            throw new Error("This collection revision has not been prepared.");
+          },
+          async ready(revision) {
+            if (revision === "0".repeat(64))
+              throw new Error("This collection revision has not been prepared.");
             return name === "runtime-preview-walks" || name === upgraded.runtime
               ? "walks-preview-run-42"
               : "other-run";
@@ -145,6 +151,23 @@ function gateway(props: {
 const target = { project: "walks", environment: "preview", runtime: "runtime-preview-walks" };
 const preview = { ...target, nonce: "a".repeat(64) };
 
+it("never falls back to the installation fields when the bound schema is missing", async () => {
+  const site = gateway({ ...preview, schema: "0".repeat(64) });
+  const ready = new Request("https://runtime/ready");
+  await expect(site.fetch(ready)).rejects.toThrow("not been prepared");
+  await expect(site.contentList("walks", {})).rejects.toThrow("not been prepared");
+  await expect(site.recordGet("repairs", "tourer", "session")).rejects.toThrow("not been prepared");
+});
+
+it("proves which collection revision the staged site uses", async () => {
+  const before = gateway({ ...preview, schema: "b".repeat(64) });
+  const after = gateway({ ...preview, schema: "c".repeat(64) });
+  const ready = new Request("https://runtime/ready");
+  expect(await (await after.fetch(ready)).text()).not.toBe(
+    await (await before.fetch(ready)).text(),
+  );
+});
+
 it("routes private records through the bound Runtime with the visitor session and reviewed version", async () => {
   const api = gateway(preview);
   const repair = await api.recordGet("repairs", "tourer", "session");
@@ -248,6 +271,7 @@ it.each([
   target,
   { ...preview, nonce: "A".repeat(64) },
   { ...preview, nonce: "a".repeat(63) },
+  { ...preview, schema: "unrecognized" },
   { ...preview, runtime: "runtime-preview-other" },
   { ...preview, runtime: "runtime-production-walks" },
   { ...preview, environment: "production", runtime: "runtime-production-walks" },

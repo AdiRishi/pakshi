@@ -1,11 +1,9 @@
-import { cloudflareToken } from "@repo/provision";
-import { activeDeployment } from "@repo/publish-worker";
-
 import { openLedger, verifyDeployment, type Target } from "./ledger.ts";
+import { connect, workerHost } from "./workers.ts";
 
 export async function reconcile(
   { accountId, name, confirmNotSent }: Target & { confirmNotSent?: string | undefined },
-  host = { cloudflareToken, activeDeployment },
+  host = workerHost,
 ) {
   using resources = new DisposableStack();
   const ledger = openLedger(resources, { accountId, name }, "existing");
@@ -54,6 +52,7 @@ export async function reconcile(
     ledger.save({ ...clear, siteTarget: null, siteBinding: liveSite });
   } else {
     verifyDeployment(name, liveSite, current ?? siteBinding ?? undefined);
+    if (switching?.schema) await (await connect(ledger, host)).schema("cancel");
     ledger.save(clear);
   }
   return { status: "cleared", ...activation } as const;

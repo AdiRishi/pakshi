@@ -18,6 +18,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { decodeBuild, encodeBuild, type ReleaseBuild } from "@repo/release-format";
+import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
@@ -29,7 +30,6 @@ export interface BackupSource {
   readonly databaseId?: string;
   moduleTables?(): Promise<string[]>;
   hasFormRetention?(): Promise<boolean>;
-  hasCollectionFields?(): Promise<boolean>;
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
@@ -47,9 +47,9 @@ const identity = z.strictObject({
 export type BackupIdentity = z.infer<typeof identity>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
-const currentFormat = 4;
+const currentFormat = 5;
 const manifest = z.strictObject({
-  format: z.literal([1, 2, 3, currentFormat]),
+  format: z.literal([1, 2, 3, 4, currentFormat]),
   identity,
   buildId: digest,
   bookmark: z.string().min(1),
@@ -163,13 +163,19 @@ export async function createBackup(options: {
     const file = join(path, database);
     const { forms, content, data: records } = build.config;
     let format: Manifest["format"] = forms && (await source.hasFormRetention?.()) === false ? 2 : 3;
-    if ((content || records) && (await source.hasCollectionFields?.()) !== false) {
+    const moduleTables =
+      content || records || build.config.extensions ? await source.moduleTables?.() : undefined;
+    if (build.config.extensions && !moduleTables) throw new Error("Cannot list module tables.");
+    const revisions =
+      moduleTables?.includes("collection_revisions") ||
+      moduleTables?.includes("collection_release");
+    if (
+      (content || records) &&
+      (revisions || !moduleTables || moduleTables.includes(schemaTable))
+    ) {
       if (format === 2) throw new Error("Collection metadata requires a complete Forms schema.");
-      format = currentFormat;
+      format = revisions ? currentFormat : 4;
     }
-    if (build.config.extensions && !source.moduleTables)
-      throw new Error("Cannot list module tables.");
-    const moduleTables = build.config.extensions ? await source.moduleTables?.() : [];
     const tables = backupTables(build, format, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);

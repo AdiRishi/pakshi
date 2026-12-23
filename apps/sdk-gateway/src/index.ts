@@ -7,17 +7,24 @@ import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import type { RecordsApi } from "@repo/records/types";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
+type Collections = ContentApi & RecordsApi;
+
 interface Bindings {
   ENVIRONMENT: Target["environment"];
   RUNTIMES: {
-    get(
-      name: string,
-    ): SiteApi &
+    get(name: string): SiteApi &
       AuthApi &
       ContentApi &
       MediaApi &
       RecordsApi &
-      ModuleBinding & { ready(): Promise<string> };
+      ModuleBinding & {
+        ready(schema?: string): Promise<string>;
+        collection<K extends keyof Collections>(
+          schema: string,
+          method: K,
+          args: Parameters<Collections[K]>,
+        ): Promise<Awaited<ReturnType<Collections[K]>>>;
+      };
   };
 }
 
@@ -30,18 +37,21 @@ export default class Gateway
     if (!props.success || props.data.environment !== this.env.ENVIRONMENT) {
       throw new Error("Invalid Runtime identity");
     }
-    const { runtime, nonce, runtimeAttempt } = props.data;
-    return { runtime: this.env.RUNTIMES.get(runtime), nonce, runtimeAttempt };
+    const { runtime, nonce, runtimeAttempt, schema } = props.data;
+    return { runtime: this.env.RUNTIMES.get(runtime), nonce, runtimeAttempt, schema };
   }
 
   override async fetch(request: Request) {
     if (request.method !== "GET" || new URL(request.url).pathname !== "/ready") {
       return new Response(null, { status: 404 });
     }
-    const { runtime, nonce, runtimeAttempt } = this.#connection();
-    return new Response(readinessProof(nonce, await runtime.ready(), runtimeAttempt), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    const { runtime, nonce, runtimeAttempt, schema } = this.#connection();
+    return new Response(
+      readinessProof(nonce, await runtime.ready(schema), runtimeAttempt, schema),
+      {
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   }
 
   authHandle(request: Request) {
@@ -57,23 +67,34 @@ export default class Gateway
   }
 
   recordCreate(...args: Parameters<RecordsApi["recordCreate"]>) {
-    return this.#connection().runtime.recordCreate(...args);
+    const { runtime, schema } = this.#connection();
+    return schema
+      ? runtime.collection(schema, "recordCreate", args)
+      : runtime.recordCreate(...args);
   }
 
   recordCreateIfAbsent(...args: Parameters<RecordsApi["recordCreateIfAbsent"]>) {
-    return this.#connection().runtime.recordCreateIfAbsent(...args);
+    const { runtime, schema } = this.#connection();
+    return schema
+      ? runtime.collection(schema, "recordCreateIfAbsent", args)
+      : runtime.recordCreateIfAbsent(...args);
   }
 
   recordGet(...args: Parameters<RecordsApi["recordGet"]>) {
-    return this.#connection().runtime.recordGet(...args);
+    const { runtime, schema } = this.#connection();
+    return schema ? runtime.collection(schema, "recordGet", args) : runtime.recordGet(...args);
   }
 
   recordUpdate(...args: Parameters<RecordsApi["recordUpdate"]>) {
-    return this.#connection().runtime.recordUpdate(...args);
+    const { runtime, schema } = this.#connection();
+    return schema
+      ? runtime.collection(schema, "recordUpdate", args)
+      : runtime.recordUpdate(...args);
   }
 
   recordList(...args: Parameters<RecordsApi["recordList"]>) {
-    return this.#connection().runtime.recordList(...args);
+    const { runtime, schema } = this.#connection();
+    return schema ? runtime.collection(schema, "recordList", args) : runtime.recordList(...args);
   }
 
   guest(...args: Parameters<SiteApi["guest"]>) {
@@ -93,15 +114,20 @@ export default class Gateway
   }
 
   contentList(...args: Parameters<ContentApi["contentList"]>) {
-    return this.#connection().runtime.contentList(...args);
+    const { runtime, schema } = this.#connection();
+    return schema ? runtime.collection(schema, "contentList", args) : runtime.contentList(...args);
   }
 
   contentGet(...args: Parameters<ContentApi["contentGet"]>) {
-    return this.#connection().runtime.contentGet(...args);
+    const { runtime, schema } = this.#connection();
+    return schema ? runtime.collection(schema, "contentGet", args) : runtime.contentGet(...args);
   }
 
   contentPreview(...args: Parameters<ContentApi["contentPreview"]>) {
-    return this.#connection().runtime.contentPreview(...args);
+    const { runtime, schema } = this.#connection();
+    return schema
+      ? runtime.collection(schema, "contentPreview", args)
+      : runtime.contentPreview(...args);
   }
 
   mediaGetMany(...args: Parameters<MediaApi["mediaGetMany"]>) {

@@ -1,6 +1,7 @@
 import { installedStorage } from "@repo/provision";
 import { activeDeployment, verifyRuntimeStorage, type CloudflareAuth } from "@repo/publish-worker";
 import type { ReleaseBuild } from "@repo/release-format";
+import { loadBuild } from "@repo/site-build";
 
 import { type openLedger, verifyDeployment } from "./ledger.ts";
 
@@ -26,7 +27,7 @@ export async function verifiedStorage(
     name: worker,
     versionId: runtime.versionId,
     runId: runtime.runId,
-    config,
+    config: state.releases.at(-1)?.schema ? (await loadBuild(runtime.buildId)).config : config,
     ...storage,
   });
   return { storage, runtimeVersion };

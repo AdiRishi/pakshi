@@ -722,3 +722,37 @@ await test("a backup includes the active module's public data tables only", asyn
   const restored = await restoreBackup({ archive, directory });
   assert.deepEqual(restored.counts, { [table]: 1 });
 });
+
+await test("a rollback backup retains publications from collections absent in the current build", async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), "previous-calendar-"));
+  using installed = new DatabaseSync(":memory:");
+  const archive = join(root.path, "archive");
+  const directory = join(root.path, "restored");
+  const sql =
+    previousContent +
+    contentMetadata +
+    `
+    CREATE TABLE collection_revisions(id TEXT PRIMARY KEY,definition TEXT) STRICT;
+    INSERT INTO collection_revisions VALUES('earlier','{}');
+    CREATE TABLE collection_release(version TEXT PRIMARY KEY, deployment INTEGER, revision TEXT, status TEXT) STRICT;
+    INSERT INTO collection_release VALUES ('old-calendar',3,'earlier','active');
+    INSERT INTO collection_fields VALUES('content_live_62617973','name','{"type":"text"}',0);
+    CREATE TABLE content_live_62617973(id TEXT, data TEXT) STRICT;
+    INSERT INTO content_live_62617973 VALUES ('1','{"name":"Stand two"}');`;
+  installed.exec(sql);
+  installed.exec("CREATE TABLE staff_sessions(token TEXT)");
+  const report = await createBackup({
+    directory: archive,
+    build: contentRelease,
+    identity,
+    source: databaseSource(installed, sql),
+  });
+  assert.equal(report.counts.content_live_62617973, 1);
+  await restoreBackup({ archive, directory });
+  using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(
+    db.prepare("SELECT data FROM content_live_62617973").get()?.data,
+    '{"name":"Stand two"}',
+  );
+  assert.equal(db.prepare("SELECT revision FROM collection_release").get()?.revision, "earlier");
+});

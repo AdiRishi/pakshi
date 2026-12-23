@@ -81,6 +81,20 @@ The publisher executes the same deployment plan on both hosts. It serialises cha
 
 Publishing code never copies data from a preview into production. Staff publish content [separately](/capabilities/content#publish-the-revision-that-was-reviewed), and that needs no deployment.
 
+## Add a field without replacing the Runtime
+
+Suppose the shop wants each published service to show its duration in minutes. Add an optional field to the existing collection.
+
+```ts
+duration: number({ label: "Minutes" }),
+```
+
+Allow the old services to omit the value. Run `pnpm check`, then publish the build using the usual deployment command. The Runtime checks the [collection changes](/architecture/migrations#what-reaches-a-release) and prepares the new fields before the host switches traffic. Keep the original installation build available for verification and upgrades.
+
+On standalone hosting, Studio briefly pauses Content and Records while the host confirms the switch. Existing Site Workers still use their own definitions. If the process stops here, [recover the pending activation](#recover-a-standalone-activation). On managed hosting, the same route update selects the Site Worker and the collection revision for staff and scheduled work.
+
+Try a rollback after entering a duration. The old calendar or price list no longer shows that field. Correct a description in Studio and publish it. Deploy the newer build again. Both the duration and the corrected description should appear.
+
 ## Upgrade the standalone Runtime
 
 Installing a newer CLI leaves the deployed Runtime in place. Use `pakshi upgrade` to install the Runtime that comes with the CLI. The command supports the `modules-v2` SDK contract within the installed Pakshi major version.

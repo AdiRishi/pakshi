@@ -325,7 +325,14 @@ type Site = {
   previous?: ReleaseBuild | undefined;
 } & (
   | Gateway
-  | { name: string; owner: string; service: string; release: string; namespace?: never }
+  | {
+      name: string;
+      owner: string;
+      service: string;
+      release: string;
+      schema?: string | undefined;
+      namespace?: never;
+    }
 );
 
 export async function stageSite(auth: CloudflareAuth, site: Site) {
@@ -338,7 +345,10 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
     name: "PAKSHI",
     service,
     ...(site.namespace === undefined
-      ? { entrypoint: "SiteApi", props: { release: site.release } }
+      ? {
+          entrypoint: "SiteApi",
+          props: { release: site.release, ...(site.schema && { schema: site.schema }) },
+        }
       : { props: site.props }),
   };
   const bindings: WorkerBinding[] = [binding];

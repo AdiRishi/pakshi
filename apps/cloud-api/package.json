@@ -10,6 +10,7 @@
   "dependencies": {
     "@repo/cloud-contract": "workspace:*",
     "@repo/domains": "workspace:*",
+    "@repo/module-plan": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",

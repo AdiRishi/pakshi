@@ -8,6 +8,7 @@ import {
   checkCompatibility,
   inviteOwner,
   issuePasswordReset,
+  prepareSchema,
   probe,
   verifyAssets,
 } from "@repo/deploy";
@@ -147,7 +148,10 @@ export async function runOperator(argv: string[]) {
     if (!route) throw new Error("Publish a site before inspecting or backing it up.");
     if (args.length > 1) throw new Error("Expected one receipt or backup destination.");
     const { build } = await api.get(project, route.buildId);
-    const { storage, runtimeVersion } = await verifiedStorage(build, route.runtime);
+    const installation = route.installationBuild
+      ? (await api.get(project, route.installationBuild)).build
+      : build;
+    const { storage, runtimeVersion } = await verifiedStorage(installation, route.runtime);
     const deployment = {
       host: "managed" as const,
       project,
@@ -227,20 +231,23 @@ export async function runOperator(argv: string[]) {
   const runtimeAttempt = upgrading ? attempt : route?.runtimeAttempt;
   const runtime = runtimeName(target, runtimeAttempt);
   const nonce = randomBytes(32).toString("hex");
-  const expectedReady = readinessProof(nonce, runId, runtimeAttempt);
+  const installation = route?.installationBuild
+    ? (await api.get(project, route.installationBuild)).build
+    : (previous ?? build);
+  const proof = (schema?: string) => readinessProof(nonce, runId, runtimeAttempt, schema);
   const plan = await prepareRuntime({
     auth,
     db: lock,
     storage: environmentTarget,
     credentials: host.credentials,
     route,
-    upgrade: upgrading ? { name: runtime, expectedReady } : undefined,
+    upgrade: upgrading ? { name: runtime, expectedReady: proof(route?.schema) } : undefined,
     confirm: flag === "--confirm-existing-runtime" ? confirm : undefined,
     notSent: flag === "--confirm-not-sent" ? confirm : undefined,
     runtime: {
       name: originalRuntime,
       namespace: namespace.runtimes,
-      config: build.config,
+      config: installation.config,
       siteOrigin: "https://" + hostname,
       staffToken: secret("runtime-" + project),
       runId,
@@ -262,9 +269,19 @@ export async function runOperator(argv: string[]) {
   if (plan.resume) {
     await probe(fetch, new URL("api/ready", siteURL), { headers }, plan.resume);
   } else if (upgrading || live?.buildId !== build.id) {
+    const schema = await prepareSchema(
+      fetch,
+      staff,
+      { Authorization: "Bearer " + token, "X-Pakshi-Activation": host.activationToken },
+      previous,
+      build,
+      route?.schema,
+    );
+    const expectedReady = proof(schema);
     const deployment = route?.deployment ?? 0;
     const activation = {
       expectedReady,
+      ...(schema && { schema }),
       owner,
       hostname,
       environment,
@@ -279,7 +296,14 @@ export async function runOperator(argv: string[]) {
       name: siteName({ ...activation, project, deployment: deployment + 1 }),
       namespace: namespace.sites,
       service: host.host + "-gateway-" + environment,
-      props: { project, environment, runtime, nonce, ...(runtimeAttempt && { runtimeAttempt }) },
+      props: {
+        project,
+        environment,
+        runtime,
+        nonce,
+        ...(runtimeAttempt && { runtimeAttempt }),
+        ...(schema && { schema }),
+      },
     };
     const retained =
       upgrading && route?.previousBuildId
@@ -290,7 +314,7 @@ export async function runOperator(argv: string[]) {
     await plan.verifyLive?.();
     await verifyRuntime();
     live = await api.activate(project, upgrade ?? activation, host.activationToken);
-    if (live.site !== site.name || live.runtime !== runtime)
+    if (live.site !== site.name || live.runtime !== runtime || live.schema !== schema)
       throw new Error("The control API selected a different site or Runtime.");
     await probe(fetch, new URL("api/ready", siteURL), { headers }, expectedReady);
   }
