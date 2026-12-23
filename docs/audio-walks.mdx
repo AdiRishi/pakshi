@@ -73,13 +73,16 @@ The club wants each purchase to come with a fresh field journal. Pakshi knows th
 The agent defines a private `journals` collection and registers a handler for `checkout.paid`. The handler runs in the site's own code with the recipient saved at checkout. It needs no browser session.
 
 ```ts title="Start a journal for the purchased walk"
-export default on("checkout.paid", async ({ checkout, site }) => {
-	if (checkout.offer !== "harbour-audio") return
-
-	await site.data.journals.createIfAbsent(checkout.id, {
-		customerId: checkout.recipientId,
-		visitedStops: [],
-	})
+on("checkout.paid", async ({ checkout, site }) => {
+	if (!checkout.recipientId) return
+	for (const walk of checkout.resources) {
+		const key = checkout.resources.length === 1 ? checkout.id : checkout.id + ":" + walk
+		const result = await site.data.journals.createIfAbsent(key, {
+			walk,
+			visitedStops: "[]",
+		})
+		if (result.status !== "saved") throw new Error("Could not start the listening journal.")
+	}
 })
 ```
 

@@ -94,7 +94,7 @@ export default defineSite({ modules }, [
 ])
 ```
 
-The club supplies `sendBookingReport` and `startJournal`. A paid handler can use `createIfAbsent` with the checkout ID to create a record for the saved recipient. The Runtime resolves the recipient's account. The handler has no visitor session to read other records. Check the write result and throw if the write failed.
+The club supplies `sendBookingReport` and `startJournal`. A paid handler can use `createIfAbsent` with the checkout ID to create a record for the saved recipient. To create one record for each resource in `checkout.resources`, use `checkout.id + ":" + resource` as the key. The Runtime resolves the recipient's account and checks that the resource belongs to the purchase. The handler has no visitor session to read other records. Check the write result and throw if the write failed.
 
 Add the private `job` method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. A site with a [discount hook](/capabilities/checkout#apply-a-custom-discount) also needs `discount`. Keep both methods off public HTTP routes.
 

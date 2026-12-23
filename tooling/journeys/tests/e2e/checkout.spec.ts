@@ -40,6 +40,9 @@ test("after closing checkout, a listener can play the paid stops and keep a jour
     });
   expect(payment.status()).toBe(303);
   await page.close();
+  await expect
+    .poll(async () => (await run.staff.get("jobs")).json(), { timeout: 15_000 })
+    .toMatchObject({ deliveries: [{ handler: "checkout.paid", status: "sent" }] });
 
   await using phone = await browser.newPage({
     baseURL: run.site,
@@ -61,6 +64,23 @@ test("after closing checkout, a listener can play the paid stops and keep a jour
   await phone.reload();
   await expect(ferry).toBeChecked();
   await expect(market).toBeChecked();
+});
+
+test("an installed shop applies its volume discount before the buyer accepts the price", async ({
+  createSite,
+  page,
+}) => {
+  await using run = await launchDemo(await createSite("postcards", "weekend-walks"));
+  await page.goto(new URL("/en/shop", run.site).href);
+  const pack = page.getByRole("button", { name: "Add Postcards from the quay to basket" });
+  await pack.click();
+  await pack.click();
+  await pack.click();
+  await page.getByRole("link", { name: "Basket (3)" }).click();
+  await page.getByRole("radio", { name: /Ferry steps/u }).check();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await expect(page.getByText("Three or more packs")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay £15.30" })).toBeVisible();
 });
 
 test("a guest keeps gift credit at sign-in and a staff refund reaches the linked receipt and player", async ({
