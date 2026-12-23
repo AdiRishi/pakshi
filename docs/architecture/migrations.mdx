@@ -33,7 +33,7 @@ When upgrading an older local database, start once with the original definitions
 
 ### What reaches a release
 
-On D1, a site release can add a collection to an installed module, an optional Content field or a staff-managed record field. It can also change labels, reorder fields and add Content indexes. Keep the enabled modules, locales and provider settings unchanged. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) first if it predates collection revisions.
+On D1, a site release can add a collection to an installed module, an optional Content field, an optional visitor field in `fields` or a staff field in `managed`. It can also change labels, reorder fields and add Content indexes. Keep the enabled modules, locales and provider settings unchanged. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) first if it predates collection revisions.
 
 Each Site Worker reads the collection definitions from its own build. Studio and scheduled publication use the active release. A rollback to a previously installed schema hides newer fields and collections while retaining their drafts, published values and private records. Releasing the newer build makes them visible again.
 

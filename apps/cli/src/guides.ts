@@ -100,5 +100,5 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --owner "$OWNER_EMAIL"
   Use --simulate-email only for a dedicated test site. Keep the owner invitation private.
   Store .pakshi/builds and .pakshi/deployments together in private persistent storage.
-  You can add collections, optional Content fields and staff-managed record fields.
+  You can add collections, optional Content fields, optional visitor fields and staff-managed fields.
   Keep the installed modules, locales and provider settings unchanged.`;
