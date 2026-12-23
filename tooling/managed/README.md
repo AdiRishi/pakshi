@@ -69,3 +69,66 @@ pnpm --filter @repo/managed operator "$STATE" invite-owner walks lee@example.com
 Send the link in `inviteFile` privately to the recipient. The command does not send email. The link works once and expires after 48 hours. Run the command again to replace a lost invitation before acceptance. After acceptance, the Studio owner manages the team in Studio.
 
 Studio uses the control Worker's address and a separate D1 database for staff accounts. A staff member can use one sign-in across projects on this host. Each project and environment has its own grants. The operator roles in `host.json` give no browser access.
+
+## Connect a production domain
+
+Run these commands on the trusted host after publishing a production build. Use the configured project owner. The operator checks the owner session and the host activation credential. A grant to publish builds does not grant domain access.
+
+Choose a new subdomain such as `walks.example.com`. Keep the original `workers.dev` address for publication checks and draft previews. Keep staff credentials on the control Worker's address. Use credentials that can read Workers, zones, Worker routes and DNS records, and manage the selected type of domain.
+
+### Start an attachment
+
+Pick one of these configurations.
+
+- For an unused subdomain in the host's Cloudflare account, set `ZONE_ID` to its active zone. Check for conflicting DNS records, wildcard records, or Worker routes before you start.
+
+  ```sh
+  pnpm --filter @repo/managed operator "$STATE" domain walks attach walks.example.com --zone-id "$ZONE_ID"
+  ```
+
+- For an external domain, use a dedicated Cloudflare for SaaS zone in the host account. Set `SAAS_ZONE_ID` to the provider zone ID. Set `CNAME_TARGET` to the proxied hostname for its active fallback origin. The zone must already have a `*/*` route to this installation's dispatcher. The operator checks the origin and route and leaves both unchanged.
+
+  ```sh
+  pnpm --filter @repo/managed operator "$STATE" domain walks attach walks.example.com --zone-id "$SAAS_ZONE_ID" --cname "$CNAME_TARGET"
+  ```
+
+### Prove ownership and activate
+
+1. Publish the TXT record in the `ownership-required` response at the customer's DNS provider. Use the exact name and value.
+2. Run `verify` to check the TXT record and request the Cloudflare binding.
+
+   ```sh
+   pnpm --filter @repo/managed operator "$STATE" domain walks verify walks.example.com
+   ```
+
+3. For SaaS, publish the CNAME and any additional TXT records in the response. Keep the ownership record in place.
+4. Repeat `verify` until it reports `active`. Only `verify` activates routing. To check DNS and certificate status without activating, run `pnpm --filter @repo/managed operator "$STATE" domain walks status walks.example.com`.
+
+The primary hostname has its own visitor session. To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias temporarily redirects GET and HEAD requests without credentials to the verified primary. Send visitor access requests directly to the primary.
+
+### Disconnect or move a hostname
+
+Disconnect aliases before you disconnect their primary.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" domain walks detach walks.example.com
+```
+
+Detach revokes routing before removing the Cloudflare binding. If removal fails, repeat the command with the same state directory. Remove any DNS records you created for that attachment. A new attachment requires a new TXT value, even for a hostname the project previously used.
+
+Keep `operator.sqlite` with the rest of the private host state. It stores each ownership challenge and provider ID. If Cloudflare created a binding but the operator lost the response before saving the ID, inspect the binding in Cloudflare. The operator refuses to adopt or delete an unrecorded binding.
+
+The dispatcher reads one R2 registry per installation on each custom hostname request. Concurrent edits use conditional writes. If a claim changes during an operation, check its status before retrying. Keep edits on the same operator machine.
+
+The dispatcher gives each assignment its own cookie names and removes incoming authorization headers. Set site cookies with `Secure`, `Path=/` and no `Domain`. Review existing service workers, browser storage and cached content before reassigning a hostname. A new assignment cannot clear data already stored by visitors' browsers.
+
+## Inspect or back up a project
+
+Run as the project owner. To check a form submission, append its receipt to the first command. Schedule backups for a quiet period because the export can block D1 queries.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" inspect walks
+pnpm --filter @repo/managed operator "$STATE" backup walks "$ARCHIVE"
+```
+
+Use `pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"` in a site checkout to verify a trusted backup. The [recovery guide](../../docs/operations/recovery.mdx) covers private storage, evidence tables and the limits of a local restore.

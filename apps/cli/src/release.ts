@@ -20,7 +20,7 @@ export const build = Command.make("build", {}, () =>
   }),
 ).pipe(Command.withDescription("Compile and save the site, configuration and source together"));
 
-const target = {
+export const target = {
   accountId: Flag.String("account-id").pipe(Flag.withDescription("Cloudflare account ID")),
   name: Flag.String("name").pipe(Flag.withDescription("Standalone Site Worker name")),
 };

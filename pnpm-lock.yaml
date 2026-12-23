@@ -3111,6 +3111,9 @@ importers:
       '@repo/email-provider':
         specifier: workspace:*
         version: link:../../providers/email
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../hostnames
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3120,6 +3123,9 @@ importers:
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../publish-worker
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../recovery
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3495,12 +3501,18 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../../packages/hostnames
       '@repo/provision':
         specifier: workspace:*
         version: link:../../packages/provision
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../../packages/publish-worker
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format

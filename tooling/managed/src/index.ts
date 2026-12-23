@@ -6,22 +6,36 @@ import { DatabaseSync } from "node:sqlite";
 import { createControl } from "@repo/cloud-client";
 import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/deploy";
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
-import { provisionDatabase, provisionMedia } from "@repo/provision";
-import { publishRuntime, stageSite, verifySiteBinding } from "@repo/publish-worker";
+import { createDomainProvider } from "@repo/hostnames";
+import { installedStorage, provisionDatabase, provisionMedia } from "@repo/provision";
+import {
+  activeDeployment,
+  publishRuntime,
+  stageSite,
+  verifySiteBinding,
+  verifyRuntimeStorage,
+} from "@repo/publish-worker";
+import { readDeployment } from "@repo/recovery-kit";
 import { decodeBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
+import { lockOperator, manageDomain } from "./domains.ts";
 import { bundle, openHost } from "./host.ts";
 
 async function main() {
-  const [directory, action, project, selection, destination] = process.argv.slice(2);
-  if (!directory || !action || !["setup", "publish", "pull", "invite-owner"].includes(action))
+  const [directory, action, project, ...args] = process.argv.slice(2);
+  const [selection, destination] = args;
+  if (
+    !directory ||
+    !action ||
+    !["setup", "publish", "pull", "invite-owner", "domain", "inspect", "backup"].includes(action)
+  )
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> | pull <project> <build-id> <directory> | invite-owner <project> <email>",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> | pull <project> <build-id> <directory> | invite-owner <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
     );
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
-  lock.exec("BEGIN EXCLUSIVE");
-  const host = await openHost(directory, action === "setup");
+  lockOperator(lock);
+  const host = await openHost(directory, action);
   const { auth, config, control, url, stateDirectory, secret, resources } = host;
   if (action === "setup") {
     for (const { project, owner } of control.projects) {
@@ -34,15 +48,32 @@ async function main() {
   }
   const target = config.projects.find((p) => p.project === project);
   if (!target || !project) throw new Error("Choose a configured project.");
-  if (!selection)
-    throw new Error(action === "invite-owner" ? "Provide an email address." : "Choose a build.");
   const { owner, environment, mode } = target;
   const actor = process.env.PAKSHI_OPERATOR ?? owner;
   if (!control.operators.some((o) => o.id === actor)) throw new Error("Unknown operator.");
   const token = secret("operator-" + actor);
   const api = createControl(url, token);
+  if (action === "domain") {
+    const result = await manageDomain(args, {
+      project,
+      owner,
+      actor,
+      environment,
+      canonical: control.projects.find((p) => p.project === project)?.hostname,
+      installation: host.host,
+      activationToken: host.activationToken,
+      auth,
+      api,
+      provider: createDomainProvider(auth),
+      activeDeployment,
+      db: lock,
+    });
+    console.log(JSON.stringify(result));
+    return;
+  }
+
   if (action === "pull") {
-    if (!destination) throw new Error("Choose a new directory for the project.");
+    if (!selection || !destination) throw new Error("Choose a new directory for the project.");
     const { build, uploadedBy } = await api.get(project, selection);
     await restoreSource(build, resolve(destination));
     console.log(JSON.stringify({ buildId: build.id, uploadedBy, destination }));
@@ -58,6 +89,52 @@ async function main() {
     throw new Error("Project ownership, hosting or permissions changed.");
   if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())
     throw new Error("Preview expired.");
+  const runtime = runtimeName(target);
+  const namespace = resources[environment];
+  const runId = runtime + "-" + host.host;
+  const environmentTarget = {
+    accountId: auth.accountId,
+    stateDirectory,
+    name: host.host + "-" + runtime,
+  };
+  if (action === "inspect" || action === "backup") {
+    if (role !== "owner" || actor !== owner)
+      throw new Error("Only the project owner can inspect or back up this environment.");
+    if (!route) throw new Error("Publish a site before inspecting or backing it up.");
+    if (args.length > 1) throw new Error("Expected one receipt or backup destination.");
+    const { build } = await api.get(project, route.buildId);
+    const storage = await installedStorage(environmentTarget, Boolean(build.config.media));
+    const runtimeVersion = await verifyRuntimeStorage(auth, {
+      ...storage,
+      name: runtime,
+      namespace: namespace.runtimes,
+      runId,
+      config: build.config,
+    });
+    const deployment = {
+      host: "managed" as const,
+      project,
+      environment,
+      runtimeVersion,
+      deployment: route.deployment,
+    };
+    if (action === "backup" && !selection)
+      throw new Error("Choose a new directory for the backup.");
+    const result = await readDeployment(
+      action === "backup" && selection
+        ? { action, directory: selection }
+        : selection
+          ? { action: "inspect", reference: selection }
+          : { action: "inspect" },
+      { ...auth, ...storage },
+      deployment,
+      build,
+    );
+    console.log(JSON.stringify(result));
+    return;
+  }
+  if (!selection)
+    throw new Error(action === "invite-owner" ? "Provide an email address." : "Choose a build.");
   const staff = url + "/projects/" + project + "/staff/";
   if (action === "invite-owner") {
     if (role !== "owner")
@@ -80,15 +157,7 @@ async function main() {
   if (previous) checkCompatibility(previous, build);
   if (!stored.success) await api.upload(project, build);
 
-  const runtime = runtimeName(target);
-  const namespace = resources[environment];
-  const runId = runtime + "-" + host.host;
   if (!previous) {
-    const environmentTarget = {
-      accountId: auth.accountId,
-      stateDirectory,
-      name: host.host + "-" + runtime,
-    };
     const { databaseId } = await provisionDatabase(environmentTarget);
     const {
       PAKSHI_EMAIL_FROM: from,
