@@ -31,9 +31,8 @@ export function ImagePicker({ title, field, chosen, onPick, onClose }: ImagePick
   const canManage = can(useSession(), "media.manage");
   const [filter, setFilter] = useState<ImageFilter>({});
   const images = useImages(filter);
-  const uploads = useUploads((assets) => {
-    const [only, ...others] = assets;
-    if (only && !others.length) pick(only);
+  const uploads = useUploads(([first], _folder, selectionSize) => {
+    if (first && selectionSize === 1) pick(first);
     else setFilter({});
   });
   const drop = useFileDrop(canManage && !uploads.progress, uploads.add);

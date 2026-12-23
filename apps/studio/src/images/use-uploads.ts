@@ -20,7 +20,9 @@ export interface UploadItem {
  * Holds the images a person has picked until each one is stored. An image leaves the list once it
  * is uploaded, so whatever remains still needs attention.
  */
-export function useUploads(onUploaded: (assets: MediaAsset[], folder: string) => void) {
+export function useUploads(
+  onUploaded: (assets: MediaAsset[], folder: string, selectionSize: number) => void,
+) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [items, setItems] = useState<readonly UploadItem[]>([]);
@@ -97,7 +99,7 @@ export function useUploads(onUploaded: (assets: MediaAsset[], folder: string) =>
     }
     if (current !== run.current) return;
     setProgress(undefined);
-    if (uploaded.length) onUploaded(uploaded, folder);
+    if (uploaded.length) onUploaded(uploaded, folder, items.length);
   }
 
   return {

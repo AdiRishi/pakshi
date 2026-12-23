@@ -45,7 +45,8 @@ export function FieldChanges({ from, to, locale }: FieldChangesProps) {
 }
 
 export function ValueChange({ from, to, locale }: { from: Input; to: Input; locale: string }) {
-  if (from.type === "media" && to.type === "media") return <ImageChange from={from} to={to} />;
+  if (from.type === "media" && to.type === "media")
+    return <ImageChange from={from.value} to={to.value} />;
   if (from.type === "reference" && to.type === "reference") {
     return <ReferenceChange from={from} to={to} locale={locale} />;
   }
@@ -54,30 +55,46 @@ export function ValueChange({ from, to, locale }: { from: Input; to: Input; loca
 
 function OtherChange({ from, to }: { from: Input; to: Input }) {
   const { t } = useTranslation();
-  const ids = [...new Set([...imagesIn(from), ...imagesIn(to)])];
+  const previous = imagesIn(from);
+  const next = imagesIn(to);
+  const ids = [...new Set([...previous, ...next])];
   const names = useQueries({
     queries: ids.map(imageQuery),
     combine: (results) => new Map(results.map(({ data }, index) => [ids[index], data?.name])),
   });
   const plainText = usePlainText((id) => names.get(id) ?? t("content.image"));
-  return <TextChange from={plainText(from)} to={plainText(to)} />;
+  const before = plainText(from);
+  const after = plainText(to);
+  const changes = Array.from({ length: Math.max(previous.length, next.length) }, (_, index) => {
+    const removed = previous[index] ?? "";
+    const added = next[index] ?? "";
+    if (removed === added) return null;
+    return <ImageChange key={index} from={removed} to={added} />;
+  });
+  if (!changes.some(Boolean)) return <TextChange from={before} to={after} />;
+  return (
+    <div className="grid gap-2">
+      {changes}
+      {before !== after && <TextChange from={before} to={after} />}
+    </div>
+  );
 }
 
-function ImageChange({ from, to }: { from: InputOf<"media">; to: InputOf<"media"> }) {
+function ImageChange({ from, to }: { from: string; to: string }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {from.value && (
+      {from && (
         <del className="no-underline opacity-60">
           <span className="sr-only">{t("content.removedText")} </span>
-          <ChangedImage id={from.value} />
+          <ChangedImage id={from} />
         </del>
       )}
-      {from.value && to.value && <ArrowRight aria-hidden className="text-muted size-4" />}
-      {to.value && (
+      {from && to && <ArrowRight aria-hidden className="text-muted size-4" />}
+      {to && (
         <ins className="no-underline">
           <span className="sr-only">{t("content.addedText")} </span>
-          <ChangedImage id={to.value} />
+          <ChangedImage id={to} />
         </ins>
       )}
     </div>

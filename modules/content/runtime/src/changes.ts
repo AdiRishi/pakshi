@@ -1,6 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import {
-  hasMediaFields,
   mediaReferences,
   type Collection,
   type Revision,
@@ -61,6 +60,7 @@ export async function missingReferences(db: D1Database, collection: Collection, 
 }
 
 interface Mutation {
+  mediaEnabled: boolean;
   db: D1Database;
   collection: Collection;
   name: string;
@@ -72,7 +72,16 @@ interface Mutation {
 
 // D1 does not roll a batch back when an UPDATE matches zero rows. Only a
 // successful compare-and-set installs the fresh version that gates all writes.
-export function changes({ db, collection, name, id, previous, actor, shared }: Mutation) {
+export function changes({
+  db,
+  mediaEnabled,
+  collection,
+  name,
+  id,
+  previous,
+  actor,
+  shared,
+}: Mutation) {
   const version = crypto.randomUUID();
   const now = Date.now();
   const guard = "EXISTS (SELECT 1 FROM content_entries WHERE version=?)";
@@ -175,7 +184,7 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
         .prepare(`DELETE FROM content_links WHERE collection=? AND id=? AND locale=? AND ${guard}`)
         .bind(name, id, locale, version),
     );
-    if (hasMediaFields(collection.fields)) {
+    if (mediaEnabled) {
       statements.push(
         db
           .prepare(`DELETE FROM content_media WHERE id=? AND locale=? AND ${guard}`)

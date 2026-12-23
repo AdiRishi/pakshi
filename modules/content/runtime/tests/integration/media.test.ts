@@ -71,6 +71,25 @@ it("refuses a missing image at its nested field path before a draft is saved", a
   expect(result).toEqual({ status: "invalid", errors: { "body.0.data.details.image": "media" } });
 });
 
+it("revokes live links after a local schema reload removes the last image field", async () => {
+  const image = await upload();
+  const draft = await saved(content.save(name, { locale: "en", data: { map: image.id } }, actor));
+  const live = await publish(draft);
+  expect((await media.read(image.id, "small")).status).toBe(200);
+  const updated = makeContent(
+    env.DB,
+    {
+      ...config,
+      collections: { walks: { publishing: true, fields: { note: { type: "text" } } } },
+    },
+    media,
+  );
+  await updated.initialize();
+  await saved(updated.withdraw(name, live, actor));
+  expect((await media.read(image.id, "small")).status).toBe(404);
+  expect(await media.getMany([image.id])).toEqual([]);
+});
+
 it("shows only images from the reviewed draft in preview without making their bytes public", async () => {
   const included = await upload();
   const unrelated = await upload();
