@@ -1,43 +1,63 @@
 import type { R2Bucket } from "@cloudflare/workers-types";
 import type { PaymentSession } from "@pakshi/payment-service";
-import { Attempt, type PurchaseKey } from "@repo/checkout";
+import { Amount, Attempt, type PurchaseKey } from "@repo/checkout";
 import { Schema } from "effect";
 
 export type Attempts = Pick<R2Bucket, "get" | "put">;
+export interface Snapshot {
+  readonly attempt: Attempt;
+  readonly sessionId: string | null;
+}
 
-const Snapshot = Schema.Struct({
-  attempt: Attempt,
-  sessionId: Schema.NullOr(Schema.NonEmptyString),
-  paymentId: Schema.NullOr(Schema.NonEmptyString),
-});
-export type Snapshot = typeof Snapshot.Type;
-const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Snapshot));
-const encode = Schema.encodeSync(Schema.fromJsonString(Snapshot));
+const encode = Schema.encodeSync(Schema.fromJsonString(Attempt));
+const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Attempt));
 const sameAttempt = Schema.toEquivalence(Attempt);
 const absent = { onlyIf: new Headers({ "If-None-Match": "*" }) };
 
-function path(checkoutId: string) {
-  return "payments/attempts/" + checkoutId;
+async function digest(value: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return new Uint8Array(hash).toHex();
 }
 
 async function key({ buyer, idempotencyKey }: PurchaseKey) {
-  const bytes = new TextEncoder().encode(JSON.stringify([buyer, idempotencyKey]));
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return "payments/keys/" + new Uint8Array(digest).toHex();
+  return "payments/keys/" + (await digest(JSON.stringify([buyer, idempotencyKey])));
+}
+
+async function read(bucket: Attempts, path: string) {
+  const object = await bucket.get(path);
+  return object && object.text();
+}
+
+async function bind(bucket: Attempts, path: string, value: string) {
+  if (await bucket.put(path, value, absent)) return true;
+  return (await read(bucket, path)) === value;
+}
+
+async function load(bucket: Attempts, checkoutId: string): Promise<Snapshot | null> {
+  const json = await read(bucket, "payments/attempts/" + checkoutId);
+  if (!json) return null;
+  const attempt = decode(json);
+  if (attempt.checkoutId !== checkoutId) throw new Error("Wrong checkout record.");
+  const sessionId = await read(bucket, "payments/sessions/" + checkoutId);
+  return { attempt, sessionId };
 }
 
 export async function byId(bucket: Attempts, checkoutId: string) {
-  const object = await bucket.get(path(checkoutId));
-  if (!object) return null;
-  const snapshot = decode(await object.text());
-  if (snapshot.attempt.checkoutId !== checkoutId) throw new Error("Wrong checkout record.");
-  return snapshot;
+  const saved = await load(bucket, checkoutId);
+  if (!saved || (await read(bucket, await key(saved.attempt))) !== checkoutId) return null;
+  return saved;
+}
+
+export async function recoveryMethod(bucket: Attempts, attempt: Attempt) {
+  const saved = await byId(bucket, attempt.checkoutId);
+  if (!saved || !sameAttempt(saved.attempt, attempt)) return null;
+  return saved.sessionId ? { sessionId: saved.sessionId } : ("recover" as const);
 }
 
 export async function byKey(bucket: Attempts, scope: PurchaseKey) {
-  const pointer = await bucket.get(await key(scope));
-  if (!pointer) return null;
-  const snapshot = await byId(bucket, await pointer.text());
+  const checkoutId = await read(bucket, await key(scope));
+  if (checkoutId === null) return null;
+  const snapshot = await load(bucket, checkoutId);
   if (
     !snapshot ||
     snapshot.attempt.buyer !== scope.buyer ||
@@ -50,35 +70,95 @@ export async function byKey(bucket: Attempts, scope: PurchaseKey) {
 
 export async function preserve(bucket: Attempts, attempt: Attempt) {
   const { checkoutId } = attempt;
-  const initial: Snapshot = { attempt, sessionId: null, paymentId: null };
-  const created = await bucket.put(path(checkoutId), encode(initial), absent);
-  if (!created) {
-    const saved = await byId(bucket, checkoutId);
-    if (!saved || !sameAttempt(saved.attempt, attempt)) return null;
-  }
-
+  if (!(await bind(bucket, "payments/attempts/" + checkoutId, encode(attempt)))) return null;
   // Only the first writer of this key may open a session, even if D1 is rewound.
   const index = await key(attempt);
   if (await bucket.put(index, checkoutId, absent)) return "start";
-  const pointer = await bucket.get(index);
-  return (await pointer?.text()) === checkoutId ? "recover" : null;
+  return (await read(bucket, index)) === checkoutId ? "recover" : null;
 }
 
+// Separate immutable keys keep rapid provider replies off the original R2 object.
 export async function remember(bucket: Attempts, attempt: Attempt, session: PaymentSession) {
-  const name = path(attempt.checkoutId);
+  const { checkoutId } = attempt;
+  const saved = await load(bucket, checkoutId);
+  if (!saved || !sameAttempt(saved.attempt, attempt)) return false;
+  if (saved.sessionId !== null) {
+    if (saved.sessionId !== session.id) return false;
+  } else if (!(await bind(bucket, "payments/sessions/" + checkoutId, session.id))) return false;
+  const path = "payments/charges/" + checkoutId;
+  const paid = await read(bucket, path);
+  if (paid !== null) return session.status === "paid" && paid === session.paymentId;
+  return session.status !== "paid" || bind(bucket, path, session.paymentId);
+}
+
+const Reservation = Schema.Struct({
+  idempotencyKey: Schema.NonEmptyString,
+  reference: Schema.NonEmptyString,
+  amount: Amount,
+  createdAt: Schema.Natural,
+});
+const sameReservation = Schema.toEquivalence(Reservation);
+const reservations = Schema.fromJsonString(Schema.Array(Reservation));
+const decodeReservations = Schema.decodeUnknownSync(reservations);
+const encodeReservations = Schema.encodeSync(reservations);
+
+export const Refund = Schema.Struct({
+  ...Reservation.fields,
+  refundId: Schema.NullOr(Schema.NonEmptyString),
+  status: Schema.Literals(["pending", "succeeded", "failed"]),
+});
+export type Refund = typeof Refund.Type;
+const decodeOutcome = Schema.decodeUnknownSync(Schema.Literals(["succeeded", "failed"]));
+
+async function receipt(bucket: Attempts, reservation: typeof Reservation.Type): Promise<Refund> {
+  const { reference } = reservation;
+  const refundId = await read(bucket, "payments/refund-ids/" + reference);
+  const outcome = refundId && (await read(bucket, "payments/outcomes/" + reference));
+  return { ...reservation, refundId, status: outcome ? decodeOutcome(outcome) : "pending" };
+}
+
+export async function refunds(bucket: Attempts, checkoutId: string) {
+  const json = await read(bucket, "payments/refunds/" + checkoutId);
+  return json ? Promise.all(decodeReservations(json).map((item) => receipt(bucket, item))) : [];
+}
+
+export async function reserveRefund(
+  bucket: Attempts,
+  payment: Attempt & { paymentId: string },
+  refund: Refund,
+) {
+  const { checkoutId, paymentId, terms } = payment;
+  if ((await read(bucket, "payments/charges/" + checkoutId)) !== paymentId) return null;
+  const path = "payments/refunds/" + checkoutId;
   for (;;) {
-    const object = await bucket.get(name);
-    if (!object) return false;
-    const saved = decode(await object.text());
-    if (!sameAttempt(saved.attempt, attempt)) return false;
-    if (saved.sessionId !== null && saved.sessionId !== session.id) return false;
-    const paymentId = session.status === "paid" ? session.paymentId : null;
-    if (saved.paymentId !== null && saved.paymentId !== paymentId) return false;
-    if (saved.sessionId === session.id && saved.paymentId === paymentId) return true;
-    const value: Snapshot = { ...saved, sessionId: session.id, paymentId };
-    const updated = await bucket.put(name, encode(value), {
-      onlyIf: { etagMatches: object.etag },
-    });
-    if (updated) return true;
+    const index = await bucket.get(path);
+    const saved = index ? decodeReservations(await index.text()) : [];
+    const existing = saved.find((item) => item.idempotencyKey === refund.idempotencyKey);
+    if (existing) return sameReservation(existing, refund) ? receipt(bucket, existing) : null;
+    let remaining = terms.amount;
+    for (const item of saved) {
+      if ((await read(bucket, "payments/outcomes/" + item.reference)) !== "failed")
+        remaining -= item.amount;
+    }
+    if (refund.amount > remaining) return null;
+    const condition = index ? { onlyIf: { etagMatches: index.etag } } : absent;
+    if (await bucket.put(path, encodeReservations([...saved, refund]), condition)) return refund;
   }
+}
+
+export async function identifyRefund(
+  bucket: Attempts,
+  checkoutId: string,
+  reference: string,
+  refundId: string,
+) {
+  const path = "payments/refund-references/" + checkoutId + "/" + (await digest(refundId));
+  return (
+    (await bind(bucket, path, reference)) &&
+    bind(bucket, "payments/refund-ids/" + reference, refundId)
+  );
+}
+
+export function settleRefund(bucket: Attempts, reference: string, status: "succeeded" | "failed") {
+  return bind(bucket, "payments/outcomes/" + reference, status);
 }

@@ -164,3 +164,21 @@ it.effect(
       expect(merchant.sessions.size).toBe(1);
     }),
 );
+
+it.effect(
+  "a partial restore reads the archived session even after the provider forgets the purchase key",
+  () =>
+    Effect.gen(function* () {
+      const { merchant, config, payments } = yield* setup();
+      merchant.loseReply = true;
+      const original = yield* payments.start(audio);
+      if (original.status !== "pending") throw new Error(original.status);
+      const newer = makePayments({ ...config, db: env.RESTORED });
+      yield* newer.initialize();
+      const recovered = yield* newer.recover(audio);
+      expect(recovered?.status).toBe("ready");
+      merchant.recoverable = false;
+      expect(yield* payments.recover(audio)).toEqual(recovered);
+      expect(merchant.sessions.size).toBe(1);
+    }),
+);

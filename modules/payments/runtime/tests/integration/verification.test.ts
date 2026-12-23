@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
+import type { PaymentRequest } from "@pakshi/payment-service";
 import { env } from "cloudflare:workers";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
 import { makePayments } from "../../src/index.ts";
@@ -202,4 +203,39 @@ it.effect("a restored checkout with a verified payment never exposes an older op
     merchant.pay(checkoutId, "original");
     expect(yield* restored.recover(audio)).toMatchObject({ status: "paid", checkoutId });
   }),
+);
+
+it.effect(
+  "a charge arriving while checkout opens wins over the delayed response and is recoverable independently",
+  () =>
+    Effect.gen(function* () {
+      const started = Promise.withResolvers<string>();
+      const resume = Promise.withResolvers<void>();
+      class SlowMerchant extends Merchant {
+        override async start(request: PaymentRequest) {
+          const response = await super.start(request);
+          started.resolve(request.checkoutId);
+          await resume.promise;
+          return response;
+        }
+      }
+      const provider = new SlowMerchant();
+      const { payments, config, grants } = yield* setup({ provider });
+      const opening = yield* Effect.forkChild(payments.start(audio));
+      const checkoutId = yield* Effect.promise(() => started.promise);
+      const restored = makePayments({ ...config, db: env.RESTORED });
+      yield* restored.initialize();
+      expect(yield* restored.recover(audio)).toMatchObject({ status: "ready", checkoutId });
+      provider.pay(checkoutId, "while-opening");
+      const event = provider.notice(checkoutId);
+      const notices = yield* Effect.all([payments.webhook(event), payments.webhook(event)], {
+        concurrency: "unbounded",
+      });
+      expect(notices).toEqual([true, true]);
+      resume.resolve();
+      expect(yield* Fiber.join(opening)).toMatchObject({ status: "paid", checkoutId });
+      yield* payments.drain();
+      expect(grants.get(checkoutId)?.paymentId).toBe("while-opening");
+      expect(provider.sessions.size).toBe(1);
+    }),
 );

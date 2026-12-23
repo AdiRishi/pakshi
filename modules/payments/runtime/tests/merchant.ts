@@ -41,6 +41,7 @@ export class Merchant implements PaymentProvider {
   readonly sessions = new Map<string, { request: PaymentRequest; current: PaymentSession }>();
   readonly notices = new Map<string, PaymentNotice>();
   loseReply = false;
+  recoverable = true;
   unavailable = false;
 
   constructor(merchant = "walks") {
@@ -67,7 +68,7 @@ export class Merchant implements PaymentProvider {
   }
 
   async recover(request: PaymentRequest) {
-    if (this.unavailable) return null;
+    if (this.unavailable || !this.recoverable) return null;
     return (
       Array.from(this.sessions.values()).find((session) => Equal.equals(session.request, request))
         ?.current ?? null
@@ -115,6 +116,7 @@ export class Merchant implements PaymentProvider {
 export const setup = Effect.fnUntraced(function* (options: Partial<Payments.PaymentsOptions> = {}) {
   const merchant = new Merchant();
   const grants = new Map<string, Payments.PaidCheckout>();
+  const reversals = new Map<string, Payments.RefundedCheckout>();
   const config: Payments.PaymentsOptions = {
     db: env.DB,
     attempts: env.ATTEMPTS,
@@ -123,11 +125,15 @@ export const setup = Effect.fnUntraced(function* (options: Partial<Payments.Paym
       Effect.sync(() => {
         grants.set(checkout.checkoutId, checkout);
       }),
+    onRefund: (refund) =>
+      Effect.sync(() => {
+        reversals.set(refund.refundId, refund);
+      }),
     ...options,
   };
   const payments = Payments.makePayments(config);
   yield* payments.initialize();
-  return { merchant, grants, config, payments };
+  return { merchant, grants, reversals, config, payments };
 });
 
 export const open = Effect.fnUntraced(function* (
