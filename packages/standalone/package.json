@@ -1,0 +1,24 @@
+{
+  "name": "@repo/standalone",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/deploy": "workspace:*",
+    "@repo/runtime-assembly": "workspace:*",
+    "@repo/runtime-packages": "workspace:*",
+    "@repo/scheduler": "workspace:*",
+    "@repo/standalone-staff": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

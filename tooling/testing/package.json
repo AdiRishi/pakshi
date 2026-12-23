@@ -1,0 +1,22 @@
+{
+  "name": "@repo/testing",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./workers": "./src/workers.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "test:integration": "vitest run"
+  },
+  "dependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "vitest": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

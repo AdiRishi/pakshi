@@ -1,0 +1,21 @@
+{
+  "name": "@repo/releases",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/cloud-store": "workspace:*",
+    "@repo/deployment-plan": "workspace:*",
+    "@repo/projects": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

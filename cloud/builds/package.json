@@ -1,0 +1,21 @@
+{
+  "name": "@repo/cloud-builds",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/limits": "workspace:*",
+    "@repo/release-format": "workspace:*",
+    "@repo/source": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

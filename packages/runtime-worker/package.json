@@ -1,0 +1,29 @@
+{
+  "name": "@repo/runtime-worker",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@pakshi/runtime": "workspace:*",
+    "@repo/diagnostics": "workspace:*",
+    "@repo/jobs": "workspace:*",
+    "@repo/migrations": "workspace:*",
+    "@repo/module-plan": "workspace:*",
+    "@repo/records": "workspace:*",
+    "@repo/runtime-rpc": "workspace:*",
+    "@repo/site-callbacks": "workspace:*",
+    "@repo/staff-api": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

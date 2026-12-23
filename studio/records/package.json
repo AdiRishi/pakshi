@@ -1,0 +1,22 @@
+{
+  "name": "@repo/studio-records",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pakshi/staff": "workspace:*",
+    "@repo/editing": "workspace:*",
+    "@repo/ui": "workspace:*",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}

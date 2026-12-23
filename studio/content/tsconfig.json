@@ -1,0 +1,7 @@
+{
+  "extends": "@repo/typescript-config/react.json",
+  "include": ["src"],
+  "compilerOptions": {
+    "noEmit": true
+  }
+}

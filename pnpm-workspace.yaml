@@ -9,19 +9,77 @@ packages:
   - studio/*
   - tooling/*
 
+# Node gives each address 250 ms to connect before trying the next. Cloudflare's
+# API can take longer on some networks, so every attempt times out and Alchemy
+# reports its state store as missing.
+nodeOptions: "${NODE_OPTIONS:- } --network-family-autoselection-attempt-timeout=2000"
+
 catalog:
-  "@effect/tsgo": 0.48.0
-  "@oxlint/plugins": 1.86.0
-  "@types/node": 26.6.4
+  "@alchemy.run/cloudflare": 2.0.0-beta.88
+  "@changesets/cli": 3.2.0
+  "@cloudflare/vitest-plugin": 1.13.0
+  "@cloudflare/workers-types": 5.20261217.1
+  "@effect/platform-bun": 4.2.1
+  "@effect/platform-node": 4.2.1
+  "@effect/platform-node-shared": 4.2.1
+  "@effect/sql-d1": 4.2.1
+  "@effect/tsgo": 0.79.0
+  "@effect/vitest": 4.2.1
+  "@manypkg/get-packages": 3.1.0
+  "@oxlint/plugins": 1.98.0
+  "@playwright/test": 1.66.1
+  "@tailwindcss/vite": 4.3.5
+  "@tanstack/react-router": 1.171.0
+  "@tanstack/react-start": 1.170.1
+  "@types/node": 26.6.12
+  "@types/react": 19.3.4
+  "@types/react-dom": 19.3.0
+  "@vitejs/plugin-react": 6.1.1
+  alchemy: 2.0.0-beta.88
   blume: 2.1.1
-  oxfmt: 0.71.0
-  oxlint: 1.86.0
-  oxlint-tsgolint: 7.0.2003
-  turbo: 2.11.7
-  typescript: 7.0.2
+  effect: 4.2.1
+  miniflare: 5.20261216.0
+  oxfmt: 0.83.0
+  oxlint-tsgolint: 7.1.2000
+  oxlint: 1.98.0
+  react-dom: 19.3.1
+  react: 19.3.1
+  tailwindcss: 4.3.5
+  tsdown: 0.23.11
+  turbo: 2.11.17
+  typescript: 7.1.2
+  vite: 8.4.4
+  vitest: 5.1.2
+
+allowBuilds:
+  "@tailwindcss/oxide": true
+  esbuild: true
+  sharp: true
+  workerd: true
 
 minimumReleaseAge: 1440
 
-allowBuilds:
-  esbuild: true
-  sharp: true
+# Effect's HTTP, RPC and SQL modules can change in a minor release, and Alchemy
+# depends on Effect packages with caret ranges. Hold every Effect package, direct
+# or transitive, to the catalog's version.
+overrides:
+  "@effect/platform-bun": "catalog:"
+  "@effect/platform-node": "catalog:"
+  "@effect/platform-node-shared": "catalog:"
+  "@effect/sql-d1": "catalog:"
+  "@effect/vitest": "catalog:"
+  effect: "catalog:"
+
+  # The Cloudflare preset requires this exact peer release.
+  "@alchemy.run/cloudflare-runtime>unenv": 2.0.0-rc.24
+  "capnp-es@0.0.17>typescript:peer": "^5.7.3 || ^6.0.0 || 7"
+
+patchedDependencies:
+  # Destroying a local stage left its Durable Objects' storage in
+  # .alchemy/local, keyed by worker name and class, so redeploying the same
+  # worker brought the old objects back. Alchemy now passes the deleted
+  # resource's output to a local provider's stop hook, and the local Worker
+  # provider removes each namespace's storage there. Remove both patches when
+  # Alchemy ships the fix.
+  "@alchemy.run/cloudflare@2.0.0-beta.88": patches/@alchemy.run__cloudflare@2.0.0-beta.88.patch
+  alchemy@2.0.0-beta.88: patches/alchemy@2.0.0-beta.88.patch

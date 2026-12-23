@@ -4,5 +4,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["blume.config.ts", "docs/**/meta.ts"]
+  "include": ["blume.config.ts", "docs/**/meta.ts", "scripts"]
 }
