@@ -174,3 +174,19 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
     booking.values.requestedDates.push("2032-05-15");
   }
 }
+
+export async function sharedOptions(binding: RuntimeBinding<typeof config>, optional: boolean) {
+  const settings = { optional };
+  const fields = { title: "text", note: { type: "text", ...settings } } as const;
+  const site = defineSite({
+    modules: { data: data({ collections: { pages: { label: "Pages", fields } } }) },
+  });
+  const { pages } = createClient(site, binding).data;
+  // @ts-expect-error A new record needs a note when the setting is false.
+  await pages.createIfAbsent("first", { title: "Walks" });
+  const page = await pages.get("first");
+  if (!page) return;
+  // @ts-expect-error An older record may omit the note when the setting is true.
+  page.values.note.trim();
+  return page.values.note?.trim() ?? page.values.title.trim();
+}

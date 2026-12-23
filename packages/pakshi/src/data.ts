@@ -27,16 +27,28 @@ type Value<F extends Field> = F extends FieldType
     ? ValueByField[F["type"]]
     : never;
 
-type FieldValues<F extends Collection["fields"]> = {
-  readonly [K in keyof F as F[K] extends { optional: true } ? never : K]: Value<F[K]>;
+type OptionalFlag<F> = F extends FieldType ? false : F["optional" & keyof F];
+
+type FieldValues<F extends Collection["fields"], Optional extends keyof F> = {
+  readonly [K in Exclude<keyof F, Optional>]: Value<F[K]>;
 } & {
-  readonly [K in keyof F as F[K] extends { optional: true } ? K : never]?: Value<F[K]>;
+  readonly [K in Optional]?: Value<F[K]>;
 };
+
+type Stored<F extends Collection["fields"]> = FieldValues<
+  F,
+  { [K in keyof F]: true extends OptionalFlag<F[K]> ? K : never }[keyof F]
+>;
+
+type RequiredOnCreate<F extends Collection["fields"]> = FieldValues<
+  F,
+  { [K in keyof F]: F[K] extends { optional: true } ? K : never }[keyof F]
+>;
 
 type Managed<C extends Collection> = NonNullable<C["managed"]>;
 
 type Item<C extends Collection> = Omit<PrivateRecord, "values"> & {
-  readonly values: FieldValues<C["fields"]> & Partial<FieldValues<Managed<C>>>;
+  readonly values: Stored<C["fields"]> & Partial<Stored<Managed<C>>>;
 };
 
 type Write<C extends Collection> =
@@ -54,7 +66,7 @@ type CreateInput<V> = {
   readonly retryOnly?: boolean;
 };
 
-type Initial<C extends Collection> = FieldValues<C["fields"]> &
+type Initial<C extends Collection> = RequiredOnCreate<C["fields"]> &
   Partial<Record<keyof Managed<C>, never>>;
 
 type Editable<F extends Collection["fields"]> = {
