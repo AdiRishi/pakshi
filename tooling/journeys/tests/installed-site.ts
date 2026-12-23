@@ -13,13 +13,10 @@ import { Option, Predicate, Schema } from "effect";
 const run = promisify(execFile);
 
 export async function generate(directory: string) {
-  const preview = await installPreview(directory);
+  const create = await installPreview(directory);
   return async (name: string, example?: string) => {
     const cwd = join(directory, name);
-    const args = [name, "--no-install"];
-    if (example) args.push("--example", example);
-    await run(preview.create, args, { cwd: directory });
-    await preview.install(cwd);
+    await create(cwd, example);
     return cwd;
   };
 }

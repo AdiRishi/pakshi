@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -16,10 +15,6 @@ const site = positionals[0]
   ? resolve(positionals[0])
   : await mkdtemp(resolve(tmpdir(), "pakshi-preview-"));
 await using directory = await mkdtempDisposable(resolve(tmpdir(), "pakshi-packages-"));
-const preview = await installPreview(directory.path);
-execFileSync(preview.create, [site, "--no-install", "--example", values.example], {
-  cwd: directory.path,
-  stdio: "inherit",
-});
-await preview.install(site);
+const create = await installPreview(directory.path);
+await create(site, values.example);
 console.log(`\ncd "${site}"\npnpm dev --owner owner@example.com`);
