@@ -82,7 +82,9 @@ export function backupTables(
 }
 
 function checkTables(db: DatabaseSync, tables: string[]) {
-  const actual = db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
+  const actual = db
+    .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name<>'sqlite_sequence'")
+    .all();
   const names = z.array(z.object({ name: z.string() })).parse(actual);
   if (
     names.length !== tables.length ||
@@ -104,6 +106,16 @@ export async function importSnapshot(
   using db = new DatabaseSync(path, { enableForeignKeyConstraints: false });
   db.exec("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; BEGIN");
   const permits = (table: string | null) => table !== null && tables.includes(table);
+  const functions = new Set([
+    "replace",
+    "char",
+    "length",
+    "current_timestamp",
+    "current_date",
+    "current_time",
+    "json_valid",
+    "unixepoch",
+  ]);
   db.setAuthorizer((action, name, arg, database, source) => {
     if (source || (database && database !== "main")) return sqlite.SQLITE_DENY;
     switch (action) {
@@ -112,7 +124,7 @@ export async function importSnapshot(
           return sqlite.SQLITE_OK;
         break;
       case sqlite.SQLITE_CREATE_TABLE:
-        if (permits(name)) return sqlite.SQLITE_OK;
+        if (permits(name) || name === "sqlite_sequence") return sqlite.SQLITE_OK;
         break;
       case sqlite.SQLITE_CREATE_INDEX:
         if (permits(arg)) return sqlite.SQLITE_OK;
@@ -127,7 +139,7 @@ export async function importSnapshot(
         if (name === "sqlite_master" || permits(name)) return sqlite.SQLITE_OK;
         break;
       case sqlite.SQLITE_FUNCTION:
-        if (arg === "replace" || arg === "char") return sqlite.SQLITE_OK;
+        if (arg && functions.has(arg.toLowerCase())) return sqlite.SQLITE_OK;
         break;
     }
     return sqlite.SQLITE_DENY;

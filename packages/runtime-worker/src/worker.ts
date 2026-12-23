@@ -91,6 +91,7 @@ function assemble(env: Bindings) {
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
+    const extensions = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
     yield* initializeGuests(env.DB);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
@@ -105,7 +106,7 @@ function assemble(env: Bindings) {
     if (forms) yield* forms.initialize();
     if (media) yield* Effect.promise(() => media.initialize());
     if (content) yield* Effect.promise(() => content.initialize());
-    if (env.CONFIG.extensions) yield* SiteApi.catalogue.initialize(env.DB, env.CONFIG);
+    for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
     return env.RUN_ID;
   });
   return {

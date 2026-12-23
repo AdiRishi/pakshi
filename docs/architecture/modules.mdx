@@ -193,7 +193,7 @@ See the [reservations example](https://github.com/AdiRishi/pakshi/tree/main/exam
 1. The site package calls `defineSiteModule` from `pakshi`. It provides a name, version, JSON options, and a typed client. Only the name, version, and options go into the deployment plan.
 2. The trusted package exports the result of `defineRuntimeModule` from `@pakshi/runtime`. It declares the same name and version, an Effect schema for the options, and any required module names. Its `setup` function receives the validated options and the environment's database.
 3. The host operator maps each approved `name@version` to its trusted entry file. For local or standalone use, set `PAKSHI_CATALOGUE` to the file containing this JSON map. The private managed operator reads `modules.json` in the host state directory. Keep the catalogue and its implementations outside the site.
-4. The host bundles the selected implementations. Initialization rejects missing dependencies, version mismatches, and cycles. It runs each module's initializer after its dependencies. Make initialization safe to repeat.
+4. The host bundles the selected implementations and rehearses initialization against temporary storage before deploying the Runtime. Initialization rejects missing dependencies, version mismatches, and cycles. It runs each module's initializer after its dependencies. Make initialization safe to repeat.
 
 A module exposes operations on `site`. Each `operation` has an input schema, a result schema, and a handler. The Runtime resolves the visitor and guest identities for the request. A handler that needs a signed-in visitor must check `caller.user`. A missing or invalid credential provides no identity. Keep internal operations out of `site`.
 

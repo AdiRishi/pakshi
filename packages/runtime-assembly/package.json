@@ -16,7 +16,8 @@
     "@repo/release-format": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "effect": "catalog:",
-    "esbuild": "catalog:"
+    "esbuild": "catalog:",
+    "miniflare": "catalog:"
   },
   "devDependencies": {
     "@repo/d1": "workspace:*",

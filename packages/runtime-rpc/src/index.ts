@@ -60,20 +60,14 @@ export class ModuleCatalogue {
     return ordered;
   }
 
-  initialize(db: D1Database, config: RuntimeConfig) {
+  plan(db: D1Database, config: RuntimeConfig) {
     return Effect.try({
-      try: () => this.#plan(db, config),
+      try: () => this.#plan(db, config).values(),
       catch: (error) =>
         error instanceof InvalidModule
           ? error
           : new InvalidModule({ message: "Invalid module settings." }),
-    }).pipe(
-      Effect.flatMap((plan) =>
-        Effect.forEach(plan.values(), (module) => module.initialize ?? Effect.void, {
-          discard: true,
-        }),
-      ),
-    );
+    });
   }
 
   invoke(

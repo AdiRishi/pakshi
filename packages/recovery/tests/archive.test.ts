@@ -649,8 +649,12 @@ await test("a backup includes the active module's public data tables only", asyn
         assert.deepEqual(tables, [table]);
         return {
           bookmark: "seats",
-          sql: stream(`CREATE TABLE ${table}(reference TEXT PRIMARY KEY) STRICT;
-            INSERT INTO ${table} VALUES ('booking-17');`),
+          sql: stream(`CREATE TABLE ${table}(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              reference TEXT NOT NULL CHECK (length(reference)>0),
+              created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            ) STRICT;
+            INSERT INTO ${table} VALUES (17, 'booking-17', '2026-01-01 12:00:00');`),
         };
       },
       async readObject() {

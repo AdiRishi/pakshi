@@ -31,6 +31,12 @@ export const RuntimeConfig = Schema.Struct({
 }).check(Schema.isMinProperties(1));
 export type RuntimeConfig = typeof RuntimeConfig.Type;
 
+export function moduleNames(config: RuntimeConfig) {
+  const names = Object.keys(config).filter((name) => name !== "extensions");
+  for (const module of config.extensions ?? []) names.push(module.name);
+  return names;
+}
+
 export function validateModules(config: RuntimeConfig) {
   const names = new Set(Object.keys(RuntimeConfig.fields));
   for (const { name } of config.extensions ?? []) {

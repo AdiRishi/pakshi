@@ -2,12 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { hasFormFiles, hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
+import { hasScheduledWork, moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
-import { assembleRuntime } from "@repo/runtime-assembly";
+import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
-import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareOptions } from "miniflare";
 
 import { startSession } from "./session.ts";
@@ -34,44 +33,21 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
 
   async function options(config: RuntimeConfig): Promise<MiniflareOptions> {
     const contents = await assembleRuntime(runtimeSource, config, catalogue);
-    const { siteAuthSecret, formReplaySecret } = runtimeSecrets(config, storage);
+    const worker = simulatedWorker(contents, config, {
+      ...runtimeSecrets(config, storage),
+      site: config.data ? "pakshi-site" : undefined,
+      siteOrigin,
+      token,
+      runId,
+      staffSecret,
+    });
     return {
       host: "127.0.0.1",
       port: 0,
       cf: false,
       resourcePersistencePath: storage,
       enableDevRegistry: true,
-      workers: [
-        {
-          config: {
-            name: "pakshi-runtime",
-            compatibilityFlags: ["nodejs_compat"],
-            compatibilityDate: "2026-12-01",
-            manifest: {
-              mainModule: "runtime.mjs",
-              modulesRoot: process.cwd(),
-              modules: { "runtime.mjs": { type: "esm", contents } },
-            },
-            env: {
-              DB: { type: "d1", id: "site" },
-              ...(config.data && { SITE: { type: "worker", worker: "pakshi-site" } }),
-              ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
-              ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),
-              MODE: { type: "text", value: "simulated" },
-              CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
-              SITE_ORIGIN: { type: "text", value: siteOrigin },
-              ...(siteAuthSecret && { SITE_AUTH_SECRET: { type: "text", value: siteAuthSecret } }),
-              ...(formReplaySecret && {
-                FORM_REPLAY_SECRET: { type: "text", value: formReplaySecret },
-              }),
-              RUN_ID: { type: "text", value: runId },
-              STAFF_PROJECT: { type: "text", value: "local" },
-              STAFF_SECRET: { type: "text", value: staffSecret },
-              STAFF_TOKEN: { type: "text", value: token },
-            },
-          },
-        },
-      ],
+      workers: [{ config: worker }],
     };
   }
 
@@ -79,17 +55,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   startup.defer(() => runtime.dispose());
   const staff = (await runtime.ready).href;
 
-  async function initialize() {
-    const response = await fetch(new URL("/initialize", staff), {
-      method: "POST",
-      headers: { authorization },
-    });
-    const result = await response.text();
-    if (response.status === 400) throw new Error(result);
-    if (!response.ok || result !== runId)
-      throw new Error("Failed to initialize the local Runtime.");
-  }
-  await initialize();
+  await initializeRuntime(runtime, token, runId);
 
   async function reload() {
     const next = await loadSiteConfig();
@@ -97,7 +63,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     const updated = next.runtime;
     try {
       await runtime.setOptions(await options(updated));
-      await initialize();
+      await initializeRuntime(runtime, token, runId);
       current = updated;
     } catch (error) {
       await runtime.setOptions(await options(current));
@@ -192,7 +158,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     headerFile,
     runId,
     buildId,
-    modules: Object.keys(current),
+    modules: moduleNames(current),
     close: () => resources.disposeAsync(),
   };
 }

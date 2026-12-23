@@ -1,5 +1,5 @@
 import { defineRuntimeModule, operation } from "@pakshi/runtime";
-import type { Extension } from "@repo/module-plan";
+import type { Extension, RuntimeConfig } from "@repo/module-plan";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
@@ -40,9 +40,10 @@ function enabled(name: string): Extension {
   return { id: "extension", name, version: "1.0.0", options: { greeting: "Hello " } };
 }
 
-function start(first: Extension, ...more: Extension[]) {
+function start(config: RuntimeConfig) {
   const bindings = {
-    CONFIG: { extensions: [first, ...more] as const },
+    CONFIG: config,
+    FORM_REPLAY_SECRET: crypto.randomUUID(),
     DB: env.DB,
     RUN_ID: "test",
     MODE: "simulated",
@@ -65,7 +66,7 @@ function start(first: Extension, ...more: Extension[]) {
 it("allows only the configured version's declared methods and verified guest", async () => {
   const module = enabled("greeter");
   install(module.name);
-  const { site, initialize } = start(module);
+  const { site, initialize } = start({ extensions: [module] });
   expect((await initialize()).status).toBe(200);
   const request = {
     name: module.name,
@@ -91,10 +92,33 @@ it("allows only the configured version's declared methods and verified guest", a
 it("rejects missing requirements and cycles at initialization", async () => {
   install("first", ["second"]);
   install("second", ["first"]);
-  const missing = await start(enabled("first")).initialize();
+  const missing = await start({ extensions: [enabled("first")] }).initialize();
   expect(missing.status).toBe(400);
   expect(await missing.text()).toContain("first requires second");
-  const cyclic = await start(enabled("first"), enabled("second")).initialize();
+  const cyclic = await start({ extensions: [enabled("first"), enabled("second")] }).initialize();
   expect(cyclic.status).toBe(400);
   expect(await cyclic.text()).toContain("Circular module dependency");
+});
+
+it("rejects invalid module options before seeding a form during a reload", async () => {
+  install("welcome");
+  const form = (label: string) =>
+    ({
+      id: "forms",
+      definitions: {
+        signup: {
+          controls: ["text"],
+          required: {},
+          initialQuestions: [{ id: "name", label, control: "text" }],
+        },
+      },
+    }) as const;
+  const invalid = start({
+    extensions: [{ ...enabled("welcome"), options: {} }],
+    forms: form("Abandoned"),
+  });
+  expect((await invalid.initialize()).status).toBe(400);
+  const fixed = start({ extensions: [enabled("welcome")], forms: form("Your name") });
+  expect((await fixed.initialize()).status).toBe(200);
+  expect(await fixed.site.get("signup")).toMatchObject({ questions: [{ label: "Your name" }] });
 });

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-import { assembleRuntime } from "@repo/runtime-assembly";
+import { deploymentRuntime } from "@repo/runtime-assembly";
 import { captureBuild, loadBuild } from "@repo/site-build";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -71,7 +71,7 @@ async function publishSite(
   const options = {
     accountId,
     name,
-    runtimeSource: await assembleRuntime(runtimeSource, selected.config, catalogue),
+    runtimeSource: await deploymentRuntime(runtimeSource, selected.config, catalogue),
     build: selected,
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
     webhook: simulateEmail ? undefined : webhook,

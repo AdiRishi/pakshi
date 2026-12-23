@@ -5,6 +5,9 @@ import type { RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
 
+import { checkRuntime } from "./simulated.js";
+export { initializeRuntime, simulatedWorker } from "./simulated.js";
+
 const readCatalogue = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.NonEmptyString)),
 );
@@ -46,8 +49,9 @@ ${imports.join("\n")}`,
       },
     ],
     bundle: true,
-    // Source path comments change the deployment fingerprint when an operator moves the catalogue.
+    // Both source comments and generated identifiers can contain local paths.
     minifyWhitespace: true,
+    minifyIdentifiers: true,
     platform: "neutral",
     conditions: ["workerd", "worker", "import"],
     mainFields: ["module", "main"],
@@ -58,4 +62,14 @@ ${imports.join("\n")}`,
   const [bundle] = result.outputFiles;
   if (!bundle) throw new Error("Missing assembled Runtime.");
   return bundle.text;
+}
+
+export async function deploymentRuntime(
+  source: string,
+  config: RuntimeConfig,
+  catalogue: string | undefined,
+) {
+  const bundle = await assembleRuntime(source, config, catalogue);
+  if (config.extensions) await checkRuntime(bundle, config);
+  return bundle;
 }

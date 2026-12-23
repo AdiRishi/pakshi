@@ -43,11 +43,11 @@ test("an independently installed module keeps its reservations when the SDK name
   await copyFile(new URL("src/site.ts", example), join(cwd, "src/reservations.ts"));
   const config = join(cwd, "pakshi.config.ts");
   const original = await readFile(config, "utf8");
-  async function configure(alias: string) {
+  async function configure(alias: string, capacity = 1) {
     await writeFile(
       config,
       'import { reservations } from "./src/reservations.ts";\n' +
-        original.replace("modules: {", `modules: { ${alias}: reservations(1),`),
+        original.replace("modules: {", `modules: { ${alias}: reservations(${capacity}),`),
     );
     await writeFile(
       join(cwd, "src/routes/reserve.ts"),
@@ -58,6 +58,18 @@ test("an independently installed module keeps its reservations when the SDK name
        });`,
     );
   }
+  await configure("places", 0);
+  await run("pnpm", ["build"], { cwd });
+  await expect(
+    run(
+      "pnpm",
+      ["exec", "pakshi", "deploy", "--prebuilt", "--name", "gallery", "--account-id", "no-account"],
+      {
+        cwd,
+        env: { ...process.env, PAKSHI_CATALOGUE: catalogue },
+      },
+    ),
+  ).rejects.toThrow("Invalid module settings.");
   await configure("places");
   const missing = join(host.path, "empty.json");
   await writeFile(missing, "{}");
