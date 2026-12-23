@@ -4,7 +4,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./checkout": "./dist/checkout.js"
   },
   "publishConfig": {
     "access": "public",
@@ -18,7 +19,12 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/access-runtime": "workspace:*",
+    "@pakshi/commerce-runtime": "workspace:*",
+    "@pakshi/customers-runtime": "workspace:*",
+    "@pakshi/orders-runtime": "workspace:*",
     "@pakshi/payment-service": "workspace:*",
+    "@pakshi/subscriptions-runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

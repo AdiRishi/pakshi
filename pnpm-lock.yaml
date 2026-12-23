@@ -2339,9 +2339,24 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/access-runtime':
+        specifier: workspace:*
+        version: link:../../access/runtime
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../commerce/runtime
+      '@pakshi/customers-runtime':
+        specifier: workspace:*
+        version: link:../../customers/runtime
+      '@pakshi/orders-runtime':
+        specifier: workspace:*
+        version: link:../../orders/runtime
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../service
+      '@pakshi/subscriptions-runtime':
+        specifier: workspace:*
+        version: link:../../subscriptions/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1

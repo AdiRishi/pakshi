@@ -82,12 +82,14 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
     );
   }
 
-  async function insert(attempt: Attempt, restored?: Recovery.Snapshot) {
+  function reservation(attempt: Attempt, source?: Recovery.Snapshot | "hold") {
     const { checkoutId, buyer, idempotencyKey, provider, merchant, terms, createdAt } = attempt;
-    await db
+    const restored = source === "hold" ? null : source;
+    const receipt = terms.amount === 0 ? "credit:" + checkoutId : null;
+    return db
       .prepare(`INSERT INTO payments_checkouts
-      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, status, session_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, status, session_id, payment_id)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${source === "hold" ? "changes() = 1" : "true"}
       ON CONFLICT (buyer, idempotency_key) DO NOTHING`)
       .bind(
         checkoutId,
@@ -97,10 +99,14 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
         merchant,
         encodeTerms(terms),
         createdAt,
-        restored ? "pending" : "creating",
-        restored?.sessionId ?? null,
-      )
-      .run();
+        receipt ? "paid" : restored ? "pending" : "creating",
+        receipt ?? restored?.sessionId ?? null,
+        receipt,
+      );
+  }
+
+  async function insert(attempt: Attempt, restored?: Recovery.Snapshot) {
+    await reservation(attempt, restored).run();
     const row = await lookup(attempt);
     if (!row) throw new Error("Missing checkout after reservation.");
     return row;
@@ -210,6 +216,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   return {
     byId,
     byKey,
+    reservation,
     insert,
     claim,
     begin,

@@ -10,16 +10,22 @@ const Fulfilment = Schema.Union([
     kind: Schema.Literal("pass"),
     customerId: name,
     plan: name,
+    agreementId: Schema.optionalKey(name),
+    resources: Schema.optionalKey(Schema.Array(name).check(Schema.isNonEmpty())),
     startsAt: Schema.Natural,
     endsAt: Schema.Natural,
   }).check(Schema.makeFilter(({ startsAt, endsAt }) => startsAt < endsAt)),
-  Schema.Struct({ kind: Schema.Literal("order"), reference: name }),
+  Schema.Struct({
+    kind: Schema.Literal("order"),
+    reference: name,
+    collection: Schema.optionalKey(Schema.Struct({ title: name, label: name })),
+  }),
 ]);
 
 export const Terms = Schema.Struct({
   offer: name,
   title: name,
-  amount: Amount,
+  amount: Schema.Natural,
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
   presentation: Schema.Literals(["hosted", "embedded"]),
   returnUrl: name,
@@ -27,7 +33,7 @@ export const Terms = Schema.Struct({
 });
 
 const identity = { buyer: name, idempotencyKey: name };
-const Input = Schema.Struct({ ...identity, ...Terms.fields });
+const Input = Schema.Struct({ ...identity, ...Terms.fields, amount: Amount });
 export type CheckoutInput = typeof Input.Type;
 export type PurchaseKey = Pick<CheckoutInput, keyof typeof identity>;
 export const decodeInput = Schema.decodeUnknownOption(Input);
