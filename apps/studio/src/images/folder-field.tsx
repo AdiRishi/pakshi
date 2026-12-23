@@ -22,10 +22,10 @@ export function FolderField({ value, note, disabled = false, onChange }: FolderF
   const matching = (text: string) =>
     folders.filter((folder) => folder.toLowerCase().includes(text.trim().toLowerCase()));
 
-  /** An open list hides the rest of the dialog from screen readers, so it must have something in it. */
+  /** An open list hides the rest of the dialog from screen readers, so it must offer something new. */
   function show(text: string) {
     setQuery(text);
-    setOpen(matching(text).length > 0);
+    setOpen(matching(text).some((folder) => folder !== text.trim()));
   }
 
   return (
