@@ -134,6 +134,10 @@ async function staff(
     await initializeStaff(env.STAFF_DB);
   } else if (actor && role) {
     if (role !== "owner" && role !== "staff") return forbidden();
+    if (path === "/test-auth-inbox") {
+      if (role !== "owner" || method !== "GET") return forbidden();
+      return proxyStaff(scoped, env, target);
+    }
     const testInbox = path === "/test-inbox" && (method === "GET" || method === "PUT");
     if (!testInbox && !permitsModule(scoped, permissions)) return forbidden();
     const operator = path.startsWith("/content/")

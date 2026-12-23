@@ -51,7 +51,13 @@ async function publishSite(
     PAKSHI_EMAIL_TO: to,
     PAKSHI_EMAIL_DESTINATION: destination,
   } = process.env;
-  const options = { accountId, name, runtimeSource, build: selected };
+  const options = {
+    accountId,
+    name,
+    runtimeSource,
+    build: selected,
+    authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
+  };
   const release = await deploy(
     simulateEmail
       ? { ...options, mode: "simulated" }

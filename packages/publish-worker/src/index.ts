@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { checkEmail, type EmailRoute } from "@repo/email-provider";
+import { checkEmail, EmailRoute } from "@repo/email-provider";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
-import { cloudflare, type CloudflareAuth, script, type WorkerTarget } from "./api.ts";
+import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
 import { configureWorker, ensureWorker, stageVersion } from "./standalone.ts";
 
@@ -26,6 +26,7 @@ export type WorkerBinding = { name: string } & (
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
   | { type: "send_email"; destination_address: string }
+  | { type: "send_email"; allowed_sender_addresses: [string] }
 );
 
 function workerBody(
@@ -94,12 +95,30 @@ interface Runtime {
   siteOrigin: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
+  siteAuthSecret?: string | undefined;
+  authEmailFrom?: string | undefined;
+}
+
+const isAddress = Schema.is(EmailRoute.fields.from);
+
+export function checkAuthSender({
+  mode,
+  config,
+  authEmailFrom,
+}: Pick<Runtime, "mode" | "config" | "authEmailFrom">) {
+  if (!config.auth || mode === "simulated") return;
+  if (!isAddress(authEmailFrom))
+    throw new Error(
+      "Set PAKSHI_AUTH_EMAIL_FROM to a Cloudflare Email Service sender for site sign-in.",
+    );
+  return authEmailFrom;
 }
 
 function runtimeBindings(runtime: Runtime) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
   const email = checkEmail({ ...runtime, notify: config.forms?.notify });
+  const sender = checkAuthSender(runtime);
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
@@ -111,6 +130,21 @@ function runtimeBindings(runtime: Runtime) {
   if (config.media) {
     if (!runtime.mediaBucketName) throw new Error("Media requires a private R2 bucket.");
     bindings.push({ name: "MEDIA", type: "r2_bucket", bucket_name: runtime.mediaBucketName });
+  }
+  if (config.auth) {
+    if (
+      !runtime.siteAuthSecret ||
+      runtime.siteAuthSecret.length < 32 ||
+      runtime.siteAuthSecret === staffToken
+    )
+      throw new Error("Auth requires a separate site secret.");
+    bindings.push({ name: "SITE_AUTH_SECRET", type: "secret_text", text: runtime.siteAuthSecret });
+    if (sender) {
+      bindings.push(
+        { name: "AUTH_EMAIL", type: "send_email", allowed_sender_addresses: [sender] },
+        { name: "AUTH_EMAIL_FROM", type: "secret_text", text: sender },
+      );
+    }
   }
   if (email && email !== "simulated") {
     bindings.push(
@@ -265,4 +299,39 @@ export async function verifyRuntimeStorage(
   const metadata = await cloudflare(auth, path);
   if (!hasDeployment(metadata)) throw new Error("Cannot identify the managed Runtime deployment.");
   return metadata.script.deployment_id;
+}
+
+const hasRevision = Schema.is(
+  Schema.Tuple([
+    Schema.Struct({
+      success: Schema.Literal(true),
+      results: Schema.Tuple([Schema.Struct({ revision: Schema.Int })]),
+    }),
+  ]),
+);
+
+export async function syncAuthOrigin(
+  auth: CloudflareAuth,
+  { databaseId, hostname, active }: { databaseId: string; hostname: string; active: boolean },
+) {
+  async function query(sql: string, params: (string | number)[]) {
+    const response = await cloudflare(
+      auth,
+      `/d1/database/${encodeURIComponent(databaseId)}/query`,
+      json("POST", { sql, params }),
+    );
+    if (!hasRevision(response))
+      throw new Error(
+        "D1 could not confirm the visitor sign-in origin. Check the domain status and retry.",
+      );
+    return response[0].results[0].revision;
+  }
+  // Even an empty revocation must invalidate a timed-out activation still in flight.
+  const revision = await query("SELECT revision FROM site_auth_origin WHERE singleton=1", []);
+  const origin = active ? "?" : "NULLIF(origin, ?)";
+  await query(
+    `UPDATE site_auth_origin SET origin=${origin}, revision=revision+1
+    WHERE singleton=1 AND revision=? RETURNING revision`,
+    ["https://" + hostname, revision],
+  );
 }

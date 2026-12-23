@@ -59,7 +59,11 @@ export default {
       ?.split(/;\s*/u)
       .find((entry) => entry.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
-    const site = createClient(config, env.PAKSHI, guest);
+    const site = createClient(config, env.PAKSHI, {
+      guest,
+      cookie: request.headers.get("Cookie") ?? undefined,
+    });
+    if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (url.pathname !== "/api/guest" && url.pathname !== "/api/group-enquiry") {
       return start.fetch(request, { context: { site } });
     }

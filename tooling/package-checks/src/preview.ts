@@ -9,6 +9,7 @@ export async function installPreview(directory: string) {
     "create-pakshi",
     "@pakshi/cli",
     "pakshi",
+    "@pakshi/auth",
     "@pakshi/forms",
     "@pakshi/content",
     "@pakshi/media",

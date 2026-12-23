@@ -18,6 +18,10 @@ For first access, run `pnpm dev --owner` with the owner's email address. Give th
 
 Read the collections in `src/collections` and the enabled locales in `pakshi.config.ts`. Use Studio for editorial changes. Check `/en/walks` and `/fr/walks` after publishing. Preview links grant access to a private revision. Keep them out of logs.
 
+## Verify visitor sign-in
+
+Open `/en/account` or `/fr/account` and request a code with a fictional email address. Read the simulated code using the launcher's private test inbox command. Keep the code out of logs and chat. Check sign-in across a reload and sign out. A visitor account is separate from staff access. When creating the server SDK client, keep the guest credential and the visitor cookie in their respective options.
+
 ## Verify an enquiry
 
 1. Run `pnpm check`.

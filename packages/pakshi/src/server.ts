@@ -1,1 +1,1 @@
-export { createClient, type RuntimeBinding } from "@repo/sdk-client";
+export { createClient, type ClientOptions, type RuntimeBinding } from "@repo/sdk-client";

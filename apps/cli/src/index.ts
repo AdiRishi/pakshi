@@ -51,10 +51,16 @@ const dev = Command.make(
           ? (["/submissions", "the inbox"] as const)
           : modules.includes("content")
             ? (["/content", "the collection definitions"] as const)
-            : (["/media", "the media library"] as const);
+            : modules.includes("media")
+              ? (["/media", "the media library"] as const)
+              : (["/modules", "enabled modules"] as const);
         yield* Console.log(
           `Use curl --header "@${headerFile}" "${new URL(endpoint, staff).href}" to read ${description}.`,
         );
+        if (modules.includes("auth"))
+          yield* Console.log(
+            `Read simulated visitor sign-in codes with curl --header "@${headerFile}" "${new URL("/test-auth-inbox", staff).href}".`,
+          );
         if (access.inviteFile)
           yield* Console.log(`Open the private invitation in ${access.inviteFile}`);
         yield* Console.log(JSON.stringify({ site, staff, headerFile, runId, buildId, ...access }));
@@ -86,6 +92,17 @@ const docs = Command.make("docs", {}, () =>
     );
     for (const [name, module] of Object.entries(config.modules)) {
       const operation = `site[${JSON.stringify(name)}]`;
+      if (module.id === "auth") {
+        yield* Console.log(
+          [
+            "Auth",
+            `  const user = await ${operation}.currentUser()`,
+            `  const member = await ${operation}.requireUser()`,
+            `  return ${operation}.handle(request) // /__pakshi/auth/*`,
+          ].join("\n"),
+        );
+        continue;
+      }
       if (module.id === "media") {
         yield* Console.log(
           [

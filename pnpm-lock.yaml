@@ -690,6 +690,9 @@ importers:
 
   apps/sdk-gateway:
     dependencies:
+      '@repo/auth-contract':
+        specifier: workspace:*
+        version: link:../../modules/auth/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -1141,6 +1144,9 @@ importers:
       '@fontsource-variable/dm-sans':
         specifier: 'catalog:'
         version: 5.3.1
+      '@pakshi/auth':
+        specifier: workspace:*
+        version: link:../../modules/auth/site
       '@pakshi/content':
         specifier: workspace:*
         version: link:../../modules/content/site
@@ -1327,16 +1333,10 @@ importers:
 
   modules/auth/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@repo/contract-generator':
-        specifier: workspace:*
-        version: link:../../../packages/contract-generator
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -1346,10 +1346,19 @@ importers:
 
   modules/auth/runtime:
     dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      better-auth:
+        specifier: 'catalog:'
+        version: 1.7.31(@tanstack/react-start@1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../contract
@@ -1359,12 +1368,18 @@ importers:
       '@repo/sign-in':
         specifier: workspace:*
         version: link:../../../packages/sign-in
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -1383,6 +1398,9 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -2393,6 +2411,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/provision':
+        specifier: workspace:*
+        version: link:../provision
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
@@ -2440,6 +2461,9 @@ importers:
 
   packages/module-plan:
     dependencies:
+      '@repo/auth-contract':
+        specifier: workspace:*
+        version: link:../../modules/auth/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -2766,6 +2790,9 @@ importers:
 
   packages/runtime-worker:
     dependencies:
+      '@pakshi/auth-runtime':
+        specifier: workspace:*
+        version: link:../../modules/auth/runtime
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
@@ -2781,6 +2808,9 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/auth-contract':
+        specifier: workspace:*
+        version: link:../../modules/auth/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract

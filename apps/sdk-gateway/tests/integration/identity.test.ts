@@ -44,6 +44,12 @@ function gateway(props: { project: string; environment: string; runtime: string;
               headers: { "Content-Type": "image/webp", "Cache-Control": "private, no-store" },
             });
           },
+          async authHandle() {
+            return new Response(null, { status: 404 });
+          },
+          async authUser() {
+            return null;
+          },
           async guest() {
             return "guest";
           },
