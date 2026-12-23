@@ -1,39 +1,29 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-
-import * as Schema from "effect/Schema";
+import { join } from "node:path";
 
 import { publicManifest } from "./manifest.ts";
+import { pack } from "./pack.ts";
 
 const pkg = await publicManifest(process.cwd());
-const readArchives = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.ArrayEnsure(Schema.Struct({ name: Schema.String, filename: Schema.String })),
-  ),
-);
-
 const cwd = await mkdtemp(join(tmpdir(), "pakshi-consumer-"));
 try {
-  const archives = readArchives(
-    execFileSync(
-      "pnpm",
-      ["--filter-prod", `${pkg.name}...`, "pack", "--pack-destination", cwd, "--json"],
-      { encoding: "utf8" },
-    ),
-  );
-
-  // Install only the package under test. Resolve its transitive dependencies
-  // from the same build, even when older versions exist on npm.
-  const overrides = Object.fromEntries(
-    archives.map(({ name, filename }) => [name, `file:./${basename(filename)}`]),
-  );
+  const overrides = pack(cwd, [pkg.name]);
   await writeFile(join(cwd, "pnpm-workspace.yaml"), JSON.stringify({ hoist: false, overrides }));
+  const fixture = "tests/consumer.ts";
+  const dependencies = { [pkg.name]: pkg.version };
+  if (existsSync(fixture)) {
+    for (const name of Object.keys(pkg.dependencies ?? {})) {
+      if (overrides[name]) dependencies[name] = overrides[name];
+    }
+    await copyFile(fixture, join(cwd, "consumer.ts"));
+  }
   await writeFile(
     join(cwd, "package.json"),
-    JSON.stringify({ private: true, type: "module", dependencies: { [pkg.name]: pkg.version } }),
+    JSON.stringify({ private: true, type: "module", dependencies }),
   );
   await writeFile(
     join(cwd, "tsconfig.json"),
