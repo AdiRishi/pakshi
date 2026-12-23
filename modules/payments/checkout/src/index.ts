@@ -1,4 +1,4 @@
-import type { PaymentAction, PaymentRequest } from "@pakshi/payment-service";
+import type { PaymentRequest } from "@pakshi/payment-service";
 import { Schema } from "effect";
 
 const name = Schema.NonEmptyString.check(Schema.isTrimmed());
@@ -34,6 +34,24 @@ export const Terms = Schema.Struct({
   fulfilment: Fulfilment,
 });
 
+const label = name.check(Schema.isMaxLength(256));
+export const Offer = Schema.Struct({
+  title: label,
+  amount: Amount,
+  currency: Terms.fields.currency,
+  fulfilment: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("access"), resource: name }),
+    Schema.Struct({
+      kind: Schema.Literal("pass"),
+      plan: name,
+      periodMonths: Amount,
+      resources: Schema.Array(name).check(Schema.isNonEmpty()),
+    }),
+    Schema.Struct({ kind: Schema.Literal("order"), collection: label }),
+  ]),
+});
+export type CheckoutOffer = typeof Offer.Type;
+
 const identity = { buyer: name, idempotencyKey: name };
 const Input = Schema.Struct({ ...identity, ...Terms.fields, amount: Amount });
 export type CheckoutInput = typeof Input.Type;
@@ -51,19 +69,7 @@ export const Attempt = Schema.Struct({
 });
 export type Attempt = typeof Attempt.Type;
 
-export type CheckoutStatus = { readonly checkoutId: string } & (
-  | { readonly status: "ready"; readonly action: PaymentAction }
-  | { readonly status: "pending" | "expired" }
-  | {
-      readonly status: "paid";
-      readonly fulfilment: "pending" | "fulfilled";
-      readonly refunded: number;
-    }
-);
-
-export type CheckoutResult =
-  | CheckoutStatus
-  | { readonly status: "invalid" | "unsupported" | "conflict" };
+export type { CheckoutResult, CheckoutStatus } from "./types.ts";
 
 export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer"> &
   Pick<CheckoutInput, "offer" | "fulfilment" | "amount" | "currency"> & {

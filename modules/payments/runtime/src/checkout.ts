@@ -1,7 +1,8 @@
 import type { AcceptResult } from "@pakshi/commerce-runtime";
 import type { PaymentPresentation } from "@pakshi/payment-service";
 import {
-  Amount,
+  Offer,
+  type CheckoutOffer,
   Terms,
   decodeInput,
   type CheckoutInput,
@@ -18,22 +19,7 @@ export type { CheckoutPaid } from "./paid-events.js";
 
 const name = Schema.NonEmptyString.check(Schema.isTrimmed());
 const label = name.check(Schema.isMaxLength(256));
-const Offer = Schema.Struct({
-  title: label,
-  amount: Amount,
-  currency: Terms.fields.currency,
-  fulfilment: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("access"), resource: name }),
-    Schema.Struct({
-      kind: Schema.Literal("pass"),
-      plan: name,
-      periodMonths: Amount,
-      resources: Schema.Array(name).check(Schema.isNonEmpty()),
-    }),
-    Schema.Struct({ kind: Schema.Literal("order"), collection: label }),
-  ]),
-});
-export type CheckoutOffer = typeof Offer.Type;
+export type { CheckoutOffer } from "@repo/checkout";
 const validOffer = Schema.is(Offer);
 const validName = Schema.is(name);
 const validLabel = Schema.is(label);

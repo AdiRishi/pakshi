@@ -1,19 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { Membership } from "@repo/subscriptions-contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const Membership = Schema.Struct({
-  agreementId: Schema.String,
-  customerId: Schema.String,
-  plan: Schema.String,
-  status: Schema.Literals(["scheduled", "active", "expired", "cancelled", "refunded"]),
-  renews: Schema.BooleanFromBit,
-  startsAt: Schema.Natural,
-  endsAt: Schema.Natural,
-});
-
-export type Membership = typeof Membership.Type;
+export type { Membership } from "@repo/subscriptions-contract";
 
 const decodeMemberships = Schema.decodeUnknownSync(Schema.Array(Membership));
 

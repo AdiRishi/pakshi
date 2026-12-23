@@ -2,6 +2,13 @@ import { AuthConfig } from "@repo/auth-contract";
 import { ContentConfig, hasMediaFields, validateConfig } from "@repo/content-contract";
 import { FormsConfig, initialQuestions, validateQuestions } from "@repo/forms-contract";
 import { MediaConfig } from "@repo/media-contract";
+import {
+  AccessConfig,
+  CommerceConfig,
+  OrdersConfig,
+  PaymentsConfig,
+  SubscriptionsConfig,
+} from "@repo/payments-contract";
 import { DataConfig } from "@repo/records";
 import * as Schema from "effect/Schema";
 
@@ -16,7 +23,19 @@ export type Extension = typeof Extension.Type;
 export const SiteConfig = Schema.Struct({
   modules: Schema.Record(
     Schema.NonEmptyString,
-    Schema.Union([AuthConfig, FormsConfig, ContentConfig, MediaConfig, DataConfig, Extension]),
+    Schema.Union([
+      AuthConfig,
+      FormsConfig,
+      ContentConfig,
+      MediaConfig,
+      DataConfig,
+      AccessConfig,
+      CommerceConfig,
+      OrdersConfig,
+      PaymentsConfig,
+      SubscriptionsConfig,
+      Extension,
+    ]),
   ).check(Schema.isMinProperties(1)),
 });
 export type SiteConfig = typeof SiteConfig.Type;
@@ -27,6 +46,11 @@ export const RuntimeConfig = Schema.Struct({
   forms: Schema.optionalKey(FormsConfig),
   content: Schema.optionalKey(ContentConfig),
   media: Schema.optionalKey(MediaConfig),
+  payments: Schema.optionalKey(PaymentsConfig),
+  commerce: Schema.optionalKey(CommerceConfig),
+  access: Schema.optionalKey(AccessConfig),
+  subscriptions: Schema.optionalKey(SubscriptionsConfig),
+  orders: Schema.optionalKey(OrdersConfig),
   extensions: Schema.optionalKey(Schema.Array(Extension).check(Schema.isNonEmpty())),
 }).check(Schema.isMinProperties(1));
 export type RuntimeConfig = typeof RuntimeConfig.Type;
@@ -37,7 +61,25 @@ export function moduleNames(config: RuntimeConfig) {
   return names;
 }
 
+function validateStore({ auth, payments, commerce, access, subscriptions, orders }: RuntimeConfig) {
+  if ((commerce || orders || access || subscriptions) && !payments)
+    throw new Error("Enable Checkout with @pakshi/payments to take payments.");
+  if (commerce && !orders) throw new Error("Commerce requires Orders.");
+  if (access && !auth) throw new Error("Personal access requires Auth.");
+  if (subscriptions && !access) throw new Error("A subscription pass requires Access.");
+  if (!payments) return;
+  if (!commerce && Object.keys(payments.offers).length === 0)
+    throw new Error("Define at least one offer or enable Commerce for carts.");
+  for (const [name, { fulfilment }] of Object.entries(payments.offers)) {
+    if (fulfilment.kind === "access" && !access) throw new Error(`${name} requires Access.`);
+    if (fulfilment.kind === "pass" && !subscriptions)
+      throw new Error(`${name} requires Subscriptions.`);
+    if (fulfilment.kind === "order" && !orders) throw new Error(`${name} requires Orders.`);
+  }
+}
+
 export function validateModules(config: RuntimeConfig) {
+  validateStore(config);
   const names = new Set(Object.keys(RuntimeConfig.fields));
   for (const { name } of config.extensions ?? []) {
     if (names.has(name)) throw new Error(`Duplicate or reserved module name: ${name}.`);
@@ -93,7 +135,7 @@ export function hasFormFiles(config: RuntimeConfig) {
 }
 
 export function hasScheduledWork(config: RuntimeConfig) {
-  return Boolean(config.forms || config.content || config.media);
+  return Boolean(config.forms || config.content || config.media || config.payments);
 }
 
 export const CollectionSchema = Schema.Struct({

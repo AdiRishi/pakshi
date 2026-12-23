@@ -1577,6 +1577,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -1820,6 +1823,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -2283,6 +2289,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -2310,9 +2319,21 @@ importers:
 
   modules/payments/contract:
     dependencies:
+      '@repo/checkout':
+        specifier: workspace:*
+        version: link:../checkout
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../commerce/contract
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../orders/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../../packages/protocol
+      '@repo/subscriptions-contract':
+        specifier: workspace:*
+        version: link:../../subscriptions/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2417,6 +2438,9 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/pakshi
     devDependencies:
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../commerce/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2481,6 +2505,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/subscriptions-contract':
+        specifier: workspace:*
+        version: link:../contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2505,6 +2532,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/subscriptions-contract':
         specifier: workspace:*
         version: link:../contract
@@ -2869,6 +2899,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../modules/payments/contract
       '@repo/records':
         specifier: workspace:*
         version: link:../records
