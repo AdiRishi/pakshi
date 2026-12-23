@@ -51,8 +51,13 @@ export function isTooLate(change: Change) {
 }
 
 /** Steps that decide what visitors see apply to the exact version on screen, never to a merge. */
-function decide(collection: string, step: Step, { id, locale, version }: ContentDraft) {
-  const decision = { id, locale, version };
+function decide(
+  collection: string,
+  step: Step,
+  { id, locale, version }: ContentDraft,
+  inputs: Inputs,
+) {
+  const decision = { id, locale, version, fields: Object.keys(inputs) };
   switch (step.kind) {
     case "publish":
       return api.content.publish(collection, decision);
@@ -85,10 +90,11 @@ export function useEntryEditor({
   const [seen, setSeen] = useState(draft);
   const [rejections, setRejections] = useState(none);
   const [conflict, setConflict] = useState<Conflict>();
+  const [needsReload, setNeedsReload] = useState(false);
   const dirty = !sameInputs(base.inputs, inputs);
 
   // Someone else's save replaces what is on screen only while there is nothing here to lose.
-  if (draft !== seen && !deciding) {
+  if (draft !== seen && !deciding && !needsReload) {
     setSeen(draft);
     if (draft && draft.version !== base.draft?.version && !dirty) replace(draft);
   }
@@ -138,6 +144,7 @@ export function useEntryEditor({
     const change = await api.content.save(collection, {
       ...(target && { id: target.id, version: target.version }),
       locale,
+      fields: Object.keys(mine),
       data: encode(mine),
     });
     if (change.status === "saved") {
@@ -200,7 +207,7 @@ export function useEntryEditor({
         if (saved.status !== "saved") return saved;
         target = saved.draft;
       }
-      const decided = await decide(collection, step, target);
+      const decided = await decide(collection, step, target, inputs);
       if (!decided) return { status: "saved", draft: target };
       if (decided.status === "saved") {
         await rememberDraft(client, decided.draft);
@@ -234,6 +241,11 @@ export function useEntryEditor({
   });
 
   function fail(error: Error) {
+    if (error instanceof StaffError && error.status === 412) {
+      setConflict(undefined);
+      setNeedsReload(true);
+      return;
+    }
     toasts.add({
       type: "error",
       title: t("content.failed"),
@@ -253,7 +265,9 @@ export function useEntryEditor({
         target = saved.draft;
       }
       const { id, version } = target;
-      tab.show(await api.content.preview(collection, { id, locale, version }));
+      tab.show(
+        await api.content.preview(collection, { id, locale, version, fields: Object.keys(inputs) }),
+      );
     },
     onError: (error, tab) => {
       tab.close();
@@ -296,6 +310,7 @@ export function useEntryEditor({
     original: base.inputs,
     inputs,
     dirty,
+    needsReload,
     change,
     discard: () => {
       setInputs(base.inputs);

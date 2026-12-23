@@ -53,11 +53,22 @@ async function populate({ site, staff, headerFile }: z.infer<typeof ready>) {
     );
   }
 
+  const { collections } = await request(
+    "/content",
+    z.object({
+      collections: z.record(z.string(), z.object({ fields: z.record(z.string(), z.unknown()) })),
+    }),
+  );
+
   async function publish(collection: string, english: Values, french?: Values) {
+    const definition = collections[collection];
+    if (!definition) throw new Error(`Content collection ${collection} is missing.`);
+    const params = new URLSearchParams();
+    for (const field of Object.keys(definition.fields)) params.append("field", field);
     const path = "/content/" + encodeURIComponent(collection);
     async function write(input: Values) {
-      const { draft } = await request(path, saved, input);
-      const action = `${path}/${encodeURIComponent(draft.id)}/publish`;
+      const { draft } = await request(`${path}?${params}`, saved, input);
+      const action = `${path}/${encodeURIComponent(draft.id)}/publish?${params}`;
       await request(action, saved, draft);
       return draft.id;
     }

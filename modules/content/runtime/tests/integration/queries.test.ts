@@ -1,6 +1,6 @@
 import type { Change, ContentConfig, Draft, Query, Values } from "@repo/content-contract";
 import { env } from "cloudflare:workers";
-import { assert, beforeEach, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
 import { makeContent } from "../../src/index.ts";
 
@@ -39,6 +39,7 @@ const afternoon = "2027-03-18T13:00:00.000Z";
 beforeEach(async () => {
   await content.initialize();
 });
+afterEach(() => vi.useRealTimers());
 
 function saved(result: Change) {
   assert(result.status === "saved", JSON.stringify(result));
@@ -144,6 +145,38 @@ it("applies the site’s fallback policy to public references in a draft preview
   assert(translated);
   const fallback = await content.preview(translated.token, true);
   expect(fallback?.data).toEqual({ title: "Les falaises", leaderId: lee.id, guidesIds: [lee.id] });
+});
+
+it("indexes the reviewed references when a schedule runs with those fields hidden", async () => {
+  const lee = await publish("leaders", { name: "Lee" });
+  const kim = await publish("leaders", { name: "Kim" });
+  const ali = await publish("leaders", { name: "Ali" });
+  const walk = await publish("walks", { leader: lee.id, guides: [lee.id] });
+  const reviewed = saved(
+    await content.save(
+      "walks",
+      { ...walk, data: { leader: kim.id, guides: [ali.id, kim.id] } },
+      actor,
+    ),
+  );
+  const at = Date.now() + 60_000;
+  const scheduled = saved(await content.schedule("walks", { ...reviewed, at }, actor));
+  saved(await content.save("walks", { ...scheduled, data: { leader: ali.id } }, actor));
+  const limited = makeContent(env.DB, {
+    ...config,
+    collections: {
+      walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
+    },
+  });
+  await limited.initialize();
+  vi.setSystemTime(at);
+  await limited.drain(async () => true);
+
+  const page = await content.list("walks", { where: { leader: kim.id, guides: ali.id } });
+  expect(page.items).toMatchObject([
+    { id: walk.id, data: { leaderId: kim.id, guidesIds: [ali.id, kim.id] } },
+  ]);
+  expect((await content.list("walks", { where: { guides: lee.id } })).items).toEqual([]);
 });
 
 it("pages by the requested fields and entry ID across ties and missing values", async () => {

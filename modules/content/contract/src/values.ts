@@ -4,7 +4,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { richTextProblem } from "./rich-text.ts";
-import type { ContentConfig, Fields, Values } from "./types.ts";
+import type { Fields, Values } from "./types.ts";
 
 const isGroup = Schema.is(Schema.JsonObject);
 const decodeBlocks = Schema.decodeUnknownOption(
@@ -23,13 +23,7 @@ export const isDate = Schema.is(
   ),
 );
 
-export function validateValues(
-  config: ContentConfig,
-  collection: string,
-  data: Values,
-  publishing: boolean,
-) {
-  const definition = config.collections[collection];
+export function validateValues(fields: Fields, data: Values, publishing: boolean) {
   const errors = new Map<string, string>();
 
   function visit(fields: Fields, values: Values, prefix: string) {
@@ -95,9 +89,7 @@ export function validateValues(
       }
     }
   }
-  if (definition && Object.hasOwn(config.collections, collection))
-    visit(definition.fields, data, "");
-  else errors.set("collection", "invalid");
+  visit(fields, data, "");
   return Object.fromEntries(errors);
 }
 

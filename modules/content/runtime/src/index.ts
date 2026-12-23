@@ -16,9 +16,9 @@ import {
 import { initializeCollections } from "@repo/schema-plan";
 
 import { changes } from "./changes.js";
-import { draftQueries, draftValues, readDraft, type DraftRow } from "./drafts.js";
+import { draftQueries, draftValues, readDraft, versionOf, type DraftRow } from "./drafts.js";
 import { publicQueries } from "./queries.js";
-import { column, decodeValues, digest, planSchema } from "./schema.js";
+import { column, decodeValues, digest, planSchema, storedCollection } from "./schema.js";
 import { missingReferences, visibleValues } from "./values.js";
 
 export { InvalidDraftCursor } from "./drafts.js";
@@ -28,7 +28,7 @@ type Operation =
   | { action: "publish" | "withdraw" | "cancel"; input: Decision }
   | { action: "schedule"; input: Schedule }
   | { action: "restore"; input: Restore }
-  | { action: "due"; input: Decision; data: Values };
+  | { action: "due"; input: Decision; data: Values; reviewed: string | null };
 
 function invalid(key: string, code: string): Change {
   return { status: "invalid", errors: { [key]: code } };
@@ -56,8 +56,8 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
   }
 
   async function mutate(name: string, operation: Operation, actor: string): Promise<Change> {
-    const collection = collections.get(name);
-    if (!collection) return { status: "missing" };
+    const visible = collections.get(name);
+    if (!visible) return { status: "missing" };
     const { action, input } = operation;
     const { locale } = input;
     if (!config.locales.includes(locale)) return invalid("locale", "locale");
@@ -66,6 +66,9 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     if (input.id !== undefined && !current) return { status: "missing" };
     if (current?.draft.version !== input.version) return { status: "conflict" };
 
+    // A missing reviewed value is a removal. Unreviewed fields inherit the live value.
+    const collection =
+      action === "due" ? await storedCollection(db, name, visible, operation.reviewed) : visible;
     let data: Values = current?.draft.data ?? {};
     if (action === "save") data = input.data;
     if ((action === "cancel" || action === "withdraw") && current) data = draftValues(current.row);
@@ -83,7 +86,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     const edit = action === "save" || action === "restore";
     const publish = action === "publish" || action === "due";
     if (edit || publish || action === "schedule") {
-      const errors = validateValues(config, name, data, !edit);
+      const errors = validateValues(collection.fields, data, !edit);
       if (Object.keys(errors).length) return { status: "invalid", errors };
       const missing = await missingReferences(db, collection, data);
       if (Object.keys(missing).length) return { status: "invalid", errors: missing };
@@ -110,7 +113,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       if (!result[0]?.meta.changes) return { status: "conflict" };
       const row = result.at(-1)?.results[0];
       if (!row) throw new Error("Missing saved draft");
-      return { status: "saved", draft: await readDraft(name, collection.fields, locale, row) };
+      return { status: "saved", draft: await readDraft(name, visible.fields, locale, row) };
     } catch (error) {
       if (error instanceof Error) {
         const duplicate = /content_unique_(f_[0-9a-f]+)/u.exec(error.message)?.[1];
@@ -127,7 +130,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
   async function drain(canPublish: (actor: string) => Promise<boolean>) {
     await db.prepare("DELETE FROM content_previews WHERE expires_at<=?").bind(Date.now()).run();
     const due = await db
-      .prepare(`SELECT e.id,e.collection,s.locale,s.revision,r.actor,r.data
+      .prepare(`SELECT e.id,e.collection,s.locale,s.revision,s.reviewed,r.actor,r.data
       FROM content_schedule s JOIN content_entries e ON e.id=s.id
       JOIN content_revisions r ON r.revision=s.revision WHERE s.due<=? ORDER BY s.due LIMIT 10`)
       .bind(Date.now())
@@ -136,17 +139,18 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
         collection: string;
         locale: string;
         revision: string;
+        reviewed: string | null;
         actor: string;
         data: string;
       }>();
-    for (const { id, collection, locale, actor, revision, data } of due.results) {
+    for (const { id, collection, locale, actor, revision, data, reviewed } of due.results) {
       const current = await lookup(collection, id, locale);
       if (current?.row.scheduledRevision !== revision) continue;
       const input = { id, locale, version: current.draft.version };
       if (await canPublish(actor)) {
         const result = await mutate(
           collection,
-          { action: "due", input, data: decodeValues(data) },
+          { action: "due", input, data: decodeValues(data), reviewed },
           actor,
         );
         if (result.status !== "invalid") continue;
@@ -162,8 +166,8 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     const expiresAt = Date.now() + 60_000;
     const issued = await db
       .prepare(`INSERT INTO content_previews (digest,id,locale,version,expires_at)
-      SELECT ?,id,?,version,? FROM content_entries WHERE version=?`)
-      .bind(await digest(token), input.locale, expiresAt, current.row.version)
+      SELECT ?,id,?,?,? FROM content_entries WHERE version=?`)
+      .bind(await digest(token), input.locale, input.version, expiresAt, current.row.version)
       .run();
     return issued.meta.changes ? { token, expiresAt } : null;
   }
@@ -189,14 +193,18 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       .first<{ id: string; locale: string; version: string }>();
     if (!grant) return null;
     const record = await db
-      .prepare(`SELECT e.collection,e.shared,t.data
+      .prepare(`SELECT e.collection,e.version,e.shared,t.data
       FROM content_entries e LEFT JOIN content_translations t ON e.id=t.id AND t.locale=?
-      WHERE e.id=? AND e.version=?`)
-      .bind(grant.locale, grant.id, grant.version)
-      .first<{ collection: string; shared: string; data: string | null }>();
+      WHERE e.id=?`)
+      .bind(grant.locale, grant.id)
+      .first<{ collection: string; version: string; shared: string; data: string | null }>();
     if (!record) return null;
     const collection = collections.get(record.collection);
-    if (!collection) return null;
+    if (
+      !collection ||
+      (await versionOf(record.version, grant.locale, collection.fields)) !== grant.version
+    )
+      return null;
     const data = visibleValues(collection.fields, {
       ...decodeValues(record.shared),
       ...decodeValues(record.data ?? "{}"),

@@ -13,6 +13,7 @@ import {
   IncompatibleSchema,
   legacyRows,
   planCollections,
+  schemaTable,
   storedFields,
   type CollectionTable,
   type StorageField,
@@ -24,19 +25,33 @@ import { missingReferences } from "./values.js";
 export const decodeValues = Schema.decodeUnknownSync(Schema.fromJsonString(Values));
 
 const decodeField = Schema.decodeUnknownSync(Schema.fromJsonString(Field));
+const decodeNames = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
-export async function storedCollection(db: D1Database, name: string, collection: Collection) {
+export function reviewedFields(fields: Fields, reviewed: string | null) {
+  if (reviewed === null) return fields;
+  const names = new Set(decodeNames(reviewed));
+  return Object.fromEntries(Object.entries(fields).filter(([key]) => names.has(key)));
+}
+
+export async function storedCollection(
+  db: D1Database,
+  name: string,
+  collection: Collection,
+  reviewed: string | null = null,
+) {
   const stored = await storedFields(db, table(name));
   const hidden = stored.filter(({ name }) => !Object.hasOwn(collection.fields, name));
   const fields = Object.fromEntries(
     hidden.map(({ name, definition }) => [name, decodeField(definition)]),
   );
-  return { ...collection, fields: { ...collection.fields, ...fields } };
+  return { ...collection, fields: reviewedFields({ ...collection.fields, ...fields }, reviewed) };
 }
 
 // SQLite identifiers are case insensitive, even when quoted.
+const livePrefix = "content_live_";
+
 export function table(collection: string) {
-  return "content_live_" + new TextEncoder().encode(collection).toHex();
+  return livePrefix + new TextEncoder().encode(collection).toHex();
 }
 
 export function column(field: string) {
@@ -88,7 +103,6 @@ function storageField(field: Field): Field {
 
 async function checkLegacy(
   db: D1Database,
-  config: ContentConfig,
   name: string,
   collection: Collection,
   columns: ReadonlySet<string>,
@@ -129,8 +143,7 @@ async function checkLegacy(
   for await (const row of snapshots) {
     const values = decodeValues(row.data);
     const errors = validateValues(
-      config,
-      name,
+      collection.fields,
       values,
       row.kind === "publish" || row.kind === "schedule",
     );
@@ -150,12 +163,7 @@ async function checkLegacy(
   }
 }
 
-function projection(
-  db: D1Database,
-  config: ContentConfig,
-  name: string,
-  collection: Collection,
-): CollectionTable {
+function projection(db: D1Database, name: string, collection: Collection): CollectionTable {
   const source = table(name);
   const ddl: string[] = [];
   for (const [key, field] of scalarFields(collection)) {
@@ -192,7 +200,7 @@ function projection(
       const type = field.type === "number" || field.type === "boolean" ? "REAL" : "TEXT";
       return { ...base, column: { name: column(name), type, notNull: false } };
     }),
-    checkLegacy: (columns) => checkLegacy(db, config, name, collection, columns),
+    checkLegacy: (columns) => checkLegacy(db, name, collection, columns),
     systemColumns: [
       "id TEXT NOT NULL REFERENCES content_entries(id)",
       "locale TEXT NOT NULL",
@@ -228,7 +236,7 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
     `CREATE TABLE IF NOT EXISTS content_schedule (
       id TEXT NOT NULL REFERENCES content_entries(id), locale TEXT NOT NULL,
       revision TEXT NOT NULL REFERENCES content_revisions(revision),
-      due INTEGER NOT NULL, PRIMARY KEY (id,locale)
+      due INTEGER NOT NULL, reviewed TEXT, PRIMARY KEY (id,locale)
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_due ON content_schedule(due)",
     `CREATE TABLE IF NOT EXISTS content_links (
@@ -247,10 +255,49 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_expiry ON content_previews(expires_at)",
   ];
+  const legacySchedule = await db
+    .prepare(
+      "SELECT count(*) FROM pragma_table_info('content_schedule') HAVING sum(name='reviewed')=0",
+    )
+    .first();
+  if (legacySchedule) {
+    // Earlier snapshots include inherited live values. Shared values came from
+    // the last save in any language if reviewed, or from live content if hidden.
+    // A missing value that was live at scheduling time is an approved removal.
+    statements.push(
+      "ALTER TABLE content_schedule ADD COLUMN reviewed TEXT",
+      `UPDATE content_schedule SET reviewed=(
+        SELECT json_group_array(DISTINCT field.key)
+        FROM content_revisions scheduled
+        JOIN content_entries e ON e.id=scheduled.id
+        JOIN content_revisions r ON r.rowid=scheduled.rowid OR (
+          r.action='publish' AND r.rowid IN (
+            SELECT max(rowid) FROM content_revisions
+            WHERE id=scheduled.id AND rowid<scheduled.rowid AND action IN ('publish','withdraw')
+            GROUP BY locale
+          )
+        )
+        JOIN json_each(r.data) field
+        LEFT JOIN json_each(scheduled.data) snapshot ON snapshot.key=field.key
+        LEFT JOIN ${schemaTable} f ON f.source='${livePrefix}' || lower(hex(e.collection)) AND f.name=field.key
+        WHERE scheduled.revision=content_schedule.revision AND (
+          snapshot.key IS NULL OR f.name IS NULL OR json_extract(f.definition,'$.localized') OR
+          EXISTS (
+            SELECT 1 FROM json_each((
+              SELECT data FROM content_revisions
+              WHERE id=e.id AND action IN ('save','restore') AND rowid<scheduled.rowid
+              ORDER BY rowid DESC LIMIT 1
+            )) draft
+            WHERE draft.key=field.key AND draft.type=snapshot.type AND draft.value IS snapshot.value
+          )
+        )
+      )`,
+    );
+  }
   const projections = await planCollections(
     db,
     Object.entries(config.collections).map(([name, collection]) =>
-      projection(db, config, name, collection),
+      projection(db, name, collection),
     ),
   );
   return [
