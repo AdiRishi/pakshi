@@ -2,7 +2,7 @@
 
 Before making changes, read all three sources.
 
-1. [Agent website platform](https://app.t3.codes/threads/1ce2f9ab-650b-487b-9a9c-7f195b1c174c/3fb424f5-9054-438e-928c-675b87b42601) is the original design discussion. Read it in full to understand the intent, the alternatives we considered, and why we changed course.
+1. [Agent website platform](https://app.t3.codes/threads/1ce2f9ab-650b-487b-9a9c-7f195b1c174c/3fb424f5-9054-438e-928c-675b87b42601) is the original design discussion. Read every message yourself to understand the intent, the alternatives we considered, and why we changed course. Do not delegate any part of the reading or substitute summaries for the original messages.
 2. [The scratchpad](/home/arishi/.t3/scratch/2026-12-22-okay-this-is-going-to-87b42601) contains the research, prototypes, and experimental results. Start with `pakshi/README.md` and follow its links into `pakshi/experiments/`.
 3. [The specification](/home/arishi/Projects/pakshi/docs/index.mdx) describes the agreed design and expected behaviour. In a different checkout, use [its copy](docs/index.mdx).
 
