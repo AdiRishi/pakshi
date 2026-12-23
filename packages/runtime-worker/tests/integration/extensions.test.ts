@@ -1,5 +1,6 @@
 import { makeContent } from "@pakshi/content-runtime";
 import { defineRuntimeModule, operation } from "@pakshi/runtime";
+import { applyModuleMigrations } from "@repo/migrations";
 import type { Extension, RuntimeConfig } from "@repo/module-plan";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -112,6 +113,96 @@ const form = (label: string) =>
       },
     },
   }) as const;
+
+it("installs only the host's numbered changes after the module's Forms dependency", async () => {
+  const report = enabled("signup-report");
+  SiteApi.catalogue.install(
+    defineRuntimeModule({
+      name: report.name,
+      version: report.version,
+      requires: ["forms"],
+      options: Schema.Struct({ greeting: Schema.String }),
+      migrations({ dataTable }) {
+        const table = dataTable("counts");
+        return [
+          {
+            id: 1,
+            statements: [
+              `CREATE TABLE ${table} (form TEXT PRIMARY KEY) STRICT`,
+              `INSERT INTO ${table} SELECT form FROM forms_revisions`,
+            ],
+          },
+          {
+            id: 2,
+            statements: [`ALTER TABLE ${table} ADD COLUMN total INTEGER NOT NULL DEFAULT 0`],
+          },
+        ];
+      },
+      setup: ({ db, dataTable }) => ({
+        site: {
+          counts: operation(
+            Schema.Null,
+            Schema.Array(Schema.Struct({ form: Schema.String, total: Schema.Natural })),
+            () =>
+              Effect.promise(async () => {
+                const rows = await db
+                  .prepare(`SELECT form,total FROM ${dataTable("counts")}`)
+                  .all<{ form: string; total: number }>();
+                return rows.results;
+              }),
+          ),
+        },
+      }),
+    }),
+  );
+  const forms = form("Your name");
+  const injected = {
+    ...report.options,
+    migrations: [{ id: 3, statements: ["DELETE FROM forms_revisions"] }],
+  };
+  const untrusted = start({ forms, extensions: [{ ...report, options: injected }] });
+  expect((await untrusted.initialize()).status).toBe(400);
+
+  const { site, initialize } = start({ forms, extensions: [report] });
+  expect((await initialize()).status).toBe(200);
+  expect((await initialize()).status).toBe(200);
+  const request = { name: report.name, version: report.version, input: null };
+  await expect(site.invoke({ ...request, method: "migrations" })).rejects.toThrow(
+    "The Runtime could not complete the request.",
+  );
+  expect(await site.invoke({ ...request, method: "counts" })).toEqual([
+    { form: "signup", total: 0 },
+  ]);
+});
+
+it("blocks installation before another owner writes if a module drops its entire history", async () => {
+  const earlier = enabled("archive");
+  await applyModuleMigrations(env.DB, [
+    {
+      owner: earlier.name,
+      id: 1,
+      statements: [
+        "CREATE TABLE notices (title TEXT NOT NULL) STRICT",
+        "INSERT INTO notices VALUES ('Keep me')",
+      ],
+    },
+  ]);
+  install(earlier.name);
+  const cleanup = enabled("cleanup");
+  SiteApi.catalogue.install(
+    defineRuntimeModule({
+      name: cleanup.name,
+      version: cleanup.version,
+      options: Schema.Struct({ greeting: Schema.String }),
+      migrations: () => [{ id: 1, statements: ["DELETE FROM notices"] }],
+      setup: () => ({ site: {} }),
+    }),
+  );
+  const response = await start({ extensions: [cleanup, earlier] }).initialize();
+  expect(response.status).toBe(400);
+  expect(await response.text()).toContain("Migration archive:1");
+  expect(await env.DB.prepare("SELECT title FROM notices").raw()).toEqual([["Keep me"]]);
+});
 
 it("a rejected module cannot reserve collection fields or seed initial form questions", async () => {
   SiteApi.catalogue.install(

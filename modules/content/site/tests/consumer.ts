@@ -24,6 +24,7 @@ const calendar = content({
       publishing: true,
       fields: {
         title: text({ localized: true, required: true }),
+        startLocation: text({ key: "meetingPoint" }),
         places: number(),
         startsAt: datetime({ required: true }),
         guided: boolean(),
@@ -35,7 +36,7 @@ const calendar = content({
           photo: { key: media({ required: true }) },
         }),
       },
-      indexes: [["startsAt"]],
+      indexes: [["startsAt"], ["startLocation", "startsAt"]],
     }),
   },
 });
@@ -57,7 +58,13 @@ export async function render(binding: RuntimeBinding<typeof config>) {
   const page = await site.calendar.walks.list({
     locale: "fr",
     fallback: true,
-    where: { startsAt: { gte: new Date() }, guided: true, places: { lte: 30 }, leader: "ada" },
+    where: {
+      startLocation: "Clock tower",
+      startsAt: { gte: new Date() },
+      guided: true,
+      places: { lte: 30 },
+      leader: "ada",
+    },
     orderBy: { startsAt: "asc" },
     include: { leader: true, assistants: true },
   });
@@ -68,6 +75,7 @@ export async function render(binding: RuntimeBinding<typeof config>) {
   return {
     visitor: await site.account.name(),
     title: data.title.toUpperCase(),
+    start: data.startLocation?.trim(),
     startsAt: data.startsAt.toISOString(),
     leader: data.leader?.data.name.toUpperCase(),
     count: data.assistantsIds.length,
@@ -86,6 +94,8 @@ export async function published(site: Client<typeof config>) {
   walk.data.leaderId.toLowerCase();
   // @ts-expect-error Public reads never provide private preview images.
   walk.previewImages?.["key"]?.src.startsWith("data:");
+  // @ts-expect-error The storage key is not a field name in this build.
+  walk.data.meetingPoint?.trim();
   return walk.data.leaderId?.toUpperCase();
 }
 

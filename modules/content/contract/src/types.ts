@@ -1,4 +1,6 @@
 export interface FieldOptions {
+  /** Permanent storage key for a top-level field. Defaults to the field name. */
+  readonly key?: string;
   readonly label?: string;
   readonly required?: boolean;
   readonly localized?: boolean;

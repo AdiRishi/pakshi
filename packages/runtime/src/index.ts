@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { ModuleMigration } from "@repo/migrations";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -27,11 +28,19 @@ export interface RuntimeOperations {
   readonly site: Readonly<Record<string, Operation>>;
 }
 
+export type RuntimeMigration = Pick<ModuleMigration, "id" | "statements" | "adoptIf">;
+
 export interface RuntimeModule {
   readonly name: string;
   readonly version: string;
   readonly requires: readonly string[];
+  readonly migrations?: readonly RuntimeMigration[];
   connect(db: D1Database, options: Schema.JsonObject): RuntimeOperations;
+}
+
+interface ModuleTables {
+  /** Names a module-owned table whose rows belong in the site's backup. */
+  readonly dataTable: (name: string) => string;
 }
 
 interface ModuleDefinition<Options> {
@@ -39,12 +48,9 @@ interface ModuleDefinition<Options> {
   readonly version: string;
   readonly requires?: readonly string[];
   readonly options: Schema.Decoder<Options>;
-  setup(context: {
-    db: D1Database;
-    options: Options;
-    /** Names a module-owned table whose rows belong in the site's backup. */
-    readonly dataTable: (name: string) => string;
-  }): RuntimeOperations;
+  /** Declare all numbered changes, starting at 1, independently of the site's options. */
+  migrations?(tables: ModuleTables): readonly RuntimeMigration[];
+  setup(context: ModuleTables & { db: D1Database; options: Options }): RuntimeOperations;
 }
 
 /** Connect a trusted implementation to one site's database and validated settings. */
@@ -59,6 +65,7 @@ export function defineRuntimeModule<Options>(definition: ModuleDefinition<Option
     name: definition.name,
     version: definition.version,
     requires: definition.requires ?? [],
+    ...(definition.migrations && { migrations: definition.migrations({ dataTable }) }),
     connect(db, options) {
       return definition.setup({ db, options: decode(options), dataTable });
     },

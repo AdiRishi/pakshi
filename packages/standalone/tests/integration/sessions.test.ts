@@ -7,7 +7,7 @@ import { access } from "@pakshi/access";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
 import { simulatedWorker } from "@repo/runtime-assembly";
 import type { SiteApi } from "@repo/runtime-worker";
-import { deploy, readStandalone, reconcile, rollback, upgrade } from "@repo/standalone";
+import { backfill, deploy, readStandalone, reconcile, rollback, upgrade } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig, type Response as WorkerResponse } from "miniflare";
 
@@ -75,8 +75,13 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
   env.STAFF_ORIGIN = { type: "text", value: staff };
   env.STAFF_PROJECT = { type: "text", value: release.name };
   env.DB = { type: "d1", id: release.databaseId };
-  const runtime = new Miniflare(local(initial, site));
+  let runtime = new Miniflare(local(initial, site));
   context.after(() => runtime.dispose());
+  async function restart() {
+    await runtime.dispose();
+    runtime = new Miniflare(local(initial, site));
+    await runtime.ready;
+  }
 
   const operator = { headers: { authorization } };
   const initialized = await runtime.dispatchFetch(staff + "/initialize", {
@@ -115,7 +120,21 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
     );
     return { cookie: cookies(visitor), identity: await visitor.json() };
   }
-  return { host, options, release, initial, runtime, env, staff, site, operator, login };
+  return {
+    host,
+    options,
+    release,
+    initial,
+    get runtime() {
+      return runtime;
+    },
+    env,
+    staff,
+    site,
+    operator,
+    restart,
+    login,
+  };
 }
 
 async function audioShop(context: TestContext) {
@@ -244,6 +263,239 @@ await test("a report without a checkout records only the visit and expires befor
     listenerAccess: "unknown",
     reportedVisit: "unknown",
   });
+});
+
+await test("a release needs the old storage keys to rename fields and can roll back without losing them", async (context) => {
+  const point = { type: "text" } as const;
+  const walks = { publishing: true, fields: { meetingPoint: point } } as const;
+  const content = {
+    id: "content",
+    defaultLocale: "en",
+    locales: ["en"],
+    collections: { walks },
+  } as const;
+  const bookings = {
+    label: "Bookings",
+    fields: { guest: "text" },
+    managed: { leader: "text" },
+  } as const;
+  const original = {
+    auth: { id: "auth" },
+    data: { id: "data", collections: { bookings } },
+    content,
+  } as const;
+  const { host, runtime, staff, operator, release } = await installed(context, original);
+  const schema = async () => (await runtime.dispatchFetch(staff + "/content", operator)).json();
+  const drafts = async () =>
+    (await runtime.dispatchFetch(staff + "/content/walks?locale=en", operator)).json();
+  const draft = await runtime.dispatchFetch(staff + "/content/walks?field=meetingPoint", {
+    ...operator,
+    method: "POST",
+    body: JSON.stringify({ locale: "en", data: { meetingPoint: "Clock tower" } }),
+  });
+  assert.ok(draft.ok);
+  const renamed = {
+    ...content,
+    collections: {
+      walks: {
+        ...walks,
+        fields: {
+          startLocation: { ...point, key: "meetingPoint" },
+          distanceKm: { type: "number" },
+        },
+      },
+    },
+  } as const;
+  const ambiguous = {
+    ...content,
+    collections: { walks: { ...walks, fields: { startLocation: point } } },
+  };
+  await assert.rejects(
+    deploy(publish(save("ambiguous", { ...original, content: ambiguous })), host),
+    /walks\.meetingPoint.*key: "meetingPoint"/u,
+  );
+  assert.deepEqual(await schema(), content);
+  const next = {
+    ...original,
+    content: renamed,
+    data: {
+      id: "data",
+      collections: {
+        bookings: {
+          ...bookings,
+          fields: { visitor: { type: "text", key: "guest" } },
+          managed: { guide: { type: "text", key: "leader" } },
+        },
+      },
+    },
+  } as const;
+  const published = await deploy(publish(save("renamed", next)), host);
+  assert.equal(published.runtimeVersion, release.runtimeVersion);
+  assert.deepEqual(await schema(), renamed);
+  assert.partialDeepStrictEqual(await drafts(), {
+    items: [{ data: { startLocation: "Clock tower" } }],
+  });
+  const missingKey = { ...next.data.collections.bookings, managed: { guide: "text" } } as const;
+  const different = save("different", {
+    ...next,
+    data: { id: "data", collections: { bookings: missingKey } },
+  });
+  await assert.rejects(deploy(publish(different), host), /bookings\.guide.*key: "leader"/u);
+  const restored = await rollback(target, host);
+  assert.equal(restored.buildId, release.buildId);
+  assert.deepEqual(await schema(), content);
+  assert.partialDeepStrictEqual(await drafts(), {
+    items: [{ data: { meetingPoint: "Clock tower" } }],
+  });
+});
+
+const transform = `import { WorkerEntrypoint } from "cloudflare:workers";
+export default class WalkLeaders extends WorkerEntrypoint {
+  async transform({ records }) {
+    const connected = await fetch("https://provider.example/").then(() => true, () => false);
+    if (connected || Object.keys(this.env).length) throw new Error("Unexpected access");
+    return records.map(({ id, value, ...extra }) => {
+      if (Object.keys(extra).length) throw new Error("Unexpected draft fields");
+      return { id, match: value.trim() };
+    });
+  }
+}`;
+
+const walkFields = { title: { type: "text" }, guide: { type: "text" } } as const;
+const calendar = {
+  id: "content",
+  defaultLocale: "en",
+  locales: ["en"],
+  collections: { walks: { publishing: true, fields: walkFields } },
+} as const;
+const profiles = {
+  content: {
+    ...calendar,
+    collections: {
+      walks: {
+        publishing: true,
+        fields: { ...walkFields, leader: { type: "reference", collection: "leaders" } },
+      },
+      leaders: { publishing: true, fields: { name: { type: "text" } } },
+    },
+  },
+} as const;
+const mapping = {
+  id: "walk-leaders",
+  collection: "walks",
+  source: "guide",
+  reference: "leader",
+  match: "name",
+};
+
+await test("the backfill endpoint rejects browser credentials, invalid results and substituted code", async (context) => {
+  const { host, staff, operator } = await installed(context, profiles);
+  const send = (script: string, headers: Record<string, string> = operator.headers) =>
+    host.fetch(staff + "/schema/backfill", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...mapping, script }),
+    });
+  const read = async () => (await host.fetch(staff + "/content/walks?locale=en", operator)).json();
+  const created = await host.fetch(staff + "/content/walks?field=title&field=guide&field=leader", {
+    ...operator,
+    method: "POST",
+    body: JSON.stringify({ locale: "en", data: { guide: "Jo" } }),
+  });
+  assert.equal(created.status, 200);
+  const before = await read();
+  assert.equal((await send(transform, { ...operator.headers, origin: staff })).status, 401);
+  const invalid = transform.replace(
+    "match: value.trim()",
+    'match: "Jo", sql: "DELETE FROM content_entries"',
+  );
+  const rejected = await send(invalid);
+  assert.equal(rejected.status, 400);
+  assert.match(await rejected.text(), /Invalid results/u);
+  const replaced = await send(transform);
+  assert.equal(replaced.status, 400);
+  assert.match(await replaced.text(), /original Worker revision/u);
+  assert.deepEqual(await read(), before);
+});
+
+await test("an operator resumes the original isolated Worker after a lost batch, a new release and a restart", async (context) => {
+  const { host, staff, operator, restart } = await installed(context, { content: calendar });
+  async function saveDraft(
+    path: string,
+    data: Schema.Json,
+    previous?: { id: string; version: string },
+  ) {
+    const response = await host.fetch(staff + "/content/" + path, {
+      ...operator,
+      method: "POST",
+      body: JSON.stringify({ ...previous, locale: "en", data }),
+    });
+    assert.equal(response.status, 200);
+    return Schema.decodeUnknownSync(
+      Schema.Struct({
+        status: Schema.Literal("saved"),
+        draft: Schema.Struct({ id: Schema.String }),
+      }),
+    )(await response.json()).draft;
+  }
+  for (let i = 0; i < 12; i++)
+    await saveDraft("walks?field=title&field=guide", { title: "Walk " + i, guide: " Jo " });
+  const job = { ...target, ...mapping };
+  const path = "migrations/walk-leaders.mjs";
+  const first = save("profiles", profiles, [{ path, bytes: Buffer.from(transform) }]);
+  await deploy(publish(first), host);
+  const jo = await saveDraft("leaders?field=name", { name: "Jo" });
+  const hana = await saveDraft("leaders?field=name", { name: "Hana" });
+  const readDrafts = Schema.decodeUnknownSync(
+    Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({ id: Schema.String, version: Schema.String, data: Schema.JsonObject }),
+      ),
+    }),
+  );
+  async function walks() {
+    const response = await host.fetch(staff + "/content/walks?locale=en", operator);
+    return readDrafts(await response.json()).items;
+  }
+
+  const send = host.fetch;
+  host.fetch = async (input, init) => {
+    const response = await send(input, init);
+    if (response.ok && new Request(input, init).url.endsWith("/schema/backfill"))
+      throw new Error("Lost batch response");
+    return response;
+  };
+  await assert.rejects(backfill(job, host), /Lost batch response/u);
+  host.fetch = send;
+  const complete = (await walks()).filter(({ data }) => data.leader === jo.id);
+  assert.equal(complete.length, 10);
+  const [edit, untouched] = complete;
+  assert.ok(edit && untouched);
+
+  const changed = transform.replace("value.trim()", '"Hana"');
+  await deploy(publish(save("redesign", profiles, [{ path, bytes: Buffer.from(changed) }])), host);
+  await restart();
+  await saveDraft(
+    "walks?field=title&field=guide&field=leader",
+    { title: "Corrected", guide: "Hana", leader: null },
+    edit,
+  );
+  const resume = () => backfill(job, host);
+  assert.deepEqual(await resume(), { status: "pending", id: job.id, buildId: first.id });
+  assert.equal((await walks()).find(({ id }) => id === edit.id)?.data.leader, null);
+  assert.equal((await resume()).status, "pending");
+  assert.equal((await resume()).status, "complete");
+  const finished = await walks();
+  assert.equal(finished.length, 12);
+  assert.deepEqual(
+    finished.find(({ id }) => id === untouched.id),
+    untouched,
+  );
+  for (const { id, data } of finished) {
+    if (id === edit.id)
+      assert.deepEqual(data, { title: "Corrected", guide: "Hana", leader: hana.id });
+    else assert.equal(data.leader, jo.id);
+  }
 });
 
 await test("reconciling an unsent collection change reopens Studio on the prior schema", async (context) => {

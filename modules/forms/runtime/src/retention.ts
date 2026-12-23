@@ -7,21 +7,6 @@ import { fingerprints, type Candidate } from "./replay.js";
 type Days = NonNullable<Retention["days"]>;
 const day = 86_400_000;
 
-export const policies = `CREATE TABLE IF NOT EXISTS forms_retention (
-  form TEXT PRIMARY KEY,
-  days INTEGER NOT NULL CHECK (days IN (30, 90, 365))
-) STRICT`;
-
-export const tombstones = `CREATE TABLE IF NOT EXISTS forms_tombstones (
-  form TEXT NOT NULL,
-  key_hash TEXT NOT NULL,
-  receipt TEXT PRIMARY KEY,
-  owner TEXT NOT NULL,
-  answers_mac TEXT NOT NULL,
-  submitted_at INTEGER NOT NULL,
-  UNIQUE (form, key_hash)
-) STRICT`;
-
 // CROSS JOIN keeps policies in the outer loop so SQLite can seek by form and date.
 const expired = `SELECT s.receipt, s.idempotency_key, s.answers
   FROM forms_retention p CROSS JOIN forms_submissions s

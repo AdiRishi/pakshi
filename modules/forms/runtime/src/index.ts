@@ -21,10 +21,12 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
+import { applyModuleMigrations, migrationEffect } from "@repo/migrations";
 import { Clock, Effect, Schema, SchemaTransformation } from "effect";
 
 import * as Csv from "./export.js";
 import * as Inbox from "./inbox.js";
+import { migrations } from "./migrations.js";
 import * as Replay from "./replay.js";
 import * as Retention from "./retention.js";
 import * as Uploads from "./uploads.js";
@@ -145,56 +147,7 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
         message: `forms.notify requires Email for ${options.notify}.`,
       });
     }
-    const localeColumn = db.prepare(
-      "SELECT 1 FROM pragma_table_info('forms_submissions') WHERE name = 'locale'",
-    );
-    const schema = yield* Effect.promise(() =>
-      db.batch([
-        db.prepare(`CREATE TABLE IF NOT EXISTS forms_revisions (
-          form TEXT NOT NULL,
-          revision INTEGER NOT NULL,
-          questions TEXT NOT NULL,
-          PRIMARY KEY (form, revision)
-        ) STRICT`),
-        db.prepare(`CREATE TABLE IF NOT EXISTS forms_drafts (
-          form TEXT PRIMARY KEY,
-          version INTEGER NOT NULL,
-          questions TEXT NOT NULL
-        ) STRICT`),
-        db.prepare(`CREATE TABLE IF NOT EXISTS forms_submissions (
-          receipt TEXT PRIMARY KEY,
-          form TEXT NOT NULL,
-          revision INTEGER NOT NULL,
-          idempotency_key TEXT NOT NULL,
-          owner TEXT NOT NULL,
-          answers TEXT NOT NULL,
-          submitted_at INTEGER NOT NULL,
-          locale TEXT,
-          UNIQUE (form, idempotency_key),
-          FOREIGN KEY (form, revision) REFERENCES forms_revisions(form, revision)
-        ) STRICT`),
-        db.prepare(`CREATE INDEX IF NOT EXISTS forms_recent
-          ON forms_submissions(submitted_at DESC, receipt DESC)`),
-        db.prepare(`CREATE INDEX IF NOT EXISTS forms_by_form
-          ON forms_submissions(form, submitted_at DESC, receipt DESC)`),
-        ...Inbox.schema.map((sql) => db.prepare(sql)),
-        db.prepare(Retention.policies),
-        db.prepare(Retention.tombstones),
-        db.prepare(Uploads.table),
-        db.prepare(Uploads.pending),
-        localeColumn,
-      ]),
-    );
-    if (!schema.at(-1)?.results.length) {
-      yield* Effect.promise(async () => {
-        try {
-          await db.prepare("ALTER TABLE forms_submissions ADD COLUMN locale TEXT").run();
-        } catch (error) {
-          // Another initializer can add the column between the schema check and ALTER.
-          if (!(await localeColumn.first())) throw error;
-        }
-      });
-    }
+    yield* migrationEffect(() => applyModuleMigrations(db, migrations));
 
     const seeds: D1PreparedStatement[] = [];
     for (const [name, definition] of definitions) {

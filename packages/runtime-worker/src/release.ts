@@ -1,6 +1,12 @@
 import { makeContent } from "@pakshi/content-runtime";
 import { makeCustomers } from "@pakshi/customers-runtime";
-import { ReleaseSchema, releaseRevision, withRelease, type RuntimeConfig } from "@repo/module-plan";
+import {
+  ReleaseSchema,
+  collectionRemoval,
+  releaseRevision,
+  withRelease,
+  type RuntimeConfig,
+} from "@repo/module-plan";
 import { makeRecords } from "@repo/records";
 import { prepareCollectionChanges } from "@repo/schema-plan";
 import {
@@ -15,8 +21,10 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import type { AuthBindings } from "./auth.ts";
+import { handleBackfill } from "./backfill.ts";
 
 export interface ReleaseBindings extends AuthBindings {
+  readonly BACKFILL_LOADER?: WorkerLoader;
   readonly RUN_ID: string;
   readonly SITE?:
     | (NonNullable<AuthBindings["SITE"]> & {
@@ -117,7 +125,10 @@ async function prepareRelease(env: AuthBindings, request: Request) {
   }
   if (config.callbacks?.length && env.STAFF_PROJECT && !env.SITE)
     return new Response("Upgrade the Runtime to connect the Site Worker.", { status: 400 });
-  if (new URL(request.url).searchParams.get("existing") === "1") {
+  const current = await activeRelease(env, request.headers.get("X-Pakshi-Schema") ?? undefined);
+  if (!current) return new Response("A release is in progress.", { status: 409 });
+  const removed = collectionRemoval(current.env.CONFIG, config);
+  if (removed || new URL(request.url).searchParams.get("existing") === "1") {
     const revision = await releaseRevision(config);
     const existing = await env.DB.prepare("SELECT 1 FROM collection_revisions WHERE id=?")
       .bind(revision.id)
@@ -125,7 +136,7 @@ async function prepareRelease(env: AuthBindings, request: Request) {
     if (existing) return new Response(revision.id);
     // Cloudflare can reorder object keys in the original CONFIG binding.
     if (!Equal.equals(config, env.CONFIG))
-      return new Response("Unknown release definitions.", { status: 409 });
+      return new Response(removed ?? "Unknown release definitions.", { status: 409 });
   }
   const next = { ...env, CONFIG: config };
   const records = privateRecords(next);
@@ -175,6 +186,11 @@ const transition = Schema.decodeUnknownOption(
 export async function handleSchema(env: ReleaseBindings, request: Request) {
   const { pathname } = new URL(request.url);
   if (pathname === "/schema/prepare") return prepareRelease(env, request);
+  if (pathname === "/schema/backfill") {
+    if (!env.STAFF_PROJECT || !env.CONFIG.content || !env.BACKFILL_LOADER)
+      return new Response(null, { status: 404 });
+    return handleBackfill(request, env.DB, env.CONFIG.content, env.BACKFILL_LOADER);
+  }
   if (!env.STAFF_PROJECT || !env.STAFF_ORIGIN) return new Response(null, { status: 404 });
   const input = transition(await request.text());
   if (input._tag === "None") return new Response("Invalid release", { status: 400 });

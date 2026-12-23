@@ -539,9 +539,14 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const { pathname } = new URL(request.url);
     if (/^\/jobs(?:\/|$)/u.test(pathname) && !this.env.STAFF_PROJECT && !managed)
       return new Response(null, { status: 403 });
-    const selected = /^\/(content|records|jobs)(\/|$)/u.test(pathname)
-      ? await activeRelease(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined, managed)
-      : { env: this.env };
+    const selected =
+      pathname === "/schema/backfill" || /^\/(content|records|jobs)(\/|$)/u.test(pathname)
+        ? await activeRelease(
+            this.env,
+            request.headers.get("X-Pakshi-Schema") ?? undefined,
+            managed,
+          )
+        : { env: this.env };
     if (!selected) return new Response("A release is in progress.", { status: 503 });
     const { env, release } = selected;
     return handleStaff(request, env, () => assemble(env, this.ctx, release, invokeJob), invoke);

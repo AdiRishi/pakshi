@@ -33,6 +33,7 @@ export function simulatedWorker(
     },
     env: {
       DB: { type: "d1", id: "site" },
+      ...(config.content && { BACKFILL_LOADER: { type: "worker-loader" } }),
       ...(site && { SITE: { type: "worker", worker: site } }),
       ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
       ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),

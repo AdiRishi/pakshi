@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { storageKey } from "@repo/fields";
 import {
   IncompatibleSchema,
   initializeCollections,
@@ -8,6 +9,7 @@ import {
 } from "@repo/schema-plan";
 import { DateTime, Option, Predicate, Schema } from "effect";
 
+import { validateRecords } from "./config.js";
 import { pageQuery } from "./query.js";
 import { recordTokens, type RecordEnvironment } from "./tokens.js";
 import type {
@@ -60,7 +62,16 @@ function fields(definition: Collection["fields"], managed: boolean) {
       optional = false,
       editable = false,
     } = Predicate.isString(field) ? { type: field } : field;
-    return { name, column: column(name), type, managed, editable, required: !managed && !optional };
+    const key = storageKey(name, field);
+    return {
+      name,
+      key,
+      column: column(key),
+      type,
+      managed,
+      editable,
+      required: !managed && !optional,
+    };
   });
 }
 
@@ -137,6 +148,13 @@ function collection(
   return {
     table,
     record,
+    encode(values: Partial<Changes>) {
+      return all.flatMap(({ name, column }) => {
+        if (!Object.hasOwn(values, name)) return [];
+        const value = values[name];
+        return [{ column, value: Array.isArray(value) ? JSON.stringify(value) : value }];
+      });
+    },
     columns: new Map(
       all.map((field) => [field.name, { ...field, valid: Schema.is(schemas[field.type]) }]),
     ),
@@ -151,8 +169,8 @@ function collection(
     schema: {
       name: `data.${name}`,
       table,
-      fields: all.map(({ name, type, column, managed, required }) => ({
-        name,
+      fields: all.map(({ key, type, column, managed, required }) => ({
+        name: key,
         definition: managed || required ? type : `visitor:${type}`,
         required,
         column: { name: column, type: type === "integer" ? "INTEGER" : "TEXT", notNull: required },
@@ -174,13 +192,6 @@ function collection(
   };
 }
 
-function encode(values: Partial<Changes>) {
-  return Object.entries(values).map(([name, value]) => ({
-    column: column(name),
-    value: Array.isArray(value) ? JSON.stringify(value) : value,
-  }));
-}
-
 export function makeRecords(db: D1Database, config: DataConfig, environment: RecordEnvironment) {
   const tokens = recordTokens(environment);
   const collections = new Map(
@@ -191,6 +202,7 @@ export function makeRecords(db: D1Database, config: DataConfig, environment: Rec
   );
 
   function plan() {
+    validateRecords(config);
     return planCollections(
       db,
       [...collections.values()].map(({ schema }) => schema),
@@ -209,7 +221,7 @@ export function makeRecords(db: D1Database, config: DataConfig, environment: Rec
     if (!target) return { status: "missing" };
     const input = target.decodeCreate(values);
     if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
-    const entries = encode({ ...target.createDefaults, ...input.value });
+    const entries = target.encode({ ...target.createDefaults, ...input.value });
     if (mode !== "retryOnly") {
       const columns = [
         "id",
@@ -293,7 +305,7 @@ export function makeRecords(db: D1Database, config: DataConfig, environment: Rec
     const input = owner === null ? target.decodeStaff(changes) : target.decodeOwner(changes);
     if (!isText(version) || Option.isNone(input)) return { status: "invalid" };
     const expected = await tokens.read(["version", name, id], version);
-    const entries = encode(input.value);
+    const entries = target.encode(input.value);
     const assignments = entries.map((entry) => entry.column + " = ?");
     const saved = await db
       .prepare(`UPDATE ${target.table} SET version = ?, ${assignments.join(", ")}

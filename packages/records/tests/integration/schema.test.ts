@@ -15,6 +15,93 @@ function open(definition: Collection = bookings) {
   return makeRecords(env.DB, { id: "data", collections: { bookings: definition } }, environment);
 }
 
+it("recognizes a booking retry across visitor and staff field renames", async () => {
+  const original = open();
+  await original.initialize();
+  const created = await original.create("ada", "bookings", "first", { contact: "Ada" });
+  assert(created.status === "saved");
+  const { id, version } = created.record;
+  const assigned = await original.update("bookings", id, version, { leader: "Jo" });
+  assert(assigned.status === "saved");
+
+  const renamed = open({
+    label: "Bookings",
+    fields: { guest: { type: "text", key: "contact" } },
+    managed: { guide: { type: "text", key: "leader" } },
+  });
+  await renamed.initialize();
+  const retry = await renamed.create("ada", "bookings", "first", { guest: "Ada" }, "retryOnly");
+  expect(retry).toEqual({
+    status: "saved",
+    record: { ...assigned.record, values: { guest: "Ada", guide: "Jo" } },
+  });
+  expect(await renamed.create("ada", "bookings", "first", { guest: "Ben" })).toEqual({
+    status: "conflict",
+  });
+  const updated = await renamed.update("bookings", id, assigned.record.version, { guide: "Lee" });
+  assert(updated.status === "saved");
+  expect(await original.create("ada", "bookings", "first", { contact: "Ada" })).toEqual({
+    status: "saved",
+    record: { ...updated.record, values: { contact: "Ada", leader: "Lee" } },
+  });
+  expect(
+    await renamed.list("bookings", "ada", { where: { guide: "Lee" }, orderBy: { guest: "asc" } }),
+  ).toEqual({ items: [updated.record], nextCursor: null });
+});
+
+it("lets either revision edit a visitor field without overwriting a reused name", async () => {
+  const editable = { type: "text", optional: true, editable: true } as const;
+  const original = open({ ...bookings, fields: { ...bookings.fields, note: editable } });
+  await original.initialize();
+  const renamed = open({
+    ...bookings,
+    fields: {
+      ...bookings.fields,
+      directions: { ...editable, key: "note" },
+      note: { ...editable, key: "dietaryNote" },
+    },
+  });
+  await renamed.initialize();
+  const created = await renamed.create("ada", "bookings", "one", {
+    contact: "Ada",
+    directions: "At the pier",
+    note: "Vegetarian",
+  });
+  assert(created.status === "saved");
+  const { id, version } = created.record;
+  const edit = await original.update("bookings", id, version, { note: "At the quay" }, "ada");
+  assert(edit.status === "saved");
+  expect(edit.record.values).toEqual({ contact: "Ada", note: "At the quay" });
+  expect((await renamed.get("bookings", id, "ada"))?.values).toEqual({
+    contact: "Ada",
+    directions: "At the quay",
+    note: "Vegetarian",
+  });
+  const cleared = await renamed.update(
+    "bookings",
+    id,
+    edit.record.version,
+    { directions: null },
+    "ada",
+  );
+  assert(cleared.status === "saved");
+  expect(cleared.record.values).toEqual({ contact: "Ada", note: "Vegetarian" });
+  expect((await original.get("bookings", id, "ada"))?.values).toEqual({ contact: "Ada" });
+});
+
+it("rejects invalid storage keys, duplicates and changes of field ownership", async () => {
+  await open().initialize();
+  const guest = { type: "text", optional: true, editable: true, key: "leader" } as const;
+  for (const definition of [
+    { ...bookings, fields: { ...bookings.fields, guest } },
+    { ...bookings, fields: { ...bookings.fields, guest }, managed: {} },
+    { ...bookings, fields: { ...bookings.fields, guest: { ...guest, key: "contact" } } },
+    { ...bookings, managed: { guide: { type: "text", key: "leader.name" } } },
+  ] satisfies Collection[]) {
+    await expect(open(definition).initialize()).rejects.toThrow(/bookings\./u);
+  }
+});
+
 it("creates an empty record when every visitor field is optional and there is no staff action", async () => {
   const config = Schema.decodeSync(DataConfig)({
     id: "data",

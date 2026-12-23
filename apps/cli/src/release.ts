@@ -117,6 +117,25 @@ export const upgrade = Command.make("upgrade", runtimeTarget, (options) =>
   }),
 ).pipe(Command.withDescription("Upgrade the standalone Runtime without rebuilding the live site"));
 
+export const backfill = Command.make(
+  "backfill",
+  {
+    ...target,
+    id: Argument.String("id").pipe(Argument.withDescription("Worker in migrations/<id>.mjs")),
+    collection: Flag.String("collection").pipe(Flag.withDescription("Content drafts to update")),
+    source: Flag.String("source").pipe(Flag.withDescription("Shared field to transform")),
+    reference: Flag.String("reference").pipe(Flag.withDescription("Optional reference to fill")),
+    match: Flag.String("match").pipe(
+      Flag.withDescription("Shared text field on the target collection"),
+    ),
+  },
+  (options) =>
+    Effect.tryPromise(async () => {
+      const { backfill } = await import("@repo/standalone");
+      console.log(JSON.stringify(await backfill(options)));
+    }),
+).pipe(Command.withDescription("Run one batch of a standalone Content reference backfill"));
+
 export const rollback = Command.make(
   "rollback",
   {

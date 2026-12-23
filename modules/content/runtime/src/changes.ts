@@ -27,11 +27,12 @@ interface Mutation {
   previous: DraftRow | undefined;
   actor: string;
   edit: { locale: string; action: "save" | "restore"; data: Values } | undefined;
+  match?: { collection: string; field: string; value: string; id: string };
 }
 
 // D1 does not roll a batch back when an UPDATE matches zero rows. Only a
 // successful compare-and-set installs the fresh version that gates all writes.
-export function changes({ db, collection, name, id, previous, actor, edit }: Mutation) {
+export function changes({ db, collection, name, id, previous, actor, edit, match }: Mutation) {
   const { fields } = collection;
   const draft = edit && {
     locale: edit.locale,
@@ -51,7 +52,11 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
   const version = crypto.randomUUID();
   const now = Date.now();
   const guard = "EXISTS (SELECT 1 FROM content_entries WHERE version=?)";
-  const statements: D1PreparedStatement[] = [
+  const uniqueMatch = match
+    ? ` AND ?=(SELECT min(id) FROM content_entries
+        WHERE collection=? AND json_extract(shared,?)=? HAVING count(*)=1)`
+    : "";
+  const statements: [D1PreparedStatement, ...D1PreparedStatement[]] = [
     previous === undefined
       ? db
           .prepare(
@@ -60,9 +65,17 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
           .bind(id, name, shared, version, now)
       : db
           .prepare(
-            "UPDATE content_entries SET version=?,shared=?,updated_at=? WHERE id=? AND version=?",
+            "UPDATE content_entries SET version=?,shared=?,updated_at=? WHERE id=? AND version=?" +
+              uniqueMatch,
           )
-          .bind(version, shared, now, id, previous.version),
+          .bind(
+            version,
+            shared,
+            now,
+            id,
+            previous.version,
+            ...(match ? [match.id, match.collection, "$." + match.field, match.value] : []),
+          ),
   ];
 
   function record(locale: string, action: Revision["action"], data: Values) {
@@ -91,7 +104,7 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
   let storage: Collection | undefined;
   async function projectionFor(data: Values) {
     if (!storage && Object.keys(data).some((key) => !Object.hasOwn(fields, key)))
-      storage = await storedCollection(db, name, collection);
+      storage = await storedCollection(db, name);
     return storage ?? collection;
   }
 

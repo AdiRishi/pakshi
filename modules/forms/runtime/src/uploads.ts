@@ -1,6 +1,6 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { UploadInput, type PublishedForm, type UploadResult } from "@repo/forms-contract";
-import { guestUploadLimit, maxFileBytes } from "@repo/forms-contract/projection";
+import { guestUploadLimit } from "@repo/forms-contract/projection";
 import { Effect, Schema } from "effect";
 
 import { acceptsFilename, readFile } from "./file-content.js";
@@ -10,26 +10,6 @@ export type Files = Pick<R2Bucket, "put" | "get" | "delete">;
 const hour = 60 * 60 * 1000;
 const environmentLimit = { count: 256, bytes: 256 * 1024 * 1024 };
 const validInput = Schema.is(UploadInput);
-
-export const table = `CREATE TABLE IF NOT EXISTS forms_uploads (
-  id TEXT PRIMARY KEY,
-  form TEXT NOT NULL,
-  revision INTEGER NOT NULL,
-  question TEXT NOT NULL,
-  owner TEXT NOT NULL,
-  filename TEXT NOT NULL,
-  type TEXT NOT NULL,
-  size INTEGER NOT NULL CHECK(size BETWEEN 1 AND ${maxFileBytes}),
-  expires_at INTEGER NOT NULL,
-  status TEXT NOT NULL CHECK(status IN ('receiving','writing','ready','discarding')),
-  receipt TEXT REFERENCES forms_submissions(receipt),
-  UNIQUE(receipt, question),
-  FOREIGN KEY(form, revision) REFERENCES forms_revisions(form, revision),
-  CHECK(receipt IS NULL OR status='ready')
-) STRICT`;
-
-export const pending = `CREATE INDEX IF NOT EXISTS forms_pending_uploads
-  ON forms_uploads(expires_at, owner, size) WHERE receipt IS NULL`;
 
 // A sweep must not delete an object while its R2 put can still finish.
 export const expireObsolete = `UPDATE forms_uploads SET expires_at = 0

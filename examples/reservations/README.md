@@ -4,6 +4,8 @@ A workshop has one seat. A second reservation must fail, but a retry of the firs
 
 The [site client](src/site.ts) exposes `reserve(reference)`. The [trusted implementation](src/runtime.ts) owns the D1 table and checks capacity in the insert statement. It reads the result in the same batch. The workshop chooses a stable reference for each attempt.
 
+Migration 1 creates the seats table or keeps the one from an earlier installation. The host records its checksum under `reservations`. To change the table, append migration 2. Keep migration 1 unchanged.
+
 ## Run the example
 
 In the Pakshi checkout, run the installed-site test.
@@ -12,7 +14,7 @@ In the Pakshi checkout, run the installed-site test.
 pnpm exec turbo run test --filter=@repo/journeys -- modules.spec.ts
 ```
 
-The test installs the host authoring package in a separate directory, outside the monorepo. The site receives the site client and the name of the module. The trusted code stays on the host. The test fills the seat and restarts the site under a different SDK name. The second reservation fails and the first reference still works.
+The test installs the host authoring package in a separate directory, outside the monorepo. The site receives the site client and the name of the module. The trusted code stays on the host. After the test fills the seat, the Runtime rejects a changed migration 1. The test restores the approved code and restarts the site under a different SDK name. The second reservation fails and the first reference still works.
 
 ## Use the module on another site
 

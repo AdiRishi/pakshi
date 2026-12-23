@@ -23,13 +23,18 @@ import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
 import { inspectDeployment } from "./inspect.ts";
-import { backupTables, checkoutTables, importSnapshot, inspectSnapshot } from "./snapshot.ts";
-export { cloudflareSource, inspectDeployment };
+import {
+  backupTables,
+  checkoutTables,
+  hasFormRetention,
+  importSnapshot,
+  inspectSnapshot,
+} from "./snapshot.ts";
+export { cloudflareSource, hasFormRetention, inspectDeployment };
 
 export interface BackupSource {
   readonly databaseId?: string;
   moduleTables?(): Promise<string[]>;
-  hasFormRetention?(): Promise<boolean>;
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
@@ -162,8 +167,9 @@ export async function createBackup(options: {
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
     const { forms, content, data: records } = build.config;
-    let format: Manifest["format"] = forms && (await source.hasFormRetention?.()) === false ? 2 : 3;
     const moduleTables = await source.moduleTables?.();
+    let format: Manifest["format"] =
+      forms && moduleTables && !hasFormRetention(moduleTables) ? 2 : 3;
     if (build.config.extensions && !moduleTables) throw new Error("Cannot list module tables.");
     const checkout = moduleTables?.some((table) => checkoutTables.has(table));
     const revisions =
