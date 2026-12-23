@@ -29,7 +29,7 @@ export const groupEnquiry = defineForm({
 
 On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. The current publisher requires an unchanged module configuration across site releases. Use a fresh environment to try a different contract, including the starter's change from plain text to an email field.
+The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. Keep the Forms configuration unchanged across site releases. Use a fresh environment to try a different contract, including the starter's change from plain text to an email field.
 
 ## Let staff edit the questions
 
