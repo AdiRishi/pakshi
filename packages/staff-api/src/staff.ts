@@ -30,6 +30,7 @@ export interface StaffBindings {
 }
 
 interface StaffServices {
+  readonly prepareCollections: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
     | undefined;
@@ -148,7 +149,16 @@ function mutation(changed: boolean) {
 
 const route = Effect.fnUntraced(function* (
   request: Request,
-  { initialize, forms, content, media, records, notifications, testCodes }: StaffServices,
+  {
+    initialize,
+    forms,
+    content,
+    media,
+    records,
+    notifications,
+    testCodes,
+    prepareCollections,
+  }: StaffServices,
   env: StaffBindings,
   actor: StaffActor | "operator",
   invoke?: InvokeStaff,
@@ -156,6 +166,8 @@ const route = Effect.fnUntraced(function* (
   const { method } = request;
   const { pathname, searchParams } = new URL(request.url);
   const body = Effect.promise(() => request.text());
+  if (pathname === "/schema/prepare" && method === "POST" && actor === "operator")
+    return yield* Effect.promise(() => prepareCollections(request));
   if (pathname === "/initialize" && method === "POST") {
     const version = request.headers.get("X-Pakshi-Version");
     if (version && env.PAKSHI_VERSION?.id !== version)

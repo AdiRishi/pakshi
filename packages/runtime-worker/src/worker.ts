@@ -16,7 +16,6 @@ import {
 import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
 import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import {
-  makeRecords,
   type Changes,
   type RecordQuery,
   type RecordsApi,
@@ -25,7 +24,6 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
-import { prepareCollectionChanges } from "@repo/schema-plan";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -37,6 +35,12 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { siteAuth, type AuthBindings } from "./auth.ts";
+import {
+  installCollections,
+  prepareCollections,
+  privateRecords,
+  projectCollections,
+} from "./collections.ts";
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 import { webhook, type WebhookBindings } from "./webhook.ts";
 
@@ -77,21 +81,6 @@ function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
   return makeMedia(DB, MEDIA);
 }
 
-function collectionChange<A>(run: () => Promise<A>) {
-  return Effect.tryPromise({
-    try: run,
-    catch(error) {
-      if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema")) return error;
-      throw error;
-    },
-  });
-}
-
-function privateRecords({ DB, CONFIG, SITE_ORIGIN: origin, SITE_AUTH_SECRET: secret }: Bindings) {
-  if (!CONFIG.data || !origin || !secret) return;
-  return makeRecords(DB, CONFIG.data, { origin, secret });
-}
-
 function assemble(env: Bindings) {
   const delivery = notifications(env);
   const signIn = siteAuth(env);
@@ -109,7 +98,7 @@ function assemble(env: Bindings) {
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
-    const initialization = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
+    const extensions = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
     yield* initializeGuests(env.DB);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
@@ -122,17 +111,19 @@ function assemble(env: Bindings) {
     }
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
-    const plans = [records?.plan, content?.plan].filter((plan) => plan !== undefined);
-    const commit = plans.length
-      ? yield* collectionChange(() => prepareCollectionChanges(env.DB, ...plans))
-      : undefined;
-    for (const step of initialization) {
-      if (step === "collections") {
-        if (commit) yield* collectionChange(commit);
-      } else if (step === "forms") {
-        if (initialForms) yield* initialForms.seed;
-      } else yield* step;
+    if (records || content) {
+      yield* Effect.tryPromise({
+        try: () => installCollections(env, records, content),
+        catch(error) {
+          if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema"))
+            return error;
+          throw error;
+        },
+      });
     }
+    for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
+    // A rejected configuration must not leave the first published revision behind.
+    if (initialForms) yield* initialForms.seed;
     return env.RUN_ID;
   });
   return {
@@ -141,6 +132,7 @@ function assemble(env: Bindings) {
     content,
     media,
     notifications: delivery,
+    prepareCollections: (request: Request) => prepareCollections(env, request),
     initialize,
     testCodes: signIn?.mailbox?.list,
   };
@@ -159,6 +151,7 @@ const decodeSubmission = Schema.decodeOption(SubmitInput);
 const decodeUpload = Schema.decodeOption(UploadInput);
 
 const releaseProps = Schema.is(Schema.Struct({ release: Schema.NonEmptyString }));
+const hasSchema = Schema.is(Schema.Struct({ schema: Schema.NonEmptyString }));
 const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
 
 async function readContent<A>(
@@ -210,10 +203,15 @@ export class SiteApi
     }
   }
 
+  #projection() {
+    const props = this.ctx.props;
+    return projectCollections(this.env, hasSchema(props) ? props.schema : undefined);
+  }
+
   async #records(cookie?: string) {
     const user = await this.authUser(cookie);
     if (!user) return null;
-    const records = privateRecords(this.env);
+    const records = privateRecords(await this.#projection());
     return records && { records, owner: user.id };
   }
 
@@ -283,13 +281,13 @@ export class SiteApi
     return media.read(id, size);
   }
 
-  contentList(collection: string, query: Query): Promise<Page> {
-    return readContent(this.env, (content) => content.list(collection, query));
+  async contentList(collection: string, query: Query): Promise<Page> {
+    return readContent(await this.#projection(), (content) => content.list(collection, query));
   }
 
   async contentGet(collection: string, id: string, query: Query): Promise<Entry | null> {
     if (!isIdentifier(id)) return null;
-    return readContent(this.env, (content) => content.get(collection, id, query));
+    return readContent(await this.#projection(), (content) => content.get(collection, id, query));
   }
 
   async contentPreview(token: string, fallback?: boolean): Promise<Entry | null> {
@@ -297,11 +295,14 @@ export class SiteApi
     const props = this.ctx.props;
     const release = releaseProps(props) ? props.release : "";
     if (this.env.STAFF_ORIGIN && !release) return null;
-    return readContent(this.env, (content) => content.preview(token, fallback === true, release));
+    return readContent(await this.#projection(), (content) =>
+      content.preview(token, fallback === true, release),
+    );
   }
 
-  override fetch(request: Request): Response | Promise<Response> {
+  override async fetch(request: Request): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/ready") {
+      await this.#projection();
       return new Response(this.env.RUN_ID, { headers: { "Cache-Control": "no-store" } });
     }
     return new Response("Not found", { status: 404 });
