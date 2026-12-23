@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers";
+import * as Schema from "effect/Schema";
 import { assert, expect, it } from "vitest";
 
-import { makeRecords, type Collection } from "../../src/index.ts";
+import { makeRecords, DataConfig, type Collection } from "../../src/index.ts";
 
+const environment = { origin: "https://walks.example", secret: crypto.randomUUID() };
 const bookings = {
   label: "Bookings",
   fields: { contact: "text" },
@@ -10,8 +12,78 @@ const bookings = {
 } satisfies Collection;
 
 function open(definition: Collection = bookings) {
-  return makeRecords(env.DB, { id: "data", collections: { bookings: definition } });
+  return makeRecords(env.DB, { id: "data", collections: { bookings: definition } }, environment);
 }
+
+it("creates an empty record when every visitor field is optional and there is no staff action", async () => {
+  const config = Schema.decodeSync(DataConfig)({
+    id: "data",
+    collections: {
+      journals: {
+        label: "Journals",
+        fields: { note: { type: "text", optional: true, editable: true } },
+      },
+    },
+  });
+  const store = makeRecords(env.DB, config, environment);
+  await store.initialize();
+  const result = await store.create("ada", "journals", "one", {});
+  assert(result.status === "saved");
+  expect(result.record.values).toEqual({});
+  expect(
+    await store.update("journals", result.record.id, result.record.version, { note: "x" }),
+  ).toEqual({ status: "invalid" });
+});
+
+it("preserves an optional visitor field across a save by an older writer", async () => {
+  const fields = { contact: { type: "text", editable: true } } as const;
+  const original = open({ ...bookings, fields });
+  await original.initialize();
+  const saved = await original.create("ada", "bookings", "first", { contact: "Ada" });
+  assert(saved.status === "saved");
+  const next = open({
+    ...bookings,
+    fields: { ...fields, note: { type: "text", optional: true } },
+  });
+  await next.initialize();
+  expect(await next.get("bookings", saved.record.id)).toEqual(saved.record);
+  const other = await next.create("ben", "bookings", "second", { contact: "Ben", note: "Early" });
+  assert(other.status === "saved");
+  await original.initialize();
+  const renamed = await original.update(
+    "bookings",
+    other.record.id,
+    other.record.version,
+    {
+      contact: "Benjamin",
+    },
+    "ben",
+  );
+  assert(renamed.status === "saved");
+  expect(renamed.record.values).toEqual({ contact: "Benjamin" });
+  await next.initialize();
+  expect((await next.get("bookings", other.record.id))?.values).toEqual({
+    contact: "Benjamin",
+    note: "Early",
+  });
+});
+
+it("cannot move a nullable field between visitor and staff control", async () => {
+  await open({
+    ...bookings,
+    fields: { ...bookings.fields, note: { type: "text", optional: true } },
+  }).initialize();
+  await expect(
+    open({ ...bookings, managed: { ...bookings.managed, note: "text" } }).initialize(),
+  ).rejects.toThrow(/bookings\.note/u);
+  await expect(
+    open({
+      ...bookings,
+      fields: { ...bookings.fields, leader: { type: "text", optional: true, editable: true } },
+      managed: {},
+    }).initialize(),
+  ).rejects.toThrow(/bookings\.leader/u);
+});
 
 it("keeps a staff estimate across reloads, old writers and hiding the field", async () => {
   const original = open();
@@ -75,9 +147,18 @@ it("checks a pre-existing table and its values before adopting it and adding a c
       /bookings\.contact/u,
     );
   }
+  await expect(
+    open({
+      ...bookings,
+      fields: { ...bookings.fields, leader: { type: "text", optional: true, editable: true } },
+      managed: {},
+    }).initialize(),
+  ).rejects.toThrow(/bookings\.leader/u);
   const upgraded = open({ ...bookings, managed: { leader: "text", estimate: "integer" } });
   await upgraded.initialize();
-  const saved = await upgraded.update("bookings", id, "v1", { estimate: 45 });
+  const current = await upgraded.get("bookings", id);
+  assert(current);
+  const saved = await upgraded.update("bookings", id, current.version, { estimate: 45 });
   assert(saved.status === "saved");
   expect(saved.record.values).toEqual({ contact: "Ada", leader: "Jo", estimate: 45 });
 });

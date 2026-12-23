@@ -13,9 +13,9 @@
     "linkDirectory": false
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
     "compile": "build-package",
-    "test": "check-package"
+    "test": "check-package && node --test tests/**/*.test.ts"
   },
   "devDependencies": {
     "@repo/fields": "workspace:*",

@@ -113,7 +113,7 @@ const result = await site.data.bookings.create({
 const page = await site.data.bookings.list()
 ```
 
-Each page contains up to 25 records, newest first. Pass `page.nextCursor` to `list` for the next page if it exists. Recheck sign-in if `list` returns `null`.
+By default, each page contains up to 25 records, newest first. Pass `page.nextCursor` to `list` for the next page if it exists. Recheck sign-in if `list` returns `null`. You can also [filter and sort a visitor's history](/architecture/data#filter-a-visitors-history).
 
 ## Confirm a date in Studio
 

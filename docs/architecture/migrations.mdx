@@ -23,9 +23,9 @@ Locally, the Runtime applies simple additions straight away. When a field disapp
 
 ### What you can change in a local run
 
-With `pakshi dev`, you can add a collection, a staff field under `managed`, or an optional top-level Content field. You can also change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their versions and published revisions stay the same.
+With `pakshi dev`, you can add a collection or an optional top-level Content field. In a [private collection](/architecture/data#private-records), add an optional visitor field under `fields` or a staff field under `managed`. You can also change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their versions and published revisions stay the same.
 
-Remove an optional field to hide it. Restore the same name and definition to see its values again. Saving another field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
+Remove an optional field to hide it. Restore the same name and definition to see its values again. An owner or staff edit preserves hidden private fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
 
 The Runtime checks Records and Content together before switching configurations. It rejects changes to field types, required fields, ownership, localisation, uniqueness, and reference targets or cardinality. It treats a group or list of blocks as one field. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
 

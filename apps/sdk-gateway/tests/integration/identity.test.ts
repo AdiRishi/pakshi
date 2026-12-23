@@ -12,6 +12,13 @@ function gateway(props: { project: string; environment: string; runtime: string;
     ENVIRONMENT: "preview",
     RUNTIMES: {
       get(name) {
+        const repair = {
+          id: "tourer",
+          owner: "rider",
+          createdAt: 1,
+          version: "v1",
+          values: { bike: name },
+        };
         return {
           async ready() {
             return name === "runtime-preview-walks" ? "walks-preview-run-42" : "other-run";
@@ -59,8 +66,40 @@ function gateway(props: { project: string; environment: string; runtime: string;
           async recordCreate() {
             return { status: "forbidden" };
           },
-          async recordList() {
-            return null;
+          async recordCreateIfAbsent(collection, key, values, cookie) {
+            if (
+              collection !== "repairs" ||
+              key !== "first" ||
+              values.bike !== "Tourer" ||
+              cookie !== "session"
+            )
+              return { status: "forbidden" };
+            return { status: "saved", record: repair };
+          },
+          async recordGet(collection, id, cookie) {
+            return collection === "repairs" && id === repair.id && cookie === "session"
+              ? repair
+              : null;
+          },
+          async recordUpdate(collection, id, version, changes, cookie) {
+            if (
+              collection !== "repairs" ||
+              id !== repair.id ||
+              changes.note !== null ||
+              cookie !== "session"
+            )
+              return { status: "forbidden" };
+            return { status: version === "v0" ? "conflict" : "invalid" };
+          },
+          async recordList(collection, query, cookie) {
+            if (
+              collection !== "repairs" ||
+              cookie !== "session" ||
+              !(query instanceof Object) ||
+              query.where?.bike !== "Tourer"
+            )
+              return null;
+            return { items: [repair], nextCursor: null };
           },
           async guest() {
             return "guest";
@@ -92,6 +131,40 @@ function gateway(props: { project: string; environment: string; runtime: string;
 
 const target = { project: "walks", environment: "preview", runtime: "runtime-preview-walks" };
 const preview = { ...target, nonce: "a".repeat(64) };
+
+it("routes private records through the bound Runtime with the visitor session and reviewed version", async () => {
+  const api = gateway(preview);
+  const repair = await api.recordGet("repairs", "tourer", "session");
+  expect(repair?.values).toEqual({ bike: "runtime-preview-walks" });
+  const query = { where: { bike: "Tourer" } };
+  expect(await api.recordList("repairs", query, "session")).toEqual({
+    items: [repair],
+    nextCursor: null,
+  });
+  expect(await api.recordCreateIfAbsent("repairs", "first", { bike: "Tourer" }, "session")).toEqual(
+    { status: "saved", record: repair },
+  );
+  expect(await api.recordUpdate("repairs", "tourer", "v0", { note: null }, "session")).toEqual({
+    status: "conflict",
+  });
+  const other = gateway({
+    ...preview,
+    environment: "production",
+    runtime: "runtime-production-walks",
+  });
+  await expect(async () => other.recordGet("repairs", "tourer", "session")).rejects.toThrow(
+    "Invalid Runtime identity",
+  );
+  await expect(async () => other.recordList("repairs", query, "session")).rejects.toThrow(
+    "Invalid Runtime identity",
+  );
+  await expect(async () =>
+    other.recordCreateIfAbsent("repairs", "first", { bike: "Tourer" }, "session"),
+  ).rejects.toThrow("Invalid Runtime identity");
+  await expect(async () =>
+    other.recordUpdate("repairs", "tourer", "v0", { note: null }, "session"),
+  ).rejects.toThrow("Invalid Runtime identity");
+});
 
 it("a module operation cannot select a Runtime from its input", async () => {
   const request = {
