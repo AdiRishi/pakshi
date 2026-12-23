@@ -198,6 +198,10 @@ export async function runOperator(argv: string[]) {
   }
   if (upgrading && (role !== "owner" || actor !== owner))
     throw new Error("Only the project owner can upgrade the Runtime.");
+  if (upgrading && route && route.deployment > 1 && !route.runtimeAttempt && !route.previousBuildId)
+    throw new Error(
+      "This route lacks the previous build ID. Publish a different compatible site build before upgrading so open tabs keep their assets.",
+    );
   const selected = upgrading ? route?.buildId : selection;
   if (!selected)
     throw new Error(upgrading ? "Publish a site before upgrading its Runtime." : "Choose a build.");

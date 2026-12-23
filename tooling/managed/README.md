@@ -102,6 +102,8 @@ pnpm --filter @repo/managed operator "$STATE" upgrade-runtime walks
 
 The operator retrieves the live build from R2 and checks its ID, checksums, and `modules-v2` SDK contract. It assembles the Runtime from trusted code and initializes a new script against the existing database and buckets. It reuses the project's credentials and run ID.
 
+The host keeps the previous site's hashed assets available for open tabs. Older hosts did not record the previous build ID. If the operator reports a missing ID after several releases, run setup and publish a different compatible build before upgrading. You can roll back to the original build first.
+
 The operator uploads the same sealed Site Worker with a binding to the new Runtime. After the binding and readiness checks pass, one conditional R2 write switches both Workers. Check the output for the same `buildId`, a new `runtime`, and a higher `deployment`. Staff requests and scheduled work follow the new route.
 
 If the upgrade stops, repeat the command with the same checkout and settings. Before a switch, a retry uses fresh script names so a late upload cannot replace either active Worker. If the switch succeeded but its reply was lost, the operator verifies that deployment again. A site rollback keeps the upgraded Runtime and the data.

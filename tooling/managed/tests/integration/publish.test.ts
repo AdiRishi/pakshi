@@ -696,10 +696,18 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
 });
 
 await test("a Runtime upgrade keeps the chunks open tabs need after a rollback", async (t) => {
-  const { save, publish, upgrade, assets } = operator(t);
+  const { save, publish, upgrade, assets, current } = operator(t);
   const first = save("Walks", "assets/map-aaaaaaaa.js");
+  const second = save("Redesign", "assets/map-bbbbbbbb.js");
   await publish(first.file);
-  await publish(save("Walks", "assets/map-bbbbbbbb.js").file);
+  await publish(second.file);
+  await publish(first.id);
+  const rollback = current.route;
+  assert.ok(rollback);
+  current.route = { ...rollback, previousBuildId: undefined };
+  await assert.rejects(upgrade(), /previous build/u);
+  assert.equal(current.route.site, rollback.site);
+  await publish(second.id);
   await publish(first.id);
   await upgrade();
   assert.deepEqual([...assets].sort(), ["/assets/map-aaaaaaaa.js", "/assets/map-bbbbbbbb.js"]);
