@@ -100,7 +100,7 @@ it("rejects missing requirements and cycles at initialization", async () => {
   expect(await cyclic.text()).toContain("Circular module dependency");
 });
 
-it("a rejected module cannot leave its initial form questions behind", async () => {
+it("a rejected module cannot reserve collection fields or seed initial form questions", async () => {
   SiteApi.catalogue.install(
     defineRuntimeModule({
       name: "welcome",
@@ -125,6 +125,14 @@ it("a rejected module cannot leave its initial form questions behind", async () 
       }),
     }),
   );
+  function calendar(type: "number" | "text") {
+    return {
+      id: "content",
+      locales: ["en"],
+      defaultLocale: "en",
+      collections: { walks: { publishing: true, fields: { distance: { type } } } },
+    } as const;
+  }
   const initial = start({ extensions: [enabled("welcome")] });
   expect((await initial.initialize()).status).toBe(200);
   const form = (label: string) =>
@@ -145,10 +153,15 @@ it("a rejected module cannot leave its initial form questions behind", async () 
   expect((await invalid.initialize()).status).toBe(400);
   const conflicting = start({
     extensions: [{ ...enabled("welcome"), options: { greeting: "bonjour" } }],
+    content: calendar("number"),
     forms: form("Abandoned"),
   });
   expect((await conflicting.initialize()).status).toBe(500);
-  const fixed = start({ extensions: [enabled("welcome")], forms: form("Your name") });
+  const fixed = start({
+    extensions: [enabled("welcome")],
+    content: calendar("text"),
+    forms: form("Your name"),
+  });
   expect((await fixed.initialize()).status).toBe(200);
   expect(await fixed.site.get("signup")).toMatchObject({ questions: [{ label: "Your name" }] });
 });

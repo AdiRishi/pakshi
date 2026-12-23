@@ -78,17 +78,25 @@ export async function planCollections(db: D1Database, collections: readonly Coll
     indexes,
     checkLegacy,
   } of collections) {
-    const columns = await db
-      .prepare('SELECT name, type, "notnull" AS "notNull" FROM pragma_table_info(?)')
+    // The definitions and columns must come from the same snapshot during concurrent upgrades.
+    const definitionsSql = metadata
+      ? ` UNION ALL SELECT name,NULL,NULL,definition,required FROM ${schemaTable} WHERE source=?1`
+      : "";
+    const { results } = await db
+      .prepare(`SELECT name,type,"notnull" AS "notNull",NULL AS definition,NULL AS required
+        FROM pragma_table_info(?1)${definitionsSql}`)
       .bind(table)
-      .all<Column>();
-    const physical = new Map(columns.results.map((column) => [column.name, column]));
-    const existing = metadata ? await storedFields(db, table) : [];
-    const previous = new Map(existing.map((field) => [field.name, field]));
+      .all<(Column & { definition: null }) | StoredField>();
+    const physical = new Map<string, Column>();
+    const previous = new Map<string, StoredField>();
+    for (const row of results) {
+      if (row.definition === null) physical.set(row.name, row);
+      else previous.set(row.name, row);
+    }
     const legacy = physical.size > 0 && !previous.size;
     if (!physical.size && previous.size) throw new IncompatibleSchema(name, "is missing its table");
 
-    for (const field of existing) {
+    for (const field of previous.values()) {
       if (field.required && !fields.some((item) => item.name === field.name))
         throw new IncompatibleSchema(`${name}.${field.name}`, "is required and cannot be hidden");
     }
@@ -167,26 +175,34 @@ export async function planCollections(db: D1Database, collections: readonly Coll
 type Prepare = () => Promise<D1PreparedStatement[]>;
 
 export async function initializeCollections(db: D1Database, ...plans: Prepare[]) {
+  const commit = await prepareCollectionChanges(db, ...plans);
+  await commit();
+}
+
+export async function prepareCollectionChanges(db: D1Database, ...plans: Prepare[]) {
   const metadata = db.prepare(`CREATE TABLE IF NOT EXISTS ${schemaTable} (
     source TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL, required INTEGER NOT NULL,
     PRIMARY KEY (source,name)
   ) STRICT`);
-  for (let attempt = 0; ; attempt++) {
+  async function collect() {
     const statements = [metadata];
     for (const plan of plans) statements.push(...(await plan()));
+    return statements;
+  }
+  const statements = await collect();
+  return async () => {
     try {
       await db.batch(statements);
-      return;
     } catch (error) {
       // A concurrent initializer can install the same table or field after inspection.
       if (
-        attempt ||
         !(error instanceof Error) ||
         !/already exists|duplicate column name|UNIQUE constraint failed: collection_fields/u.test(
           error.message,
         )
       )
         throw error;
+      await db.batch(await collect());
     }
-  }
+  };
 }

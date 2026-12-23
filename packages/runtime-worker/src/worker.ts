@@ -23,7 +23,7 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
-import { initializeCollections } from "@repo/schema-plan";
+import { prepareCollectionChanges } from "@repo/schema-plan";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -75,6 +75,16 @@ function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
   return makeMedia(DB, MEDIA);
 }
 
+function collectionChange<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: run,
+    catch(error) {
+      if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema")) return error;
+      throw error;
+    },
+  });
+}
+
 function assemble(env: Bindings) {
   const delivery = notifications(env);
   const signIn = siteAuth(env);
@@ -106,17 +116,11 @@ function assemble(env: Bindings) {
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
     const plans = [records?.plan, content?.plan].filter((plan) => plan !== undefined);
-    if (plans.length) {
-      yield* Effect.tryPromise({
-        try: () => initializeCollections(env.DB, ...plans),
-        catch(error) {
-          if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema"))
-            return error;
-          throw error;
-        },
-      });
-    }
+    const commit = plans.length
+      ? yield* collectionChange(() => prepareCollectionChanges(env.DB, ...plans))
+      : undefined;
     for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
+    if (commit) yield* collectionChange(commit);
     // A rejected configuration must not leave the first published revision behind.
     if (initialForms) yield* initialForms.seed;
     return env.RUN_ID;
