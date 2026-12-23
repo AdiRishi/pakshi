@@ -1,7 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import * as Effect from "effect/Effect";
 
-import { drainQueue } from "./queue.ts";
+import { drainQueue, retryDelays } from "./queue.ts";
 
 export interface Message {
   readonly deliveryId: string;
@@ -22,8 +22,6 @@ export interface Notification {
 
 type Database = Pick<D1Database, "prepare" | "batch">;
 
-const minute = 60_000;
-const hour = 60 * minute;
 const channels = {
   email: {
     table: "email_deliveries",
@@ -35,7 +33,7 @@ const channels = {
     table: "forms_webhook_deliveries",
     index: "forms_webhook_due",
     guard: "EXISTS (SELECT 1 FROM forms_submissions WHERE receipt = ?1)",
-    delays: [minute, 5 * minute, 30 * minute, 2 * hour, 8 * hour],
+    delays: retryDelays,
   },
 } as const;
 type Channel = keyof typeof channels;

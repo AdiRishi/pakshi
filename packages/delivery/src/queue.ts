@@ -6,6 +6,9 @@ import * as Result from "effect/Result";
 const leaseMillis = 30_000;
 const turnMillis = 5_000;
 const turnLimit = 10;
+const minute = 60_000;
+const hour = 60 * minute;
+export const retryDelays = [minute, 5 * minute, 30 * minute, 2 * hour, 8 * hour] as const;
 
 export const runTurn = Effect.fnUntraced(function* (
   step: (now: number, deadline: number) => Effect.Effect<boolean>,
