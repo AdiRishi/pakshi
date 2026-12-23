@@ -1,8 +1,7 @@
-import type { OrderChange, OrderPage } from "@pakshi/staff";
+import type { OrderChange, OrderPage, PaymentSummary } from "@pakshi/staff";
 import {
   keepPreviousData,
   queryOptions,
-  skipToken,
   useInfiniteQuery,
   useMutation,
   useQueryClient,
@@ -12,65 +11,80 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
+import { refundOutstanding } from "./refunds.ts";
 
 export type OrderItem = OrderPage["items"][number];
 
 const ordersRoute = getRouteApi("/orders");
 const listKey = ["orders", "list"];
+const paymentsRoute = getRouteApi("/payments");
 
 export const orderQuery = (orderId: string) =>
   queryOptions({
     queryKey: ["orders", "order", orderId],
     queryFn: () => api.orders.get({ orderId }),
-    refetchInterval: 60_000,
+    staleTime: 0,
+    refetchInterval: ({ state: { data } }) =>
+      data && (refundOutstanding(data.balance) || data.stockPending) ? 5_000 : 60_000,
   });
 
-/** The total an order reaches once the provider confirms every refund requested here. */
-export const expectedRefundQuery = (orderId: string) =>
-  queryOptions<number>({
-    queryKey: ["orders", "refund", orderId],
-    queryFn: skipToken,
-    staleTime: Infinity,
-    gcTime: Infinity,
+export const paymentQuery = (checkoutId: string) =>
+  queryOptions({
+    queryKey: ["payments", "payment", checkoutId],
+    queryFn: () => api.payments.get({ checkoutId }),
+    staleTime: 0,
+    refetchInterval: ({ state: { data } }) =>
+      data &&
+      (data.status === "pending" ||
+        (data.status === "paid" && !data.fulfilled) ||
+        refundOutstanding(data.balance))
+        ? 5_000
+        : 60_000,
   });
+
+export function usePaymentSearch() {
+  return paymentsRoute.useSearch();
+}
 
 export function useOrderSearch() {
   return ordersRoute.useSearch();
 }
 
-export function useOrders() {
-  const search = useOrderSearch();
-  const { q, status } = search;
-  const query = useInfiniteQuery({
-    queryKey: [...listKey, search],
-    queryFn: ({ pageParam }) =>
-      api.orders.list({
-        ...(q && { q }),
-        ...(status && { status }),
-        ...(pageParam && { cursor: pageParam }),
-      }),
-    initialPageParam: "",
-    getNextPageParam: (page: OrderPage) => page.nextCursor,
-    placeholderData: keepPreviousData,
-    refetchInterval: 60_000,
-  });
-  return { ...query, items: query.data?.pages.flatMap((page) => page.items) };
+type ListFilter =
+  | { area: "orders"; search: ReturnType<typeof useOrderSearch> }
+  | { area: "payments"; search: ReturnType<typeof usePaymentSearch> };
+
+interface Page {
+  readonly items: readonly (OrderItem | PaymentSummary)[];
+  readonly nextCursor: string | null;
 }
 
-export function useRefreshOrder(orderId: string) {
-  const client = useQueryClient();
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: orderQuery(orderId).queryKey }),
-      client.invalidateQueries({ queryKey: listKey }),
-    ]);
+export function useSales({ area, search }: ListFilter) {
+  const query = useInfiniteQuery({
+    queryKey: [area, "list", search],
+    queryFn: ({ pageParam }): Promise<Page> => {
+      const page = { ...(search.q && { q: search.q }), ...(pageParam && { cursor: pageParam }) };
+      return area === "orders"
+        ? api.orders.list({ ...page, ...(search.status && { status: search.status }) })
+        : api.payments.list({ ...page, ...(search.status && { status: search.status }) });
+    },
+    initialPageParam: "",
+    getNextPageParam: (page: Page) => page.nextCursor,
+    placeholderData: keepPreviousData,
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some((page) =>
+        page.items.some((item) => item.status === "pending" || refundOutstanding(item.balance)),
+      )
+        ? 10_000
+        : 60_000,
+  });
+  return { ...query, items: query.data?.pages.flatMap((page) => page.items) };
 }
 
 /** Repeating a change with the same revision after a lost reply returns the first result. */
 export function useOrderChange(orderId: string, onDone: () => void) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const refresh = useRefreshOrder(orderId);
   return useMutation({
     mutationFn: (change: OrderChange) => api.orders.update(change),
     onSuccess: async (result, change) => {
@@ -79,7 +93,10 @@ export function useOrderChange(orderId: string, onDone: () => void) {
         toasts.add({ title: t(`orders.done.${change.action}`) });
         onDone();
       }
-      await refresh();
+      await Promise.all([
+        client.invalidateQueries({ queryKey: orderQuery(orderId).queryKey }),
+        client.invalidateQueries({ queryKey: listKey }),
+      ]);
     },
   });
 }

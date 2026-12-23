@@ -1,55 +1,79 @@
-import type { RefundInput, StaffOrder as Order } from "@pakshi/staff";
+import type { RefundInput } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
-import { once } from "../attempts.ts";
+import { Button } from "../components/button.tsx";
+import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { FormDialog } from "../components/form-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { UnitField } from "../components/unit-field.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney, moneyInput, parseMoney } from "../money.ts";
-import { expectedRefundQuery, useRefreshOrder } from "./data.ts";
+import { saleTotals, type Sale } from "./refunds.ts";
 import { beforeHandover } from "./workflow.ts";
 
 interface RefundDialogProps {
-  order: Order;
-  /** What was paid, less every refund confirmed or on its way. */
-  refundable: number;
+  sale: Sale;
   onClose: () => void;
 }
 
-export function RefundDialog({ order, refundable, onClose }: RefundDialogProps) {
+export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   const { t } = useTranslation();
   const locale = useLocale();
   const client = useQueryClient();
-  const refresh = useRefreshOrder(order.orderId);
-  const { orderId, checkoutId, currency, status, amount: paid, terms } = order;
-  const [value, setValue] = useState(moneyInput(refundable, currency));
+  const { checkoutId, currency, balance } = sale;
+  const { refundable, giftCard } = saleTotals(sale);
+  const [reviewedKey] = useState(balance?.nextKey);
+  const [value, setValue] = useState(() => moneyInput(refundable, currency));
   const [checked, setChecked] = useState(false);
   const money = (minor: number) => formatMoney(minor, currency, locale);
-  const amount = parseMoney(value, currency);
+  const zeroDue = sale.amount === 0;
+  const amount = zeroDue ? 0 : parseMoney(value, currency);
+  const full = amount === refundable;
+  const order = "terms" in sale;
+  const hasAccess = order
+    ? sale.terms.lines.some((line) => line.kind === "access")
+    : sale.hasAccess;
   const refund = useMutation({
-    mutationFn: (input: Omit<RefundInput, "idempotencyKey">) =>
-      once("refund", input, (request, idempotencyKey) =>
-        api.payments.refund({ ...request, idempotencyKey }),
-      ),
-    onSuccess: async (result, input) => {
+    mutationFn: (input: RefundInput) => api.payments.refund(input),
+    onSuccess: (result, input) => {
       if (result.status === "succeeded" || result.status === "pending") {
-        const expected = paid - refundable + input.amount;
-        client.setQueryData(expectedRefundQuery(orderId).queryKey, expected);
         toasts.add({
-          title: t(`orders.refund.${result.status}`, { amount: money(input.amount) }),
+          title: zeroDue
+            ? t("orders.refund.reversed")
+            : t(`orders.refund.${result.status}`, { amount: money(input.amount) }),
         });
         onClose();
       }
-      await refresh();
     },
+    onSettled: () =>
+      Promise.all(
+        ["orders", "payments", "commerce"].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
   });
 
+  const declined = refund.data?.status === "failed";
+  if (declined || !reviewedKey || balance?.nextKey !== reviewedKey) {
+    return (
+      <Dialog
+        open
+        title={t(declined ? "orders.refund.failed" : "orders.refund.changed")}
+        description={t(declined ? "orders.refund.problem.failed" : "orders.refund.review")}
+        onClose={onClose}
+      >
+        <DialogActions>
+          <Button onClick={onClose}>{t("common.close")}</Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
+
   function amountProblem() {
-    if (!amount) return t("orders.refund.required");
+    if (amount === undefined || (!zeroDue && !amount)) return t("orders.refund.required");
     if (amount > refundable) return t("orders.refund.tooMuch", { amount: money(refundable) });
     return undefined;
   }
@@ -64,38 +88,50 @@ export function RefundDialog({ order, refundable, onClose }: RefundDialogProps) 
 
   return (
     <FormDialog
-      title={t("orders.refund.title")}
-      description={t("orders.refund.help", { amount: money(refundable) })}
+      title={t(zeroDue ? "orders.refund.reverse" : "orders.refund.title")}
+      description={
+        zeroDue
+          ? t("orders.refund.noCharge")
+          : t("orders.refund.help", { amount: money(refundable) })
+      }
       action={
-        amount && !problem
-          ? t("orders.refund.action", { amount: money(amount) })
-          : t("orders.action.refund")
+        zeroDue
+          ? t("orders.refund.reverseAction")
+          : amount && !problem
+            ? t("orders.refund.action", { amount: money(amount) })
+            : t("orders.action.refund")
       }
       pending={refund.isPending}
       problem={outcome()}
       onClose={onClose}
       onSubmit={() => {
         setChecked(true);
-        if (amount && !problem) refund.mutate({ checkoutId, amount });
+        if (amount !== undefined && !problem)
+          refund.mutate({ checkoutId, amount, idempotencyKey: reviewedKey });
       }}
     >
-      <UnitField
-        label={t("orders.refund.amount")}
-        unit={currency}
-        value={value}
-        onChange={({ target }) => setValue(target.value)}
-        error={checked ? problem : undefined}
-      />
-      {beforeHandover(status) && amount === refundable && (
-        <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
-          {t("orders.refund.cancels")}
-        </p>
+      {!zeroDue && (
+        <UnitField
+          label={t("orders.refund.amount")}
+          unit={currency}
+          value={value}
+          onChange={({ target }) => setValue(target.value)}
+          error={checked ? problem : undefined}
+        />
       )}
-      {terms.giftCard > 0 && (
+      {giftCard > 0 && (
         <p className="text-muted text-pretty">
-          {t("orders.refund.giftCard", { amount: money(terms.giftCard) })}
+          {t(full ? "orders.refund.giftCard" : "orders.refund.giftUnchanged", {
+            amount: money(giftCard),
+          })}
         </p>
       )}
+      {full && (order ? beforeHandover(sale.status) : sale.hasGoods) && (
+        <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
+          {t(order ? "orders.refund.cancels" : "orders.refund.mayCancel")}
+        </p>
+      )}
+      {full && hasAccess && <p className="text-pretty">{t("orders.refund.access")}</p>}
     </FormDialog>
   );
 }

@@ -1,0 +1,113 @@
+import type { StaffPayment } from "@pakshi/staff";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
+import { ArrowLeft, Banknote } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { can } from "../api.ts";
+import { Button } from "../components/button.tsx";
+import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { useSession } from "../session.ts";
+import { paymentQuery, usePaymentSearch } from "./data.ts";
+import { References, RefundProgress, Refunds, SaleHeader, Totals } from "./receipt.tsx";
+import { RefundDialog } from "./refund-dialog.tsx";
+import { shortId } from "./workflow.ts";
+
+export function PaymentDetailPage() {
+  const { t } = useTranslation();
+  const { checkout: checkoutId } = useParams({ from: "/payments/$checkout" });
+  const search = usePaymentSearch();
+  const payment = useQuery(paymentQuery(checkoutId));
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-5 pt-3 pb-16 lg:px-10 lg:pt-5">
+      <Link
+        to="/payments"
+        search={search}
+        className="text-muted -ml-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 lg:hidden"
+      >
+        <ArrowLeft aria-hidden className="size-4" />
+        {t("payments.back")}
+      </Link>
+      {payment.data ? (
+        <Details key={checkoutId} payment={payment.data} />
+      ) : payment.data === null ? (
+        <Empty title={t("error.notFound")} help={t("error.missing")} />
+      ) : payment.isError ? (
+        <LoadFailed error={payment.error} retry={() => payment.refetch()} />
+      ) : (
+        <Loading rows={5} />
+      )}
+    </div>
+  );
+}
+
+function Details({ payment }: { payment: StaffPayment }) {
+  const { t } = useTranslation();
+  const session = useSession();
+  const [refunding, setRefunding] = useState(false);
+  const { checkoutId, title, kind, status, createdAt, fulfilled, hasGoods, offer, balance } =
+    payment;
+  const canFindOrder =
+    hasGoods &&
+    fulfilled &&
+    session.modules.includes("orders") &&
+    can(session, "orders.read", "orders.manage");
+
+  return (
+    <article>
+      <SaleHeader title={t("payments.name", { id: shortId(checkoutId) })} createdAt={createdAt}>
+        {balance.nextKey && (
+          <Button icon={<Banknote aria-hidden />} onClick={() => setRefunding(true)}>
+            {t("orders.action.refund")}
+          </Button>
+        )}
+      </SaleHeader>
+      <div className="mt-6 grid gap-3 empty:hidden">
+        {status !== "paid" && (
+          <output className="bg-mist block rounded-xl p-4 text-pretty">
+            {t(`payments.help.${status}`)}
+          </output>
+        )}
+        {status === "paid" && !fulfilled && (
+          <output className="bg-mist block rounded-xl p-4 text-pretty">
+            {t("payments.help.fulfilment")}
+          </output>
+        )}
+        <RefundProgress sale={payment} />
+      </div>
+      <section className="mt-8">
+        <div className="border-line flex items-baseline justify-between gap-4 border-y py-4">
+          <div className="min-w-0">
+            <h2 className="text-base wrap-anywhere">{title}</h2>
+            <p className="text-muted mt-1 wrap-anywhere">
+              {t(`payments.kind.${kind}`)}
+              {kind !== "cart" && ` · ${offer}`}
+            </p>
+            {canFindOrder && (
+              <Link
+                to="/orders"
+                search={{ q: checkoutId }}
+                className="text-mint-ink decoration-mint-ink/40 hover:decoration-mint-ink mt-2 inline-block font-medium underline underline-offset-4"
+              >
+                {t("payments.findOrder")}
+              </Link>
+            )}
+          </div>
+          <span className="max-w-1/2 text-right font-medium">
+            {balance.full && !balance.applying
+              ? t("orders.refundedFull")
+              : t(`payments.status.${status}`)}
+          </span>
+        </div>
+        <Totals sale={payment} />
+      </section>
+      <Refunds sale={payment} />
+      <div className="border-line mt-8 border-t pt-6">
+        <References sale={payment} />
+      </div>
+      {refunding && <RefundDialog sale={payment} onClose={() => setRefunding(false)} />}
+    </article>
+  );
+}

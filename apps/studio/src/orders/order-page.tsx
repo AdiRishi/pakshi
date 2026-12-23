@@ -12,7 +12,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { can } from "../api.ts";
@@ -20,15 +20,15 @@ import { Button, IconButton } from "../components/button.tsx";
 import { CopyButton } from "../components/copy-button.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../components/menu.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
-import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
-import { desktop } from "../inbox/inbox-data.ts";
 import { formatMoney } from "../money.ts";
 import { useSession } from "../session.ts";
 import { ConfirmDialog, DispatchDialog, PackDialog, TrackDialog } from "./change-dialogs.tsx";
-import { expectedRefundQuery, orderQuery, useOrderSearch } from "./data.ts";
+import { orderQuery, useOrderSearch } from "./data.ts";
 import { LinkDialog } from "./link-dialog.tsx";
+import { References, RefundProgress, Refunds, SaleHeader, Total, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
+import { saleTotals, refundOutstanding } from "./refunds.ts";
 import { ReturnDialog } from "./return-dialog.tsx";
 import { RouteLine } from "./route-line.tsx";
 import { StatusMark } from "./status-mark.tsx";
@@ -45,13 +45,7 @@ export function OrderDetailPage() {
   const { t } = useTranslation();
   const { order: orderId } = useParams({ from: "/orders/$order" });
   const search = useOrderSearch();
-  const expected = useQuery(expectedRefundQuery(orderId));
-  const order = useQuery({
-    ...orderQuery(orderId),
-    // A refund shows here only after the provider confirms it.
-    refetchInterval: ({ state }) =>
-      (state.data?.refunded ?? 0) < (expected.data ?? 0) ? 5_000 : 60_000,
-  });
+  const order = useQuery(orderQuery(orderId));
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 pt-3 pb-16 lg:px-10 lg:pt-5">
@@ -64,7 +58,7 @@ export function OrderDetailPage() {
         {t("orders.back")}
       </Link>
       {order.data ? (
-        <Details key={orderId} order={order.data} expectedRefund={expected.data ?? 0} />
+        <Details key={orderId} order={order.data} />
       ) : order.data === null ? (
         <Empty title={t("error.notFound")} help={t("error.missing")} />
       ) : order.isError ? (
@@ -87,13 +81,12 @@ type Panel =
   | "refund"
   | "link";
 
-function Details({ order, expectedRefund }: { order: Order; expectedRefund: number }) {
+function Details({ order }: { order: Order }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const session = useSession();
-  const heading = useRef<HTMLHeadingElement>(null);
   const [panel, setPanel] = useState<Panel>();
-  const { orderId, status, terms, amount, currency, refunded, createdAt } = order;
+  const { orderId, status, terms, amount, currency, balance, createdAt } = order;
   const { delivery } = terms;
   const money = (value: number) => formatMoney(value, currency, locale);
   const close = () => setPanel(undefined);
@@ -101,29 +94,19 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
   const canManage = can(session, "orders.manage");
   const canLink = canManage && order.linkAvailable;
   const canTrack = canManage && status === "dispatched";
-  const canCancel = canManage && beforeHandover(status);
-  const confirming = Math.max(0, expectedRefund - refunded);
-  const refundable = amount - refunded - confirming;
+  const { full, retained } = saleTotals(order);
+  const cancelling =
+    beforeHandover(status) &&
+    (full || (balance && balance.pending > 0 && balance.pending + balance.refunded === amount));
+  const canCancel = canManage && beforeHandover(status) && !cancelling;
   const canRefund =
-    refundable > 0 && session.modules.includes("payments") && can(session, "payments.refund");
-  const next = canManage ? nextStep(status, delivery.kind) : undefined;
+    balance?.nextKey && session.modules.includes("payments") && can(session, "payments.refund");
+  const next = canManage && !cancelling ? nextStep(status, delivery.kind) : undefined;
   const canReturn = canManage && returnable(order).length > 0;
-
-  useEffect(() => {
-    // The list that held the focus is hidden on small screens.
-    if (!desktop.matches) heading.current?.focus();
-  }, []);
 
   return (
     <article>
-      <title>{t("orders.name", { id: shortId(orderId) })}</title>
-      <header className="flex flex-wrap items-start gap-x-6 gap-y-4 pt-2 lg:pt-4">
-        <div className="min-w-0 flex-1 basis-56">
-          <h1 ref={heading} tabIndex={-1} className="text-xl tabular-nums outline-none lg:text-2xl">
-            {t("orders.name", { id: shortId(orderId) })}
-          </h1>
-          <p className="text-muted mt-1">{formatMoment(createdAt, locale)}</p>
-        </div>
+      <SaleHeader title={t("orders.name", { id: shortId(orderId) })} createdAt={createdAt}>
         <div className="flex items-center gap-1">
           {next && (
             <Button variant="primary" onClick={() => setPanel(next)}>
@@ -174,7 +157,7 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
             </Menu>
           )}
         </div>
-      </header>
+      </SaleHeader>
 
       <div className="mt-7">
         {status === "cancelled" ? (
@@ -192,31 +175,30 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
       </div>
 
       <div className="mt-6 grid gap-3 empty:hidden">
-        {(status === "cancelled" || status === "returned") && refunded + confirming < amount && (
-          <Notice
-            title={t("orders.owed", { amount: money(refundable) })}
-            help={t(canRefund ? "orders.owedHelp" : "orders.owedNoAccess")}
-          >
-            {canRefund && (
-              <Button onClick={() => setPanel("refund")}>{t("orders.action.refund")}</Button>
-            )}
-          </Notice>
-        )}
-        {confirming > 0 && (
-          <output className="bg-mist block rounded-xl p-4 text-pretty">
-            {t("orders.refund.confirming", { amount: money(confirming) })}
-          </output>
-        )}
+        {(status === "cancelled" || status === "returned") &&
+          retained > 0 &&
+          !refundOutstanding(balance) && (
+            <Notice
+              title={t("orders.owed", { amount: money(retained) })}
+              help={t(canRefund ? "orders.owedHelp" : "orders.owedNoAccess")}
+            >
+              {canRefund && (
+                <Button onClick={() => setPanel("refund")}>{t("orders.action.refund")}</Button>
+              )}
+            </Notice>
+          )}
+        <RefundProgress sale={order} />
         {order.stockPending && (
           <p className="bg-mist rounded-xl p-4 text-pretty">{t("orders.stockPending")}</p>
         )}
       </div>
 
       <Lines order={order} />
+      <Refunds sale={order} />
 
       <div className="border-line mt-8 grid gap-x-10 gap-y-8 border-t pt-6 sm:grid-cols-2">
         <DeliveryDetails order={order} />
-        <References order={order} />
+        <References sale={order} />
       </div>
 
       {panel === "pack" && <PackDialog order={order} onClose={close} />}
@@ -226,7 +208,7 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
         <ConfirmDialog order={order} action={panel} onClose={close} />
       )}
       {panel === "return" && <ReturnDialog order={order} onClose={close} />}
-      {panel === "refund" && <RefundDialog order={order} refundable={refundable} onClose={close} />}
+      {panel === "refund" && <RefundDialog sale={order} onClose={close} />}
       {panel === "link" && <LinkDialog orderId={orderId} onClose={close} />}
     </article>
   );
@@ -247,8 +229,8 @@ function Notice({ title, help, children }: { title: string; help: string; childr
 function Lines({ order }: { order: Order }) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const { terms, currency, amount, refunded } = order;
-  const { subtotal, discount, shipping, tax, taxMode, giftCard } = terms;
+  const { terms, currency } = order;
+  const { subtotal, discount, shipping, tax, taxMode } = terms;
   const money = (value: number) => formatMoney(value, currency, locale);
 
   return (
@@ -264,7 +246,7 @@ function Lines({ order }: { order: Order }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-base wrap-anywhere">{line.title}</span>
-                {line.variantTitle && (
+                {line.variantTitle && line.variantTitle !== line.title && (
                   <span className="text-muted block wrap-anywhere">{line.variantTitle}</span>
                 )}
                 {line.kind === "access" && (
@@ -297,41 +279,21 @@ function Lines({ order }: { order: Order }) {
           );
         })}
       </ul>
-      <dl className="mt-4 ml-auto grid gap-1.5 tabular-nums sm:max-w-72">
+      <Totals sale={order}>
         <Total label={t("orders.subtotal")}>{money(subtotal)}</Total>
         {discount > 0 && <Total label={t("orders.discount")}>{money(-discount)}</Total>}
         <Total label={t(`orders.delivery.${terms.delivery.kind}`)}>
           {shipping ? money(shipping) : t("store.shipping.free")}
         </Total>
         {taxMode === "exclusive" && <Total label={t("orders.tax")}>{money(tax)}</Total>}
-        {giftCard > 0 && <Total label={t("orders.giftCard")}>{money(-giftCard)}</Total>}
-        <div className="flex justify-between gap-4 pt-1.5 text-base font-semibold">
-          <dt>{t("orders.paid")}</dt>
-          <dd>{money(amount)}</dd>
-        </div>
         {taxMode === "inclusive" && tax > 0 && (
           <div className="text-muted text-right">
             <dt className="sr-only">{t("orders.tax")}</dt>
             <dd>{t("orders.taxIncluded", { amount: money(tax) })}</dd>
           </div>
         )}
-        {refunded > 0 && (
-          <>
-            <Total label={t("orders.refunded")}>{money(-refunded)}</Total>
-            <Total label={t("orders.kept")}>{money(amount - refunded)}</Total>
-          </>
-        )}
-      </dl>
+      </Totals>
     </section>
-  );
-}
-
-function Total({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-muted">{label}</dt>
-      <dd>{children}</dd>
-    </div>
   );
 }
 
@@ -365,31 +327,6 @@ function DeliveryDetails({ order }: { order: Order }) {
           </p>
         </div>
       )}
-    </section>
-  );
-}
-
-function References({ order }: { order: Order }) {
-  const { t } = useTranslation();
-  const references = [
-    { label: t("orders.orderId"), value: order.orderId },
-    { label: t("orders.paymentId"), value: order.paymentId },
-    ...order.refunds.map(({ refundId }) => ({ label: t("orders.refundId"), value: refundId })),
-  ];
-  return (
-    <section>
-      <h2 className="text-base">{t("orders.references")}</h2>
-      <dl className="mt-1 grid gap-2">
-        {references.map(({ label, value }) => (
-          <div key={value}>
-            <dt className="text-muted">{label}</dt>
-            <dd className="flex items-center gap-1">
-              <span className="min-w-0 wrap-anywhere">{value}</span>
-              <CopyButton text={value} label={t("orders.copyReference", { label })} />
-            </dd>
-          </div>
-        ))}
-      </dl>
     </section>
   );
 }

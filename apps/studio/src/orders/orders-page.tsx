@@ -1,111 +1,159 @@
-import type { OrderStatus } from "@pakshi/staff";
+import type { OrderStatus, PaymentSummary } from "@pakshi/staff";
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import clsx from "clsx";
-import { Store, Truck } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { CircleCheck, CircleDashed, CircleX, Store, Truck } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
-import { SearchInput, useSearchInput } from "../components/search-box.tsx";
+import { SearchBox } from "../components/search-box.tsx";
 import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
-import { useOrders, useOrderSearch, type OrderItem } from "./data.ts";
+import { useSales, useOrderSearch, usePaymentSearch, type OrderItem } from "./data.ts";
+import { RefundLabel } from "./receipt.tsx";
 import { StatusMark } from "./status-mark.tsx";
-import { shortId, statuses } from "./workflow.ts";
-
-export function OrdersPage() {
-  const { t } = useTranslation();
-  const { order } = useParams({ strict: false });
-  return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)]">
-      <title>{t("orders.title")}</title>
-      <section
-        aria-label={t("orders.list")}
-        className={clsx(
-          "border-line min-h-0 flex-col lg:flex lg:border-r",
-          order ? "hidden" : "flex",
-        )}
-      >
-        <Filters />
-        <OrderList selected={order} />
-      </section>
-      <div className={clsx("min-h-0 overflow-y-auto", !order && "hidden lg:block")}>
-        {order ? (
-          <Outlet />
-        ) : (
-          <p className="text-muted grid h-full place-items-center">{t("orders.choose")}</p>
-        )}
-      </div>
-    </div>
-  );
-}
+import { paymentStatuses, shortId, statuses } from "./workflow.ts";
 
 const groups: readonly { label: "open" | "finished"; statuses: readonly OrderStatus[] }[] = [
   { label: "open", statuses: statuses.slice(0, 3) },
   { label: "finished", statuses: statuses.slice(3) },
 ];
 
-function Filters() {
+export function OrdersPage() {
   const { t } = useTranslation();
+  const { order } = useParams({ strict: false });
   const search = useOrderSearch();
+  const query = useSales({ area: "orders", search });
   const navigate = useNavigate({ from: "/orders" });
-  const input = useSearchInput(search.q ?? "", (q) => {
-    navigate({
-      to: ".",
-      replace: true,
-      search: (previous) => ({ ...previous, q: q || undefined }),
-    }).catch(reportError);
-  });
-
   return (
-    <header className="border-line grid gap-3 border-b p-4 lg:px-5">
-      <h1 className="flex min-h-10 items-center text-xl lg:min-h-9">{t("orders.title")}</h1>
-      <SearchInput label={t("orders.search")} {...input} />
-      <Select
-        aria-label={t("orders.show")}
-        value={search.status ?? ""}
-        onChange={({ target }) => {
-          const status = statuses.find((name) => name === target.value);
-          navigate({ to: ".", search: (previous) => ({ ...previous, status }) }).catch(reportError);
-        }}
-      >
-        <option value="">{t("orders.all")}</option>
-        {groups.map((group) => (
-          <optgroup key={group.label} label={t(`orders.group.${group.label}`)}>
-            {group.statuses.map((status) => (
-              <option key={status} value={status}>
-                {t(`orders.status.${status}`)}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </Select>
-    </header>
+    <SalesPage
+      area="orders"
+      selected={order}
+      search={search}
+      query={query}
+      onSearch={(q) => {
+        navigate({ to: ".", replace: true, search: { ...search, q: q || undefined } }).catch(
+          reportError,
+        );
+      }}
+      onFilter={(value) => {
+        const status = statuses.find((name) => name === value);
+        navigate({ to: ".", search: { ...search, status } }).catch(reportError);
+      }}
+    >
+      {groups.map((group) => (
+        <optgroup key={group.label} label={t(`orders.group.${group.label}`)}>
+          {group.statuses.map((status) => (
+            <option key={status} value={status}>
+              {t(`orders.status.${status}`)}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </SalesPage>
   );
 }
 
-function OrderList({ selected }: { selected: string | undefined }) {
+export function PaymentsPage() {
+  const { t } = useTranslation();
+  const { checkout } = useParams({ strict: false });
+  const search = usePaymentSearch();
+  const query = useSales({ area: "payments", search });
+  const navigate = useNavigate({ from: "/payments" });
+  return (
+    <SalesPage
+      area="payments"
+      selected={checkout}
+      search={search}
+      query={query}
+      onSearch={(q) => {
+        navigate({ to: ".", replace: true, search: { ...search, q: q || undefined } }).catch(
+          reportError,
+        );
+      }}
+      onFilter={(value) => {
+        const status = paymentStatuses.find((name) => name === value);
+        navigate({ to: ".", search: { ...search, status } }).catch(reportError);
+      }}
+    >
+      {paymentStatuses.map((status) => (
+        <option key={status} value={status}>
+          {t(`payments.status.${status}`)}
+        </option>
+      ))}
+    </SalesPage>
+  );
+}
+
+interface ListProps {
+  area: "orders" | "payments";
+  selected: string | undefined;
+  search: ReturnType<typeof useOrderSearch> | ReturnType<typeof usePaymentSearch>;
+  query: ReturnType<typeof useSales>;
+}
+
+interface PageProps extends ListProps {
+  onSearch: (value: string) => void;
+  onFilter: (value: string) => void;
+  children: ReactNode;
+}
+
+function SalesPage({ area, selected, search, query, onSearch, onFilter, children }: PageProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)]">
+      <title>{t(`${area}.title`)}</title>
+      <section
+        aria-label={t(`${area}.list`)}
+        className={clsx(
+          "border-line min-h-0 flex-col lg:flex lg:border-r",
+          selected ? "hidden" : "flex",
+        )}
+      >
+        <header className="border-line grid gap-3 border-b p-4 lg:px-5">
+          <h1 className="flex min-h-10 items-center text-xl lg:min-h-9">{t(`${area}.title`)}</h1>
+          <SearchBox label={t(`${area}.search`)} value={search.q ?? ""} onChange={onSearch} />
+          <Select
+            aria-label={t("orders.show")}
+            value={search.status ?? ""}
+            onChange={({ target }) => onFilter(target.value)}
+          >
+            <option value="">{t(`${area}.all`)}</option>
+            {children}
+          </Select>
+        </header>
+        <SalesList area={area} search={search} query={query} selected={selected} />
+      </section>
+      <div className={clsx("min-h-0 overflow-y-auto", !selected && "hidden lg:block")}>
+        {selected ? (
+          <Outlet />
+        ) : (
+          <p className="text-muted grid h-full place-items-center">{t(`${area}.choose`)}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SalesList({ area, selected, search, query }: ListProps) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const orders = useOrders();
-  const { items } = orders;
-  const search = useOrderSearch();
-
+  const { items } = query;
   if (!items) {
-    if (!orders.isError) return <Loading rows={6} />;
-    return <LoadFailed error={orders.error} retry={() => orders.refetch()} />;
+    if (!query.isError) return <Loading rows={6} />;
+    return <LoadFailed error={query.error} retry={() => query.refetch()} />;
   }
   if (!items.length) {
     if (!search.q && !search.status) {
-      return <Empty title={t("orders.none")} help={t("orders.noneHelp")} />;
+      return <Empty title={t(`${area}.none`)} help={t(`${area}.noneHelp`)} />;
     }
     return (
-      <Empty title={t("orders.emptySearch")} help={t("orders.emptySearchHelp")}>
+      <Empty title={t(`${area}.emptySearch`)} help={t("orders.emptySearchHelp")}>
         <Link
-          to="/orders"
+          to={area === "orders" ? "/orders" : "/payments"}
           className="text-mint-ink decoration-mint-ink/40 hover:decoration-mint-ink font-medium underline underline-offset-4"
         >
           {t("inbox.clearFilters")}
@@ -120,7 +168,7 @@ function OrderList({ selected }: { selected: string | undefined }) {
       data-orders
       className={clsx(
         "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 transition-opacity",
-        orders.isPlaceholderData && "opacity-60",
+        query.isPlaceholderData && "opacity-60",
       )}
     >
       {Array.from(days, ([day, placed]) => (
@@ -130,19 +178,23 @@ function OrderList({ selected }: { selected: string | undefined }) {
           </h2>
           <ul className="px-2">
             {placed.map((item) => (
-              <li key={item.orderId}>
-                <OrderRow item={item} selected={item.orderId === selected} />
+              <li key={item.checkoutId}>
+                {"orderId" in item ? (
+                  <OrderRow item={item} selected={item.orderId === selected} />
+                ) : (
+                  <PaymentRow item={item} selected={item.checkoutId === selected} />
+                )}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      {orders.hasNextPage && (
+      {query.hasNextPage && (
         <div className="px-4 pt-3 lg:px-5">
           <Button
-            pending={orders.isFetchingNextPage}
+            pending={query.isFetchingNextPage}
             onClick={() => {
-              orders.fetchNextPage().catch(reportError);
+              query.fetchNextPage().catch(reportError);
             }}
           >
             {t("orders.more")}
@@ -160,39 +212,38 @@ function moveFocus(event: KeyboardEvent<HTMLAnchorElement>) {
   links[links.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
 }
 
-function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
+function rowProps(selected: boolean) {
+  return {
+    onKeyDown: moveFocus,
+    "aria-current": selected ? ("true" as const) : undefined,
+    className: clsx(
+      "block scroll-my-12 rounded-lg px-2 py-2.5 transition-colors duration-150 lg:px-3",
+      selected ? "bg-mint-wash" : "hover:bg-mist",
+    ),
+  };
+}
+
+function Row({ item, children }: { item: OrderItem | PaymentSummary; children: ReactNode }) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const search = useOrderSearch();
-  const { orderId, title, amount, currency, refunded, status, delivery, createdAt } = item;
-  const Icon = delivery === "shipping" ? Truck : Store;
+  const { title, amount, currency, createdAt, status, balance } = item;
   const money = (value: number) => formatMoney(value, currency, locale);
+  const physical = "orderId" in item;
+  function price() {
+    if (physical) return money(amount + item.giftCard);
+    if (!amount) return t("payments.noCharge");
+    return status === "paid" ? t("payments.charged", { amount: money(amount) }) : money(amount);
+  }
   return (
-    <Link
-      from="/orders"
-      to="/orders/$order"
-      params={{ order: orderId }}
-      search={search}
-      onKeyDown={moveFocus}
-      aria-current={selected ? "true" : undefined}
-      className={clsx(
-        "block scroll-my-12 rounded-lg px-2 py-2.5 transition-colors duration-150 lg:px-3",
-        selected ? "bg-mint-wash" : "hover:bg-mist",
-      )}
-    >
+    <>
       <span className="flex items-baseline gap-3">
         <span className={clsx("min-w-0 flex-1 truncate", status === "placed" && "font-semibold")}>
           {title}
         </span>
-        <span className="tabular-nums">{money(amount)}</span>
+        <span className="tabular-nums">{price()}</span>
       </span>
       <span className="mt-1 flex items-center gap-3">
-        <StatusMark status={status} delivery={delivery} />
-        <span className="text-muted flex min-w-0 flex-1 items-center gap-1.5">
-          <Icon aria-hidden className="size-3.5 shrink-0" />
-          <span className="sr-only">{t(`orders.delivery.${delivery}`)}</span>
-          <span className="truncate tabular-nums">{shortId(orderId)}</span>
-        </span>
+        {children}
         <time
           dateTime={new Date(createdAt).toISOString()}
           title={formatMoment(createdAt, locale)}
@@ -201,13 +252,79 @@ function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
           {formatTime(createdAt, locale)}
         </time>
       </span>
-      {refunded > 0 && (
-        <span className="text-muted mt-1 block tabular-nums">
-          {refunded === amount
-            ? t("orders.refundedFull")
-            : t("orders.refundedPart", { amount: money(refunded) })}
-        </span>
+      {balance ? (
+        <RefundLabel balance={balance} currency={currency} />
+      ) : (
+        physical &&
+        item.refunded > 0 && (
+          <span className="text-muted mt-1 block tabular-nums">
+            {item.refunded === amount
+              ? t("orders.refundedFull")
+              : t("orders.refundedPart", { amount: money(item.refunded) })}
+          </span>
+        )
       )}
+    </>
+  );
+}
+
+function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
+  const { t } = useTranslation();
+  const search = useOrderSearch();
+  const { orderId, status, delivery } = item;
+  const Icon = delivery === "shipping" ? Truck : Store;
+  return (
+    <Link
+      from="/orders"
+      to="/orders/$order"
+      params={{ order: orderId }}
+      search={search}
+      {...rowProps(selected)}
+    >
+      <Row item={item}>
+        <StatusMark status={status} delivery={delivery} />
+        <span className="text-muted flex min-w-0 flex-1 items-center gap-1.5">
+          <Icon aria-hidden className="size-3.5 shrink-0" />
+          <span className="sr-only">{t(`orders.delivery.${delivery}`)}</span>
+          <span className="truncate tabular-nums">{shortId(orderId)}</span>
+        </span>
+      </Row>
+    </Link>
+  );
+}
+
+function PaymentRow({ item, selected }: { item: PaymentSummary; selected: boolean }) {
+  const { t } = useTranslation();
+  const search = usePaymentSearch();
+  const { checkoutId, status } = item;
+  const Icon = status === "pending" ? CircleDashed : status === "expired" ? CircleX : CircleCheck;
+  return (
+    <Link
+      from="/payments"
+      to="/payments/$checkout"
+      params={{ checkout: checkoutId }}
+      search={search}
+      {...rowProps(selected)}
+    >
+      <Row item={item}>
+        <span className="inline-flex items-center gap-1.5">
+          <Icon
+            aria-hidden
+            className={clsx(
+              "size-4 shrink-0",
+              status === "paid"
+                ? "text-mint-ink"
+                : status === "pending"
+                  ? "text-beak"
+                  : "text-muted",
+            )}
+          />
+          {t(`payments.status.${status}`)}
+        </span>
+        <span className="text-muted min-w-0 flex-1 truncate tabular-nums">
+          {shortId(checkoutId)}
+        </span>
+      </Row>
     </Link>
   );
 }

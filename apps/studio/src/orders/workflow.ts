@@ -1,4 +1,4 @@
-import type { OrderDelivery, OrderStatus, StaffOrder as Order } from "@pakshi/staff";
+import type { OrderDelivery, OrderStatus, PaymentList, StaffOrder as Order } from "@pakshi/staff";
 
 import { countryName } from "../store/catalogue.ts";
 
@@ -12,6 +12,15 @@ export const statuses = [
   "returned",
   "cancelled",
 ] as const satisfies readonly OrderStatus[];
+
+export const paymentStatuses = [
+  "pending",
+  "paid",
+  "expired",
+  "refunding",
+  "refunded",
+  "failed",
+] as const satisfies readonly PaymentList["status"][];
 
 /** Eight characters are enough to say aloud, and the search finds them. */
 export function shortId(orderId: string) {

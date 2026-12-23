@@ -1,5 +1,6 @@
 import type { Permission, Session } from "@pakshi/staff";
 import {
+  Banknote,
   ClipboardCheck,
   Images,
   Inbox,
@@ -14,11 +15,20 @@ import {
 import { can } from "../api.ts";
 
 export interface Area {
-  to: "/inbox" | "/orders" | "/store" | "/records" | "/content" | "/images" | "/forms" | "/team";
-  label: "inbox" | "orders" | "store" | "records" | "content" | "images" | "forms" | "team";
+  to: `/${Area["label"]}`;
+  label:
+    | "inbox"
+    | "orders"
+    | "payments"
+    | "store"
+    | "records"
+    | "content"
+    | "images"
+    | "forms"
+    | "team";
   icon: LucideIcon;
   /** The module that a site must enable to have this area. */
-  module?: "forms" | "orders" | "commerce" | "data" | "content" | "media";
+  module?: "forms" | "orders" | "payments" | "commerce" | "data" | "content" | "media";
   /** Holding any one of these permissions makes the area useful. */
   any: Permission[];
 }
@@ -33,6 +43,13 @@ const areas: readonly Area[] = [
     any: ["orders.read", "orders.manage"],
   },
   { to: "/store", label: "store", icon: Store, module: "commerce", any: ["commerce.manage"] },
+  {
+    to: "/payments",
+    label: "payments",
+    icon: Banknote,
+    module: "payments",
+    any: ["payments.refund"],
+  },
   {
     to: "/records",
     label: "records",

@@ -26,7 +26,6 @@ const reading: Partial<Record<Permission, Permission>> = {
   "inbox.manage": "inbox.read",
   "inbox.delete": "inbox.read",
   "orders.manage": "orders.read",
-  "payments.refund": "orders.read",
 };
 
 /** Acting on requests or orders is useless without reading them, so these move together. */
