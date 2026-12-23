@@ -142,6 +142,20 @@ it.effect("invalid quantities, currency or charges cannot create a paid order", 
   }),
 );
 
+it.effect("a gift card can cover the entire order only when the saved charges balance", () =>
+  Effect.gen(function* () {
+    const orders = yield* setup;
+    const covered = { ...map, amount: 0, terms: { ...map.terms, giftCard: 800 } };
+    expect(yield* Effect.flip(orders.fulfil({ ...map, amount: 0 }))).toBe("invalid");
+    const orderId = yield* orders.fulfil(covered);
+    expect(yield* orders.site.get({ orderId }, map.buyer)).toMatchObject({
+      amount: 0,
+      status: "placed",
+      terms: { giftCard: 800 },
+    });
+  }),
+);
+
 it.effect("staff can page tied orders and search buyer, item and checkout fields", () =>
   Effect.gen(function* () {
     const orders = yield* setup;

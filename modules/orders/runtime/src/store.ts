@@ -17,7 +17,7 @@ export const tables = [
     checkout_id TEXT NOT NULL UNIQUE,
     buyer TEXT NOT NULL,
     payment_id TEXT NOT NULL,
-    amount INTEGER NOT NULL CHECK (amount > 0),
+    amount INTEGER NOT NULL CHECK (amount >= 0),
     currency TEXT NOT NULL,
     terms TEXT NOT NULL,
     created_at INTEGER NOT NULL,

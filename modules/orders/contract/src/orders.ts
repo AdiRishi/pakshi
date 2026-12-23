@@ -7,7 +7,7 @@ const uuid = Schema.String.check(Schema.isUUID(4));
 const orderId = Schema.String.check(Schema.isPattern(/^ord_[a-f0-9]{32}$/u));
 const payment = {
   checkoutId: identifier,
-  amount: positive,
+  amount: Schema.Natural,
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
 };
 
