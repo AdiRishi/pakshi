@@ -36,6 +36,7 @@ import * as Schema from "effect/Schema";
 
 import { siteAuth, type AuthBindings } from "./auth.ts";
 import {
+  incompatibleSchema,
   installCollections,
   activeCollections,
   handleSchema,
@@ -115,8 +116,7 @@ function assemble(env: Bindings) {
       yield* Effect.tryPromise({
         try: () => installCollections(env, records, content),
         catch(error) {
-          if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema"))
-            return error;
+          if (incompatibleSchema(error)) return error;
           throw error;
         },
       });

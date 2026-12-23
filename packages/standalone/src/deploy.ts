@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { checkCompatibility, issuePasswordReset, probe, verifyAssets } from "@repo/deploy";
+import {
+  checkCompatibility,
+  issuePasswordReset,
+  prepareSchema,
+  probe,
+  verifyAssets,
+} from "@repo/deploy";
 import { hasScheduledWork } from "@repo/module-plan";
 import { provisionDatabase, provisionBuckets } from "@repo/provision";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
@@ -74,6 +80,9 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       : installed;
   if (switching) {
     const live = await workers.resolveActivation(name, switching.versionId);
+    if (installed?.id)
+      await workers.verify(runtimeName, { id: installed.id, versionId: installed.versionId });
+    await workers.schema("confirm");
     ledger.save({
       switching: null,
       releases: [...ledger.state.releases, { ...switching, ...live, unconfirmed: true }],
@@ -96,9 +105,10 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     }
     build = await loadBuild(id);
   }
-  if (previous) checkCompatibility(previous, build);
-  else if (installed && installed.buildId !== build.id)
-    checkCompatibility(await loadBuild(installed.buildId), build);
+  const baseline =
+    previous ??
+    (installed && installed.buildId !== build.id ? await loadBuild(installed.buildId) : undefined);
+  if (baseline) checkCompatibility(baseline, build);
   if (
     build.config.data &&
     verified &&
@@ -178,6 +188,8 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   }
   const { runId } = runtime;
   await workers.initialize(runId);
+  const schema = await prepareSchema(host.fetch, staff, headers, baseline, build, current?.schema);
+  const selection = { buildId: build.id, ...(schema && { schema }) };
   let live: Deployment;
   const retry = current?.unconfirmed && current.buildId === build.id;
   const history = retry ? releases.slice(0, -1) : releases;
@@ -185,7 +197,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (retry) {
     live = { versionId: current.versionId, id: current.id };
   } else {
-    const siteOptions = { name, owner, build, service: runtimeName, release };
+    const siteOptions = { name, owner, build, service: runtimeName, release, schema };
     const versionId = await host.stageSite(
       auth,
       previous ? { ...siteOptions, previous } : siteOptions,
@@ -193,14 +205,25 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     await workers.verify(runtimeName, deployedRuntime);
     await workers.verify(name, expectedSite);
     // An interrupted activation can still go live. Keep its version pinned until readback.
-    const pending = { versionId, buildId: build.id };
+    const pending = { versionId, ...selection };
     ledger.save({ switching: "build" in options ? pending : { ...pending, rollback: true } });
-    await workers.activate(name, versionId, () => ledger.save({ switching: null }));
+    async function cancel() {
+      await workers.schema("cancel");
+      ledger.save({ switching: null });
+    }
+    try {
+      await workers.schema("begin");
+    } catch (error) {
+      await cancel();
+      throw error;
+    }
+    await workers.activate(name, versionId, cancel);
     live = await workers.resolveActivation(name, versionId);
   }
   if (!releases.some((entry) => !entry.unconfirmed)) await host.configureWorker(auth, { name });
   await verifyAssets({ site, build, fetch: host.fetch });
   const confirmed = await workers.confirm(build.id, runId, live, deployedRuntime);
+  await workers.schema("confirm");
   if (build.config.content) {
     await probe(
       host.fetch,
@@ -217,7 +240,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     siteBinding: null,
     siteTarget: null,
     switching: null,
-    releases: [...history, { ...live, buildId: build.id }],
+    releases: [...history, { ...live, ...selection }],
   });
   return { ...confirmed, ...database, deployment: ledger.deployment };
 }

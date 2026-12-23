@@ -16,11 +16,15 @@ const deployment = Schema.Struct({ id: Schema.NonEmptyString, versionId: Schema.
 export type Deployment = typeof deployment.Type;
 
 const rollback = Schema.optionalKey(Schema.Literal(true));
+const selection = {
+  buildId: Schema.NonEmptyString,
+  schema: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u))),
+  rollback,
+};
 const release = Schema.Struct({
   ...deployment.fields,
-  rollback,
+  ...selection,
   unconfirmed: Schema.optionalKey(Schema.Literal(true)),
-  buildId: Schema.NonEmptyString,
 });
 const runtimeFields = {
   siteAuth: Schema.optionalKey(Schema.Literal(true)),
@@ -64,9 +68,7 @@ const ledger = Schema.Struct({
       }),
     ),
   ),
-  switching: Schema.NullOr(
-    Schema.Struct({ rollback, versionId: Schema.NonEmptyString, buildId: Schema.NonEmptyString }),
-  ),
+  switching: Schema.NullOr(Schema.Struct({ ...selection, versionId: Schema.NonEmptyString })),
   releases: Schema.Array(release),
 });
 type Ledger = typeof ledger.Type;

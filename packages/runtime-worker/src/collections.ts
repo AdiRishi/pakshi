@@ -6,10 +6,15 @@ import {
   type RuntimeConfig,
 } from "@repo/module-plan";
 import { makeRecords } from "@repo/records";
-import { IncompatibleSchema, initializeCollections } from "@repo/schema-plan";
+import { initializeCollections } from "@repo/schema-plan";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { AuthBindings } from "./auth.ts";
+
+export function incompatibleSchema(error: unknown) {
+  return error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema");
+}
 
 export function privateRecords({
   DB,
@@ -59,6 +64,16 @@ async function prepareCollections(env: AuthBindings, request: Request) {
   } catch {
     return new Response("Invalid collection definitions for this installation.", { status: 400 });
   }
+  if (new URL(request.url).searchParams.get("existing") === "1") {
+    const revision = await collectionRevision(config);
+    const existing =
+      revision &&
+      (await env.DB.prepare("SELECT 1 FROM collection_revisions WHERE id=?")
+        .bind(revision.id)
+        .first());
+    if (!existing) return new Response("Unknown collection revision.", { status: 409 });
+    return new Response(revision.id);
+  }
   const next = { ...env, CONFIG: config };
   const records = privateRecords(next);
   const content = config.content && makeContent(env.DB, config.content);
@@ -67,7 +82,7 @@ async function prepareCollections(env: AuthBindings, request: Request) {
     if (!revision) return new Response(null, { status: 404 });
     return new Response(revision.id);
   } catch (error) {
-    if (error instanceof IncompatibleSchema) return new Response(error.message, { status: 400 });
+    if (incompatibleSchema(error)) return new Response(error.message, { status: 400 });
     throw error;
   }
 }

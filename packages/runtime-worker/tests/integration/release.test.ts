@@ -1,0 +1,110 @@
+import type { Change } from "@repo/content-contract";
+import { createExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { assert, expect, it } from "vitest";
+
+import Runtime, { SiteApi } from "../../src/index.ts";
+
+const title = { type: "text", required: true } as const;
+const walks = { publishing: true, fields: { title } } as const;
+const content = {
+  id: "content",
+  defaultLocale: "en",
+  locales: ["en"],
+  collections: { walks },
+} as const;
+const expanded = {
+  walks: { ...walks, fields: { title, distance: { type: "number" } } },
+} as const;
+
+async function launch() {
+  const bindings = {
+    DB: env.DB,
+    RUN_ID: "walking-club",
+    CONFIG: { content },
+    SITE_ORIGIN: "https://walks.example",
+    STAFF_PROJECT: "walks",
+    STAFF_ORIGIN: "https://staff.example",
+    STAFF_TOKEN: "operator",
+    STAFF_SECRET: crypto.randomUUID(),
+    MODE: "simulated",
+  };
+  const runtime = new Runtime(createExecutionContext(), bindings);
+  function staff(path: string, input?: object, token = bindings.STAFF_TOKEN) {
+    return runtime.fetch(
+      new Request(new URL(path, bindings.STAFF_ORIGIN), {
+        headers: { authorization: "Bearer " + token },
+        method: input ? "POST" : "GET",
+        body: input ? JSON.stringify(input) : null,
+      }),
+    );
+  }
+  function client(schema?: string) {
+    return new SiteApi(Object.assign(createExecutionContext(), { props: { schema } }), bindings);
+  }
+  assert((await staff("/initialize", {})).ok);
+  return { staff, client };
+}
+
+it("keeps old pages on their own fields while staff follow the confirmed release", async () => {
+  const { staff, client } = await launch();
+  const original = await (await staff("/schema/prepare", { content: content.collections })).text();
+  const revision = await (await staff("/schema/prepare", { content: expanded })).text();
+  expect(await (await staff("/content")).json()).toEqual(content);
+  const next = { deployment: 2, version: "new-calendar", revision };
+  const activate = () => staff("/schema/confirm", next);
+  expect((await staff("/schema/begin", next)).status).toBe(200);
+  expect((await staff("/content")).status).toBe(503);
+  expect((await client(revision).contentList("walks", {})).items).toEqual([]);
+  expect((await activate()).status).toBe(200);
+  expect((await activate()).status).toBe(200);
+  expect(await (await staff("/content")).json()).toMatchObject({ collections: expanded });
+  const fields = "?field=title&field=distance";
+  const data = { title: "Harbour Loop", distance: 4.5 };
+  const saved = await (
+    await staff("/content/walks" + fields, { locale: "en", data })
+  ).json<Change>();
+  assert(saved.status === "saved");
+  const { id, version, locale } = saved.draft;
+  const publish = await staff(`/content/walks/${id}/publish${fields}`, { id, locale, version });
+  expect(await publish.json()).toMatchObject({ status: "saved" });
+  const rollback = { deployment: 3, version: "old-calendar", revision: original };
+  expect((await staff("/schema/begin", rollback)).status).toBe(200);
+  expect((await staff("/schema/confirm", rollback)).status).toBe(200);
+  expect((await activate()).status).toBe(409);
+  expect(await (await staff("/content")).json()).toEqual(content);
+  for (const site of [client(), client(original)]) {
+    expect((await site.contentGet("walks", id, {}))?.data).toEqual({ title: data.title });
+  }
+  expect((await client(revision).contentGet("walks", id, {}))?.data).toEqual(data);
+});
+
+it("allows a corrected release after cancellation without a delayed switch closing the editor", async () => {
+  const { staff } = await launch();
+  const revision = await (await staff("/schema/prepare", { content: expanded })).text();
+  const plan = { deployment: 2, version: "first", revision };
+  expect((await staff("/schema/begin", plan)).status).toBe(200);
+  expect((await staff("/schema/cancel", plan)).status).toBe(200);
+  expect((await staff("/schema/begin", plan)).status).toBe(409);
+  expect((await staff("/schema/confirm", plan)).status).toBe(409);
+  expect((await staff("/content")).status).toBe(200);
+  const corrected = { ...plan, version: "second" };
+  expect((await staff("/schema/begin", corrected)).status).toBe(200);
+  expect((await staff("/schema/confirm", corrected)).status).toBe(200);
+  expect((await staff("/schema/cancel", corrected)).status).toBe(409);
+  expect(await (await staff("/content")).json()).toMatchObject({ collections: expanded });
+});
+
+it("rejects unknown rollback targets and incompatible fields before exposing a revision", async () => {
+  const { staff, client } = await launch();
+  const edit = { content: expanded };
+  expect((await staff("/schema/prepare", edit, "invalid")).status).toBe(401);
+  expect((await staff("/schema/prepare?existing=1", edit)).status).toBe(409);
+  expect((await staff("/schema/prepare", { ...edit, modules: {} })).status).toBe(400);
+  const invalid = { ...walks, fields: { title: { type: "number" } } };
+  expect((await staff("/schema/prepare", { content: { walks: invalid } })).status).toBe(400);
+  await expect(client("0".repeat(64)).contentList("walks", {})).rejects.toThrow(
+    /not been prepared/u,
+  );
+  expect(await (await staff("/content")).json()).toEqual(content);
+});
