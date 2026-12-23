@@ -3,11 +3,11 @@ title: "Diagnostics and recovery"
 description: "Operators need enough evidence to diagnose a failure, choose a repair, and restore data without repeating payments or reviving revoked access."
 ---
 
-A company pays for a course recording for Priya. She signs in but cannot watch it. The payment, the grant of access, and the account she used to sign in are three separate facts. Granting access to the reporting account without checking them could disclose the recording to the wrong person.
+A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Before issuing a second grant, the operator needs to distinguish an unverified payment, a missing grant, and a listener signed in with a different account.
 
 ## Explain a problem before changing anything
 
-When a learner is refused access, the site can offer a **Report a problem** button. The Runtime then checks their session and issues a short-lived support reference. An operator, or an agent helping them, looks it up.
+When the player denies access, the site can offer a **Report a problem** button. The Runtime then checks their session and issues a short-lived support reference. An operator, or an agent helping them, looks it up.
 
 ```text title="Diagnostic report"
 $ pakshi inspect pk_8f32 --env production
@@ -17,14 +17,14 @@ Reported visit        Denied
 Account at report     Different from recipient
 ```
 
-The recording is available to the saved recipient. At the time of the report, Priya was signed in with a different account. The operator can suggest signing in with the account that received access, without disclosing either email address. The buyer's account may belong to the employer.
+The payment cleared and the recipient has access. The walker opened the player with a different account. The operator can suggest signing in with the account that received access without seeing either email address. On sites that support gifts, that can differ from the account that paid.
 
 These rules apply to every diagnostic report.
 
 - **A reference is not a password.** The operator still needs permission to read diagnostics for that environment.
-- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can watch. The diagnostic report uses those records even after the request logs expire.
+- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can listen. The diagnostic report uses those records even after the request logs expire.
 - **Report each fact separately.** Someone can have access from an earlier purchase while a new payment is still pending.
-- **Say when something is unknown.** A checkout ID does not show who tried to watch the recording. If nobody recorded that visit, say so.
+- **Say when something is unknown.** A checkout ID does not show who tried to play the recording. If nobody recorded that visit, say so.
 - **Keep repairs separate.** Retrying a delivery, changing someone's access, and restoring data each need their own permission. Check the current state again before each one, and keep a record of who did it.
 
 ## Trace an error to the release that caused it
@@ -42,7 +42,7 @@ The host alerts operators to failed releases, failed backups, deliveries that ha
 | Problem | What to do first |
 | --- | --- |
 | A new release is broken. | [Roll back](/operations/releases#roll-back) the code and keep the data. |
-| A course title is wrong. | Publish a corrected revision. |
+| A meeting point is wrong. | Publish a corrected revision. |
 | A notification email failed. | Retry the saved delivery. The visitor doesn't have to submit again. |
 | The provider's reply to a payment was lost. | [Find out what happened](/capabilities/payments#recover-a-lost-reply) to the original payment before starting another. |
 | Data is lost or damaged, and a targeted fix is not possible. | Restore the database, as described below. |

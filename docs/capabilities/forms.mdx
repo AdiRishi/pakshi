@@ -3,17 +3,9 @@ title: "Forms and the staff inbox"
 description: "Forms stores each accepted submission once, preserves the questions the visitor saw, and lets authorised staff read it even if email fails."
 ---
 
-A visitor asks Abhyas for five places on a preferred date. The site displays **Request received** with a reference. Staff see one enquiry in the inbox. If the browser loses the reply, retrying the same submission must return the original reference.
+A visitor uses the [group enquiry form](/group-walks) to ask for a private walk for five. The visitor sees **Request received** and a reference. A coordinator opens the same reference in Studio, checks availability, and replies to the address on the form.
 
-This is the [first implementation milestone](/roadmap#stage-1-deliver-one-form-submission). It exercises the SDK, both Workers, the database, and the staff API before Studio exists.
-
-## Who is responsible for what
-
-- **The site** decides how the form looks, and applies any rules that are specific to the business.
-- **Forms** stores the current questions, checks the answers, saves the submission, and returns a receipt.
-- **Email** sends the notification, if the site has turned it on.
-
-The receipt confirms that Forms saved the enquiry. Only Abhyas can confirm a date. For [private booking history](/product#priya-requests-five-places), site code links its own booking record to the submission and the signed-in user. That feature comes later in the roadmap.
+These are two independent outcomes. Forms can confirm it saved the request as soon as the submission commits. Only the club can confirm a date. A visitor never needs a site account to receive a receipt, and a receipt alone grants no access to answers.
 
 ## Declare the form
 
@@ -24,16 +16,16 @@ import { defineForm } from "@pakshi/forms"
 
 export const groupEnquiry = defineForm({
 	controls: ["text", "integer", "date", "choice"],
-	required: { name: "text", places: "integer" },
+	required: { email: "text", places: "integer" },
 	initialQuestions: [
-		{ id: "name", control: "text", label: "Your name" },
+		{ id: "email", control: "text", label: "Contact email" },
 		{ id: "places", control: "integer", label: "How many places?" },
 		{ id: "preferredDate", control: "date", label: "Preferred date" },
 	],
 })
 ```
 
-On the first deployment to an environment, Forms publishes `initialQuestions` as the first revision. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
+On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
 `controls` and `required` apply to every deployment, because they describe what the code can handle. Before each release, the publisher checks them against the live form. It blocks the release and identifies the affected question in either case below.
 
@@ -42,9 +34,23 @@ On the first deployment to an environment, Forms publishes `initialQuestions` as
 
 ## Let staff edit the questions
 
-Staff can change labels, add questions, and add choices through the staff API. These changes start as a draft. This has to work in the first version, before Studio exists, and Studio will later use the same operations.
+The club wants to know whether a group prefers the morning or afternoon. An organiser adds a required choice to the draft in Studio. The site already understands `choice`, so the organiser can publish without a code change.
 
-On publication, Forms verifies the reviewed draft revision and checks it against every release serving visitors. Each release must support all the controls and receive the required fields it expects. Staff cannot remove `places` or make it optional, for example, because the site's code relies on it. If either check fails, Forms preserves the draft and leaves the current form live.
+```ts title="Question added in Studio"
+{
+	id: "timeOfDay",
+	control: "choice",
+	label: "When would you like to start?",
+	options: ["Morning", "Afternoon"],
+	required: true,
+}
+```
+
+The published form is now at revision 2. A visitor who submitted revision 1 sees the same receipt as before. Staff can tell the difference between a question that went unanswered and one that was never asked.
+
+The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control missing from any release still serving visitors.
+
+These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. The API must work [before Studio ships](/roadmap#stage-1-deliver-one-form-submission).
 
 ## Show the form and submit it
 
@@ -85,7 +91,7 @@ The site cannot choose the environment or the email recipient, because the Runti
 
 ## Accept each submission once
 
-Visitors double-click, and connections drop. The visitor's browser may never receive the reply to a submission that was saved. When they try again, they should get their original receipt, and staff should still see one enquiry.
+Two visitors have revision 1 open when the organiser publishes the new question. One submitted a moment earlier and lost the reply. The other is about to submit for the first time. Both send the old revision, but only the second visitor needs to answer the new question.
 
 The site creates the idempotency key before the first attempt, and sends the same key with every retry of the same answers. The Runtime also needs to know [who is submitting](/system#how-a-request-identifies-its-caller), so a guest must have their credential before the first attempt.
 
@@ -100,7 +106,7 @@ The Runtime applies the first row that matches.
 | The key is new, but some answers are not valid. | `invalid`, with an error for each field | No |
 | The key is new, and everything is valid. | `accepted`, with a new receipt | Yes |
 
-The order matters. **The Runtime must look for an earlier attempt before it checks the revision.** Suppose a submission is saved, the reply is lost, and staff then publish a new question. If the Runtime checked the revision first, the retry would return `changed` and the visitor would believe that nothing had been submitted.
+**The Runtime must look for an earlier attempt before it checks the revision.** Reversing those checks would return `changed` to the first visitor even though staff already have the submission.
 
 When the result is `changed`, the site should show the new questions and keep any answers that still fit. Submitting again after that is a new attempt and needs a new key.
 
@@ -116,7 +122,18 @@ Because each submission records its form revision, staff always see the question
 
 ## Let staff read submissions
 
-The staff API lists submissions and opens one by its receipt. The SDK has no equivalent, so a mistake in the public site cannot expose the inbox.
+The staff API lists submissions and opens one by its receipt. An authorised client can inspect the answers and notification status together.
+
+```text title="Staff view of the first enquiry"
+Request      W-104
+Contact      organiser@example.com
+Places       5
+Date         Friday 14 May
+Form         Revision 1
+Notification Delivery failed
+```
+
+The site SDK has no inbox operation. The club builds [booking history](/group-walks#give-groups-a-booking-history) with a separate collection whose records belong to verified users.
 
 If the email provider is down, staff can still read the submission. They can also resend the notification, and doing so must not create a second submission.
 
@@ -130,6 +147,6 @@ Use the packaged application for this test. A successful HTTP response alone can
 4. Verify that the notification failed. Restore the test provider and retry the notification as staff. Verify that it reaches the test email inbox and the staff inbox still contains one submission.
 5. Try to read that submission through the staff API as the guest. This must fail.
 6. Send the same key from a different browser. This must return no receipt and create no submission.
-7. While another visitor is filling in the form, publish a new location question through the staff API. That visitor must be shown the new question before their answers are accepted.
-8. Deploy the original site code again. The location question must still be there, and staff must still be able to read the first submission.
+7. While another visitor is filling in the form, publish the new time preference question through the staff API. That visitor must be shown the new question before their answers are accepted.
+8. Deploy the original site code again. The time preference question must still be there, and staff must still be able to read the first submission.
 9. Remove the `notify` setting, and repeat the submission on a site with no email provider. It must still be accepted.

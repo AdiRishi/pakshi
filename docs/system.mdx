@@ -3,12 +3,16 @@ title: "System architecture"
 description: "The Site Worker runs the team's application. The Runtime runs Pakshi modules and controls access to each environment's data and credentials."
 sidebar:
   label: "System architecture"
-  order: 2
+  order: 4
 ---
 
-A course page can accept an enquiry without permission to list the inbox. The Site Worker calls `site.forms.submit` through the server SDK. Forms saves the answers and returns a receipt. Reading the inbox requires a separate request to the staff API with a staff session.
+Weekend Walks has a public website, a staff inbox, and a payment provider. All three work with the same site, but each needs different access.
 
-Each environment has its own pair of Workers. Only the Runtime receives the database binding and managed provider credentials. A package installed by the site author can use the site's SDK operations, but it cannot query the database directly or read the merchant's keys.
+- When a visitor [requests a group walk](/group-walks), site code can submit answers and receive a receipt. It cannot list the inbox.
+- When a coordinator opens that receipt in Studio, the staff API checks the coordinator's permission to read submissions.
+- When someone [buys an audio walk](/audio-walks), only Payments can verify the charge. Replacing the club's checkout page cannot give that page the merchant's credentials.
+
+Pakshi deploys two Cloudflare Workers per environment to enforce these distinctions. The **Site Worker** runs the application the agent wrote. It calls the **Runtime** through the server SDK. Only the Runtime receives the database binding and managed provider credentials.
 
 ## What runs where
 
@@ -38,7 +42,7 @@ flowchart TB
 
 The dashed arrow represents a call from the Runtime to site code. A hook requests a decision during an operation. An event reports a completed change.
 
-**The Site Worker** is a complete application backend. It can call external services, calculate an assessment score, or apply its own booking rules. It reads and writes the site's data through an SDK client that only works in server code. The application decides which visitors may read or change its custom records.
+**The Site Worker** is a complete application backend. It can call external services, decide which dates to offer a group, or stream a track after checking access. It reads and writes the site's data through an SDK client that only works in server code. The application decides which visitors may read or change its custom records.
 
 **The Runtime** contains the modules that the site has enabled, such as Forms or Payments. Each module owns its tables, migrations, and failure handling. The Runtime verifies the caller on each request. It never gives the site a database connection or a way to run raw SQL.
 
@@ -48,11 +52,11 @@ The dashed arrow represents a call from the Runtime to site code. A hook request
 
 ## Who enforces each rule
 
-Abhyas requires coordinators to choose a date the visitor proposed. Another business might let staff suggest a different date. The site implements that policy in ordinary TypeScript.
+Weekend Walks requires coordinators to choose a date the visitor proposed. Another business might let staff suggest a different date. The site implements that policy in ordinary TypeScript.
 
 Two rules apply to every site. Only Forms can issue a receipt for a saved submission. Only Payments can verify that a charge cleared. Changing a booking's status to `paid` in site code cannot establish that anyone paid.
 
-The [modules a site needs](/architecture/modules#which-modules-a-site-needs) depend on the operations it enables. A site that sells one recording should not need to install a shopping cart. A site that only wants sign-in should not need customer records. Each module therefore declares just the capabilities it depends on, and no module writes to another module's tables.
+The [modules a site needs](/architecture/modules#which-modules-a-site-needs) depend on the operations it enables. A site that sells one audio walk should not need to install a shopping cart. A site that only wants sign-in should not need customer records. Each module therefore declares just the capabilities it depends on, and no module writes to another module's tables.
 
 ## How a request identifies its caller
 
@@ -79,7 +83,7 @@ Site code can still misuse the access it has, for example by showing one custome
 The host deploys and operates the Workers for each environment.
 
 - **Standalone** hosting means that the team runs the site in its own Cloudflare account and deploys it with the Pakshi CLI.
-- **Managed** hosting means that Pakshi Cloud deploys the site using [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). Its control plane manages organizations, projects, and deployments. Operators use Console to manage hosting. Staff use Studio to work with site data on either host.
+- **Managed** hosting means that Pakshi Cloud deploys the site using [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). Its control plane manages organizations, projects, and deployments. Operators use Console, the Pakshi Cloud web app, to manage hosting. Staff use Studio to work with site data on either host.
 
 | Responsibility | Standalone | Managed |
 | --- | --- | --- |
@@ -95,10 +99,10 @@ Moving a live site from one host to the other is a separate job, because its rec
 
 ## What survives a deployment
 
-Three terms describe what a deployment changes and what it leaves alone.
+When a new agent [redesigns the calendar](/audio-walks#a-different-agent-takes-over), the host needs to replace the code and keep Friday's booking. Pakshi tracks three things separately.
 
 - A **project** groups the site's source, settings, environments, and release history.
 - An **environment** is one running copy of the project, such as production or a preview. It has its own database, files, credentials, and pending work.
 - A **release** pairs a site build with the Runtime version serving that environment.
 
-Publishing replaces the release and leaves the environment in place. A new release must not delete a form submission, undo a correction made by an editor, or redirect a payment webhook to a different project. [Build, publish, and roll back](/operations/releases) explains how. When the data itself has been damaged, [diagnostics and recovery](/operations/recovery) applies instead.
+Publishing replaces the release and leaves the environment in place. On the first request after the switch, the new calendar reads the same booking and the corrected meeting point. Pending payment webhooks still reach the original environment. [Build, publish, and roll back](/operations/releases) explains how. When the data itself has been damaged, [diagnostics and recovery](/operations/recovery) applies instead.

@@ -21,21 +21,11 @@ To close that gap, the Runtime writes the follow-up work into the same database,
 
 ## Follow one delivery
 
-Abhyas wants to create a study plan whenever someone buys the guided course. The site author writes an event handler.
+For each purchase of Harbour Loop, the club's [`checkout.paid` handler](/audio-walks#remember-the-last-stop) creates a journal for the listener. Access to the recording must survive a failure in this optional site code.
 
-```ts title="Site handler for checkout.paid" {3}
-export default on("checkout.paid", async ({ checkout, site }) => {
-	if (checkout.offer !== "guided-course") return
-	await site.data.plans.createIfAbsent(checkout.id, {
-		customerId: checkout.recipientId,
-		completedLessons: 0,
-	})
-})
-```
+When the payment clears, the Runtime saves the verified payment and the pending journal delivery together. The diagram calls this delivery `D`. The delivery records which handler to call, which version of the event it expects, and how many attempts have been made.
 
-When the payment clears, the Runtime saves the payment and delivery `D` together. The delivery records which handler to call, which version of the event it expects, and how many attempts have been made.
-
-The Runtime then claims the delivery for a limited time and calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the study plan, but its reply is lost.
+The queue wakes the Runtime, which claims the delivery for a limited time and calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the journal, but its reply is lost.
 
 ```mermaid
 ---
@@ -50,7 +40,7 @@ config:
 ---
 sequenceDiagram
     accTitle: A delivery survives a lost reply
-    accDescr: The Runtime saves the payment and pending delivery D before notifying the queue. When the first reply is lost, a second attempt finds the existing plan and completes the same delivery.
+    accDescr: The Runtime saves the payment and pending delivery D before notifying the queue. When the first reply is lost, a second attempt finds the existing journal and completes the same delivery.
     participant Q as Queue
     participant R as Runtime
     participant S as Site handler
@@ -70,7 +60,7 @@ sequenceDiagram
 
 **Only a successful reply completes a delivery.** The Runtime cannot tell whether a lost reply means that the handler failed, so it has to call the handler again. Every handler must therefore be safe to run twice.
 
-The handler uses the checkout ID as its key. It creates a plan only if none exists, and assigns it to the saved recipient. If it replaced the plan each time, a retry could reset a learner who had already finished two lessons. A handler that calls an outside service needs its own protection, such as an idempotency key that the service supports.
+The handler uses the checkout ID as its key. If a retry replaced the journal, a walker who already marked two stops would lose both entries. `createIfAbsent` leaves the existing journal intact. A handler that calls an outside service needs equivalent protection, such as an idempotency key that service supports.
 
 ### Rules for running deliveries
 
@@ -84,7 +74,17 @@ The Runtime processes pending deliveries as follows. Directly queued tasks carry
 
 ## Schedule a recurring job
 
-A site author can schedule a function, such as a report every Monday at 09:00 in London. The scheduler stores the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
+Every Monday, the organisers review the week's confirmed groups. The agent can run the club's report at 09:00 local time without waiting for someone to open the calendar.
+
+```ts title="The club's weekly report"
+export default schedule({
+	cron: "0 9 * * MON",
+	timezone: "Europe/London",
+	run: sendBookingReport,
+})
+```
+
+The scheduler stores the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
 
 The environment, the schedule, and the intended time together identify each run. The scheduler saves the delivery before advancing the schedule. If the scheduler crashes and repeats a check, it finds that the delivery already exists.
 
@@ -92,11 +92,26 @@ On managed hosting, one shared scheduler checks every site, because a Cloudflare
 
 ## Use a workflow for a process that waits
 
-Some processes take days. Abhyas approves group bookings by hand and then gives the customer 48 hours to pay. The site author writes that as a workflow with `defineWorkflow()`, which provides typed input, the SDK, and Cloudflare's own step functions. Anything that affects the outside world has to go inside a step and be safe to repeat.
+When the club starts charging for [private walks](/capabilities/checkout#apply-a-custom-discount), a coordinator selects a date and the group has 48 hours to pay. A workflow can wait for approval without holding a browser request open.
+
+```ts title="Wait for the coordinator before offering payment"
+export default defineWorkflow(async ({ input, step, site }) => {
+	const decision = await step.waitForEvent("Choose a date", {
+		type: "staff-decision",
+		timeout: "7 days",
+	})
+
+	await step.do("Offer payment if still approved", () =>
+		offerIfApproved(site, input.bookingId, decision.payload),
+	)
+})
+```
+
+The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example issues no payment link. The payment window starts only after approval. Pakshi supplies the typed input, the SDK, and Cloudflare's step functions. Each external effect belongs in a step and must be safe to repeat.
 
 ### A workflow keeps the code it started with
 
-Suppose a booking is waiting for approval, and Abhyas releases a new version that shortens the payment window to 24 hours. The waiting customer was promised 48.
+A group requests a date under the 48-hour terms. While the group waits for approval, the club shortens the payment window to 24 hours for new requests. The original group still gets 48 hours.
 
 Each run therefore stays on the version of the workflow code it started with, and new runs use the new code. The site should also save the agreed terms on the booking itself, since the booking is the lasting record of what was promised. A completed step can return a saved result on replay. A step that needs current state must read it again before acting.
 

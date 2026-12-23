@@ -3,7 +3,7 @@ title: "Glossary"
 description: "The people, software, and records involved in building a site with Pakshi, running it, and changing it after launch."
 sidebar:
   label: "Glossary"
-  order: 5
+  order: 7
 ---
 
 ## People
@@ -49,7 +49,7 @@ sidebar:
 | **Module** | A feature that a site can enable as a unit, such as Forms or Payments. |
 | **Provider** | An outside service that a module relies on, such as Razorpay for payments. |
 | **Adapter** | The trusted code that connects a module to one provider. |
-| **Collection** | A type of record that the site author defines in TypeScript, such as courses or bookings. |
+| **Collection** | A type of record that the site author defines in TypeScript, such as walks or bookings. |
 | **Staff action** | An operation a site author implements for staff. The Runtime verifies the staff member before invoking the site code. |
 | **Hook** | A function in site code that the Runtime calls while an operation is in progress, in order to get an answer. |
 | **Event** | A message from the Runtime to site code, saying that something has already happened. |
@@ -82,7 +82,7 @@ sidebar:
 | Term | Meaning |
 | --- | --- |
 | **Version** | A value that changes every time a record is saved. A writer sends back the version it read, and the write fails if the record has changed since. |
-| **Revision** | One saved state of something staff can edit, such as a draft, a published course, or a form. |
+| **Revision** | One saved state of something staff can edit, such as a draft, a published walk, or a form. |
 | **Idempotency key** | A value created once for each deliberate action and sent again with every retry. It lets the Runtime recognise an earlier attempt even if the outcome is still unknown. |
 | **Receipt** | The Forms module's confirmation that a submission was saved. |
 | **Delivery** | One piece of follow-up work, such as an email or a call to an event handler, recorded in the database with its outcome and retry history. |

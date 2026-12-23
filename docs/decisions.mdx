@@ -3,20 +3,20 @@ title: "Design decisions"
 description: "Why Pakshi separates application code from the Runtime, supports two hosts, and starts with D1. Some choices still need live verification."
 sidebar:
   label: "Design decisions"
-  order: 3
+  order: 5
 ---
 
 Two constraints shape the architecture. Site authors need the freedom to implement business rules in their own server code. Teams must be able to run the same application with or without Pakshi Cloud.
 
 ## Build our own framework
 
-[Offload CMS](https://github.com/AdiRishi/offload-cms) adapted Payload for TanStack Start on Cloudflare Workers. Maintaining a patched CMS tied unrelated capabilities, including regional payment integrations, to Payload's data model. A Pakshi site can sell a recording without adopting a CMS or a full storefront.
+[Offload CMS](https://github.com/AdiRishi/offload-cms) adapted Payload for TanStack Start on Cloudflare Workers. Maintaining a patched CMS tied unrelated capabilities, including regional payment integrations, to Payload's data model. A Pakshi site should be able to sell an audio walk without adopting a CMS or a full storefront.
 
-Pakshi borrows code-defined fields and blocks from Payload and independent commerce modules and event handlers from Medusa. [Offload's payment integrations](/capabilities/payments#what-an-adapter-must-do) provide a starting point for the regional adapters.
+Pakshi borrows code-defined fields and blocks from Payload and independent commerce modules and event handlers from Medusa. [Offload's payment integrations](/capabilities/payments#what-an-adapter-must-do) provide a starting point for regional adapters. A team must be able to connect a payment provider available to its business without changing how its site fulfils a purchase.
 
 ## Support standalone and managed hosting from the start
 
-Some teams will want Pakshi Cloud to run everything. Others will want to avoid the cost or the dependency and use their own Cloudflare account. Both must be able to run the same site code.
+A small site with little traffic should be inexpensive to operate. A team can choose Pakshi Cloud for managed previews and source recovery or use its own Cloudflare account to control hosting costs. Both options must run the same application code.
 
 This is why the Runtime cannot depend on Pakshi Cloud. Deploying a site into a team's own account first exposes dependencies on hosted services while they are still cheap to remove. The [roadmap](/roadmap) puts standalone hosting first for the same reason.
 
@@ -66,7 +66,7 @@ Pakshi uses Effect v4 internally to connect services and handle failures. The si
 
 ## Prefer bulk SDK operations
 
-A page that checks access for twenty courses one at a time can use up the 32-invocation limit. Modules provide operations that accept a list. Development diagnostics flag repeated calls and name the bulk operation.
+A page that checks access for twenty audio walks one at a time can use up the 32-invocation limit. Modules provide operations that accept a list. Development diagnostics flag repeated calls and name the bulk operation.
 
 A returned RPC object could share one request context across calls. Revisit that optimisation only if deployed measurements justify it. The SDK must manage the object's lifetime internally.
 
@@ -116,7 +116,7 @@ The design of Studio's own screens is still open. We decided to settle it once t
 These gaps are known. Settle each one before you build the feature that depends on it, and record the answer here.
 
 - **Previewing a draft on the site.** Staff must be able to see a draft in the site's own layout. SDK reads only return published content, so the site needs an authorised way to render a draft that ordinary visitors can never trigger.
-- **Fields that only an action may change.** Studio's record browser can edit a site's own collections. Abhyas needs a way to say that a booking's status only changes through its confirm action, or staff could skip the site's rules by editing the record directly.
+- **Fields that only an action may change.** Studio's record browser can edit a site's own collections. Weekend Walks needs to restrict confirmation to its [booking action](/group-walks#confirm-a-date-in-studio). Otherwise staff could bypass the date check by editing the status directly.
 - **Studio edits in a signed-in preview.** The project outlives the preview, but we have not decided what happens to edits that staff made in the preview when it expires.
 - **Refunds.** [Checkout](/capabilities/checkout#refunds-tax-and-shipping) lists what has to be decided before a site takes real payments.
 

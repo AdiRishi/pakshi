@@ -3,11 +3,38 @@ title: "Modules and the site SDK"
 description: "Module contracts determine the site's SDK, the services a deployment needs, and which operations the Runtime exposes to each caller."
 ---
 
-Abhyas can collect enquiries with Forms alone. If the site author enables email notifications, Forms also needs Email and the host must supply a provider. The inbox must still work when that provider is unavailable.
+[Weekend Walks](/group-walks#notify-the-duty-organiser) needs an email every time a group submits an enquiry. A second club just wants an inbox. Both sites call `site.forms.submit`. The difference belongs in the configuration, so the agent can change how staff receive requests without rewriting the form.
+
+## A site enables modules in its configuration
+
+```ts pakshi.config.ts {13}
+import { defineSite } from "pakshi"
+import { content } from "@pakshi/content"
+import { forms } from "@pakshi/forms"
+import { walks } from "./src/collections/walks"
+import { groupEnquiry } from "./src/forms/group-enquiry"
+
+export default defineSite({
+	collections: { walks },
+	modules: {
+		content: content(),
+		forms: forms({
+			definitions: { "group-enquiry": groupEnquiry },
+			notify: "duty",
+		}),
+	},
+})
+```
+
+The key `forms` becomes the name in the SDK, so site code calls `site.forms`. Each module also has a permanent ID of its own, which the database and any pending work refer to. If the author renames the key, the existing data stays attached to the module.
+
+`notify: "duty"` names a destination for the email. In a preview, the host sends it to a test inbox. In production, it needs a real recipient and a [connected provider](/operations/hosting#connect-a-provider). If either is missing, the deployment must stop before the release goes live and point the author to this setting.
+
+[Forms and the staff inbox](/capabilities/forms#declare-the-form) explains what `groupEnquiry` contains. Removing `notify` removes the dependency on Email for this form. It leaves the inbox, the site's [walk collection](/architecture/data#define-a-collection), and earlier submissions intact.
 
 ## Which modules a site needs
 
-The site author selects modules in code. Each module declares the capabilities its operations require. The host checks those requirements against the target environment. Dependencies can vary even between two offers on the same site.
+The site author selects modules in code. Each operation declares the capabilities it requires. The host checks the requirements against the target environment. For example, a merchant account that can charge once for an audio walk may be unable to renew a monthly pass.
 
 | Module | Owns | Dependencies |
 | --- | --- | --- |
@@ -23,30 +50,7 @@ The site author selects modules in code. Each module declares the capabilities i
 | Subscriptions | Billing agreements and paid periods | Renewals require recurring billing through Payments. Plans that grant access use Access. |
 | [Commerce](/capabilities/checkout#sell-a-cart) | Catalogue, prices, stock, carts, and shipping | A storefront uses Payments for checkout and Orders for physical goods. |
 
-A site can sell a recording with Payments and Access without installing Commerce. Abhyas also uses Auth and Customers to identify the learner. A subscription site needs recurring billing even if it has no cart.
-
-## A site enables modules in its configuration
-
-```ts pakshi.config.ts {8}
-import { defineSite } from "pakshi"
-import { forms } from "@pakshi/forms"
-import { groupEnquiry } from "./src/forms/group-enquiry"
-
-export default defineSite({
-	modules: {
-		forms: forms({
-			definitions: { "group-enquiry": groupEnquiry },
-			notify: "admissions",
-		}),
-	},
-})
-```
-
-The key `forms` becomes the name in the SDK, so site code calls `site.forms`. Each module also has a permanent ID of its own, which the database and any pending work refer to. If the author renames the key, the existing data stays attached to the module.
-
-`notify: "admissions"` names a destination for the email. In a preview, the host sends it to a test inbox. In production, it needs a real recipient and a [connected provider](/operations/hosting#connect-a-provider). If either is missing, the deployment must stop before the release goes live and point the author to this setting.
-
-[Forms and the staff inbox](/capabilities/forms#declare-the-form) explains what `groupEnquiry` contains. The site's [collections](/architecture/data#define-a-collection) are imported and registered in this file too.
+The [audio walk](/audio-walks) combines Payments and Access. The club uses Auth and Customers to identify the listener. It can add Subscriptions without Commerce, then add Commerce when people want to order a map and an audio walk together.
 
 ## What a module contains
 
@@ -87,7 +91,21 @@ When the author saves a file, Vite reloads the configuration, the Runtime's copy
 
 An agent learns the SDK mostly from completions and compiler errors, so design the types to be helpful.
 
-Take an offer for a course, which needs to know who will receive access. The SDK could hide that offer until a recipient is available. The agent would then see an error saying that a perfectly valid course name does not exist. Instead, always show the offer and make `recipient` a required field on it. The error then says that `recipient` is missing, and the field's documentation explains how to get one.
+Suppose the agent leaves the recipient out of an audio purchase.
+
+```ts title="Incomplete checkout request"
+await site.checkout.start({
+	offer: "harbour-audio",
+	idempotencyKey: purchase.id,
+})
+```
+
+If the SDK hid offers that need sign-in, the compiler would report an invalid offer. Keep `harbour-audio` visible in completions and make `recipient` a required field. A useful diagnostic points to the missing input.
+
+```text title="Expected guidance"
+"harbour-audio" requires a recipient.
+For the signed-in listener, use await site.auth.requireUser().
+```
 
 Types only help while the code is being written. The Runtime must still check every input and permission when the call happens, because a compiler cannot know whether a session has expired or a product has been withdrawn.
 
@@ -109,17 +127,52 @@ The host performs these steps when it prepares a deployment.
 
 For each request, the Runtime then creates a new context that holds the environment and the caller. Credentials for one request must never be stored where another request could read them.
 
-Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. This protects a customer who also bought the same recording separately, because Subscriptions has no way to remove that purchase.
+Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. Access supplies a writer restricted to membership grants. Expiring a pass leaves the customer's separate purchase of Harbour Loop intact.
 
 ## Offer operations that work on lists
 
-A page showing twenty courses should need one query for the courses and one call to check which of them the visitor can watch. Checking access once per course would require twenty SDK calls. Every call in that loop counts towards Cloudflare's limit of [32 Worker invocations for each request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits), so the page could fail.
+The club's library shows twenty audio walks. A loop over `site.access.has` would make twenty calls. On managed hosting, each can cross more than one Worker. That can exceed Cloudflare's [32 Worker invocations per request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits).
+
+The SDK should let the site load the page with two calls. In this example, `recordings` is a publishable collection the club defines for its library. The second operation checks all the visible recordings for the current listener.
+
+```ts title="One access check for the whole page"
+const { items } = await site.content.recordings.list({ limit: 20 })
+const playable = await site.access.hasMany(items.map(item => item.resource))
+
+return items.map(item => ({
+	title: item.title,
+	canPlay: playable.has(item.resource),
+}))
+```
 
 Provide a list version of any operation that a page might repeat. During local development, detect repeated calls and suggest the list version by name. Report the number of calls that you observed separately from the estimated number of Worker invocations, because managed hosting adds extra ones.
 
 The SDK uses Worker RPC to reach the Runtime. Keep that hidden. Site authors should never have to open a connection, dispose of an object, or think about where a Worker runs.
 
 ## Ways to extend Pakshi
+
+The club can implement its own date approval rules with ordinary site code. Now two clubs want to sell a fixed number of places and maintain a waiting list. If that feature has to reserve the last place and create a booking [in one commit](/architecture/data#protect-the-last-seat), it needs a module with authority over both records.
+
+An independent author can distribute that module. Each club installs the site package and chooses its own SDK name, just as it did for Forms. The host supplies the trusted implementation.
+
+```ts title="An independently published reservations module"
+import { reservations } from "@example/reservations"
+
+const modules = {
+	...existingModules,
+	places: reservations(),
+}
+```
+
+```ts title="Reserve a place from a server function"
+return site.places.reserve({
+	walkId,
+	quantity: 1,
+	idempotencyKey: requestId,
+})
+```
+
+The module author defines `reserve` and its capacity rules. The second club could register the same package as `tickets` and call `site.tickets.reserve`. Neither club needs to change Pakshi itself.
 
 | Goal | Use | Where it runs |
 | --- | --- | --- |
@@ -129,6 +182,6 @@ The SDK uses Worker RPC to reach the Runtime. Keep that hidden. Site authors sho
 
 Anyone must be able to write a module or adapter with the same public tools that we use. That matters most for payments, where a local developer may know a regional gateway far better than we do.
 
-Modules can also call back into the site in two ways. A **hook** asks the site a question while an operation is in progress, such as whether a customer qualifies for a discount. An **event** tells the site that something has already happened, such as a completed payment. An event handler cannot prevent or undo what it reports. Each module decides which hooks and events it offers.
+Modules can also call back into the site in two ways. A [hook](/capabilities/checkout#apply-a-custom-discount) asks the site a question during an operation, such as whether the group qualifies for a discount. An [event](/architecture/execution#follow-one-delivery) reports something that has already happened, such as a verified payment. An event handler cannot prevent or undo what it reports. Each module decides which hooks and events it offers.
 
 Code that runs in the Runtime has access to everything the Runtime holds, so it has to be trusted. In standalone hosting, the operator decides which modules to install and pins their versions. Pakshi Cloud only runs versions from its own reviewed list. A site can request one of those by name, but it can never upload code into the Runtime.

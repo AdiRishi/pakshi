@@ -3,25 +3,35 @@ title: "Records and concurrent writes"
 description: "Collection definitions determine storage and visibility. Version checks protect concurrent edits, while shared counters protect capacity."
 ---
 
-Abhyas publishes courses and keeps bookings private. A course can have a draft that the public must never see. A booking has no draft, but the site must decide which users can see it. Both start as TypeScript collection definitions.
+Weekend Walks started with a [single listing](/product#the-first-page). Now several leaders run walks each weekend. The club wants a page for each leader, a searchable calendar, and a private list of bookings. The first two pages read published content. The booking list needs the site's own access rules.
 
 ## Define a collection
 
-```ts title="Course collection"
-const courses = collection({
+The site author extends the original collection with a slug, a reference to a shared leader profile, and [blocks that organisers can arrange](/capabilities/content#what-code-decides-and-what-staff-decide). The two indexes match the leader page and the calendar.
+
+```ts title="Walks and their leaders"
+const leaders = collection({
+	publishing: true,
+	fields: { name: text(), biography: text() },
+})
+
+const walks = collection({
 	publishing: true,
 	fields: {
 		slug: text({ unique: true }),
 		title: text(),
-		instructor: reference(instructors),
 		startsAt: datetime(),
-		body: blocks([intro, testimonials]),
+		meetingPoint: text(),
+		leader: reference(leaders),
+		body: blocks([directions, photo, stop]),
 	},
-	indexes: [["instructor", "startsAt"], ["startsAt"]],
+	indexes: [["leader", "startsAt"], ["startsAt"]],
 })
 ```
 
-This one definition produces the SDK types, the validation in the Runtime, the database table, and the field labels in Studio. The author never chooses SQL types and never receives a database connection.
+This is the target schema. Existing walks need slugs and leader references before the site can [make those fields required](/architecture/migrations#tighten-rules-last).
+
+Each definition supplies the SDK types, the Runtime validator, the database schema, and the field labels in Studio. The author never chooses SQL types and never receives a database connection.
 
 `publishing: true` gives the collection drafts and published revisions, and requires the Content module. [Editing and publication](/capabilities/content) explains what that adds. A collection without it, such as bookings, does not need Content.
 
@@ -31,17 +41,19 @@ Each environment has its own D1 database by default, and an operator can choose 
 
 - **Each collection gets its own table.** Simple fields and single references each get a column, which lets the database index them and enforce references. A field that refers to many records uses a join table.
 - **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. Binding the path as a parameter prevented local D1 from using that expression index.
-- **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a course is withdrawn, for example, its existing bookings and their agreed prices must remain.
+- **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a walk is withdrawn, for example, its existing bookings and their agreed prices must remain.
 
 We use Drizzle to build queries. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
 
 ## Query records
 
-```ts title="Upcoming courses by instructor"
-const page = await site.content.courses.list({
-	where: { instructor: instructorId, startsAt: { gte: asOf } },
+The leader page needs the next ten walks led by one person. The site captures `asOf` when the visitor opens the page and reuses it when fetching subsequent pages.
+
+```ts title="Upcoming walks by leader"
+const page = await site.content.walks.list({
+	where: { leader: leaderId, startsAt: { gte: asOf } },
 	orderBy: { startsAt: "asc" },
-	include: { instructor: true },
+	include: { leader: true },
 	limit: 10,
 })
 ```
@@ -50,11 +62,11 @@ Published collections are read through `site.content`, which only ever returns p
 
 The query API must protect visibility and preserve the ordering of results.
 
-- **Reject a filter whose value is `undefined`.** If a site passes `instructor: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one instructor's courses silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all courses.
+- **Reject a filter whose value is `undefined`.** If a site passes `leader: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one leader's walks silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all walks.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
-- **Hide unpublished references.** If a course's instructor has no published revision, return `null` for both `instructorId` and the expanded `instructor` record. The stored reference is unaffected.
-- **Only include what was asked for.** Every result contains `instructorId`. The expanded `instructor` record is only there when the query uses `include`.
-- **Break ties when sorting.** Two courses can start at the same time, so sort by the requested field and then by record ID. Without that, a course can appear on two pages or on none.
+- **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. The stored reference is unaffected.
+- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`.
+- **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
 - **Tie each page cursor to its query.** The cursor for the next page is only valid for the same environment, collection, filters, and sort order. Check access again for every page. If records change while someone is paging, an item can still move between pages.
 
 ### Suggest missing indexes
@@ -63,27 +75,18 @@ Site authors declare indexes in the collection. An agent will often forget one, 
 
 The author adds the index to the source code, and it is deployed like any other schema change. Pakshi should not add indexes by itself, because every index makes writes more expensive.
 
-The two indexes in the example serve different pages. The first lists courses for one instructor in date order. The second lists all courses in date order, which the first cannot do efficiently.
+The two indexes in the example serve different pages. The first lists walks for one leader in date order. The second lists all walks in date order, which the first cannot do efficiently.
 
 ## Save against the version the person saw
 
-Two coordinators open the same booking. The first confirms a date. The second still has the old page open and confirms a different one. The second save must not quietly replace the first.
+In the club's [booking calendar](/group-walks#confirm-a-date-in-studio), two coordinators open the same pending request. One selects Tuesday, the other Friday. Only the first decision can succeed. The other coordinator must see the confirmed date before taking any further action.
 
 Every record therefore has a version that changes each time it is saved. The caller sends back the version it originally read.
 
-In a [staff action](/capabilities/identity#custom-staff-screens-and-actions), Abhyas checks who can confirm a booking and which dates are valid. The Runtime enforces the version check in the write, so a change after the initial read still causes a conflict.
+The [club's confirmation action](/group-walks#confirm-a-date-in-studio) checks the version twice. The first check detects edits that happened while the coordinator was reviewing the request. The second closes the gap between reading the record and updating it.
 
-```ts src/actions/confirm-booking.ts {11}
-const actor = await site.auth.requireStaff()
-if (!canConfirmBookings(actor)) return { status: "forbidden" }
-
-const booking = await site.data.bookings.get(id)
-if (!booking) return { status: "missing" }
-if (booking.version !== reviewedVersion) return { status: "conflict" }
-if (booking.status !== "pending") return { status: "conflict" }
-if (!booking.requestedDates.includes(date)) return { status: "invalid" }
-
-return site.data.bookings.update(id, {
+```ts title="Save only if the reviewed booking is still current" {2}
+return site.data.bookings.update(booking.id, {
 	ifVersion: reviewedVersion,
 	changes: { status: "confirmed", confirmedDate: date },
 })
@@ -111,7 +114,7 @@ Never merge a decision. Publishing, confirming, and deleting apply only to the e
 
 ## Protect the last seat
 
-Checking a booking's version protects that booking. It does not stop two different bookings from taking the same last seat, because neither one changes the other. Seats have to be protected by a value that every booking updates.
+A private group can agree on a date without taking a place from another group. Now suppose the club sells places on a Saturday walk with a limit of twelve. If two people try to take the last place, each has a different booking ID. Checking the two booking versions would let both succeed. Every reservation must also update the same availability record.
 
 | What must be true | How to write it |
 | --- | --- |
@@ -125,7 +128,7 @@ Checking a booking's version protects that booking. It does not stop two differe
 
 A counter increment counts each call separately. The SDK must never retry an increment automatically after a lost reply.
 
-A Runtime module must implement the reservation batch. Site code can change one record at a time, or add to a counter in one step, but it cannot yet save a booking and a seat count together. A site that sells a fixed number of seats therefore needs a module that owns both.
+A Runtime module must implement the reservation batch. Site code can change one record at a time, or add to a counter in one step, but it cannot yet save a booking and a seat count together. An [independent reservations module](/architecture/modules#ways-to-extend-pakshi) can own both.
 
 The SDK does not offer general transactions to site code. D1 cannot hold a transaction open while TypeScript makes a decision, and we don't want to imply that it can.
 
