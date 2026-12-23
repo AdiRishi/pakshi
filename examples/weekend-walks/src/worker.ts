@@ -1,3 +1,4 @@
+import { fileTypes } from "@pakshi/forms";
 import start from "@tanstack/react-start/server-entry";
 import type { Client } from "pakshi";
 import { createClient, type RuntimeBinding } from "pakshi/server";
@@ -19,6 +20,30 @@ interface Bindings {
 }
 
 const photoAddress = z.tuple([z.uuidv4(), z.enum(["small", "large"])]);
+
+const decimal = z
+  .string()
+  .regex(/^[1-9]\d*$/u)
+  .transform(Number)
+  .pipe(z.int());
+const encoded = z
+  .string()
+  .min(1)
+  .transform((value, context) => {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      context.addIssue({ code: "custom", message: "Invalid URL encoding." });
+      return z.NEVER;
+    }
+  });
+const upload = z.object({
+  revision: decimal,
+  size: decimal,
+  question: encoded,
+  filename: encoded,
+  type: z.enum(fileTypes),
+});
 
 const enquiry = z.object({
   revision: z.int().positive(),
@@ -65,7 +90,7 @@ export default {
       cookie: request.headers.get("Cookie") ?? undefined,
     });
     if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
-    if (url.pathname !== "/api/guest" && url.pathname !== "/api/group-enquiry") {
+    if (!["/api/guest", "/api/group-enquiry", "/api/group-enquiry/upload"].includes(url.pathname)) {
       return start.fetch(request, { context: { site } });
     }
     if (request.method !== "POST") return new Response(null, { status: 405 });
@@ -80,6 +105,19 @@ export default {
         `${cookie}=${credential}; Path=/; Secure; HttpOnly; SameSite=Strict`,
       );
       return new Response(null, { status: 204, headers });
+    }
+    if (url.pathname === "/api/group-enquiry/upload") {
+      const input = upload.safeParse({
+        revision: request.headers.get("X-Pakshi-Revision"),
+        size: request.headers.get("X-Pakshi-Size"),
+        question: request.headers.get("X-Pakshi-Question"),
+        filename: request.headers.get("X-Pakshi-Filename"),
+        type: request.headers.get("Content-Type"),
+      });
+      if (!input.success)
+        return Response.json({ status: "invalid", errors: { form: "file" } }, { headers });
+      const result = await site.forms.upload("group-enquiry", input.data, request);
+      return Response.json(result, { headers });
     }
     if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
       return new Response(null, { status: 415 });

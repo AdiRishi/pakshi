@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { checkEmail, EmailRoute } from "@repo/email-provider";
+import { hasFormFiles } from "@repo/module-plan";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
@@ -88,7 +89,8 @@ interface Runtime {
   name: string;
   source: string;
   databaseId: string;
-  mediaBucketName?: string | undefined;
+  mediaBucketName?: string;
+  formFilesBucketName?: string;
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
@@ -114,6 +116,24 @@ export function checkAuthSender({
   return authEmailFrom;
 }
 
+function bucketBindings({
+  config,
+  mediaBucketName,
+  formFilesBucketName,
+}: Pick<Runtime, "config" | "mediaBucketName" | "formFilesBucketName">) {
+  const bindings: Extract<WorkerBinding, { type: "r2_bucket" }>[] = [];
+  if (config.media) {
+    if (!mediaBucketName) throw new Error("Media requires a private R2 bucket.");
+    bindings.push({ name: "MEDIA", type: "r2_bucket", bucket_name: mediaBucketName });
+  }
+  if (hasFormFiles(config)) {
+    if (!formFilesBucketName || formFilesBucketName === mediaBucketName)
+      throw new Error("Forms requires a separate private R2 bucket for attachments.");
+    bindings.push({ name: "FORM_FILES", type: "r2_bucket", bucket_name: formFilesBucketName });
+  }
+  return bindings;
+}
+
 function runtimeBindings(runtime: Runtime) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
@@ -126,11 +146,8 @@ function runtimeBindings(runtime: Runtime) {
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },
+    ...bucketBindings(runtime),
   ];
-  if (config.media) {
-    if (!runtime.mediaBucketName) throw new Error("Media requires a private R2 bucket.");
-    bindings.push({ name: "MEDIA", type: "r2_bucket", bucket_name: runtime.mediaBucketName });
-  }
   if (config.auth) {
     if (
       !runtime.siteAuthSecret ||
@@ -272,25 +289,25 @@ const hasDeployment = Schema.is(
 
 export async function verifyRuntimeStorage(
   auth: CloudflareAuth,
-  target: WorkerTarget & {
-    databaseId: string;
-    bucketName?: string;
-    runId: string;
-    config: ReleaseBuild["config"];
-  } & ({ namespace: string } | { versionId: string }),
+  target: WorkerTarget &
+    Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config"> &
+    ({ namespace: string } | { versionId: string }),
 ) {
   const path = script(target);
   const settings = await cloudflare(auth, path + "/settings");
   if (!hasBindings(settings)) throw new Error("Cannot read the Runtime bindings.");
   const get = (name: string) => settings.bindings.find((b) => b.name === name);
   const db = get("DB");
-  const media = get("MEDIA");
+  const expected = bucketBindings(target);
+  const buckets = settings.bindings.filter(({ name }) => name === "MEDIA" || name === "FORM_FILES");
   if (
     db?.type !== "d1" ||
     db.id !== target.databaseId ||
-    (target.config.media
-      ? media?.type !== "r2_bucket" || !target.bucketName || media.bucket_name !== target.bucketName
-      : media !== undefined) ||
+    buckets.length !== expected.length ||
+    expected.some(({ name, bucket_name }) => {
+      const binding = get(name);
+      return binding?.type !== "r2_bucket" || binding.bucket_name !== bucket_name;
+    }) ||
     get("RUN_ID")?.text !== target.runId ||
     !isDeepStrictEqual(get("CONFIG")?.json, target.config)
   )

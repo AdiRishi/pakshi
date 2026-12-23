@@ -1,7 +1,11 @@
 import type * as Site from "@repo/forms-contract/site";
 import * as Schema from "effect/Schema";
 
+import { fileTypes, maxFileBytes } from "./questions.ts";
+
 const positive = Schema.Int.check(Schema.isGreaterThan(0));
+const fileType = Schema.Literals(fileTypes);
+const fileSize = positive.check(Schema.isLessThanOrEqualTo(maxFileBytes));
 const optionLabels = Schema.optionalKey(Schema.Record(Schema.String, Schema.NonEmptyString));
 const translation = Schema.Struct({
   label: Schema.optionalKey(Schema.NonEmptyString),
@@ -43,6 +47,12 @@ export const Question = Schema.Union([
     control: Schema.Literal("number"),
     min: Schema.optionalKey(Schema.Finite),
     max: Schema.optionalKey(Schema.Finite),
+  }),
+  Schema.Struct({
+    ...question,
+    control: Schema.Literal("file"),
+    accept: Schema.Array(fileType),
+    maxBytes: fileSize,
   }),
   Schema.Struct({ ...question, control: Schema.Literal("date") }),
   Schema.Struct({ ...question, control: Schema.Literal("checkbox") }),
@@ -112,18 +122,51 @@ const invalid = Schema.Struct({
   errors: Schema.Record(Schema.String, Schema.String),
 });
 
+const changed = Schema.Struct({ status: Schema.Literal("changed"), form: PublishedForm });
+const forbidden = Schema.Struct({ status: Schema.Literal("forbidden") });
+const attachment = {
+  filename: Schema.NonEmptyString.check(
+    Schema.isMaxLength(255),
+    Schema.isTrimmed(),
+    Schema.isPattern(/^[^/\\:\p{Cc}\p{Cf}\p{Cs}]+$/u),
+  ),
+  type: fileType,
+  size: fileSize,
+};
+export const UploadInput = Schema.Struct({
+  revision: positive,
+  question: Schema.NonEmptyString,
+  ...attachment,
+});
+export type UploadInput = typeof UploadInput.Type;
+
+export const UploadResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("uploaded"), id: Schema.String.check(Schema.isUUID(4)) }),
+  Schema.Struct({ status: Schema.Literal("limited") }),
+  changed,
+  invalid,
+  forbidden,
+]);
+export type UploadResult = typeof UploadResult.Type;
+
 export const SubmitResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("accepted"), receipt: Schema.NonEmptyString }),
-  Schema.Struct({ status: Schema.Literal("changed"), form: PublishedForm }),
+  changed,
   invalid,
   conflict,
-  Schema.Struct({ status: Schema.Literal("forbidden") }),
+  forbidden,
 ]);
 export type SubmitResult = typeof SubmitResult.Type;
 
 export interface SiteApi {
   guest(credential?: string): Promise<string>;
   get(formId: string): Promise<Site.PublishedForm | null>;
+  upload(
+    formId: string,
+    input: Site.UploadInput,
+    request: Request,
+    credential: string | undefined,
+  ): Promise<Site.UploadResult>;
   submit(
     formId: string,
     input: Site.SubmitInput,
@@ -178,6 +221,7 @@ const flags = { read: Schema.Boolean, archived: Schema.Boolean };
 
 export const SubmissionDetail = Schema.Struct({
   ...Submission.fields,
+  attachments: Schema.Record(Schema.String, Schema.Struct(attachment)),
   ...flags,
   notification: Schema.NullOr(Notification),
 });

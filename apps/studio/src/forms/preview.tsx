@@ -6,9 +6,12 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { controlClass, Field } from "../components/field.tsx";
-import { optionLabel } from "../format.ts";
+import { formatBytes, optionLabel } from "../format.ts";
 import { Language } from "../i18n/index.ts";
-import { runForm } from "./visitor.ts";
+import { describeTypes } from "./controls.ts";
+import type { FileQuestion } from "./files.ts";
+import { PreviewFile } from "./preview-file.tsx";
+import { runForm, type Files } from "./visitor.ts";
 
 type Answer = Answers[string];
 
@@ -24,6 +27,7 @@ interface PreviewProps {
 export function Preview({ questions, locale, editing }: PreviewProps) {
   const { t, i18n } = useTranslation();
   const [answers, setAnswers] = useState<Answers>({});
+  const [files, setFiles] = useState<Files>({});
   const [position, setPosition] = useState(0);
   const [checked, setChecked] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -33,9 +37,10 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
 
   // The visitor's words follow the form's language, and the rest of Studio keeps its own.
   const language = Language.safeParse(locale?.split("-")[0]);
-  const visitor = i18n.getFixedT(language.success ? language.data : i18n.language);
+  const spoken = language.success ? language.data : i18n.language;
+  const visitor = i18n.getFixedT(spoken);
 
-  const { steps, errors } = runForm(questions, answers, locale);
+  const { steps, errors } = runForm(questions, answers, locale, files);
   const current = Math.min(position, steps.length - 1);
   const step = steps[current];
 
@@ -59,6 +64,11 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
     setAnswers(blank ? rest : { ...rest, [id]: value });
   }
 
+  function attach(id: string, file: File | undefined) {
+    const { [id]: _previous, ...rest } = files;
+    setFiles(file ? { ...rest, [id]: file } : rest);
+  }
+
   function show(next: number) {
     flushSync(() => {
       setPosition(next);
@@ -77,7 +87,7 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
         setPosition(failing);
         setChecked(true);
       });
-      form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
+      form.current?.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid]")?.focus();
     } else if (current < steps.length - 1) {
       show(current + 1);
     } else {
@@ -87,6 +97,7 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
 
   function restart() {
     setAnswers({});
+    setFiles({});
     setFinished(false);
     setAttempt(attempt + 1);
     show(0);
@@ -99,7 +110,7 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
     <>
       <div className="flex min-h-8 items-start justify-between gap-4 px-1 pb-3">
         <p className="text-muted text-pretty">{t("forms.preview.help")}</p>
-        {(finished || position > 0 || Object.keys(answers).length > 0) && (
+        {(finished || position > 0 || Object.keys({ ...answers, ...files }).length > 0) && (
           <button
             type="button"
             onClick={restart}
@@ -162,12 +173,18 @@ export function Preview({ questions, locale, editing }: PreviewProps) {
                   // A new type needs a new input, because the old one can hold text it can't use.
                   key={`${question.id} ${question.control}`}
                   t={visitor}
+                  locale={spoken}
                   question={question}
                   value={Object.hasOwn(answers, question.id) ? answers[question.id] : undefined}
+                  file={Object.hasOwn(files, question.id) ? files[question.id] : undefined}
                   error={
-                    checked && Object.hasOwn(errors, question.id) ? errors[question.id] : undefined
+                    (checked || Object.hasOwn(files, question.id)) &&
+                    Object.hasOwn(errors, question.id)
+                      ? errors[question.id]
+                      : undefined
                   }
                   onChange={(value) => answer(question.id, value)}
+                  onFile={(file) => attach(question.id, file)}
                 />
               ))}
             </div>
@@ -192,7 +209,8 @@ function placeOf(steps: ReturnType<typeof runForm>["steps"], id: string) {
   return steps.findIndex((step) => step.questions.some((question) => question.id === id));
 }
 
-function describeAnswerError(t: TFunction, question: Question, code: string) {
+function describeAnswerError(t: TFunction, question: Question, code: string, locale: string) {
+  if (question.control === "file") return describeFileError(t, question, code, locale);
   switch (code) {
     case "min":
     case "max":
@@ -219,12 +237,28 @@ function describeAnswerError(t: TFunction, question: Question, code: string) {
   }
 }
 
+function describeFileError(t: TFunction, question: FileQuestion, code: string, locale: string) {
+  switch (code) {
+    case "fileType":
+      return t("forms.preview.error.fileType", { types: describeTypes(question, locale) });
+    case "fileSize":
+      return t("forms.preview.error.fileSize", { size: formatBytes(question.maxBytes, locale) });
+    case "fileEmpty":
+      return t("forms.preview.error.fileEmpty");
+    default:
+      return t("forms.preview.error.file");
+  }
+}
+
 interface PreviewQuestionProps {
   t: TFunction;
+  locale: string;
   question: Question;
   value: Answer | undefined;
+  file: File | undefined;
   error: string | undefined;
   onChange: (value: Answer | undefined) => void;
+  onFile: (file: File | undefined) => void;
 }
 
 const inputProps = {
@@ -235,12 +269,35 @@ const inputProps = {
   date: { type: "date" },
 } as const;
 
-function PreviewQuestion({ t, question, value, error: code, onChange }: PreviewQuestionProps) {
+function PreviewQuestion({
+  t,
+  locale,
+  question,
+  value,
+  file,
+  error: code,
+  onChange,
+  onFile,
+}: PreviewQuestionProps) {
   const { control, help, required } = question;
   const label = question.label || t("forms.untitled");
   const tag = required ? undefined : t("common.optional");
-  const error = code && describeAnswerError(t, question, code);
+  const error = code && describeAnswerError(t, question, code, locale);
 
+  if (control === "file") {
+    return (
+      <PreviewFile
+        t={t}
+        locale={locale}
+        question={question}
+        label={label}
+        tag={tag}
+        file={file}
+        error={error}
+        onChange={onFile}
+      />
+    );
+  }
   if (control === "checkbox") {
     return (
       <CheckRow label={label} note={error || help} failed={Boolean(error)}>

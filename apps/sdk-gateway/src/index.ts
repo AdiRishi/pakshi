@@ -50,6 +50,10 @@ export default class Gateway
     return this.#connection().runtime.get(...args);
   }
 
+  upload(...args: Parameters<SiteApi["upload"]>) {
+    return this.#connection().runtime.upload(...args);
+  }
+
   submit(...args: Parameters<SiteApi["submit"]>) {
     return this.#connection().runtime.submit(...args);
   }

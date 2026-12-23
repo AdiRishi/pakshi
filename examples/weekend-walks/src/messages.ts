@@ -1,5 +1,6 @@
 import type { Question } from "@pakshi/forms";
 
+import { describeSize, describeTypes } from "./files";
 import type { Locale } from "./locale";
 
 const en = {
@@ -62,6 +63,12 @@ const en = {
   optional: "Optional",
   chooseOption: "Choose an option",
   charactersUsed: (used: number, limit: number) => `${used} of ${limit} characters`,
+  chooseFile: "Choose a file",
+  replaceFile: "Replace",
+  removeFile: "Remove",
+  fileLimits: (types: string, size: string) => `${types}, up to ${size}`,
+  uploading: "Uploading…",
+  cancelUpload: "Cancel",
   yes: "Yes",
   no: "No",
   firstStep: "Your enquiry",
@@ -95,6 +102,19 @@ const en = {
     phone: "Enter a full phone number, such as 020 7946 0018.",
     url: "Enter a full web address, such as https://example.com.",
     date: "Enter a full date, with the day, month and year.",
+    file: "Choose a file.",
+    fileType: (types: string) => `Choose a ${types} file.`,
+    fileSize: (size: string) => `Choose a file no larger than ${size}.`,
+    fileEmpty: "This file is empty. Choose another one.",
+    fileRefused:
+      "We can't accept this file. It may be damaged, locked with a password or saved under the wrong type. Save a new copy or choose another file.",
+    fileLimited:
+      "We can't take more files right now. Try again in an hour, when we've cleared the ones that weren't sent.",
+    fileForbidden: "We couldn't verify this upload. Allow cookies for this site, then try again.",
+    fileUnsent:
+      "This file didn't upload. Check your connection and try again. If it still fails, choose the file again.",
+    fileExpired:
+      "We no longer have this file, because we only keep unsent files for an hour. Continue to upload it again, or choose another one.",
     other: "Check this answer.",
   },
   draft: "Draft preview",
@@ -175,6 +195,12 @@ const fr: Messages = {
   optional: "Facultatif",
   chooseOption: "Choisissez une option",
   charactersUsed: (used, limit) => `${used} caractères sur ${limit}`,
+  chooseFile: "Choisir un fichier",
+  replaceFile: "Remplacer",
+  removeFile: "Retirer",
+  fileLimits: (types, size) => `${types}, ${size} au plus`,
+  uploading: "Envoi du fichier…",
+  cancelUpload: "Annuler",
   yes: "Oui",
   no: "Non",
   firstStep: "Votre demande",
@@ -210,6 +236,20 @@ const fr: Messages = {
     phone: "Saisissez un numéro de téléphone complet, par exemple 01 99 00 12 34.",
     url: "Saisissez une adresse web complète, par exemple https://example.com.",
     date: "Saisissez une date complète, avec le jour, le mois et l'année.",
+    file: "Choisissez un fichier.",
+    fileType: (types) => `Choisissez un fichier ${types}.`,
+    fileSize: (size) => `Choisissez un fichier de ${size} au plus.`,
+    fileEmpty: "Ce fichier est vide. Choisissez-en un autre.",
+    fileRefused:
+      "Nous ne pouvons pas accepter ce fichier. Il est peut-être endommagé, protégé par un mot de passe ou enregistré sous un mauvais type. Enregistrez une nouvelle copie ou choisissez un autre fichier.",
+    fileLimited:
+      "Nous ne pouvons pas recevoir d'autres fichiers pour le moment. Réessayez dans une heure, quand nous aurons supprimé ceux qui n'ont pas été envoyés.",
+    fileForbidden:
+      "Nous n'avons pas pu vérifier ce fichier. Autorisez les cookies pour ce site, puis réessayez.",
+    fileUnsent:
+      "Ce fichier n'a pas été envoyé. Vérifiez votre connexion internet et réessayez. Si le problème persiste, choisissez à nouveau le fichier.",
+    fileExpired:
+      "Nous n'avons plus ce fichier, car nous gardons les fichiers non envoyés pendant une heure seulement. Continuez pour le renvoyer, ou choisissez-en un autre.",
     other: "Vérifiez cette réponse.",
   },
   draft: "Aperçu du brouillon",
@@ -239,7 +279,7 @@ export function describeProblem(code: string, question: Question, locale: Locale
       if (question.control === "choice" || question.control === "multiChoice") {
         return t.requiredChoice;
       }
-      return t.required;
+      return question.control === "file" ? t.file : t.required;
     case "min":
     case "max":
       return "min" in question || "max" in question ? t[code](limit(question[code])) : t.other;
@@ -255,6 +295,19 @@ export function describeProblem(code: string, question: Question, locale: Locale
     case "choice":
     case "multiChoice":
       return t.requiredChoice;
+    case "fileType":
+      return question.control === "file" ? t.fileType(describeTypes(question, locale)) : t.other;
+    case "fileSize":
+      return question.control === "file"
+        ? t.fileSize(describeSize(question.maxBytes, locale))
+        : t.other;
+    case "fileEmpty":
+    case "fileRefused":
+    case "fileLimited":
+    case "fileForbidden":
+    case "fileUnsent":
+    case "fileExpired":
+      return t[code];
     default:
       return t.other;
   }

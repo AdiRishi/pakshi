@@ -19,7 +19,9 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/email-service": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "image-size": "catalog:",
+    "pdf-lib": "1.17.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
@@ -27,6 +29,7 @@
     "@pakshi/email-runtime": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/static-image": "workspace:*",
     "@repo/test-inbox": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

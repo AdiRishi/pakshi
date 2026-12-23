@@ -390,12 +390,11 @@ async function accept(invitation: Response, name: string) {
   return { headers: { Cookie, Origin: "https://control" }, session: await result.json<Session>() };
 }
 
-it("uses current project grants and sends only verified staff details to the Runtime", async () => {
+async function inviteInboxReader() {
   const admin = await accept(
     await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
     "Lee",
   );
-  expect(admin.session.modules).toEqual(["forms", "content", "media"]);
   const reader = await accept(
     await post("invitations", admin.headers, {
       email: "reader@example.com",
@@ -403,6 +402,12 @@ it("uses current project grants and sends only verified staff details to the Run
     }),
     "Guide",
   );
+  return { admin, reader };
+}
+
+it("uses current project grants and sends only verified staff details to the Runtime", async () => {
+  const { admin, reader } = await inviteInboxReader();
+  expect(admin.session.modules).toEqual(["forms", "content", "media"]);
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,
@@ -438,6 +443,34 @@ it("uses current project grants and sends only verified staff details to the Run
   );
   expect(removal.ok).toBe(true);
   expect((await send(inbox())).status).toBe(401);
+});
+
+it("only forwards attachment downloads for current inbox readers in the same project", async () => {
+  const { admin, reader } = await inviteInboxReader();
+  const path = "attachments/first?question=..";
+  const headers = { ...reader.headers, "X-Pakshi-Permissions": '["inbox.read"]' };
+  const download = (base = staffBase) => send(new Request(base + path, { headers }));
+  expect(await (await download()).json()).toMatchObject({
+    path: "/attachments/first",
+    search: "?question=..",
+    environment: "production",
+    authorization: "Bearer runtime-credential",
+    staff: reader.session.id,
+    permissions: '["inbox.read"]',
+    cookie: null,
+  });
+  expect((await download("https://control/projects/other/staff/")).status).toBe(401);
+  expect((await send(new Request(staffBase + path))).status).toBe(401);
+  expect((await post(path, headers, {})).status).toBe(403);
+  const change = await send(
+    new Request(staffBase + "team/" + reader.session.id, {
+      method: "PUT",
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ permissions: ["inbox.manage", "media.manage", "forms.edit"] }),
+    }),
+  );
+  expect(change.ok).toBe(true);
+  expect((await download()).status).toBe(403);
 });
 
 it("serves Studio under the staff prefix and stops serving expired previews", async () => {

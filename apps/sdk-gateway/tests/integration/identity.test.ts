@@ -4,6 +4,9 @@ import { expect, it } from "vitest";
 
 import Gateway from "../../src/index.ts";
 
+const photo =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC";
+
 function gateway(props: { project: string; environment: string; runtime: string; nonce?: string }) {
   return new Gateway(Object.assign(createExecutionContext(), { props }), {
     ENVIRONMENT: "preview",
@@ -56,6 +59,19 @@ function gateway(props: { project: string; environment: string; runtime: string;
           async get() {
             return null;
           },
+          async upload(form, input, request, credential) {
+            if (name !== "runtime-preview-walks" || credential !== "guest") {
+              return { status: "forbidden" };
+            }
+            if (
+              form !== "enquiry" ||
+              input.question !== "photo" ||
+              (await request.bytes()).toBase64() !== photo
+            ) {
+              return { status: "invalid", errors: { photo: "file" } };
+            }
+            return { status: "uploaded", id: "0143a39d-383d-4ab9-8bd3-21c8216640d7" };
+          },
           async submit() {
             return { status: "forbidden" };
           },
@@ -67,6 +83,27 @@ function gateway(props: { project: string; environment: string; runtime: string;
 
 const target = { project: "walks", environment: "preview", runtime: "runtime-preview-walks" };
 const preview = { ...target, nonce: "a".repeat(64) };
+
+it("forwards a guest upload only to its bound project", async () => {
+  const body = Uint8Array.fromBase64(photo);
+  const input = {
+    revision: 1,
+    question: "photo",
+    filename: "walk.png",
+    type: "image/png",
+    size: body.length,
+  } as const;
+  const request = new Request("https://site/upload", { method: "POST", body });
+  const other = gateway({ ...preview, project: "other" });
+  await expect(async () => other.upload("enquiry", input, request, "guest")).rejects.toThrow(
+    "Invalid Runtime identity",
+  );
+  const api = gateway(preview);
+  expect(await api.upload("enquiry", input, request, await api.guest())).toEqual({
+    status: "uploaded",
+    id: "0143a39d-383d-4ab9-8bd3-21c8216640d7",
+  });
+});
 
 it.each([
   ["a".repeat(64), "3f226bc842d691c8a040ae760b181e771f3ef104b3aea7dce2e0343a06533da1"],

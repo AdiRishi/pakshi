@@ -250,7 +250,7 @@ await test("the rehearsal refuses existing destinations, symlinks and changed ob
   await assert.rejects(restoreBackup({ archive, directory: fresh }), /ordinary archive file/);
   unlinkSync(object);
   writeFileSync(object, "other");
-  await assert.rejects(restoreBackup({ archive, directory: fresh }), /media checksums/);
+  await assert.rejects(restoreBackup({ archive, directory: fresh }), /object checksums/);
   assert.equal(existsSync(fresh), false);
 });
 
@@ -362,5 +362,83 @@ await test("the rehearsal rejects database corruption before opening a copy", as
   chmodSync(path, 0o600);
   writeFileSync(path, "damaged");
   await assert.rejects(restoreBackup({ archive, directory }), /database checksum/);
+  assert.equal(existsSync(directory), false);
+});
+
+const claimed = "8846f6d1-e739-4e42-850b-f7f06c4489fc";
+const receipt = "a924abd2-983b-4d87-b5be-4494e31ef2da";
+const registration = sealBuild({
+  ...build,
+  config: {
+    forms: {
+      id: "forms",
+      definitions: {
+        registration: { controls: ["file"], required: {}, initialQuestions: [] },
+      },
+    },
+  },
+});
+
+function registrationBackup(directory: string, bytes: string) {
+  const source: BackupSource = {
+    async exportDatabase(tables) {
+      assert.ok(tables.includes("forms_uploads"));
+      const sql = stream(`
+        CREATE TABLE forms_revisions(form TEXT,revision INTEGER,questions TEXT,PRIMARY KEY(form,revision)) STRICT;
+        INSERT INTO forms_revisions VALUES('registration',1,'[{"id":"document","control":"file","label":"Document","accept":["application/pdf"],"maxBytes":1024}]');
+        CREATE TABLE forms_drafts(form TEXT PRIMARY KEY,version INTEGER,questions TEXT) STRICT;
+        CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY,form TEXT,revision INTEGER,owner TEXT,answers TEXT) STRICT;
+        INSERT INTO forms_submissions VALUES('${receipt}','registration',1,'owner','{"document":"${claimed}"}');
+        CREATE TABLE forms_inbox(receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),read INTEGER,archived INTEGER) STRICT;
+        INSERT INTO forms_inbox VALUES('${receipt}',0,0);
+        CREATE TABLE forms_uploads(id TEXT PRIMARY KEY,form TEXT,revision INTEGER,question TEXT,owner TEXT,
+          filename TEXT,type TEXT,size INTEGER,expires_at INTEGER,status TEXT,receipt TEXT REFERENCES forms_submissions(receipt),
+          UNIQUE(receipt, question),FOREIGN KEY(form, revision) REFERENCES forms_revisions(form, revision),
+          CHECK(receipt IS NULL OR status='ready')) STRICT;
+        CREATE INDEX forms_pending_uploads ON forms_uploads(expires_at,owner,size) WHERE receipt IS NULL;
+        INSERT INTO forms_uploads VALUES('${claimed}','registration',1,'document','owner','proof.pdf','application/pdf',5,1,'ready','${receipt}');
+        INSERT INTO forms_uploads VALUES('${active}','registration',1,'document','other','unclaimed.pdf','application/pdf',5,2,'ready',NULL);
+        INSERT INTO forms_uploads VALUES('${archived}','registration',1,'document','other','pending.pdf','application/pdf',5,3,'writing',NULL);
+      `);
+      return { bookmark: "registration-checkpoint", sql };
+    },
+    async readObject(key) {
+      assert.equal(key, `forms/${claimed}`);
+      return stream(bytes);
+    },
+  };
+  return createBackup({ directory, identity, build: registration, source });
+}
+
+await test("only claimed attachments and their rows survive backup and restore", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "attachments-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const report = await registrationBackup(archive, "%PDF-");
+  assert.equal(report.counts.forms_uploads, 1);
+  assert.equal(report.objects, 1);
+  assert.equal(report.bytes, 5);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  assert.deepEqual(readdirSync(join(directory, "forms")), [claimed]);
+  assert.equal(readFileSync(join(directory, "forms", claimed), "utf8"), "%PDF-");
+  using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(
+    db.prepare("SELECT receipt FROM forms_uploads WHERE id=?").get(claimed)?.receipt,
+    receipt,
+  );
+});
+
+await test("attachment size mismatches and same-size corruption leave no partial recovery", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "damaged-attachments-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  await assert.rejects(registrationBackup(archive, "%PDF"), /incomplete/);
+  await assert.rejects(registrationBackup(archive, "%PDF-1"), /exceeds/);
+  assert.deepEqual(readdirSync(temp.path), []);
+  await registrationBackup(archive, "%PDF-");
+  const file = join(archive, "forms", claimed);
+  chmodSync(file, 0o600);
+  writeFileSync(file, "other");
+  await assert.rejects(restoreBackup({ archive, directory }), /object checksums/);
   assert.equal(existsSync(directory), false);
 });

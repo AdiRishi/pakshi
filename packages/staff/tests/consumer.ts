@@ -1,5 +1,7 @@
 import {
+  fileTypes,
   localizeQuestion,
+  maxFileBytes,
   projectForm,
   validateQuestions,
   type Answers,
@@ -25,10 +27,20 @@ export async function previewChoices(staff: StaffClient, form: FormSummary) {
   return first;
 }
 
+export const waiver: Question = {
+  id: "waiver",
+  control: "file",
+  label: "Signed waiver",
+  accept: [...fileTypes],
+  maxBytes: maxFileBytes,
+};
+
 export async function reviewSubmission(staff: StaffClient, receipt: string) {
-  const { questions, answers, locale } = await staff.open(receipt);
+  const { questions, answers, locale, attachments } = await staff.open(receipt);
   return questions.map((question) => ({
     label: localizeQuestion(question, locale).label,
-    answer: answers[question.id],
+    answer: Object.hasOwn(attachments, question.id)
+      ? staff.attachmentUrl(receipt, question.id)
+      : answers[question.id],
   }));
 }

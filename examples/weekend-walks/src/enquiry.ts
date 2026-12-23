@@ -4,23 +4,35 @@ import {
   type Question,
   type SubmitInput,
   type SubmitResult,
+  type UploadResult,
   projectForm,
 } from "@pakshi/forms";
 
+import {
+  type Attachment,
+  type FileQuestion,
+  attach,
+  continueAsGuest,
+  fileProblem,
+  isUploaded,
+} from "./files";
 import type { Locale } from "./locale";
 
-/** The values a field would post. A ticked checkbox has one, and an empty field has none. */
+/** The values a field would post. A ticked checkbox has one, a file has its name, and an empty field has none. */
 export type Entry = readonly string[];
 
 export interface Enquiry {
   form: PublishedForm;
   /** Includes answers to questions that are hidden for now. */
   entries: ReadonlyMap<string, Entry>;
+  /** The files behind the names in `entries`, by question. */
+  attachments: ReadonlyMap<string, Attachment>;
   /** Every step before this one is valid. */
   step: number;
   problems: ReadonlyMap<string, string>;
   submission:
     | { status: "idle" | "sending" }
+    | { status: "uploading"; filename: string; progress: number; upload: AbortController }
     | { status: "retry"; attempt: SubmitInput }
     | SubmitResult;
 }
@@ -29,6 +41,7 @@ export function startEnquiry(form: PublishedForm): Enquiry {
   return {
     form,
     entries: new Map(),
+    attachments: new Map(),
     step: 0,
     problems: new Map(),
     submission: { status: "idle" },
@@ -64,7 +77,7 @@ export function formLocale(form: PublishedForm, locale: Locale) {
 }
 
 /** The steps, answers and errors the visitor can see. */
-export function projectEnquiry({ form, entries }: Enquiry, locale?: Locale) {
+export function projectEnquiry({ form, entries, attachments }: Enquiry, locale?: Locale) {
   const answers = Object.fromEntries(
     form.questions.flatMap((question) => {
       const answer = readEntry(question, entries.get(question.id));
@@ -72,7 +85,17 @@ export function projectEnquiry({ form, entries }: Enquiry, locale?: Locale) {
     }),
   );
   const projection = projectForm(form.questions, answers, locale);
-  return { ...projection, errors: new Map(Object.entries(projection.errors)) };
+  const errors = new Map(Object.entries(projection.errors));
+  const questions = projection.steps.flatMap((step) => step.questions);
+  const attached = questions.flatMap((question) => {
+    const attachment = attachments.get(question.id);
+    return question.control === "file" && attachment ? [{ question, attachment }] : [];
+  });
+  for (const { question, attachment } of attached) {
+    const problem = fileProblem(question, attachment);
+    if (problem) errors.set(question.id, problem);
+  }
+  return { ...projection, errors, attached };
 }
 
 export function answerQuestion(enquiry: Enquiry, id: string, entry: Entry): Enquiry {
@@ -81,7 +104,46 @@ export function answerQuestion(enquiry: Enquiry, id: string, entry: Entry): Enqu
   return { ...enquiry, entries: new Map(enquiry.entries).set(id, entry), problems };
 }
 
-const picked = new Set<Question["control"]>(["checkbox", "choice", "multiChoice"]);
+export function chooseFile(
+  enquiry: Enquiry,
+  question: FileQuestion,
+  file: File | undefined,
+): Enquiry {
+  const attachments = new Map(enquiry.attachments);
+  attachments.delete(question.id);
+  if (!file) return { ...answerQuestion(enquiry, question.id, []), attachments };
+  const attachment = attach(file);
+  attachments.set(question.id, attachment);
+  const answered = answerQuestion(enquiry, question.id, [attachment.filename]);
+  const problem = fileProblem(question, attachment);
+  return {
+    ...answered,
+    attachments,
+    problems: problem ? new Map(answered.problems).set(question.id, problem) : answered.problems,
+  };
+}
+
+/** Files the server doesn't hold yet, or no longer accepts, in every step up to this one. */
+export function filesToUpload(enquiry: Enquiry, step: number) {
+  const { steps, attached } = projectEnquiry(enquiry);
+  const reached = new Set(steps.slice(0, step + 1).flatMap(({ questions }) => questions));
+  return attached.filter(
+    ({ question, attachment }) =>
+      reached.has(question) && !isUploaded(attachment, enquiry.form.revision),
+  );
+}
+
+export function keepUpload(enquiry: Enquiry, question: string, id: string): Enquiry {
+  const attachment = enquiry.attachments.get(question);
+  if (!attachment) return enquiry;
+  const upload = { id, revision: enquiry.form.revision, at: Date.now() };
+  return {
+    ...enquiry,
+    attachments: new Map(enquiry.attachments).set(question, { ...attachment, upload }),
+  };
+}
+
+const picked = new Set<Question["control"]>(["checkbox", "choice", "multiChoice", "file"]);
 const limits = new Set(["min", "max", "maxLength"]);
 
 /** Limits don't rule an answer out, so the visitor can shorten a long message instead of retyping it. */
@@ -108,7 +170,8 @@ function moveToNewQuestions(enquiry: Enquiry, form: PublishedForm): Enquiry {
     const entry = enquiry.entries.get(question.id);
     if (before && entry && stillFits(question, entry, before)) entries.set(question.id, entry);
   }
-  const moved = { ...enquiry, form, entries };
+  const attachments = new Map([...enquiry.attachments].filter(([id]) => entries.has(id)));
+  const moved = { ...enquiry, form, entries, attachments };
   const { steps, errors } = projectEnquiry(moved);
   const needsReview = steps.findIndex((step) =>
     step.questions.some(
@@ -125,6 +188,30 @@ function moveToNewQuestions(enquiry: Enquiry, form: PublishedForm): Enquiry {
   };
 }
 
+function showProblems(enquiry: Enquiry, problems: Enquiry["problems"]): Enquiry {
+  const step = projectEnquiry(enquiry).steps.findIndex(({ questions }) =>
+    questions.some(({ id }) => problems.has(id)),
+  );
+  return { ...enquiry, problems, step: step < 0 ? enquiry.step : step };
+}
+
+const uploadProblems = {
+  invalid: "fileRefused",
+  limited: "fileLimited",
+  forbidden: "fileForbidden",
+  lost: "fileUnsent",
+};
+
+export function settleFailedUpload(
+  enquiry: Enquiry,
+  question: string,
+  result: Exclude<UploadResult, { status: "uploaded" }> | { status: "lost" },
+): Enquiry {
+  if (result.status === "changed") return settleEnquiry(enquiry, result);
+  const problems = new Map([[question, uploadProblems[result.status]]]);
+  return { ...showProblems(enquiry, problems), submission: { status: "idle" } };
+}
+
 export function settleEnquiry(enquiry: Enquiry, result: SubmitResult): Enquiry {
   switch (result.status) {
     case "accepted":
@@ -133,15 +220,13 @@ export function settleEnquiry(enquiry: Enquiry, result: SubmitResult): Enquiry {
       return { ...moveToNewQuestions(enquiry, result.form), submission: result };
     case "invalid": {
       const problems = new Map(Object.entries(result.errors));
-      const step = projectEnquiry(enquiry).steps.findIndex(({ questions }) =>
-        questions.some(({ id }) => problems.has(id)),
-      );
-      return {
-        ...enquiry,
-        problems,
-        step: step < 0 ? enquiry.step : step,
-        submission: result,
-      };
+      const attachments = new Map(enquiry.attachments);
+      for (const [id, { file, filename }] of enquiry.attachments) {
+        if (!problems.has(id)) continue;
+        problems.set(id, "fileExpired");
+        attachments.set(id, { file, filename });
+      }
+      return { ...showProblems({ ...enquiry, attachments }, problems), submission: result };
     }
     default:
       return { ...enquiry, submission: result };
@@ -149,22 +234,19 @@ export function settleEnquiry(enquiry: Enquiry, result: SubmitResult): Enquiry {
 }
 
 /** Each call starts a new attempt. Retry the same attempt after a lost reply. */
-export function newAttempt(
-  { revision }: PublishedForm,
-  answers: Answers,
-  locale?: Locale,
-): SubmitInput {
+export function newAttempt(enquiry: Enquiry, locale?: Locale): SubmitInput {
+  const { answers, attached } = projectEnquiry(enquiry);
+  const uploads = attached.map(({ question, attachment }) => [question.id, attachment.upload?.id]);
   return {
-    revision,
+    revision: enquiry.form.revision,
     idempotencyKey: crypto.randomUUID(),
-    answers,
+    answers: { ...answers, ...Object.fromEntries(uploads) },
     ...(locale && { locale }),
   };
 }
 
 export async function sendEnquiry(attempt: SubmitInput): Promise<SubmitResult> {
-  const guest = await fetch("/api/guest", { method: "POST" });
-  if (!guest.ok) throw new Error("Guest unavailable");
+  await continueAsGuest();
   const response = await fetch("/api/group-enquiry", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

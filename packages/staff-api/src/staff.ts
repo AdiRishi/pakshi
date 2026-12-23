@@ -34,7 +34,15 @@ interface StaffServices {
   readonly forms:
     | Pick<
         ReturnType<typeof makeForms>,
-        "overview" | "draft" | "saveDraft" | "publish" | "list" | "open" | "inbox" | "mark"
+        | "overview"
+        | "draft"
+        | "saveDraft"
+        | "publish"
+        | "list"
+        | "open"
+        | "download"
+        | "inbox"
+        | "mark"
       >
     | undefined;
   readonly notifications:
@@ -173,6 +181,12 @@ const route = Effect.fnUntraced(function* (
     const receipt = yield* decodeId(id);
     const change = yield* decodeChange(yield* body);
     return (yield* forms.mark(receipt, change)) ? new Response(null, { status: 204 }) : notFound();
+  }
+  if (resource === "attachments" && action === undefined && method === "GET") {
+    const question = searchParams.get("question");
+    if (!question || searchParams.size !== 1) return notFound();
+    const receipt = yield* decodeId(id);
+    return (yield* forms.download(receipt, question)) ?? notFound();
   }
   if (resource === "submissions") {
     const receipt = yield* decodeId(id);

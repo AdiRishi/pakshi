@@ -1,5 +1,8 @@
 {
   "extends": "@repo/typescript-config/base.json",
-  "compilerOptions": { "noEmit": true },
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ESNext", "DOM"]
+  },
   "include": ["consumer.ts"]
 }

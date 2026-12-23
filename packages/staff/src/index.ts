@@ -44,7 +44,7 @@ export {
   type Session,
 } from "@repo/permissions";
 
-export { validateQuestions } from "@repo/forms-contract/projection";
+export { fileTypes, maxFileBytes, validateQuestions } from "@repo/forms-contract/projection";
 
 type Editable<T> = { -readonly [Key in keyof T]: Editable<T[Key]> };
 export type Control = Forms.Control;
@@ -260,8 +260,16 @@ export function createStaffClient(base: URL) {
     inbox(query: InboxQuery = {}) {
       return request<InboxPage>("inbox?" + search(query));
     },
-    open(receipt: string) {
-      return request<SubmissionDetail>("submissions/" + segment(receipt));
+    async open(receipt: string) {
+      const detail = await request<SubmissionDetail>("submissions/" + segment(receipt));
+      // Managed Studio can run against a Runtime deployed before file questions.
+      detail.attachments ??= {};
+      return detail;
+    },
+    attachmentUrl(receipt: string, questionId: string) {
+      const url = new URL("attachments/" + segment(receipt), base);
+      url.searchParams.set("question", questionId);
+      return url.href;
     },
     async mark(receipt: string, change: Forms.InboxChange) {
       await send("inbox/" + segment(receipt), "PATCH", change);

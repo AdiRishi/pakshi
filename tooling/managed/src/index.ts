@@ -7,7 +7,7 @@ import { createControl } from "@repo/cloud-client";
 import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/deploy";
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
-import { installedStorage, provisionDatabase, provisionMedia } from "@repo/provision";
+import { installedStorage, provisionBuckets, provisionDatabase } from "@repo/provision";
 import { siteAuthSecret } from "@repo/provision/site-secret";
 import {
   activeDeployment,
@@ -65,7 +65,7 @@ async function main() {
     name: host.host + "-" + runtime,
   };
   async function verifiedStorage(build: ReleaseBuild) {
-    const storage = await installedStorage(environmentTarget, Boolean(build.config.media));
+    const storage = await installedStorage(environmentTarget, build.config);
     const runtimeVersion = await verifyRuntimeStorage(auth, {
       ...storage,
       name: runtime,
@@ -187,7 +187,7 @@ async function main() {
       source: await bundle("packages/runtime-worker/src/index.ts"),
       namespace: namespace.runtimes,
       databaseId,
-      mediaBucketName: build.config.media ? await provisionMedia(environmentTarget) : undefined,
+      ...(await provisionBuckets(environmentTarget, build.config)),
       config: build.config,
       siteOrigin: "https://" + hostname,
       siteAuthSecret: build.config.auth
