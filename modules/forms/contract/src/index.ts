@@ -99,6 +99,7 @@ export const FormSummary = Schema.Struct({
   controls: FormDefinition.fields.controls,
   required: FormDefinition.fields.required,
   notification: Schema.NullOr(Schema.NonEmptyString),
+  operations: Schema.optionalKey(Schema.Array(Schema.Literals(["export", "retention"]))),
 });
 export type FormSummary = typeof FormSummary.Type;
 
