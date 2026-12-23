@@ -115,7 +115,7 @@ export function VisitorPage({
           ))}
       </SiteHeader>
       {session.status === "signed-in" ? (
-        <main key={session.visitor.email}>
+        <main key={session.visitor.id}>
           {children({
             visitor: session.visitor,
             locale,

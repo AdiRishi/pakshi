@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Locale } from "./locale";
 
-const user = z.object({ email: z.string() });
+const user = z.object({ id: z.string(), email: z.string() });
 const session = z.object({ user: user.nullable() });
 const signIn = z.union([z.object({ mfaRequired: z.literal(true) }), z.object({ user })]);
 const security = z.object({ passwordEnabled: z.boolean(), mfaEnabled: z.boolean() });

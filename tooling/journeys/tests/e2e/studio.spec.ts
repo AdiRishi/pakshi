@@ -13,6 +13,7 @@ import {
 } from "../group-enquiry.ts";
 import { authenticatedResponse } from "../http.ts";
 import { launch, test } from "../installed-site.ts";
+import { signInVisitor } from "../visitor.ts";
 import { photo } from "./photo.ts";
 
 const email = "owner@example.com";
@@ -259,19 +260,7 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   expect((await visitor.get(url.href)).status()).toBe(401);
   const contact = "party@example.com";
   await page.goto(new URL("/en/request-a-date", run.site).href);
-  await page.getByLabel("Your email").fill(contact);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  const input = page.getByLabel("Your six-digit code", { exact: true });
-  await expect(input).toBeVisible();
-  const { messages } = Schema.decodeUnknownSync(
-    Schema.Struct({
-      messages: Schema.Array(Schema.Struct({ email: Schema.String, code: Schema.String })),
-    }),
-  )(await (await run.staff.get("/test-auth-inbox")).json());
-  const message = messages.find((item) => item.email === contact);
-  if (!message) throw new Error("Missing test message");
-  await input.fill(message.code);
-  await input.press("Enter");
+  await signInVisitor(page, run.staff, contact);
   await page.getByLabel("How many people are coming?").fill("5");
   await page.getByRole("button", { name: "Next month" }).click();
   const days = page.getByRole("grid").getByRole("button");
@@ -286,6 +275,7 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   const proposal = Schema.decodeUnknownSync(
     Schema.Struct({
       key: Schema.String,
+      expectedVisitorId: Schema.String,
       places: Schema.Int,
       requestedDates: Schema.Tuple([Schema.String, Schema.String]),
     }),
