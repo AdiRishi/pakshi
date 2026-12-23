@@ -259,6 +259,70 @@ await test("an incomplete Forms schema or export cannot pass as a legacy backup"
   assert.deepEqual(readdirSync(temp.path), []);
 });
 
+const webhookBuild = sealBuild({
+  ...build,
+  config: { forms: { ...forms, webhook: "registrations" } },
+});
+const webhookHistory = `CREATE TABLE forms_webhook_deliveries(
+  delivery_id TEXT PRIMARY KEY,receipt TEXT NOT NULL UNIQUE,form TEXT NOT NULL,destination TEXT NOT NULL,
+  status TEXT NOT NULL,attempts INTEGER,previous_attempts INTEGER,due_at INTEGER,lease TEXT,error TEXT
+) STRICT;
+INSERT INTO forms_webhook_deliveries VALUES('hook-1','r','walk','registrations','pending',2,1,12,'active-lease',NULL);`;
+
+await test("webhook history survives recovery without an active queue or lease", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "webhook-"));
+  using db = new DatabaseSync(":memory:");
+  const exported = previousForms + retention + webhookHistory;
+  db.exec(exported);
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const report = await createBackup({
+    directory: archive,
+    identity,
+    build: webhookBuild,
+    source: formsSource(db, exported),
+  });
+  assert.equal(report.counts.evidence_forms_webhook_deliveries, 1);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(
+    copy.prepare("SELECT 1 FROM sqlite_schema WHERE name='forms_webhook_deliveries'").get(),
+    undefined,
+  );
+  const delivery = copy
+    .prepare(`SELECT delivery_id, destination, status, attempts, previous_attempts, lease
+    FROM evidence_forms_webhook_deliveries WHERE receipt='r'`)
+    .get();
+  assert.deepEqual(
+    { ...delivery },
+    {
+      delivery_id: "hook-1",
+      destination: "registrations",
+      status: "pending",
+      attempts: 2,
+      previous_attempts: 1,
+      lease: null,
+    },
+  );
+});
+
+await test("a webhook release requires both retention and delivery history", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "incomplete-webhook-"));
+  using db = new DatabaseSync(":memory:");
+  db.exec(previousForms + webhookHistory);
+  const backup = (exported: string) =>
+    createBackup({
+      directory: join(temp.path, "archive"),
+      identity,
+      build: webhookBuild,
+      source: formsSource(db, exported),
+    });
+  await assert.rejects(backup(previousForms + webhookHistory), /retention schema/);
+  db.exec(retention);
+  await assert.rejects(backup(previousForms + retention), /incomplete/);
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
 await test("only a pre-MFA archive can restore users without a factor table", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-auth-"));
   const archive = join(temp.path, "archive");
