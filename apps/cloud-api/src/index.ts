@@ -203,7 +203,11 @@ const staffOperatorGrants: readonly ModulePermission[] = [
   "content.publish",
   "media.manage",
 ];
-const ownerOperatorGrants: readonly ModulePermission[] = [...staffOperatorGrants, "inbox.delete"];
+const ownerOperatorGrants: readonly ModulePermission[] = [
+  ...staffOperatorGrants,
+  "inbox.delete",
+  "workflows.manage",
+];
 
 function projectAccess(env: Bindings, target: Project) {
   if (env.CLOUD_ACCOUNTS === true)

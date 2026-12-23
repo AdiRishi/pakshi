@@ -46,6 +46,7 @@ export function staff(shop: Shop, bindings = runtime) {
       forms: undefined,
       media: undefined,
       records: undefined,
+      workflows: undefined,
       notifications: undefined,
       jobs: () =>
         makeJobs({
