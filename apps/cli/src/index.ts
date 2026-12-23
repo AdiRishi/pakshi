@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { version } from "../package.json";
+import { auth, login, organizations, projects } from "./cloud.js";
 import { domain } from "./domain.js";
 import { addAuthGuide, addRecordsGuide, authGuide, deploymentGuide, staffGuide } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
@@ -253,6 +254,10 @@ Command.make("pakshi").pipe(
     dev,
     check,
     docs,
+    login,
+    auth,
+    projects,
+    organizations,
     build,
     deploy,
     publish,
