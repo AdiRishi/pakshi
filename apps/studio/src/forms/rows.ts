@@ -6,9 +6,8 @@ import {
   type Question,
 } from "@pakshi/staff";
 
-import { inOrder, type FileType } from "./files.ts";
-
 import { optionLabel } from "../format.ts";
+import { inOrder, type FileType } from "./files.ts";
 
 /** What the site's code can handle, whatever the questions are. */
 export type Contract = Pick<FormSummary, "controls" | "required" | "features" | "locales">;
