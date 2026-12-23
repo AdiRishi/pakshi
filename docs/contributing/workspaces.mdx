@@ -97,7 +97,7 @@ Build published packages from a clean output folder, and bundle any private code
 
 We use pnpm workspaces, Turborepo, TypeScript, Oxlint, and Oxfmt. Keep shared dependency versions in the pnpm catalog.
 
-Use Turborepo's `^build` for packages that are compiled. For packages that export source, use transit tasks, so that a change in one invalidates the packages that import it without forcing every check to run in sequence. A change inside the Subscriptions Runtime should not rebuild its SDK package. A change to a shared result type should rebuild both.
+Run `pnpm compile` to build the libraries. Turbo follows `^compile` to compile dependencies first. Packages that export source have no compile script, but their changes still invalidate consumers. A change inside the Subscriptions Runtime should leave the site SDK cached. A change to a shared result type should recompile both.
 
 The remote cache is shared between trusted machines. Give Pakshi its own cache scope and sign what goes into it. Builds of customers' sites must never use this cache. Never cache a deployment or a package release.
 

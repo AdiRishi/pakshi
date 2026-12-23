@@ -8,7 +8,7 @@
     "dev:destroy": "alchemy destroy --stage $(node scripts/dev-stage.ts)",
     "deploy": "alchemy deploy --stage prod",
     "plan": "alchemy plan --stage prod",
-    "test:unit": "vitest run tests/unit"
+    "test": "vitest run"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",

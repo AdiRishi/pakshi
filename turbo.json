@@ -10,43 +10,46 @@
     "signature": true
   },
   "tasks": {
-    "transit": {
-      "dependsOn": ["^transit"],
-      "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts"]
+    "compile": {
+      "dependsOn": ["^compile"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts", "$TURBO_ROOT$/LICENSE"],
+      "outputs": ["dist/**"],
+      "outputLogs": "errors-only"
     },
     "build": {
-      "dependsOn": ["^build", "transit"],
+      "dependsOn": ["^compile"],
       "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts", "$TURBO_ROOT$/LICENSE"],
       "outputs": ["dist/**"],
       "outputLogs": "errors-only"
     },
     "typecheck": {
-      "dependsOn": ["^build", "transit"],
+      "dependsOn": ["compile"],
       "outputLogs": "errors-only"
     },
     "test": {
-      "dependsOn": ["^build", "transit"],
+      "dependsOn": ["compile"],
       "env": ["CI"]
     },
-    "test:unit": {
-      "dependsOn": ["^build", "transit"],
+    "@pakshi/cli#test": {
+      "dependsOn": ["build"],
       "env": ["CI"]
     },
-    "test:integration": {
-      "dependsOn": ["^build", "transit"],
-      "cache": false
+    "create-pakshi#test": {
+      "dependsOn": ["build"],
+      "env": ["CI"]
     },
-    "test:e2e": {
-      "dependsOn": ["^build", "transit"],
+    "@repo/journeys#test": {
+      "dependsOn": ["compile"],
+      "passThroughEnv": ["CI"],
       "cache": false
     },
     "dev": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^compile"],
       "cache": false,
       "persistent": true
     },
     "@repo/cloud-infra#dev": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^compile"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
