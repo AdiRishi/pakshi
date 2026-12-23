@@ -288,3 +288,19 @@ it("allows either the former owner's publication or a transfer, never both", asy
   );
   await expect(transfers.accept({ ...other, token })).rejects.toMatchObject({ status: 409 });
 });
+
+it("invalidates a transfer when an organization removes another project grantee", async () => {
+  const { revision } = await projects.grant({
+    ...developer,
+    project,
+    revision: 1,
+    member: "editor",
+    role: "staff",
+  });
+  const { token } = await transfers.offer({ ...offer, revision });
+  await projects.setMember({ ...agency, member: "editor", role: null });
+  await expect(transfers.accept({ token, ...client })).rejects.toMatchObject({ status: 409 });
+  await expect(
+    projects.authorize({ actor: developer, project, scope: "manage" }),
+  ).resolves.toMatchObject({ project: { revision: 3, organization: "agency" } });
+});

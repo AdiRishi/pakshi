@@ -42,6 +42,13 @@ export async function initializeProjects(db: D1Database) {
       PRIMARY KEY (project, account),
       FOREIGN KEY (organization, account) REFERENCES cloud_member ON DELETE CASCADE
     ) STRICT`,
+    "CREATE INDEX IF NOT EXISTS cloud_grantee ON cloud_grant(organization, account)",
+    `CREATE TRIGGER IF NOT EXISTS cloud_member_removed
+      BEFORE DELETE ON cloud_member BEGIN
+        UPDATE cloud_project SET revision = revision + 1 WHERE project IN (
+          SELECT project FROM cloud_grant WHERE organization = OLD.organization AND account = OLD.account
+        );
+      END`,
     `CREATE TRIGGER IF NOT EXISTS cloud_external_member
       BEFORE INSERT ON cloud_grant BEGIN
         INSERT INTO cloud_member (organization, account, role) VALUES (NEW.organization, NEW.account, 'guest')
