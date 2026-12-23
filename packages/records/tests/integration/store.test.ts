@@ -114,6 +114,30 @@ it("rejects invalid visitor fields without reserving the key", async () => {
   });
 });
 
+it("distinguishes a changed create request from a create-if-absent retry when an input is omitted", async () => {
+  const store = makeRecords(
+    env.DB,
+    {
+      id: "data",
+      collections: {
+        journals: {
+          label: "Journals",
+          fields: { note: { type: "text", optional: true } },
+        },
+      },
+    },
+    environment,
+  );
+  await store.initialize();
+  const saved = await store.create("ada", "journals", "one", { note: "Start at the bridge" });
+  assert(saved.status === "saved");
+  expect(await store.create("ada", "journals", "one", {})).toEqual({ status: "conflict" });
+  expect(await store.create("ada", "journals", "one", {}, "retryOnly")).toEqual({
+    status: "conflict",
+  });
+  expect(await store.create("ada", "journals", "one", {}, "ifAbsent")).toEqual(saved);
+});
+
 it("one confirmation wins and retrying creation preserves it", async () => {
   const store = await start();
   const initial = await store.create("ada", "bookings", "one", request);

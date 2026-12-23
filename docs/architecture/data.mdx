@@ -70,7 +70,7 @@ The Runtime takes the owner from the signed-in visitor's session. It checks the 
 - Set `editable: true` to allow the owner to change a field. Set `optional: true` to allow omission at creation. To clear an editable optional field, pass `null` in `changes`. Reads omit fields with no value.
 - Put staff fields under `managed`. Only a [staff action](/group-walks#confirm-a-date-in-studio) can change them. Omit `managed` for a collection with no staff fields.
 
-Use `create({ key, values })` to submit a request. Reuse the key and values after a lost response. Set `retryOnly: true` if the site can accept a retry but can no longer accept a new request.
+Use `create({ key, values })` to submit a request. Reuse the key and values after a lost response. If the visitor inputs differ from the stored values, a retry returns `conflict`. Set `retryOnly: true` if the site can accept a retry but can no longer accept a new request.
 
 Use `createIfAbsent(key, values)` to initialise a record once. The key belongs to one owner in one collection. A retry returns the current record, even if the owner or staff have edited it. Both methods return `{ status: "saved", record }` on success.
 

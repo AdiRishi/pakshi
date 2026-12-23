@@ -140,6 +140,9 @@ function collection(
     columns: new Map(
       all.map((field) => [field.name, { ...field, valid: Schema.is(schemas[field.type]) }]),
     ),
+    createDefaults: Object.fromEntries(
+      visitor.filter((field) => !field.required).map(({ name }) => [name, null] as const),
+    ),
     decodeCreate: Schema.decodeUnknownOption(create, { onExcessProperty: "error" }),
     decodeStaff: Schema.decodeUnknownOption(patch(staff), { onExcessProperty: "error" }),
     decodeOwner: Schema.decodeUnknownOption(patch(visitor.filter((field) => field.editable)), {
@@ -206,7 +209,7 @@ export function makeRecords(db: D1Database, config: DataConfig, environment: Rec
     if (!target) return { status: "missing" };
     const input = target.decodeCreate(values);
     if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
-    const entries = encode(input.value);
+    const entries = encode({ ...target.createDefaults, ...input.value });
     if (mode !== "retryOnly") {
       const columns = [
         "id",
