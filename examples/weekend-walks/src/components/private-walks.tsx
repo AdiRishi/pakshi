@@ -1,6 +1,7 @@
 import type { PublishedForm } from "@pakshi/forms";
 import { Link, useLocation } from "@tanstack/react-router";
 
+import { audioMessages } from "../audio-messages";
 import { bookingMessages } from "../booking-messages";
 import { type Locale, defaultLocale, locales } from "../locale";
 import { messages } from "../messages";
@@ -22,6 +23,9 @@ export function PrivateWalks({ form, locale }: { form: PublishedForm | null; loc
             <Link to="/$locale/walks" params={{ locale }} className="link">
               {t.calendar}
             </Link>
+            <Link to="/$locale/audio" params={{ locale }} className="link">
+              {audioMessages[locale].audioWalks}
+            </Link>
             {locales
               .filter((other) => other !== locale)
               .map((other) => (
@@ -33,10 +37,17 @@ export function PrivateWalks({ form, locale }: { form: PublishedForm | null; loc
         </div>
         <h1
           lang={locale === defaultLocale ? undefined : defaultLocale}
-          className="mt-2 leading-none font-extrabold tracking-[-0.065em] lg:mt-7"
+          className="mt-4 leading-none font-extrabold tracking-[-0.065em] lg:mt-7"
         >
           Harbour Loop
         </h1>
+        <Link
+          to="/$locale/audio/$walk"
+          params={{ locale, walk: "harbour-loop" }}
+          className="link mt-6 hidden text-xl font-bold lg:inline-block"
+        >
+          {audioMessages[locale].hearFirst}
+        </Link>
       </header>
       <section className="mx-auto w-full max-w-[34rem] px-6 py-6 sm:px-12 sm:py-14 lg:pt-[4vw]">
         <div className="border-ink/15 mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b pb-6 sm:mb-10 sm:pb-8">

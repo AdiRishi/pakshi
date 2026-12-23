@@ -193,6 +193,11 @@ export async function seed(publish: Publish, site: string) {
 English calendar   ${new URL("/en/walks", site)}
 French calendar    ${new URL("/fr/walks", site)}
 Request a date     ${new URL("/en/request-a-date", site)}
+Listen and buy     ${new URL("/en/audio", site)}
+Visit the shop     ${new URL("/en/shop", site)}
+
+Use HARBOUR10 for 10% off the basket or WALK-DEMO-GIFT-500 for £5 of test credit.
+The checkout simulates payment. You can close the tab after choosing to pay.
 
 Sign in as walker@example.com. Run the simulated sign-in command above for the code.
 Request five places for a future date. Confirm it under Bookings in Studio.

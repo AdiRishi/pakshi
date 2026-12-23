@@ -1,4 +1,4 @@
-import type { PaymentAction, PaymentRequest } from "@pakshi/payment-service";
+import type { PaymentRequest } from "@pakshi/payment-service";
 import { Schema } from "effect";
 
 const name = Schema.NonEmptyString.check(Schema.isTrimmed());
@@ -10,24 +10,50 @@ const Fulfilment = Schema.Union([
     kind: Schema.Literal("pass"),
     customerId: name,
     plan: name,
+    agreementId: Schema.optionalKey(name),
+    resources: Schema.optionalKey(Schema.Array(name).check(Schema.isNonEmpty())),
     startsAt: Schema.Natural,
     endsAt: Schema.Natural,
   }).check(Schema.makeFilter(({ startsAt, endsAt }) => startsAt < endsAt)),
-  Schema.Struct({ kind: Schema.Literal("order"), reference: name }),
+  Schema.Struct({
+    kind: Schema.Literal("order"),
+    reference: name,
+    collection: Schema.optionalKey(Schema.Struct({ title: name, label: name })),
+    customerId: Schema.optionalKey(Schema.NullOr(name)),
+    recipientId: Schema.optionalKey(Schema.NullOr(name)),
+  }),
 ]);
 
 export const Terms = Schema.Struct({
   offer: name,
   title: name,
-  amount: Amount,
+  amount: Schema.Natural,
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
   presentation: Schema.Literals(["hosted", "embedded"]),
   returnUrl: name,
   fulfilment: Fulfilment,
 });
 
+const label = name.check(Schema.isMaxLength(256));
+export const Offer = Schema.Struct({
+  title: label,
+  amount: Amount,
+  currency: Terms.fields.currency,
+  fulfilment: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("access"), resource: name }),
+    Schema.Struct({
+      kind: Schema.Literal("pass"),
+      plan: name,
+      periodMonths: Amount,
+      resources: Schema.Array(name).check(Schema.isNonEmpty()),
+    }),
+    Schema.Struct({ kind: Schema.Literal("order"), collection: label }),
+  ]),
+});
+export type CheckoutOffer = typeof Offer.Type;
+
 const identity = { buyer: name, idempotencyKey: name };
-const Input = Schema.Struct({ ...identity, ...Terms.fields });
+const Input = Schema.Struct({ ...identity, ...Terms.fields, amount: Amount });
 export type CheckoutInput = typeof Input.Type;
 export type PurchaseKey = Pick<CheckoutInput, keyof typeof identity>;
 export const decodeInput = Schema.decodeUnknownOption(Input);
@@ -43,21 +69,9 @@ export const Attempt = Schema.Struct({
 });
 export type Attempt = typeof Attempt.Type;
 
-export type CheckoutStatus = { readonly checkoutId: string } & (
-  | { readonly status: "ready"; readonly action: PaymentAction }
-  | { readonly status: "pending" | "expired" }
-  | {
-      readonly status: "paid";
-      readonly fulfilment: "pending" | "fulfilled";
-      readonly refunded: number;
-    }
-);
+export type { CheckoutResult, CheckoutStatus } from "./types.ts";
 
-export type CheckoutResult =
-  | CheckoutStatus
-  | { readonly status: "invalid" | "unsupported" | "conflict" };
-
-export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer"> &
+export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer" | "createdAt"> &
   Pick<CheckoutInput, "offer" | "fulfilment" | "amount" | "currency"> & {
     readonly paymentId: string;
   };
@@ -67,7 +81,10 @@ export function paymentRequest({ checkoutId, createdAt, terms }: Attempt): Payme
   return { checkoutId, createdAt, title, amount, currency, presentation, returnUrl };
 }
 
-export function purchase({ checkoutId, buyer, terms }: Attempt, paymentId: string): PaidCheckout {
+export function purchase(
+  { checkoutId, buyer, terms, createdAt }: Attempt,
+  paymentId: string,
+): PaidCheckout {
   const { offer, amount, currency, fulfilment } = terms;
-  return { checkoutId, buyer, offer, amount, currency, fulfilment, paymentId };
+  return { checkoutId, buyer, offer, amount, currency, fulfilment, paymentId, createdAt };
 }

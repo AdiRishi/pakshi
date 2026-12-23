@@ -22,13 +22,7 @@ function RequestADate() {
   // Lives above the sign-in step, so a visitor whose session ends keeps their dates.
   const [request, setRequest] = useState<DateRequest | null>(null);
   return (
-    <VisitorPage
-      locale={locale}
-      path="/$locale/request-a-date"
-      title={t.title}
-      signInTitle={t.title}
-      signInIntro={t.signInIntro}
-    >
+    <VisitorPage locale={locale} title={t.title} signInTitle={t.title} signInIntro={t.signInIntro}>
       {({ visitor, heading, onSessionEnded }) => (
         <>
           <div className="bg-foam">

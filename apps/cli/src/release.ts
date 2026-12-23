@@ -45,7 +45,7 @@ const runtimeTarget = {
   ...target,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
-    Flag.withDescription("Simulate email and webhook delivery in a dedicated test environment"),
+    Flag.withDescription("Simulate email, webhooks and checkout on a dedicated test site"),
   ),
 };
 const publication = { ...runtimeTarget, owner };

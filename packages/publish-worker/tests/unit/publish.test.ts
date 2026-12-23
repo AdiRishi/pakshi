@@ -96,6 +96,47 @@ const standaloneRuntime = {
   config: { auth: { id: "auth" } },
 } as const;
 
+test("checkout keeps recovery evidence in a private bucket separate from published media", async () => {
+  const runtime = {
+    ...standaloneRuntime,
+    mediaBucketName: "photos",
+    config: {
+      media: { id: "media" },
+      payments: {
+        id: "payments",
+        presentation: "hosted",
+        returnPath: "/orders",
+        offers: {
+          map: {
+            title: "Map",
+            amount: 500,
+            currency: "GBP",
+            fulfilment: { kind: "order", collection: "Ferry" },
+          },
+        },
+      },
+      orders: { id: "orders", path: "/orders" },
+    },
+  } as const;
+  let metadata = "";
+  api((_request, path, body) => {
+    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
+    if (path !== "/scripts/walks-runtime/versions") return new Response(null, { status: 403 });
+    metadata = readMetadata(body?.get("metadata"));
+    return success({ id: "staged" });
+  });
+  await expect(stageRuntime(auth, { ...runtime, paymentBucketName: "photos" })).rejects.toThrow(
+    /separate private R2 bucket/,
+  );
+  await stageRuntime(auth, { ...runtime, paymentBucketName: "private-attempts" });
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([
+      { name: "PAYMENT_ATTEMPTS", type: "r2_bucket", bucket_name: "private-attempts" },
+      { name: "PAYMENT_URL", type: "plain_text", text: "https://studio.example.org/" },
+    ]),
+  });
+});
+
 test("private records reuse the reserved Site Worker after a lost response and refuse another owner", async () => {
   const runtime = {
     ...standaloneRuntime,

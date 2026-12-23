@@ -1,6 +1,9 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 
+import { audioMessages } from "../../../audio-messages";
+import { audioWalks, isWalkId } from "../../../audio-walks";
 import { Notice } from "../../../components/notice";
+import { primaryLinkClass } from "../../../components/plain-page";
 import { SiteHeader } from "../../../components/site-header";
 import { WalkView } from "../../../components/walk";
 import { formatDate, formatTime } from "../../../dates";
@@ -76,6 +79,8 @@ export const Route = createFileRoute("/$locale/walks/$walk")({
 
 function WalkPage() {
   const { locale, walk, translations, photo, setOff } = Route.useLoaderData();
+  const address = walkAddress(walk);
+  const audio = audioMessages[locale];
   return (
     <>
       <SiteHeader locale={locale}>
@@ -109,6 +114,25 @@ function WalkPage() {
           contentLocale={walk.locale}
           setOff={setOff}
         />
+        {isWalkId(address) && (
+          <section className="bg-foam">
+            <div className="page flex flex-wrap items-center justify-between gap-x-16 gap-y-8 py-14 sm:py-16">
+              <div>
+                <h2>{audio.listenToWalk}</h2>
+                <p className="mt-3 max-w-[34rem] text-lg leading-relaxed">
+                  {audioWalks[address].intro[locale]}
+                </p>
+              </div>
+              <Link
+                to="/$locale/audio/$walk"
+                params={{ locale, walk: address }}
+                className={primaryLinkClass}
+              >
+                {audio.hearFirst}
+              </Link>
+            </div>
+          </section>
+        )}
       </main>
     </>
   );

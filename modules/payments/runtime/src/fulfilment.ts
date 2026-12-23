@@ -1,0 +1,145 @@
+import type { D1Database } from "@cloudflare/workers-types";
+import { makeAccess } from "@pakshi/access-runtime";
+import { makeCommerce, type CommerceOptions, type Quote } from "@pakshi/commerce-runtime";
+import { makeCustomers } from "@pakshi/customers-runtime";
+import { makeOrders, type OrderTerms, type StockRestoration } from "@pakshi/orders-runtime";
+import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
+import { Array, Effect } from "effect";
+
+import { paidEvents, type EnqueuePaid } from "./paid-events.js";
+import type { PaidCheckout, PaymentsOptions, RefundedCheckout } from "./payments.js";
+
+export interface FulfilmentOptions extends Pick<CommerceOptions, "discounts"> {
+  readonly db: D1Database;
+  /** Accept the checkout.paid event once per checkoutId, including after a lost acknowledgement. */
+  readonly enqueuePaid?: EnqueuePaid;
+}
+
+export interface CheckoutModules {
+  readonly customers: ReturnType<typeof makeCustomers>;
+  readonly access: ReturnType<typeof makeAccess>;
+  readonly subscriptions: ReturnType<typeof makeSubscriptions>;
+  readonly commerce: ReturnType<typeof makeCommerce>;
+  readonly orders: ReturnType<typeof makeOrders>;
+}
+
+interface Fulfilment extends CheckoutModules, Pick<PaymentsOptions, "fulfil" | "onRefund"> {
+  readonly events: ReturnType<typeof paidEvents>;
+}
+
+function orderTerms(quote: Quote, delivery: NonNullable<Quote["delivery"]>): OrderTerms {
+  const { id, lines, subtotal, discount, shipping, tax, taxRule, giftCard } = quote;
+  return {
+    reference: id,
+    lines: lines.map(({ fulfilment, ...line }) => ({ ...line, kind: fulfilment.kind })),
+    delivery,
+    subtotal,
+    discount,
+    shipping,
+    tax,
+    taxMode: taxRule.mode,
+    giftCard,
+  };
+}
+
+export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): Fulfilment {
+  const customers = makeCustomers(db);
+  const access = makeAccess({ db, customers });
+  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships, plans: {} });
+  const commerce = makeCommerce({ db, ...(discounts && { discounts }) });
+  const events = paidEvents(db, enqueuePaid);
+  const restoreStock = Effect.fnUntraced(function* ({
+    reference,
+    idempotencyKey,
+    lines,
+    reason,
+  }: StockRestoration) {
+    if (reference.startsWith("direct:")) return;
+    const result = yield* commerce.restock({ quoteId: reference, lines, reason, idempotencyKey });
+    if (result.status !== "saved") return yield* Effect.fail(result.status);
+  });
+  const orders = makeOrders({ db, restoreStock });
+
+  const apply = Effect.fnUntraced(function* (
+    purchase: PaidCheckout | RefundedCheckout,
+  ): Effect.fn.Return<string | null, string> {
+    const { checkoutId, buyer, offer, amount, currency, fulfilment: item } = purchase;
+    const refund = "refundId" in purchase ? purchase : null;
+    const full = refund?.refunded === amount;
+    const grant = full ? "refund" : "fulfil";
+
+    if (item.kind === "access") {
+      if (!refund || full) yield* access.purchases[grant]({ checkoutId, ...item });
+      return item.customerId;
+    }
+    if (item.kind === "pass") {
+      const period = { checkoutId, checkoutOpenedAt: purchase.createdAt, ...item };
+      if (full) yield* subscriptions.refund(period);
+      else if (!refund) yield* subscriptions.fulfil(period);
+      return item.customerId;
+    }
+    if (item.collection) {
+      if (refund) yield* orders.onRefund(refund);
+      else {
+        const { title, label } = item.collection;
+        yield* orders.fulfil({
+          ...purchase,
+          terms: {
+            reference: item.reference,
+            lines: [{ kind: "physical", title, variantId: offer, quantity: 1, unitPrice: amount }],
+            delivery: { kind: "collection", label },
+            subtotal: amount,
+            discount: 0,
+            shipping: 0,
+            tax: 0,
+            taxMode: "inclusive",
+            giftCard: 0,
+          },
+        });
+      }
+      return null;
+    }
+
+    const quoteId = item.reference;
+    const quote = yield* commerce.settle({ buyer, checkoutId, amount, currency, quoteId });
+    if (!quote) return yield* Effect.fail("The payment does not match an accepted quote.");
+    const { recipientId, delivery } = quote;
+    if (recipientId && (!refund || full)) {
+      const resources = quote.lines.flatMap(({ fulfilment }) =>
+        fulfilment.kind === "access" ? [fulfilment.resource] : [],
+      );
+      if (Array.isArrayNonEmpty(resources))
+        yield* access.purchases[grant]({ checkoutId, customerId: recipientId, resources });
+    }
+    if (full && quote.giftCard > 0) {
+      const result = yield* commerce.refundGift({
+        quoteId,
+        amount: quote.giftCard,
+        idempotencyKey: checkoutId,
+      });
+      if (result.status !== "saved") return yield* Effect.fail(result.status);
+    }
+    if (delivery) {
+      if (refund) yield* orders.onRefund(refund);
+      else yield* orders.fulfil({ ...purchase, terms: orderTerms(quote, delivery) });
+    }
+    return recipientId;
+  });
+
+  const fulfil = Effect.fnUntraced(function* (purchase: PaidCheckout) {
+    const recipientId = yield* apply(purchase);
+    const { checkoutId, buyer, offer, amount, currency } = purchase;
+    yield* events.save({ checkoutId, buyer, recipientId, offer, amount, currency });
+  });
+
+  return {
+    customers,
+    access,
+    subscriptions,
+    orders,
+    commerce,
+    events,
+    fulfil,
+    onRefund: (purchase: RefundedCheckout) => Effect.asVoid(apply(purchase)),
+  };
+}

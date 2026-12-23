@@ -7,7 +7,7 @@ const uuid = Schema.String.check(Schema.isUUID(4));
 const orderId = Schema.String.check(Schema.isPattern(/^ord_[a-f0-9]{32}$/u));
 const payment = {
   checkoutId: identifier,
-  amount: positive,
+  amount: Schema.Natural,
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
 };
 
@@ -20,9 +20,9 @@ export const OrderDelivery = Schema.Union([
     address: Schema.Struct({
       name,
       line1: name,
-      line2: Schema.optionalKey(name),
+      line2: Schema.optional(name),
       city: name,
-      region: Schema.optionalKey(name),
+      region: Schema.optional(name),
       postalCode: name,
       country: Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u)),
     }),
@@ -95,7 +95,7 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: positive });
+export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: Schema.Natural });
 export type RefundEvidence = typeof RefundEvidence.Type;
 
 export const StaffOrder = Schema.Struct({
@@ -120,6 +120,7 @@ export const OrderPage = Schema.Struct({
     Schema.Struct({
       ...summary,
       title: name,
+      giftCard: OrderTerms.fields.giftCard,
       delivery: Schema.Literals(["collection", "shipping"]),
       stockPending: Schema.Boolean,
     }),

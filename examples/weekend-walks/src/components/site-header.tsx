@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { audioMessages } from "../audio-messages";
 import type { Locale } from "../locale";
 import { messages } from "../messages";
+import { shopMessages } from "../shop-messages";
 import { Brand } from "./brand";
 import { PrivateWalksLink } from "./private-walks-link";
 
@@ -24,6 +26,12 @@ export function SiteHeader({ locale, children }: { locale: Locale; children?: Re
             {t.calendar}
           </Link>
           <PrivateWalksLink locale={locale}>{t.privateWalks}</PrivateWalksLink>
+          <Link to="/$locale/audio" params={{ locale }} className="link">
+            {audioMessages[locale].audioWalks}
+          </Link>
+          <Link to="/$locale/shop" params={{ locale }} className="link">
+            {shopMessages[locale].shop}
+          </Link>
           <Link to="/$locale/account" params={{ locale }} className="link">
             {t.account}
           </Link>

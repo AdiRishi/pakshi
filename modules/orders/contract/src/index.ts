@@ -30,7 +30,9 @@ export type PaidOrder = typeof PaidOrder.Type;
 export const OrderRefund = Schema.Struct({
   ...payment,
   ...RefundEvidence.fields,
-}).check(Schema.makeFilter(({ amount, refunded }) => refunded <= amount));
+}).check(
+  Schema.makeFilter(({ amount, refunded }) => refunded <= amount && (amount === 0 || refunded > 0)),
+);
 export type OrderRefund = typeof OrderRefund.Type;
 
 export const StockRestoration = Schema.Struct({

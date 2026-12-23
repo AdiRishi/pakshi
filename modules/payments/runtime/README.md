@@ -1,5 +1,7 @@
 # Reconcile payments after a D1 restore
 
+For direct offers and Commerce quotes, see [Wire checkout into a trusted Runtime](checkout.md). This procedure uses the lower-level `makePayments` service.
+
 A provider can still accept payment through a link opened before the restore. Keep checkout closed until you have reconciled those sessions, including purchases with no recorded charge.
 
 ## Before you admit traffic

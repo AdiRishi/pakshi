@@ -12,7 +12,11 @@ export type { Membership };
 export interface PaidPeriod extends Omit<MembershipPeriod, "agreementId"> {
   /** Renewals refer to the first checkout. Each paid period has its own checkout ID. */
   readonly agreementId?: string;
+  /** A buyer can pay a previously opened checkout after stopping further renewals. */
+  readonly checkoutOpenedAt?: number;
   readonly plan: string;
+  /** Resources agreed at checkout, even if the plan has since changed. */
+  readonly resources?: readonly string[];
 }
 
 interface SubscriptionOptions {
@@ -68,7 +72,7 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
         WHERE checkout_id = ? AND agreement_id = ? AND customer_id = ? AND plan = ?
           AND starts_at = ? AND ends_at = ?`)
       .bind(checkoutId, agreementId, customerId, plan, startsAt, endsAt);
-    const included = resources.get(plan);
+    const included = input.resources ?? resources.get(plan);
     const grant =
       refundedAt !== null
         ? access.refund(period, refundedAt)
@@ -91,12 +95,22 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
             (checkout_id, agreement_id, starts_at, ends_at, refunded_at)
             SELECT ?1, agreement_id, ?2, ?3, ?4 FROM subscription_agreements
             WHERE agreement_id = ?5 AND customer_id = ?6 AND plan = ?7
-              AND (?4 IS NOT NULL OR (non_renewing_at IS NULL AND cancelled_at IS NULL))
+              AND (?4 IS NOT NULL OR (cancelled_at IS NULL AND
+                (non_renewing_at IS NULL OR non_renewing_at >= ?8)))
             ON CONFLICT(checkout_id) DO UPDATE SET refunded_at = excluded.refunded_at
             WHERE excluded.refunded_at IS NOT NULL AND refunded_at IS NULL
               AND agreement_id = excluded.agreement_id
               AND starts_at = excluded.starts_at AND ends_at = excluded.ends_at`)
-          .bind(checkoutId, startsAt, endsAt, refundedAt, agreementId, customerId, plan),
+          .bind(
+            checkoutId,
+            startsAt,
+            endsAt,
+            refundedAt,
+            agreementId,
+            customerId,
+            plan,
+            input.checkoutOpenedAt ?? null,
+          ),
         grant,
         saved,
       ]),
@@ -135,6 +149,17 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
   const get = (agreementId: string) =>
     Effect.map(memberships(db, "agreement_id", agreementId), (rows) => rows[0] ?? null);
 
+  const renewalStart = Effect.fnUntraced(function* ({
+    agreementId,
+    customerId,
+    plan,
+  }: Pick<Membership, "agreementId" | "customerId" | "plan">) {
+    const pass = yield* get(agreementId);
+    return pass?.renews && pass.customerId === customerId && pass.plan === plan
+      ? pass.paidThrough
+      : null;
+  });
+
   const list = Effect.fnUntraced(function* (
     userId: string,
   ): Effect.fn.Return<readonly Membership[]> {
@@ -150,6 +175,7 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
     cancelAtPeriodEnd,
     cancel,
     get,
+    renewalStart,
     list,
   };
 }

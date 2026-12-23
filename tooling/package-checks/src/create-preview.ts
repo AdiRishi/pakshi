@@ -7,7 +7,7 @@ import { installPreview } from "./preview.ts";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { example: { type: "string", default: "starter" } },
+  options: { example: { type: "string" } },
 });
 if (positionals.length > 1)
   throw new Error("Usage: pnpm preview:local [directory] [--example name]");

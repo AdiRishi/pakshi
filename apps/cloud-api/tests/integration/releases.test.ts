@@ -97,6 +97,15 @@ function namespace(environment: string, pending = new Set<string>()) {
       return {
         async fetch(request: Request) {
           const path = new URL(request.url).pathname;
+          if (path.includes("/test-payments/"))
+            return Response.json({
+              url: request.url,
+              name,
+              origin: request.headers.get("Origin"),
+              cookie: request.headers.get("Cookie"),
+              authorization: request.headers.get("Authorization"),
+              body: await request.text(),
+            });
           if (path === "/modules") return Response.json(["forms", "content", "media"]);
           if (path === "/media" && request.method === "POST") {
             const form = await request.formData();
@@ -271,6 +280,33 @@ it("keeps staff on the active build's collections across a failed release and a 
   expect(await staff()).toMatchObject({ schema });
   await owner.activate("walks", { ...rollback, schema: oldSchema }, "host");
   expect(await staff()).toMatchObject({ schema: oldSchema });
+});
+
+it("routes a simulated payment to the active project without its Studio credentials", async () => {
+  const url = "https://control/projects/walks/staff/test-payments/" + "a".repeat(64);
+  const pay = () =>
+    send(
+      new Request(url, {
+        method: "POST",
+        headers: {
+          Origin: "https://control",
+          Cookie: "staff=private",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: "decision=pay",
+      }),
+    );
+  expect((await pay()).status).toBe(404);
+  await owner.upload("walks", first);
+  const route = await owner.activate("walks", plan, "host");
+  expect(await (await pay()).json()).toEqual({
+    url,
+    name: route.runtime,
+    origin: "https://control",
+    cookie: null,
+    authorization: null,
+    body: "decision=pay",
+  });
 });
 
 it("reads the active project when a new control address is still propagating", async () => {
@@ -575,7 +611,11 @@ it("authenticates staff separately and selects the Runtime and its private crede
 
 const staffBase = "https://control/projects/walks/staff/";
 
-function post(path: string, headers: HeadersInit, body: Record<string, string | string[]>) {
+function post(
+  path: string,
+  headers: HeadersInit,
+  body: Record<string, string | string[] | number>,
+) {
   const requestHeaders = new Headers(headers);
   requestHeaders.set("Content-Type", "application/json");
   return send(
@@ -749,6 +789,60 @@ it("keeps new grants off requests to older Runtimes", async () => {
   expect(await inbox.json()).toMatchObject({ permissions: '["inbox.read"]' });
   const schedule = await post("content/walks/one/schedule", { Authorization: "Bearer lee" }, {});
   expect(await schedule.json()).toMatchObject({ permissions: '["content.publish"]' });
+});
+
+it("requires a staff session for shop access even when the operator owns the project", async () => {
+  const { admin, reader } = await inviteInboxReader();
+  const overview = (headers: HeadersInit) => send(new Request(staffBase + "commerce", { headers }));
+  const refund = { checkoutId: "checkout-1", amount: 500, idempotencyKey: "return-1" };
+  for (const headers of [
+    { Authorization: "Bearer lee" },
+    { Authorization: "Bearer sam" },
+    {
+      ...reader.headers,
+      "X-Pakshi-Staff": admin.session.id,
+      "X-Pakshi-Permissions": '["commerce.manage","orders.manage","payments.refund"]',
+    },
+  ]) {
+    expect((await overview(headers)).status).toBe(403);
+    expect((await post("orders/list", headers, {})).status).toBe(403);
+    expect((await post("payments/refund", headers, refund)).status).toBe(403);
+  }
+  expect(await (await overview(admin.headers)).json()).toMatchObject({
+    staff: admin.session.id,
+    permissions: '["commerce.manage"]',
+  });
+  expect(await (await post("payments/refund", admin.headers, refund)).json()).toMatchObject({
+    staff: admin.session.id,
+    permissions: '["payments.refund"]',
+    cookie: null,
+  });
+});
+
+it("forwards only the current member's order grants for the requested operation", async () => {
+  const { admin, reader } = await inviteInboxReader();
+  const grant = (permissions: string[]) =>
+    send(
+      new Request(staffBase + "team/" + reader.session.id, {
+        method: "PUT",
+        headers: { ...admin.headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ permissions }),
+      }),
+    );
+  const lookup = { orderId: "ord_0123456789abcdef0123456789abcdef" };
+  const get = () => post("orders/get", reader.headers, lookup);
+  const issueLink = () => post("orders/issue-link", reader.headers, lookup);
+  expect((await grant(["orders.manage", "commerce.manage"])).ok).toBe(true);
+  expect(await (await get()).json()).toMatchObject({ permissions: '["orders.manage"]' });
+  expect(await (await issueLink()).json()).toMatchObject({
+    staff: reader.session.id,
+    permissions: '["orders.manage"]',
+  });
+  expect((await grant(["orders.read"])).ok).toBe(true);
+  expect(await (await get()).json()).toMatchObject({ permissions: '["orders.read"]' });
+  expect((await issueLink()).status).toBe(403);
+  expect((await grant(["payments.refund"])).ok).toBe(true);
+  expect((await get()).status).toBe(403);
 });
 
 it("allows readers to export but requires a separate grant to delete or set retention", async () => {

@@ -74,6 +74,11 @@
         "$TURBO_ROOT$/modules/forms/site/package.json",
         "$TURBO_ROOT$/modules/content/site/package.json",
         "$TURBO_ROOT$/modules/media/site/package.json",
+        "$TURBO_ROOT$/modules/access/site/package.json",
+        "$TURBO_ROOT$/modules/commerce/site/package.json",
+        "$TURBO_ROOT$/modules/payments/site/package.json",
+        "$TURBO_ROOT$/modules/subscriptions/site/package.json",
+        "$TURBO_ROOT$/modules/orders/site/package.json",
         "$TURBO_ROOT$/packages/pakshi/package.json",
         "$TURBO_ROOT$/package.json"
       ],
@@ -98,6 +103,9 @@
         "@pakshi/forms#compile",
         "@pakshi/content#compile",
         "@pakshi/media#compile",
+        "@pakshi/commerce#compile",
+        "@pakshi/access#compile",
+        "@pakshi/subscriptions#compile",
         "pakshi#compile"
       ]
     }

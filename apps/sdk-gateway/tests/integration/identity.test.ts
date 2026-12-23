@@ -42,6 +42,9 @@ function gateway(props: {
               ? "walks-preview-run-42"
               : "other-run";
           },
+          async shop() {
+            throw new Error("No shop installed");
+          },
           async invoke({ method }) {
             return { name, method };
           },

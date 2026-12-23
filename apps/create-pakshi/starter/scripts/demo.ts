@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -85,9 +86,16 @@ async function populate({ site, staff, headerFile }: z.infer<typeof ready>) {
 }
 
 const cwd = resolve(import.meta.dirname, "..");
+const store = join(cwd, "scripts/demo-store.json");
 const cli = spawn(
   join(cwd, "node_modules/.bin/pakshi"),
-  ["dev", "--fresh", "--owner", "owner@example.com"],
+  [
+    "dev",
+    "--fresh",
+    "--owner",
+    "owner@example.com",
+    ...(existsSync(store) ? ["--seed-store", store] : []),
+  ],
   {
     cwd,
     stdio: ["ignore", "pipe", "inherit"],

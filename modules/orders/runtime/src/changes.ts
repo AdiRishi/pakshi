@@ -140,7 +140,7 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
       db
         .prepare(`UPDATE orders SET refunded = ?1, revision = ?2,
       status = CASE WHEN ?1 = amount AND ${beforeHandover} THEN 'cancelled' ELSE status END
-      WHERE order_id = ?3 AND refunded < ?1`)
+      WHERE order_id = ?3 AND (refunded < ?1 OR (amount = 0 AND ${beforeHandover}))`)
         .bind(refunded, crypto.randomUUID(), orderId),
     );
     yield* Effect.promise(() => db.batch(writes));

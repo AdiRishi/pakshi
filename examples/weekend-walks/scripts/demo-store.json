@@ -1,0 +1,198 @@
+{
+  "products": [
+    {
+      "revision": null,
+      "idempotencyKey": "product-map",
+      "id": "map",
+      "title": "Harbour Loop map",
+      "description": "A pocket map tracing the mail route past the ferry steps and through the market.",
+      "active": true
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "product-harbour",
+      "id": "harbour",
+      "title": "Harbour Loop audio walk",
+      "description": "Three short soundscapes with a listening journal. The first stop is free.",
+      "active": true
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "product-postcard",
+      "id": "postcard",
+      "title": "Postcards from the quay",
+      "description": "Six letterpress cards showing boats, buildings and wildlife around the quay.",
+      "active": true
+    }
+  ],
+  "variants": [
+    {
+      "revision": null,
+      "idempotencyKey": "variant-map-folded",
+      "id": "map-folded",
+      "productId": "map",
+      "title": "Folded paper",
+      "active": true,
+      "fulfilment": {
+        "kind": "physical"
+      }
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "variant-map-proof",
+      "id": "map-proof",
+      "productId": "map",
+      "title": "Waterproof",
+      "active": true,
+      "fulfilment": {
+        "kind": "physical"
+      }
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "variant-recording",
+      "id": "recording",
+      "productId": "harbour",
+      "title": "Digital",
+      "active": true,
+      "fulfilment": {
+        "kind": "access",
+        "resource": "harbour-loop"
+      }
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "variant-cards",
+      "id": "cards",
+      "productId": "postcard",
+      "title": "Set of six",
+      "active": true,
+      "fulfilment": {
+        "kind": "physical"
+      }
+    }
+  ],
+  "prices": [
+    {
+      "revision": null,
+      "idempotencyKey": "price-map-folded",
+      "variantId": "map-folded",
+      "market": "GB",
+      "currency": "GBP",
+      "amount": 400,
+      "active": true
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "price-map-proof",
+      "variantId": "map-proof",
+      "market": "GB",
+      "currency": "GBP",
+      "amount": 700,
+      "active": true
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "price-recording",
+      "variantId": "recording",
+      "market": "GB",
+      "currency": "GBP",
+      "amount": 800,
+      "active": true
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "price-cards",
+      "variantId": "cards",
+      "market": "GB",
+      "currency": "GBP",
+      "amount": 600,
+      "active": true
+    }
+  ],
+  "inventory": [
+    {
+      "revision": null,
+      "idempotencyKey": "stock-map-folded",
+      "variantId": "map-folded",
+      "delta": 20,
+      "reason": "Sample stock"
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "stock-map-proof",
+      "variantId": "map-proof",
+      "delta": 20,
+      "reason": "Sample stock"
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "stock-cards",
+      "variantId": "cards",
+      "delta": 20,
+      "reason": "Sample stock"
+    }
+  ],
+  "taxes": [
+    {
+      "revision": null,
+      "idempotencyKey": "gb-tax",
+      "market": "GB",
+      "currency": "GBP",
+      "country": "GB",
+      "mode": "inclusive",
+      "rateBps": 2000,
+      "taxShipping": true
+    }
+  ],
+  "delivery": [
+    {
+      "revision": null,
+      "idempotencyKey": "collect",
+      "market": "GB",
+      "currency": "GBP",
+      "id": "meet",
+      "kind": "collection",
+      "label": "Ferry steps",
+      "amount": 0,
+      "active": true
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "send",
+      "market": "GB",
+      "currency": "GBP",
+      "id": "post",
+      "kind": "shipping",
+      "label": "UK post",
+      "amount": 250,
+      "freeAbove": 1500,
+      "active": true
+    }
+  ],
+  "discounts": [
+    {
+      "revision": null,
+      "idempotencyKey": "harbour",
+      "market": "GB",
+      "currency": "GBP",
+      "code": "HARBOUR10",
+      "label": "Walkers' discount",
+      "active": true,
+      "minimumSubtotal": 0,
+      "benefit": {
+        "kind": "percent",
+        "basisPoints": 1000
+      }
+    }
+  ],
+  "giftCards": [
+    {
+      "id": "demo-five",
+      "idempotencyKey": "opening-credit",
+      "code": "WALK-DEMO-GIFT-500",
+      "currency": "GBP",
+      "amount": 500
+    }
+  ]
+}

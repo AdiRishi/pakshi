@@ -106,6 +106,8 @@ interface Runtime {
   databaseId: string;
   mediaBucketName?: string;
   formFilesBucketName?: string;
+  paymentBucketName?: string;
+  paymentUrl?: string;
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
@@ -173,6 +175,10 @@ type Providers = Pick<Runtime, "mode" | "email" | "authEmailFrom" | "webhook">;
 
 export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
   const email = checkEmail({ ...runtime, notify: runtime.config.forms?.notify });
+  if (runtime.config.payments && runtime.mode !== "simulated")
+    throw new Error("Connect a merchant account before publishing checkout.");
+  if (runtime.config.payments?.presentation === "embedded")
+    throw new Error("The simulated merchant requires hosted checkout.");
   return {
     mode: runtime.mode,
     ...(email && email !== "simulated" && { email }),
@@ -200,7 +206,8 @@ function bucketBindings({
   config,
   mediaBucketName,
   formFilesBucketName,
-}: Pick<Runtime, "config" | "mediaBucketName" | "formFilesBucketName">) {
+  paymentBucketName,
+}: Pick<Runtime, "config" | "mediaBucketName" | "formFilesBucketName" | "paymentBucketName">) {
   const bindings: Extract<WorkerBinding, { type: "r2_bucket" }>[] = [];
   if (config.media) {
     if (!mediaBucketName) throw new Error("Media requires a private R2 bucket.");
@@ -210,6 +217,15 @@ function bucketBindings({
     if (!formFilesBucketName || formFilesBucketName === mediaBucketName)
       throw new Error("Forms requires a separate private R2 bucket for attachments.");
     bindings.push({ name: "FORM_FILES", type: "r2_bucket", bucket_name: formFilesBucketName });
+  }
+  if (config.payments) {
+    if (
+      !paymentBucketName ||
+      paymentBucketName === mediaBucketName ||
+      paymentBucketName === formFilesBucketName
+    )
+      throw new Error("Payments requires a separate private R2 bucket for recovery.");
+    bindings.push({ name: "PAYMENT_ATTEMPTS", type: "r2_bucket", bucket_name: paymentBucketName });
   }
   return bindings;
 }
@@ -227,6 +243,10 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
     { name: "MODE", type: "plain_text", text: mode },
     ...bucketBindings(runtime),
   ];
+  if (config.payments) {
+    if (!runtime.paymentUrl) throw new Error("Missing the trusted checkout endpoint.");
+    bindings.push({ name: "PAYMENT_URL", type: "plain_text", text: runtime.paymentUrl });
+  }
   if (config.forms) {
     const { formReplaySecret } = runtime;
     if (
@@ -298,7 +318,7 @@ export async function stageRuntime(
   auth: CloudflareAuth,
   runtime: Runtime & { owner: string; staffOrigin: string; project: string },
 ) {
-  const bindings = runtimeBindings(runtime);
+  const bindings = runtimeBindings({ ...runtime, paymentUrl: new URL(runtime.staffOrigin).href });
   if (runtime.config.data) {
     await ensureWorker(auth, runtime.project, runtime.owner);
     bindings.push({ name: "SITE", type: "service", service: runtime.project });
@@ -418,7 +438,15 @@ const hasUpload = Schema.is(upload);
 const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
 
 type RuntimeStorage = WorkerTarget &
-  Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config">;
+  Pick<
+    Runtime,
+    | "databaseId"
+    | "mediaBucketName"
+    | "formFilesBucketName"
+    | "paymentBucketName"
+    | "runId"
+    | "config"
+  >;
 
 async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage) {
   const settings = await cloudflare(auth, script(target) + "/settings");
@@ -426,7 +454,9 @@ async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage)
   const get = (name: string) => settings.bindings.find((b) => b.name === name);
   const db = get("DB");
   const expected = bucketBindings(target);
-  const buckets = settings.bindings.filter(({ name }) => name === "MEDIA" || name === "FORM_FILES");
+  const buckets = settings.bindings.filter(
+    ({ name }) => name === "MEDIA" || name === "FORM_FILES" || name === "PAYMENT_ATTEMPTS",
+  );
   if (
     db?.type !== "d1" ||
     db.id !== target.databaseId ||
@@ -464,7 +494,11 @@ export async function managedDeployment(
 
 export async function verifyManagedProviders(
   auth: CloudflareAuth,
-  target: RuntimeStorage & { namespace: string; siteOrigin: string } & Providers,
+  target: RuntimeStorage & {
+    namespace: string;
+    siteOrigin: string;
+    paymentUrl?: string;
+  } & Providers,
 ) {
   const get = await readRuntimeBindings(auth, target);
   const sender = get("AUTH_EMAIL");
@@ -472,6 +506,7 @@ export async function verifyManagedProviders(
   if (
     get("MODE")?.text !== target.mode ||
     get("SITE_ORIGIN")?.text !== target.siteOrigin ||
+    get("PAYMENT_URL")?.text !== (target.config.payments ? target.paymentUrl : undefined) ||
     get("EMAIL_DESTINATION")?.text !== target.email?.destination ||
     (target.email
       ? email?.type !== "send_email" || email.destination_address !== target.email.to

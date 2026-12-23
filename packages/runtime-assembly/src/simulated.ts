@@ -8,6 +8,7 @@ interface Settings {
   token: string;
   runId: string;
   siteOrigin: string;
+  paymentUrl?: string | undefined;
   site?: string | undefined;
   siteAuthSecret?: string;
   formReplaySecret?: string;
@@ -35,6 +36,10 @@ export function simulatedWorker(
       ...(site && { SITE: { type: "worker", worker: site } }),
       ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
       ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),
+      ...(config.payments && {
+        PAYMENT_ATTEMPTS: { type: "r2", name: "payment-attempts" },
+        PAYMENT_URL: { type: "text", value: settings.paymentUrl ?? "http://127.0.0.1/" },
+      }),
       MODE: { type: "text", value: "simulated" },
       CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
       SITE_ORIGIN: { type: "text", value: siteOrigin },

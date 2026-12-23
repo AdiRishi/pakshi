@@ -13,9 +13,13 @@ export interface Purchase {
   readonly resource: string;
 }
 
+export interface PurchaseBundle extends Omit<Purchase, "resource"> {
+  readonly resources: readonly [string, ...string[]];
+}
+
 export interface PurchaseGrants {
-  fulfil(purchase: Purchase): Effect.Effect<void, string>;
-  refund(purchase: Purchase): Effect.Effect<void, string>;
+  fulfil(purchase: Purchase | PurchaseBundle): Effect.Effect<void, string>;
+  refund(purchase: Purchase | PurchaseBundle): Effect.Effect<void, string>;
 }
 
 export interface MembershipPeriod {

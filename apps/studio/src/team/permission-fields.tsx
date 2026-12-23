@@ -15,17 +15,28 @@ export const permissionKeys = {
   "content.publish": "contentPublish",
   "media.manage": "mediaManage",
   "records.manage": "recordsManage",
+  "commerce.manage": "commerceManage",
+  "orders.read": "ordersRead",
+  "orders.manage": "ordersManage",
+  "payments.refund": "paymentsRefund",
   "team.manage": "teamManage",
 } as const satisfies Record<Permission, string>;
 
-/** Managing or deleting requests is useless without reading them, so these move together. */
+const reading: Partial<Record<Permission, Permission>> = {
+  "inbox.manage": "inbox.read",
+  "inbox.delete": "inbox.read",
+  "orders.manage": "orders.read",
+};
+
+/** Acting on requests or orders is useless without reading them, so these move together. */
 function toggle(value: readonly Permission[], permission: Permission, on: boolean) {
   const next = new Set(value);
   if (on) next.add(permission);
   else next.delete(permission);
-  const needsRead = ["inbox.manage", "inbox.delete"] as const;
-  if (needsRead.some((item) => item === permission) && on) next.add("inbox.read");
-  if (permission === "inbox.read" && !on) needsRead.forEach((item) => next.delete(item));
+  const read = reading[permission];
+  if (on && read) next.add(read);
+  if (!on)
+    permissions.filter((item) => reading[item] === permission).forEach((item) => next.delete(item));
   return permissions.filter((item) => next.has(item));
 }
 
