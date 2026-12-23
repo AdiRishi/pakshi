@@ -441,6 +441,37 @@ it("requires host approval and the project owner to issue a reset for a shared s
   expect(await (await post("session", browser, change)).json()).toEqual(reader.session);
 });
 
+it("returns only the unread count to a reader on a project with an earlier Runtime", async () => {
+  const { reader } = await inviteInboxReader();
+  const host = bindings(config);
+  const runtimes = host.PRODUCTION_RUNTIMES;
+  host.PRODUCTION_RUNTIMES = {
+    get(name) {
+      const runtime = runtimes.get(name);
+      return {
+        ...runtime,
+        async fetch(request) {
+          if (request.headers.get("X-Pakshi-Permissions") !== '["inbox.read"]')
+            return runtime.fetch(request);
+          const path = new URL(request.url).pathname;
+          if (path === "/inbox")
+            return Response.json({
+              unread: 1,
+              items: [{ answers: { email: "visitor@example.com" } }],
+            });
+          return new Response(null, { status: 403 });
+        },
+      };
+    },
+  };
+  const result = await control.fetch(
+    new Request(staffBase + "inbox/unread", { headers: reader.headers }),
+    host,
+  );
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({ unread: 1 });
+});
+
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
   const { admin, reader } = await inviteInboxReader();
   expect(admin.session.modules).toEqual(["forms", "content", "media"]);

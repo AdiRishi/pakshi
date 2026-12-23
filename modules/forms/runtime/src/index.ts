@@ -379,10 +379,6 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
             AND NOT EXISTS (${Uploads.missing})
           ON CONFLICT (form, idempotency_key) DO NOTHING`)
         .bind(...fileParams, receipt, input.idempotencyKey, answers, submittedAt, locale, keyHash),
-      db
-        .prepare(`INSERT INTO forms_inbox (receipt, read, archived)
-        SELECT ?, 0, 0 WHERE changes() = 1`)
-        .bind(receipt),
     ];
     if (options.notify && sender) {
       writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));

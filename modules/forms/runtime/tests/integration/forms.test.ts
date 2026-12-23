@@ -569,6 +569,32 @@ it.effect(
     }),
 );
 
+it.effect("requests accepted by an earlier Runtime stay visible across an upgrade", () =>
+  Effect.gen(function* () {
+    const { forms } = yield* setup;
+    const marked = yield* forms.submit(name, input, "visitor");
+    if (marked.status !== "accepted") throw new Error(marked.status);
+    yield* forms.mark(marked.receipt, { read: true });
+
+    const receipt = crypto.randomUUID();
+    yield* Effect.promise(() =>
+      env.DB.prepare(`INSERT INTO forms_submissions
+        (receipt,form,revision,idempotency_key,owner,answers,submitted_at)
+        VALUES (?, ?, 1, 'earlier', 'visitor', ?, 2)`)
+        .bind(receipt, name, JSON.stringify(input.answers))
+        .run(),
+    );
+    expect(yield* forms.inbox({ status: "unread" })).toMatchObject({
+      unread: 1,
+      items: [{ receipt }],
+    });
+    yield* forms.initialize();
+    expect(yield* forms.open(receipt)).toMatchObject({ answers: input.answers });
+    yield* forms.mark(receipt, { read: true });
+    expect(yield* forms.unreadCount()).toBe(0);
+  }),
+);
+
 it.effect(
   "an upgrade counts untouched requests and applies the default locale only to new submissions",
   () =>
