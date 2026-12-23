@@ -12,7 +12,8 @@ export interface DatabaseTarget {
 }
 
 interface CloudflareTarget extends DatabaseTarget {
-  readonly bucketName?: string;
+  readonly mediaBucketName?: string;
+  readonly formFilesBucketName?: string;
 }
 
 const snapshot = z.object({
@@ -31,7 +32,10 @@ const progress = z.object({
   ]),
 });
 
-const mediaKey = z.tuple([z.literal("media"), z.uuidv4(), z.enum(["original", "small", "large"])]);
+const objectKey = z.union([
+  z.tuple([z.literal("media"), z.uuidv4(), z.enum(["original", "small", "large"])]),
+  z.tuple([z.literal("forms"), z.uuidv4()]),
+]);
 
 function failure(operation: string, signal: AbortSignal) {
   return new Error(signal.aborted ? `${operation} timed out.` : `${operation} failed.`);
@@ -79,7 +83,7 @@ export function databaseRequest(
 }
 
 export function cloudflareSource(
-  { accountId, token, databaseId, bucketName }: CloudflareTarget,
+  { accountId, token, databaseId, mediaBucketName, formFilesBucketName }: CloudflareTarget,
   send: typeof fetch = fetch,
 ): BackupSource {
   async function download(operation: string, url: string, init: RequestInit) {
@@ -140,11 +144,16 @@ export function cloudflareSource(
       throw failure("D1 export", signal);
     },
     async readObject(key) {
+      const parsed = objectKey.safeParse(key.split("/"));
+      if (!parsed.success) throw new Error("Invalid object key.");
+      const [module] = parsed.data;
+      const bucketName = module === "forms" ? formFilesBucketName : mediaBucketName;
       if (!bucketName || !/^[a-z0-9-]+$/u.test(bucketName))
-        throw new Error("A media backup requires a valid R2 bucket.");
-      if (!mediaKey.safeParse(key.split("/")).success) throw new Error("Invalid media key.");
+        throw new Error(`A ${module} backup requires a valid R2 bucket.`);
       const url = `${accountUrl(accountId)}/r2/buckets/${bucketName}/objects/${key}`;
-      return download("R2 media download", url, { headers: { authorization: `Bearer ${token}` } });
+      return download(`R2 ${module} download`, url, {
+        headers: { authorization: `Bearer ${token}` },
+      });
     },
   };
 }

@@ -2583,6 +2583,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       alchemy:
         specifier: 'catalog:'
         version: 2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)
@@ -2605,6 +2608,9 @@ importers:
       '@repo/email-provider':
         specifier: workspace:*
         version: link:../../providers/email
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -2668,6 +2674,9 @@ importers:
 
   packages/recovery:
     dependencies:
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format

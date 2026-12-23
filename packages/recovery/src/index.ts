@@ -114,7 +114,7 @@ async function transfer(stream: AsyncIterable<Uint8Array>, destination?: string,
   try {
     for await (const chunk of stream) {
       bytes += chunk.byteLength;
-      if (bytes > limit) throw new Error("Media object exceeds the expected size.");
+      if (bytes > limit) throw new Error("Object exceeds the expected size.");
       hash.update(chunk);
       if (fd !== undefined) writeFileSync(fd, chunk);
     }
@@ -124,7 +124,7 @@ async function transfer(stream: AsyncIterable<Uint8Array>, destination?: string,
   return { bytes, sha256: hash.digest("hex") };
 }
 
-async function copyMedia(
+async function copyObjects(
   path: string,
   keys: Map<string, number | null>,
   read: (key: string) => Promise<AsyncIterable<Uint8Array>>,
@@ -136,7 +136,7 @@ async function copyMedia(
     mkdirSync(dirname(file), { mode: 0o700, recursive: true });
     const result = await transfer(await read(key), file, size ?? 2 * 1024 * 1024);
     if (!result.bytes || (size !== null && size !== result.bytes))
-      throw new Error("A media object is missing or incomplete.");
+      throw new Error("An object is missing or incomplete.");
     bytes += result.bytes;
     checksums[key] = result.sha256;
   }
@@ -163,7 +163,7 @@ export async function createBackup(options: {
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
     const { counts, objects } = inspectSnapshot(file, tables);
-    const { bytes, checksums } = await copyMedia(path, objects, (key) => source.readObject(key));
+    const { bytes, checksums } = await copyObjects(path, objects, (key) => source.readObject(key));
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
@@ -212,12 +212,12 @@ export async function restoreBackup({
     const { counts, objects } = inspectSnapshot(file, backupTables(build, expected.format));
     if (!isDeepStrictEqual(counts, expected.counts) || objects.size !== expected.objects)
       throw new Error("The restored counts differ from the manifest.");
-    const media = await copyMedia(path, objects, async (key) =>
+    const copied = await copyObjects(path, objects, async (key) =>
       localStream(archivePath(root, key)),
     );
-    const verified = { ...media.checksums, [database]: copy.sha256, [release]: checksum(data) };
-    if (!isDeepStrictEqual(verified, expected.checksums) || media.bytes !== expected.bytes)
-      throw new Error("Invalid media checksums or size.");
+    const verified = { ...copied.checksums, [database]: copy.sha256, [release]: checksum(data) };
+    if (!isDeepStrictEqual(verified, expected.checksums) || copied.bytes !== expected.bytes)
+      throw new Error("Invalid object checksums or size.");
     return expected;
   });
 }

@@ -28,6 +28,14 @@ const forms = {
   definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
 } as const;
 
+const withFiles = {
+  ...forms,
+  definitions: {
+    ...forms.definitions,
+    registration: { controls: ["text", "file"], required: {}, initialQuestions: [] },
+  },
+} as const;
+
 function build(chunk: string) {
   const source = (path: string) => ({ path, bytes: Buffer.from("private") });
   return sealBuild({
@@ -151,7 +159,10 @@ test("a managed site uses the publisher's gateway identity and the cached asset 
     }
     return new Response(null, { status: 403 });
   });
-  await stageSite(auth, { ...gateway, build: build("BOypkAGK") });
+  await stageSite(auth, {
+    ...gateway,
+    build: sealBuild({ ...build("BOypkAGK"), config: { forms: withFiles } }),
+  });
   expect(JSON.parse(metadata)).toMatchObject({ assets: { jwt: "cached" }, bindings: [service] });
 });
 
@@ -185,6 +196,40 @@ test("a private Runtime gets host secrets and can send only to the approved addr
       { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
     ]),
   });
+});
+
+test("only file-enabled Runtimes receive a dedicated private attachment bucket", async () => {
+  const runtime = {
+    name: "walks",
+    namespace: "runtimes",
+    databaseId: "database",
+    source: "export default {}",
+    runId: "test",
+    staffToken: "staff-secret",
+    mode: "simulated",
+    siteOrigin: "https://walks.example.org",
+    config: { forms: withFiles, media: { id: "media" } },
+    mediaBucketName: "walks-images",
+  } as const;
+  let metadata = "";
+  api((_request, _path, body) => {
+    metadata = readMetadata(body?.get("metadata"));
+    return success({});
+  });
+  await expect(publishRuntime(auth, runtime)).rejects.toThrow(/separate private R2/);
+  await expect(
+    publishRuntime(auth, { ...runtime, formFilesBucketName: "walks-images" }),
+  ).rejects.toThrow(/separate private R2/);
+  const storage = { ...runtime, formFilesBucketName: "walks-uploads" };
+  await publishRuntime(auth, storage);
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([
+      { name: "FORM_FILES", type: "r2_bucket", bucket_name: "walks-uploads" },
+      { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-images" },
+    ]),
+  });
+  await publishRuntime(auth, { ...storage, config: { forms } });
+  expect(metadata).not.toContain("r2_bucket");
 });
 
 test("Auth restricts the production sender and gives simulated Runtimes no mail binding", async () => {
@@ -320,16 +365,18 @@ test("recovery reads the active deployment, even when the same version was deplo
 });
 
 test("an operator cannot back up another project's storage after a Runtime binding changes", async () => {
-  const config = { forms, media: { id: "media" } } as const;
+  const config = { forms: withFiles, media: { id: "media" } } as const;
   const runtime = {
     name: "walks",
     namespace: "runtimes",
     runId: "walks-installation",
     config,
     databaseId: "walks-d1",
-    bucketName: "walks-images",
+    mediaBucketName: "walks-images",
+    formFilesBucketName: "walks-files",
   };
   const database = { name: "DB", type: "d1", id: "walks-d1" };
+  const files = { name: "FORM_FILES", type: "r2_bucket", bucket_name: "walks-files" };
   const media = { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-images" };
   api((_request, path) =>
     path.endsWith("/settings")
@@ -337,6 +384,7 @@ test("an operator cannot back up another project's storage after a Runtime bindi
           bindings: [
             database,
             media,
+            files,
             { name: "RUN_ID", type: "plain_text", text: "walks-installation" },
             { name: "CONFIG", type: "json", json: config },
           ],
@@ -344,6 +392,9 @@ test("an operator cannot back up another project's storage after a Runtime bindi
       : success({ script: { deployment_id: "live" } }),
   );
   expect(await verifyRuntimeStorage(auth, runtime)).toBe("live");
+  files.bucket_name = "repairs-files";
+  await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
+  files.bucket_name = "walks-files";
   media.bucket_name = "repairs-images";
   await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
   media.bucket_name = "walks-images";

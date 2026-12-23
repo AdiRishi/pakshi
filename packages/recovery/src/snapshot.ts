@@ -1,5 +1,6 @@
 import { constants as sqlite, DatabaseSync } from "node:sqlite";
 
+import { hasFormFiles } from "@repo/module-plan";
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
@@ -17,6 +18,7 @@ const allowed = new Set([
   ...forms,
   ...content,
   ...media,
+  "forms_uploads",
   "email_deliveries",
   "site_user",
   "site_factor",
@@ -33,6 +35,7 @@ export function backupTables({ config }: ReleaseBuild, format: 1 | 2) {
     if (format === 2) tables.push("site_factor");
   }
   if (config.forms) tables.push(...forms);
+  if (hasFormFiles(config)) tables.push("forms_uploads");
   if (config.forms?.notify) tables.push("email_deliveries");
   if (config.content) {
     tables.push(...content);
@@ -103,6 +106,9 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
+  if (tables.includes("forms_uploads")) {
+    db.exec("DELETE FROM forms_uploads WHERE receipt IS NULL");
+  }
   if (tables.includes("media_assets")) {
     db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
   }
@@ -145,6 +151,15 @@ async function ingest(db: DatabaseSync, stream: ReadableStream<Uint8Array>) {
   if (quote || (pending + decoder.decode()).trim()) throw new Error("Truncated dump");
 }
 
+const attachment = z.object({
+  id: z.uuidv4(),
+  status: z.literal("ready"),
+  receipt: z.string().min(1),
+  size: z
+    .int()
+    .positive()
+    .max(8 * 1024 * 1024),
+});
 const variant = z.strictObject({
   size: z.enum(["small", "large"]),
   type: z.enum(["image/png", "image/jpeg", "image/webp"]),
@@ -178,6 +193,12 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
     counts[name] = z.int().nonnegative().parse(count);
   }
   const objects = new Map<string, number | null>();
+  if (tables.includes("forms_uploads")) {
+    for (const row of db.prepare("SELECT id, status, receipt, size FROM forms_uploads").iterate()) {
+      const { id, size } = attachment.parse(row);
+      objects.set("forms/" + id, size);
+    }
+  }
   if (tables.includes("media_assets")) {
     if (
       db
