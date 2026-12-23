@@ -1,11 +1,11 @@
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 
 import { accountMessages } from "../account-messages";
 import { type Visitor, getVisitor } from "../auth";
-import { type Locale, locales } from "../locale";
+import type { Locale } from "../locale";
 import { messages } from "../messages";
 import { Button } from "./button";
+import { LanguageLinks } from "./language-links";
 import { SignIn } from "./sign-in";
 import { SiteHeader } from "./site-header";
 
@@ -30,7 +30,6 @@ export interface SignedInProps {
 
 interface VisitorPageProps {
   locale: Locale;
-  path: "/$locale/account" | "/$locale/request-a-date";
   title: string;
   signInTitle: string;
   signInIntro: string;
@@ -40,7 +39,6 @@ interface VisitorPageProps {
 /** Asks the visitor to sign in before it shows the page. */
 export function VisitorPage({
   locale,
-  path,
   title,
   signInTitle,
   signInIntro,
@@ -99,20 +97,7 @@ export function VisitorPage({
   return (
     <div className={session.status === "signed-in" ? undefined : "bg-foam min-h-svh"}>
       <SiteHeader locale={locale}>
-        {locales
-          .filter((other) => other !== locale)
-          .map((other) => (
-            <Link
-              key={other}
-              to={path}
-              params={{ locale: other }}
-              lang={other}
-              hrefLang={other}
-              className="link"
-            >
-              {messages[other].language}
-            </Link>
-          ))}
+        <LanguageLinks locale={locale} />
       </SiteHeader>
       {session.status === "signed-in" ? (
         <main key={session.visitor.id}>

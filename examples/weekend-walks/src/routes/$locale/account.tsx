@@ -23,7 +23,6 @@ function Account() {
   return (
     <VisitorPage
       locale={locale}
-      path="/$locale/account"
       title={t.yourAccount}
       signInTitle={t.signIn}
       signInIntro={accountMessages[locale].signInIntro}
