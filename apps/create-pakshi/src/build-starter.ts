@@ -1,12 +1,6 @@
-import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-const example = "../../examples/weekend-walks";
-const site: {
-  scripts: Record<string, string>;
-  dependencies: Record<string, string>;
-  devDependencies: Record<string, string>;
-} = JSON.parse(readFileSync(join(example, "package.json"), "utf8"));
 const workspace: { packageManager: string; engines: { node: string } } = JSON.parse(
   readFileSync("../../package.json", "utf8"),
 );
@@ -14,7 +8,7 @@ const cli: { name: string; version: string } = JSON.parse(
   readFileSync("../cli/package.json", "utf8"),
 );
 
-function installedVersions(packages: Record<string, string>) {
+function installedVersions(example: string, packages: Record<string, string>) {
   return Object.fromEntries(
     Object.keys(packages).map((name) => {
       const path = join(example, "node_modules", name, "package.json");
@@ -24,30 +18,47 @@ function installedVersions(packages: Record<string, string>) {
   );
 }
 
-const manifest = {
-  ...site,
-  packageManager: workspace.packageManager,
-  engines: workspace.engines,
-  scripts: { ...site.scripts, build: "pakshi build", dev: "pakshi dev", check: "pakshi check" },
-  dependencies: installedVersions(site.dependencies),
-  devDependencies: { ...installedVersions(site.devDependencies), [cli.name]: cli.version },
-};
-export type StarterManifest = typeof manifest;
-
-writeFileSync("dist/manifest.json", JSON.stringify(manifest));
-cpSync("starter", "dist/starter", { recursive: true });
-for (const entry of [
-  "src",
-  "public",
-  "cloudflare.config.ts",
-  "pakshi.config.ts",
-  "tsconfig.json",
-  "vite.config.ts",
-]) {
-  cpSync(join(example, entry), join("dist/starter", entry), {
-    recursive: true,
-    filter: (path) => basename(path) !== "routeTree.gen.ts",
-  });
+function template(name: string) {
+  const example = join("../../examples", name);
+  const site: {
+    scripts: Record<string, string>;
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  } = JSON.parse(readFileSync(join(example, "package.json"), "utf8"));
+  const directory = join("dist/templates", name);
+  cpSync("starter", directory, { recursive: true });
+  for (const entry of [
+    "src",
+    "public",
+    "cloudflare.config.ts",
+    "pakshi.config.ts",
+    "tsconfig.json",
+    "vite.config.ts",
+  ]) {
+    cpSync(join(example, entry), join(directory, entry), {
+      recursive: true,
+      filter: (path) => basename(path) !== "routeTree.gen.ts",
+    });
+  }
+  if (existsSync(join(example, "README.md"))) {
+    copyFileSync(join(example, "README.md"), join(directory, "README.md"));
+  }
+  copyFileSync(join(example, "project-guide.md"), join(directory, "AGENTS.md"));
+  // Package managers can omit .gitignore or rename it to .npmignore.
+  copyFileSync(join(example, ".gitignore"), join(directory, "gitignore"));
+  return {
+    ...site,
+    packageManager: workspace.packageManager,
+    engines: workspace.engines,
+    scripts: { ...site.scripts, build: "pakshi build", dev: "pakshi dev", check: "pakshi check" },
+    dependencies: installedVersions(example, site.dependencies),
+    devDependencies: { ...installedVersions(example, site.devDependencies), [cli.name]: cli.version },
+  };
 }
-// Package managers can omit .gitignore or rename it to .npmignore.
-copyFileSync(join(example, ".gitignore"), "dist/gitignore");
+
+const templates = {
+  starter: template("starter"),
+  "weekend-walks": template("weekend-walks"),
+};
+export type Templates = typeof templates;
+writeFileSync("dist/templates.json", JSON.stringify(templates));
