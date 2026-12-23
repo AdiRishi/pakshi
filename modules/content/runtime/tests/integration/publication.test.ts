@@ -147,6 +147,29 @@ it("invalidates outstanding previews on deployment and refuses requests from pre
   expect(await content.preview(current.token, false, "redesign:2")).toMatchObject({ data: walk });
 });
 
+it("publishes visible entries while a rollback hides a full batch of earlier schedules", async () => {
+  const extra = { publishing: true, fields: { title: { type: "text" } } } as const;
+  const expanded = makeContent(env.DB, {
+    ...config,
+    collections: { ...config.collections, guides: extra },
+  });
+  await expanded.initialize();
+  const at = Date.now() + 60_000;
+  for (let i = 0; i < 10; i++) {
+    const entry = await saved(
+      expanded.save("guides", { locale: "en", data: { title: "Guide " + i } }, editor),
+    );
+    await saved(expanded.schedule("guides", { ...entry, at }, publisher));
+  }
+  const visible = await create();
+  await saved(content.schedule(name, { ...visible, at: at + 1 }, publisher));
+  vi.setSystemTime(at + 1);
+  await content.drain(async () => true);
+  expect((await content.get(name, visible.id, {}))?.data).toEqual(walk);
+  await expanded.drain(async () => true);
+  expect((await expanded.list("guides", {})).items).toHaveLength(10);
+});
+
 it("publishes the scheduled snapshot once without discarding subsequent drafts", async () => {
   const entry = await create();
   const at = Date.now() + 60_000;
