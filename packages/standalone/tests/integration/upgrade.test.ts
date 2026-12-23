@@ -98,6 +98,34 @@ await test("the Runtime cannot change while a Site Worker switch is unresolved",
   assert.equal((await upgrade(upgradeOptions, host)).siteVersion, current.siteVersion);
 });
 
+await test("a lost staging reply leaves traffic on the installed Runtime and permits another upload", async (context) => {
+  const { host, active } = cloud(context);
+  const first = await deploy(publish(save("map")), host);
+  const stage = host.stageRuntimeUpgrade;
+  let abandoned = "";
+  host.stageRuntimeUpgrade = async (auth, input) => {
+    abandoned = await stage(auth, input);
+    throw new Error("lost upload reply");
+  };
+  await assert.rejects(upgrade(upgradeOptions, host), /lost upload reply/u);
+  assert.equal(active.get("walks-runtime")?.versionId, first.runtimeVersion);
+  assert.deepEqual(await reconcile(target, host), { status: "none" });
+  host.stageRuntimeUpgrade = stage;
+  const retry = await upgrade(upgradeOptions, host);
+  assert.notEqual(retry.runtimeVersion, abandoned);
+  assert.equal(retry.siteVersion, first.siteVersion);
+  assert.equal(retry.deployment, 2);
+});
+
+await test("the Runtime stays on its current version when the provisioned database differs", async (context) => {
+  const { host, active } = cloud(context);
+  const release = await deploy(publish(save("map")), host);
+  host.installedStorage = async () => ({ databaseId: "another-database" });
+  await assert.rejects(upgrade(upgradeOptions, host), /provisioned database/u);
+  assert.equal(active.get("walks-runtime")?.versionId, release.runtimeVersion);
+  assert.deepEqual(await reconcile(target, host), { status: "none" });
+});
+
 for (const worker of ["walks", "walks-runtime"]) {
   await test(`a change to ${worker} while staging blocks the Runtime switch`, async (context) => {
     const { host, active } = cloud(context);

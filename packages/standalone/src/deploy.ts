@@ -61,17 +61,16 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (ledger.state.upgrading)
     throw new Error("A Runtime upgrade is pending. Retry pakshi upgrade before changing the site.");
   const { accountId, name } = options;
-  const { owner, switching } = ledger.state;
-  let runtime = ledger.state.runtime;
-  const source = !runtime && settings ? await settings.assemble() : undefined;
+  const { owner, switching, runtime: installed } = ledger.state;
+  const source = !installed && settings ? await settings.assemble() : undefined;
   const workers = await connect(ledger, host);
   const { auth, runtimeName, site, staff, headers } = workers;
-  if (settings && runtime) {
-    const { versionId } = runtime;
-    runtime = await settings.verify(runtime, ledger.staffToken, () =>
-      host.readRuntimeSource(auth, runtimeName, versionId),
-    );
-  }
+  const verified =
+    settings && installed
+      ? await settings.verify(installed, ledger.staffToken, () =>
+          host.readRuntimeSource(auth, runtimeName, installed.versionId),
+        )
+      : installed;
   if (switching) {
     const live = await workers.resolveActivation(name, switching.versionId);
     ledger.save({
@@ -97,8 +96,8 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     build = await loadBuild(id);
   }
   if (previous) checkCompatibility(previous, build);
-  else if (runtime && runtime.buildId !== build.id)
-    checkCompatibility(await loadBuild(runtime.buildId), build);
+  else if (installed && installed.buildId !== build.id)
+    checkCompatibility(await loadBuild(installed.buildId), build);
   let expectedSite: Deployment | undefined = current ?? ledger.state.siteBinding ?? undefined;
   let siteTarget = ledger.state.siteTarget;
   if (!expectedSite && !siteTarget && build.config.data) {
@@ -115,7 +114,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     ledger.save({ siteTarget: null, siteBinding: expectedSite });
   }
   await workers.verify(name, expectedSite);
-  if (!runtime) await workers.verify(runtimeName);
+  if (!installed) await workers.verify(runtimeName);
   const { stateDirectory, staffToken } = ledger;
   let database = ledger.state.database;
   if (!database) {
@@ -123,6 +122,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     ledger.save({ database });
   }
 
+  let runtime = installed;
   if (!runtime) {
     if (!settings || source === undefined) throw new Error("No live Runtime to roll back against.");
     const runId = randomUUID();
@@ -158,7 +158,6 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (runtime.id) {
     deployedRuntime = { id: runtime.id, versionId: runtime.versionId };
     await workers.verify(runtimeName, deployedRuntime);
-    if (runtime !== ledger.state.runtime) ledger.save({ runtime });
   } else {
     deployedRuntime = await workers.resolveActivation(runtimeName, runtime.versionId, "only");
     await host.configureWorker(auth, {
@@ -204,6 +203,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     );
   }
   ledger.save({
+    runtime: { ...(verified ?? runtime), id: deployedRuntime.id },
     siteBinding: null,
     siteTarget: null,
     switching: null,
