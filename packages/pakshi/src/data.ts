@@ -1,6 +1,8 @@
 import type {
   Collection,
   DataConfig,
+  Field,
+  FieldType,
   PrivateRecord,
   RecordPage,
   RecordsApi,
@@ -16,12 +18,22 @@ type ValueByField = {
   dates: readonly string[];
 };
 
-type FieldValues<Fields extends Collection["fields"]> = {
-  readonly [Name in keyof Fields]: ValueByField[Fields[Name]];
+type Value<F extends Field> = F extends FieldType
+  ? ValueByField[F]
+  : F extends { type: FieldType }
+    ? ValueByField[F["type"]]
+    : never;
+
+type FieldValues<F extends Collection["fields"]> = {
+  readonly [K in keyof F as F[K] extends { optional: true } ? never : K]: Value<F[K]>;
+} & {
+  readonly [K in keyof F as F[K] extends { optional: true } ? K : never]?: Value<F[K]>;
 };
 
+type Managed<C extends Collection> = NonNullable<C["managed"]>;
+
 type Item<C extends Collection> = Omit<PrivateRecord, "values"> & {
-  readonly values: FieldValues<C["fields"]> & Partial<FieldValues<C["managed"]>>;
+  readonly values: FieldValues<C["fields"]> & Partial<FieldValues<Managed<C>>>;
 };
 
 type Created<C extends Collection> =
@@ -41,7 +53,7 @@ type CreateInput<V> = {
 
 type CollectionClient<C extends Collection> = {
   create(
-    input: CreateInput<FieldValues<C["fields"]> & Partial<Record<keyof C["managed"], never>>>,
+    input: CreateInput<FieldValues<C["fields"]> & Partial<Record<keyof Managed<C>, never>>>,
   ): Promise<Created<C>>;
   list(cursor?: string): Promise<Page<C> | null>;
 };

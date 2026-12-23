@@ -1,9 +1,12 @@
-export type Field = "text" | "integer" | "date" | "dates";
+export type FieldType = "text" | "integer" | "date" | "dates";
+export type Field =
+  | FieldType
+  | { readonly type: FieldType; readonly optional?: boolean; readonly editable?: boolean };
 export type Values = Readonly<Record<string, string | number | readonly string[]>>;
 export interface Collection {
   readonly label: string;
   readonly fields: Readonly<Record<string, Field>>;
-  readonly managed: Readonly<Record<string, Field>>;
+  readonly managed?: Readonly<Record<string, FieldType>>;
 }
 export interface DataConfig {
   readonly id: "data";

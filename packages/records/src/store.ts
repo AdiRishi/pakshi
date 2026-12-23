@@ -6,7 +6,7 @@ import {
   planCollections,
   type CollectionTable,
 } from "@repo/schema-plan";
-import { DateTime, Option, Schema } from "effect";
+import { DateTime, Option, Predicate, Schema } from "effect";
 
 import type {
   Collection,
@@ -51,25 +51,33 @@ function column(name: string) {
 }
 
 function fields(definition: Collection["fields"], managed: boolean) {
-  return Object.entries(definition).map(([name, type]) => ({
-    name,
-    column: column(name),
-    type,
-    managed,
-  }));
+  return Object.entries(definition).map(([name, field]) => {
+    const { type, optional = false } = Predicate.isString(field) ? { type: field } : field;
+    return { name, column: column(name), type, managed, required: !managed && !optional };
+  });
 }
 
 function collection(db: D1Database, name: string, definition: Collection) {
   const table = recordTable(name);
   const visitor = fields(definition.fields, false);
-  const staff = fields(definition.managed, true);
+  const staff = fields(definition.managed ?? {}, true);
   const all = [...visitor, ...staff];
   const create = Schema.Struct(
-    Object.fromEntries(visitor.map(({ name, type }) => [name, schemas[type]])),
+    Object.fromEntries(
+      visitor.map(({ name, type, required }) => [
+        name,
+        required ? schemas[type] : Schema.optionalKey(schemas[type]),
+      ]),
+    ),
   );
-  const update = Schema.Struct(
-    Object.fromEntries(staff.map(({ name, type }) => [name, Schema.optionalKey(schemas[type])])),
-  ).check(Schema.isMinProperties(1));
+  const update =
+    staff.length === 0
+      ? Schema.Never
+      : Schema.Struct(
+          Object.fromEntries(
+            staff.map(({ name, type }) => [name, Schema.optionalKey(schemas[type])]),
+          ),
+        ).check(Schema.isMinProperties(1));
 
   function record(row: Row): PrivateRecord {
     const values = new Map<string, Values[string]>();
@@ -87,7 +95,11 @@ function collection(db: D1Database, name: string, definition: Collection) {
     };
   }
 
-  async function checkLegacy() {
+  async function checkLegacy(columns: ReadonlySet<string>) {
+    for (const field of visitor) {
+      if (!field.required && columns.has(field.column))
+        throw new IncompatibleSchema(`data.${name}.${field.name}`, "was a staff field");
+    }
     const validators = all.map(({ name, column, type }) => ({
       name,
       column,
@@ -114,11 +126,11 @@ function collection(db: D1Database, name: string, definition: Collection) {
     schema: {
       name: `data.${name}`,
       table,
-      fields: all.map(({ name, type, column, managed }) => ({
+      fields: all.map(({ name, type, column, managed, required }) => ({
         name,
-        definition: type,
-        required: !managed,
-        column: { name: column, type: type === "integer" ? "INTEGER" : "TEXT", notNull: !managed },
+        definition: managed || required ? type : `visitor:${type}`,
+        required,
+        column: { name: column, type: type === "integer" ? "INTEGER" : "TEXT", notNull: required },
       })),
       checkLegacy,
       systemColumns: [
@@ -173,11 +185,17 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
     const entries = encode(input.value);
     if (!retryOnly) {
-      const columns = entries.map((entry) => entry.column);
+      const columns = [
+        "id",
+        "owner",
+        "idempotency_key",
+        "version",
+        "created_at",
+        ...entries.map((entry) => entry.column),
+      ];
       const row = await db
-        .prepare(`INSERT INTO ${target.table}
-        (id, owner, idempotency_key, version, created_at, ${columns.join(", ")})
-        VALUES (?, ?, ?, ?, ?, ${columns.map(() => "?").join(", ")})
+        .prepare(`INSERT INTO ${target.table} (${columns.join(", ")})
+        VALUES (${columns.map(() => "?").join(", ")})
         ON CONFLICT (owner, idempotency_key) DO NOTHING RETURNING *`)
         .bind(
           crypto.randomUUID(),

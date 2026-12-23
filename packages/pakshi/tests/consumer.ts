@@ -15,6 +15,13 @@ const config = defineSite({
           fields: { places: "integer", requestedDates: "dates" },
           managed: { confirmedDate: "date" },
         },
+        journals: {
+          label: "Journals",
+          fields: {
+            title: { type: "text", editable: true },
+            note: { type: "text", optional: true, editable: true },
+          },
+        },
       },
     }),
   },
@@ -42,6 +49,12 @@ export async function history(site: Client<typeof config>, cursor?: string) {
   }));
 }
 
+export async function journal(site: Client<typeof config>) {
+  const saved = await site.data.journals.create({ key: "one", values: { title: "Tuesday" } });
+  if (saved.status !== "saved") return null;
+  return saved.record.values.note?.trim() ?? saved.record.values.title.trim();
+}
+
 export async function staffAction(input: StaffInvocation): Promise<StaffDecision> {
   if (input.actor.owner && input.operation === "apply")
     return { status: "update", changes: { confirmedDate: input.value } };
@@ -49,6 +62,11 @@ export async function staffAction(input: StaffInvocation): Promise<StaffDecision
 }
 
 export async function rejectInvalidCalls(site: Client<typeof config>) {
+  const { journals } = site.data;
+  // @ts-expect-error Editable fields are still required unless declared optional.
+  await journals.create({ key: "one", values: {} });
+  // @ts-expect-error The note is text when provided.
+  await journals.create({ key: "one", values: { title: "Walk", note: 12 } });
   const { bookings } = site.data;
   const attempt = { key: "walk-2", values };
   const impersonated = { ...attempt, owner: "another-visitor" };
