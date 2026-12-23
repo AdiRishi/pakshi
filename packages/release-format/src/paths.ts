@@ -25,6 +25,8 @@ function safePath(path: string) {
 
 export const sourceDirectories: ReadonlySet<string> = new Set([
   "src",
+  "lib",
+  "pakshi-packages",
   "public",
   "migrations",
   "tests",
@@ -32,6 +34,8 @@ export const sourceDirectories: ReadonlySet<string> = new Set([
 ]);
 export function sourcePath(path: string) {
   if (projectFiles.has(path)) return true;
+  if (path.startsWith("pakshi-packages/"))
+    return /^pakshi-packages\/pakshi(?:-[a-z0-9-]+)?-\d+\.\d+\.\d+(?:-[\w.-]+)?\.tgz$/u.test(path);
   return (
     path.includes("/") &&
     sourceDirectories.has(path.slice(0, path.indexOf("/"))) &&

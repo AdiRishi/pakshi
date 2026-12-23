@@ -3632,6 +3632,12 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../package-checks
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../../packages/release-format
+      '@repo/site-build':
+        specifier: workspace:*
+        version: link:../../packages/site-build
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config

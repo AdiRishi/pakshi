@@ -69,6 +69,42 @@ it("keeps the selected build and its source after newer edits and builds", async
   expect(await readFile("checkout/pnpm-lock.yaml", "utf8")).toBe("lockfileVersion: '9.0'");
 });
 
+it("restores the site's library and local Pakshi distributions without private files", async () => {
+  await mkdir("lib");
+  await writeFile("lib/shop.ts", "export const price = 100;");
+  await writeFile("lib/credentials.ts", "private");
+  await mkdir("pakshi-packages");
+  await writeFile("pakshi-packages/pakshi-cli-0.0.0.tgz", "packaged CLI");
+  await writeFile("pakshi-packages/internal.tgz", "private");
+  const build = await captureBuild();
+  await restoreSource(build, "checkout");
+  expect(await readFile("checkout/lib/shop.ts", "utf8")).toBe("export const price = 100;");
+  expect(await readFile("checkout/pakshi-packages/pakshi-cli-0.0.0.tgz", "utf8")).toBe(
+    "packaged CLI",
+  );
+  expect(build.source.map((file) => file.path)).not.toContain("lib/credentials.ts");
+  expect(build.source.map((file) => file.path)).not.toContain("pakshi-packages/internal.tgz");
+});
+
+it("identifies unknown form settings instead of silently turning off delivery", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    config.replace('id: "forms"', 'id: "forms", client() {}, notifiy: "duty"'),
+  );
+  await expect(captureBuild()).rejects.toThrow(/notifiy/u);
+});
+
+it("refuses to save a build with a missing project input", async () => {
+  await mkdir("shared");
+  await writeFile("shared/pricing.ts", "export const amount = 100;");
+  await expect(captureBuild(["shared/pricing.ts"])).rejects.toThrow("shared/pricing.ts");
+});
+
+it.each([".", ".."])("rejects form ID %s that staff cannot open", async (id) => {
+  await writeFile("pakshi.config.ts", config.replace("enquiry:", JSON.stringify(id) + ":"));
+  await expect(captureBuild()).rejects.toThrow(/form ID/u);
+});
+
 it("rejects an output that targets another Runtime", async () => {
   const env = { PAKSHI: { ...settings.env.PAKSHI, worker: "other-project" } };
   await writeFile(join(output, "worker.config.json"), JSON.stringify({ ...settings, env }));

@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { appendFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, copyFile, mkdir, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import { pack } from "./pack.ts";
 
 export async function installPreview(directory: string) {
-  const { "create-pakshi": generator, ...overrides } = pack(directory, [
+  const { "create-pakshi": generator, ...packages } = pack(directory, [
     "create-pakshi",
     "@pakshi/cli",
     "pakshi",
@@ -25,6 +25,14 @@ export async function installPreview(directory: string) {
   return {
     create: join(directory, "node_modules/.bin/create-pakshi"),
     async install(site: string) {
+      await mkdir(join(site, "pakshi-packages"));
+      const overrides: Record<string, string> = {};
+      for (const [name, archive] of Object.entries(packages)) {
+        const file = basename(archive);
+        const path = "pakshi-packages/" + file;
+        await copyFile(join(directory, file), join(site, path));
+        overrides[name] = "file:./" + path;
+      }
       await appendFile(
         join(site, "pnpm-workspace.yaml"),
         "\noverrides: " + JSON.stringify(overrides) + "\n",

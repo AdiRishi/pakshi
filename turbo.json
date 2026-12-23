@@ -43,15 +43,7 @@
       "outputs": ["dist/**"]
     },
     "@repo/journeys#test": {
-      "dependsOn": [
-        "@pakshi/cli#build",
-        "create-pakshi#build",
-        "@pakshi/auth#compile",
-        "@pakshi/forms#compile",
-        "@pakshi/content#compile",
-        "@pakshi/media#compile",
-        "pakshi#compile"
-      ],
+      "dependsOn": ["preview-packages"],
       "passThroughEnv": ["CI"],
       "cache": false
     },
@@ -91,6 +83,17 @@
     },
     "@repo/weekend-walks#typecheck": {
       "dependsOn": ["build"]
+    },
+    "@repo/journeys#preview-packages": {
+      "dependsOn": [
+        "@pakshi/cli#build",
+        "create-pakshi#build",
+        "@pakshi/auth#compile",
+        "@pakshi/forms#compile",
+        "@pakshi/content#compile",
+        "@pakshi/media#compile",
+        "pakshi#compile"
+      ]
     }
   }
 }
