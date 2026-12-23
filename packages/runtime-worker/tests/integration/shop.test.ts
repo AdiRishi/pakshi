@@ -1,3 +1,4 @@
+import type { RefundInput } from "@pakshi/payments-runtime";
 import { waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
@@ -77,7 +78,11 @@ async function pay(runtime: Runtime, url: string) {
   expect(response.headers.get("location")).toBe("https://walks.example/checkout");
 }
 
-function manage(runtime: Runtime, path: string, input: object) {
+function manage(
+  runtime: Runtime,
+  path: string,
+  input: { orderId: string } | { checkoutId: string } | RefundInput,
+) {
   return runtime.fetch(
     new Request("https://staff/" + path, {
       method: "POST",
