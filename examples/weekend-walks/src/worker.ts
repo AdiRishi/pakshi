@@ -6,6 +6,7 @@ import { createClient, type RuntimeBinding, type StaffInvocation } from "pakshi/
 import { z } from "zod";
 
 import config from "../pakshi.config";
+import { recording } from "./audio.server";
 import { bookingRequest, decideBooking } from "./bookings.server";
 import { photoPath } from "./photo";
 import { previewDraft } from "./preview";
@@ -105,6 +106,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       guest,
       cookie: request.headers.get("Cookie") ?? undefined,
     });
+    if (url.pathname.startsWith("/api/audio/")) return recording(request, site.access);
     if (url.pathname === "/api/bookings") return bookingRequest(request, site);
     if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (!["/api/guest", "/api/group-enquiry", "/api/group-enquiry/upload"].includes(url.pathname)) {

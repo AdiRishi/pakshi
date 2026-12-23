@@ -24,8 +24,8 @@ export const audioWalks: Record<WalkId, AudioWalk> = {
   "harbour-loop": {
     title: { en: "Harbour Loop", fr: "Boucle du port" },
     intro: {
-      en: "Three short recordings from the old mail route. Play each one where it was made, or listen from home.",
-      fr: "Trois courts enregistrements sur l'ancien trajet du courrier. Écoutez-les sur place ou depuis chez vous.",
+      en: "Follow the old mail route in three short soundscapes. Listen at each stop or join us from home.",
+      fr: "Trois paysages sonores sur l'ancien trajet du courrier. Écoutez-les sur place ou depuis chez vous.",
     },
     offer: "harbour-audio",
     stops: [
@@ -58,8 +58,8 @@ export const audioWalks: Record<WalkId, AudioWalk> = {
   "salt-marsh": {
     title: { en: "Salt Marsh", fr: "Marais salant" },
     intro: {
-      en: "Two short recordings from the reserve. Stand still for these. The marsh is quieter than it looks.",
-      fr: "Deux courts enregistrements dans la réserve. Restez immobile pour les écouter. Le marais est plus discret qu'il n'y paraît.",
+      en: "Two short soundscapes from the reserve. Stand still for these. The marsh is quieter than it looks.",
+      fr: "Deux paysages sonores dans la réserve. Restez immobile pour les écouter. Le marais est plus discret qu'il n'y paraît.",
     },
     offer: null,
     stops: [

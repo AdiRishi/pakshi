@@ -12,6 +12,12 @@ export default defineConfig({
       inspectorPort: false,
       persistState: false,
     }),
+    {
+      name: "private-recordings",
+      configResolved(config) {
+        config.server.fs.deny.push("**/src/recordings/**");
+      },
+    },
     tailwindcss(),
     tanstackStart(),
     react(),
