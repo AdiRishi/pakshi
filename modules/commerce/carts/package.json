@@ -11,8 +11,9 @@
   },
   "dependencies": {
     "@repo/commerce-contract": "workspace:*",
-    "@repo/database": "workspace:*",
-    "@repo/product-catalogue": "workspace:*"
+    "@repo/fulfilment": "workspace:*",
+    "@repo/product-catalogue": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
