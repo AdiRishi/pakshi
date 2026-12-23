@@ -30,9 +30,13 @@ export default {
       return env.PAKSHI.fetch("https://runtime/ready");
     }
 
+    // Local sites share a hostname, and browser cookies ignore ports.
+    const cookie = `__Host-pakshi-guest${url.port ? "-" + url.port : ""}`;
     const guest = request.headers
       .get("Cookie")
-      ?.match(/(?:^|;\s*)__Host-pakshi-guest=([^;]+)/)?.[1];
+      ?.split(/;\s*/u)
+      .find((entry) => entry.startsWith(cookie + "="))
+      ?.slice(cookie.length + 1);
     const site = createClient(config, env.PAKSHI, guest);
     if (url.pathname !== "/api/guest" && url.pathname !== "/api/group-enquiry") {
       return start.fetch(request, { context: { site } });
@@ -46,7 +50,7 @@ export default {
       const credential = await env.PAKSHI.guest(guest);
       headers.set(
         "Set-Cookie",
-        `__Host-pakshi-guest=${credential}; Path=/; Secure; HttpOnly; SameSite=Strict`,
+        `${cookie}=${credential}; Path=/; Secure; HttpOnly; SameSite=Strict`,
       );
       return new Response(null, { status: 204, headers });
     }

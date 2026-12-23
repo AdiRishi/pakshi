@@ -170,22 +170,24 @@ test("simultaneous runs keep submissions and staff credentials separate", async 
   weekendWalks,
   quietWalks,
   page,
-  browser,
 }) => {
   await using first = await launch(weekendWalks, "--fresh", "--built");
   await using second = await launch(quietWalks, "--fresh", "--built");
-  await using other = await browser.newPage();
   const idempotencyKey = crypto.randomUUID();
-  for (const [run, guest, email] of [
-    [first, page, "first@example.com"],
-    [second, other, "second@example.com"],
+  for (const [run, email] of [
+    [first, "first@example.com"],
+    [second, "second@example.com"],
   ] as const) {
-    await expect(await guest.request.post(new URL("/api/guest", run.site).href)).toBeOK();
-    const result = await guest.request.post(new URL("/api/group-enquiry", run.site).href, {
+    await expect(await page.request.post(new URL("/api/guest", run.site).href)).toBeOK();
+    const result = await page.request.post(new URL("/api/group-enquiry", run.site).href, {
       data: { revision: 1, idempotencyKey, answers: { ...answers, email } },
     });
     expect(await result.json()).toMatchObject({ status: "accepted" });
   }
+  const retry = await page.request.post(new URL("/api/group-enquiry", first.site).href, {
+    data: { revision: 1, idempotencyKey, answers: { ...answers, email: "first@example.com" } },
+  });
+  expect(await retry.json()).toMatchObject({ status: "accepted" });
   expect(await inbox(first.staff)).toMatchObject([{ answers: { email: "first@example.com" } }]);
   expect(await inbox(second.staff)).toMatchObject([{ answers: { email: "second@example.com" } }]);
   for (const [run, otherRun] of [

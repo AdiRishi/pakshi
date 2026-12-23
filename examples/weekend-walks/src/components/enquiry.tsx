@@ -51,7 +51,9 @@ function Field({ question, error }: { question: Question; error: string | undefi
         <select {...props}>
           <option value="">Choose an option</option>
           {question.options.map((option) => (
-            <option key={option}>{option}</option>
+            <option key={option} value={option}>
+              {option}
+            </option>
           ))}
         </select>
       ) : control === "integer" ? (
