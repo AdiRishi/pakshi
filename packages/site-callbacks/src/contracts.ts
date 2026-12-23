@@ -11,15 +11,16 @@ export const CheckoutPaid = Schema.Struct({
     id: name,
     offer: name,
     recipientId: Schema.NullOr(name),
+    resources: Schema.Array(name),
   }) satisfies Schema.Codec<PaidCheckout>,
 });
 
-export function checkoutPaid({ id, offer, recipientId }: PaidCheckout): JobEvent {
+export function checkoutPaid({ id, offer, recipientId, resources }: PaidCheckout): JobEvent {
   return {
     handler: "checkout.paid",
     version: 1,
     key: id,
-    payload: { checkout: { id, offer, recipientId } },
+    payload: { checkout: { id, offer, recipientId, resources: [...resources] } },
   };
 }
 

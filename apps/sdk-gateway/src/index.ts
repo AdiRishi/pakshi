@@ -23,8 +23,14 @@ interface Bindings {
       ContentApi &
       MediaApi &
       RecordsApi &
-      ModuleBinding &
-      ShopBinding<Shop> & {
+      ModuleBinding & {
+        shop<K extends keyof Shop>(
+          operation: K,
+          input: Shop[K]["input"],
+          visitor: Visitor,
+          schema?: string,
+          discount?: InvokeDiscount,
+        ): Promise<Shop[K]["result"]>;
         ready(schema?: string): Promise<string>;
         collection<K extends keyof Collections>(
           schema: string,
@@ -76,7 +82,10 @@ export default class Gateway
   }
 
   shop<K extends keyof Shop>(operation: K, input: Shop[K]["input"], visitor: Visitor) {
-    return this.#connection().runtime.shop(operation, input, visitor);
+    const { runtime, schema, invokeDiscount } = this.#connection();
+    return operation === "prepare"
+      ? runtime.shop(operation, input, visitor, schema, invokeDiscount)
+      : runtime.shop(operation, input, visitor);
   }
 
   invoke(request: ModuleRequest) {

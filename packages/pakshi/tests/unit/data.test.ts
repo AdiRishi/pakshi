@@ -82,7 +82,7 @@ await test("the paid handler gets one checkout write without inheriting the ride
       version: 1,
       attempt: 1,
       deliveryId: "repair-1",
-      checkout: { id: "paid-1", offer: "service", recipientId: "customer-ada" },
+      checkout: { id: "paid-1", offer: "service", recipientId: "customer-ada", resources: [] },
       async createIfAbsent(collection, key, values) {
         if (collection !== "repairs" || key !== "paid-1" || values.bike !== "Tourer")
           return { status: "forbidden" };

@@ -25,7 +25,7 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
-import type { InvokeJob, JobRelease } from "@repo/site-callbacks/types";
+import type { InvokeDiscount, InvokeJob, JobRelease } from "@repo/site-callbacks/types";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -46,6 +46,7 @@ import {
   privateRecords,
   projectRelease,
   local,
+  runtimeDiscounts,
   runtimeJobs,
 } from "./release.ts";
 import { store, visitShop, type ShopBindings } from "./shop.ts";
@@ -206,11 +207,31 @@ export class SiteApi
 {
   static readonly catalogue = new ModuleCatalogue();
 
-  async shop<K extends keyof Shop>(operation: K, input: Shop[K]["input"], visitor: Visitor) {
+  async shop<K extends keyof Shop>(
+    operation: K,
+    input: Shop[K]["input"],
+    visitor: Visitor,
+    schema?: string,
+    invoke?: InvokeDiscount,
+  ) {
     const user =
       visitor.cookie && operation !== "catalogue" ? await this.authUser(visitor.cookie) : null;
     try {
-      return await visitShop(this.env, operation, input, visitor, user, this.ctx);
+      const props = this.ctx.props;
+      const discounts =
+        operation === "prepare"
+          ? await runtimeDiscounts(
+              this.env,
+              this.env.STAFF_PROJECT
+                ? {
+                    schema: hasSchema(props) ? props.schema : undefined,
+                    ...(releaseProps(props) && { release: props.release }),
+                  }
+                : { schema },
+              invoke,
+            )
+          : undefined;
+      return await visitShop(this.env, operation, input, visitor, user, this.ctx, discounts);
     } catch {
       throw new Error("The Runtime could not complete the shop request.");
     }

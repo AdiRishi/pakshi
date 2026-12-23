@@ -12,7 +12,7 @@ const identity = {
 };
 
 const env = { PAKSHI: { environment: "walks" }, PAKSHI_RELEASE: "walks-1:3" };
-const checkout = { id: "order-1", offer: "walk", recipientId: "ada" };
+const checkout = { id: "order-1", offer: "walk", recipientId: "ada", resources: [] };
 const job = { kind: "checkout.paid", version: 1, deliveryId: "d1", attempt: 1, checkout } as const;
 const group = {
   release: "walks-1:3",

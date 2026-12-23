@@ -7,6 +7,7 @@ export type PaidCheckout = {
   readonly id: string;
   readonly offer: string;
   readonly recipientId: string | null;
+  readonly resources: readonly string[];
 };
 
 export interface ScheduledRun {

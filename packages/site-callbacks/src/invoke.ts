@@ -51,8 +51,12 @@ export function siteJobs({ callbacks, invoke, createForCustomer, ...options }: O
                 ...(recipientId &&
                   createForCustomer && {
                     async createIfAbsent(collection, key, values) {
-                      if (key !== id) return { status: "forbidden" };
-                      return createForCustomer(recipientId, collection, id, values);
+                      if (
+                        key !== id &&
+                        !checkout.resources.some((resource) => key === id + ":" + resource)
+                      )
+                        return { status: "forbidden" };
+                      return createForCustomer(recipientId, collection, key, values);
                     },
                   }),
               });

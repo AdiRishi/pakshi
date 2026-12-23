@@ -207,20 +207,27 @@ export function makeJobs({
     );
   });
 
+  const prepareEvent = (event: JobEvent, guard: SqlCondition) =>
+    insert({ ...event, key: ["event", event.handler, event.key] }, guard);
+
   const prepare = (
     event: JobEvent,
     { onlyIfChanged = false }: { readonly onlyIfChanged?: boolean } = {},
-  ) =>
-    insert(
-      { ...event, key: ["event", event.handler, event.key] },
-      {
-        where: onlyIfChanged ? "changes() = 1" : "1",
-        values: [],
-      },
-    );
+  ) => prepareEvent(event, { where: onlyIfChanged ? "changes() = 1" : "1", values: [] });
 
   const enqueue = (event: JobEvent) =>
     Effect.promise(async () => (await prepare(event).run()).meta.changes === 1);
+
+  const emit = (event: JobEvent) =>
+    Effect.asVoid(
+      Effect.promise(() =>
+        prepareEvent(event, {
+          where:
+            "EXISTS (SELECT 1 FROM job_config WHERE environment_id=? AND handler=? AND version=?)",
+          values: [environmentId, event.handler, event.version],
+        }).run(),
+      ),
+    );
 
   const drain = () =>
     drainQueue<StoredEvent>(db, {
@@ -307,6 +314,7 @@ export function makeJobs({
     configure,
     prepare,
     enqueue,
+    emit,
     tick: scheduler.tick,
     trigger: scheduler.trigger,
     drain,

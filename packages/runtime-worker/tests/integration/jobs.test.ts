@@ -110,7 +110,12 @@ it("removing the last handler pauses a saved payment and rollback recovers it in
     handlers: [],
     preview: false,
   });
-  const event = checkoutPaid({ id: "receipt", offer: "recording", recipientId: "ada" });
+  const event = checkoutPaid({
+    id: "receipt",
+    offer: "recording",
+    recipientId: "ada",
+    resources: [],
+  });
   expect(await Effect.runPromise(queue.enqueue(event))).toBe(true);
   const remove = await change({}, 2);
   expect((await staff("/jobs")).status).toBe(503);
@@ -135,7 +140,7 @@ it("removing the last handler pauses a saved payment and rollback recovers it in
     {
       kind: "checkout.paid",
       version: 1,
-      checkout: { id: "receipt", offer: "recording", recipientId: "ada" },
+      checkout: { id: "receipt", offer: "recording", recipientId: "ada", resources: [] },
       deliveryId: paused.deliveries[0]?.deliveryId,
       attempt: 1,
     },

@@ -190,7 +190,7 @@ it("a paid delivery creates a repair for the saved customer and preserves edits 
     handlers: [],
     preview: false,
   });
-  const purchase = checkoutPaid({ id: "paid-1", offer: "repair", recipientId });
+  const purchase = checkoutPaid({ id: "paid-1", offer: "repair", recipientId, resources: [] });
   await Effect.runPromise(queue.enqueue(purchase));
   const deliver = () =>
     runtime.drain(undefined, revision, release, (input) => env.CALLBACK_RELAY.deliver(input));
