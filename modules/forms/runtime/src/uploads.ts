@@ -58,7 +58,7 @@ async function sweep(db: Database, files: Files) {
     .prepare(`UPDATE forms_uploads SET status = 'discarding'
       WHERE id IN (SELECT id FROM forms_uploads
         WHERE receipt IS NULL AND expires_at <= unixepoch() * 1000
-        ORDER BY expires_at LIMIT 25) RETURNING id`)
+        ORDER BY expires_at, size DESC LIMIT 25) RETURNING id`)
     .all<{ id: string }>();
   const ids = expired.results.map(({ id }) => id);
   return ids.length ? discard(db, files, ids) : 0;
