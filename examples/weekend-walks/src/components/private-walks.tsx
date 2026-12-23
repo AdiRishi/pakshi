@@ -1,8 +1,10 @@
 import type { PublishedForm } from "@pakshi/forms";
 import { Link, useLocation } from "@tanstack/react-router";
 
+import { bookingMessages } from "../booking-messages";
 import { type Locale, defaultLocale, locales } from "../locale";
 import { messages } from "../messages";
+import { quietButtonClass } from "./account-fields";
 import { Brand } from "./brand";
 import { EnquiryForm } from "./enquiry-form";
 import { Notice } from "./notice";
@@ -37,6 +39,12 @@ export function PrivateWalks({ form, locale }: { form: PublishedForm | null; loc
         </h1>
       </header>
       <section className="mx-auto w-full max-w-[34rem] px-6 py-6 sm:px-12 sm:py-14 lg:pt-[4vw]">
+        <div className="border-ink/15 mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b pb-6 sm:mb-10 sm:pb-8">
+          <p className="font-medium">{bookingMessages[locale].datesInMind}</p>
+          <Link to="/$locale/request-a-date" params={{ locale }} className={quietButtonClass}>
+            {bookingMessages[locale].title}
+          </Link>
+        </div>
         {form ? <EnquiryForm publishedForm={form} locale={locale} /> : <p>{t.enquiriesClosed}</p>}
       </section>
     </main>

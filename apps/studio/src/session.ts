@@ -20,6 +20,7 @@ const permissionModule = {
   "content.edit": "content",
   "content.publish": "content",
   "media.manage": "media",
+  "records.manage": "data",
   "team.manage": undefined,
 } as const satisfies Record<Permission, string | undefined>;
 

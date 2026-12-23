@@ -78,6 +78,7 @@ export const fr: typeof en = {
     skip: "Aller au contenu",
     nav: "Principal",
     inbox: "Demandes",
+    records: "Dossiers",
     content: "Contenu",
     images: "Images",
     forms: "Formulaires",
@@ -690,6 +691,17 @@ export const fr: typeof en = {
     missing: "Cette image n'existe pas",
     missingHelp: "Le lien est peut-être incomplet.",
   },
+  records: {
+    collection: "Collection",
+    more: "Afficher plus",
+    none: "Aucun dossier à gérer",
+    noneHelp: "Ce site ne conserve aucun dossier privé.",
+    empty: "Rien pour l'instant",
+    emptyHelp: "Les nouveaux dossiers de votre site s'affichent ici.",
+    conflict:
+      "Quelqu'un d'autre a modifié ce dossier avant vous. Vous voyez maintenant la dernière version.",
+    saved: "Enregistré",
+  },
   team: {
     title: "Équipe",
     invite: "Inviter quelqu'un",
@@ -740,6 +752,7 @@ export const fr: typeof en = {
       contentEdit: "Modifier le contenu",
       contentPublish: "Publier le contenu",
       mediaManage: "Gérer les images",
+      recordsManage: "Gérer les dossiers privés",
       teamManage: "Gérer l'équipe",
     },
     permissionHelp: {
@@ -752,6 +765,7 @@ export const fr: typeof en = {
       contentEdit: "Écrire des fiches et des traductions, et enregistrer des brouillons.",
       contentPublish: "Mettre des fiches en ligne, les programmer et les retirer.",
       mediaManage: "Importer, décrire et archiver des images.",
+      recordsManage: "Voir les dossiers privés du site et les traiter.",
       teamManage: "Inviter et retirer des personnes, et modifier leurs accès.",
     },
   },

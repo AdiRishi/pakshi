@@ -93,21 +93,64 @@
     border-end-end-radius: 0.75rem;
   }
 
-  .month-grid a {
+  .month-grid :is(a, button span) {
     display: grid;
     place-items: center;
     width: 2.25rem;
     height: 2.25rem;
     margin: auto;
+    border-radius: 50%;
+  }
+
+  .month-grid :is(a, [aria-pressed="true"] span) {
     font-weight: 800;
     color: var(--color-ink);
     background: var(--color-sun);
-    border-radius: 50%;
   }
 
   .month-grid a:hover {
     color: white;
     background: var(--color-ink);
+  }
+
+  .month-grid button {
+    display: block;
+    width: 100%;
+    height: 100%;
+    color: var(--color-ink);
+    border-radius: 0.5rem;
+  }
+
+  .month-grid button:not([aria-disabled="true"]):hover span {
+    box-shadow: inset 0 0 0 0.125rem var(--color-ink);
+  }
+
+  .month-grid button[aria-disabled="true"] {
+    cursor: default;
+  }
+
+  .month-grid :is(.unavailable, button[aria-disabled="true"]) {
+    font-weight: 400;
+    color: var(--color-slate-500);
+  }
+
+  /* Dashed until the club confirms the date, like the way to a stop ahead. */
+  .date-tile {
+    display: grid;
+    gap: 0.25rem;
+    justify-items: center;
+    width: 6rem;
+    padding: 0.625rem 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-variant-numeric: tabular-nums;
+    border: 0.125rem dashed var(--color-ink);
+    border-radius: 0.75rem;
+  }
+
+  .date-tile[data-confirmed] {
+    background: var(--color-sun);
+    border-style: solid;
   }
 
   /* The way to the next stop is dashed until the visitor gets there. */
