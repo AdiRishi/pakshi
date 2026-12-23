@@ -3,6 +3,7 @@ import {
   type CheckoutInput,
   type PaidCheckout,
   type PaymentWebhook,
+  type RefundedCheckout,
 } from "@pakshi/payments-runtime";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
@@ -154,4 +155,46 @@ it("retains a delayed notification until the Runtime accepts it, even across Wor
   const restarted = await setup();
   await restarted.drain(restarted.notify);
   expect(restarted.events).toEqual([]);
+});
+
+it("reports cumulative refunds after restoring a lost reply from the private R2 history", async () => {
+  const test = await setup({ settings: { refund: "lose-reply" } });
+  const { payments, options, notify } = await shop(test);
+  const sale = await Effect.runPromise(payments.start(order));
+  if (sale.status !== "ready" || sale.action.kind !== "hosted") throw new Error(sale.status);
+  const { checkoutId } = sale;
+  await test.fetch(confirm(sale.action.url, "pay"), notify);
+  const partial = { checkoutId, amount: 300, idempotencyKey: "partial" };
+  expect(await Effect.runPromise(payments.refund(partial))).toEqual({
+    status: "pending",
+    refunded: 0,
+  });
+
+  const changes: RefundedCheckout[] = [];
+  const restored = makePayments({
+    ...options,
+    db: env.OTHER,
+    provider: makeTestPayments(config).provider,
+    onRefund: (refund) =>
+      Effect.sync(() => {
+        changes.push(refund);
+      }),
+  });
+  await Effect.runPromise(restored.initialize());
+  await Effect.runPromise(restored.recover(order));
+  await Effect.runPromise(restored.drain());
+  expect(await Effect.runPromise(restored.refund(partial))).toEqual({
+    status: "succeeded",
+    refunded: 300,
+  });
+  expect(
+    await Effect.runPromise(
+      restored.refund({ checkoutId, amount: 950, idempotencyKey: "balance" }),
+    ),
+  ).toEqual({ status: "succeeded", refunded: 1250 });
+  await Effect.runPromise(restored.drain());
+  expect(changes).toMatchObject([
+    { checkoutId, refunded: 300 },
+    { checkoutId, refunded: 1250 },
+  ]);
 });

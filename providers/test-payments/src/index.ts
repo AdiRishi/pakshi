@@ -8,6 +8,7 @@ import {
 } from "@pakshi/payment-service";
 
 import { checkoutPage, decision, endpoints, privateHeaders, type Checkout } from "./checkout.ts";
+import { refundLedger, refundTable, type RefundOutcome } from "./refunds.ts";
 import { signedWebhooks, type Delivery, type Notify } from "./webhooks.ts";
 
 export interface TestPaymentsOptions {
@@ -23,6 +24,7 @@ export interface TestPaymentsOptions {
     readonly loseStartReply?: boolean;
     readonly payment?: "paid" | "delayed" | "declined";
     readonly webhook?: "immediate" | "delayed";
+    readonly refund?: RefundOutcome;
   };
 }
 
@@ -76,6 +78,9 @@ export function makeTestPayments(options: TestPaymentsOptions) {
       db.prepare(`CREATE INDEX IF NOT EXISTS test_payment_notices
         ON test_payment_sessions(merchant, webhook_attempts)
         WHERE status != 'open' AND webhook_attempts IS NOT NULL`),
+      db.prepare(refundTable),
+      db.prepare(`CREATE INDEX IF NOT EXISTS test_payment_balance
+        ON test_payment_refunds(session_id) WHERE status = 'succeeded'`),
     ]);
   }
 
@@ -111,6 +116,7 @@ export function makeTestPayments(options: TestPaymentsOptions) {
   const provider = {
     ...account,
     capabilities,
+    refunds: refundLedger(db, merchant, settings.refund),
     verify,
     recover,
     async start(request) {
