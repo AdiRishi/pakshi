@@ -1,41 +1,49 @@
 ---
 title: "Payment providers and retries"
-description: "Give the buyer one payable checkout per purchase attempt. Recover a missing provider reply without losing the purchase or creating a second charge."
+description: "How Pakshi works with different payment providers, avoids charging a buyer twice, and confirms that a payment really happened."
 ---
 
-A buyer clicks Pay. The merchant's gateway opens a session. The response times out before the page appears. If the buyer tries again, what does the site return?
+The Payments module talks to outside payment providers, such as Razorpay, mIPS, and Stripe. This page specifies what each provider's adapter must do, how a lost connection is handled without charging the buyer twice, and how a payment is confirmed.
 
-Pakshi must be able to answer that question independently of the gateway. [Checkout](/capabilities/checkout) owns the purchase intent and recipient. Payments owns provider references and financial state. An adapter translates the provider's capabilities, errors, verification rules, and recovery methods into that contract.
+[Checkout](/capabilities/checkout) decides what is being bought and who receives it. Payments records what happened to the money. An adapter translates one provider's API, errors, and rules into a form that Payments understands.
 
-## The adapter contract
+## The problem with lost replies
 
-When an owner [connects a merchant](/operations/hosting#connect-a-provider), the adapter reports the operations that account supports. One-off orders, recurring agreements, and mixed purchases can have different restrictions. Validate the actual combination of merchant, operation, currency, and presentation before creating anything payable.
+A buyer clicks Pay. The Runtime asks the provider to open a payment, but the reply never arrives. The provider may or may not have created it. The buyer clicks again.
 
-The site can request `presentation: "hosted"` or `"embedded"`. The configured default applies when the site omits it.
+If the Runtime simply asks for another payment, the buyer could end up with two payment pages and pay on both. If it gives up, a sale may be lost. The Runtime needs its own record of the attempt so that it can work out what happened, whatever the provider remembers.
 
-* **Hosted** returns a redirect action with a provider URL.
-* **Embedded** returns a typed client action that the provider's browser integration can mount inline or open as a dialog. It may still send the buyer to a bank for authentication.
+## What an adapter must do
 
-Support regional providers without making the site responsible for payment verification. A Razorpay dialog and an mIPS payment zone can both use the embedded interface. The adapter owns any provider-specific rendering. Send only the client parameters required for the buyer's current action. Keep private keys and raw provider responses out of browser bundles, logs, and shared caches.
+When an owner [connects a merchant account](/operations/hosting#connect-a-provider), the adapter reports what that account can do. Accounts with the same provider can differ. One might allow recurring payments while another only allows one-off payments. Before creating a payment, check that the account supports this combination of operation, currency, and presentation.
 
-## Identify a purchase before contacting the provider
+A site can ask for one of two presentations. If it doesn't ask, use the configured default.
 
-Generate a key once for a deliberate purchase. Preserve it through a double-click, a timeout, or a resumed form. A genuinely new purchase gets a fresh key. An accepted quote already identifies an attempt.
+- **Hosted.** The adapter returns a link to a page on the provider's site.
+- **Embedded.** The adapter returns the details that the provider's own browser code needs in order to show a payment form on the site. Some providers place the form in the page, and others open a dialog over it. Razorpay's dialog and mIPS's payment area both count as embedded. The buyer may still be sent to their bank to approve the payment.
 
-1. Verify the [buyer or guest credential](/system#how-a-request-carries-its-caller). Atomically claim the purchase key within the environment. Save the checkout ID, parties, agreed terms, presentation, and merchant connection before any outbound request.
-2. Only the winning caller starts a provider operation. Derive its durable merchant reference from the saved checkout. Persist the original endpoint and any provider session ID.
-3. On every retry, verify the caller again. Reject a key reused with different inputs. An old key alone never grants access to the checkout.
+Any provider-specific display code belongs in the adapter. Send the browser only what the buyer's current step needs. Keep private keys and raw provider responses out of browser code, logs, and shared caches.
 
-| Known outcome | What the caller receives |
+## Start a payment once
+
+The site creates an idempotency key when the buyer decides to purchase, and sends the same key after a double-click, a timeout, or a page reload. If the buyer deliberately buys the same thing again, that needs a new key. When a buyer accepts a quote, the quote itself identifies the attempt.
+
+1. **Save first.** The Runtime [verifies the buyer or guest](/system#how-a-request-identifies-its-caller) and claims the key in the database. In the same commit, it saves the checkout ID, the buyer, the recipient, the agreed terms, the presentation, and the merchant account. It does all this before contacting the provider. This record also has to [survive a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore), so read that section before you decide where to store it.
+2. **Only one request contacts the provider.** If two requests arrive together, only the one that claimed the key goes ahead. It sends the provider a reference based on the checkout ID, and saves the provider's endpoint and its ID for the payment.
+3. **Check every retry.** Verify the caller again, since knowing an old key does not prove who they are. If the key arrives with different details, reject it.
+
+A retry then gets one of these answers.
+
+| What the Runtime knows | What the caller gets |
 | --- | --- |
-| The original session is still usable | The existing checkout and its browser action. |
-| The provider outcome is unknown | The checkout ID and a pending result with no new action. |
-| Payment has been verified | The recorded purchase outcome, including any outstanding fulfilment. |
-| The provider confirms a terminal failure | A failure the buyer can act on. A replacement requires certainty that the original can no longer settle. |
+| The original payment page still works. | The same checkout and the same page. |
+| It cannot tell what the provider did. | The checkout ID and a `pending` result, with nothing for the buyer to click. |
+| The payment has been verified. | The completed purchase, including anything still to be fulfilled. |
+| The provider confirms that the payment failed for good. | A failure the buyer can act on. A new payment is allowed only when the original can no longer succeed. |
 
-## Recover a lost response
+## Recover a lost reply
 
-The site retries purchase `K`. The Runtime finds the original checkout `C` before contacting the provider again. In this example the provider can recover the original session.
+In this example, the site retries with the same key `K`. The Runtime finds checkout `C` and asks the provider about it before doing anything else.
 
 ```mermaid
 ---
@@ -64,16 +72,33 @@ sequenceDiagram
     R-->>S: Original action
 ```
 
-Use only a recovery mechanism the provider supports for that operation. For [Stripe API v1](https://docs.stripe.com/api/idempotent_requests), reusing a key within its supported lifetime can replay the original result, including an error. For [Razorpay Orders](https://razorpay.com/docs/api/orders/create/), a duplicate receipt can be rejected. [Look up the existing order](https://razorpay.com/docs/api/orders/fetch-all/) and verify the receipt, merchant, amount, and currency before using it.
+Each provider needs its own recovery method, and one provider's rules can differ between kinds of payment.
 
-<Callout type="warning" title="If the outcome is uncertain, keep the checkout pending">
-  An expired provider key cannot establish whether a charge succeeded. Preserve the attempt for reconciliation, even beyond the provider's retention window. The same rule applies [after a restore](/operations/recovery).
+- **Stripe.** With [API v1](https://docs.stripe.com/api/idempotent_requests), sending the same key again returns the saved original response, even if that was an error. Stripe may delete keys once they are 24 hours old.
+- **Razorpay Orders.** Razorpay treats the `receipt` value as an idempotency key and [rejects a second order that uses it](https://razorpay.com/docs/api/orders/create/). The adapter should [look up the existing order](https://razorpay.com/docs/api/orders/fetch-all/) and check that the receipt, merchant, amount, and currency all match before using it.
+
+<Callout type="warning" title="If the outcome is unknown, keep the checkout pending">
+  A provider that no longer remembers a key may still have taken the money. Keep the attempt until someone or something has confirmed what happened, however long that takes. The same applies [after a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
 </Callout>
 
-## Confirm settlement without the browser
+## Confirm a payment
 
-Give each provider a host-controlled callback address that survives domain and release changes. Verify the event using the [connection saved with the purchase](/operations/releases#check-outstanding-obligations), even if the site now uses a different merchant. Match the payment reference, amount, currency, and purchase. A browser redirect, closed dialog, or client success message cannot establish settlement.
+Providers report payments by calling a webhook. The webhook address belongs to the host, so it keeps working when the site changes its domain or its code.
 
-A webhook and a later status lookup can report the same payment under different IDs. They must converge on one verified transition. An older notification cannot move a paid checkout back to pending. Commit the transition and any required [delivery obligations](/architecture/execution) together. Acknowledge an incoming event only after durable acceptance.
+For each message, the Runtime verifies the signature using the [merchant account saved with the purchase](/operations/releases#check-for-unfinished-payments). The site may have switched to a different merchant since then. The Runtime also checks that the payment reference, amount, and currency match the purchase. A page redirect, a closed dialog, or a success message in the browser does not confirm a payment.
 
-Every enabled adapter must demonstrate a lost response, duplicate starts, duplicate and delayed callbacks, and settlement after the buyer leaves. Verify each supported operation with the merchant's test environment before offering it to a site.
+Messages can be repeated, arrive late, or arrive out of order. A webhook and a later status check can describe the same payment with different IDs, and both must lead to a single recorded payment. An old message must not move a paid purchase back to pending.
+
+Save the payment and the [follow-up work](/architecture/execution#choose-how-to-start-the-work) together. Reply to the provider only once the message is safely stored, because the provider will not send it again after a successful reply.
+
+## Test every adapter
+
+Before a site can use an adapter, it has to pass these cases for each kind of payment that it offers.
+
+- The provider's reply is lost.
+- The buyer starts the same purchase twice at the same time.
+- The webhook arrives twice.
+- The webhook arrives late.
+- The payment completes after the buyer has closed the browser.
+
+Run them against the provider's own test environment as well as against a simulated one, because our simulation only contains the behaviour that we already know about.

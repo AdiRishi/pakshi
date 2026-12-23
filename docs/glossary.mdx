@@ -1,0 +1,76 @@
+---
+title: "Glossary"
+description: "What each term in this specification means, including host, environment, release, and delivery."
+sidebar:
+  label: "Glossary"
+  order: 5
+---
+
+Each term below has one meaning throughout the specification. When you write code or documentation, use these words and avoid synonyms.
+
+## People
+
+| Term | Meaning |
+| --- | --- |
+| **Owner** | The person or business the site belongs to. In Pakshi Cloud, an organization owner is a specific role. |
+| **Site author** | Whoever writes the site's code. This is usually a coding agent working for the owner. |
+| **Staff** | People who run the site day to day, such as editors and coordinators. They use the staff API, normally through Studio. |
+| **Visitor** | Anyone using the public site. |
+| **Guest** | A visitor who submits a form or buys something without signing in. |
+| **User** | Someone with a sign-in account on a particular site. |
+| **Customer** | A business record of someone who buys from the site. A customer can exist without a user account. |
+| **Recipient** | The person who receives what was bought. This can differ from the person who paid. |
+| **Operator** | Someone on the site's team with permission to deploy and maintain it. On managed hosting, this is usually a project admin. Pakshi's own support staff have no access by default. |
+
+## Parts of the system
+
+| Term | Meaning |
+| --- | --- |
+| **Site Worker** | The Cloudflare Worker that runs the site author's code, including its server logic. |
+| **Runtime** | The Worker that runs Pakshi's own code for one environment. It holds the database and the provider credentials. |
+| **SDK** | The typed client that site code uses to call the Runtime. |
+| **Staff API** | The authenticated API for admin operations. It is separate from the SDK. Studio, the CLI, and custom admin apps all use it. |
+| **Studio** | Pakshi's optional admin app. |
+| **Host** | Whoever deploys and operates a site's two Workers. The host is either the team, for a standalone site, or Pakshi Cloud. |
+| **Standalone** | Hosted in the team's own Cloudflare account. |
+| **Managed** | Hosted by Pakshi Cloud. |
+| **Control plane** | The part of Pakshi Cloud that manages accounts, projects, and deployments. Requests from visitors do not go through it. |
+| **Dispatcher** | The shared Worker in Pakshi Cloud that sends each visitor to the right Site Worker. |
+| **SDK gateway** | The private Worker in Pakshi Cloud that connects each Site Worker to its own Runtime. |
+| **Publisher** | The trusted code that deploys a finished build and decides what it can access. It never refers to a person. |
+
+## Features
+
+| Term | Meaning |
+| --- | --- |
+| **Module** | A feature that a site can enable as a unit, such as Forms or Payments. |
+| **Provider** | An outside service that a module relies on, such as Razorpay for payments. |
+| **Adapter** | The trusted code that connects a module to one provider. |
+| **Collection** | A type of record that the site author defines in TypeScript, such as courses or bookings. |
+| **Hook** | A function in site code that the Runtime calls while an operation is in progress, in order to get an answer. |
+| **Event** | A message from the Runtime to site code, saying that something has already happened. |
+
+## Projects and releases
+
+| Term | Meaning |
+| --- | --- |
+| **Account** | One person's sign-in for Pakshi Cloud. |
+| **Organization** | The owner of a set of projects in Pakshi Cloud. Every account starts with a personal one. |
+| **Project** | The source and settings for one site. |
+| **Environment** | One running copy of a project, such as production or a preview, with its own data and credentials. |
+| **Preview** | A temporary environment that uses test data and simulated services. |
+| **Build** | The compiled output of one version of the source. A build never changes after it is created. |
+| **Release** | The build that an environment is running, together with the Runtime it was deployed with. |
+| **Deployment number** | A counter for each environment. It goes up every time the environment switches release, including for a rollback. |
+
+## Data and background work
+
+| Term | Meaning |
+| --- | --- |
+| **Version** | A value that changes every time a record is saved. A writer sends back the version it read, and the write fails if the record has changed since. |
+| **Revision** | One saved state of something staff can edit, such as a draft, a published course, or a form. |
+| **Idempotency key** | A value created once for each deliberate action and sent again with every retry. It lets the Runtime recognise the retry and return the first result. |
+| **Receipt** | The Forms module's confirmation that a submission was saved. |
+| **Delivery** | One piece of follow-up work, such as an email or a call to an event handler, saved in the database until it succeeds. |
+| **Outbox** | The table of pending deliveries. The Runtime writes a delivery in the same commit as the change that caused it. |
+| **Recovery generation** | A value that changes when an environment's database is restored. It makes record versions, approvals, and queued writes from before the restore invalid. Idempotency keys and checkout IDs stay valid. |

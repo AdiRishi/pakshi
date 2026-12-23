@@ -1,37 +1,45 @@
 ---
-title: "Where a change belongs"
-description: "Use the caller and the data owner to place a change. Package boundaries control which dependencies reach a site, a Worker, or the CLI."
+title: "Where code belongs"
+description: "How to decide which package a change belongs in, how packages are laid out, and which of them get published."
 ---
 
-A contributor adding a question to the group enquiry needs to know whether the site, the Forms module, or Studio has to change. Start with the behaviour.
+Pakshi is one repository that contains the SDK, the Runtime, Studio, and Pakshi Cloud. This page explains how to decide where a change goes, how to organise a package, and how packages are built and released.
 
-* Staff can add a question with an existing control through the [form editor API](/capabilities/forms#declare-the-first-revision). Change the site's declaration when application logic needs a stable field.
-* A new field type needs a shared declaration, runtime validation, and support in each client that renders it. A custom site can supply its own UI.
-* A rule that prevents duplicate enquiries belongs in Forms. A provider retry policy belongs in the Email adapter. Neither rule can live only in Studio.
+## Start from the behaviour
 
-The [workspace map](/contributing/package-map) suggests owners for the complete platform. Treat it as a guide to placement. Create a workspace when its first behaviour has a caller.
+Ask which part of the system has to guarantee the new behaviour, and put the code there. Here are three changes to the group enquiry form.
 
-## Locate the change
+- **Staff want to add another question.** If the site already supports that kind of input, nobody has to write code. Staff add it through the [form editor](/capabilities/forms#let-staff-edit-the-questions). Only change the site's code when its own logic needs the answer.
+- **The form needs a new kind of input,** such as a file upload. This needs a definition in the Forms contract, validation in the Runtime, and support in every app that displays forms.
+- **Duplicate submissions have to be prevented.** That rule belongs in the Forms module, because every caller depends on it. A rule that only exists in Studio does not protect submissions that arrive another way.
+
+The [workspace map](/contributing/package-map) suggests a package for each responsibility in the finished product. Use it to find a sensible home for new code. Don't create a package until something needs it.
+
+## Repository layout
 
 ```text
 pakshi/
 ├── apps/        CLI, project generator, Studio, console, Worker entrypoints
 ├── packages/    SDK, Runtime, storage, build and deployment libraries
-├── modules/     Feature contracts and implementations
-├── providers/   Host-selected service adapters
-├── cloud/       Managed hosting libraries
-├── studio/      Administration libraries
+├── modules/     Features, such as Forms and Payments
+├── providers/   Adapters for outside services
+├── cloud/       Libraries used only by Pakshi Cloud
+├── studio/      Libraries used only by Studio
 ├── infra/       Shared Cloudflare infrastructure
-├── examples/    Applications built like customer sites
-├── tooling/     Shared development and verification tools
+├── examples/    Sites built the way a customer would build them
+├── tooling/     Shared development and test tools
 └── docs/        This specification
 ```
 
-Applications are build or deployment targets. Shared behaviour belongs in a library. A Worker calling another Worker over a binding does not need to import its application package. A standalone host must be able to provision and run a site without a dependency on the managed control plane.
+An application is something we deploy or that people run. Code that two applications share belongs in a library. When one Worker calls another, it doesn't import that Worker's package, because the call goes through a binding.
 
-## Organise a feature
+One rule protects self-hosting. Nothing that a standalone site needs may depend on anything in `cloud/`.
 
-Keep a small package flat. Group operations by subject as the package grows. Keep a decision with the code responsible for enforcing it. For example, Subscriptions owns the date a membership ends. Access owns the combined effect of all grants.
+## Organise a package around its operations
+
+A small package can keep all its files in one folder. As it grows, group files by what they do for the user, and avoid folders such as `helpers` or `services`.
+
+Put each decision in the package that enforces it. Subscriptions decides when a membership ends. Access decides what someone can see when they have both a membership and a separate purchase. A developer who needs to change either rule should find it in one place.
 
 <Tree>
   <Tree.Folder name="modules/subscriptions" defaultOpen>
@@ -60,22 +68,39 @@ Keep a small package flat. Group operations by subject as the package grows. Kee
   </Tree.Folder>
 </Tree>
 
-Name files in kebab case and operations in camel case. Reserve `index.ts` for intended exports. Use direct imports inside a package and declared package exports between packages. A new file can stay next to its caller until it has a distinct responsibility.
+- Name files in kebab case after what they do, such as `reconcile-access.ts`. Name functions in camel case.
+- Use `index.ts` only for what the package deliberately exports. Inside a package, import the file you need directly. Between packages, import only what the other package exports. Tests must follow the same rule, or they can pass while the published package is broken.
+- Keep a small helper beside the code that uses it. Move it when it has a clear purpose of its own.
+- Put tests in a separate `tests` folder that mirrors `src`, with its own TypeScript configuration. The test settings then cannot hide a problem in the production code.
+- Give each target only the global types it has. Browser code should not be able to refer to a Worker type by accident.
+- Put tests that cross several applications in `tooling/journeys/tests/e2e/`, and name them after the task the user is trying to do.
 
-Mirror paths under `src/` inside the relevant test level. Give tests their own TypeScript config and check the production code independently. Keep Node, browser, and Worker globals specific to the target. Put [cross-application journeys](/contributing/development) in `tooling/journeys/tests/e2e/` by user task.
+## Decide what gets published
 
-## Decide what ships
+Most packages only exist to organise our own code. A few are installed by people building sites. Only the second group gets version numbers.
 
-Pakshi uses one pnpm workspace with Turborepo, TypeScript, Oxlint, and Oxfmt. Only packages distributed to other projects carry release versions. The CLI is a published application. Studio is a private application. A shared private contract can supply several published modules. Mark private packages with `"private": true`, omit `version`, and use `workspace:*` for local dependencies.
+- **Published packages** have versions, managed with Changesets. The CLI and the SDK are examples.
+- **Private packages** have `"private": true` and no version. A release builds them all from the same commit. When a private change affects a published package, record it in that package's changelog.
 
-* Compile published libraries, generated clients, and shared protocols to JavaScript and declarations in `dist/`. Compile private libraries when callers use different environments or repeatedly checking their source is expensive.
-* Export source for private code whose callers share a compatible toolchain. Do not redirect a public import to another package's source in tests.
-* Check the packed archive from a clean external consumer. A browser project must be able to use the SDK without Worker globals or Effect. Verify declarations with `skipLibCheck: false` and run the actual JavaScript exports.
+"Private" only means that we don't publish the package to npm. All the code is open source.
 
-Prepare archives from clean output directories. Bundle private implementation code and include the required public dependencies. No installation may require a private workspace. Use Changesets for published packages. Attribute a private fix to the package that ships it.
+### Compiled or source imports
 
-## Rebuild only affected consumers
+TypeScript follows an import into the source of another package and checks it with the importer's settings. If browser code imports a package that uses Worker types, the browser build can fail for reasons that have nothing to do with it.
 
-Use pnpm catalogs for shared versions. Turbo's `^build` orders compiled dependencies. Transit tasks propagate changes to source dependencies without serialising independent checks. A subscription handler edit can reuse the site package. Changing a shared result type must invalidate both builds.
+- **Compile** a package to JavaScript and type declarations if it is published, if packages for different environments use it, or if checking its source again and again is slow.
+- **Export the source** of a private package if everything that uses it runs in the same kind of environment, such as the UI components shared by Studio and the console. Edits then appear immediately during development.
 
-Scope the remote cache to this project and sign artifacts in trusted environments. Keep untrusted site builds and their secrets out of that cache. Never cache a deployment or publication. Ship affected applications from the same commit and lockfile, and track their individual rollout progress.
+Compiling does not fix everything. If a published type mentions `D1Database`, everyone who installs the package needs Cloudflare's types. Test each published package by installing it in an empty project outside the repository, with `skipLibCheck` turned off, and run its JavaScript as well. A browser project must be able to import the SDK's types and configuration without Effect or any Worker types.
+
+Build published packages from a clean output folder, and bundle any private code they contain. Installing one must never require a private package.
+
+## Keep builds fast
+
+We use pnpm workspaces, Turborepo, TypeScript, Oxlint, and Oxfmt. Keep shared dependency versions in the pnpm catalog.
+
+Use Turborepo's `^build` for packages that are compiled. For packages that export source, use transit tasks, so that a change in one invalidates the packages that import it without forcing every check to run in sequence. A change inside the Subscriptions Runtime should not rebuild its SDK package. A change to a shared result type should rebuild both.
+
+The remote cache is shared between trusted machines. Give Pakshi its own cache scope and sign what goes into it. Builds of customers' sites must never use this cache. Never cache a deployment or a package release.
+
+Build all the applications in a release from the same commit and lockfile. They may finish rolling out at different times, so two versions can run side by side for a while. Record the progress of each one.

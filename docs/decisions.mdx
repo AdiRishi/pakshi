@@ -1,0 +1,134 @@
+---
+title: "Design decisions"
+description: "What we chose, why we chose it, what would change our minds, and what has not been tested on Cloudflare yet."
+sidebar:
+  label: "Design decisions"
+  order: 3
+---
+
+This page records the larger choices behind Pakshi and the reasons for them. Read it before you replace one of these choices with an alternative, because we have probably considered that alternative already. Where measurements or tests could change a decision, the section says which ones.
+
+## Build our own framework
+
+Payload and Medusa are both good open-source products, and an earlier attempt at this problem patched Payload to run on Cloudflare. That work was awkward, because Payload assumes a different kind of host and its commerce features are limited.
+
+Pakshi is therefore a new framework designed for Cloudflare Workers. It borrows ideas from both products. Payload shows how to define content types in code and let staff fill them in. Medusa shows how to separate commerce into modules and how to let applications react to events. Both are MIT licensed, so we can also reuse specific pieces of code where they fit.
+
+## Support standalone and managed hosting from the start
+
+Some teams will want Pakshi Cloud to run everything. Others will want to avoid the cost or the dependency and use their own Cloudflare account. Both must be able to run the same site code.
+
+This is why the Runtime cannot depend on Pakshi Cloud. If we built Pakshi Cloud first, that dependency would creep in and be hard to remove. The [roadmap](/roadmap) puts standalone hosting first for the same reason.
+
+## Run the site and the Runtime as two Workers
+
+[System architecture](/system) explains the separation. The cost is that every SDK call crosses from one Worker to another. That adds some latency, and each crossing counts towards Cloudflare's limit of [32 Worker invocations for one request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits).
+
+We considered putting everything in one Worker for standalone sites. We rejected that because the site's code would then be able to reach the database and the payment credentials directly.
+
+**What would change this.** Deployed measurements showing that ordinary pages are too slow or run into the limit, even after they use bulk SDK calls.
+
+## Let site authors write ordinary server code
+
+An early design had site authors declare their permission rules, and Pakshi enforced them. We dropped it. The site already has a complete backend, so a rule such as "coordinators can confirm bookings" is simpler to write in TypeScript than in a rules language that we would have to invent and maintain.
+
+Pakshi protects its own infrastructure and the guarantees of its own modules. The site is responsible for its business rules.
+
+## Use D1, with one database for each environment
+
+Each environment gets its own D1 database, and Cloudflare can create these through an API. Separate databases mean that a mistake in one site cannot expose another site's data. They also let each site upgrade on its own schedule. An operator can choose Postgres for a site that needs it.
+
+The serious alternative was one SQLite-backed Durable Object for each environment. It offers real transactions, and the code runs beside its data. It was a close call, and we stayed with D1 for these reasons.
+
+- Most of the slow operations in our prototypes were slow because they made too many queries. Joining and batching those queries fixed them.
+- D1 comes with more of the database tooling that we would otherwise have to build.
+- If distance to the database becomes a problem, we can call the Runtime through its default `fetch()` handler, which makes it eligible for Cloudflare's [Smart Placement](https://developers.cloudflare.com/workers/configuration/placement/). The SDK would not change.
+
+D1 has one important limit. It can run a fixed batch of statements atomically, but it cannot hold a transaction open while TypeScript decides what to do next. [Records and concurrent writes](/architecture/data#protect-the-last-seat) explains how to work within that.
+
+**What would change this.** Measurements from deployed sites that remain too slow after the queries have been optimised.
+
+## Generate real tables for each collection
+
+When a site author defines a `courses` collection, the Runtime creates a `courses` table. Simple fields and references become columns. Grouped content, such as the blocks on a page, is stored as JSON in a single column.
+
+Storing every record as JSON looked attractive, because the author can change the shape of a record without a migration. It has two drawbacks. References between records are harder to enforce, and an edit to one field can cause extra work on indexes for other fields. JSON also does not remove the hardest part of a schema change, which is knowing whether a missing field was renamed or deleted.
+
+## Keep database access out of the SDK
+
+Site authors get typed operations and never a query builder. Many will be agents of modest ability, and raw database access would let them skip visibility rules and other guarantees by accident. Pakshi's own modules have no such restriction. They can use specialised SQL or Durable Objects internally.
+
+## Use Effect inside Pakshi and plain TypeScript outside
+
+Pakshi's internal code uses Effect v4 to connect services and handle failures. Site authors never see it. They call methods that return Promises, and installing the SDK must not install Effect. An agent should be able to use Pakshi with ordinary TypeScript knowledge.
+
+## Prefer bulk SDK calls to clever batching
+
+A page that checks access for twenty courses one at a time can use up the 32-invocation limit. We solve this by offering operations that accept a list, and by warning the author during development when a page repeats a call.
+
+Cloudflare also has a way to share one connection across several calls, using a returned RPC object. We set it aside because it complicates the SDK. We can add it later without changing site code.
+
+## Route managed sites by hostname
+
+In Pakshi Cloud, the dispatcher works out the name of the Site Worker directly from the hostname. No database or cache lookup is involved, so existing sites keep working even if the part of Pakshi Cloud that manages projects is down.
+
+We also considered these alternatives.
+
+- **Workers KV** can take a minute or more to show a change everywhere. That is a problem when a domain moves to a new owner or a preview has to stop.
+- **A short-lived cache** helps very little for quiet sites, because most visits find it empty.
+- **Hostname metadata** attached by Cloudflare needs an Enterprise plan.
+
+**What would change this.** Each hostname has one Worker name, so a new release replaces the previous one. If Cloudflare cannot guarantee that a slow upload never replaces a newer release, use the [R2 routing design](/operations/hosting#the-fallback-route-records-in-r2).
+
+## Save follow-up work in the database before queueing it
+
+When a payment clears, the Runtime saves the payment and the follow-up work in one commit, and then notifies a queue. Sending the work straight to the queue is simpler, but a crash between the two steps would leave a paid order that nobody fulfils. The queue cannot retry a message that it never received.
+
+Work that does not depend on a database change can go directly to the queue. [Jobs and workflows](/architecture/execution) explains how to choose.
+
+## Transfer projects with a claim link
+
+A developer who builds a site for a client hands it over by sending a link, as on Vercel. The client opens it and chooses which organization will own the project.
+
+We considered letting one organization give another access to its projects, so that an agency could manage its own staff across many client sites. We left it out because it adds a lot of complexity and we have no evidence yet that teams need it.
+
+## Choose CLI permissions once, at login
+
+`pakshi login` shows a list of permissions that are already selected, and the user can clear any they don't want. After that, the CLI and any agent using it can work without further prompts. An earlier design asked for approval of individual actions. We dropped it because it was more complicated and slowed down ordinary work.
+
+## Follow Payload's model for content editing
+
+Site authors define fields and block types in code. Staff fill in the fields and arrange the blocks. A freeform visual page builder is out of scope, because it would be a very large product in its own right and the agent already handles layout.
+
+The design of Studio's own screens is still open. We decided to settle it once there is a working product to try.
+
+## Leave these out of the first version
+
+- Running coding agents inside Studio.
+- General transactions across site code. A way for site code to change a few known records together may come later, if a real site needs it.
+- Transferring a site that has already been published.
+- Automatic matching of old guest purchases to a new account. A shared email address does not prove that two people are the same.
+
+## What still needs designing
+
+These gaps are known. Settle each one before you build the feature that depends on it, and record the answer here.
+
+- **Previewing a draft on the site.** Staff must be able to see a draft in the site's own layout. SDK reads only return published content, so the site needs an authorised way to render a draft that ordinary visitors can never trigger.
+- **Fields that only an action may change.** Studio's record browser can edit a site's own collections. Abhyas needs a way to say that a booking's status only changes through its confirm action, or staff could skip the site's rules by editing the record directly.
+- **Studio edits in a signed-in preview.** The project outlives the preview, but we have not decided what happens to edits that staff made in the preview when it expires.
+- **Refunds.** [Checkout](/capabilities/checkout#refunds-tax-and-shipping) lists what has to be decided before a site takes real payments.
+
+## What still needs testing
+
+The design was tested with local prototypes that used simulated payments and Cloudflare's local tools. **Nothing has been deployed to Cloudflare, and no real payment provider has been connected.** The following assumptions matter most.
+
+| Assumption | Why it matters | If it turns out to be wrong |
+| --- | --- | --- |
+| Cloudflare passes trusted properties through a service binding on an uploaded Site Worker. | The SDK gateway uses them to find the right Runtime. Cloudflare's guide describes the feature, but its upload API reference does not list the field. | Keep each site's Runtime in a private record. The dispatcher reads it, and passes the site a connection to that Runtime with each request. |
+| A slow upload cannot replace a newer release after a rollback. | Otherwise a rollback could silently undo itself. | Publish every build under its own name and switch between them with R2 route records. |
+| Ordinary pages stay within the limit of 32 Worker invocations on managed hosting. | Managed requests pass through extra Workers, so they use more of the limit than local tests show. | Add more bulk operations, then consider sharing one connection across calls. |
+| Response times are acceptable from India, Mauritius, and the UK. | The database is in one region, and visitors are in several. | Optimise queries first, then try Smart Placement, then reconsider storage. |
+| Managed hosting costs roughly what we expect. | The [platform plan](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) cost $25 a month for the first 1,000 Workers in December 2026, with usage allowances. Storage, builds, and logs cost extra. | Adjust how many old releases and previews each project keeps. |
+| Razorpay, mIPS, and Stripe behave as documented. | Retry rules differ between providers and between kinds of payment. | Fix the adapter. Don't offer the operation until it passes its tests. |
+
+[Launch requirements](/contributing/verification) lists the exact checks to run and what each one must pass before a feature is enabled.

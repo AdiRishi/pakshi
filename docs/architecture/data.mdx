@@ -1,11 +1,13 @@
 ---
 title: "Records and concurrent writes"
-description: "Site authors define records in TypeScript. The Runtime turns those declarations into storage, queries, and guarded writes for one environment."
+description: "How a site defines its data, how the Runtime stores and queries it, and how writes stay safe when several people edit at once."
 ---
 
-A course has a title, an instructor, and a series of sections. A booking refers to that course and records the date the visitor requested. They share a data model, but their visibility rules differ. A course can have an unpublished draft. The site decides which customer can see a booking.
+A site author defines the site's data in TypeScript as collections, such as courses or bookings. This page specifies how the Runtime turns those definitions into tables, how site code queries them, and how the Runtime protects records that several people may change at the same time.
 
-## Declare the record once
+Two examples run through this page. A course is published content with drafts that the public must not see. A booking is a private record, and the site decides who can read it.
+
+## Define a collection
 
 ```ts title="Course collection"
 const courses = collection({
@@ -21,15 +23,21 @@ const courses = collection({
 })
 ```
 
-The same declaration supplies the inferred client types, server validation, storage plan, and field metadata for staff tools. The host owns the database. An author describes fields and useful access patterns without choosing SQL types or receiving a connection.
+This one definition produces the SDK types, the validation in the Runtime, the database table, and the field labels in Studio. The author never chooses SQL types and never receives a database connection.
 
-The default is one D1 database per environment. An operator can choose Postgres for an individual application. Keep dialect-specific execution behind the Runtime operations. Use Drizzle internally where it fits. Give selected columns distinct aliases when joined tables share names.
+`publishing: true` gives the collection drafts and published revisions, and requires the Content module. [Editing and publication](/capabilities/content) explains what that adds. A collection without it, such as bookings, does not need Content.
 
-* Generate a table per deployed collection. Give top-level scalar values and single references their own columns. Use join tables for many-to-many relationships.
-* Store a structured group, rich text, or an ordered block list as JSON when the application reads and edits it as one value. Generate the same literal JSON path in the index and the query. A bound path can turn an indexed lookup into a scan. Bind caller values separately.
-* A storage owner can use foreign keys within its schema. Across independently upgraded modules, use stable IDs, validate references, and specify deletion behaviour. Retiring a course from the catalogue must leave existing bookings and their agreed terms intact.
+### How the Runtime stores it
 
-## Query visible records
+Each environment has its own D1 database by default, and an operator can choose Postgres instead. [Design decisions](/decisions#use-d1-with-one-database-for-each-environment) explains why.
+
+- **Each collection gets its own table.** Simple fields and single references each get a column, which lets the database index them and enforce references. A field that refers to many records uses a join table.
+- **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. If the path is passed as a parameter, SQLite ignores the index and scans the whole table.
+- **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a course is withdrawn, for example, its existing bookings and their agreed prices must remain.
+
+We use Drizzle to build queries. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
+
+## Query records
 
 ```ts title="Upcoming courses by instructor"
 const page = await site.content.courses.list({
@@ -40,15 +48,30 @@ const page = await site.content.courses.list({
 })
 ```
 
-[Content](/capabilities/content) selects the public revision before applying filters or pagination. A hidden instructor yields a null public reference and null expansion. The stored ID survives. Without `include`, the result omits the expanded property. Ordinary collections use `site.data` and the site's own authorisation rules.
+Published collections are read through `site.content`, which only ever returns published revisions. Ordinary collections, such as bookings, use `site.data`. For those, the site's own code must check who is allowed to see each record.
 
-Reject an explicit `undefined` filter in the SDK before encoding can erase the key. Omitting a filter is an intentional request for a wider result. Order by start time and then record ID to disambiguate ties. Bind the opaque next cursor to the environment, collection, original filters including `asOf`, and order. Recheck access on each call. Concurrent changes to the sort field can still move records between pages.
+The query API has to follow these rules.
 
-The two indexes answer different questions. The first orders courses for one instructor. The second orders all courses by start time. The planner adds internal visibility fields and the ID tie-breaker. During development, suggest an index from an observed query and show the declaration and measured effect without exposing customer values. Keep schema changes in source.
+- **Reject a filter whose value is `undefined`.** If a site passes `instructor: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one instructor's courses silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all courses.
+- **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
+- **Hide unpublished references.** If a course's instructor has no published revision, return `null` for both `instructorId` and the expanded `instructor` record. The stored reference is unaffected.
+- **Only include what was asked for.** Every result contains `instructorId`. The expanded `instructor` record is only there when the query uses `include`.
+- **Break ties when sorting.** Two courses can start at the same time, so sort by the requested field and then by record ID. Without that, a course can appear on two pages or on none.
+- **Tie each page cursor to its query.** The cursor for the next page is only valid for the same environment, collection, filters, and sort order. Check access again for every page. If records change while someone is paging, an item can still move between pages.
+
+### Suggest missing indexes
+
+Site authors declare indexes in the collection. An agent will often forget one, so the Runtime should help during development. When a query reads far more rows than it returns, suggest the exact index to add and show the measured difference. Do not include any customer values in that message.
+
+The author adds the index to the source code, and it is deployed like any other schema change. Pakshi should not add indexes by itself, because every index makes writes more expensive.
+
+The two indexes in the example serve different pages. The first lists courses for one instructor in date order. The second lists all courses in date order, which the first cannot do efficiently.
 
 ## Save against the version the person saw
 
-A booking coordinator can confirm a date only if the request is still pending and includes that date. The application checks its own rules in a server function using a verified staff identity. The Runtime protects the final write.
+Suppose two coordinators open the same booking. The first confirms a date. The second still has the old page open and confirms a different one. The second save must not quietly replace the first.
+
+Every record therefore has a version that changes each time it is saved. The caller sends back the version it originally read.
 
 ```ts title="Confirm the reviewed booking" {2}
 return site.data.bookings.update(booking.id, {
@@ -57,26 +80,42 @@ return site.data.bookings.update(booking.id, {
 })
 ```
 
-The version is opaque. It identifies an environment, recovery generation, record, and revision. Every successful writer advances it, including jobs and backfills. A write checks the expected version in the operation that changes the row. A mismatch returns an authorised conflict result or a missing-record result. A retry cannot recreate a deleted record.
+The Runtime checks the version and saves the change in a single database statement. If the version no longer matches, it changes nothing and reports a conflict, or reports that the record is missing. A retry must never bring a deleted record back.
 
-For an ordinary edit, a form may merge independent fields across one intervening save. Compare the original, proposed, and current values. Drop unchanged or already-applied fields. Retry once against the new version only if all remaining edits are independent. A second conflict or a longer history requires review. A price that changed and then changed back can represent a deliberate reversal.
+For this to work, everything that writes to the record has to change its version, including background jobs and migrations. Site code should treat the version as an opaque value. Internally it identifies the environment, the record, the revision, and the [recovery generation](/operations/recovery#restore-a-database). The last of those prevents a version from before a database restore from matching afterwards.
 
-Publication, confirmation, and deletion apply only to the reviewed version. Never refresh a version on the caller's behalf to make such a decision succeed.
+Site code must keep the version that the person actually saw. If it fetched a new version just before saving, the check would always pass and would protect nothing.
+
+### When a form may merge changes
+
+Refusing every conflict would be annoying for ordinary edits. If one person fixes a title while another changes the price, both changes should survive. A form helper can merge them under these rules.
+
+1. Compare the original values, the submitted values, and the current values. Ignore any field that the person did not change, or that already has the submitted value.
+2. If exactly one other save has happened, and it changed different fields, apply the remaining changes to the new version.
+3. In every other case, show the person all three values and let them decide.
+
+The limit of one save protects deliberate reversals. Suppose someone raises a price from 2,000 to 2,500, and a colleague then changes it back to 2,000. Now the first person's browser retries its save. The current price is the same as the original, so the retry looks harmless, but it would undo the colleague's correction. Two saves have happened since the form was opened, so the form asks instead.
+
+Never merge a decision. Publishing, confirming, and deleting apply only to the exact version the person reviewed.
 
 ## Protect the last seat
 
-A version check on a booking cannot protect capacity shared by all bookings. The owner of availability must make capacity part of its write condition.
+Checking a booking's version protects that booking. It does not stop two different bookings from taking the same last seat, because neither one changes the other. Seats have to be protected by a value that every booking updates.
 
-| What must hold | Write strategy |
+| What must be true | How to write it |
 | --- | --- |
-| Staff confirm the booking they reviewed. | Check the booking version in the update. |
-| Concurrent adjustments to a counter add up. | Increment or decrement the stored value atomically. |
-| Retrying a reservation cannot take a second seat. | Bind a stable request ID to the reservation and its receipt. Commit the booking and capacity change together. |
+| Staff confirm the booking that they reviewed. | Check the booking's version in the update. |
+| Several changes to a counter all count. | Add to or subtract from the stored value in one statement. |
+| A retry must not take a second seat. | Give the reservation an idempotency key. Save the key, the booking, and the reduced seat count in the same batch. |
 
-<Callout type="warning" title="An update can succeed without changing a row">
-  On D1, a condition that matches zero rows does not abort a batch. Guard the whole reservation so a failed capacity check cannot leave a booking behind.
+<Callout type="warning" title="On D1, an update that matches no rows still succeeds">
+  D1 runs a batch atomically, but it only rolls back if a statement fails. An update whose condition matches nothing counts as a success, so the rest of the batch still runs. A booking could then be saved even though no seat was available. Make every write in the batch depend on the seat check, and test the case where the check fails.
 </Callout>
 
-The Runtime can use a conditional statement or an atomic batch of known writes. The SDK makes no promise of arbitrary transactions across site code. If a feature needs serial coordination beyond these operations, it can own the relevant state inside a SQLite-backed Durable Object. A lock around independent D1 writes cannot roll back partial work.
+The batch in the last row has to be written inside a module in the Runtime. Site code can change one record at a time, or add to a counter in one step, but it cannot yet save a booking and a seat count together. A site that sells a fixed number of seats therefore needs a module that owns both.
 
-For changes to an existing declaration, see [schema changes and upgrades](/architecture/migrations).
+The SDK does not offer general transactions to site code. D1 cannot hold a transaction open while TypeScript makes a decision, and we don't want to imply that it can.
+
+If a module needs more complicated coordination, such as temporary holds with a waiting list, give that state to one Durable Object and store it in the object's own SQLite database. Don't use a Durable Object as a lock around writes to D1. If the second write fails, the lock cannot undo the first.
+
+[Schema changes and upgrades](/architecture/migrations) explains how to change a collection that already holds data.

@@ -1,25 +1,37 @@
 ---
 title: "Schema changes and upgrades"
-description: "A site release and a Pakshi upgrade can change the same database. Each must preserve the contracts still in use by the other."
+description: "How a site changes its own data model, how Pakshi upgrades itself, and how both avoid losing data."
 ---
 
-A developer renames `instructor` to `teacher`. Meanwhile, the hosting team upgrades the Runtime. The instructor's name must survive both changes, in either order. A deployed application still using `instructor` must continue to work for its supported lifetime.
+An environment's database can change for two separate reasons. The site author can change the site's collections, or the operator can upgrade Pakshi. This page specifies how both kinds of change are planned and applied without losing data or breaking code that is still running.
+
+The two must stay independent. A site author should be able to add a field without upgrading Pakshi, and an operator should be able to upgrade Pakshi without changing the site.
 
 ## Track three versions
 
-* **Site schema revision.** The site's source records collection and field identities. The site controls the meaning of its fields and supplies any required transformations.
-* **SDK contract.** A build records the operations and encodings it expects. Jobs and active workflow revisions can retain earlier dependencies.
-* **Runtime artifact.** The host records the exact implementation and module migrations installed in each environment. A Runtime upgrade can support an older SDK.
+Each environment records three things.
 
-A plan targets one environment and one observed deployment number. Replan if either a site release or a Runtime upgrade changes the target first.
+- **The site's schema revision.** This is the set of collections and fields that the site currently uses. The site author controls it.
+- **The SDK contract.** This is the version of the SDK operations that the site was built against. A newer Runtime can keep supporting an older contract, so a site doesn't have to be rebuilt for every Pakshi upgrade.
+- **The Runtime version.** This is the exact Pakshi code and module migrations installed in the environment.
 
-## Turn edits into one release plan
+A deployment plan is made against one environment at a particular [deployment number](/glossary#projects-and-releases). If something else is deployed before the plan runs, the plan is out of date and has to be made again.
 
-During development, apply compatible additions only to the local database. Retain hidden fields and their values. Offer disposable fixtures for incompatible changes. An invalid save must leave the last usable data intact.
+## During development, change the local database freely
 
-At release time, compare the final schema with the deployed schema. A field added and removed entirely during development needs no production migration. Carry forward explicit transformations since the deployed revision. Rehearse both a clean install and the upgrade with representative data, including writes from old code.
+An agent might change a collection hundreds of times while building a feature. That must not produce hundreds of production migrations.
 
-The site author renames `instructor`. The source change alone cannot tell the planner whether `teacher` should inherit the old values.
+Locally, the Runtime applies simple additions straight away. When a field disappears from the code, it keeps the stored values, because the author may bring the field back. If a change cannot be applied to the existing local data, it offers a fresh database with sample data. An invalid edit must never damage the last working local database.
+
+At release time, only the difference between the deployed schema and the final version matters. A field that was added and removed during development never reaches production. Any data transformations the author wrote since the last release still have to run, in order, because comparing the two schemas does not reveal them.
+
+Before the release, rehearse it twice with realistic sample data. Do one clean installation and one upgrade from the deployed version. During the upgrade, keep saving records with the old code, because that is what will happen in production.
+
+The project's source includes a snapshot of the deployed schema and the author's transformations. Together these are the site's migrations.
+
+## Ask before guessing at a rename
+
+Suppose the author changes this field.
 
 <Diff
   lang="ts"
@@ -29,7 +41,7 @@ The site author renames `instructor`. The source change alone cannot tell the pl
 `}
 />
 
-The same release adds an optional summary. That addition can proceed without a mapping. The rename affects existing records, so the release check must show the consequences and pause.
+This might be a rename, or it might be one field removed and an unrelated one added. The code alone does not say which. If Pakshi guesses wrongly, 286 instructor names disappear from the site. The release check must stop and explain.
 
 ```text title="Release check"
 Courses, 312 records
@@ -37,39 +49,61 @@ Courses, 312 records
   instructor   Removed field with 286 stored values
   teacher      New field
 
-Publication paused. Preserve instructor's identity for a rename,
-or retire it explicitly and provide a compatibility plan.
+Publication paused. If teacher is the new name for instructor,
+set key: "instructor" on it to keep the values. Otherwise, mark
+instructor as retired and say how older releases will work.
 ```
 
-A rename keeps the storage identity. Reusing a retired name for a different meaning creates a new one. Retiring a field or disabling a module does not delete its records. Destruction requires a separate, authorised operation subject to retention obligations.
+The new optional `summary` field in the same release is harmless and needs no decision.
+
+Every field has a permanent identity in storage that is separate from its name in the code. To confirm a rename, the author gives the new field the old field's key.
+
+```ts title="Confirm a rename"
+teacher: text({ key: "instructor" }),
+```
+
+The old values then appear under the new name. The previous release still asks for `instructor` while the new one is being deployed, so the Runtime has to accept both names and store them in the same place. If the author later reuses an old name for something different, it gets a new identity.
+
+Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
 
 ## Replace a field with a relationship
 
-Suppose the site now wants instructor profiles instead of names. Preserve the old field until every supported writer can maintain the new relationship.
+Some changes need application logic. Suppose courses store an instructor's name as text, and the site now wants proper instructor profiles. Matching names to profiles is a job for TypeScript, and old code may still be writing names while it runs.
 
-1. Add the instructors collection and a nullable reference. Update writers to set the reference or mark the row for reprocessing. Drain incompatible writers or pause the affected edits.
-2. Let the Runtime select a bounded batch of courses and their versions. Run the site's pinned TypeScript transformation in an isolated Worker. Give it the relevant inputs and scoped lookups. Keep database bindings with the Runtime.
-3. Resolve unambiguous names. Surface ambiguous records for review. Validate each returned change against the target schema. Write only if the source version still matches. Reprocess a record that an editor changed in the meantime.
-4. Persist checkpoints with committed work. A crash cannot skip an unresolved record. Check for remaining gaps before switching readers or enforcing the constraint.
+1. **Add the new structure beside the old one.** Create the instructors collection and an optional reference on each course. Update the code that saves courses, so that it either sets the reference or marks the course for processing. Any old code that can do neither has to stop first, or those edits have to be paused.
+2. **Process existing records in small batches.** The Runtime picks a batch of courses, notes their versions, and passes them to the site's transformation function, along with a way to look up the instructors it needs. That function runs in a separate Worker with no direct database access, because the site author wrote it. Every batch must use the same saved version of the function, even if the site is deployed again halfway through.
+3. **Check and save each result.** The Runtime validates what the function returns and saves it only if the course has not changed in the meantime. If an editor changed the course, it is processed again later. If a name matches two instructors, staff have to choose.
+4. **Record progress along with the work.** If the job crashes, it continues from where it stopped and never skips an unresolved record. Switch the site to the new reference only when no course is left without one.
 
-A migration can succeed on today's rows and still break tomorrow's write. For example, making a column required strands an older writer that omits it. Enforce tighter constraints only once old writers, active jobs, and supported rollback targets can comply. If overlap is impossible, plan an explicit cutover.
+### Tighten rules last
 
-## Protect references during a rebuild
+A migration can succeed on today's data and still break tomorrow. If you make a column required, for example, the migration passes when every row has a value. Older code that does not know about the column then fails on its next save.
 
-<Callout type="warning" title="Dropping a table can delete related records">
-  A D1 table rebuild can trigger `ON DELETE CASCADE` when the old table is dropped, even with foreign key checks deferred. Recreating the same parent ID will not restore the child rows.
+Only add a required field or a unique rule when every version of the code that might still write to the table can satisfy it. That includes background jobs, running workflows, and any release you might roll back to. If old and new code cannot run side by side, plan a short period when the feature is unavailable.
+
+## Protect related records when rebuilding a table
+
+<Callout type="warning" title="Dropping a table can delete rows in other tables">
+  SQLite can only make some changes by creating a new table, copying the rows, and dropping the old one. On D1, [dropping the old table can trigger `ON DELETE CASCADE`](https://developers.cloudflare.com/d1/sql-api/foreign-keys/), even when foreign key checks are deferred. Every booking that referred to a customer could be deleted, and inserting the customer again does not bring the bookings back.
 </Callout>
 
-Review the affected relationships before rebuilding a table and check that dependent records survive. Across independent owners, store stable IDs and handle deletion explicitly.
+Before a migration rebuilds a table, check what refers to it, and test on a copy that the related rows survive. This is another reason to [avoid foreign keys between modules](/architecture/data#how-the-runtime-stores-it).
 
-## Apply and resume
+## Apply migrations safely
 
-Each module ships its own ordered changes. The site supplies its collection changes. Check prerequisites, reject cycles, and verify the applied history before changing storage. A completed migration is immutable. Fix it with a new change.
+Each module ships its own numbered migrations. The Runtime works out the site's changes from its collections. Before changing anything, check that the prerequisites are met, that there are no circular dependencies, and that the recorded history matches what the release expects.
 
-Use SQL for work that fits a bounded operation. Commit each change with its history record in one D1 batch or Postgres transaction. After a timeout, inspect that history before replaying work. Report the owner and failed change. Earlier completed steps stay committed.
+Record each migration in the history table within the same batch or transaction as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
 
-## Upgrade the platform independently
+Never edit a migration after it has run somewhere. Fix a mistake with a new migration. When a step fails, report which module it belongs to and which change failed.
 
-A routine site deploy must not silently adopt a new major Runtime. For example, a version 2 Runtime can change its internal identity schema while preserving version 1 SDK calls for a stated compatibility period. Cloud manages the separate history of its own project database independently.
+## Upgrade Pakshi itself
 
-The standalone CLI runs this plan for site publication and `pakshi upgrade`. Pakshi Cloud runs the same checks, rolls out compatible Runtime upgrades across environments in groups, and can pause one environment independently. Block an incompatible upgrade and identify the contract, job, or required intermediate release. [Rolling back code](/operations/releases) leaves live records in place.
+An ordinary site deployment must never move the site to a new major version of Pakshi. The operator has to choose that.
+
+A new Runtime can change its internal tables and still answer calls from sites built with the previous SDK. Each major release states how long that support lasts. If a new Runtime cannot support a site, block the upgrade and name what is in the way, such as an old SDK contract, a running workflow, or an intermediate version that has to be installed first.
+
+- **Standalone.** The operator runs `pakshi upgrade`. It uses the same migration code as an ordinary deployment, and it doesn't contact Pakshi Cloud.
+- **Managed.** Pakshi Cloud upgrades environments in small groups. It can pause one site without holding up the rest, and it stops the rollout if failures repeat. Pakshi Cloud's own database for projects and accounts has a separate history.
+
+[Rolling back a release](/operations/releases#roll-back) changes the code and leaves the data as it is. That is why a migration has to work with every release you might roll back to, unless you have planned a cutover.
