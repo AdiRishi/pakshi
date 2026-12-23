@@ -288,9 +288,14 @@ it("preserves the locale scope of a legacy unique field before the first slug is
   await original.initialize();
 });
 
-it.each([-1, 1])(
-  "keeps a shared correction when a translated title is due %i minute later",
-  async (offset) => {
+it.each([
+  { offset: -1, upgrade: false },
+  { offset: 1, upgrade: false },
+  { offset: -1, upgrade: true },
+  { offset: 1, upgrade: true },
+])(
+  "publishes a correction and a translated title at offset $offset with upgrade $upgrade",
+  async ({ offset, upgrade }) => {
     const full = open({ title, distance: { type: "number" } });
     await full.initialize();
     const first = await saved(
@@ -310,6 +315,10 @@ it.each([-1, 1])(
       limited.save("walks", { ...translation, data: { title: "Quai" } }, actor),
     );
     await saved(limited.schedule("walks", { ...french, at: at + offset * 60_000 }, actor));
+    if (upgrade) {
+      await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
+      await limited.initialize();
+    }
     vi.setSystemTime(at + 60_000);
     await limited.drain(async () => true);
     expect((await full.get("walks", live.id, { locale: "fr" }))?.data).toEqual({

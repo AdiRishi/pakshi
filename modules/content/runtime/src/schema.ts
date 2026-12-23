@@ -13,6 +13,7 @@ import {
   IncompatibleSchema,
   legacyRows,
   planCollections,
+  schemaTable,
   storedFields,
   type CollectionTable,
   type StorageField,
@@ -47,8 +48,10 @@ export async function storedCollection(
 }
 
 // SQLite identifiers are case insensitive, even when quoted.
+const livePrefix = "content_live_";
+
 export function table(collection: string) {
-  return "content_live_" + new TextEncoder().encode(collection).toHex();
+  return livePrefix + new TextEncoder().encode(collection).toHex();
 }
 
 export function column(field: string) {
@@ -258,13 +261,15 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
     )
     .first();
   if (legacySchedule) {
-    // Earlier schedules stored only the snapshot. A previously live value missing
-    // from it is a removal. A field introduced after review is neither.
+    // Earlier snapshots include inherited live values. Shared values came from
+    // the last save in any language if reviewed, or from live content if hidden.
+    // A missing value that was live at scheduling time is an approved removal.
     statements.push(
       "ALTER TABLE content_schedule ADD COLUMN reviewed TEXT",
       `UPDATE content_schedule SET reviewed=(
         SELECT json_group_array(DISTINCT field.key)
         FROM content_revisions scheduled
+        JOIN content_entries e ON e.id=scheduled.id
         JOIN content_revisions r ON r.rowid=scheduled.rowid OR (
           r.action='publish' AND r.rowid IN (
             SELECT max(rowid) FROM content_revisions
@@ -273,7 +278,19 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
           )
         )
         JOIN json_each(r.data) field
-        WHERE scheduled.revision=content_schedule.revision
+        LEFT JOIN json_each(scheduled.data) snapshot ON snapshot.key=field.key
+        LEFT JOIN ${schemaTable} f ON f.source='${livePrefix}' || lower(hex(e.collection)) AND f.name=field.key
+        WHERE scheduled.revision=content_schedule.revision AND (
+          snapshot.key IS NULL OR f.name IS NULL OR json_extract(f.definition,'$.localized') OR
+          EXISTS (
+            SELECT 1 FROM json_each((
+              SELECT data FROM content_revisions
+              WHERE id=e.id AND action IN ('save','restore') AND rowid<scheduled.rowid
+              ORDER BY rowid DESC LIMIT 1
+            )) draft
+            WHERE draft.key=field.key AND draft.type=snapshot.type AND draft.value IS snapshot.value
+          )
+        )
       )`,
     );
   }
