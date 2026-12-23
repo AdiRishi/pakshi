@@ -1,3 +1,5 @@
+import { useHydrated } from "@tanstack/react-router";
+
 import { audioMessages } from "../audio-messages";
 import type { Locale } from "../locale";
 import type { useOffer } from "../use-purchase";
@@ -14,6 +16,7 @@ interface BuyButtonProps {
 
 export function BuyButton({ status, locale, quiet = false, children, onBuy }: BuyButtonProps) {
   const t = audioMessages[locale];
+  const hydrated = useHydrated();
   const pending = status === "pending";
   const label = pending ? t.openingPayment : status === "unanswered" ? t.tryAgain : children;
   return (
@@ -21,6 +24,7 @@ export function BuyButton({ status, locale, quiet = false, children, onBuy }: Bu
       {quiet ? (
         <button
           type="button"
+          disabled={!hydrated}
           aria-disabled={pending}
           onClick={onBuy}
           className={`w-full ${quietButtonClass}`}
@@ -28,7 +32,13 @@ export function BuyButton({ status, locale, quiet = false, children, onBuy }: Bu
           {label}
         </button>
       ) : (
-        <Button type="button" pending={pending} onClick={onBuy} className="w-full">
+        <Button
+          type="button"
+          disabled={!hydrated}
+          pending={pending}
+          onClick={onBuy}
+          className="w-full"
+        >
           {label}
         </Button>
       )}

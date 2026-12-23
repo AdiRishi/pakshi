@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useHydrated, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { audioMessages } from "../audio-messages";
@@ -48,6 +48,7 @@ interface ListeningTrailProps extends Listening {
 /** The path to the next stop fills in as the recording plays. */
 export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTrailProps) {
   const t = audioMessages[locale];
+  const hydrated = useHydrated();
   const router = useRouter();
   const audio = useRef<HTMLAudioElement>(null);
   const [playback, setPlayback] = useState<Playback | null>(null);
@@ -133,6 +134,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
               {playable ? (
                 <button
                   type="button"
+                  disabled={!hydrated}
                   className="listening-stop"
                   data-active={active || undefined}
                   aria-label={active ? t.pause(name) : t.play(name)}
@@ -193,7 +195,7 @@ export function ListeningTrail({ walk, locale, unlocked, visited }: ListeningTra
                     <input
                       type="checkbox"
                       className="check"
-                      disabled={saving[stop.id] !== undefined}
+                      disabled={!hydrated || saving[stop.id] !== undefined}
                       checked={been}
                       aria-label={`${name}: ${t.visited}`}
                       onChange={({ target }) => mark(stop.id, target.checked)}
