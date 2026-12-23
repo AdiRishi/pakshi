@@ -1441,36 +1441,54 @@ importers:
 
   modules/access/runtime:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@pakshi/access-service':
         specifier: workspace:*
         version: link:../service
-      '@pakshi/runtime':
+      '@pakshi/customer-service':
         specifier: workspace:*
-        version: link:../../../packages/runtime
+        version: link:../../customers/service
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
-      '@repo/access-contract':
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@pakshi/customers-runtime':
         specifier: workspace:*
-        version: link:../contract
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
+        version: link:../../customers/runtime
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
   modules/access/service:
     dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/package-checks':
         specifier: workspace:*
@@ -1589,12 +1607,15 @@ importers:
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/database':
+      '@repo/fulfilment':
         specifier: workspace:*
-        version: link:../../../packages/database
+        version: link:../fulfilment
       '@repo/product-catalogue':
         specifier: workspace:*
         version: link:../catalogue
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1605,12 +1626,15 @@ importers:
 
   modules/commerce/catalogue:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1621,9 +1645,6 @@ importers:
 
   modules/commerce/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1643,9 +1664,6 @@ importers:
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1656,9 +1674,15 @@ importers:
 
   modules/commerce/inventory:
     dependencies:
-      '@repo/database':
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/commerce-contract':
         specifier: workspace:*
-        version: link:../../../packages/database
+        version: link:../contract
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1669,13 +1693,19 @@ importers:
 
   modules/commerce/runtime:
     dependencies:
-      '@pakshi/payment-service':
-        specifier: workspace:*
-        version: link:../../payments/service
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/carts':
         specifier: workspace:*
         version: link:../carts
@@ -1694,12 +1724,18 @@ importers:
       '@repo/product-catalogue':
         specifier: workspace:*
         version: link:../catalogue
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -1814,33 +1850,45 @@ importers:
 
   modules/customers/runtime:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@pakshi/customer-service':
         specifier: workspace:*
         version: link:../service
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
   modules/customers/service:
     dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/package-checks':
         specifier: workspace:*
@@ -2107,9 +2155,6 @@ importers:
 
   modules/orders/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2126,28 +2171,37 @@ importers:
 
   modules/orders/runtime:
     dependencies:
-      '@pakshi/customer-service':
-        specifier: workspace:*
-        version: link:../../customers/service
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/orders-contract':
         specifier: workspace:*
         version: link:../contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -2177,15 +2231,9 @@ importers:
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../service
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../contract
-      '@repo/quotes':
-        specifier: workspace:*
-        version: link:../quotes
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2228,42 +2276,44 @@ importers:
 
   modules/payments/runtime:
     dependencies:
-      '@pakshi/customer-service':
-        specifier: workspace:*
-        version: link:../../customers/service
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../service
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/checkout':
         specifier: workspace:*
         version: link:../checkout
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/payments-contract':
+      '@repo/testing':
         specifier: workspace:*
-        version: link:../contract
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
   modules/payments/service:
-    dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
     devDependencies:
       '@repo/package-checks':
         specifier: workspace:*
@@ -2319,34 +2369,46 @@ importers:
 
   modules/subscriptions/runtime:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@pakshi/access-service':
         specifier: workspace:*
         version: link:../../access/service
       '@pakshi/customer-service':
         specifier: workspace:*
         version: link:../../customers/service
-      '@pakshi/payment-service':
-        specifier: workspace:*
-        version: link:../../payments/service
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
-      '@repo/database':
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@pakshi/access-runtime':
         specifier: workspace:*
-        version: link:../../../packages/database
+        version: link:../../access/runtime
+      '@pakshi/customers-runtime':
+        specifier: workspace:*
+        version: link:../../customers/runtime
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/subscriptions-contract':
+      '@repo/testing':
         specifier: workspace:*
-        version: link:../contract
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -3600,16 +3662,31 @@ importers:
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../modules/payments/service
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -3634,16 +3711,31 @@ importers:
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../modules/payments/service
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -3652,16 +3744,31 @@ importers:
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../modules/payments/service
+      stripe:
+        specifier: 23.4.0
+        version: 23.4.0(@types/node@26.6.12)
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -9875,6 +9982,15 @@ packages:
   strip-final-newline@2.0.0:
     resolution: {integrity: sha512-BrpvfNAE3dcvq7ll3xVumzjKjZQ5tI1sEUIKr3Uoks0XUl45St3FlatVqef9prk4jRDzhW6WZg+3bk93y6pLjA==}
     engines: {node: '>=6'}
+
+  stripe@23.4.0:
+    resolution: {integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   strnum@2.4.2:
     resolution: {integrity: sha512-rDG3Ah4TV0k1hWvLSzkZtMmLN9+eS+h3knq4MP6A42Y3Yh5qGNnOUs1jJkoSr8FG5dsL28c7KgkIBzSEykqtuw==}
@@ -16421,6 +16537,10 @@ snapshots:
   strip-bom-string@1.0.0: {}
 
   strip-final-newline@2.0.0: {}
+
+  stripe@23.4.0(@types/node@26.6.12):
+    optionalDependencies:
+      '@types/node': 26.6.12
 
   strnum@2.4.2:
     dependencies:

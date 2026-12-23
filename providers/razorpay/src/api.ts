@@ -1,0 +1,99 @@
+import * as Schema from "effect/Schema";
+
+export const orderId = Schema.String.check(Schema.isPattern(/^order_[a-zA-Z0-9]+$/u));
+export const linkId = Schema.String.check(Schema.isPattern(/^plink_[a-zA-Z0-9]+$/u));
+const paymentId = Schema.String.check(Schema.isPattern(/^pay_[a-zA-Z0-9]+$/u));
+const refundId = Schema.String.check(Schema.isPattern(/^rfnd_[a-zA-Z0-9]+$/u));
+
+export const createdOrder = Schema.Struct({ id: orderId });
+export const createdLink = Schema.Struct({ id: linkId });
+
+const terms = {
+  amount: Schema.Natural,
+  currency: Schema.NonEmptyString,
+  amount_paid: Schema.Natural,
+  status: Schema.NonEmptyString,
+  notes: Schema.Struct({ pakshi_merchant: Schema.NonEmptyString }),
+};
+
+export const order = Schema.Struct({
+  ...terms,
+  id: orderId,
+  entity: Schema.Literal("order"),
+  receipt: Schema.NonEmptyString,
+  amount_due: Schema.Natural,
+  attempts: Schema.Natural,
+});
+export const link = Schema.Struct({
+  ...terms,
+  id: linkId,
+  reference_id: Schema.NonEmptyString,
+  accept_partial: Schema.Literal(false),
+  short_url: Schema.String,
+  order_id: Schema.optionalKey(Schema.NullOr(orderId)),
+  payments: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        status: Schema.NonEmptyString,
+        amount: Schema.Natural,
+        payment_id: paymentId,
+      }),
+    ),
+  ),
+});
+export const orders = Schema.Struct({
+  items: Schema.Array(Schema.Struct({ id: orderId, receipt: Schema.NullOr(Schema.String) })),
+});
+export const links = Schema.Struct({
+  payment_links: Schema.Array(
+    Schema.Struct({ id: linkId, reference_id: Schema.NullOr(Schema.String) }),
+  ),
+});
+export const payment = Schema.Struct({
+  id: paymentId,
+  entity: Schema.Literal("payment"),
+  amount: Schema.Natural,
+  currency: Schema.NonEmptyString,
+  status: Schema.NonEmptyString,
+  order_id: orderId,
+  captured: Schema.Boolean,
+});
+export const payments = Schema.Struct({ items: Schema.Array(payment) });
+export const refunds = Schema.Struct({
+  items: Schema.Array(Schema.Struct({ id: refundId, receipt: Schema.NullOr(Schema.String) })),
+});
+export const refund = Schema.Struct({
+  id: refundId,
+  entity: Schema.Literal("refund"),
+  amount: Schema.Natural,
+  currency: Schema.NonEmptyString,
+  payment_id: paymentId,
+  receipt: Schema.NonEmptyString,
+  status: Schema.NonEmptyString,
+});
+
+export function razorpayApi(keyId: string, keySecret: string) {
+  const authorization = "Basic " + btoa(keyId + ":" + keySecret);
+  return async function request<S extends Schema.ConstraintDecoder<unknown>>(
+    path: string,
+    schema: S,
+    body?: string,
+    refundReference?: string,
+  ): Promise<S["Type"]> {
+    const headers = new Headers({ authorization, "content-type": "application/json" });
+    if (refundReference) headers.set("X-Refund-Idempotency", refundReference);
+    try {
+      const response = await fetch("https://api.razorpay.com/v1/" + path, {
+        method: body ? "POST" : "GET",
+        headers,
+        body: body ?? null,
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw new Error("Razorpay request failed.");
+      return Schema.decodeUnknownSync(schema)(await response.json());
+    } catch {
+      throw new Error("Could not verify the Razorpay response.");
+    }
+  };
+}

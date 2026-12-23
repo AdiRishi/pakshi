@@ -11,9 +11,7 @@
   },
   "dependencies": {
     "@pakshi/payment-service": "workspace:*",
-    "@pakshi/runtime": "workspace:*",
-    "@repo/payments-contract": "workspace:*",
-    "@repo/quotes": "workspace:*"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

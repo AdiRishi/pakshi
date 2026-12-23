@@ -12,21 +12,23 @@
     "linkDirectory": false
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
     "compile": "build-package",
-    "test": "check-package"
+    "test": "check-package && vitest run"
   },
   "dependencies": {
-    "@pakshi/customer-service": "workspace:*",
+    "@cloudflare/workers-types": "catalog:",
     "@pakshi/payment-service": "workspace:*",
-    "@pakshi/runtime": "workspace:*"
+    "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@effect/vitest": "catalog:",
     "@repo/checkout": "workspace:*",
-    "@repo/database": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/payments-contract": "workspace:*",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }
