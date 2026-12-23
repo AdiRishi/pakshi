@@ -1,4 +1,8 @@
-import { credentialScopeSchema, type CredentialScope } from "@repo/cloud-contract";
+import {
+  credentialScopeSchema,
+  type CredentialScope,
+  type ProjectRole,
+} from "@repo/cloud-contract";
 
 import { RegistryError, roleScopes, token, tokenHash } from "./database.ts";
 
@@ -8,6 +12,28 @@ export interface CredentialRequest {
 }
 
 export function credentials(db: D1Database) {
+  async function credentialScopes(credential: string) {
+    const row = await db
+      .prepare(`SELECT project, organization, scopes, role, expires_at FROM cloud_credential
+        JOIN cloud_access USING (project, organization, account)
+        WHERE token_hash = ? AND expires_at > ?`)
+      .bind(await tokenHash(credential), Date.now())
+      .first<{
+        project: string;
+        organization: string;
+        role: ProjectRole;
+        scopes: string;
+        expires_at: number;
+      }>();
+    if (!row) return null;
+    const { project, organization, role } = row;
+    const scopes = credentialScopeSchema
+      .array()
+      .parse(JSON.parse(row.scopes))
+      .filter((scope) => roleScopes[role].includes(scope));
+    return { project, organization, scopes, expiresAt: row.expires_at };
+  }
+
   async function issueCredential(
     input: CredentialRequest & { scopes: readonly CredentialScope[]; expiresAt: number },
   ) {
@@ -54,5 +80,5 @@ export function credentials(db: D1Database) {
       throw new RegistryError(403, `Cannot revoke this credential for ${project}.`);
   }
 
-  return { issueCredential, revokeCredential };
+  return { issueCredential, credentialScopes, revokeCredential };
 }

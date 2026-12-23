@@ -434,6 +434,15 @@ importers:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
+      '@repo/cli-session':
+        specifier: workspace:*
+        version: link:../../packages/cli-session
+      '@repo/cloud-client':
+        specifier: workspace:*
+        version: link:../../cloud/client
+      '@repo/cloud-contract':
+        specifier: workspace:*
+        version: link:../../cloud/contract
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
@@ -475,6 +484,9 @@ importers:
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../../cloud/contract
+      '@repo/cloud-staff':
+        specifier: workspace:*
+        version: link:../../cloud/staff
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
@@ -484,6 +496,9 @@ importers:
       '@repo/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@repo/projects':
+        specifier: workspace:*
+        version: link:../../cloud/projects
       '@repo/records':
         specifier: workspace:*
         version: link:../../packages/records
@@ -947,6 +962,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1136,6 +1154,12 @@ importers:
 
   cloud/staff:
     dependencies:
+      '@repo/cloud-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../domains
       '@repo/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
@@ -1145,13 +1169,31 @@ importers:
       '@repo/sign-in':
         specifier: workspace:*
         version: link:../../packages/sign-in
+      '@repo/staff-directory':
+        specifier: workspace:*
+        version: link:../../packages/staff-directory
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   cloud/store:
     dependencies:
@@ -2595,12 +2637,18 @@ importers:
 
   packages/cli-session:
     dependencies:
-      '@repo/permissions':
+      '@repo/cloud-client':
         specifier: workspace:*
-        version: link:../permissions
-      '@repo/protocol':
+        version: link:../../cloud/client
+      '@repo/cloud-contract':
         specifier: workspace:*
-        version: link:../protocol
+        version: link:../../cloud/contract
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2611,6 +2659,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/contract-generator:
     dependencies:

@@ -1,2 +1,3 @@
-export { canPublish, initializeStaff } from "./directory.ts";
-export { authorize, isOperatorLink } from "./authorize.ts";
+export { canPublish, directory, initializeStaff } from "./directory.ts";
+export { authorize, isOperatorLink, sameOrigin } from "./authorize.ts";
+export { checkPassword } from "./throttle.ts";

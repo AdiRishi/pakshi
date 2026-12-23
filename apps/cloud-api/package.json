@@ -9,9 +9,11 @@
   },
   "dependencies": {
     "@repo/cloud-contract": "workspace:*",
+    "@repo/cloud-staff": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/permissions": "workspace:*",
+    "@repo/projects": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/staff-directory": "workspace:*",

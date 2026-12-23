@@ -1,4 +1,5 @@
 import { controlConfigSchema, type ControlConfig, type Project } from "@repo/cloud-contract";
+import { cliStaff, cloudError, staffAccess } from "@repo/cloud-staff";
 import {
   customHostnameSchema,
   domainChangeSchema,
@@ -14,6 +15,7 @@ import { authorize, canPublish, initializeStaff, isOperatorLink } from "@repo/st
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
+import { accounts } from "./accounts.ts";
 import {
   activate,
   get,
@@ -34,6 +36,7 @@ interface RuntimeNamespace {
 
 interface Bindings {
   CONTROL: ControlConfig;
+  CLOUD_ACCOUNTS?: boolean;
   ACTIVATION_TOKEN: string;
   RELEASES: R2Bucket;
   DRAFT_PREVIEWS: R2Bucket;
@@ -158,6 +161,11 @@ const staffOperatorGrants: readonly Permission[] = [
 ];
 const ownerOperatorGrants: readonly Permission[] = [...staffOperatorGrants, "inbox.delete"];
 
+function projectAccess(env: Bindings, target: Project) {
+  if (env.CLOUD_ACCOUNTS === true)
+    return (account: string) => staffAccess(env.STAFF_DB, target.project, account);
+}
+
 async function staff(
   request: Request,
   env: Bindings,
@@ -180,11 +188,14 @@ async function staff(
       new Request(url, { method: request.method, headers, body: request.body, redirect: "manual" }),
     );
   }
+  url.pathname = path;
+  const scoped = new Request(url, request);
+  if (!actor && request.headers.has("Authorization")) {
+    return proxyStaff(scoped, env, target, await cliStaff(request, env, target));
+  }
   const studio = serveStudio(request, "https://" + target.hostname);
   if (studio) return studio;
 
-  url.pathname = path;
-  const scoped = new Request(url, request);
   const { method } = request;
   if (path === "/schema/prepare") {
     if (
@@ -230,6 +241,7 @@ async function staff(
     secret: z.string().min(32).parse(env.STAFF_SECRET),
     project: `${target.environment}:${target.project}`,
     trusted: issueLink,
+    hasAccess: projectAccess(env, target),
     modules: session ? await enabledModules(env, target) : [],
   });
   if (result instanceof Response) return result;
@@ -276,7 +288,15 @@ async function handle(request: Request, env: Bindings) {
   const config = controlConfigSchema.parse(env.CONTROL);
   const [, resource, project, operation, ...rest] = new URL(request.url).pathname.split("/");
   const actor = await authenticate(request, config);
-  if (!actor && (operation !== "staff" || request.headers.has("Authorization")))
+  if (env.CLOUD_ACCOUNTS === true && resource === "cloud") {
+    const operator = Boolean(actor) && approvedByHost(request, env.ACTIVATION_TOKEN);
+    const response = await accounts(request, env, config, operator);
+    if (response) return response;
+  }
+  if (
+    !actor &&
+    (operation !== "staff" || (env.CLOUD_ACCOUNTS !== true && request.headers.has("Authorization")))
+  )
     return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
   if (resource !== "projects") return notFound();
@@ -361,7 +381,12 @@ async function deliver(env: Bindings, target: Project) {
       }
       return (
         actor !== "operator" &&
-        canPublish(env.STAFF_DB, `${target.environment}:${target.project}`, actor)
+        canPublish(
+          env.STAFF_DB,
+          `${target.environment}:${target.project}`,
+          actor,
+          projectAccess(env, target),
+        )
       );
     }, route.schema);
   }
@@ -370,7 +395,7 @@ async function deliver(env: Bindings, target: Project) {
 export default {
   async fetch(request: Request, env) {
     try {
-      const result = await handle(request, env);
+      const result = await handle(request, env).catch(cloudError);
       const output = new Response(result.body, result);
       if (!output.headers.has("Cache-Control")) output.headers.set("Cache-Control", "no-store");
       return output;
