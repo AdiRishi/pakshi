@@ -10,7 +10,13 @@ import { parse } from "tldts";
 
 import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
-import { configureWorker, ensureWorker, stageVersion } from "./standalone.ts";
+import {
+  compatibility,
+  configureWorker,
+  ensureWorker,
+  stageVersion,
+  workerModule,
+} from "./standalone.ts";
 
 export { cloudflare, type CloudflareAuth, CloudflareError } from "./api.ts";
 export {
@@ -19,6 +25,8 @@ export {
   configureWorker,
   ensureWorker,
   getSubdomain,
+  readRuntimeSource,
+  stageRuntimeUpgrade,
 } from "./standalone.ts";
 
 export type WorkerBinding = { name: string } & (
@@ -43,8 +51,7 @@ function workerBody(
     "metadata",
     JSON.stringify({
       main_module: mainModule,
-      compatibility_date: "2026-12-01",
-      compatibility_flags: ["nodejs_compat"],
+      ...compatibility,
       bindings,
       ...options,
     }),
@@ -60,10 +67,9 @@ function workerBody(
 }
 
 function trustedBody(source: string, bindings: readonly WorkerBinding[], owner?: string) {
-  const path = "worker.mjs";
   return workerBody(
-    path,
-    [{ path, bytes: new TextEncoder().encode(source) }],
+    workerModule,
+    [{ path: workerModule, bytes: new TextEncoder().encode(source) }],
     bindings,
     owner ? { tags: [owner] } : undefined,
   );
