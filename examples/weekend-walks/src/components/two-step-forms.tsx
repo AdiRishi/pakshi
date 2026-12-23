@@ -203,19 +203,21 @@ export function TwoStepSetup({
         onInvalid: () => setAppCode(""),
       },
       async () => {
+        let confirmed;
         try {
-          const confirmed = await confirmTwoStep(appCode);
-          setAuthenticator(null);
-          if (!confirmed) {
-            setExpired(true);
-            return;
-          }
-          setCodes(confirmed);
-          onEnabled();
+          confirmed = await confirmTwoStep(appCode);
         } catch (error) {
           if (!(error instanceof Error) || !(await reachedAnyway(error, true))) throw error;
-          onCodesLost();
+          return onCodesLost();
         }
+        if (!confirmed) {
+          if ((await getSecurity()).mfaEnabled) return onCodesLost();
+          setExpired(true);
+        } else {
+          setCodes(confirmed);
+          onEnabled();
+        }
+        setAuthenticator(null);
       },
     );
   }

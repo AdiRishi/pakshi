@@ -203,7 +203,7 @@ export function factors({ db, secret: key, origin }: Directory) {
         .prepare("DELETE FROM site_session WHERE userId = ? AND id <> ? AND changes() = 1")
         .bind(id, sessionId),
     ]);
-    return insert?.meta.changes ? { recoveryCodes: factor.recoveryCodes } : "invalid";
+    return insert?.meta.changes ? { recoveryCodes: factor.recoveryCodes } : "expired";
   }
 
   type Action = { kind: "login"; hash: string } | { kind: "password" | "disable" | "rotate" };

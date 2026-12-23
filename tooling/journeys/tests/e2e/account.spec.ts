@@ -1,6 +1,6 @@
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
 import { launch, test } from "../installed-site.ts";
@@ -44,11 +44,7 @@ test("a visitor can sign in from the French calendar and sign out in English", a
   await expect(page.getByLabel("Your email")).toBeVisible();
 });
 
-test("a password alone cannot open an account protected by an authenticator", async ({
-  weekendWalks,
-  page,
-}) => {
-  await using run = await launch(weekendWalks, "--fresh", "--built");
+async function prepareAuthenticator(page: Page, run: Awaited<ReturnType<typeof launch>>) {
   const { site, staff } = run;
   const email = "river@example.com";
   const password = crypto.randomUUID();
@@ -80,6 +76,39 @@ test("a password alone cannot open an account protected by an authenticator", as
   );
   const appCode = await createOTP(base32.decode(secret)).totp();
   await page.getByLabel("Code from your authenticator app").fill(appCode);
+  return { click, password, email };
+}
+
+test("a lost setup reply lets the visitor replace the missing backup codes", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const { click } = await prepareAuthenticator(page, run);
+  await page.route(
+    "**/__pakshi/auth/confirm-mfa",
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.route("**/__pakshi/auth/security", (route) => route.abort(), { times: 1 });
+  await click("Turn on");
+  await expect(page.getByRole("alert")).toContainText("didn't get a reply");
+  await click("Turn on");
+  await expect(page.getByText(/backup codes didn't reach this page/u)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make new codes" })).toBeVisible();
+});
+
+test("a password alone cannot open an account protected by an authenticator", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const { site } = run;
+  const { click, password, email } = await prepareAuthenticator(page, run);
   await click("Turn on");
   const codes = await page.locator("pre").innerText();
   const code = codes.match(/[a-z0-9]{6}-[a-z0-9]{6}-[a-z0-9]{6}/u)?.[0];
