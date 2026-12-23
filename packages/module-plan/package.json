@@ -12,6 +12,7 @@
   "dependencies": {
     "@repo/auth-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
+    "@repo/fields": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/payments-contract": "workspace:*",

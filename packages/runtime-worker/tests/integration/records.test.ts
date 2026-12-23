@@ -1,5 +1,6 @@
 import { makeCustomers } from "@pakshi/customers-runtime";
 import { makeJobs } from "@repo/jobs";
+import type { Collection } from "@repo/records/types";
 import { checkoutPaid, type InvokeDiscount, type InvokeJob } from "@repo/site-callbacks";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -44,7 +45,82 @@ const bindings = {
 const values = { bike: "Tourer", note: "Front wheel" };
 const acknowledgement = { acknowledged: "2028-03-05" };
 
-const start = () => startWithVisitors(bindings);
+async function start() {
+  const visitors = await startWithVisitors(bindings);
+  function prepare(definition: Collection, active?: string) {
+    return visitors.runtime.fetch(
+      new Request("https://staff/schema/prepare", {
+        method: "POST",
+        headers: { Authorization: "Bearer private", ...(active && { "X-Pakshi-Schema": active }) },
+        body: JSON.stringify({ data: { repairs: definition } }),
+      }),
+    );
+  }
+  return { ...visitors, prepare };
+}
+
+it("uses the managed route's names for staff and the calling build's names for the rider", async () => {
+  const { runtime, site, login, prepare } = await start();
+  const cookie = await login("ada@example.com");
+  const created = await site.recordCreate("repairs", "first", values, cookie);
+  assert(created.status === "saved");
+  const { id, version } = created.record;
+  const prepared = await prepare({
+    label: "Repairs",
+    fields: {
+      bike: "text",
+      request: { type: "text", editable: true, key: "note" },
+      acknowledged: repairs.fields.acknowledged,
+    },
+    managed: { quote: { type: "integer", key: "estimate" } },
+  });
+  assert(prepared.ok);
+  const revision = await prepared.text();
+  const decision = await runtime.managedRecords(
+    new Request("https://staff/records/repairs", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer private",
+        "X-Pakshi-Schema": revision,
+        "X-Pakshi-Staff": "mechanic",
+        "X-Pakshi-Permissions": JSON.stringify(["records.manage"]),
+      },
+      body: JSON.stringify({ id, version, value: "125" }),
+    }),
+    async (input) => {
+      assert(input.operation === "apply");
+      expect(input.record.values).toEqual({ bike: "Tourer", request: "Front wheel" });
+      return { status: "update", changes: { quote: 125 } };
+    },
+  );
+  expect(decision.status).toBe(204);
+  const current = await site.recordGet("repairs", id, cookie);
+  assert(current);
+  expect(current.values).toEqual({ ...values, estimate: 125 });
+  const retry = await runtime.collection(revision, "recordCreate", [
+    "repairs",
+    "first",
+    { bike: "Tourer", request: "Front wheel" },
+    cookie,
+    true,
+  ]);
+  expect(retry).toEqual({
+    status: "saved",
+    record: { ...current, values: { bike: "Tourer", request: "Front wheel", quote: 125 } },
+  });
+});
+
+it("rejects an unknown omission against the active managed revision and accepts the installed rollback", async () => {
+  const { prepare } = await start();
+  const original = await (await prepare(repairs)).text();
+  const expanded = { ...repairs, managed: { estimate: "integer", bay: "text" } } as const;
+  const active = await (await prepare(expanded)).text();
+  const changed = { ...repairs, managed: { estimate: "integer", station: "text" } } as const;
+  const unknown = await prepare(changed, active);
+  expect(unknown.status).toBe(409);
+  expect(await unknown.text()).toContain('key: "bay"');
+  expect(await (await prepare(repairs, active)).text()).toBe(original);
+});
 
 it("keeps a rider's request private even when a second rider has its ID and version", async () => {
   const { site, login, auth } = await start();

@@ -246,6 +246,90 @@ await test("a report without a checkout records only the visit and expires befor
   });
 });
 
+await test("a release needs the old storage keys to rename fields and can roll back without losing them", async (context) => {
+  const point = { type: "text" } as const;
+  const walks = { publishing: true, fields: { meetingPoint: point } } as const;
+  const content = {
+    id: "content",
+    defaultLocale: "en",
+    locales: ["en"],
+    collections: { walks },
+  } as const;
+  const bookings = {
+    label: "Bookings",
+    fields: { guest: "text" },
+    managed: { leader: "text" },
+  } as const;
+  const original = {
+    auth: { id: "auth" },
+    data: { id: "data", collections: { bookings } },
+    content,
+  } as const;
+  const { host, runtime, staff, operator, release } = await installed(context, original);
+  const schema = async () => (await runtime.dispatchFetch(staff + "/content", operator)).json();
+  const drafts = async () =>
+    (await runtime.dispatchFetch(staff + "/content/walks?locale=en", operator)).json();
+  const draft = await runtime.dispatchFetch(staff + "/content/walks?field=meetingPoint", {
+    ...operator,
+    method: "POST",
+    body: JSON.stringify({ locale: "en", data: { meetingPoint: "Clock tower" } }),
+  });
+  assert.ok(draft.ok);
+  const renamed = {
+    ...content,
+    collections: {
+      walks: {
+        ...walks,
+        fields: {
+          startLocation: { ...point, key: "meetingPoint" },
+          distanceKm: { type: "number" },
+        },
+      },
+    },
+  } as const;
+  const ambiguous = {
+    ...content,
+    collections: { walks: { ...walks, fields: { startLocation: point } } },
+  };
+  await assert.rejects(
+    deploy(publish(save("ambiguous", { ...original, content: ambiguous })), host),
+    /walks\.meetingPoint.*key: "meetingPoint"/u,
+  );
+  assert.deepEqual(await schema(), content);
+  const next = {
+    ...original,
+    content: renamed,
+    data: {
+      id: "data",
+      collections: {
+        bookings: {
+          ...bookings,
+          fields: { visitor: { type: "text", key: "guest" } },
+          managed: { guide: { type: "text", key: "leader" } },
+        },
+      },
+    },
+  } as const;
+  const published = await deploy(publish(save("renamed", next)), host);
+  assert.equal(published.runtimeVersion, release.runtimeVersion);
+  assert.deepEqual(await schema(), renamed);
+  assert.partialDeepStrictEqual(await drafts(), {
+    items: [{ data: { startLocation: "Clock tower" } }],
+  });
+  const missingKey = { ...next.data.collections.bookings, managed: { guide: "text" } } as const;
+  const different = save("different", {
+    ...next,
+    data: { id: "data", collections: { bookings: missingKey } },
+  });
+  await assert.rejects(deploy(publish(different), host), /bookings\.guide.*key: "leader"/u);
+  const restored = await rollback(target, host);
+  assert.equal(restored.buildId, release.buildId);
+  assert.deepEqual(await schema(), content);
+  assert.partialDeepStrictEqual(await drafts(), {
+    items: [{ data: { meetingPoint: "Clock tower" } }],
+  });
+});
+
 await test("reconciling an unsent collection change reopens Studio on the prior schema", async (context) => {
   const walks = { publishing: true, fields: { title: { type: "text" } } } as const;
   const content = {

@@ -1,6 +1,12 @@
 import { makeContent } from "@pakshi/content-runtime";
 import { makeCustomers } from "@pakshi/customers-runtime";
-import { ReleaseSchema, releaseRevision, withRelease, type RuntimeConfig } from "@repo/module-plan";
+import {
+  ReleaseSchema,
+  collectionRemoval,
+  releaseRevision,
+  withRelease,
+  type RuntimeConfig,
+} from "@repo/module-plan";
 import { makeRecords } from "@repo/records";
 import { prepareCollectionChanges } from "@repo/schema-plan";
 import {
@@ -117,7 +123,10 @@ async function prepareRelease(env: AuthBindings, request: Request) {
   }
   if (config.callbacks?.length && env.STAFF_PROJECT && !env.SITE)
     return new Response("Upgrade the Runtime to connect the Site Worker.", { status: 400 });
-  if (new URL(request.url).searchParams.get("existing") === "1") {
+  const current = await activeRelease(env, request.headers.get("X-Pakshi-Schema") ?? undefined);
+  if (!current) return new Response("A release is in progress.", { status: 409 });
+  const removed = collectionRemoval(current.env.CONFIG, config);
+  if (removed || new URL(request.url).searchParams.get("existing") === "1") {
     const revision = await releaseRevision(config);
     const existing = await env.DB.prepare("SELECT 1 FROM collection_revisions WHERE id=?")
       .bind(revision.id)
@@ -125,7 +134,7 @@ async function prepareRelease(env: AuthBindings, request: Request) {
     if (existing) return new Response(revision.id);
     // Cloudflare can reorder object keys in the original CONFIG binding.
     if (!Equal.equals(config, env.CONFIG))
-      return new Response("Unknown release definitions.", { status: 409 });
+      return new Response(removed ?? "Unknown release definitions.", { status: 409 });
   }
   const next = { ...env, CONFIG: config };
   const records = privateRecords(next);
