@@ -124,7 +124,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
         unavailable: "signInFailed",
         onInvalid: () => setFactor({ ...factor, value: "" }),
       },
-      async () => proceed(await verifySecondStep(proof)),
+      async () => proceed(await verifySecondStep(email, proof)),
     );
   }
 

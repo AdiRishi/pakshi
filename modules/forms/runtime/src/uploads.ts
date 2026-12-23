@@ -31,6 +31,11 @@ export const table = `CREATE TABLE IF NOT EXISTS forms_uploads (
 export const pending = `CREATE INDEX IF NOT EXISTS forms_pending_uploads
   ON forms_uploads(expires_at, owner, size) WHERE receipt IS NULL`;
 
+// A sweep must not delete an object while its R2 put can still finish.
+export const expireObsolete = `UPDATE forms_uploads SET expires_at = 0
+  WHERE receipt IS NULL AND form = ?1 AND status IN ('receiving', 'ready')
+    AND revision < (SELECT max(revision) FROM forms_revisions WHERE form = ?1)`;
+
 export const missing = `SELECT key AS question FROM json_each(?4) AS answer
   WHERE NOT EXISTS (SELECT 1 FROM forms_uploads
     WHERE id = answer.value AND question = answer.key AND form = ?1 AND revision = ?2
@@ -53,10 +58,13 @@ async function sweep(db: Database, files: Files) {
     .prepare(`UPDATE forms_uploads SET status = 'discarding'
       WHERE id IN (SELECT id FROM forms_uploads
         WHERE receipt IS NULL AND expires_at <= unixepoch() * 1000
-        ORDER BY expires_at LIMIT 25) RETURNING id`)
+        ORDER BY expires_at, size DESC LIMIT 25) RETURNING id`)
     .all<{ id: string }>();
   const ids = expired.results.map(({ id }) => id);
-  if (!ids.length) return 0;
+  return ids.length ? discard(db, files, ids) : 0;
+}
+
+async function discard(db: Database, files: Files, ids: string[]) {
   await files.delete(ids.map(key));
   const result = await db
     .prepare(`DELETE FROM forms_uploads
@@ -73,7 +81,7 @@ const reserve = `INSERT INTO forms_uploads
     AND (SELECT count(*) < ${environmentLimit.count} AND total(size) + ?8 <= ${environmentLimit.bytes}
       FROM forms_uploads WHERE receipt IS NULL)
     AND (SELECT count(*) < ${guestUploadLimit.count} AND total(size) + ?8 <= ${guestUploadLimit.bytes}
-      FROM forms_uploads WHERE receipt IS NULL AND owner = ?5)`;
+      FROM forms_uploads WHERE receipt IS NULL AND owner = ?5 AND expires_at > unixepoch() * 1000)`;
 
 async function store(db: Database, files: Files, id: string, input: UploadInput, request: Request) {
   const bytes = await readFile(request, input);
@@ -102,8 +110,12 @@ async function store(db: Database, files: Files, id: string, input: UploadInput,
     .bind(id)
     .run();
   if (ready.meta.changes) return true;
-  await files.delete(key(id));
-  await db.prepare("DELETE FROM forms_uploads WHERE id = ? AND status = 'writing'").bind(id).run();
+  await db
+    .prepare(`UPDATE forms_uploads SET status = 'discarding', expires_at = 0
+      WHERE id = ? AND status = 'writing'`)
+    .bind(id)
+    .run();
+  await discard(db, files, [id]);
   return false;
 }
 
@@ -147,7 +159,9 @@ export function makeUploads(
         );
       const reserved = yield* Effect.promise(async () => {
         if ((await reservation.run()).meta.changes) return true;
-        return (await sweep(db, files)) > 0 && (await reservation.run()).meta.changes > 0;
+        // A concurrent upload can finish deleting the same files first.
+        await sweep(db, files);
+        return (await reservation.run()).meta.changes > 0;
       });
       if (reserved && (yield* Effect.promise(() => store(db, files, id, input, request)))) {
         return { status: "uploaded", id };

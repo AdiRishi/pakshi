@@ -11,13 +11,17 @@ const dates = z
   .min(1)
   .max(maxDates)
   .refine((values) => new Set(values).size === values.length);
-const proposal = z.strictObject({
-  key: z.uuidv4(),
+const details = z.strictObject({
   places: z.int().min(1).max(maxPlaces),
   requestedDates: dates,
 });
 
-const booking = proposal.omit({ key: true }).extend({
+const proposal = details.extend({
+  key: z.uuidv4(),
+  expectedVisitorId: z.string().min(1),
+});
+
+const booking = details.extend({
   contact: z.string(),
   confirmedDate: z.iso.date().optional(),
 });
@@ -47,9 +51,10 @@ export async function bookingRequest(request: Request, site: Client<typeof confi
   const user = await site.auth.currentUser();
   if (!user) return new Response(null, { status: 401, headers });
   const input = proposal.safeParse(await request.json().catch(() => null));
-  const today = dayKey(new Date());
   if (!input.success) return new Response(null, { status: 400, headers });
+  if (input.data.expectedVisitorId !== user.id) return new Response(null, { status: 401, headers });
   const { key, places, requestedDates } = input.data;
+  const today = dayKey(new Date());
   const { status } = await site.data.bookings.create({
     key,
     retryOnly: requestedDates.some((day) => day <= today),

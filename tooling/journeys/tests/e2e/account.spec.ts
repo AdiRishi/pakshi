@@ -4,16 +4,9 @@ import { expect, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
 import { launch, test } from "../installed-site.ts";
+import { signInVisitor, verificationEmail } from "../visitor.ts";
 
 test.use({ screenshot: "off" });
-
-const mailbox = Schema.decodeUnknownSync(
-  Schema.Struct({
-    messages: Schema.Array(
-      Schema.Struct({ email: Schema.String, code: Schema.String, locale: Schema.String }),
-    ),
-  }),
-);
 
 test("a visitor can sign in from the French calendar and sign out in English", async ({
   weekendWalks,
@@ -27,9 +20,8 @@ test("a visitor can sign in from the French calendar and sign out in English", a
   await page.getByRole("button", { name: "Recevoir un code" }).click();
   const input = page.getByLabel("Votre code à six chiffres");
   await expect(input).toBeVisible();
-  const { messages } = mailbox(await (await staff.get("/test-auth-inbox")).json());
-  const message = messages.find((m) => m.email === email);
-  if (!message || message.locale !== "fr") throw new Error("Missing French sign-in email.");
+  const message = await verificationEmail(staff, email);
+  expect(message.locale).toBe("fr");
   await page.route("**/__pakshi/auth/session", (route) => route.abort(), { times: 1 });
   await input.fill(message.code);
   await input.press("Enter");
@@ -44,6 +36,82 @@ test("a visitor can sign in from the French calendar and sign out in English", a
   await expect(page.getByLabel("Your email")).toBeVisible();
 });
 
+test("bookings require the current visitor and reject a supplied owner or contact", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const email = "walker@example.com";
+  await page.goto(new URL("/en/account", run.site).href);
+  await signInVisitor(page, run.staff, email);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  const session = await page.request.get(new URL("/__pakshi/auth/session", run.site).href);
+  const { user } = Schema.decodeUnknownSync(
+    Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }),
+  )(await session.json());
+  const url = new URL("/api/bookings", run.site);
+  const headers = { Origin: url.origin };
+  const request = { key: crypto.randomUUID(), places: 3, requestedDates: ["2099-05-14"] };
+  const attempt = { ...request, expectedVisitorId: user.id };
+  const stale = { ...request, expectedVisitorId: crypto.randomUUID() };
+  expect((await page.request.post(url.href, { headers, data: stale })).status()).toBe(401);
+  for (const data of [
+    request,
+    { ...attempt, owner: crypto.randomUUID() },
+    { ...attempt, contact: "other@example.com" },
+  ]) {
+    expect((await page.request.post(url.href, { headers, data })).status()).toBe(400);
+  }
+  await expect(await page.request.post(url.href, { headers, data: attempt })).toBeOK();
+});
+
+test("retrying a booking in a stale tab cannot book for the next visitor", async ({
+  weekendWalks,
+  page,
+  context,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const first = "party@example.com";
+  await page.goto(new URL("/en/request-a-date", run.site).href);
+  await signInVisitor(page, run.staff, first);
+  await page.getByLabel("How many people are coming?").fill("5");
+  await page.getByRole("button", { name: "Next month" }).click();
+  await page.getByRole("grid").getByRole("button").nth(1).click();
+  await page.route(
+    "**/api/bookings",
+    async (route) => {
+      await expect(await route.fetch()).toBeOK();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Send request" }).click();
+  const retry = page.getByRole("button", { name: "Retry request" });
+  await expect(retry).toBeVisible();
+
+  // A failed visibility check leaves the first visitor's form on screen.
+  await page.route("**/__pakshi/auth/session", (route) => route.abort());
+  await using account = await context.newPage();
+  await account.goto(new URL("/en/account", run.site).href);
+  await account.getByRole("button", { name: "Sign out" }).click();
+  await signInVisitor(account, run.staff, "other@example.com");
+  await expect(account.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(account.getByText("other@example.com", { exact: true })).toBeVisible();
+  await retry.click();
+  await expect(page.getByLabel("Your email")).toBeVisible();
+  await account.reload();
+  await expect(account.getByText("You haven't requested a date yet.")).toBeVisible();
+
+  await page.unroute("**/__pakshi/auth/session");
+  await page.route("**/__pakshi/auth/verify-code", (route) => route.abort(), { times: 1 });
+  await signInVisitor(page, run.staff, first);
+  await expect(page.getByText(/couldn't check the code/u)).toBeVisible();
+  await page.getByLabel("Your six-digit code", { exact: true }).press("Enter");
+  await retry.click();
+  await page.getByRole("link", { name: "See my bookings" }).click();
+  await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toHaveCount(1);
+});
+
 async function prepareAuthenticator(page: Page, run: Awaited<ReturnType<typeof launch>>) {
   const { site, staff } = run;
   const email = "river@example.com";
@@ -53,9 +121,7 @@ async function prepareAuthenticator(page: Page, run: Awaited<ReturnType<typeof l
     await click("Email me a code");
     const field = page.getByLabel(label, { exact: true });
     await expect(field).toBeVisible();
-    const { messages } = mailbox(await (await staff.get("/test-auth-inbox")).json());
-    const message = messages.find((m) => m.email === email);
-    if (!message) throw new Error("Missing verification message.");
+    const message = await verificationEmail(staff, email);
     await field.fill(message.code);
   }
   await page.goto(new URL("/en/account", site).href);

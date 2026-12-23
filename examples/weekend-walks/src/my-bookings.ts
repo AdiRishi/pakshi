@@ -17,6 +17,7 @@ export type BookingPage = z.infer<typeof bookingPage>;
 
 export interface BookingAttempt {
   key: string;
+  expectedVisitorId: string;
   places: number;
   requestedDates: readonly string[];
 }

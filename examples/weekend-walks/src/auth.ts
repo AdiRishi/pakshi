@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Locale } from "./locale";
 
-const user = z.object({ email: z.string() });
+const user = z.object({ id: z.string(), email: z.string() });
 const session = z.object({ user: user.nullable() });
 const signIn = z.union([z.object({ mfaRequired: z.literal(true) }), z.object({ user })]);
 const security = z.object({ passwordEnabled: z.boolean(), mfaEnabled: z.boolean() });
@@ -49,13 +49,14 @@ export async function getVisitor() {
   return session.parse(await response.json()).user;
 }
 
-async function startSession(action: string, body: Record<string, string>) {
+async function startSession(email: string, action: string, body: Record<string, string>) {
   try {
     const reply = signIn.parse(await (await post(action, body)).json());
     return "mfaRequired" in reply ? "second-step" : "signed-in";
   } catch (error) {
     // A code works once, so a reply lost after the server accepted it can't be retried.
-    if (error instanceof Refused || !(await getVisitor())) throw error;
+    if (error instanceof Refused || (await getVisitor())?.email !== email.trim().toLowerCase())
+      throw error;
     return "signed-in";
   }
 }
@@ -65,15 +66,15 @@ export async function requestCode(email: string, locale: Locale) {
 }
 
 export function verifyCode(email: string, code: string) {
-  return startSession("verify-code", { email, code });
+  return startSession(email, "verify-code", { email, code });
 }
 
 export function signInWithPassword(email: string, password: string) {
-  return startSession("sign-in-password", { email, password });
+  return startSession(email, "sign-in-password", { email, password });
 }
 
-export function verifySecondStep(code: string) {
-  return startSession("verify-mfa", { code });
+export function verifySecondStep(email: string, code: string) {
+  return startSession(email, "verify-mfa", { code });
 }
 
 export async function signOut() {

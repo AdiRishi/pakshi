@@ -40,7 +40,7 @@ function RequestADate() {
             </div>
           </div>
           <RequestForm
-            email={visitor.email}
+            visitorId={visitor.id}
             locale={locale}
             stored={request}
             onChange={setRequest}
