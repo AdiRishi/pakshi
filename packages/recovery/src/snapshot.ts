@@ -18,6 +18,35 @@ const content = [
 ];
 const media = ["media_assets", "content_media"];
 const deliveries = ["email_deliveries", "forms_webhook_deliveries"];
+const evidence = [...deliveries, "content_schedule", "payments_paid_events"];
+const payments = ["payments_checkouts", "payments_refunds"];
+
+// Each initializer installs its tables together. A rollback can leave the whole group behind.
+const checkoutModules = [
+  ["customers"],
+  ["access_purchases", "access_memberships"],
+  ["subscription_agreements", "subscription_periods"],
+  ["orders", "orders_actions", "orders_refunds"],
+  payments,
+  ["payments_paid_events"],
+  [
+    "commerce_writes",
+    "commerce_products",
+    "commerce_variants",
+    "commerce_prices",
+    "commerce_tax",
+    "commerce_shipping",
+    "commerce_discounts",
+    "commerce_stock",
+    "commerce_stock_changes",
+    "commerce_gift_cards",
+    "commerce_gift_changes",
+    "commerce_carts",
+    "commerce_quotes",
+    "commerce_purchases",
+  ],
+];
+export const checkoutTables = new Set(checkoutModules.flat());
 const allowed = new Set([
   ...formTables,
   ...retentionTables,
@@ -28,6 +57,7 @@ const allowed = new Set([
   ...media,
   "forms_uploads",
   ...deliveries,
+  ...checkoutTables,
   "site_user",
   "site_factor",
 ]);
@@ -82,6 +112,11 @@ export function backupTables(
   }
   if (config.media) tables.push(...media);
   if (config.data) tables.push(...Object.keys(config.data.collections).map(recordTable));
+  if (format >= 5) {
+    for (const group of checkoutModules) {
+      if (group.some((name) => moduleTables.includes(name))) tables.push(...group);
+    }
+  }
   if (format >= 5 && (config.content || config.data)) {
     tables.push("collection_revisions", "collection_release");
     for (const table of moduleTables) {
@@ -171,13 +206,11 @@ export async function importSnapshot(
   if (tables.includes("media_assets")) {
     db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
   }
-  for (const name of deliveries) {
-    if (tables.includes(name)) {
-      db.exec(`UPDATE ${name} SET lease=NULL; ALTER TABLE ${name} RENAME TO evidence_${name}`);
-    }
+  for (const name of [...deliveries, ...payments]) {
+    if (tables.includes(name)) db.exec(`UPDATE ${name} SET lease=NULL WHERE lease IS NOT NULL`);
   }
-  if (tables.includes("content_schedule")) {
-    db.exec("ALTER TABLE content_schedule RENAME TO evidence_content_schedule");
+  for (const name of evidence) {
+    if (tables.includes(name)) db.exec(`ALTER TABLE ${name} RENAME TO evidence_${name}`);
   }
   db.exec("COMMIT");
 }
@@ -242,9 +275,7 @@ const asset = z.object({
 export function inspectSnapshot(path: string, expected: readonly string[]) {
   using db = new DatabaseSync(path, { readOnly: true });
   db.exec("PRAGMA trusted_schema=OFF");
-  const tables = expected.map((name) =>
-    deliveries.includes(name) || name === "content_schedule" ? "evidence_" + name : name,
-  );
+  const tables = expected.map((name) => (evidence.includes(name) ? "evidence_" + name : name));
   checkTables(db, tables);
   if (tables.includes("collection_revisions")) {
     const sources = db.prepare(`SELECT DISTINCT source FROM ${schemaTable}`).all();
