@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { drainQueue, retryDelays, type SqlCondition } from "@repo/delivery";
-import { makeScheduler, type Schedule } from "@repo/scheduler";
+import { makeScheduler, Schedule } from "@repo/scheduler";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -23,15 +23,15 @@ export interface JobEvent {
   readonly payload: Schema.Json;
 }
 
-export interface DeliveryInfo {
+export type DeliveryInfo = Pick<JobEvent, "handler" | "version"> & {
   readonly deliveryId: string;
-  readonly handler: string;
-  readonly version: number;
   readonly attempts: number;
-  readonly status: "pending" | "paused" | "failed" | "sent";
-  readonly dueAt: number | null;
-  readonly error: string | null;
-}
+} & (
+    | { readonly status: "pending"; readonly dueAt: number; readonly error: string | null }
+    | { readonly status: "paused"; readonly dueAt: null; readonly error: string | null }
+    | { readonly status: "failed"; readonly dueAt: null; readonly error: string }
+    | { readonly status: "sent"; readonly dueAt: null; readonly error: null }
+  );
 
 interface StoredEvent extends Pick<JobEvent, "handler" | "version"> {
   readonly payload: string;
@@ -45,8 +45,8 @@ const active = `EXISTS (SELECT 1 FROM job_config c
 
 const validHandler = Schema.is(
   Schema.Struct({
-    name: Schema.NonEmptyString,
-    version: Schema.Int.check(Schema.isGreaterThan(0)),
+    name: Schedule.fields.handler,
+    version: Schedule.fields.version,
   }),
 );
 

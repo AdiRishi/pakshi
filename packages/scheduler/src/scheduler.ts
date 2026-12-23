@@ -22,7 +22,7 @@ interface Options {
   readonly prepare: (run: Run, guard: SqlCondition) => D1PreparedStatement;
 }
 
-const valid = Schema.is(Schedule);
+const decode = Schema.decodeEffect(Schedule);
 const active = "environment_id = ? AND revision = ? AND name = ?";
 const due = `${active} AND next_at = ?`;
 
@@ -46,9 +46,13 @@ export function makeScheduler({ db, environmentId, revision, preview, prepare }:
   const configure = Effect.fnUntraced(function* (schedules: readonly Schedule[]) {
     const now = yield* Clock.currentTimeMillis;
     const rows = new Map<string, Schedule & { nextAt: number | null }>();
-    for (const schedule of schedules) {
-      if (!valid(schedule) || rows.has(schedule.name)) {
-        return yield* Effect.fail(`Invalid or duplicate schedule "${schedule.name}".`);
+    for (const declaration of schedules) {
+      const schedule = yield* Effect.mapError(
+        decode(declaration),
+        (error) => `Invalid schedule "${declaration.name}". ${error.message}`,
+      );
+      if (rows.has(schedule.name)) {
+        return yield* Effect.fail(`Duplicate schedule "${schedule.name}".`);
       }
       const next = yield* Effect.try({
         try: () => nextRun(schedule, now),

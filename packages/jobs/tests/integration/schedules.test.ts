@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
@@ -9,7 +10,7 @@ import {
   InvalidJobsConfig,
   type JobsOptions,
   makeJobs,
-  type Schedule,
+  Schedule,
   ScheduleEvent,
 } from "../../src/index.ts";
 
@@ -24,6 +25,22 @@ const weekly = {
 type Release = Partial<Omit<JobsOptions, "db">>;
 
 const at = (iso: string) => TestClock.setTime(Date.parse(iso));
+
+it("the release schema rejects invalid cron fields and unknown zones before activation", () => {
+  const valid = Schema.is(Schedule);
+  expect(valid(weekly)).toBe(true);
+  expect(valid({ ...weekly, cron: "0 25 * * MON" })).toBe(false);
+  expect(valid({ ...weekly, timezone: "Europe/Nowhere" })).toBe(false);
+  expect(valid({ ...weekly, timezone: "GMT+05:30" })).toBe(false);
+});
+
+it("a schedule event must identify its intended time in UTC", () => {
+  const valid = Schema.is(ScheduleEvent);
+  const payload = { name: weekly.name, timezone: weekly.timezone, manual: false };
+  expect(valid({ ...payload, scheduledAt: "2026-03-23T09:00:00.000Z" })).toBe(true);
+  expect(valid({ ...payload, scheduledAt: "2026-03-23T09:00" })).toBe(false);
+  expect(valid({ ...payload, scheduledAt: "unknown" })).toBe(false);
+});
 
 const setup = Effect.fnUntraced(function* (options: Release = {}) {
   const reports: ScheduleEvent[] = [];

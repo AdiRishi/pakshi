@@ -18,7 +18,9 @@ export interface Delivery<A> {
 export interface Handler {
   readonly name: string;
   readonly version: number;
-  dispatch(delivery: Delivery<string>): Effect.Effect<void, string>;
+  dispatch(
+    delivery: Delivery<string>,
+  ): Effect.Effect<void, "Invalid event payload" | "Handler failed">;
 }
 
 export function defineHandler<S extends Schema.ConstraintDecoder<unknown>, E>(options: {
@@ -35,10 +37,10 @@ export function defineHandler<S extends Schema.ConstraintDecoder<unknown>, E>(op
     version: options.version,
     dispatch: Effect.fnUntraced(function* ({ deliveryId, attempt, payload }) {
       const event = decode(payload);
-      if (Option.isNone(event)) return yield* Effect.fail("Invalid event payload");
+      if (Option.isNone(event)) return yield* Effect.fail("Invalid event payload" as const);
       yield* Effect.mapError(
         options.run({ deliveryId, attempt, payload: event.value }),
-        () => "Handler failed",
+        () => "Handler failed" as const,
       );
     }),
   };

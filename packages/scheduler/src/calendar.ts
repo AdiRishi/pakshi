@@ -1,12 +1,26 @@
 import * as Cron from "effect/Cron";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 export const Schedule = Schema.Struct({
   name: Schema.NonEmptyString.check(Schema.isTrimmed()),
-  cron: Schema.String.check(Schema.isPattern(/^\S+(?:\s+\S+){4}$/u)),
-  timezone: Schema.String.check(Schema.isPattern(/^[A-Za-z]/u)),
-  handler: Schema.NonEmptyString,
+  cron: Schema.String.check(
+    Schema.makeFilter(
+      (value) =>
+        (value.trim().split(/\s+/u).length === 5 && Result.isSuccess(Cron.parse(value, "UTC"))) ||
+        "Use a five-field cron expression.",
+    ),
+  ),
+  timezone: Schema.String.check(
+    Schema.makeFilter(
+      (value) =>
+        Option.exists(DateTime.zoneFromString(value), DateTime.isTimeZoneNamed) ||
+        "Use a named IANA time zone.",
+    ),
+  ),
+  handler: Schema.NonEmptyString.check(Schema.isTrimmed()),
   version: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type Schedule = typeof Schedule.Type;
@@ -14,7 +28,12 @@ export type Schedule = typeof Schedule.Type;
 export const ScheduleEvent = Schema.Struct({
   name: Schedule.fields.name,
   timezone: Schedule.fields.timezone,
-  scheduledAt: Schema.String,
+  scheduledAt: Schema.String.check(
+    Schema.makeFilter(
+      (value) =>
+        (value.endsWith("Z") && Option.isSome(DateTime.make(value))) || "Use a UTC timestamp.",
+    ),
+  ),
   manual: Schema.Boolean,
 });
 export type ScheduleEvent = typeof ScheduleEvent.Type;

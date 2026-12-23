@@ -138,6 +138,21 @@ it.effect("an ambiguous handler registry leaves the active release intact", () =
   }),
 );
 
+it.effect("a paused subscriber cannot block another handler for the same event key", () =>
+  Effect.gen(function* () {
+    const jobs = yield* activate([payment(() => Effect.void)]);
+    yield* jobs.enqueue({ ...event, handler: "create-journal" });
+    yield* jobs.enqueue(event);
+    yield* jobs.drain();
+    const [sent] = yield* jobs.list({ status: "sent" });
+    if (!sent) throw new Error("Missing paid event");
+    expect(sent.handler).toBe(event.handler);
+    expect(yield* jobs.list({ before: sent.deliveryId })).toMatchObject([
+      { handler: "create-journal", status: "paused", attempts: 0 },
+    ]);
+  }),
+);
+
 it.effect(
   "invalid events and handler failures have distinct diagnostics with no private data",
   () =>
@@ -230,8 +245,11 @@ it.effect("backoff ends in a dead letter that staff can retry only once", () =>
     );
     yield* fixed.configure();
     expect(yield* jobs.retry(deliveryId, "stale")).toBe(false);
-    expect(yield* fixed.retry(deliveryId, "duty")).toBe(true);
-    expect(yield* fixed.retry(deliveryId, "duty")).toBe(false);
+    const retries = yield* Effect.all(
+      [fixed.retry(deliveryId, "duty"), fixed.retry(deliveryId, "manager")],
+      { concurrency: "unbounded" },
+    );
+    expect(retries).toEqual(expect.arrayContaining([false, true]));
     yield* fixed.drain();
     expect(recovered).toEqual([{ deliveryId, attempt: 7, payload: event.payload }]);
     expect(yield* fixed.list()).toMatchObject([{ attempts: 7, status: "sent", error: null }]);
