@@ -8,7 +8,7 @@ import {
   runtimeName,
   setDomain,
 } from "@repo/domains";
-import { mediaUploadType, moduleGrants, permissions, type Permission } from "@repo/permissions";
+import { mediaUploadType, moduleGrants, type Permission } from "@repo/permissions";
 import type { InvokeStaff } from "@repo/records/types";
 import { authorize, canPublish, initializeStaff, isOperatorLink } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -156,6 +156,7 @@ const staffOperatorGrants: readonly Permission[] = [
   "content.publish",
   "media.manage",
 ];
+const ownerOperatorGrants: readonly Permission[] = [...staffOperatorGrants, "inbox.delete"];
 
 async function staff(
   request: Request,
@@ -206,7 +207,7 @@ async function staff(
     }
     return proxyStaff(scoped, env, target, {
       id: "operator:" + actor,
-      permissions: role === "owner" ? permissions : staffOperatorGrants,
+      permissions: role === "owner" ? ownerOperatorGrants : staffOperatorGrants,
     });
   }
   const session =

@@ -47,6 +47,14 @@ export function mediaUploadType(request: Request) {
 }
 
 const moduleOperations: [RegExp, Permission[]][] = [
+  [/^GET \/commerce$/, ["commerce.manage"]],
+  [
+    /^POST \/commerce\/(?:save-(?:product|variant|price|tax|shipping|discount)|adjust-stock|(?:issue|adjust)-gift-card|(?:stock|gift)-changes)$/,
+    ["commerce.manage"],
+  ],
+  [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
+  [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
+  [/^POST \/payments\/refund$/, ["payments.refund"]],
   [/^(?:GET \/records|(?:GET|POST) \/records\/[^/]+)$/, ["records.manage"]],
   [
     /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,
