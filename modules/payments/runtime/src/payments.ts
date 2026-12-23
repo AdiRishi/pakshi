@@ -75,7 +75,8 @@ export function paymentRuntime({
   previousProviders = [],
   fulfil,
   onRefund,
-}: PaymentsOptions) {
+  onExpired,
+}: PaymentsOptions & { onExpired?: (attempt: Attempt) => Effect.Effect<void> }) {
   const checkouts = Checkouts.makeCheckouts(db, attempts);
   const providers = [provider, ...previousProviders];
   const account = (key: Account) =>
@@ -113,11 +114,13 @@ export function paymentRuntime({
     );
     if (!session || !matches(row, session, id)) return null;
     let verified = session;
-    if (!reading && session.status === "paid") {
+    if (!reading && (session.status === "paid" || session.status === "expired")) {
       const current = yield* tryExternal(() => adapter.read(request, session.id));
       verified =
-        current?.status === "paid" &&
-        current.paymentId === session.paymentId &&
+        current &&
+        (session.status === "paid"
+          ? current.status === "paid" && current.paymentId === session.paymentId
+          : current.status === "expired") &&
         matches(row, current, session.id)
           ? current
           : { ...session, status: "pending" };
@@ -125,7 +128,9 @@ export function paymentRuntime({
     const saved = yield* tryExternal(() => Recovery.remember(attempts, row, verified));
     if (!saved) return null;
     if (verified.status === "paid") yield* Effect.promise(() => refunds.restore(row.checkoutId));
-    return (yield* Effect.promise(() => checkouts.accept(row, verified))) ? verified : null;
+    if (!(yield* Effect.promise(() => checkouts.accept(row, verified)))) return null;
+    if (verified.status === "expired" && onExpired) yield* onExpired(row);
+    return verified;
   });
 
   const refresh = Effect.fnUntraced(function* (

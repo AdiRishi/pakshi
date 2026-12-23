@@ -283,3 +283,48 @@ it.effect(
       });
     }),
 );
+
+it.effect("a stale expiry at creation cannot release a still-payable basket", () =>
+  Effect.gen(function* () {
+    class StaleMerchant extends Merchant {
+      override async start(request: Parameters<Merchant["start"]>[0]) {
+        return { ...(await super.start(request)), status: "expired" } as const;
+      }
+    }
+    const { options } = yield* storefront();
+    const provider = new StaleMerchant();
+    const checkout = makeCheckout({ ...options, provider });
+    const claim = yield* basket(checkout);
+    const uncertain = yield* checkout.confirm(claim);
+    expect(uncertain.status).toBe("pending");
+    const { checkoutId } = yield* ready(checkout.confirm(claim));
+    expect((yield* checkout.commerce.staff.overview()).stock).toMatchObject([{ held: 2 }]);
+    const session = provider.session(checkoutId);
+    session.current = { ...session.current, status: "expired" };
+    expect(yield* checkout.webhook(provider.notice(checkoutId))).toBe(true);
+    yield* checkout.drain();
+    const released = yield* checkout.commerce.staff.overview();
+    expect(released.stock).toMatchObject([{ held: 0, onHand: 5 }]);
+    expect(released.giftCards).toMatchObject([{ held: 0, balance: 300 }]);
+  }),
+);
+
+it.effect(
+  "an unsupported merchant leaves the basket available for the buyer to confirm later",
+  () =>
+    Effect.gen(function* () {
+      class Unsupported extends Merchant {
+        override readonly capabilities = [];
+      }
+      const { checkout, options } = yield* storefront();
+      const claim = yield* basket(checkout);
+      const unsupported = makeCheckout({ ...options, provider: new Unsupported() });
+      expect(yield* unsupported.confirm(claim)).toEqual({ status: "unsupported" });
+      expect(yield* checkout.commerce.accepted(claim)).toBeNull();
+      const available = yield* checkout.commerce.staff.overview();
+      expect(available.stock).toMatchObject([{ available: 5, held: 0 }]);
+      expect(available.giftCards).toMatchObject([{ available: 300, held: 0 }]);
+      const open = yield* ready(checkout.confirm(claim));
+      expect(yield* checkout.confirm(claim)).toEqual(open);
+    }),
+);

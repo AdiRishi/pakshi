@@ -102,7 +102,15 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const returnUrl = new URL(returnOrigin).href;
   const { customers, access, subscriptions, commerce, orders, events, fulfil, onRefund } =
     fulfilment(options);
-  const { payments, checkouts, attempt, resume } = paymentRuntime({ ...options, fulfil, onRefund });
+  const { payments, checkouts, attempt, resume } = paymentRuntime({
+    ...options,
+    fulfil,
+    onRefund,
+    onExpired: ({ buyer, terms: { fulfilment } }) =>
+      fulfilment.kind === "order" && !fulfilment.collection
+        ? Effect.asVoid(commerce.release({ buyer, quoteId: fulfilment.reference }))
+        : Effect.void,
+  });
 
   const initialize = Effect.fnUntraced(function* () {
     yield* customers.initialize();
@@ -212,9 +220,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     }
     if (!row || (requested !== undefined && requested !== row.terms.presentation))
       return { status: "conflict" };
-    const result = yield* resume(row);
-    if (result.status === "expired") yield* commerce.release(claim);
-    return result;
+    return yield* resume(row);
   });
 
   const drain = Effect.fnUntraced(function* () {
