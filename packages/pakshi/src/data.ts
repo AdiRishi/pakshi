@@ -40,7 +40,7 @@ type Stored<F extends Collection["fields"]> = FieldValues<
   { [K in keyof F]: true extends OptionalFlag<F[K]> ? K : never }[keyof F]
 >;
 
-type RequiredOnCreate<F extends Collection["fields"]> = FieldValues<
+type InputFields<F extends Collection["fields"]> = FieldValues<
   F,
   { [K in keyof F]: F[K] extends { optional: true } ? K : never }[keyof F]
 >;
@@ -66,7 +66,7 @@ type CreateInput<V> = {
   readonly retryOnly?: boolean;
 };
 
-type Initial<C extends Collection> = RequiredOnCreate<C["fields"]> &
+type Initial<C extends Collection> = InputFields<C["fields"]> &
   Partial<Record<keyof Managed<C>, never>>;
 
 type Editable<F extends Collection["fields"]> = {
@@ -106,7 +106,9 @@ type CollectionClient<C extends Collection> = {
   createIfAbsent(key: string, values: Initial<C>): Promise<Write<C>>;
   get(id: string): Promise<Item<C> | null>;
   update(id: string, input: UpdateInput<Patch<C>>): Promise<Write<C>>;
-  list(query?: Search<Item<C>["values"]> | string): Promise<Page<C> | null>;
+  list(
+    query?: Search<InputFields<C["fields"]> & Partial<Stored<Managed<C>>>> | string,
+  ): Promise<Page<C> | null>;
 };
 
 function hasFilters(query: RecordQuery | string): query is Required<Pick<RecordQuery, "where">> {

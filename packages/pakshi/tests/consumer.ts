@@ -184,6 +184,8 @@ export async function sharedOptions(binding: RuntimeBinding<typeof config>, opti
   const { pages } = createClient(site, binding).data;
   // @ts-expect-error A new record needs a note when the setting is false.
   await pages.createIfAbsent("first", { title: "Walks" });
+  // @ts-expect-error A null filter needs a field that is always optional.
+  await pages.list({ where: { note: null } });
   const page = await pages.get("first");
   if (!page) return;
   // @ts-expect-error An older record may omit the note when the setting is true.
