@@ -53,13 +53,12 @@ function key(id: string) {
   return "forms/" + id;
 }
 
-async function sweep(db: Database, files: Files, guestId: string | null = null) {
+async function sweep(db: Database, files: Files) {
   const expired = await db
     .prepare(`UPDATE forms_uploads SET status = 'discarding'
       WHERE id IN (SELECT id FROM forms_uploads
         WHERE receipt IS NULL AND expires_at <= unixepoch() * 1000
-        ORDER BY owner = ? DESC, expires_at LIMIT 25) RETURNING id`)
-    .bind(guestId)
+        ORDER BY expires_at LIMIT 25) RETURNING id`)
     .all<{ id: string }>();
   const ids = expired.results.map(({ id }) => id);
   return ids.length ? discard(db, files, ids) : 0;
@@ -82,7 +81,7 @@ const reserve = `INSERT INTO forms_uploads
     AND (SELECT count(*) < ${environmentLimit.count} AND total(size) + ?8 <= ${environmentLimit.bytes}
       FROM forms_uploads WHERE receipt IS NULL)
     AND (SELECT count(*) < ${guestUploadLimit.count} AND total(size) + ?8 <= ${guestUploadLimit.bytes}
-      FROM forms_uploads WHERE receipt IS NULL AND owner = ?5)`;
+      FROM forms_uploads WHERE receipt IS NULL AND owner = ?5 AND expires_at > unixepoch() * 1000)`;
 
 async function store(db: Database, files: Files, id: string, input: UploadInput, request: Request) {
   const bytes = await readFile(request, input);
@@ -161,7 +160,7 @@ export function makeUploads(
       const reserved = yield* Effect.promise(async () => {
         if ((await reservation.run()).meta.changes) return true;
         // A concurrent upload can finish deleting the same files first.
-        await sweep(db, files, guestId);
+        await sweep(db, files);
         return (await reservation.run()).meta.changes > 0;
       });
       if (reserved && (yield* Effect.promise(() => store(db, files, id, input, request)))) {

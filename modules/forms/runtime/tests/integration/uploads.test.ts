@@ -322,12 +322,15 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { forms, upload } = yield* setup;
-      for (let i = 0; i < 25; i++) {
-        const other = yield* forms.upload("trip", input, request(), `earlier-${i}`);
-        if (other.status !== "uploaded") throw new Error(other.status);
+      const receipts = [];
+      for (let i = 0; i < 34; i++) {
+        const saved = yield* forms.submit("trip", submission(yield* upload(), String(i)), "guest");
+        if (saved.status !== "accepted") throw new Error(saved.status);
+        receipts.push(saved.receipt);
       }
       for (let i = 0; i < 8; i++) yield* upload();
       expect(yield* forms.upload("trip", input, request(), "guest")).toEqual({ status: "limited" });
+      for (const receipt of receipts) yield* forms.remove(receipt);
       yield* forms.publish("trip", { version: 1 });
       const replacements = yield* Effect.forEach(
         Array.from({ length: 8 }, () => request()),
