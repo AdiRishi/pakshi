@@ -3,19 +3,19 @@ import type { D1Database } from "@cloudflare/workers-types";
 interface TableSetup {
   readonly statements: readonly string[];
   readonly table: string;
-  readonly previousCheck: string;
-  readonly nextCheck: string;
+  readonly previousConstraint: string;
+  readonly nextConstraint: string;
 }
 
-/** Replace a CHECK constraint without changing the columns or the referenced table name. */
-export async function initializeWithCheckChange(
+/** Replace a constraint without changing the columns or the referenced table name. */
+export async function initializeWithConstraintChange(
   db: Pick<D1Database, "prepare" | "batch">,
-  { statements, table, previousCheck, nextCheck }: TableSetup,
+  { statements, table, previousConstraint, nextConstraint }: TableSetup,
 ) {
   const previous = await db
     .prepare(`SELECT sql FROM sqlite_schema
     WHERE type='table' AND name=? AND instr(sql, ?) > 0`)
-    .bind(table, previousCheck)
+    .bind(table, previousConstraint)
     .first<string>("sql");
   const setup = statements.map((sql) => db.prepare(sql));
   if (previous) {
@@ -26,7 +26,7 @@ export async function initializeWithCheckChange(
       .bind(table)
       .all<{ sql: string }>();
     if (
-      !known.has(previous.replace(previousCheck, nextCheck)) ||
+      !known.has(previous.replace(previousConstraint, nextConstraint)) ||
       dependencies.results.some(({ sql }) => !known.has(sql))
     )
       throw new Error(`Cannot rebuild ${table} with a different schema.`);
@@ -42,12 +42,12 @@ export async function initializeWithCheckChange(
     const name = table.replaceAll('"', '""');
     setup.unshift(
       db.prepare("PRAGMA defer_foreign_keys=ON"),
-      db.prepare(`CREATE TABLE "${name}_before_check_change" AS SELECT * FROM "${name}"`),
+      db.prepare(`CREATE TABLE "${name}_before_constraint_change" AS SELECT * FROM "${name}"`),
       db.prepare(`DROP TABLE "${name}"`),
     );
     setup.push(
-      db.prepare(`INSERT INTO "${name}" SELECT * FROM "${name}_before_check_change"`),
-      db.prepare(`DROP TABLE "${name}_before_check_change"`),
+      db.prepare(`INSERT INTO "${name}" SELECT * FROM "${name}_before_constraint_change"`),
+      db.prepare(`DROP TABLE "${name}_before_constraint_change"`),
     );
   }
   await db.batch(setup);

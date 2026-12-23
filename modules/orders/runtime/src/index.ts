@@ -1,4 +1,4 @@
-import { initializeWithCheckChange } from "@repo/d1";
+import { initializeWithConstraintChange } from "@repo/d1";
 import {
   OrderByCheckout,
   OrderList,
@@ -38,11 +38,11 @@ export function makeOrders({ db, restoreStock }: OrdersOptions) {
   const { update, drain, onRefund } = changes(db, restoreStock);
   const initialize = () =>
     Effect.promise(() =>
-      initializeWithCheckChange(db, {
+      initializeWithConstraintChange(db, {
         statements: tables,
         table: "orders",
-        previousCheck: "CHECK (amount > 0)",
-        nextCheck: "CHECK (amount >= 0)",
+        previousConstraint: "CHECK (amount > 0)",
+        nextConstraint: "CHECK (amount >= 0)",
       }),
     );
 

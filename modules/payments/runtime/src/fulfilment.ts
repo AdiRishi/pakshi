@@ -4,7 +4,7 @@ import { makeCommerce, type CommerceOptions, type Quote } from "@pakshi/commerce
 import { makeCustomers } from "@pakshi/customers-runtime";
 import { makeOrders, type OrderTerms, type StockRestoration } from "@pakshi/orders-runtime";
 import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 
 import { paidEvents, type EnqueuePaid } from "./paid-events.js";
 import type { PaidCheckout, PaymentsOptions, RefundedCheckout } from "./payments.js";
@@ -105,14 +105,11 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
     if (!quote) return yield* Effect.fail("The payment does not match an accepted quote.");
     const { recipientId, delivery } = quote;
     if (recipientId && (!refund || full)) {
-      for (const line of quote.lines) {
-        if (line.fulfilment.kind !== "access") continue;
-        yield* access.purchases[grant]({
-          checkoutId: checkoutId + ":" + line.variantId,
-          customerId: recipientId,
-          resource: line.fulfilment.resource,
-        });
-      }
+      const resources = quote.lines.flatMap(({ fulfilment }) =>
+        fulfilment.kind === "access" ? [fulfilment.resource] : [],
+      );
+      if (Array.isArrayNonEmpty(resources))
+        yield* access.purchases[grant]({ checkoutId, customerId: recipientId, resources });
     }
     if (full && quote.giftCard > 0) {
       const result = yield* commerce.refundGift({

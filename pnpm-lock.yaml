@@ -1523,6 +1523,9 @@ importers:
       '@pakshi/customers-runtime':
         specifier: workspace:*
         version: link:../../customers/runtime
+      '@repo/d1':
+        specifier: workspace:*
+        version: link:../../../packages/d1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks

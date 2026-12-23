@@ -95,3 +95,71 @@ it.effect("a reused checkout cannot transfer a purchase or refund a different re
     expect(yield* read.resources("other")).toEqual(new Set());
   }),
 );
+
+it.effect("a checkout grants and refunds its complete resource set regardless of line order", () =>
+  Effect.gen(function* () {
+    const { read, purchases, purchase } = yield* setup;
+    const { checkoutId, customerId } = purchase;
+    const bundle = {
+      checkoutId,
+      customerId,
+      resources: ["harbour-loop", "beach", "beach"],
+    } as const;
+    yield* purchases.fulfil(bundle);
+    expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop", "beach"]));
+    const reordered = { checkoutId, customerId, resources: ["beach", "harbour-loop"] } as const;
+    yield* purchases.refund(reordered);
+    yield* purchases.fulfil(bundle);
+    expect(yield* read.resources("listener")).toEqual(new Set());
+  }),
+);
+
+it.effect("a conflicting replay cannot add, remove or transfer a single item of a bundle", () =>
+  Effect.gen(function* () {
+    const { read, purchases, customers, purchase } = yield* setup;
+    const { checkoutId, customerId } = purchase;
+    const bundle = { checkoutId, customerId, resources: ["harbour-loop", "beach"] } as const;
+    yield* purchases.fulfil(bundle);
+    const other = yield* customers.resolve("another");
+    expect(yield* Effect.isFailure(purchases.refund(purchase))).toBe(true);
+    expect(yield* Effect.isFailure(purchases.fulfil({ ...bundle, customerId: other }))).toBe(true);
+    expect(
+      yield* Effect.isFailure(purchases.fulfil({ ...bundle, resources: ["beach", "hills"] })),
+    ).toBe(true);
+    expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop", "beach"]));
+    expect(yield* read.resources("another")).toEqual(new Set());
+  }),
+);
+
+it.effect("adding bundles preserves previous purchases and their refund history", () =>
+  Effect.gen(function* () {
+    const customers = makeCustomers(env.DB);
+    yield* customers.initialize();
+    const customerId = yield* customers.resolve("listener");
+    yield* Effect.promise(() =>
+      env.DB.batch([
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS access_purchases (
+            checkout_id TEXT PRIMARY KEY,
+            customer_id TEXT NOT NULL,
+            resource TEXT NOT NULL,
+            refunded_at INTEGER
+          ) STRICT`),
+        env.DB.prepare(`CREATE INDEX IF NOT EXISTS access_owned
+            ON access_purchases(customer_id, resource) WHERE refunded_at IS NULL`),
+        env.DB.prepare(`INSERT INTO access_purchases VALUES
+        ('recording', ?1, 'harbour-loop', NULL), ('refunded', ?1, 'beach', 250)`).bind(customerId),
+      ]),
+    );
+    const access = makeAccess({ db: env.DB, customers });
+    yield* access.initialize();
+    yield* access.purchases.fulfil({ checkoutId: "refunded", customerId, resource: "beach" });
+    yield* access.purchases.fulfil({
+      checkoutId: "cart",
+      customerId,
+      resources: ["hills", "headland"],
+    });
+    expect(yield* access.read.resources("listener")).toEqual(
+      new Set(["harbour-loop", "hills", "headland"]),
+    );
+  }),
+);

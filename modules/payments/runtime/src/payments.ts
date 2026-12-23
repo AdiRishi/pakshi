@@ -15,7 +15,7 @@ import {
   type PaidCheckout,
   type PurchaseKey,
 } from "@repo/checkout";
-import { initializeWithCheckChange } from "@repo/d1";
+import { initializeWithConstraintChange } from "@repo/d1";
 import { Clock, Effect, Option } from "effect";
 
 import * as Checkouts from "./checkouts.js";
@@ -87,7 +87,7 @@ export function paymentRuntime({
 
   const initialize = () =>
     Effect.promise(() =>
-      initializeWithCheckChange(db, {
+      initializeWithConstraintChange(db, {
         statements: [
           Checkouts.table,
           Checkouts.due,
@@ -96,8 +96,8 @@ export function paymentRuntime({
           Refunds.due,
         ],
         table: "payments_refunds",
-        previousCheck: "CHECK (amount > 0)",
-        nextCheck: "CHECK (amount >= 0)",
+        previousConstraint: "CHECK (amount > 0)",
+        nextConstraint: "CHECK (amount >= 0)",
       }),
     );
 
