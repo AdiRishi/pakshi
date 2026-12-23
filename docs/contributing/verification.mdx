@@ -1,21 +1,23 @@
 ---
 title: "Launch requirements"
-description: "The checks that need real Cloudflare or payment accounts, grouped by what each one has to pass before we can turn it on."
+description: "These checks require deployed Workers or payment provider test accounts. Each feature stays disabled until its checks pass."
 ---
 
-Some of Pakshi's assumptions can only be tested on real infrastructure. This page lists those checks, grouped by the feature that depends on them. A feature stays off until its checks pass. [Design decisions](/decisions#what-still-needs-testing) explains what to do if one fails.
+Record the result of each live check alongside the [decision it tests](/decisions#what-still-needs-testing).
 
-**Set up the test like this.** Deploy one standalone site and two managed projects, and give one of the managed projects a preview. Use the same build everywhere, put different data in each environment, and send matching idempotency keys. If a request reaches the wrong environment, the data will then show it, even when every response says that it succeeded.
+For the hosting checks, deploy one standalone site and two managed projects, and give one of the managed projects a preview. Use the same build everywhere, put different data in each environment, and send matching idempotency keys. If a request reaches the wrong environment, the data will then show it, even when every response says that it succeeded.
 
 ## Before opening managed hosting
 
-**Each site reaches only its own Runtime.** After an upload, check that the SDK gateway receives the identity of the right Runtime. Remove that identity, and then replace it with one from another environment. The gateway must reject both. Upload a build that asks for different bindings, and confirm that the publisher rejects it. Look at the staff inbox in each project to confirm where submissions actually went. Repeat all of this if you change how sites are routed.
+**Each site reaches only its own Runtime.** After an upload, inspect the [gateway's binding properties](/operations/hosting#verify-the-runtime-connection). Verify that it receives the expected Runtime identity. Remove the identity and then supply a production target through the preview gateway. Both calls must fail. Test a different valid target in the same namespace separately. The publisher must catch the mismatch before activation. Upload a build that requests different bindings and verify that the publisher rejects it.
+
+Check the staff inboxes to confirm where submissions actually went. If uploaded properties are unreliable, repeat the isolation tests with the dispatcher's per-request connection, including staff actions and jobs. Recheck isolation after any routing change.
 
 **The approved release always wins.** Interrupt a deployment just after its upload has been sent, and compare what Cloudflare is serving with the deployment record. Then let a delayed upload finish during a rollback. The approved release must stay live, and pages opened from either release must still load their files. If Cloudflare cannot guarantee this, switch to the [R2 route records](/operations/hosting#the-fallback-route-records-in-r2) and run the same checks again.
 
 **Work stays with its environment when a domain moves.** Queue a job, move the domain to another project, and then let the job run. It must reach the original environment. The new project must not be able to see logs from the old one.
 
-**Hooks work through the full managed path.** Run a checkout whose discount hook reads a record through the SDK, so that the site and the Runtime call each other. Try it again when the release that owns the hook has been replaced or is missing.
+**Hooks work through the full managed path.** Run a checkout whose discount hook reads a record through the SDK, so that the site and the Runtime call each other. Remove the release handling the hook during the calculation. Checkout must stop without charging full price. A new attempt must use the new release.
 
 ## Before opening anonymous previews
 
@@ -28,7 +30,7 @@ Some of Pakshi's assumptions can only be tested on real infrastructure. This pag
 
 Load a public catalogue page so that it is cached. Then open it as an editor, as a signed-in learner, and as a visitor to a different project. None of them may see another person's version.
 
-Next, publish a correction and withdraw a course. Every page that shows either one must update. Check that the [Worker entrypoint that cached the page](/capabilities/content#refresh-pages-after-publishing) is able to clear it, and that the expiry time still removes old content when a purge is missed.
+Next, publish a correction and withdraw a course. Check the Runtime immediately after commit, then confirm that [the caching entrypoint](/capabilities/content#refresh-pages-after-publishing) clears both pages and their underlying data. Simulate a missed purge and verify that expiry removes the stale content. A route that requires immediate withdrawal must bypass shared caching.
 
 ## Before promising speed or cost
 
@@ -41,18 +43,18 @@ Measure complete requests from India, Mauritius, and the UK. Test a page with ma
 
 Include the shared dispatcher in the cost, because on managed hosting it runs even for an image that never reaches the Site Worker. Check that the invocation estimate shown during local development matches what you measure.
 
-If pages are slow, use list operations and improve the queries before moving any Workers. If you do use Smart Placement, note that Cloudflare then drops the trusted properties on the service binding. The SDK gateway must choose the Runtime before it makes the call that Smart Placement moves.
+If pages are slow, use list operations and improve the queries before moving any Workers. When testing [Smart Placement](/operations/hosting#placement-and-identity), verify that the gateway selects the Runtime before the remote call and that isolation holds when the destination receives an empty `ctx.props`.
 
 ## Before accepting live payments
 
 Run the [adapter tests](/capabilities/payments#test-every-adapter) with every payment provider and every kind of payment that will be offered. Then check these complete scenarios.
 
-- A buyer closes the browser after paying and still receives the purchase.
+- A buyer closes the browser after paying. The saved recipient receives the purchase even if the buyer is a different person.
 - A second payment cannot start while the outcome of the first is unknown.
 - A buyer opens a payment page, the site switches to a different merchant account, and the buyer then pays on the original page. The original account completes the purchase exactly once.
 - A release that removes the only way to complete an open purchase is blocked before it goes live.
 - A buyer can pay correctly on a page they opened [before a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
-- Staff can issue a refund, and the order and the buyer's access both end up in the agreed state.
+- Staff can issue a refund, and the order and the recipient's access both end up in the agreed state.
 
 ## Before rolling out an upgrade
 

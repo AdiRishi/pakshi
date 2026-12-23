@@ -1,11 +1,9 @@
 ---
 title: "Diagnostics and recovery"
-description: "How to find out what went wrong on a live site, choose the smallest repair, and restore a database without repeating payments or reviving old access."
+description: "Operators need enough evidence to diagnose a failure, choose a repair, and restore data without repeating payments or reviving revoked access."
 ---
 
-This page specifies the tools for investigating a problem on a live site, and the procedure for restoring a database. In both cases, the operator should learn what happened before changing anything, and then make the smallest change that fixes it.
-
-A common example shows why. A learner reports that they paid but cannot watch a recording. The obvious fix is to give access to the account that made the report. If that account is not the one that made the purchase, the operator has just given someone else's purchase away.
+A company pays for a course recording for Priya. She signs in but cannot watch it. The payment, the grant of access, and the account she used to sign in are three separate facts. Granting access to the reporting account without checking them could disclose the recording to the wrong person.
 
 ## Explain a problem before changing anything
 
@@ -19,25 +17,25 @@ Reported visit        Denied
 Account at report     Different from recipient
 ```
 
-The payment worked and the right person has access. The learner is signed in with a different account, so the answer is to sign in with the one that made the purchase. The operator can say so without seeing either person's email address.
+The recording is available to the saved recipient. At the time of the report, Priya was signed in with a different account. The operator can suggest signing in with the account that received access, without disclosing either email address. The buyer's account may belong to the employer.
 
 These rules apply to every diagnostic report.
 
 - **A reference is not a password.** The operator still needs permission to read diagnostics for that environment.
-- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can watch. Logs expire, and these records don't.
+- **Read the facts from the modules that own them.** Payments knows whether the money arrived, and Access knows who can watch. The diagnostic report uses those records even after the request logs expire.
 - **Report each fact separately.** Someone can have access from an earlier purchase while a new payment is still pending.
 - **Say when something is unknown.** A checkout ID does not show who tried to watch the recording. If nobody recorded that visit, say so.
 - **Keep repairs separate.** Retrying a delivery, changing someone's access, and restoring data each need their own permission. Check the current state again before each one, and keep a record of who did it.
 
 ## Trace an error to the release that caused it
 
-Give every request a reference, and connect related requests through the ID of the purchase, delivery, or workflow. Record which site build and which Runtime version handled each one, because the current release may be different from the one that failed. Keep the private source map for every build, so that errors point to real lines of code.
+The host assigns each request a reference and records which site build and Runtime version handled it. The Runtime links related requests by purchase, delivery, or workflow ID. The host retains private source maps by build ID because the current release may differ from the one that failed.
 
-On managed hosting, a hostname can move from one customer to another, and searching logs by hostname could then show one customer the previous owner's errors. Match each log entry to a deployment using the version ID that Cloudflare supplies. If an entry cannot be matched, hide it. Don't rely on labels written by the site's own code.
+On managed hosting, a hostname can move from one customer to another, and searching logs by hostname could then show one customer the previous owner's errors. Pakshi Cloud uses the Worker version ID supplied by Cloudflare to attribute each entry to a deployment. It hides entries it cannot attribute, even if the site code logged a project ID.
 
-Logs can contain personal information. Limit who can read them, remove sensitive values, and delete detailed traces after a set time.
+The host restricts access to logs, removes sensitive values, and deletes detailed traces according to its retention policy.
 
-Send an alert for failed releases, failed backups, deliveries that have used up their retries, and payments that have been pending for too long. Look at how long the oldest item has waited, as well as at error rates. On a quiet site, one stuck purchase is a real problem that no error rate will show.
+The host alerts operators to failed releases, failed backups, deliveries that have used up their retries, and payments that have been pending for too long. On a quiet site, the age of the oldest pending payment can reveal a stalled purchase even when the error rate is low.
 
 ## Choose the smallest repair
 
@@ -51,35 +49,43 @@ Send an alert for failed releases, failed backups, deliveries that have used up 
 
 ## Restore a database
 
-Restoring is the last resort, because it only turns back our own records. The payment provider, the email service, running workflows, and visitors' open browser tabs all carry on from where they were. Most of this procedure is about bringing the two back into agreement.
+A restore rewinds the environment's database. It cannot rewind a provider's payment session, an email already sent, a running workflow, or a visitor's open tab. The host needs evidence of those operations outside the database before a restore is ever necessary.
 
-<Steps>
-  <Step title="Stop all writes">
-    Isolate the environment, and stop its jobs, queue consumers, and older releases. Keep saving incoming webhooks somewhere outside the database being restored. Record a recovery point and keep a copy of the latest data, even if it is damaged.
-  </Step>
-  <Step title="Restore the data with matching code">
-    Use D1 Time Travel or a separate backup, together with a release that works with the restored schema. Try the restore on an isolated copy first, with email and payments turned off. Time Travel overwrites the live database, so a rehearsal needs a separate exported backup. Media files are stored separately, so keep deleted ones for as long as a restore might need them. A site on Postgres needs an equivalent procedure.
-  </Step>
-  <Step title="Cancel old versions, approvals, and sessions">
-    Create a new recovery generation, and store it outside the database so that the restore cannot undo it. The Runtime then rejects record versions and queued writes from before the restore. It also rejects old approvals, which are requests to publish or confirm the version that a staff member reviewed. End every restored session and sign-in link, because a session that someone had signed out of may now look valid again. Compare staff permissions with the current ones. If you can't confirm that someone should have access, leave it off.
-  </Step>
-  <Step title="Reconcile with outside services">
-    Find the payments, messages, submissions, and workflow runs that happened after the restore point, and match them by their original IDs. Restore whatever is still owed, and don't repeat anything that has already been done.
-  </Step>
-  <Step title="Reopen carefully">
-    Check permissions again before each replayed operation. If you can't tell whether something happened, keep it paused until a person has looked at it.
-  </Step>
-</Steps>
+### What Pakshi must preserve
+
+- **Recovery generation.** The host stores this value outside the database and changes it on every restore. The Runtime rejects record versions, queued writes, and approvals from earlier generations, even if a restored row has the same version number. Purchase keys and checkout IDs keep their original meaning.
+- **Access history.** The host needs current evidence of permissions and revocations. The Runtime invalidates restored sessions and sign-in links. If the host cannot confirm a grant, it keeps access disabled until an authorised person re-establishes it.
+- **Records and external effects.** The host preserves enough history to reconcile submissions, payments, notifications, and workflow runs by their original IDs. The operator selects a backup interval and retention period appropriate to the loss the team can tolerate. Media retains files for as long as a supported restore might need them.
 
 ### A buyer can still pay after a restore
 
-A buyer opens a payment page at 10:05. At 10:10, the operator restores the database to its state at 10:00. The Runtime no longer has any record of that checkout, but the provider's page still works and the buyer can still pay.
+A buyer opens a payment page at 10:05. At 10:10, the operator restores the database to 10:00. The checkout has disappeared from the database, but the provider still accepts payments on that page.
 
-Searching the provider for completed payments does not solve this, because the buyer has not paid yet. If they return to the site and try again, they get a second payment page and could pay twice.
+A search for completed charges would miss the open session. If the buyer retries, creating another session could leave them with two payable links.
 
-Keep a copy of every checkout attempt outside the database being restored, including attempts whose replies were lost. Each copy needs the idempotency key, checkout ID, buyer, recipient, agreed terms, merchant account, and any reference from the provider.
+Before contacting the provider, Payments must preserve an independent copy of the checkout ID, idempotency key, buyer, recipient, agreed terms, presentation, merchant account, and chosen endpoint. It adds provider references as they become available. This record must survive even if the provider's first reply is lost.
 
-After the restore, a buyer who can prove who they are should be sent back to their original payment page. A user signs in again, and a guest uses their guest credential. If a guest can no longer be verified, leave the checkout pending for staff to resolve. Only create a new one when the provider confirms that the first can no longer be paid, and that no payment on it is pending or complete.
+After recovery, the Runtime verifies the caller again. A user signs in again. A guest presents the original guest credential. If the caller is authorised and the original session is still payable, Payments returns it. If identity or payment status is uncertain, Payments keeps the attempt pending for review. A replacement requires evidence that the original can no longer be paid and has no pending or successful charge.
+
+### Operator procedure
+
+<Steps>
+  <Step title="Isolate the environment">
+    The operator pauses writes, jobs, queue consumers, and older releases. The host continues to store incoming webhooks outside the affected database. The operator records a recovery point and preserves the latest data, even if damaged.
+  </Step>
+  <Step title="Rehearse with compatible code">
+    The operator loads a separate backup into an isolated environment with outbound email and payments disabled. They verify that the selected release works with the restored schema. [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) restores in place, so the rehearsal needs a separate export. Sites on Postgres need an equivalent rehearsal.
+  </Step>
+  <Step title="Restore and invalidate stale access">
+    The operator restores the production database from the selected recovery point or backup. The host advances the recovery generation and invalidates restored sessions and sign-in links before admitting users. The operator checks current permissions against the restored grants.
+  </Step>
+  <Step title="Reconcile outside activity">
+    The operator compares the restored records with later submissions, provider records, saved webhooks, and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.
+  </Step>
+  <Step title="Resume verified operations">
+    The Runtime rechecks permissions and current state before each replay. The operator reopens the site only when unresolved operations can remain paused for review.
+  </Step>
+</Steps>
 
 ### Practise the restore
 

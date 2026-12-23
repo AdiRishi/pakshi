@@ -79,7 +79,7 @@ import type config from "./pakshi.config"
 export type Site = Client<typeof config>
 ```
 
-If the author renames a field in a collection, the editor immediately marks every place that still uses the old name. This works before the file is saved and without a running dev server, so an agent finds its mistakes while it is still editing. Only generate files for things that TypeScript cannot see, such as event handlers found by scanning a directory.
+Renaming a field should update completions and flag stale typed reads and writes before the author saves the file, even without a running dev server. The build only needs to generate site types for definitions that TypeScript cannot discover through imports, such as event handlers registered by filename.
 
 When the author saves a file, Vite reloads the configuration, the Runtime's copy of the definitions, and the local guide. If the new configuration is invalid, show the error at the line that caused it and leave the local data alone. The next valid save must recover without a restart.
 

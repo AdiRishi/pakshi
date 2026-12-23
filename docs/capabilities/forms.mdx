@@ -1,11 +1,11 @@
 ---
 title: "Forms and the staff inbox"
-description: "How a site defines a form, how staff edit it, how a submission is accepted exactly once, and how staff read it."
+description: "Forms stores each accepted submission once, preserves the questions the visitor saw, and lets authorised staff read it even if email fails."
 ---
 
-The Forms module lets visitors submit information and lets staff read it. This page specifies the first complete feature to build, because it uses every main part of the system: the SDK, the Runtime, the database, and the staff API.
+A visitor asks Abhyas for five places on a preferred date. The site displays **Request received** with a reference. Staff see one enquiry in the inbox. If the browser loses the reply, retrying the same submission must return the original reference.
 
-The example is a group enquiry. A visitor asks Abhyas for five places on a preferred date. The site shows **Request received** with a reference, and staff see one enquiry in their inbox. The visitor has only made a request at this point. A coordinator still has to confirm the date.
+This is the [first implementation milestone](/roadmap#stage-1-deliver-one-form-submission). It exercises the SDK, both Workers, the database, and the staff API before Studio exists.
 
 ## Who is responsible for what
 
@@ -13,7 +13,7 @@ The example is a group enquiry. A visitor asks Abhyas for five places on a prefe
 - **Forms** stores the current questions, checks the answers, saves the submission, and returns a receipt.
 - **Email** sends the notification, if the site has turned it on.
 
-Forms does not treat a preferred date as a booking. If Abhyas later wants a booking calendar, its own code can create a booking that refers to the submission.
+The receipt confirms that Forms saved the enquiry. Only Abhyas can confirm a date. For [private booking history](/product#priya-requests-five-places), site code links its own booking record to the submission and the signed-in user. That feature comes later in the roadmap.
 
 ## Declare the form
 
@@ -33,18 +33,18 @@ export const groupEnquiry = defineForm({
 })
 ```
 
-`initialQuestions` is used once. When the form is first deployed to an environment, Forms publishes those questions as the first revision. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
+On the first deployment to an environment, Forms publishes `initialQuestions` as the first revision. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-`controls` and `required` apply to every deployment, because they describe what the code can handle. Check them against the live form before each release. Block the release in either of these cases, and name the question that causes the problem.
+`controls` and `required` apply to every deployment, because they describe what the code can handle. Before each release, the publisher checks them against the live form. It blocks the release and identifies the affected question in either case below.
 
 - The new version drops a control that the live form uses.
-- The new version requires a question that the live form does not have, or that has a different type. Staff have to publish that question first.
+- A required question is missing, optional, or of a different type in the live form. Staff must publish a compatible question first.
 
 ## Let staff edit the questions
 
 Staff can change labels, add questions, and add choices through the staff API. These changes start as a draft. This has to work in the first version, before Studio exists, and Studio will later use the same operations.
 
-When staff publish a draft, Forms checks two things. The draft must be the one they reviewed, and every version of the site that is currently serving visitors must be able to display it. Staff cannot remove `places` or make it optional, for example, because the site's code relies on it. If a check fails, keep the draft and leave the current form live.
+On publication, Forms verifies the reviewed draft revision and checks it against every release serving visitors. Each release must support all the controls and receive the required fields it expects. Staff cannot remove `places` or make it optional, for example, because the site's code relies on it. If either check fails, Forms preserves the draft and leaves the current form live.
 
 ## Show the form and submit it
 
@@ -106,11 +106,11 @@ When the result is `changed`, the site should show the new questions and keep an
 
 ## Save everything together
 
-The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications, the [pending email](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that two simultaneous requests cannot both succeed.
+The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications, the [pending email](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that concurrent requests can never create two submissions. Identical retries by the same caller return the same receipt.
 
 The same commit must also check that the form revision is still current. If staff publish new questions between the first check and the save, the result has to be `changed`.
 
-Return the receipt only after the commit. It identifies the submission, but it does not give anyone permission to read it.
+Forms returns the receipt only after the commit. It identifies the submission, but it does not give anyone permission to read it.
 
 Because each submission records its form revision, staff always see the questions as the visitor saw them. This stays true after someone changes a label or rolls back the site.
 
@@ -122,13 +122,14 @@ If the email provider is down, staff can still read the submission. They can als
 
 ## Acceptance test
 
-This test decides when the first version of Forms is finished.
+Use the packaged application for this test. A successful HTTP response alone cannot establish that the right inbox received the enquiry.
 
 1. Install the packaged CLI and SDK outside the Pakshi repository, create a site, and start both Workers locally with test providers.
-2. Submit the form as a guest. Drop the reply after the Runtime has saved it, and then retry with the same key.
+2. Configure notifications, make the test email provider unavailable, and submit as a guest. Drop the reply after the Runtime commits. Retry with the same key and guest credential.
 3. Open the inbox in a separate staff session. There must be exactly one submission, with the original answers and the same reference that the guest received.
-4. Try to read that submission through the staff API as the guest. This must fail.
-5. Send the same key from a different browser. This must return no receipt and create no submission.
-6. While another visitor is filling in the form, publish a new location question through the staff API. That visitor must be shown the new question before their answers are accepted.
-7. Deploy the original site code again. The location question must still be there, and staff must still be able to read the first submission.
-8. Remove the `notify` setting, and repeat the submission on a site with no email provider. It must still be accepted.
+4. Verify that the notification failed. Restore the test provider and retry the notification as staff. Verify that it reaches the test email inbox and the staff inbox still contains one submission.
+5. Try to read that submission through the staff API as the guest. This must fail.
+6. Send the same key from a different browser. This must return no receipt and create no submission.
+7. While another visitor is filling in the form, publish a new location question through the staff API. That visitor must be shown the new question before their answers are accepted.
+8. Deploy the original site code again. The location question must still be there, and staff must still be able to read the first submission.
+9. Remove the `notify` setting, and repeat the submission on a site with no email provider. It must still be accepted.

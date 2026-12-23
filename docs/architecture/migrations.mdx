@@ -1,21 +1,19 @@
 ---
 title: "Schema changes and upgrades"
-description: "How a site changes its own data model, how Pakshi upgrades itself, and how both avoid losing data."
+description: "Site authors change collections independently of Runtime upgrades. Both paths must preserve existing data and support code still in use."
 ---
 
-An environment's database can change for two separate reasons. The site author can change the site's collections, or the operator can upgrade Pakshi. This page specifies how both kinds of change are planned and applied without losing data or breaking code that is still running.
-
-The two must stay independent. A site author should be able to add a field without upgrading Pakshi, and an operator should be able to upgrade Pakshi without changing the site.
+Adding dietary requirements to a booking changes the site's schema. Upgrading the Auth module changes Pakshi's tables. The site author must be able to ship the field on the current Runtime, and the operator must be able to upgrade the Runtime without rebuilding the site.
 
 ## Track three versions
 
-Each environment records three things.
+The deployment plan tracks three independent versions for each environment.
 
 - **The site's schema revision.** This is the set of collections and fields that the site currently uses. The site author controls it.
 - **The SDK contract.** This is the version of the SDK operations that the site was built against. A newer Runtime can keep supporting an older contract, so a site doesn't have to be rebuilt for every Pakshi upgrade.
 - **The Runtime version.** This is the exact Pakshi code and module migrations installed in the environment.
 
-A deployment plan is made against one environment at a particular [deployment number](/glossary#projects-and-releases). If something else is deployed before the plan runs, the plan is out of date and has to be made again.
+The publisher prepares each plan against the environment's current [deployment number](/glossary#projects-and-releases). If another deployment changes that number, the publisher must recalculate the plan before applying it.
 
 ## During development, change the local database freely
 
@@ -25,7 +23,7 @@ Locally, the Runtime applies simple additions straight away. When a field disapp
 
 At release time, only the difference between the deployed schema and the final version matters. A field that was added and removed during development never reaches production. Any data transformations the author wrote since the last release still have to run, in order, because comparing the two schemas does not reveal them.
 
-Before the release, rehearse it twice with realistic sample data. Do one clean installation and one upgrade from the deployed version. During the upgrade, keep saving records with the old code, because that is what will happen in production.
+Release checks exercise a clean installation and an upgrade from the deployed version using realistic sample data. The upgrade test continues to save records with the old code to expose incompatibilities during rollout.
 
 The project's source includes a snapshot of the deployed schema and the author's transformations. Together these are the site's migrations.
 
@@ -66,6 +64,10 @@ The old values then appear under the new name. The previous release still asks f
 
 Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
 
+### Check physical limits before deployment
+
+[D1 limits each table to 100 columns](https://developers.cloudflare.com/d1/platform/limits/). A field hidden from the SDK still counts if its column remains in storage. The migration planner checks the physical schema at each step, including system columns, retired fields, and old and new representations that must coexist. If a step would exceed the limit, it blocks the release and identifies the table. The operator must plan any cleanup separately.
+
 ## Replace a field with a relationship
 
 Some changes need application logic. Suppose courses store an instructor's name as text, and the site now wants proper instructor profiles. Matching names to profiles is a job for TypeScript, and old code may still be writing names while it runs.
@@ -91,11 +93,11 @@ Before a migration rebuilds a table, check what refers to it, and test on a copy
 
 ## Apply migrations safely
 
-Each module ships its own numbered migrations. The Runtime works out the site's changes from its collections. Before changing anything, check that the prerequisites are met, that there are no circular dependencies, and that the recorded history matches what the release expects.
+Each module ships numbered migrations for its own tables. The host derives the site's SQL from validated collection definitions. An uploaded build cannot supply arbitrary SQL. Before applying changes, the migration runner checks prerequisites, rejects cycles, and verifies the recorded history by owner, migration ID, and checksum.
 
-Record each migration in the history table within the same batch or transaction as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
+The runner records each migration in the history table within the same batch or transaction as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
 
-Never edit a migration after it has run somewhere. Fix a mistake with a new migration. When a step fails, report which module it belongs to and which change failed.
+Never edit a migration after it has run somewhere. Fix a mistake with a new migration. On failure, the runner identifies the owner and the change that failed.
 
 ## Upgrade Pakshi itself
 
@@ -104,6 +106,6 @@ An ordinary site deployment must never move the site to a new major version of P
 A new Runtime can change its internal tables and still answer calls from sites built with the previous SDK. Each major release states how long that support lasts. If a new Runtime cannot support a site, block the upgrade and name what is in the way, such as an old SDK contract, a running workflow, or an intermediate version that has to be installed first.
 
 - **Standalone.** The operator runs `pakshi upgrade`. It uses the same migration code as an ordinary deployment, and it doesn't contact Pakshi Cloud.
-- **Managed.** Pakshi Cloud upgrades environments in small groups. It can pause one site without holding up the rest, and it stops the rollout if failures repeat. Pakshi Cloud's own database for projects and accounts has a separate history.
+- **Managed.** Pakshi Cloud upgrades environments in small groups. It can pause one site without holding up the rest, and it stops the rollout if failures repeat. Pakshi Cloud's own database for projects and accounts has a separate history. The [EmDash fleet tooling proposal](https://github.com/emdash-cms/emdash/blob/main/proposals/fleet-tooling.md) is a reference for coordinating upgrades across independently deployed sites.
 
 [Rolling back a release](/operations/releases#roll-back) changes the code and leaves the data as it is. That is why a migration has to work with every release you might roll back to, unless you have planned a cutover.

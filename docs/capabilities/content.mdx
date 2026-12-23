@@ -1,17 +1,15 @@
 ---
 title: "Editing and publication"
-description: "How staff edit drafts, how a revision goes live, and how public pages can be cached without showing old content."
+description: "Content keeps drafts private, publishes the revision staff reviewed, and schedules cache invalidation when public content changes."
 ---
 
-The Content module gives a collection drafts and published revisions, so that staff can edit the site without an agent and without showing unfinished work to the public. This page specifies who can see what, how publishing works, and how to cache public pages safely.
-
-The rules are easiest to follow with one example. An editor corrects a course title. The catalogue and the course page must both keep showing the old title until the editor publishes, and must then both show the new one. A redesign next month must not bring the old title back.
+An editor corrects a course title. Saving the draft leaves the public catalogue and course page unchanged. Once the editor publishes, new reads from the Runtime return the correction. Cached pages may still show the previous title until invalidation or expiry. A later redesign must preserve the correction.
 
 ## What code decides and what staff decide
 
 The site author defines the structure in code. Staff fill it in.
 
-- **Fields** hold fixed content, such as a course title or a hero image.
+- **Fields** hold individual values, such as a course title or a hero image.
 - **References** point to shared records, such as an instructor who appears on several courses.
 - **Blocks** are sections that staff can add, remove, and reorder. The author defines each type of block and how it looks.
 
@@ -19,7 +17,7 @@ Staff can add another testimonial without any new code. A completely new kind of
 
 ## Who can see drafts
 
-A collection becomes publishable when its definition includes [`publishing: true`](/architecture/data#define-a-collection). Each entry keeps one permanent ID and has a draft revision and a public revision.
+A collection becomes publishable when its definition includes [`publishing: true`](/architecture/data#define-a-collection). Each entry keeps one permanent ID. Its draft can differ from its public revision, and an unpublished entry has no public revision.
 
 | Caller | What they can do |
 | --- | --- |
@@ -27,15 +25,15 @@ A collection becomes publishable when its definition includes [`publishing: true
 | Staff who can edit | Save drafts and preview them. [How the site renders a draft](/decisions#what-still-needs-designing) is still open. |
 | Staff who can publish | Make a reviewed draft public, or withdraw a published entry. |
 
-A publishable collection has no `site.data` version. If it did, an agent could leave out a filter and show drafts to the public.
+The SDK exposes publishable collections only through `site.content`. A second, unrestricted path through `site.data` would let a missing filter expose drafts.
 
 The visibility rule covers every route to the content, including lists, single lookups, references from other entries, and media files. If a published course refers to an unpublished instructor, the public result shows no instructor. It never falls back to the draft.
 
 ### Media
 
-Each uploaded file gets a key that never changes, and it is stored through an adapter such as Cloudflare R2. If a file is private, the Runtime must check access before serving it.
+Media assigns each upload an immutable key and stores the file through the configured adapter for object storage. If a file is private, the Runtime must check access before serving it.
 
-Keep a file for as long as any recoverable revision refers to it. If a site turns off uploads, keep the existing files as well.
+Media retains files referenced by any recoverable revision. Disabling uploads preserves existing files.
 
 ## Publish the revision that was reviewed
 
@@ -48,7 +46,7 @@ await staff.content.courses.publish(courseId, {
 Before publishing, Content checks three things.
 
 1. The staff member still has permission to publish.
-2. The draft is exactly the one they reviewed. If someone has edited it since, return a conflict and leave the live version alone.
+2. The draft is exactly the one they reviewed. If someone has edited it since, Content returns a conflict and leaves the live revision unchanged.
 3. Every release that is currently serving visitors can display the fields and blocks in the draft.
 
 Content then saves the new public revision and the work needed to refresh cached pages in the same commit. Withdrawing an entry follows the same steps in the other direction. Neither one needs a site deployment.
@@ -59,18 +57,20 @@ An ordinary field update must never change whether something is published. Other
 
 A static page makes no Pakshi calls. Enabling Content or Auth must not add a session check or a database query to every page view.
 
-For pages that do need data, separate what is public from what is personal. On a learner's dashboard, the list of courses is the same for everyone and can be cached. The learner's progress is private and has to be read each time.
+For dynamic pages, the site author separates public data from personal data. On a learner's dashboard, the list of courses is the same for everyone and can be cached. The learner's progress is private and has to be read each time.
 
 ### What can be cached
 
 - **Public data** can be cached if it does no harm when it is slightly out of date. The cache key must include the project, environment, language, query, and data format, so that two sites or two languages never share an entry.
-- **Whole pages** can be cached only if the author opts in for that route. When a cached page is served, the site's code may not run at all. If a page can show personal details to a signed-in visitor, it must not be cached, unless the request can skip the cache before the lookup happens.
-- **Never cache** permission checks, draft previews, or a final checkout price.
+- **Whole pages** can be cached only if the author opts in for that route. When a cached page is served, the site's code may not run at all. If a page can show personal details, the host must bypass the shared cache for those requests before lookup. Where that is impossible, only public data can be cached.
+- **Private and time-sensitive results** such as permission checks, draft previews, and final checkout prices must bypass the cache.
+
+[Cachified with the Cloudflare KV adapter](https://github.com/AdiRishi/cachified-adapter-cloudflare-kv) is an option for public data that tolerates stale reads. The adapter caches data independently of any rendered page.
 
 ### Refresh pages after publishing
 
-When something is published, every cached page that shows it has to be refreshed. A course page depends on that course and its instructor. The catalogue depends on the whole collection, because a newly published course has to appear on a page that never mentioned it before. Record both kinds of dependency when a page is cached. Saving a draft refreshes nothing.
+When something is published, every cached page that shows it has to be refreshed. A course page depends on that course and its instructor. The catalogue depends on the whole collection, because a newly published course has to appear on a page that never mentioned it before. When caching a page, the site records dependencies on individual records and on collection queries. [EmDash route caching](https://docs.emdashcms.com/deployment/route-caching/) illustrates how dependency tags support this. Saving a draft leaves the cache intact.
 
-The refresh is sent as a [delivery](/architecture/execution#follow-one-delivery), so it is retried if it fails. With Cloudflare's Workers Cache, a page can [only be purged by the Worker entrypoint that cached it](https://developers.cloudflare.com/workers/cache/purge/). The Runtime therefore cannot purge the site's pages itself. It calls an authenticated endpoint in the Site Worker, which does the purge. Any cached data that the page was built from must be cleared as well, or the page will be rebuilt with the old content.
+The Runtime schedules invalidation as a [delivery](/architecture/execution#follow-one-delivery). With Cloudflare's Workers Cache, a page can [only be purged by the Worker entrypoint that cached it](https://developers.cloudflare.com/workers/cache/purge/). The Runtime therefore cannot purge the site's pages itself. The Runtime requests a purge through an authenticated call to the Site Worker. The entrypoint that cached the page must perform the purge. The site integration also invalidates the underlying data, or the next render can cache the old content again.
 
-If saving the refresh work fails, publishing fails too. If the purge fails later, the new revision stays live and the purge is retried. Give every cached item an expiry time as a backstop, since a slow page render can put old content back just after a purge, and Workers KV can take a minute or more to update everywhere. Content that has to disappear immediately when it is withdrawn must not use a shared cache.
+If saving the refresh work fails, publishing fails too. If the purge fails after commit, the new revision stays live and the Runtime retries the delivery. The site integration sets an expiry on every cached item. A slow render can repopulate the cache after a purge, and [Workers KV updates](https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency) can take a minute or more to propagate. Content that has to disappear immediately when it is withdrawn must not use a shared cache.
