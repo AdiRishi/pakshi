@@ -1,6 +1,6 @@
 # Run a private Pakshi Cloud installation
 
-This operator tool runs in a trusted checkout. It installs a shared dispatcher, separate production and preview SDK gateways, a control Worker, and a workers.dev address for each configured target. It needs Workers for Platforms, R2, D1 and Workers access. It does not accept public signups or run build scripts.
+This operator tool runs in a trusted checkout. It installs a shared dispatcher, separate production and preview SDK gateways, a control Worker, and a workers.dev address for each configured target. It needs access to Workers for Platforms, Workers, Workflows, Dynamic Workers, R2 and D1. It does not accept public signups or run build scripts.
 
 ## Set up the host
 
@@ -33,6 +33,8 @@ pnpm install --frozen-lockfile
 pnpm exec turbo run compile --filter=@repo/managed...
 pnpm --filter @repo/managed operator "$STATE" setup
 ```
+
+Setup installs a private workflow host and code bucket for each of production and previews. Keep the two Runtime namespaces and code buckets separate. For a project that predates this setup, run [the Runtime upgrade](#upgrade-a-projects-runtime) before publishing its first [workflow](../../apps/workflow-host/README.md).
 
 Setup creates a separate R2 bucket for draft preview tickets. The dispatcher checks expiry on every preview request. R2 removes abandoned tickets under `draft-previews/` after one day. This rule leaves the build bucket untouched.
 
@@ -94,7 +96,7 @@ This one-time confirmation cannot override a saved fingerprint or a different de
 
 ## Upgrade a project's Runtime
 
-Use the trusted Pakshi checkout that contains the new Runtime. Compile the operator dependencies and run `setup` as described in [Set up the host](#set-up-the-host). This updates the control Worker, dispatcher, and gateways so they understand both old and new bindings.
+Use the trusted Pakshi checkout that contains the new Runtime. Compile the operator dependencies and run `setup` as described in [Set up the host](#set-up-the-host). This updates the control Worker, dispatcher, gateways and workflow hosts so they understand both old and new bindings.
 
 Use the configured project owner and the original state directory. The control Worker also checks the host activation credential. Restore the project's provider settings and any approved modules in `$STATE/modules.json`. Check that the new module migrations work with the running release.
 

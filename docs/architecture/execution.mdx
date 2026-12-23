@@ -140,20 +140,39 @@ The report omits payloads and event keys. A `pending` delivery can run again aut
 
 When the club starts charging for [private walks](/capabilities/checkout#apply-a-custom-discount), a coordinator selects a date and the group has 48 hours to pay. A workflow can wait for approval without holding a browser request open.
 
-```ts title="Wait for the coordinator before offering payment"
-export default defineWorkflow(async ({ input, step, site }) => {
-	const decision = await step.waitForEvent("Choose a date", {
-		type: "staff-decision",
-		timeout: "7 days",
-	})
+Give the workflow a file in `src/workflows/`. The file name supplies the name used to start a run. This site has a booking extension that the operator installed in the Runtime.
 
-	await step.do("Offer payment if still approved", () =>
-		offerIfApproved(site, input.bookingId, decision.payload),
-	)
+```ts title="src/workflows/booking.ts"
+import { defineWorkflow } from "pakshi/workflow"
+import { z } from "zod"
+import { bookings } from "../bookings"
+
+export default defineWorkflow({
+	site: { modules: { bookings } },
+	input: z.strictObject({ bookingId: z.string().min(1) }),
+	async run({ input, step, site }) {
+		const decision = await step.waitForEvent<{ decisionId: string }>("Choose a date", {
+			type: "staff-decision",
+			timeout: "7 days",
+		})
+		return step.do("Offer payment if still approved", () =>
+			site.bookings.offerIfApproved(input.bookingId, decision.payload.decisionId),
+		)
+	},
 })
 ```
 
-The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example issues no payment link. The payment window starts only after approval. Pakshi supplies the typed input, the SDK, and Cloudflare's step functions. Each external effect belongs in a step and must be safe to repeat.
+The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example issues no payment link. The payment window starts only after approval. The workflow receives the parsed input, the selected extension clients and Cloudflare's step functions. SDK calls carry no visitor or guest session. Each external effect belongs in a step and must be safe to repeat.
+
+### Start a run and send a decision
+
+Use the staff API with the `workflows.manage` permission. The Site Worker cannot start a run or send a signal. These paths are relative to the site's staff URL.
+
+1. Send `POST workflows` with `{"name":"booking","key":"bay-1","input":{"bookingId":"bay-1"}}`. Keep the returned `id`. Retry a lost reply with the same key and input.
+2. Save the coordinator's decision. Send `POST workflows/<id>/signals` with `{"type":"staff-decision","payload":{"decisionId":"dec-8"}}`. The Runtime saves the signal before it attempts delivery. Use a distinct event type for each wait.
+3. Read `GET workflows/<id>` for the status, issue, revision and SDK. A completed workflow can also return JSON in `output`.
+
+The Runtime rejects conflicting input for an existing key and conflicting payloads for the same signal type. A `pending` start or a `signal_pending` issue means the Runtime has saved the work for recovery. A recovery turn checks up to ten open runs. Inspecting a pending run does not start it.
 
 ### A workflow keeps the code it started with
 
@@ -165,7 +184,7 @@ A staff decision wakes the workflow, but waking it does not give it permission t
 
 ### Keeping old workflow code available
 
-- **Standalone.** Each version of a workflow is registered as a Cloudflare Workflow class. A new build does not contain the old class, so the CLI has to keep the old compiled code deployed while any run still uses it, for example in a Worker of its own.
-- **Managed.** Pakshi Cloud uses Cloudflare's [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) library to load the right version for each environment when a run resumes. The shared workflow binding stays in Pakshi's trusted code, and network access from the workflow is restricted by default.
+- On standalone hosting, the CLI registers each revision in a private Worker. When it adds a binding, it keeps the installed Runtime code and retains the bindings for open runs.
+- On managed hosting, Pakshi Cloud uses Cloudflare's [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) library to load the right version for each environment when a run resumes. The shared workflow binding stays in Pakshi's trusted code, and network access from the workflow is restricted by default.
 
 A [release](/operations/releases#roll-back) must keep the SDK operations, fields, and bindings that running workflows need. If the code for a run is missing or has been withdrawn, stop the run and report it, so that someone can decide what to do. Never continue it on a newer version of the code.
