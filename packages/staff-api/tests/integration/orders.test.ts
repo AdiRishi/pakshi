@@ -34,20 +34,48 @@ it("lets a manager search and update an order with its reviewed revision", async
   ).rejects.toMatchObject({ status: 403 });
 });
 
-it("returns null for missing orders and issues a link that lets a guest read the order", async () => {
+it("issues a private guest link for the configured order page and replaces an older link", async () => {
   const { orders, orderId } = await placeOrder();
-  const api = await studio({ orders }, ["orders.manage"]);
+  const orderUrl = "https://walks.example.com/shop/my-order";
+  const api = await studio({ orders, orderUrl }, ["orders.manage"]);
   const missing = { orderId: "ord_0123456789abcdef0123456789abcdef" };
   expect(await api.orders.get(missing)).toBeNull();
   expect(await api.orders.issueLink(missing)).toBeNull();
   expect(
     await api.orders.update({ ...missing, revision: crypto.randomUUID(), action: "pack" }),
   ).toEqual({ status: "missing" });
-  const link = await api.orders.issueLink({ orderId });
-  assert(link);
-  const detail = await Effect.runPromise(orders.site.get({ orderId, token: link.token }, null));
+  expect((await api.orders.get({ orderId }))?.linkAvailable).toBe(true);
+  const issue = async () => {
+    const link = await api.orders.issueLink({ orderId });
+    assert(link);
+    expect(link).not.toHaveProperty("token");
+    const url = new URL(link.url);
+    expect(url.origin + url.pathname).toBe(orderUrl);
+    expect(url.search).toBe("");
+    const params = new URLSearchParams(url.hash.slice(1));
+    expect([...params.keys()]).toEqual(["order", "token"]);
+    expect(params.get("order")).toBe(orderId);
+    const token = params.get("token");
+    assert(token);
+    return () => Effect.runPromise(orders.site.get({ orderId, token }, null));
+  };
+  const readFirst = await issue();
+  const detail = await readFirst();
   expect(detail).toMatchObject({ orderId, status: "placed" });
   expect(detail).not.toHaveProperty("buyer");
+  const readNext = await issue();
+  expect(await readFirst()).toBeNull();
+  expect(await readNext()).toEqual(detail);
+});
+
+it("keeps existing links valid when the host has no order page", async () => {
+  const { orders, orderId } = await placeOrder();
+  const link = await Effect.runPromise(orders.staff.issueLink({ orderId }));
+  assert(link);
+  const api = await studio({ orders }, ["orders.manage"]);
+  expect((await api.orders.get({ orderId }))?.linkAvailable).toBe(false);
+  await expect(api.orders.issueLink({ orderId })).rejects.toMatchObject({ status: 404 });
+  expect(await Effect.runPromise(orders.site.get(link, null))).toMatchObject({ orderId });
 });
 
 it("allows read-only access without permitting order changes, new links or refunds", async () => {

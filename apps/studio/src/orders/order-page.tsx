@@ -99,6 +99,9 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
   const close = () => setPanel(undefined);
 
   const canManage = can(session, "orders.manage");
+  const canLink = canManage && order.linkAvailable;
+  const canTrack = canManage && status === "dispatched";
+  const canCancel = canManage && beforeHandover(status);
   const confirming = Math.max(0, expectedRefund - refunded);
   const refundable = amount - refunded - confirming;
   const canRefund =
@@ -132,7 +135,7 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
               {t("orders.action.return")}
             </Button>
           )}
-          {(canManage || canRefund) && (
+          {(canTrack || canLink || canRefund || canCancel) && (
             <Menu
               align="end"
               trigger={
@@ -141,13 +144,13 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
                 </IconButton>
               }
             >
-              {canManage && status === "dispatched" && (
+              {canTrack && (
                 <MenuItem onClick={() => setPanel("track")}>
                   <Truck aria-hidden />
                   {t(order.tracking ? "orders.action.trackAgain" : "orders.action.track")}
                 </MenuItem>
               )}
-              {canManage && (
+              {canLink && (
                 <MenuItem onClick={() => setPanel("link")}>
                   <LinkIcon aria-hidden />
                   {t("orders.action.link")}
@@ -159,9 +162,9 @@ function Details({ order, expectedRefund }: { order: Order; expectedRefund: numb
                   {t("orders.action.refund")}
                 </MenuItem>
               )}
-              {canManage && beforeHandover(status) && (
+              {canCancel && (
                 <>
-                  <MenuSeparator />
+                  {(canLink || canRefund) && <MenuSeparator />}
                   <MenuItem onClick={() => setPanel("cancel")}>
                     <X aria-hidden />
                     {t("orders.action.cancel")}

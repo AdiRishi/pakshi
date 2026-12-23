@@ -120,7 +120,7 @@ export async function dispatchOrder({ orders }: StaffClient) {
   });
   if (update.status !== "updated") return update.status;
   const link: OrderLink | null = await orders.issueLink({ orderId });
-  return link?.token;
+  return link?.url;
 }
 
 export async function refund(staff: StaffClient, checkoutId: string, idempotencyKey: string) {

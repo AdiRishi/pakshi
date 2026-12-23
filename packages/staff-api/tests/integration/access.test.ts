@@ -65,7 +65,7 @@ it("does not accept managed staff headers on a standalone deployment credential"
 
 it("requires verified member grants at the managed Runtime and keeps order details out of caches", async () => {
   const { orders, orderId } = await placeOrder();
-  const send = staff({ orders });
+  const send = staff({ orders, orderUrl: "https://walks.example.com/orders" });
   const get = (headers: HeadersInit) =>
     send(request("orders/get", headers, JSON.stringify({ orderId })));
   const reader = member("orders.read");
@@ -89,11 +89,15 @@ it("requires verified member grants at the managed Runtime and keeps order detai
     orderId,
     terms: { delivery: { address: { name: "Robin Cooper" } } },
   });
+  const redirect = JSON.stringify({ orderId, orderUrl: "https://other.example/orders" });
+  expect((await send(request("orders/issue-link", member("orders.manage"), redirect))).status).toBe(
+    400,
+  );
   const link = await send(
     request("orders/issue-link", member("orders.manage"), JSON.stringify({ orderId })),
   );
   expect(link.headers.get("Cache-Control")).toBe("no-store");
-  expect(await link.json()).toMatchObject({ orderId, token: expect.any(String) });
+  expect(await link.json()).toMatchObject({ orderId, url: expect.any(String) });
 });
 
 it("rejects malformed JSON, invalid values and extra fields before applying changes", async () => {

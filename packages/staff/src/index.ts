@@ -39,17 +39,27 @@ export type {
   OrderList,
   OrderPage,
   OrderLookup,
-  StaffOrder,
   OrderTerms,
   OrderLine,
   OrderDelivery,
   OrderQuantity,
   OrderStatus,
   OrderChange,
-  OrderUpdate,
-  OrderLink,
   RefundEvidence,
 } from "@repo/orders-contract/site";
+
+export interface StaffOrder extends Orders.StaffOrder {
+  readonly linkAvailable: boolean;
+}
+
+export type OrderUpdate =
+  | { readonly status: "updated"; readonly order: StaffOrder }
+  | Exclude<Orders.OrderUpdate, { status: "updated" }>;
+
+export interface OrderLink extends Orders.OrderLookup {
+  readonly url: string;
+  readonly expiresAt: number;
+}
 
 export interface RefundInput {
   readonly checkoutId: string;
@@ -286,13 +296,13 @@ export function createStaffClient(base: URL) {
         return request<Orders.OrderPage>("orders/list", "POST", query);
       },
       get(input: Orders.OrderLookup) {
-        return request<Orders.StaffOrder | null>("orders/get", "POST", input);
+        return request<StaffOrder | null>("orders/get", "POST", input);
       },
       update(input: Orders.OrderChange) {
-        return request<Orders.OrderUpdate>("orders/update", "POST", input);
+        return request<OrderUpdate>("orders/update", "POST", input);
       },
       issueLink(input: Orders.OrderLookup) {
-        return request<Orders.OrderLink | null>("orders/issue-link", "POST", input);
+        return request<OrderLink | null>("orders/issue-link", "POST", input);
       },
     },
     payments: {

@@ -11,6 +11,8 @@ export interface ShopServices {
   readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff"> | undefined;
   readonly orders?: Pick<ReturnType<typeof makeOrders>, "staff"> | undefined;
   readonly payments?: Pick<ReturnType<typeof makePayments>, "refund"> | undefined;
+  /** Absolute customer order page on the site's trusted origin. */
+  readonly orderUrl?: string | undefined;
 }
 
 const refund = Schema.Struct({
@@ -21,9 +23,16 @@ const refund = Schema.Struct({
 
 const notFound = () => new Response("Not found", { status: 404 });
 
+function orderPage(orderUrl: string | undefined) {
+  if (!orderUrl) return null;
+  const page = URL.parse(orderUrl);
+  if (!page || (page.protocol !== "https:" && page.protocol !== "http:")) return null;
+  return page.username || page.password || page.search || page.hash ? null : page;
+}
+
 export const routeShop = Effect.fnUntraced(function* (
   request: Request,
-  { commerce, orders, payments }: ShopServices,
+  { commerce, orders, payments, orderUrl }: ShopServices,
 ) {
   const { pathname, search } = new URL(request.url);
   if (search) return new Response("Invalid request", { status: 400 });
@@ -72,15 +81,31 @@ export const routeShop = Effect.fnUntraced(function* (
   }
   if (orders) {
     const { staff } = orders;
+    const page = orderPage(orderUrl);
+    const detail = (order: Orders.StaffOrder) => ({ ...order, linkAvailable: page !== null });
     switch (pathname) {
       case "/orders/list":
         return yield* post(Orders.OrderList, staff.list);
       case "/orders/get":
-        return yield* post(Orders.OrderLookup, staff.get);
+        return yield* post(Orders.OrderLookup, (input) =>
+          Effect.map(staff.get(input), (order) => order && detail(order)),
+        );
       case "/orders/update":
-        return yield* post(Orders.OrderChange, staff.update);
+        return yield* post(Orders.OrderChange, (input) =>
+          Effect.map(staff.update(input), (result) =>
+            result.status === "updated" ? { ...result, order: detail(result.order) } : result,
+          ),
+        );
       case "/orders/issue-link":
-        return yield* post(Orders.OrderLookup, staff.issueLink);
+        if (!page) return notFound();
+        return yield* post(Orders.OrderLookup, (input) =>
+          Effect.map(staff.issueLink(input), (link) => {
+            if (!link) return null;
+            const { orderId, token, expiresAt } = link;
+            page.hash = new URLSearchParams({ order: orderId, token }).toString();
+            return { orderId, url: page.href, expiresAt };
+          }),
+        );
     }
   }
   if (payments && pathname === "/payments/refund") return yield* post(refund, payments.refund);

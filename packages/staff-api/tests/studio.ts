@@ -35,7 +35,7 @@ export const standalone: StaffBindings = {
   STAFF_ORIGIN: origin,
 };
 
-type Shop = Pick<StaffServices, "commerce" | "orders" | "payments">;
+type Shop = Pick<StaffServices, "commerce" | "orders" | "payments" | "orderUrl">;
 
 export function staff(shop: Shop, bindings = runtime) {
   return (request: Request) =>

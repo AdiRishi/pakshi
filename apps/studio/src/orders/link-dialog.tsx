@@ -1,6 +1,7 @@
 import type { OrderLink } from "@pakshi/staff";
 import { useMutation } from "@tanstack/react-query";
 import { Copy, Check } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
@@ -14,8 +15,14 @@ import { useLocale } from "../i18n/index.ts";
 
 export function LinkDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const issue = useMutation({ mutationFn: () => api.orders.issueLink({ orderId }) });
-  if (issue.data) return <IssuedLink link={issue.data} onClose={onClose} />;
+  const [link, setLink] = useState<OrderLink | null>();
+  const issue = useMutation({
+    mutationFn: async () => {
+      // Keep the private URL out of the mutation cache.
+      setLink(await api.orders.issueLink({ orderId }));
+    },
+  });
+  if (link) return <IssuedLink link={link} onClose={onClose} />;
   return (
     <Dialog
       open
@@ -23,7 +30,7 @@ export function LinkDialog({ orderId, onClose }: { orderId: string; onClose: () 
       title={t("orders.link.title")}
       description={t("orders.link.help")}
     >
-      {(issue.isError || issue.data === null) && (
+      {(issue.isError || link === null) && (
         <div className="mt-5">
           <Alert>{issue.error ? describeError(t, issue.error) : t("error.missing")}</Alert>
         </div>
@@ -41,7 +48,7 @@ export function LinkDialog({ orderId, onClose }: { orderId: string; onClose: () 
 function IssuedLink({ link, onClose }: { link: OrderLink; onClose: () => void }) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const { copied, copy } = useCopy(`${link.orderId}\n${link.token}`);
+  const { copied, copy } = useCopy(link.url);
   return (
     <Dialog
       open
@@ -51,17 +58,13 @@ function IssuedLink({ link, onClose }: { link: OrderLink; onClose: () => void })
       description={t("orders.link.readyHelp", { when: formatMoment(link.expiresAt, locale) })}
     >
       <output className="sr-only">{copied && t("common.copied")}</output>
-      <div className="mt-5 grid gap-4">
+      <div className="mt-5">
         <TextField
-          label={t("orders.orderId")}
+          label={t("orders.link.label")}
           readOnly
-          value={link.orderId}
-          onFocus={({ target }) => target.select()}
-        />
-        <TextField
-          label={t("orders.link.token")}
-          readOnly
-          value={link.token}
+          autoComplete="off"
+          spellCheck={false}
+          value={link.url}
           onFocus={({ target }) => target.select()}
         />
       </div>
