@@ -112,14 +112,18 @@ it("uses the managed route's names for staff and the calling build's names for t
 
 it("rejects an unknown omission against the active managed revision and accepts the installed rollback", async () => {
   const { prepare } = await start();
-  const original = await (await prepare(repairs)).text();
   const expanded = { ...repairs, managed: { estimate: "integer", bay: "text" } } as const;
-  const active = await (await prepare(expanded)).text();
-  const changed = { ...repairs, managed: { estimate: "integer", station: "text" } } as const;
-  const unknown = await prepare(changed, active);
+  const previous = await (await prepare(expanded)).text();
+  const active = await (
+    await prepare({ ...repairs, managed: { ...expanded.managed, date: "date" } }, previous)
+  ).text();
+  const unknown = await prepare(
+    { ...repairs, managed: { ...expanded.managed, day: "date" } },
+    active,
+  );
   expect(unknown.status).toBe(409);
-  expect(await unknown.text()).toContain('key: "bay"');
-  expect(await (await prepare(repairs, active)).text()).toBe(original);
+  expect(await unknown.text()).toContain('key: "date"');
+  expect(await (await prepare(expanded, active)).text()).toBe(previous);
 });
 
 it("keeps a rider's request private even when a second rider has its ID and version", async () => {

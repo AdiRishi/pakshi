@@ -96,19 +96,24 @@ it("shows the active name in Studio while retained pages keep reading the same p
   });
 });
 
-it("requires an installed rollback even when the publisher omits the removal check", async () => {
+it("rejects an unknown omission and accepts a rollback to a confirmed release", async () => {
   const { staff } = await launch();
-  const original = await (await staff("/schema/prepare", { content: content.collections })).text();
-  const revision = await (await staff("/schema/prepare", { content: expanded })).text();
-  const next = { version: "expanded", deployment: 2, revision };
-  assert((await staff("/schema/begin", next)).ok);
-  assert((await staff("/schema/confirm", next)).ok);
-  const changed = { walks: { ...walks, fields: { title, length: { type: "number" } } } };
+  async function activate(collections: JsonObject, deployment: number) {
+    const prepared = await staff("/schema/prepare", { content: collections });
+    assert(prepared.ok);
+    const next = { version: "version-" + deployment, deployment, revision: await prepared.text() };
+    assert((await staff("/schema/begin", next)).ok);
+    assert((await staff("/schema/confirm", next)).ok);
+  }
+  await activate(expanded, 2);
+  const fields = expanded.walks.fields;
+  await activate({ walks: { ...walks, fields: { ...fields, duration: { type: "number" } } } }, 3);
+  const changed = { walks: { ...walks, fields: { ...fields, minutes: { type: "number" } } } };
   const unknown = await staff("/schema/prepare", { content: changed });
   expect(unknown.status).toBe(409);
   expect((await staff("/schema/prepare?existing=1", { content: changed })).status).toBe(409);
-  const rollback = await staff("/schema/prepare", { content: content.collections });
-  expect(await rollback.text()).toBe(original);
+  await activate(expanded, 4);
+  expect(await (await staff("/content")).json()).toEqual({ ...content, collections: expanded });
 });
 
 it("keeps old pages on their own fields while staff follow the confirmed release", async () => {
