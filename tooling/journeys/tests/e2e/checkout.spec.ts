@@ -1,0 +1,121 @@
+import { expect } from "@playwright/test";
+
+import { acceptInvitation, launchDemo, test } from "../installed-site.ts";
+import { signInVisitor } from "../visitor.ts";
+
+const listener = "listener@example.com";
+
+test("after closing checkout, a listener can play the paid stops and keep a journal on another phone", async ({
+  createSite,
+  page,
+  browser,
+}) => {
+  await using run = await launchDemo(await createSite("recordings", "weekend-walks"));
+  const sample = await page.request.get(new URL("/api/audio/en/harbour-loop/1", run.site).href, {
+    headers: { Range: "bytes=12-59" },
+  });
+  expect(sample.status()).toBe(206);
+  expect(await sample.body()).toHaveLength(48);
+  const recording = new URL("/api/audio/fr/harbour-loop/2", run.site).href;
+  expect((await page.request.get(recording)).status()).toBe(403);
+  expect(
+    (await page.request.get(new URL("/src/recordings/harbour-loop-2.mp3", run.site).href)).status(),
+  ).toBe(404);
+
+  await page.goto(new URL("/en/audio/harbour-loop", run.site).href);
+  const buy = page.getByRole("button", { name: "Buy for £8" });
+  await buy.click();
+  await signInVisitor(page, run.staff, listener);
+  await expect(page.getByText("Signed in as " + listener)).toBeVisible();
+  await buy.click();
+  await expect(page.getByRole("button", { name: "Simulate payment" })).toBeVisible();
+  const payment = await page.request
+    .post(page.url(), {
+      headers: { Origin: new URL(page.url()).origin },
+      form: { decision: "pay" },
+      maxRedirects: 0,
+    })
+    .catch(() => {
+      throw new Error("Could not submit the test payment.");
+    });
+  expect(payment.status()).toBe(303);
+  await page.close();
+
+  await using phone = await browser.newPage({
+    baseURL: run.site,
+    viewport: { width: 390, height: 844 },
+  });
+  await phone.goto("/en/account");
+  await signInVisitor(phone, run.staff, listener);
+  await expect(phone.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await phone.goto("/fr/audio/harbour-loop");
+  await phone.getByRole("button", { name: "Écouter Ancien débarcadère" }).click();
+  await expect
+    .poll(() => phone.evaluate(() => document.querySelector("audio")?.currentTime))
+    .toBeGreaterThan(0);
+  const ferry = phone.getByRole("checkbox", { name: /Escalier du bac/u });
+  const market = phone.getByRole("checkbox", { name: /Marché aux poissons/u });
+  await ferry.check();
+  await market.check();
+  await expect(phone.getByText("2 étapes visitées sur 3")).toBeVisible();
+  await phone.reload();
+  await expect(ferry).toBeChecked();
+  await expect(market).toBeChecked();
+});
+
+test("a guest keeps gift credit at sign-in and a staff refund reaches the linked receipt and player", async ({
+  createSite,
+  page,
+  browser,
+}) => {
+  await using run = await launchDemo(await createSite("mixed-basket", "weekend-walks"));
+  await page.goto(new URL("/en/shop", run.site).href);
+  await page.getByRole("button", { name: "Add Harbour Loop audio walk to basket" }).click();
+  await page.getByRole("button", { name: "Add Harbour Loop map, Folded paper to basket" }).click();
+  await page.getByRole("link", { name: "Basket (2)" }).click();
+  await page.getByRole("radio", { name: /Ferry steps/u }).check();
+  await page.getByText("Discounts and gift cards").click();
+  await page.getByLabel("Discount code").fill("HARBOUR10");
+  await page.getByLabel("Gift card code").fill("WALK-DEMO-GIFT-500");
+  await page.getByRole("button", { name: "Review order" }).click();
+  await expect(page.getByText("Who is the recording for?")).toBeVisible();
+  await page.goto(new URL("/en/account", run.site).href);
+  await signInVisitor(page, run.staff, listener);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await page.goto(new URL("/en/basket", run.site).href);
+  await expect(page.getByText("Gift card added")).toBeVisible();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await expect(page.getByText("Includes £1.80 VAT")).toBeVisible();
+  await page.getByRole("button", { name: "Pay £5.80" }).click();
+  await page.getByRole("button", { name: "Simulate payment" }).click();
+  await expect(page.getByRole("heading", { name: "What you ordered" })).toBeVisible();
+  const recording = new URL("/api/audio/en/harbour-loop/2", run.site).href;
+  expect((await page.request.get(recording)).status()).toBe(200);
+
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: "Orders", exact: true }).click();
+  await owner.getByRole("link", { name: /Harbour Loop map.*£10\.80/u }).click();
+  const actions = owner.getByRole("button", { name: "More actions" });
+  await actions.click();
+  await owner.getByRole("menuitem", { name: "Create order link" }).click();
+  await owner.getByRole("button", { name: "Create link" }).click();
+  const link = await owner.getByLabel("Private order link").inputValue();
+  await owner.getByRole("button", { name: "Done" }).click();
+  await using recipient = await browser.newPage();
+  await recipient.goto(link).catch(() => {
+    throw new Error("Could not open the private order link.");
+  });
+  await expect(recipient.getByRole("heading", { name: "What you ordered" })).toBeVisible();
+  expect(new URL(recipient.url()).hash).toBe("");
+  expect((await recipient.request.get(recording)).status()).toBe(403);
+
+  await actions.click();
+  await owner.getByRole("menuitem", { name: "Refund" }).click();
+  await owner.getByRole("button", { name: "Refund £5.80" }).click();
+  await expect(owner.getByRole("heading", { name: "Refund history" })).toBeVisible();
+  await expect.poll(async () => (await page.request.get(recording)).status()).toBe(403);
+  await recipient.reload();
+  await expect(recipient.getByText("This order was cancelled")).toBeVisible();
+  await expect(recipient.getByText("We've refunded £5.80.")).toBeVisible();
+});

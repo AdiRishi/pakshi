@@ -15,27 +15,12 @@ import {
   send,
 } from "../group-enquiry.ts";
 import { authenticatedResponse } from "../http.ts";
-import { launch, launchDemo, test } from "../installed-site.ts";
+import { acceptInvitation, launch, launchDemo, test } from "../installed-site.ts";
 import { signInVisitor, verificationEmail } from "../visitor.ts";
 import { photo } from "./photo.ts";
 
 const email = "owner@example.com";
 const runCommand = promisify(execFile);
-
-async function acceptInvitation(owner: Page, inviteFile: string | undefined) {
-  if (!inviteFile) throw new Error("Missing Studio invitation");
-  const invitation = (await readFile(inviteFile, "utf8")).trim();
-  const password = crypto.randomUUID();
-  await owner.goto(invitation).catch(() => {
-    throw new Error("Could not open the Studio invitation.");
-  });
-  await owner.getByLabel("Your name").fill("Alex");
-  expect(owner.url().includes("invite=")).toBe(false);
-  await owner.getByLabel("Choose a password").fill(password);
-  await owner.getByRole("button", { name: "Create account" }).click();
-  await expect(owner.getByLabel("Choose a password")).toHaveCount(0);
-  return password;
-}
 
 test("a site owner can archive and restore a guest enquiry in Studio", async ({
   weekendWalks,

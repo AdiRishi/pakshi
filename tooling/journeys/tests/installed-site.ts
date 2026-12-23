@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
-import { request, test as base } from "@playwright/test";
+import { expect, request, test as base, type Page } from "@playwright/test";
 import { installPreview } from "@repo/package-checks/preview";
 import { Option, Predicate, Schema } from "effect";
 
@@ -78,6 +78,21 @@ export function launch(
     ? process.env
     : { ...process.env, PAKSHI_CATALOGUE: project.catalogue };
   return startSite(cwd, join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], env);
+}
+
+export async function acceptInvitation(owner: Page, inviteFile: string | undefined) {
+  if (!inviteFile) throw new Error("Missing Studio invitation");
+  const invitation = (await readFile(inviteFile, "utf8")).trim();
+  const password = crypto.randomUUID();
+  await owner.goto(invitation).catch(() => {
+    throw new Error("Could not open the Studio invitation.");
+  });
+  await owner.getByLabel("Your name").fill("Alex");
+  expect(owner.url().includes("invite=")).toBe(false);
+  await owner.getByLabel("Choose a password").fill(password);
+  await owner.getByRole("button", { name: "Create account" }).click();
+  await expect(owner.getByLabel("Choose a password")).toHaveCount(0);
+  return password;
 }
 
 export function launchDemo(cwd: string) {
