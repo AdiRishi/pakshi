@@ -103,10 +103,12 @@ function assemble(env: Bindings) {
       if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
     }
     if (records) yield* Effect.promise(() => records.initialize());
-    if (forms) yield* forms.initialize();
+    const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
     if (content) yield* Effect.promise(() => content.initialize());
     for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
+    // A rejected configuration must not leave the first published revision behind.
+    if (initialForms) yield* initialForms.seed;
     return env.RUN_ID;
   });
   return {

@@ -1,6 +1,7 @@
 ---
 "@pakshi/cli": minor
 "@pakshi/runtime": minor
+"@pakshi/forms-runtime": minor
 "pakshi": minor
 "create-pakshi": patch
 ---

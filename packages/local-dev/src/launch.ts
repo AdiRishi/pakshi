@@ -4,12 +4,7 @@ import { resolve } from "node:path";
 
 import { hasScheduledWork, moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
-import {
-  assembleRuntime,
-  deploymentRuntime,
-  simulatedWorker,
-  initializeRuntime,
-} from "@repo/runtime-assembly";
+import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import { Miniflare, type MiniflareOptions } from "miniflare";
@@ -36,9 +31,8 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
 
-  const prepare = fresh ? assembleRuntime : deploymentRuntime;
   async function options(config: RuntimeConfig): Promise<MiniflareOptions> {
-    const contents = await prepare(runtimeSource, config, catalogue);
+    const contents = await assembleRuntime(runtimeSource, config, catalogue);
     const worker = simulatedWorker(contents, config, {
       ...runtimeSecrets(config, storage),
       site: config.data ? "pakshi-site" : undefined,

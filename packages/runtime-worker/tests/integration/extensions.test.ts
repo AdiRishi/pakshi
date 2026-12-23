@@ -100,8 +100,33 @@ it("rejects missing requirements and cycles at initialization", async () => {
   expect(await cyclic.text()).toContain("Circular module dependency");
 });
 
-it("rejects invalid module options before seeding a form during a reload", async () => {
-  install("welcome");
+it("a rejected module cannot leave its initial form questions behind", async () => {
+  SiteApi.catalogue.install(
+    defineRuntimeModule({
+      name: "welcome",
+      version: "1.0.0",
+      options: Schema.Struct({ greeting: Schema.String }),
+      setup: ({ db, options, dataTable }) => ({
+        site: {},
+        initialize: Effect.promise(async () => {
+          const table = dataTable("greetings");
+          await db.batch([
+            db.prepare(
+              `CREATE TABLE IF NOT EXISTS ${table} (id INTEGER PRIMARY KEY, title TEXT UNIQUE COLLATE NOCASE)`,
+            ),
+            db.prepare(`INSERT INTO ${table} VALUES(1,'Bonjour') ON CONFLICT(id) DO NOTHING`),
+            db
+              .prepare(
+                `INSERT INTO ${table} VALUES(2,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title`,
+              )
+              .bind(options.greeting),
+          ]);
+        }),
+      }),
+    }),
+  );
+  const initial = start({ extensions: [enabled("welcome")] });
+  expect((await initial.initialize()).status).toBe(200);
   const form = (label: string) =>
     ({
       id: "forms",
@@ -118,6 +143,11 @@ it("rejects invalid module options before seeding a form during a reload", async
     forms: form("Abandoned"),
   });
   expect((await invalid.initialize()).status).toBe(400);
+  const conflicting = start({
+    extensions: [{ ...enabled("welcome"), options: { greeting: "bonjour" } }],
+    forms: form("Abandoned"),
+  });
+  expect((await conflicting.initialize()).status).toBe(500);
   const fixed = start({ extensions: [enabled("welcome")], forms: form("Your name") });
   expect((await fixed.initialize()).status).toBe(200);
   expect(await fixed.site.get("signup")).toMatchObject({ questions: [{ label: "Your name" }] });
