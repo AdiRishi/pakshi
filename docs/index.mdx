@@ -48,11 +48,3 @@ The [glossary](/glossary) defines the terms that every page uses, such as host, 
 | A payment integration | [Payment providers and retries](/capabilities/payments) | [Checkout and fulfilment](/capabilities/checkout) |
 | Managed hosting | [Hosting and isolation](/operations/hosting) | [Launch requirements](/contributing/verification) |
 | Support tools or database recovery | [Diagnostics and recovery](/operations/recovery) | [Payment providers and retries](/capabilities/payments) |
-
-## What is fixed and what can change
-
-Outcomes and permission rules are requirements. For example, a verified retry of an accepted submission must return its original receipt. A preview must never reach production data.
-
-Package names, method names, and the way work is divided are suggestions. Change them when the code shows you a better option. The [design decisions](/decisions) page explains the larger choices, and says what would justify changing them.
-
-Most examples follow Abhyas, a training company that sells courses. Its rules, such as who may confirm a booking, belong to its own site code. They are never built into Pakshi.
