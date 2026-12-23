@@ -2260,10 +2260,6 @@ importers:
     publishDirectory: dist
 
   modules/payments/service:
-    dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
     devDependencies:
       '@repo/package-checks':
         specifier: workspace:*

@@ -16,9 +16,6 @@
     "compile": "build-package",
     "test": "check-package"
   },
-  "dependencies": {
-    "@pakshi/runtime": "workspace:*"
-  },
   "devDependencies": {
     "@repo/package-checks": "workspace:*",
     "@repo/typescript-config": "workspace:*",
