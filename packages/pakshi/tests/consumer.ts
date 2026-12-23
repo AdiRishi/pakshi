@@ -22,6 +22,15 @@ const config = defineSite({
             note: { type: "text", optional: true, editable: true },
           },
         },
+        repairs: {
+          label: "Repairs",
+          fields: {
+            bike: "text",
+            visits: { type: "integer", editable: true },
+            acknowledged: { type: "date", optional: true, editable: true },
+          },
+          managed: { estimate: "integer" },
+        },
       },
     }),
   },
@@ -50,9 +59,47 @@ export async function history(site: Client<typeof config>, cursor?: string) {
 }
 
 export async function journal(site: Client<typeof config>) {
-  const saved = await site.data.journals.create({ key: "one", values: { title: "Tuesday" } });
+  const saved = await site.data.journals.createIfAbsent("one", { title: "Tuesday" });
   if (saved.status !== "saved") return null;
   return saved.record.values.note?.trim() ?? saved.record.values.title.trim();
+}
+
+export async function acknowledge(
+  site: Client<typeof config>,
+  id: string,
+  reviewed: string,
+  day: string,
+) {
+  const { repairs } = site.data;
+  const repair = await repairs.get(id);
+  if (!repair || repair.values.estimate === undefined) return null;
+  const result = await repairs.update(id, { ifVersion: reviewed, changes: { acknowledged: day } });
+  if (result.status !== "saved") return result.status;
+  return result.record.values.estimate?.toFixed();
+}
+
+export async function repairChanges(site: Client<typeof config>, id: string, ifVersion: string) {
+  const { repairs } = site.data;
+  await repairs.update(id, { ifVersion, changes: { acknowledged: null, visits: 3 } });
+  const initial = { bike: "Tourer", visits: 1, estimate: 150 };
+  // @ts-expect-error Creating a missing record still cannot set a staff estimate.
+  await repairs.createIfAbsent("first", initial);
+  const repriced = { acknowledged: "2032-05-14", estimate: 150 };
+  // @ts-expect-error Visitors cannot include a staff field alongside an allowed change.
+  await repairs.update(id, { ifVersion, changes: repriced });
+  const reassigned = { ifVersion, changes: { visits: 1 }, owner: "other" };
+  // @ts-expect-error The visitor cannot reassign a repair to someone else.
+  await repairs.update(id, reassigned);
+  // @ts-expect-error The caller must submit the version the rider saw.
+  await repairs.update(id, { changes: { visits: 1 } });
+  // @ts-expect-error A patch must include a change.
+  await repairs.update(id, { ifVersion, changes: {} });
+  // @ts-expect-error A bike is set at creation and has no visitor edit permission.
+  await repairs.update(id, { ifVersion, changes: { bike: "Other" } });
+  // @ts-expect-error A required field cannot be cleared.
+  await repairs.update(id, { ifVersion, changes: { visits: null } });
+  // @ts-expect-error An ISO date is a string.
+  await repairs.update(id, { ifVersion, changes: { acknowledged: new Date() } });
 }
 
 export async function staffAction(input: StaffInvocation): Promise<StaffDecision> {
@@ -79,8 +126,8 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   await bookings.create({ ...attempt, values: { places: 2 } });
   // @ts-expect-error A date list contains ISO days.
   await bookings.create({ ...attempt, values: { places: 2, requestedDates: [new Date()] } });
-  // @ts-expect-error Site code cannot update a booking.
-  await bookings.update("walk-2", {});
+  // @ts-expect-error None of the booking fields allow visitor edits.
+  await bookings.update("walk-2", { ifVersion: "v1", changes: { places: 6 } });
   // @ts-expect-error An undeclared collection has no client.
   await site.data.members.list();
   const page = await bookings.list();

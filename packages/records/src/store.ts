@@ -8,7 +8,9 @@ import {
 } from "@repo/schema-plan";
 import { DateTime, Option, Predicate, Schema } from "effect";
 
+import { recordTokens, type RecordEnvironment } from "./tokens.js";
 import type {
+  Changes,
   Collection,
   DataConfig,
   PrivateRecord,
@@ -52,12 +54,33 @@ function column(name: string) {
 
 function fields(definition: Collection["fields"], managed: boolean) {
   return Object.entries(definition).map(([name, field]) => {
-    const { type, optional = false } = Predicate.isString(field) ? { type: field } : field;
-    return { name, column: column(name), type, managed, required: !managed && !optional };
+    const {
+      type,
+      optional = false,
+      editable = false,
+    } = Predicate.isString(field) ? { type: field } : field;
+    return { name, column: column(name), type, managed, editable, required: !managed && !optional };
   });
 }
 
-function collection(db: D1Database, name: string, definition: Collection) {
+function patch(writable: ReturnType<typeof fields>) {
+  if (!writable.length) return Schema.Never;
+  return Schema.Struct(
+    Object.fromEntries(
+      writable.map(({ name, type, required }) => [
+        name,
+        Schema.optionalKey(required ? schemas[type] : Schema.NullOr(schemas[type])),
+      ]),
+    ),
+  ).check(Schema.isMinProperties(1));
+}
+
+function collection(
+  db: D1Database,
+  name: string,
+  definition: Collection,
+  tokens: ReturnType<typeof recordTokens>,
+) {
   const table = recordTable(name);
   const visitor = fields(definition.fields, false);
   const staff = fields(definition.managed ?? {}, true);
@@ -70,16 +93,8 @@ function collection(db: D1Database, name: string, definition: Collection) {
       ]),
     ),
   );
-  const update =
-    staff.length === 0
-      ? Schema.Never
-      : Schema.Struct(
-          Object.fromEntries(
-            staff.map(({ name, type }) => [name, Schema.optionalKey(schemas[type])]),
-          ),
-        ).check(Schema.isMinProperties(1));
 
-  function record(row: Row): PrivateRecord {
+  async function record(row: Row): Promise<PrivateRecord> {
     const values = new Map<string, Values[string]>();
     for (const field of all) {
       const value = row[field.column];
@@ -89,7 +104,7 @@ function collection(db: D1Database, name: string, definition: Collection) {
     return {
       id: row.id,
       owner: row.owner,
-      version: row.version,
+      version: await tokens.sign(["version", name, row.id], row.version),
       createdAt: row.created_at,
       values: Object.fromEntries(values),
     };
@@ -122,7 +137,10 @@ function collection(db: D1Database, name: string, definition: Collection) {
     table,
     record,
     decodeCreate: Schema.decodeUnknownOption(create, { onExcessProperty: "error" }),
-    decodeUpdate: Schema.decodeUnknownOption(update, { onExcessProperty: "error" }),
+    decodeStaff: Schema.decodeUnknownOption(patch(staff), { onExcessProperty: "error" }),
+    decodeOwner: Schema.decodeUnknownOption(patch(visitor.filter((field) => field.editable)), {
+      onExcessProperty: "error",
+    }),
     schema: {
       name: `data.${name}`,
       table,
@@ -149,18 +167,19 @@ function collection(db: D1Database, name: string, definition: Collection) {
   };
 }
 
-function encode(values: Partial<Values>) {
+function encode(values: Partial<Changes>) {
   return Object.entries(values).map(([name, value]) => ({
     column: column(name),
     value: Array.isArray(value) ? JSON.stringify(value) : value,
   }));
 }
 
-export function makeRecords(db: D1Database, config: DataConfig) {
+export function makeRecords(db: D1Database, config: DataConfig, environment: RecordEnvironment) {
+  const tokens = recordTokens(environment);
   const collections = new Map(
     Object.entries(config.collections).map(([name, definition]) => [
       name,
-      collection(db, name, definition),
+      collection(db, name, definition, tokens),
     ]),
   );
 
@@ -176,7 +195,7 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     name: string,
     key: string,
     values: Values,
-    retryOnly = false,
+    mode: "create" | "retryOnly" | "ifAbsent" = "create",
   ): Promise<WriteResult> {
     if (!isText(owner)) return { status: "forbidden" };
     const target = collections.get(name);
@@ -184,7 +203,7 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     const input = target.decodeCreate(values);
     if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
     const entries = encode(input.value);
-    if (!retryOnly) {
+    if (mode !== "retryOnly") {
       const columns = [
         "id",
         "owner",
@@ -206,17 +225,17 @@ export function makeRecords(db: D1Database, config: DataConfig) {
           ...entries.map((entry) => entry.value),
         )
         .first<Row>();
-      if (row) return { status: "saved", record: target.record(row) };
+      if (row) return { status: "saved", record: await target.record(row) };
     }
     const existing = await db
       .prepare(`SELECT * FROM ${target.table} WHERE owner = ? AND idempotency_key = ?`)
       .bind(owner, key)
       .first<Row>();
     if (!existing) return { status: "invalid" };
-    if (entries.some((entry) => existing[entry.column] !== entry.value)) {
+    if (mode !== "ifAbsent" && entries.some((entry) => existing[entry.column] !== entry.value)) {
       return { status: "conflict" };
     }
-    return { status: "saved", record: target.record(existing) };
+    return { status: "saved", record: await target.record(existing) };
   }
 
   async function list(
@@ -244,16 +263,22 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     const query = db.prepare(`SELECT * FROM ${target.table} ${where}
       ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1}`);
     const { results } = await query.bind(...params).all<Row>();
-    const items = results.slice(0, pageSize).map(target.record);
+    const items = await Promise.all(results.slice(0, pageSize).map(target.record));
     return { items, nextCursor: results.length > pageSize ? (items.at(-1)?.id ?? null) : null };
   }
 
-  async function get(name: string, id: string): Promise<PrivateRecord | null> {
+  async function get(
+    name: string,
+    id: string,
+    owner: string | null = null,
+  ): Promise<PrivateRecord | null> {
     const target = collections.get(name);
-    if (!target || !isId(id)) return null;
+    if (!target || !isId(id) || (owner !== null && !isText(owner))) return null;
     const row = await db
-      .prepare(`SELECT * FROM ${target.table} WHERE id = ?`)
-      .bind(id)
+      .prepare(
+        `SELECT * FROM ${target.table} WHERE id = ?${owner === null ? "" : " AND owner = ?"}`,
+      )
+      .bind(id, ...(owner === null ? [] : [owner]))
       .first<Row>();
     return row && target.record(row);
   }
@@ -262,21 +287,30 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     name: string,
     id: string,
     version: string,
-    changes: Values,
+    changes: Changes,
+    owner: string | null = null,
   ): Promise<WriteResult> {
+    if (owner !== null && !isText(owner)) return { status: "forbidden" };
     const target = collections.get(name);
     if (!target || !isId(id)) return { status: "missing" };
-    const input = target.decodeUpdate(changes);
+    const input = owner === null ? target.decodeStaff(changes) : target.decodeOwner(changes);
     if (!isText(version) || Option.isNone(input)) return { status: "invalid" };
+    const expected = await tokens.read(["version", name, id], version);
     const entries = encode(input.value);
     const assignments = entries.map((entry) => entry.column + " = ?");
     const saved = await db
       .prepare(`UPDATE ${target.table} SET version = ?, ${assignments.join(", ")}
-        WHERE id = ? AND version = ? RETURNING *`)
-      .bind(crypto.randomUUID(), ...entries.map((entry) => entry.value), id, version)
+        WHERE id = ? AND version = ?${owner === null ? "" : " AND owner = ?"} RETURNING *`)
+      .bind(
+        crypto.randomUUID(),
+        ...entries.map((entry) => entry.value),
+        id,
+        expected,
+        ...(owner === null ? [] : [owner]),
+      )
       .first<Row>();
-    if (saved) return { status: "saved", record: target.record(saved) };
-    return { status: (await get(name, id)) ? "conflict" : "missing" };
+    if (saved) return { status: "saved", record: await target.record(saved) };
+    return { status: (await get(name, id, owner)) ? "conflict" : "missing" };
   }
 
   return { plan, initialize: () => initializeCollections(db, plan), create, list, get, update };

@@ -17,6 +17,7 @@ import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@re
 import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import {
   makeRecords,
+  type Changes,
   type RecordsApi,
   type InvokeStaff,
   type Values,
@@ -85,11 +86,16 @@ function collectionChange<A>(run: () => Promise<A>) {
   });
 }
 
+function privateRecords({ DB, CONFIG, SITE_ORIGIN: origin, SITE_AUTH_SECRET: secret }: Bindings) {
+  if (!CONFIG.data || !origin || !secret) return;
+  return makeRecords(DB, CONFIG.data, { origin, secret });
+}
+
 function assemble(env: Bindings) {
   const delivery = notifications(env);
   const signIn = siteAuth(env);
   const media = mediaService(env);
-  const records = env.CONFIG.data && makeRecords(env.DB, env.CONFIG.data);
+  const records = privateRecords(env);
   const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content, media);
   const forms =
     env.CONFIG.forms &&
@@ -203,6 +209,13 @@ export class SiteApi
     }
   }
 
+  async #records(cookie?: string) {
+    const user = await this.authUser(cookie);
+    if (!user) return null;
+    const records = privateRecords(this.env);
+    return records && { records, owner: user.id };
+  }
+
   async recordCreate(
     collection: string,
     key: string,
@@ -210,17 +223,50 @@ export class SiteApi
     cookie?: string,
     retryOnly?: boolean,
   ): Promise<WriteResult> {
-    const user = await this.authUser(cookie);
-    const config = this.env.CONFIG.data;
-    if (!config || !user) return { status: "forbidden" };
-    return makeRecords(this.env.DB, config).create(user.id, collection, key, values, retryOnly);
+    const access = await this.#records(cookie);
+    if (!access) return { status: "forbidden" };
+    return access.records.create(
+      access.owner,
+      collection,
+      key,
+      values,
+      retryOnly ? "retryOnly" : "create",
+    );
+  }
+
+  async recordCreateIfAbsent(
+    collection: string,
+    key: string,
+    values: Values,
+    cookie?: string,
+  ): Promise<WriteResult> {
+    const access = await this.#records(cookie);
+    if (!access) return { status: "forbidden" };
+    return access.records.create(access.owner, collection, key, values, "ifAbsent");
+  }
+
+  async recordGet(collection: string, id: string, cookie?: string) {
+    const access = await this.#records(cookie);
+    if (!access) return null;
+    return access.records.get(collection, id, access.owner);
+  }
+
+  async recordUpdate(
+    collection: string,
+    id: string,
+    ifVersion: string,
+    changes: Changes,
+    cookie?: string,
+  ): Promise<WriteResult> {
+    const access = await this.#records(cookie);
+    if (!access) return { status: "forbidden" };
+    return access.records.update(collection, id, ifVersion, changes, access.owner);
   }
 
   async recordList(collection: string, cursor?: string, cookie?: string) {
-    const user = await this.authUser(cookie);
-    const config = this.env.CONFIG.data;
-    if (!config || !user) return null;
-    return makeRecords(this.env.DB, config).list(collection, user.id, cursor);
+    const access = await this.#records(cookie);
+    if (!access) return null;
+    return access.records.list(collection, access.owner, cursor);
   }
 
   async mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]> {

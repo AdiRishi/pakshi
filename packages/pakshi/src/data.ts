@@ -1,4 +1,5 @@
 import type {
+  Changes,
   Collection,
   DataConfig,
   Field,
@@ -36,7 +37,7 @@ type Item<C extends Collection> = Omit<PrivateRecord, "values"> & {
   readonly values: FieldValues<C["fields"]> & Partial<FieldValues<Managed<C>>>;
 };
 
-type Created<C extends Collection> =
+type Write<C extends Collection> =
   | { readonly status: "saved"; readonly record: Item<C> }
   | Exclude<WriteResult, { status: "saved" }>;
 
@@ -51,10 +52,31 @@ type CreateInput<V> = {
   readonly retryOnly?: boolean;
 };
 
+type Initial<C extends Collection> = FieldValues<C["fields"]> &
+  Partial<Record<keyof Managed<C>, never>>;
+
+type Editable<F extends Collection["fields"]> = {
+  readonly [K in keyof F as F[K] extends { editable: true } ? K : never]:
+    | Value<F[K]>
+    | (F[K] extends { optional: true } ? null : never);
+};
+
+type AtLeastOne<T> = { [K in keyof T]: Pick<T, K> & Partial<T> }[keyof T];
+
+type Patch<C extends Collection, E = Editable<C["fields"]>> = AtLeastOne<E> &
+  Partial<Record<Exclude<keyof C["fields"] | keyof Managed<C> | "owner", keyof E>, never>>;
+
+type UpdateInput<V> = {
+  readonly ifVersion: string;
+  readonly changes: V;
+  readonly owner?: never;
+};
+
 type CollectionClient<C extends Collection> = {
-  create(
-    input: CreateInput<FieldValues<C["fields"]> & Partial<Record<keyof Managed<C>, never>>>,
-  ): Promise<Created<C>>;
+  create(input: CreateInput<Initial<C>>): Promise<Write<C>>;
+  createIfAbsent(key: string, values: Initial<C>): Promise<Write<C>>;
+  get(id: string): Promise<Item<C> | null>;
+  update(id: string, input: UpdateInput<Patch<C>>): Promise<Write<C>>;
   list(cursor?: string): Promise<Page<C> | null>;
 };
 
@@ -79,6 +101,15 @@ export function data(options: Options) {
         return {
           create({ key, values, retryOnly }: CreateInput<Values>) {
             return binding.recordCreate(name, key, values, cookie, retryOnly);
+          },
+          createIfAbsent(key: string, values: Values) {
+            return binding.recordCreateIfAbsent(name, key, values, cookie);
+          },
+          get(id: string) {
+            return binding.recordGet(name, id, cookie);
+          },
+          update(id: string, { ifVersion, changes }: UpdateInput<Changes>) {
+            return binding.recordUpdate(name, id, ifVersion, changes, cookie);
           },
           list(cursor?: string) {
             return binding.recordList(name, cursor, cookie);

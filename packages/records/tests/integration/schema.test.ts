@@ -4,6 +4,7 @@ import { assert, expect, it } from "vitest";
 
 import { makeRecords, DataConfig, type Collection } from "../../src/index.ts";
 
+const environment = { origin: "https://walks.example", secret: crypto.randomUUID() };
 const bookings = {
   label: "Bookings",
   fields: { contact: "text" },
@@ -11,7 +12,7 @@ const bookings = {
 } satisfies Collection;
 
 function open(definition: Collection = bookings) {
-  return makeRecords(env.DB, { id: "data", collections: { bookings: definition } });
+  return makeRecords(env.DB, { id: "data", collections: { bookings: definition } }, environment);
 }
 
 it("creates an empty record when every visitor field is optional and there is no staff action", async () => {
@@ -24,7 +25,7 @@ it("creates an empty record when every visitor field is optional and there is no
       },
     },
   });
-  const store = makeRecords(env.DB, config);
+  const store = makeRecords(env.DB, config, environment);
   await store.initialize();
   const result = await store.create("ada", "journals", "one", {});
   assert(result.status === "saved");
@@ -149,7 +150,9 @@ it("checks a pre-existing table and its values before adopting it and adding a c
   ).rejects.toThrow(/bookings\.leader/u);
   const upgraded = open({ ...bookings, managed: { leader: "text", estimate: "integer" } });
   await upgraded.initialize();
-  const saved = await upgraded.update("bookings", id, "v1", { estimate: 45 });
+  const current = await upgraded.get("bookings", id);
+  assert(current);
+  const saved = await upgraded.update("bookings", id, current.version, { estimate: 45 });
   assert(saved.status === "saved");
   expect(saved.record.values).toEqual({ contact: "Ada", leader: "Jo", estimate: 45 });
 });

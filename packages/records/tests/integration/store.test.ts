@@ -12,6 +12,7 @@ declare global {
   }
 }
 
+const environment = { origin: "https://walks.example", secret: crypto.randomUUID() };
 const config: DataConfig = {
   id: "data",
   collections: {
@@ -29,7 +30,7 @@ const request = {
 };
 
 async function start() {
-  const store = makeRecords(env.DB, config);
+  const store = makeRecords(env.DB, config, environment);
   await store.initialize();
   return store;
 }
@@ -48,11 +49,11 @@ it("a date past the cutoff can only replay a saved request for its original owne
   const store = await start();
   const saved = await store.create("ada", "bookings", "date", request);
   assert.equal(saved.status, "saved");
-  expect(await store.create("ada", "bookings", "date", request, true)).toEqual(saved);
-  expect(await store.create("ada", "bookings", "later", request, true)).toEqual({
+  expect(await store.create("ada", "bookings", "date", request, "retryOnly")).toEqual(saved);
+  expect(await store.create("ada", "bookings", "later", request, "retryOnly")).toEqual({
     status: "invalid",
   });
-  expect(await store.create("ben", "bookings", "date", request, true)).toEqual({
+  expect(await store.create("ben", "bookings", "date", request, "retryOnly")).toEqual({
     status: "invalid",
   });
 });
@@ -133,6 +134,40 @@ it("one confirmation wins and retrying creation preserves it", async () => {
   expect(await store.list("bookings", "ada")).toEqual({ items: [winner.record], nextCursor: null });
 });
 
+it("does not grant visitor edits to an existing create-only collection", async () => {
+  const store = await start();
+  const saved = await store.create("ada", "bookings", "one", request);
+  assert(saved.status === "saved");
+  const { id, version } = saved.record;
+  for (const changes of [{ places: 6 }, { leader: "Jo" }]) {
+    expect(await store.update("bookings", id, version, changes, "ada")).toEqual({
+      status: "invalid",
+    });
+  }
+  expect(await store.get("bookings", id, "ada")).toEqual(saved.record);
+});
+
+it("admits only one concurrent change to the same version across staff and owner writes", async () => {
+  const bookings = {
+    label: "Bookings",
+    fields: { contact: { type: "text", editable: true } },
+    managed: { leader: "text" },
+  } as const;
+  const store = makeRecords(env.DB, { id: "data", collections: { bookings } }, environment);
+  await store.initialize();
+  const saved = await store.create("ada", "bookings", "one", { contact: "Ada" });
+  assert(saved.status === "saved");
+  const { id, version } = saved.record;
+  const results = await Promise.all([
+    store.update("bookings", id, version, { leader: "Jo" }),
+    store.update("bookings", id, version, { contact: "Ada Jones" }, "ada"),
+  ]);
+  const winner = results.find((result) => result.status === "saved");
+  assert(winner);
+  expect(results).toContainEqual({ status: "conflict" });
+  expect(await store.get("bookings", id, "ada")).toEqual(winner.record);
+});
+
 it("only managed fields can change and rejected updates leave the reviewed version usable", async () => {
   const store = await start();
   const initial = await store.create("ada", "bookings", "one", request);
@@ -202,10 +237,14 @@ it("collection and field names preserve case and cannot overwrite the verified o
     fields: { name: "text", Name: "text", owner: "integer" },
     managed: { "visit-date": "date" },
   } as const;
-  const store = makeRecords(env.DB, {
-    id: "data",
-    collections: { Groups: definition, groups: definition },
-  });
+  const store = makeRecords(
+    env.DB,
+    {
+      id: "data",
+      collections: { Groups: definition, groups: definition },
+    },
+    environment,
+  );
   await store.initialize();
   const values = { name: "Harbour", Name: "Ridge", owner: -1 };
   const saved = await store.create("ada", "groups", "one", values);

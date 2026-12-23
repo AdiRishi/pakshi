@@ -59,6 +59,18 @@ export default class Gateway
     return this.#connection().runtime.recordCreate(...args);
   }
 
+  recordCreateIfAbsent(...args: Parameters<RecordsApi["recordCreateIfAbsent"]>) {
+    return this.#connection().runtime.recordCreateIfAbsent(...args);
+  }
+
+  recordGet(...args: Parameters<RecordsApi["recordGet"]>) {
+    return this.#connection().runtime.recordGet(...args);
+  }
+
+  recordUpdate(...args: Parameters<RecordsApi["recordUpdate"]>) {
+    return this.#connection().runtime.recordUpdate(...args);
+  }
+
   recordList(...args: Parameters<RecordsApi["recordList"]>) {
     return this.#connection().runtime.recordList(...args);
   }

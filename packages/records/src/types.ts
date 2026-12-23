@@ -3,6 +3,7 @@ export type Field =
   | FieldType
   | { readonly type: FieldType; readonly optional?: boolean; readonly editable?: boolean };
 export type Values = Readonly<Record<string, string | number | readonly string[]>>;
+export type Changes = Readonly<Record<string, Values[string] | null>>;
 export interface Collection {
   readonly label: string;
   readonly fields: Readonly<Record<string, Field>>;
@@ -35,6 +36,20 @@ export interface RecordsApi {
     values: Values,
     cookie?: string,
     retryOnly?: boolean,
+  ): Promise<WriteResult>;
+  recordCreateIfAbsent(
+    collection: string,
+    key: string,
+    values: Values,
+    cookie?: string,
+  ): Promise<WriteResult>;
+  recordGet(collection: string, id: string, cookie?: string): Promise<PrivateRecord | null>;
+  recordUpdate(
+    collection: string,
+    id: string,
+    ifVersion: string,
+    changes: Changes,
+    cookie?: string,
   ): Promise<WriteResult>;
   recordList(collection: string, cursor?: string, cookie?: string): Promise<RecordPage | null>;
 }
