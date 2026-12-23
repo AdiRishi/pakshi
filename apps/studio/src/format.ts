@@ -60,11 +60,41 @@ export function formatTime(time: number, locale: string) {
   return new Date(time).toLocaleTimeString(locale, { timeStyle: "short" });
 }
 
-export function formatMoment(time: number, locale: string) {
-  return new Date(time).toLocaleString(locale, { dateStyle: "long", timeStyle: "short" });
+export function formatMoment(time: number, locale: string, dateStyle: "long" | "medium" = "long") {
+  return new Date(time).toLocaleString(locale, { dateStyle, timeStyle: "short" });
+}
+
+/** Shows the time for today and the date for anything earlier. */
+export function formatRecent(time: number, locale: string) {
+  const date = new Date(time);
+  if (startOfDay(time) === startOfDay(Date.now())) return formatTime(time, locale);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "short",
+    year: sameYear ? undefined : "numeric",
+  });
 }
 
 export function formatRelative(time: number, locale: string) {
   const hours = Math.max(1, Math.round((time - Date.now()) / 3_600_000));
   return new Intl.RelativeTimeFormat(locale).format(hours, "hour");
+}
+
+/** A datetime-local control works in the reader's own time zone and carries no offset. */
+export function toLocalInput(instant: string) {
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return "";
+  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return shifted.toISOString().slice(0, 16);
+}
+
+export function fromLocalInput(text: string) {
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+export function timeZoneName(locale: string) {
+  const parts = new Intl.DateTimeFormat(locale, { timeZoneName: "longGeneric" }).formatToParts();
+  return parts.find(({ type }) => type === "timeZoneName")?.value ?? "UTC";
 }

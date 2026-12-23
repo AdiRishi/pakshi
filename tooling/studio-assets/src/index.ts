@@ -1,6 +1,6 @@
-import { assets } from "./files.js";
+import { html, scriptHash } from "./files.js";
 
-export function serveStudio(request: Request) {
+export function serveStudio(request: Request, siteOrigin?: string) {
   const url = new URL(request.url);
   const match = /^\/(?:projects\/[a-z0-9-]+\/staff\/)?studio(?:\/(.*))?$/u.exec(url.pathname);
   if (!match) return null;
@@ -10,15 +10,13 @@ export function serveStudio(request: Request) {
     url.pathname += "/";
     return Response.redirect(url.href, 308);
   }
-  const path = match[1] || "index.html";
-  const file = assets.get(path);
-  if (!file) return new Response(null, { status: 404 });
-  return new Response(request.method === "HEAD" ? null : Uint8Array.fromBase64(file.data), {
+  if (match[1] && match[1] !== "index.html") return new Response(null, { status: 404 });
+  const preview = siteOrigin ? " " + new URL(siteOrigin).origin : "";
+  return new Response(request.method === "HEAD" ? null : html, {
     headers: {
-      "Content-Type": file.type,
-      "Cache-Control": path === "index.html" ? "no-store" : "private, max-age=31536000, immutable",
-      "Content-Security-Policy":
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": `default-src 'self'; script-src '${scriptHash}'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'${preview}; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data:`,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     },

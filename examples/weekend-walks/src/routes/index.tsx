@@ -1,7 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 
+import { Brand } from "../components/brand";
 import { Enquiry } from "../components/enquiry";
+import { defaultLocale } from "../locale";
+import { messages } from "../messages";
 
 const getEnquiry = createServerFn().handler(({ context }) =>
   context.site.forms.get("group-enquiry"),
@@ -9,6 +12,7 @@ const getEnquiry = createServerFn().handler(({ context }) =>
 
 export const Route = createFileRoute("/")({
   loader: () => getEnquiry(),
+  head: () => ({ meta: [{ title: "Weekend Walks | Group enquiry" }] }),
   component: HarbourLoop,
 });
 
@@ -17,21 +21,11 @@ function HarbourLoop() {
   return (
     <main className="min-h-svh lg:grid lg:grid-cols-2">
       <header className="harbour">
-        <div className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
-          <svg
-            aria-hidden="true"
-            width="42"
-            height="36"
-            viewBox="0 0 42 36"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          >
-            <path d="M2 22 11 9l10 13 10-13 9 13M2 29q5-5 10 0t10 0t10 0t8 0" />
-            <circle cx="21" cy="7" r="4" fill="currentColor" stroke="none" />
-          </svg>
-          Weekend Walks
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <Brand />
+          <Link to="/$locale/walks" params={{ locale: defaultLocale }} className="link font-medium">
+            {messages[defaultLocale].calendar}
+          </Link>
         </div>
         <h1 className="mt-2 leading-none font-extrabold tracking-[-0.065em] lg:mt-7">
           Harbour Loop

@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
-import { FormsConfig, initialQuestions, validateQuestions } from "@repo/forms-contract";
+import { RuntimeConfig, validateModules } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 
 import { assetPath, modulePath, requiredSource, sourcePath } from "./paths.ts";
@@ -13,7 +13,7 @@ export interface BuildFile {
 
 export interface ReleaseBuild {
   readonly id: string;
-  readonly config: FormsConfig;
+  readonly config: RuntimeConfig;
   readonly mainModule: string;
   readonly modules: readonly BuildFile[];
   readonly assets: readonly BuildFile[];
@@ -30,12 +30,14 @@ const files = Schema.Array(
   Schema.Struct({ path: Schema.NonEmptyString, size: Schema.Natural, sha256: digest }),
 );
 const manifest = Schema.Struct({
-  format: Schema.Literal(1),
+  format: Schema.Literal(2).annotate({
+    message: "Unsupported build format. Build the site again and deploy to a fresh Runtime.",
+  }),
   builder: Schema.Literal("cf-build-v1"),
-  sdk: Schema.Literal("forms-v1"),
+  sdk: Schema.Literal("modules-v2"),
   compatibilityDate: Schema.Literal("2026-12-01"),
   compatibilityFlags: Schema.Tuple([Schema.Literal("nodejs_compat")]),
-  config: FormsConfig,
+  config: RuntimeConfig,
   mainModule: Schema.NonEmptyString,
   modules: files,
   assets: files,
@@ -54,12 +56,12 @@ function describe(files: readonly BuildFile[]) {
 function headerFor(build: Omit<ReleaseBuild, "id">) {
   const source = describe(build.source);
   const metadata: typeof manifest.Type = {
-    format: 1,
+    format: 2,
     builder: "cf-build-v1",
-    sdk: "forms-v1",
+    sdk: "modules-v2",
     compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat"],
-    config: Schema.decodeSync(FormsConfig, { onExcessProperty: "error" })(build.config),
+    config: Schema.decodeSync(RuntimeConfig, { onExcessProperty: "error" })(build.config),
     mainModule: build.mainModule,
     modules: describe(build.modules),
     assets: describe(build.assets),
@@ -70,11 +72,7 @@ function headerFor(build: Omit<ReleaseBuild, "id">) {
 }
 
 function validateBuild(build: Omit<ReleaseBuild, "id">) {
-  for (const [name, definition] of Object.entries(build.config.definitions)) {
-    if (!name.trim()) throw new Error("Provide a form ID.");
-    const errors = validateQuestions(definition, initialQuestions(definition));
-    for (const [id, reason] of errors) throw new Error(`${name}.${id} ${reason}`);
-  }
+  validateModules(build.config);
   for (const [files, accepted] of [
     [build.modules, modulePath],
     [build.assets, assetPath],

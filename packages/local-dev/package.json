@@ -10,7 +10,7 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/forms-contract": "workspace:*",
+    "@repo/module-plan": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/site-config": "workspace:*",
     "effect": "catalog:",

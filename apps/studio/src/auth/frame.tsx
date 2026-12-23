@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import mark from "../assets/pakshi.svg";
+import mark from "../assets/pakshi.svg?inline";
 import { LanguageSwitch } from "../components/language.tsx";
 
 export function AuthFrame({ children }: { children: ReactNode }) {

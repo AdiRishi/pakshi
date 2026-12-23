@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "catalog:",
+    "@pakshi/content": "workspace:*",
     "@pakshi/forms": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",

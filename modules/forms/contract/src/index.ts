@@ -46,11 +46,6 @@ export const FormsConfig = Schema.Struct({
 });
 export type FormsConfig = typeof FormsConfig.Type;
 
-export const SiteConfig = Schema.Struct({
-  modules: Schema.Record(Schema.String, FormsConfig).check(Schema.isBetweenProperties(1, 1)),
-});
-export type SiteConfig = typeof SiteConfig.Type;
-
 export const PublishedForm = Schema.Struct({
   revision: positive,
   questions: Schema.Array(Question),

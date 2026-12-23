@@ -102,3 +102,74 @@
     }
   }
 }
+
+@layer components {
+  .rich-text {
+    overflow-wrap: break-word;
+    white-space: break-spaces;
+    font-variant-ligatures: none;
+
+    > * + * {
+      margin-top: 0.75em;
+    }
+
+    h2 {
+      @apply text-lg;
+    }
+
+    h3 {
+      @apply text-base;
+    }
+
+    ul,
+    ol {
+      padding-left: 1.5em;
+    }
+
+    ul {
+      list-style: disc;
+    }
+
+    ol {
+      list-style: decimal;
+    }
+
+    li + li {
+      margin-top: 0.25em;
+    }
+
+    a {
+      @apply text-mint-ink decoration-mint-ink/40 underline underline-offset-4;
+    }
+
+    blockquote {
+      @apply text-muted border-line border-l-2 pl-4;
+    }
+
+    hr {
+      @apply border-line my-5;
+    }
+
+    hr.ProseMirror-selectednode {
+      outline: 2px solid var(--color-mint-ink);
+      outline-offset: 2px;
+    }
+
+    .ProseMirror-separator {
+      display: inline;
+      width: 0;
+      height: 0;
+    }
+
+    .ProseMirror-gapcursor {
+      display: none;
+      position: absolute;
+    }
+
+    &.ProseMirror-focused .ProseMirror-gapcursor {
+      display: block;
+      width: 1.25rem;
+      border-top: 1px solid var(--color-ink);
+    }
+  }
+}

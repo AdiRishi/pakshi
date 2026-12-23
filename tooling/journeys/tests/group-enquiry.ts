@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import {
   Draft,
   DraftResult,
@@ -8,6 +8,8 @@ import {
   SubmitInput,
 } from "@repo/forms-contract";
 import * as Schema from "effect/Schema";
+
+import { authenticatedResponse } from "./http.ts";
 
 export const answers = { email: "organiser@example.com", places: 5, preferredDate: "2032-05-14" };
 export const preference = {
@@ -38,15 +40,6 @@ export async function readReceipt(page: Page) {
   await expect(page.getByRole("heading", { name: "Request received" })).toBeVisible();
   await expect(page.locator("output")).toHaveText(/\S/u);
   return page.locator("output").innerText();
-}
-
-export async function authenticatedResponse(pending: Promise<APIResponse>) {
-  // Playwright includes request headers in connection errors.
-  const response = await pending.catch(() => {
-    throw new Error("Could not complete the authenticated request.");
-  });
-  if (!response.ok()) throw new Error(`${response.url()} returned ${response.status()}`);
-  return response;
 }
 
 export async function inbox(staff: APIRequestContext) {

@@ -1,17 +1,19 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 
-import mime from "mime";
-
-const root = new URL("../../../apps/studio/dist/", import.meta.url);
-const entries: [string, { type: string; data: string }][] = [];
-for (const path of (await readdir(root, { recursive: true })).sort()) {
-  if (path !== "index.html" && !/^assets\/[\w.-]+\.(?:js|css|woff2?|svg|png)$/u.test(path))
-    continue;
-  const type = mime.getType(path);
-  if (!type) throw new Error("Unsupported Studio asset " + path);
-  const file = await readFile(new URL(path, root));
-  entries.push([path, { type, data: file.toString("base64") }]);
-}
-if (!entries.some(([path]) => path === "index.html"))
-  throw new Error("Build Studio before embedding it.");
-await writeFile("dist/files.js", `export const assets = new Map(${JSON.stringify(entries)});\n`);
+const built = await readFile(
+  new URL("../../../apps/studio/dist/index.html", import.meta.url),
+  "utf8",
+);
+// HTML parsing replaces raw nulls in minified string literals, breaking the CSP hash.
+const html = built.replaceAll("\0", "\\x00").replaceAll(/\r\n?/gu, "\n");
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gu)];
+const source = scripts[0]?.[1];
+if (scripts.length !== 1 || !source) throw new Error("Studio needs one inline module.");
+const hash = createHash("sha256").update(source).digest("base64");
+await writeFile(
+  "dist/files.js",
+  `export const html = ${JSON.stringify(html)};
+export const scriptHash = "sha256-${hash}";
+`,
+);

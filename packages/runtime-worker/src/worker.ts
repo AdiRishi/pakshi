@@ -1,15 +1,16 @@
+import { makeContent } from "@pakshi/content-runtime";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms } from "@pakshi/forms-runtime";
+import type { Query, ContentApi, Entry, Page } from "@repo/content-contract";
 import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
 import {
-  type FormsConfig,
   type PublishedForm,
   type SiteApi as SiteContract,
   SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
 import { handleStaff, type StaffBindings } from "@repo/staff-api";
-import { initializeStaff } from "@repo/staff-directory";
+import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { makeTestInbox } from "@repo/test-inbox";
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -21,7 +22,6 @@ import * as Schema from "effect/Schema";
 import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 
 interface Bindings extends StaffBindings {
-  readonly CONFIG: FormsConfig;
   readonly RUN_ID: string;
   readonly STAFF_ORIGIN?: string;
   readonly MODE?: string;
@@ -36,7 +36,7 @@ const hasSender = Schema.is(Schema.Struct({ send: Schema.declare(Predicate.isFun
 function notifications(env: Bindings) {
   const route = checkEmail({
     mode: env.MODE,
-    notify: env.CONFIG.notify,
+    notify: env.CONFIG.forms?.notify,
     email: { from: env.EMAIL_FROM, to: env.EMAIL_TO, destination: env.EMAIL_DESTINATION },
   });
   if (!route) return;
@@ -52,11 +52,14 @@ function notifications(env: Bindings) {
 
 function assemble(env: Bindings) {
   const delivery = notifications(env);
-  const forms = makeForms({
-    db: env.DB,
-    options: env.CONFIG,
-    email: delivery?.email ?? emailHistory(env.DB),
-  });
+  const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content);
+  const forms =
+    env.CONFIG.forms &&
+    makeForms({
+      db: env.DB,
+      options: env.CONFIG.forms,
+      email: delivery?.email ?? emailHistory(env.DB),
+    });
   const initialize = Effect.gen(function* () {
     yield* initializeGuests(env.DB);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
@@ -64,10 +67,11 @@ function assemble(env: Bindings) {
       if (delivery.inbox) yield* delivery.inbox.initialize();
       yield* delivery.email.initialize();
     }
-    yield* forms.initialize();
+    if (forms) yield* forms.initialize();
+    if (content) yield* Effect.promise(() => content.initialize());
     return env.RUN_ID;
   });
-  return { forms, notifications: delivery, initialize };
+  return { forms, content, notifications: delivery, initialize };
 }
 
 async function runSite<A>(operation: Effect.Effect<A>) {
@@ -78,10 +82,42 @@ async function runSite<A>(operation: Effect.Effect<A>) {
   }
 }
 
-const isFormId = Schema.is(Schema.NonEmptyString);
+const isIdentifier = Schema.is(Schema.NonEmptyString);
 const decodeSubmission = Schema.decodeOption(SubmitInput);
 
-export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract {
+const releaseProps = Schema.is(Schema.Struct({ release: Schema.NonEmptyString }));
+const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
+
+async function readContent<A>(
+  env: Bindings,
+  read: (content: ReturnType<typeof makeContent>) => Promise<A>,
+) {
+  if (!env.CONFIG.content) throw new Error("Content is disabled.");
+  try {
+    return await read(makeContent(env.DB, env.CONFIG.content));
+  } catch {
+    throw new Error("The Runtime could not complete the content request.");
+  }
+}
+
+export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract, ContentApi {
+  contentList(collection: string, query: Query): Promise<Page> {
+    return readContent(this.env, (content) => content.list(collection, query));
+  }
+
+  async contentGet(collection: string, id: string, query: Query): Promise<Entry | null> {
+    if (!isIdentifier(id)) return null;
+    return readContent(this.env, (content) => content.get(collection, id, query));
+  }
+
+  async contentPreview(token: string, fallback?: boolean): Promise<Entry | null> {
+    if (!isToken(token)) return null;
+    const props = this.ctx.props;
+    const release = releaseProps(props) ? props.release : "";
+    if (this.env.STAFF_ORIGIN && !release) return null;
+    return readContent(this.env, (content) => content.preview(token, fallback === true, release));
+  }
+
   override fetch(request: Request): Response | Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/ready") {
       return new Response(this.env.RUN_ID, { headers: { "Cache-Control": "no-store" } });
@@ -94,8 +130,9 @@ export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract 
   }
 
   async get(formId: string): Promise<PublishedForm | null> {
-    if (!isFormId(formId)) return null;
-    return runSite(assemble(this.env).forms.get(formId));
+    if (!isIdentifier(formId)) return null;
+    const { forms } = assemble(this.env);
+    return forms ? runSite(forms.get(formId)) : null;
   }
 
   async submit(
@@ -106,10 +143,11 @@ export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract 
     const guest = await runSite(identifyGuest(this.env.DB, credential));
     if (!guest) return { status: "forbidden" };
     const submission = decodeSubmission(input);
-    if (!isFormId(formId) || Option.isNone(submission)) {
+    if (!isIdentifier(formId) || Option.isNone(submission)) {
       return { status: "invalid", errors: { form: "Invalid submission" } };
     }
     const { forms, notifications } = assemble(this.env);
+    if (!forms) return { status: "forbidden" };
     const result = await runSite(forms.submit(formId, submission.value, guest));
     if (notifications && result.status === "accepted") {
       this.ctx.waitUntil(Effect.runPromise(notifications.email.drain()));
@@ -133,7 +171,7 @@ export default class Runtime extends SiteApi {
           : project === "local" && url.hostname === "127.0.0.1" && url.protocol === "http:";
         if (!allowed) return new Response("Forbidden", { status: 403 });
         if (url.pathname === "/studio" || url.pathname.startsWith("/studio/")) {
-          const asset = serveStudio(request);
+          const asset = serveStudio(request, this.env.SITE_ORIGIN);
           if (asset) return asset;
         }
       }
@@ -148,8 +186,13 @@ export default class Runtime extends SiteApi {
     return this.drain();
   }
 
-  async drain() {
-    const delivery = notifications(this.env);
-    if (delivery) await Effect.runPromise(delivery.email.drain());
+  async drain(authorize?: (actor: string) => Promise<boolean>) {
+    const { content, notifications: delivery } = assemble(this.env);
+    const { DB, STAFF_PROJECT: project } = this.env;
+    const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
+    await Promise.all([
+      delivery && Effect.runPromise(delivery.email.drain()),
+      content && check && content.drain(check),
+    ]);
   }
 }

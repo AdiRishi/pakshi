@@ -1,6 +1,6 @@
 import type { Control, Draft, FormSummary } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useBlocker, useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { api, can, formsQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
+import { LeaveGuard } from "../components/leave-guard.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
@@ -218,7 +219,7 @@ function Editor({ form, initial, siblings }: EditorProps) {
         </DialogActions>
       </Dialog>
       <Conflict editor={editor} canEdit={canEdit} />
-      <LeaveGuard dirty={dirty} />
+      <LeaveGuard dirty={dirty} help={t("forms.leaveHelp")} />
     </div>
   );
 }
@@ -331,31 +332,6 @@ function Conflict({ editor, canEdit }: { editor: FormEditor; canEdit: boolean })
             {t("forms.keepMine")}
           </Button>
         )}
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-function LeaveGuard({ dirty }: { dirty: boolean }) {
-  const { t } = useTranslation();
-  const { status, proceed, reset } = useBlocker({
-    shouldBlockFn: () => dirty,
-    enableBeforeUnload: () => dirty,
-    withResolver: true,
-  });
-  return (
-    <Dialog
-      open={status === "blocked"}
-      modal="alert"
-      onClose={() => reset?.()}
-      title={t("forms.leaveTitle")}
-      description={t("forms.leaveHelp")}
-    >
-      <DialogActions>
-        <Button onClick={() => proceed?.()}>{t("forms.leave")}</Button>
-        <Button variant="primary" onClick={() => reset?.()}>
-          {t("forms.stay")}
-        </Button>
       </DialogActions>
     </Dialog>
   );

@@ -89,6 +89,7 @@ interface Runtime {
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
+  siteOrigin: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
 }
@@ -96,10 +97,11 @@ interface Runtime {
 function runtimeBindings(runtime: Runtime) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
-  const email = checkEmail({ ...runtime, notify: config.notify });
+  const email = checkEmail({ ...runtime, notify: config.forms?.notify });
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
-    { name: "CONFIG", type: "json", json: config },
+    { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
+    { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },
@@ -146,7 +148,10 @@ interface Gateway {
 type Site = {
   build: ReleaseBuild;
   previous?: ReleaseBuild | undefined;
-} & (Gateway | { name: string; owner: string; service: string; namespace?: never });
+} & (
+  | Gateway
+  | { name: string; owner: string; service: string; release: string; namespace?: never }
+);
 
 export async function stageSite(auth: CloudflareAuth, site: Site) {
   const path = script(site);
@@ -157,7 +162,9 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
     type: "service",
     name: "PAKSHI",
     service,
-    ...(site.namespace === undefined ? { entrypoint: "SiteApi" } : { props: site.props }),
+    ...(site.namespace === undefined
+      ? { entrypoint: "SiteApi", props: { release: site.release } }
+      : { props: site.props }),
   };
   const bindings: WorkerBinding[] = [binding];
   if (site.namespace === undefined)

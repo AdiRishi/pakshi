@@ -125,6 +125,7 @@ export async function openHost(directory: string, setup: boolean) {
       source: await bundle("apps/cloud-api/src/index.ts"),
       bindings: [
         { name: "RELEASES", type: "r2_bucket", bucket_name: resources.bucketName },
+        { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: resources.ticketBucketName },
         {
           name: "PRODUCTION_SITES",
           type: "dispatch_namespace",

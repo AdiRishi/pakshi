@@ -1,23 +1,10 @@
 @import "tailwindcss";
 @import "@fontsource-variable/dm-sans/index.css";
-
-@theme {
-  --color-ink: #102d46;
-  --color-ocean: #1357b0;
-  --font-sans: "DM Sans Variable", sans-serif;
-}
+@import "./theme.css";
 
 @layer base {
-  body {
-    color: var(--color-ink);
-    overflow-wrap: anywhere;
-  }
-
-  h2 {
-    font-size: clamp(1.875rem, 4vw, 2.625rem);
-    font-weight: 750;
-    line-height: 1.1;
-    letter-spacing: -0.055em;
+  html {
+    scroll-padding-top: 1.5rem;
   }
 
   input,
@@ -38,10 +25,83 @@
   button {
     cursor: pointer;
   }
+}
 
-  :focus-visible {
-    outline: 3px solid var(--color-ocean);
-    outline-offset: 3px;
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@layer components {
+  .month-grid {
+    width: 100%;
+    max-width: 22rem;
+    table-layout: fixed;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-slate-600);
+  }
+
+  .month-grid :is(th, td) {
+    height: 2.75rem;
+  }
+
+  .month-grid :is(th, td):nth-child(n + 6) {
+    font-weight: 700;
+    color: var(--color-ink);
+    background: var(--color-foam);
+  }
+
+  .month-grid th:nth-child(6) {
+    border-start-start-radius: 0.75rem;
+  }
+
+  .month-grid th:nth-child(7) {
+    border-start-end-radius: 0.75rem;
+  }
+
+  .month-grid tr:last-child td:nth-child(6) {
+    border-end-start-radius: 0.75rem;
+  }
+
+  .month-grid tr:last-child td:nth-child(7) {
+    border-end-end-radius: 0.75rem;
+  }
+
+  .month-grid a {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: auto;
+    font-weight: 800;
+    color: var(--color-ink);
+    background: var(--color-sun);
+    border-radius: 50%;
+  }
+
+  .month-grid a:hover {
+    color: white;
+    background: var(--color-ink);
+  }
+
+  .day {
+    display: grid;
+    gap: 1rem;
+    padding: 1.25rem;
+    margin-inline: -1.25rem;
+    border-radius: 1rem;
+  }
+
+  .day:target {
+    background: color-mix(in srgb, var(--color-foam) 45%, white);
+  }
+
+  @media (width >= 40rem) {
+    .day {
+      grid-template-columns: 8rem minmax(0, 1fr);
+    }
   }
 }
 

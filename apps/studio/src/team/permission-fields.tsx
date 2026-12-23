@@ -3,13 +3,15 @@ import { useTranslation } from "react-i18next";
 
 import { can } from "../api.ts";
 import { Checkbox } from "../components/checkbox.tsx";
-import { useSession } from "../session.ts";
+import { isUsed, useSession } from "../session.ts";
 
 export const permissionKeys = {
   "inbox.read": "inboxRead",
   "inbox.manage": "inboxManage",
   "forms.edit": "formsEdit",
   "forms.publish": "formsPublish",
+  "content.edit": "contentEdit",
+  "content.publish": "contentPublish",
   "team.manage": "teamManage",
 } as const satisfies Record<Permission, string>;
 
@@ -32,13 +34,14 @@ interface PermissionFieldsProps {
 export function PermissionFields({ value, onChange, error }: PermissionFieldsProps) {
   const { t } = useTranslation();
   const session = useSession();
-  const limited = permissions.some((permission) => !can(session, permission));
+  const used = permissions.filter((permission) => isUsed(session, permission));
+  const limited = used.some((permission) => !can(session, permission));
   return (
     <fieldset>
       <legend className="font-medium">{t("team.access")}</legend>
       {limited && <p className="text-muted mt-1">{t("team.notYours")}</p>}
       <div className="mt-3 grid gap-3.5">
-        {permissions.map((permission) => (
+        {used.map((permission) => (
           <Checkbox
             key={permission}
             label={t(`team.permission.${permissionKeys[permission]}`)}

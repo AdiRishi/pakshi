@@ -16,6 +16,10 @@
     "@pakshi/staff": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
+    "@tiptap/core": "catalog:",
+    "@tiptap/pm": "catalog:",
+    "@tiptap/react": "catalog:",
+    "@tiptap/starter-kit": "catalog:",
     "clsx": "catalog:",
     "i18next": "catalog:",
     "lucide-react": "catalog:",
@@ -34,6 +38,7 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vite-plugin-singlefile": "catalog:",
     "vitest": "catalog:"
   }
 }

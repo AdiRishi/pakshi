@@ -10,10 +10,13 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@pakshi/content-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",
+    "@repo/content-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
     "@repo/forms-contract": "workspace:*",
+    "@repo/module-plan": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/runtime-rpc": "workspace:*",
     "@repo/staff-directory": "workspace:*",

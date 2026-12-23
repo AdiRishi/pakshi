@@ -96,13 +96,24 @@ const withinGrants = `EXISTS (
     )))
 )`;
 
-export function directory(db: D1Database, project: string) {
+export async function canPublish(db: D1Database, project: string, actor: string) {
+  if (actor === "operator") return true;
+  const row = await db
+    .prepare("SELECT owner, permissions FROM staff_member WHERE project = ? AND id = ?")
+    .bind(project, actor)
+    .first<Pick<MemberRow, "owner" | "permissions">>();
+  return (
+    row !== null && (row.owner === 1 || decodeGrants(row.permissions).includes("content.publish"))
+  );
+}
+
+export function directory(db: D1Database, project: string, modules: readonly string[]) {
   async function session(userId: string): Promise<Session | null> {
     const row = await db
       .prepare(`${selectMembers} AND m.user_id = ?`)
       .bind(project, userId)
       .first<MemberRow>();
-    return row && { ...member(row), project };
+    return row && { ...member(row), project, modules: [...modules] };
   }
 
   async function team() {

@@ -1,6 +1,8 @@
+import type { makeContent } from "@pakshi/content-runtime";
 import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
 import { Draft, InboxChange, InboxQuery, PublishInput } from "@repo/forms-contract";
+import type { RuntimeConfig } from "@repo/module-plan";
 import { permitsModule } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import { authorize } from "@repo/staff-directory";
@@ -9,7 +11,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { routeContent } from "./content.ts";
+
 export interface StaffBindings {
+  readonly CONFIG: RuntimeConfig;
+  readonly SITE_ORIGIN?: string;
   readonly DB: D1Database;
   readonly STAFF_TOKEN?: string;
   readonly STAFF_SECRET?: string;
@@ -18,10 +24,13 @@ export interface StaffBindings {
 
 interface StaffServices {
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
-  readonly forms: Pick<
-    ReturnType<typeof makeForms>,
-    "overview" | "draft" | "saveDraft" | "publish" | "list" | "open" | "inbox" | "mark"
-  >;
+  readonly content: ReturnType<typeof makeContent> | undefined;
+  readonly forms:
+    | Pick<
+        ReturnType<typeof makeForms>,
+        "overview" | "draft" | "saveDraft" | "publish" | "list" | "open" | "inbox" | "mark"
+      >
+    | undefined;
   readonly notifications:
     | {
         readonly email: Pick<ReturnType<typeof makeEmail>, "retry">;
@@ -53,27 +62,33 @@ const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
-async function authenticate(request: Request, env: StaffBindings): Promise<Response | "allowed"> {
+async function authenticate(request: Request, env: StaffBindings): Promise<Response | string> {
   const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
   if (!token?.trim()) return unauthorized();
   const trusted = request.headers.has("Authorization");
   if (trusted && !validBearer(request, token)) return unauthorized();
   if (project) {
-    if (trusted && new URL(request.url).pathname !== "/bootstrap") return "allowed";
+    if (trusted && new URL(request.url).pathname !== "/bootstrap") return "operator";
     if (!secret?.trim()) return unauthorized();
-    const access = await authorize(request, { db: env.DB, secret, project, trusted });
-    return access instanceof Response ? access : "allowed";
+    const access = await authorize(request, {
+      db: env.DB,
+      secret,
+      project,
+      trusted,
+      modules: Object.keys(env.CONFIG),
+    });
+    return access instanceof Response ? access : access.id;
   }
 
   if (!trusted) return unauthorized();
   const id = request.headers.get("X-Pakshi-Staff");
   const grants = request.headers.get("X-Pakshi-Permissions");
-  if (id === null && grants === null) return "allowed";
+  if (id === null && grants === null) return "operator";
   const permissions = decodeGrants(grants ?? "");
   if (!id || Option.isNone(permissions) || !permitsModule(request, permissions.value)) {
     return new Response("Forbidden", { status: 403 });
   }
-  return "allowed";
+  return id;
 }
 
 const notFound = () => new Response("Not found", { status: 404 });
@@ -84,7 +99,9 @@ function result<A>(value: A | null) {
 
 const route = Effect.fnUntraced(function* (
   request: Request,
-  { initialize, forms, notifications }: StaffServices,
+  { initialize, forms, content, notifications }: StaffServices,
+  env: StaffBindings,
+  actor: string,
 ) {
   const { method } = request;
   const { pathname, searchParams } = new URL(request.url);
@@ -95,6 +112,30 @@ const route = Effect.fnUntraced(function* (
       onFailure: (error) => new Response(error.message, { status: 400 }),
     });
   }
+  if (
+    pathname === "/preview-release" &&
+    method === "POST" &&
+    actor === "operator" &&
+    env.STAFF_PROJECT &&
+    content
+  ) {
+    const release = request.headers.get("X-Pakshi-Release");
+    if (!release) return new Response("Missing release", { status: 400 });
+    yield* Effect.promise(() => content.setPreviewRelease(release));
+    return new Response(release);
+  }
+  if (pathname === "/modules" && method === "GET") return Response.json(Object.keys(env.CONFIG));
+  if (pathname === "/content" && method === "GET") return Response.json(env.CONFIG.content ?? null);
+  if (pathname.startsWith("/content/") && content && env.CONFIG.content) {
+    return yield* routeContent({
+      request,
+      config: env.CONFIG.content,
+      content,
+      actor,
+      siteOrigin: env.SITE_ORIGIN,
+    });
+  }
+  if (!forms) return notFound();
   if (pathname === "/submissions" && method === "GET") {
     return Response.json(yield* forms.list());
   }
@@ -148,14 +189,14 @@ export async function handleStaff(
 ) {
   const access = await authenticate(request, env);
   const response =
-    access === "allowed"
-      ? await Effect.runPromise(
-          Effect.match(route(request, services()), {
+    access instanceof Response
+      ? access
+      : await Effect.runPromise(
+          Effect.match(route(request, services(), env, access), {
             onSuccess: (response) => response,
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),
-        )
-      : access;
+        );
   response.headers.set("Cache-Control", "no-store");
   return response;
 }

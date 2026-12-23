@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { FormsConfig } from "@repo/forms-contract";
+import type { RuntimeConfig } from "@repo/module-plan";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -22,13 +22,14 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   const vite = await siteVite();
   const siteConfig = built ? await loadPreview() : await loadSiteConfig();
   const buildId = "id" in siteConfig ? siteConfig.id : runId;
-  let current = siteConfig.forms;
+  let current = siteConfig.runtime;
+  let siteOrigin: string | undefined;
   let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
 
-  function options(module: FormsConfig): MiniflareOptions {
+  function options(config: RuntimeConfig): MiniflareOptions {
     return {
       host: "127.0.0.1",
       port: 0,
@@ -49,7 +50,8 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
             env: {
               DB: { type: "d1", id: "site" },
               MODE: { type: "text", value: "simulated" },
-              CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(module) },
+              CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
+              ...(siteOrigin && { SITE_ORIGIN: { type: "text", value: siteOrigin } }),
               RUN_ID: { type: "text", value: runId },
               STAFF_PROJECT: { type: "text", value: "local" },
               STAFF_SECRET: { type: "text", value: staffSecret },
@@ -80,7 +82,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   async function reload() {
     const next = await loadSiteConfig();
     dependencies = next.dependencies;
-    const updated = next.forms;
+    const updated = next.runtime;
     try {
       await runtime.setOptions(options(updated));
       await initialize();
@@ -147,20 +149,23 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
 
   const site = server.resolvedUrls?.local[0];
   if (!site) throw new Error("Vite did not start a local server.");
+  // Vite picks its port after connecting to the Runtime through the dev registry.
+  siteOrigin = new URL(site).origin;
+  await runtime.setOptions(options(current));
   const response = await fetch(new URL("/api/ready", site));
   if (!response.ok || (await response.text()) !== runId) {
     throw new Error("The site failed to read from this run's Runtime.");
   }
 
   async function deliver() {
-    if (!current.notify) return;
+    if (!current.forms?.notify && !current.content) return;
     const worker = await runtime.getWorker();
     await worker.scheduled();
   }
   const timer = setInterval(() => {
     pending = pending
       .then(deliver)
-      .catch((error) => console.error("Failed to process notifications", error));
+      .catch((error) => console.error("Failed to run scheduled work", error));
   }, 1000);
   startup.defer(() => {
     clearInterval(timer);
@@ -169,5 +174,13 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
 
   writeFileSync(headerFile, `Authorization: ${authorization}`, { mode: 0o600 });
   const resources = startup.move();
-  return { site, staff, headerFile, runId, buildId, close: () => resources.disposeAsync() };
+  return {
+    site,
+    staff,
+    headerFile,
+    runId,
+    buildId,
+    modules: Object.keys(current),
+    close: () => resources.disposeAsync(),
+  };
 }

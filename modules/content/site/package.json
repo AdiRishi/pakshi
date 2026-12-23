@@ -12,9 +12,9 @@
     "linkDirectory": false
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
     "compile": "build-package",
-    "test": "check-package"
+    "test": "check-package && node --test tests/**/*.test.ts"
   },
   "dependencies": {
     "pakshi": "workspace:*"
@@ -23,6 +23,7 @@
     "@repo/content-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }
