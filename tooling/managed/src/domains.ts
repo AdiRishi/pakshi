@@ -187,12 +187,12 @@ export async function manageDomain(args: string[], host: Operator) {
   let { providerId } = binding;
   if (action === "detach") {
     if (providerId) {
-      if (routed)
-        await api.setDomain(
-          project,
-          { action: "detach", hostname, generation, providerId },
-          activationToken,
-        );
+      // Revoke the generation even if an activation timed out before writing its claim.
+      await api.setDomain(
+        project,
+        { action: "detach", hostname, generation, providerId, previousGeneration },
+        activationToken,
+      );
       await provider.detach(target, providerId);
     }
     db.prepare("DELETE FROM domains WHERE hostname=?").run(hostname);

@@ -7,12 +7,7 @@ import { bindingId, type DomainTarget, type DomainStatus, domainTargetSchema } f
 import { ownershipRecord } from "./normalize.ts";
 
 export { normalizeHostname, ownershipRecord } from "./normalize.ts";
-export {
-  type DomainTarget,
-  type DomainStatus,
-  domainTargetSchema,
-  domainStatusSchema,
-} from "./contract.ts";
+export { type DomainTarget, type DomainStatus, domainTargetSchema } from "./contract.ts";
 
 interface ProviderOptions {
   send?: typeof fetch;

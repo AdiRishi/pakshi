@@ -87,8 +87,6 @@ async function main() {
     hostname !== control.projects.find((p) => p.project === project)?.hostname
   )
     throw new Error("Project ownership, hosting or permissions changed.");
-  if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())
-    throw new Error("Preview expired.");
   const runtime = runtimeName(target);
   const namespace = resources[environment];
   const runId = runtime + "-" + host.host;
@@ -133,6 +131,8 @@ async function main() {
     console.log(JSON.stringify(result));
     return;
   }
+  if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())
+    throw new Error("Preview expired.");
   if (!selection)
     throw new Error(action === "invite-owner" ? "Provide an email address." : "Choose a build.");
   const staff = url + "/projects/" + project + "/staff/";

@@ -17,10 +17,9 @@ export const domainTargetSchema = z.discriminatedUnion("kind", [
 ]);
 export type DomainTarget = z.infer<typeof domainTargetSchema>;
 
-export const domainStatusSchema = z.strictObject({
-  active: z.boolean(),
-  hostnameStatus: z.string(),
-  certificateStatus: z.string(),
-  records: z.array(z.strictObject({ type: z.string(), name: z.string(), value: z.string() })),
-});
-export type DomainStatus = z.infer<typeof domainStatusSchema>;
+export interface DomainStatus {
+  active: boolean;
+  hostnameStatus: string;
+  certificateStatus: string;
+  records: { type: string; name: string; value: string }[];
+}

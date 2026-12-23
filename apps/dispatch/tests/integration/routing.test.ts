@@ -173,6 +173,22 @@ const alias = { ...domain("trails.example.com"), primary: primary.hostname };
 const detach = { ...primary, action: "detach" } as const;
 const custom = "https://" + primary.hostname;
 
+it("rejects delayed activations after an operator revokes a pending attachment", async () => {
+  expect(await setDomain(env.ROUTES, production, detach)).toMatchObject({ state: "detached" });
+  expect(await setDomain(env.ROUTES, production, primary)).toBeNull();
+  const retry = { ...domain(primary.hostname), previousGeneration: primary.generation };
+  expect(await setDomain(env.ROUTES, production, { ...retry, action: "detach" })).toMatchObject({
+    state: "detached",
+  });
+  expect(await setDomain(env.ROUTES, production, retry)).toBeNull();
+  expect(
+    await setDomain(env.ROUTES, production, {
+      ...domain(primary.hostname),
+      previousGeneration: retry.generation,
+    }),
+  ).toMatchObject({ state: "active" });
+});
+
 it("allows one owner to win a simultaneous claim and rejects a stale release of the name", async () => {
   const claims = await Promise.all(
     [production, second].map((route) => setDomain(env.ROUTES, route, primary)),

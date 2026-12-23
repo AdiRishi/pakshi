@@ -19,7 +19,11 @@ export const domainChangeSchema = z.discriminatedUnion("action", [
     primary: customHostnameSchema.optional(),
     previousGeneration: z.uuid().optional(),
   }),
-  z.strictObject({ ...resource, action: z.literal("detach") }),
+  z.strictObject({
+    ...resource,
+    action: z.literal("detach"),
+    previousGeneration: z.uuid().optional(),
+  }),
 ]);
 export type DomainChange = z.infer<typeof domainChangeSchema>;
 
@@ -90,16 +94,17 @@ export async function setDomain(bucket: R2Bucket, route: Route, change: DomainCh
   const current = claims.get(hostname);
   let next: DomainClaim;
 
-  if (change.action === "detach" || current?.state === "active") {
+  if (current && (current.state === "active" || current.generation === generation)) {
     if (
-      !current ||
       !matchesDomain(current, route) ||
       current.generation !== generation ||
       current.providerId !== providerId
     )
       return null;
     if (change.action === "activate") {
-      return current.primary?.hostname === change.primary ? current : null;
+      return current.state === "active" && current.primary?.hostname === change.primary
+        ? current
+        : null;
     }
     if (current.state === "detached") return current;
     for (const claim of claims.values()) {
@@ -107,8 +112,7 @@ export async function setDomain(bucket: R2Bucket, route: Route, change: DomainCh
     }
     next = { ...current, state: "detached" };
   } else {
-    if (current?.generation !== change.previousGeneration || current?.generation === generation)
-      return null;
+    if (current?.generation !== change.previousGeneration) return null;
     next = {
       hostname,
       generation,
@@ -117,14 +121,14 @@ export async function setDomain(bucket: R2Bucket, route: Route, change: DomainCh
       owner: route.owner,
       project: route.project,
       environment: route.environment,
-      state: "active",
+      state: change.action === "activate" ? "active" : "detached",
     };
-    if (change.primary) {
+    if (change.action === "activate" && change.primary) {
       const target = claims.get(change.primary);
       if (!target || target.state !== "active" || target.primary || !matchesDomain(target, route))
         return null;
       next.primary = { hostname: target.hostname, generation: target.generation };
-    } else {
+    } else if (change.action === "activate") {
       for (const claim of claims.values()) {
         if (claim.state === "active" && !claim.primary && claim.project === route.project)
           return null;

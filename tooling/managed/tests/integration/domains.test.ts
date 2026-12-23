@@ -69,7 +69,8 @@ function installation(context: TestContext) {
     const change = domainChangeSchema.parse(await request.json());
     assert.equal(change.hostname, name);
     const { generation, providerId } = change;
-    if (change.action === "activate") assert.equal(change.previousGeneration, claim?.generation);
+    if (change.action === "activate" || !claim)
+      assert.equal(change.previousGeneration, claim?.generation);
     else assert.equal(generation, claim?.generation);
     const next: DomainClaim = {
       state: change.action === "activate" ? "active" : "detached",
@@ -251,4 +252,14 @@ await test("an outdated challenge cannot reclaim a name after another owner has 
   assert.equal(bindings.size, 0);
   await run(["detach", hostname]);
   assert.notEqual(await prove(attach), previous);
+});
+
+await test("disconnecting an unconfirmed binding revokes it before a fresh proof can be issued", async (context) => {
+  const { run, prove, claims, bindings } = installation(context);
+  const proof = await prove(attach);
+  assert.equal((await run(["verify", hostname])).status, "pending");
+  await run(["detach", hostname]);
+  assert.equal(claims.get(hostname)?.state, "detached");
+  assert.equal(bindings.has(hostname), false);
+  assert.notEqual(await prove(attach), proof);
 });
