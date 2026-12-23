@@ -91,6 +91,10 @@ export async function initialize(db: D1Database, config: ContentConfig) {
       target TEXT NOT NULL REFERENCES content_entries(id),
       PRIMARY KEY (collection,id,locale,field,position)
     ) STRICT`,
+    `CREATE TABLE IF NOT EXISTS content_preview_release (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1), release TEXT NOT NULL
+    ) STRICT`,
+    "INSERT OR IGNORE INTO content_preview_release VALUES (1, '')",
     `CREATE TABLE IF NOT EXISTS content_previews (
       digest TEXT PRIMARY KEY, id TEXT NOT NULL REFERENCES content_entries(id),
       locale TEXT NOT NULL, version TEXT NOT NULL, expires_at INTEGER NOT NULL

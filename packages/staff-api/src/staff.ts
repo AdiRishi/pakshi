@@ -112,6 +112,18 @@ const route = Effect.fnUntraced(function* (
       onFailure: (error) => new Response(error.message, { status: 400 }),
     });
   }
+  if (
+    pathname === "/preview-release" &&
+    method === "POST" &&
+    actor === "operator" &&
+    env.STAFF_PROJECT &&
+    content
+  ) {
+    const release = request.headers.get("X-Pakshi-Release");
+    if (!release) return new Response("Missing release", { status: 400 });
+    yield* Effect.promise(() => content.setPreviewRelease(release));
+    return new Response(release);
+  }
   if (pathname === "/modules" && method === "GET") return Response.json(Object.keys(env.CONFIG));
   if (pathname === "/content" && method === "GET") return Response.json(env.CONFIG.content ?? null);
   if (pathname.startsWith("/content/") && content && env.CONFIG.content) {

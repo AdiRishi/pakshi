@@ -85,6 +85,7 @@ async function runSite<A>(operation: Effect.Effect<A>) {
 const isIdentifier = Schema.is(Schema.NonEmptyString);
 const decodeSubmission = Schema.decodeOption(SubmitInput);
 
+const releaseProps = Schema.is(Schema.Struct({ release: Schema.NonEmptyString }));
 const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
 
 async function readContent<A>(
@@ -111,7 +112,10 @@ export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract,
 
   async contentPreview(token: string, fallback?: boolean): Promise<Entry | null> {
     if (!isToken(token)) return null;
-    return readContent(this.env, (content) => content.preview(token, fallback === true));
+    const props = this.ctx.props;
+    const release = releaseProps(props) ? props.release : "";
+    if (this.env.STAFF_ORIGIN && !release) return null;
+    return readContent(this.env, (content) => content.preview(token, fallback === true, release));
   }
 
   override fetch(request: Request): Response | Promise<Response> {

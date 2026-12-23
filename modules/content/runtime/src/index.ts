@@ -165,12 +165,24 @@ export function makeContent(db: D1Database, config: ContentConfig) {
     return issued.meta.changes ? { token, expiresAt } : null;
   }
 
-  async function preview(token: string, fallback = false) {
+  async function setPreviewRelease(release: string) {
+    await db.batch([
+      db
+        .prepare(
+          "DELETE FROM content_previews WHERE (SELECT release FROM content_preview_release) <> ?",
+        )
+        .bind(release),
+      db.prepare("UPDATE content_preview_release SET release=? WHERE singleton=1").bind(release),
+    ]);
+  }
+
+  async function preview(token: string, fallback = false, release = "") {
     const grant = await db
       .prepare(
-        "DELETE FROM content_previews WHERE digest=? AND expires_at>? RETURNING id,locale,version",
+        `DELETE FROM content_previews WHERE digest=? AND expires_at>?
+        AND (SELECT release FROM content_preview_release)=? RETURNING id,locale,version`,
       )
-      .bind(await digest(token), Date.now())
+      .bind(await digest(token), Date.now(), release)
       .first<{ id: string; locale: string; version: string }>();
     if (!grant) return null;
     const record = await db
@@ -201,6 +213,7 @@ export function makeContent(db: D1Database, config: ContentConfig) {
     list,
     get,
     drain,
+    setPreviewRelease,
     issuePreview,
     preview,
     async draft(name: string, id: string, locale: string) {

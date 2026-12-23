@@ -85,6 +85,8 @@ function cloud(context: TestContext) {
         if (request.headers.get("authorization") !== authorization)
           return new Response(null, { status: 401 });
         if (url.pathname === "/initialize" && request.method === "POST") return new Response(runId);
+        if (url.pathname === "/preview-release" && request.method === "POST")
+          return new Response(request.headers.get("X-Pakshi-Release"));
         if (url.pathname === "/modules") return Response.json([]);
       }
       if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {

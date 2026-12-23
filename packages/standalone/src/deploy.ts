@@ -200,10 +200,12 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   await probe(host.fetch, new URL("/modules", staff), { headers });
   let live: Deployment;
   const retry = current?.unconfirmed && current.buildId === build.id;
+  const history = retry ? releases.slice(0, -1) : releases;
+  const release = build.id + ":" + (history.length + 1);
   if (retry) {
     live = { versionId: current.versionId, id: current.id };
   } else {
-    const siteOptions = { name, owner, build, service: runtimeName };
+    const siteOptions = { name, owner, build, service: runtimeName, release };
     const versionId = await host.stageSite(
       auth,
       previous ? { ...siteOptions, previous } : siteOptions,
@@ -222,7 +224,17 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   await probe(host.fetch, new URL(site), {});
   await verify(name, live);
   await verify(runtimeName, deployedRuntime);
-  const history = retry ? releases.slice(0, -1) : releases;
+  if (build.config.content) {
+    await probe(
+      host.fetch,
+      new URL("/preview-release", staff),
+      {
+        method: "POST",
+        headers: { ...headers, "X-Pakshi-Release": release },
+      },
+      release,
+    );
+  }
   ledger.save({ switching: null, releases: [...history, { ...live, buildId: build.id }] });
   return {
     accountId,

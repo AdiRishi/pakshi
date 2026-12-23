@@ -133,6 +133,20 @@ it("consumes a preview once and rejects a link after its draft changes", async (
   expect(await content.get(name, entry.id, {})).toBeNull();
 });
 
+it("invalidates outstanding previews on deployment and refuses requests from previous site bindings", async () => {
+  const entry = await create();
+  await content.setPreviewRelease("calendar:1");
+  const before = await content.issuePreview(name, entry);
+  assert(before);
+  await content.setPreviewRelease("redesign:2");
+  expect(await content.preview(before.token, false, "redesign:2")).toBeNull();
+  const current = await content.issuePreview(name, entry);
+  assert(current);
+  expect(await content.preview(current.token, false, "calendar:1")).toBeNull();
+  await content.setPreviewRelease("redesign:2");
+  expect(await content.preview(current.token, false, "redesign:2")).toMatchObject({ data: walk });
+});
+
 it("publishes the scheduled snapshot once without discarding subsequent drafts", async () => {
   const entry = await create();
   const at = Date.now() + 60_000;

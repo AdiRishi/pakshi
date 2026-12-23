@@ -148,7 +148,10 @@ interface Gateway {
 type Site = {
   build: ReleaseBuild;
   previous?: ReleaseBuild | undefined;
-} & (Gateway | { name: string; owner: string; service: string; namespace?: never });
+} & (
+  | Gateway
+  | { name: string; owner: string; service: string; release: string; namespace?: never }
+);
 
 export async function stageSite(auth: CloudflareAuth, site: Site) {
   const path = script(site);
@@ -159,7 +162,9 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
     type: "service",
     name: "PAKSHI",
     service,
-    ...(site.namespace === undefined ? { entrypoint: "SiteApi" } : { props: site.props }),
+    ...(site.namespace === undefined
+      ? { entrypoint: "SiteApi", props: { release: site.release } }
+      : { props: site.props }),
   };
   const bindings: WorkerBinding[] = [binding];
   if (site.namespace === undefined)

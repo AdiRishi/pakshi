@@ -106,6 +106,7 @@ test("staging preserves both browser releases and gives the site only the privat
     name: "walks",
     owner,
     service: "walks-runtime",
+    release: "deployment-1",
     build: build("DWWq-3Ak"),
     previous: sealBuild({
       ...previous,
@@ -123,7 +124,13 @@ test("staging preserves both browser releases and gives the site only the privat
     main_module: "server.mjs",
     assets: { jwt: "complete" },
     bindings: [
-      { name: "PAKSHI", type: "service", service: "walks-runtime", entrypoint: "SiteApi" },
+      {
+        name: "PAKSHI",
+        type: "service",
+        service: "walks-runtime",
+        entrypoint: "SiteApi",
+        props: { release: "deployment-1" },
+      },
       { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build("DWWq-3Ak").id },
     ],
   });
