@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-import { deploymentRuntime } from "@repo/runtime-assembly";
 import { captureBuild, loadBuild } from "@repo/site-build";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { version } from "../package.json";
 import { owner, studioAccess } from "./studio.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
@@ -71,7 +71,9 @@ async function publishSite(
   const options = {
     accountId,
     name,
-    runtimeSource: await deploymentRuntime(runtimeSource, selected.config, catalogue),
+    runtimeSource,
+    runtimeMajor: Number.parseInt(version, 10),
+    catalogue,
     build: selected,
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
     webhook: simulateEmail ? undefined : webhook,

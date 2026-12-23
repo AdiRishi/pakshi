@@ -47,7 +47,13 @@ function save(layout: string, config: ReleaseBuild["config"] = { forms }) {
 }
 
 function publish(build: ReleaseBuild) {
-  return { ...target, runtimeSource: "trusted", mode: "simulated" as const, build };
+  return {
+    ...target,
+    runtimeSource: "trusted",
+    runtimeMajor: 0,
+    mode: "simulated" as const,
+    build,
+  };
 }
 
 type Host = NonNullable<Parameters<typeof deploy>[1]>;
@@ -62,6 +68,7 @@ function cloud(context: TestContext) {
   mkdirSync(".pakshi/builds", { recursive: true });
   const active = new Map<string, { id: string; versionId: string }>();
   const builds = new Map<string, ReleaseBuild>();
+  const sources = new Map<string, string>();
   let runId = "";
   let authorization = "";
   const resetToken = randomUUID();
@@ -92,7 +99,15 @@ function cloud(context: TestContext) {
         throw new Error("The Site Worker has no deployment for the binding.");
       runId = runtime.runId;
       authorization = "Bearer " + runtime.staffToken;
-      return randomUUID();
+      const versionId = randomUUID();
+      sources.set(versionId, runtime.source);
+      return versionId;
+    },
+    async readRuntimeSource(_auth, name, versionId) {
+      const source = sources.get(versionId);
+      if (!source || active.get(name)?.versionId !== versionId)
+        throw new Error("Missing Runtime source");
+      return source;
     },
     async activateWorker(_auth, { name, versionId }) {
       active.set(name, { id: randomUUID(), versionId });
@@ -131,7 +146,7 @@ function cloud(context: TestContext) {
       return new Response(null, { status: 404 });
     },
   };
-  return { host, active, builds, resetToken };
+  return { host, active, builds, sources, resetToken };
 }
 
 await test("writes the selected member's reset link only to a private file for the verified Runtime", async (context) => {
@@ -181,6 +196,64 @@ await test("a lost Site binding activation still produces just one public releas
   assert.equal(release.buildId, build.id);
   assert.ok(active.has(target.name));
   await assert.rejects(rollback(target, host), /earlier build/);
+});
+
+await test("a newer CLI can publish new site code without changing the installed Runtime or mode", async (context) => {
+  const { host } = cloud(context);
+  const first = await deploy(publish(save("calendar")), host);
+  const options = { ...publish(save("map")), runtimeSource: "a newer Runtime" };
+  const next = await deploy(options, host);
+  assert.equal(next.runtimeVersion, first.runtimeVersion);
+  assert.notEqual(next.siteVersion, first.siteVersion);
+  assert.equal(next.runId, first.runId);
+  await assert.rejects(deploy({ ...options, mode: "production" }, host), /provider settings/u);
+});
+
+async function legacyInstallation(context: TestContext) {
+  const cloudflare = cloud(context);
+  const { host, active } = cloudflare;
+  const options = {
+    ...publish(save("members", { auth: { id: "auth" } })),
+    mode: "production" as const,
+    authEmailFrom: "members@example.com",
+  };
+  const first = await deploy(options, host);
+  const live = active.get("walks-runtime");
+  assert.ok(live);
+  const runtime = {
+    ...live,
+    runId: first.runId,
+    buildId: first.buildId,
+    siteAuth: true,
+    fingerprint: "a30d02fc6d4c76de84f426b3286e0d003635df76a951790f14ebdcc733ce4f27",
+  };
+  using db = new DatabaseSync(join(first.stateDirectory, "ledger.sqlite"));
+  db.prepare("UPDATE ledger SET state = json_set(state, '$.runtime', json(?))").run(
+    JSON.stringify(runtime),
+  );
+  return { ...cloudflare, options, first };
+}
+
+await test("legacy provider settings require proof against the recorded Worker code before a new CLI can publish", async (context) => {
+  const { host, options, first, sources } = await legacyInstallation(context);
+  const newer = { ...options, runtimeSource: "newer" };
+  await assert.rejects(
+    deploy({ ...newer, authEmailFrom: "other@example.com" }, host),
+    /provider settings/u,
+  );
+  sources.set(first.runtimeVersion, "wrong source");
+  await assert.rejects(deploy(newer, host), /provider settings/u);
+  sources.set(first.runtimeVersion, "trusted");
+  const next = await deploy(newer, host);
+  assert.equal(next.runtimeVersion, first.runtimeVersion);
+  assert.equal(next.deployment, 2);
+  sources.clear();
+  const later = await deploy({ ...options, runtimeSource: "later" }, host);
+  assert.equal(later.runtimeVersion, first.runtimeVersion);
+  await assert.rejects(
+    deploy({ ...newer, authEmailFrom: "other@example.com" }, host),
+    /provider settings/u,
+  );
 });
 
 await test("a retry keeps its provisioned database and rollback uses the sealed build and current Runtime", async (context) => {

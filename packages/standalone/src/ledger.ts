@@ -22,14 +22,23 @@ const release = Schema.Struct({
   unconfirmed: Schema.optionalKey(Schema.Literal(true)),
   buildId: Schema.NonEmptyString,
 });
-const runtime = Schema.Struct({
+const runtimeFields = {
   siteAuth: Schema.optionalKey(Schema.Literal(true)),
   versionId: Schema.NonEmptyString,
   id: Schema.NullOr(Schema.NonEmptyString),
   runId: Schema.NonEmptyString,
-  fingerprint: Schema.NonEmptyString,
   buildId: Schema.NonEmptyString,
-});
+};
+const runtime = Schema.Union([
+  Schema.Struct({
+    ...runtimeFields,
+    major: Schema.Natural,
+    sdk: Schema.Literal("modules-v2"),
+    providerFingerprint: Schema.NonEmptyString,
+  }),
+  Schema.Struct({ ...runtimeFields, fingerprint: Schema.NonEmptyString }),
+]);
+export type Runtime = typeof runtime.Type;
 const ledger = Schema.Struct({
   accountId: Schema.NonEmptyString,
   name: Schema.NonEmptyString,

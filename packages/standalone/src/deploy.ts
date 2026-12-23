@@ -1,29 +1,27 @@
 import { randomUUID } from "node:crypto";
 
 import { checkCompatibility, issuePasswordReset, probe, verifyAssets } from "@repo/deploy";
-import type { EmailRoute } from "@repo/email-provider";
 import { hasScheduledWork } from "@repo/module-plan";
 import { cloudflareToken, provisionDatabase, provisionBuckets } from "@repo/provision";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import {
   activeDeployment,
   activateWorker,
-  checkProviders,
   cloudflare,
   CloudflareError,
   configureWorker,
   getSubdomain,
-  runtimeFingerprint,
+  readRuntimeSource,
   stageRuntime,
   stageSite,
   stageSiteTarget,
-  type WebhookSettings,
 } from "@repo/publish-worker";
 import type { ReleaseBuild } from "@repo/release-format";
 import { loadBuild } from "@repo/site-build";
 import * as Schema from "effect/Schema";
 
 import { openLedger, verifyDeployment, type Deployment, type Target } from "./ledger.ts";
+import { runtimeSettings, type RuntimeOptions } from "./runtime.ts";
 
 const cloudflareHost = {
   cloudflareToken,
@@ -34,27 +32,20 @@ const cloudflareHost = {
   cloudflare,
   configureWorker,
   getSubdomain,
+  readRuntimeSource,
   stageRuntime,
   stageSite,
   stageSiteTarget,
   fetch,
 };
 
-interface Publish extends Target {
-  build: ReleaseBuild;
-  runtimeSource: string;
-  mode: "production" | "simulated";
-  email?: EmailRoute;
-  webhook?: WebhookSettings | undefined;
-  authEmailFrom?: string | undefined;
-}
+type Publish = RuntimeOptions & { build: ReleaseBuild };
 interface Rollback extends Target {
   buildId?: string;
 }
 
-export async function deploy(options: Publish, host = cloudflareHost) {
-  const providers = checkProviders({ ...options, config: options.build.config });
-  return release({ ...options, ...providers }, host);
+export function deploy(options: Publish, host = cloudflareHost) {
+  return release(options, host);
 }
 
 export function rollback(options: Rollback, host = cloudflareHost) {
@@ -101,18 +92,21 @@ export async function resetStaffPassword(
 }
 
 async function release(options: Publish | Rollback, host: typeof cloudflareHost) {
+  const settings = "build" in options ? runtimeSettings(options, options.build.config) : undefined;
   using resources = new DisposableStack();
   const ledger = openLedger(resources, options);
   const { accountId, name } = options;
   const { owner, switching } = ledger.state;
   let runtime = ledger.state.runtime;
-  if ("build" in options && runtime && runtime.fingerprint !== runtimeFingerprint(options)) {
-    throw new Error(
-      "The Runtime or its provider settings have changed. Keep the deployed Runtime and settings for a site release.",
-    );
-  }
+  const source = !runtime && settings ? await settings.assemble() : undefined;
   const auth = { accountId, token: await host.cloudflareToken(accountId) };
   const { runtimeName, site, staff } = addresses(name, await host.getSubdomain(auth));
+  if (settings && runtime) {
+    const { versionId } = runtime;
+    runtime = await settings.verify(runtime, ledger.staffToken, () =>
+      host.readRuntimeSource(auth, runtimeName, versionId),
+    );
+  }
 
   async function verify(worker: string, expected?: Deployment) {
     verifyDeployment(worker, await host.activeDeployment(auth, worker, owner), expected);
@@ -195,36 +189,31 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   }
 
   if (!runtime) {
-    if (!("build" in options)) throw new Error("No live Runtime to roll back against.");
+    if (!settings || source === undefined) throw new Error("No live Runtime to roll back against.");
     const runId = randomUUID();
     const trusted = {
       project: name,
       staffOrigin: new URL(staff).origin,
       siteOrigin: new URL(site).origin,
-      mode: options.mode,
       name: runtimeName,
-      source: options.runtimeSource,
+      source,
       owner,
       databaseId: database.databaseId,
       ...(await host.provisionBuckets({ accountId, name, stateDirectory }, build.config)),
       config: build.config,
       ...runtimeSecrets(build.config, stateDirectory),
-      authEmailFrom: options.authEmailFrom,
-      webhook: options.webhook,
+      ...settings.providers,
       staffToken,
       runId,
     };
-    const versionId = await host.stageRuntime(
-      auth,
-      options.email ? { ...trusted, email: options.email } : trusted,
-    );
+    const versionId = await host.stageRuntime(auth, trusted);
     await verify(runtimeName);
     runtime = {
       id: null,
       versionId,
       runId,
       buildId: build.id,
-      fingerprint: runtimeFingerprint(options),
+      ...settings.identity(staffToken),
       ...(build.config.auth && { siteAuth: true }),
     };
     ledger.save({ runtime });
@@ -234,6 +223,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (runtime.id) {
     deployedRuntime = { id: runtime.id, versionId: runtime.versionId };
     await verify(runtimeName, deployedRuntime);
+    if (runtime !== ledger.state.runtime) ledger.save({ runtime });
   } else {
     deployedRuntime = await resolveActivation(runtimeName, runtime.versionId, "only");
     await host.configureWorker(auth, {
