@@ -149,6 +149,57 @@ export const en = {
     resending: "Sending the notification again",
     resendFailed: "The notification wasn't sent",
     resendNotNeeded: "This notification no longer needs sending",
+    export: {
+      title: "Download requests",
+      help: "Each download covers one form.",
+      scope: {
+        active: "It includes every request that isn't archived.",
+        unread: "It includes unread requests only.",
+        archived: "It includes archived requests only.",
+        all: "It includes every request, archived or not.",
+      },
+      search: "Only those that match “{{q}}” are included.",
+    },
+    delete: {
+      help: "Archiving keeps a request. Deleting removes it for good.",
+      action: "Delete request",
+      title: "Delete request {{receipt}}?",
+      titleFrom: "Delete the request from {{contact}}?",
+      confirmHelp_zero: "Its answers are deleted permanently. You can't undo this.",
+      confirmHelp_one:
+        "Its answers and {{count}} attached file are deleted permanently. You can't undo this.",
+      confirmHelp_other:
+        "Its answers and {{count}} attached files are deleted permanently. You can't undo this.",
+      copies: "Older backups and earlier downloads may still contain it.",
+      messages: "Messages already sent can't be recalled.",
+      confirm: "Delete permanently",
+      done: "Request deleted",
+      failed: "The request wasn't deleted",
+    },
+    keep: {
+      title: "Keep requests",
+      help: "Choose how long the site keeps the requests that visitors send.",
+      label: "Keep requests",
+      period: {
+        month: "30 days",
+        quarter: "90 days",
+        year: "1 year",
+        forever: "Until someone deletes them",
+      },
+      periodHelp:
+        "The site deletes older requests on a schedule, so some may stay a little longer.",
+      foreverHelp: "The site never deletes requests by itself.",
+      save: "Save",
+      saved: "Retention period updated",
+      failed: "The retention period wasn't changed",
+      confirmTitle: "Delete requests older than {{period}}?",
+      confirmHelp:
+        "This applies to {{form}}, including requests you already have. Their answers and attached files are deleted permanently.",
+      schedule:
+        "Older requests become eligible when you save. The site deletes them on a schedule, so they may not all go at once.",
+      copies: "Older backups and earlier downloads may still contain them.",
+      confirm: "Save and delete",
+    },
   },
   forms: {
     title: "Forms",
@@ -647,6 +698,7 @@ export const en = {
     permission: {
       inboxRead: "Read the inbox",
       inboxManage: "Manage requests",
+      inboxDelete: "Delete requests",
       formsEdit: "Edit forms",
       formsPublish: "Publish forms",
       contentEdit: "Edit content",
@@ -655,8 +707,9 @@ export const en = {
       teamManage: "Manage the team",
     },
     permissionHelp: {
-      inboxRead: "See what visitors send.",
+      inboxRead: "See and download what visitors send.",
       inboxManage: "Archive requests, mark them read and resend notifications.",
+      inboxDelete: "Delete requests permanently and choose how long the site keeps them.",
       formsEdit: "Change questions and save drafts.",
       formsPublish: "Put a saved draft live on the site.",
       contentEdit: "Write entries and translations, and save drafts.",

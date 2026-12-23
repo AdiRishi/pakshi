@@ -1,0 +1,168 @@
+import type { FormSummary, RetentionDays } from "@pakshi/staff";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarClock } from "lucide-react";
+import { useState, type SubmitEvent } from "react";
+import { useTranslation } from "react-i18next";
+
+import { api, can, describeError, retentionQuery } from "../api.ts";
+import { Button, IconButton } from "../components/button.tsx";
+import { Dialog, DialogActions } from "../components/dialog.tsx";
+import { Field } from "../components/field.tsx";
+import { Select } from "../components/select.tsx";
+import { LoadFailed } from "../components/states.tsx";
+import { toasts } from "../components/toasts.tsx";
+import { displayName } from "../format.ts";
+import { useSession } from "../session.ts";
+import { Consequences } from "./consequences.tsx";
+import { useInbox } from "./inbox-data.ts";
+import { periods, shortens } from "./retention.ts";
+
+export function KeepRequests({ forms }: { forms: readonly FormSummary[] }) {
+  const { t } = useTranslation();
+  const session = useSession();
+  const { filters } = useInbox();
+  const [open, setOpen] = useState(false);
+  const supported = forms.filter(({ operations }) => operations?.includes("retention"));
+  const initial = supported.find(({ id }) => id === filters.form) ?? supported[0];
+  if (!initial || !can(session, "inbox.delete")) return null;
+  return (
+    <>
+      <IconButton label={t("inbox.keep.title")} onClick={() => setOpen(true)}>
+        <CalendarClock aria-hidden />
+      </IconButton>
+      {open && <KeepDialog forms={supported} initial={initial.id} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+interface KeepDialogProps {
+  forms: readonly FormSummary[];
+  initial: string;
+  onClose: () => void;
+}
+
+function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const [form, setForm] = useState(initial);
+  const [chosen, setChosen] = useState<RetentionDays>();
+  const [confirming, setConfirming] = useState(false);
+  const retention = useQuery(retentionQuery(form));
+  const current = retention.data?.days;
+  const days = chosen === undefined ? current : chosen;
+  const period = periods.find((item) => item.days === days);
+
+  const save = useMutation({
+    mutationFn: (next: RetentionDays) => api.setRetention(form, next),
+    onSuccess: (_result, next) => {
+      client.setQueryData(retentionQuery(form).queryKey, { days: next });
+      toasts.add({ title: t("inbox.keep.saved"), description: displayName(form) });
+      onClose();
+    },
+    onError: (error) =>
+      toasts.add({
+        type: "error",
+        title: t("inbox.keep.failed"),
+        description: describeError(t, error),
+      }),
+  });
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (current === undefined || days === undefined) return;
+    if (shortens(current, days)) setConfirming(true);
+    else save.mutate(days);
+  }
+
+  if (confirming && period && period.days !== null) {
+    return (
+      <Dialog
+        open
+        modal="alert"
+        onClose={() => setConfirming(false)}
+        title={t("inbox.keep.confirmTitle", { period: t(`inbox.keep.period.${period.name}`) })}
+        description={t("inbox.keep.confirmHelp", { form: displayName(form) })}
+      >
+        <Consequences
+          items={[t("inbox.keep.schedule"), t("inbox.keep.copies"), t("inbox.delete.messages")]}
+        />
+        <DialogActions>
+          <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
+          <Button
+            variant="danger"
+            pending={save.isPending}
+            onClick={() => save.mutate(period.days)}
+          >
+            {t("inbox.keep.confirm")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog open onClose={onClose} title={t("inbox.keep.title")} description={t("inbox.keep.help")}>
+      <form onSubmit={submit} className="mt-5 grid gap-5">
+        {forms.length > 1 && (
+          <Field label={t("inbox.form")}>
+            {(control) => (
+              <Select
+                {...control}
+                value={form}
+                disabled={save.isPending}
+                onChange={(event) => {
+                  setForm(event.target.value);
+                  setChosen(undefined);
+                }}
+              >
+                {forms.map(({ id }) => (
+                  <option key={id} value={id}>
+                    {displayName(id)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {retention.isError && !retention.data ? (
+          <LoadFailed error={retention.error} retry={() => retention.refetch()} />
+        ) : (
+          <Field
+            label={t("inbox.keep.label")}
+            help={
+              period && t(period.days === null ? "inbox.keep.foreverHelp" : "inbox.keep.periodHelp")
+            }
+          >
+            {(control) => (
+              <Select
+                {...control}
+                value={period?.name ?? ""}
+                disabled={!period || save.isPending}
+                onChange={(event) =>
+                  setChosen(periods.find(({ name }) => name === event.target.value)?.days)
+                }
+              >
+                {!period && <option value="">{t("common.loading")}</option>}
+                {periods.map(({ name }) => (
+                  <option key={name} value={name}>
+                    {t(`inbox.keep.period.${name}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        <DialogActions>
+          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={days === current}
+            pending={save.isPending}
+          >
+            {t("inbox.keep.save")}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}

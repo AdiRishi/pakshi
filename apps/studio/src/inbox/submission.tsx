@@ -1,6 +1,12 @@
-import { localizeQuestion, projectForm, type Question, type SubmissionDetail } from "@pakshi/staff";
+import {
+  localizeQuestion,
+  projectForm,
+  StaffError,
+  type Question,
+  type SubmissionDetail,
+} from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import {
   Archive,
   ArchiveRestore,
@@ -31,16 +37,17 @@ import {
 import { fileTypeNames } from "../forms/files.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
-import { useInbox, useMark, useRetryNotification } from "./inbox-data.ts";
+import { DeleteRequest } from "./delete-request.tsx";
+import { desktop, useInbox, useMark, useOpenNext, useRetryNotification } from "./inbox-data.ts";
 import { contactOf } from "./summary.ts";
-
-const desktop = matchMedia("(min-width: 64rem)");
 
 export function SubmissionPage() {
   const { t } = useTranslation();
   const { receipt } = useParams({ from: "/inbox/$receipt" });
   const { search } = useInbox();
   const submission = useQuery(submissionQuery(receipt));
+  // Someone else, or the schedule, can delete a request that is still in the cache.
+  const gone = submission.error instanceof StaffError && submission.error.status === 404;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 pt-3 pb-16 lg:px-10 lg:pt-5">
@@ -52,7 +59,7 @@ export function SubmissionPage() {
         <ArrowLeft aria-hidden className="size-4" />
         {t("inbox.back")}
       </Link>
-      {submission.data ? (
+      {submission.data && !gone ? (
         <Submission key={receipt} submission={submission.data} />
       ) : submission.isError ? (
         <LoadFailed error={submission.error} retry={() => submission.refetch()} />
@@ -206,6 +213,9 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
           <CopyButton text={receipt} label={t("inbox.copyReference")} />
         </Fact>
       </dl>
+      {can(session, "inbox.delete") && form?.operations?.includes("retention") && (
+        <DeleteRequest submission={submission} />
+      )}
     </article>
   );
 }
@@ -303,13 +313,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function Marks({ submission: { receipt, read, archived } }: { submission: SubmissionDetail }) {
   const { t } = useTranslation();
-  const { items = [], search } = useInbox();
+  const { search } = useInbox();
   const mark = useMark();
-  const navigate = useNavigate();
+  const openNext = useOpenNext(receipt);
 
   function setArchived(next: boolean) {
-    const index = items.findIndex((item) => item.receipt === receipt);
-    const following = items[index + 1] ?? items[index - 1];
     mark.mutate({ receipt, change: { archived: next } });
     const toast = toasts.add({
       title: t(next ? "inbox.archivedToast" : "inbox.restoredToast"),
@@ -321,12 +329,7 @@ function Marks({ submission: { receipt, read, archived } }: { submission: Submis
         },
       },
     });
-    if (search.status === "all") return;
-    const destination =
-      following && desktop.matches
-        ? navigate({ to: "/inbox/$receipt", params: { receipt: following.receipt }, search })
-        : navigate({ to: "/inbox", search });
-    destination.catch(reportError);
+    if (search.status !== "all") openNext().catch(reportError);
   }
 
   return (

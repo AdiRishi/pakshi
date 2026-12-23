@@ -152,6 +152,58 @@ export const fr: typeof en = {
     resending: "Nouvel envoi de la notification en cours",
     resendFailed: "La notification n'a pas été envoyée",
     resendNotNeeded: "Cette notification n'a plus besoin d'être envoyée",
+    export: {
+      title: "Télécharger les demandes",
+      help: "Chaque téléchargement porte sur un seul formulaire.",
+      scope: {
+        active: "Il contient toutes les demandes qui ne sont pas archivées.",
+        unread: "Il contient seulement les demandes non lues.",
+        archived: "Il contient seulement les demandes archivées.",
+        all: "Il contient toutes les demandes, archivées ou non.",
+      },
+      search: "Seules celles qui correspondent à « {{q}} » sont incluses.",
+    },
+    delete: {
+      help: "L'archivage conserve la demande. La suppression est définitive.",
+      action: "Supprimer la demande",
+      title: "Supprimer la demande {{receipt}} ?",
+      titleFrom: "Supprimer la demande de {{contact}} ?",
+      confirmHelp_zero:
+        "Ses réponses seront supprimées définitivement. Vous ne pourrez pas revenir en arrière.",
+      confirmHelp_one:
+        "Ses réponses et {{count}} fichier joint seront supprimés définitivement. Vous ne pourrez pas revenir en arrière.",
+      confirmHelp_other:
+        "Ses réponses et {{count}} fichiers joints seront supprimés définitivement. Vous ne pourrez pas revenir en arrière.",
+      copies: "Les sauvegardes et les téléchargements plus anciens peuvent encore la contenir.",
+      messages: "Les messages déjà envoyés ne peuvent pas être rappelés.",
+      confirm: "Supprimer définitivement",
+      done: "Demande supprimée",
+      failed: "La demande n'a pas été supprimée",
+    },
+    keep: {
+      title: "Conserver les demandes",
+      help: "Choisissez combien de temps le site conserve les demandes des visiteurs.",
+      label: "Conserver les demandes",
+      period: {
+        month: "30 jours",
+        quarter: "90 jours",
+        year: "1 an",
+        forever: "Jusqu'à ce que quelqu'un les supprime",
+      },
+      periodHelp:
+        "Le site supprime les demandes plus anciennes à intervalles réguliers. Certaines peuvent donc rester un peu plus longtemps.",
+      foreverHelp: "Le site ne supprime jamais de demande de lui-même.",
+      save: "Enregistrer",
+      saved: "Durée de conservation mise à jour",
+      failed: "La durée de conservation n'a pas été modifiée",
+      confirmTitle: "Supprimer les demandes de plus de {{period}} ?",
+      confirmHelp:
+        "Ce choix s'applique à {{form}}, y compris aux demandes que vous avez déjà reçues. Leurs réponses et leurs fichiers joints seront supprimés définitivement.",
+      schedule:
+        "Les demandes plus anciennes peuvent être supprimées dès l'enregistrement. Le site les supprime à intervalles réguliers, donc pas forcément toutes en même temps.",
+      copies: "Les sauvegardes et les téléchargements plus anciens peuvent encore les contenir.",
+      confirm: "Enregistrer et supprimer",
+    },
   },
   forms: {
     title: "Formulaires",
@@ -667,6 +719,7 @@ export const fr: typeof en = {
     permission: {
       inboxRead: "Lire les demandes",
       inboxManage: "Gérer les demandes",
+      inboxDelete: "Supprimer les demandes",
       formsEdit: "Modifier les formulaires",
       formsPublish: "Publier les formulaires",
       contentEdit: "Modifier le contenu",
@@ -675,8 +728,10 @@ export const fr: typeof en = {
       teamManage: "Gérer l'équipe",
     },
     permissionHelp: {
-      inboxRead: "Voir ce que les visiteurs envoient.",
+      inboxRead: "Voir et télécharger ce que les visiteurs envoient.",
       inboxManage: "Archiver les demandes, les marquer comme lues et renvoyer les notifications.",
+      inboxDelete:
+        "Supprimer définitivement des demandes et choisir combien de temps le site les conserve.",
       formsEdit: "Modifier les questions et enregistrer des brouillons.",
       formsPublish: "Mettre en ligne un brouillon enregistré.",
       contentEdit: "Écrire des fiches et des traductions, et enregistrer des brouillons.",

@@ -14,7 +14,9 @@ import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { displayName, formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
+import { ExportRequests } from "./export-requests.tsx";
 import { useInbox } from "./inbox-data.ts";
+import { KeepRequests } from "./keep-requests.tsx";
 import { summarize } from "./summary.ts";
 
 export function InboxPage() {
@@ -52,7 +54,11 @@ function Filters() {
 
   return (
     <header className="border-line grid gap-3 border-b p-4 lg:px-5">
-      <h1 className="text-xl">{t("inbox.title")}</h1>
+      <div className="-mr-2.5 flex min-h-10 items-center gap-1 lg:min-h-9">
+        <h1 className="flex-1 text-xl">{t("inbox.title")}</h1>
+        <ExportRequests forms={forms} />
+        <KeepRequests forms={forms} />
+      </div>
       <SearchBox
         label={t("inbox.search")}
         value={search.q ?? ""}
