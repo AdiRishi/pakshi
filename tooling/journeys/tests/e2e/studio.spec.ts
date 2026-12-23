@@ -2,8 +2,10 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page } from "@playwright/test";
 
-import { answers, fillEnquiry, readReceipt, send } from "../group-enquiry.ts";
+import { answers, fillEnquiry, publishQuestions, readReceipt, send } from "../group-enquiry.ts";
+import { authenticatedResponse } from "../http.ts";
 import { launch, test } from "../installed-site.ts";
+import { photo } from "./photo.ts";
 
 const email = "owner@example.com";
 
@@ -67,6 +69,57 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await owner.getByRole("button", { name: "Sign in" }).click();
   await enquiry.click();
   await expect(reference).toBeVisible();
+});
+
+test("only staff can download the original photo attached to a guest enquiry", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await publishQuestions(run.staff, [
+    {
+      id: "meetingPoint",
+      control: "file",
+      label: "Meeting point photo",
+      required: true,
+      accept: ["image/png"],
+      maxBytes: 1024 * 1024,
+    },
+  ]);
+
+  await fillEnquiry(page, run.site);
+  const file = { ...(await photo(page, 320)), name: "Jetée du port.png" };
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Meeting point photo" }).click();
+  await (await chooser).setFiles(file);
+  await expect(page.getByRole("button", { name: `Remove ${file.name}` })).toBeVisible();
+  const attempt = await send(page);
+  const receipt = await readReceipt(page);
+  const uploadId = attempt.answers.meetingPoint;
+  expect(uploadId).toMatch(/\S/u);
+  for (const path of ["inbox", "submissions"]) {
+    const response = await authenticatedResponse(run.staff.get(path));
+    const list = await response.text();
+    expect(list).toContain(receipt);
+    expect(list).not.toContain(uploadId);
+  }
+
+  await owner.reload();
+  await owner
+    .getByRole("region", { name: "Requests" })
+    .getByRole("link", { name: answers.email })
+    .click();
+  const detail = owner.getByRole("article");
+  await expect(detail.getByText(receipt, { exact: true })).toBeVisible();
+  const downloading = owner.waitForEvent("download");
+  await detail.getByRole("link", { name: file.name }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(file.name);
+  expect(await readFile(await download.path())).toEqual(file.buffer);
+  expect((await page.request.get(download.url())).status()).toBe(401);
 });
 
 test("previewing a new walk preserves its identity and shared fields when starting a translation", async ({

@@ -15,6 +15,7 @@ export const groupEnquiry = defineForm({
     "checkbox",
     "choice",
     "multiChoice",
+    "file",
   ],
   features: ["steps", "conditions"],
   locales,
