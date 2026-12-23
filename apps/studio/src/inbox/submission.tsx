@@ -1,17 +1,18 @@
-import type { FormSummary, SubmissionDetail } from "@pakshi/staff";
+import { localizeQuestion, projectForm, type Question, type SubmissionDetail } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, ArrowLeft, Mail, MailOpen, Reply, RotateCw } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { can, formsQuery, submissionQuery } from "../api.ts";
 import { Button, buttonClass, IconButton } from "../components/button.tsx";
 import { CopyButton } from "../components/copy-button.tsx";
+import { Segments } from "../components/segments.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
-import { displayName, formatAnswer, formatMoment, isEmail } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
+import { capitalize, displayName, formatAnswer, formatMoment, isEmail } from "../format.ts";
+import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { useInbox, useMark, useRetryNotification } from "./inbox-data.ts";
 import { contactOf } from "./summary.ts";
@@ -46,8 +47,9 @@ export function SubmissionPage() {
 }
 
 function Submission({ submission }: { submission: SubmissionDetail }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const locale = useLocale();
+  const languageName = useLanguageName();
   const session = useSession();
   const { data: forms = [] } = useQuery(formsQuery);
   const { mutate: mark } = useMark();
@@ -58,6 +60,29 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
   const form = forms.find(({ id }) => id === submission.form);
   const formName = displayName(submission.form);
   const contact = contactOf(answers);
+
+  const siteLanguage = form?.locales?.[0];
+  const sentIn = submission.locale ?? siteLanguage;
+  const [chosen, setChosen] = useState<string>();
+  const language = chosen ?? sentIn;
+  const languages = new Set(
+    [
+      sentIn,
+      siteLanguage,
+      ...questions.flatMap((question) => Object.keys(question.translations ?? {})),
+    ].filter((name) => name !== undefined),
+  );
+  // The visitor's own words come first. Staff who don't read that language can switch.
+  const foreign = sentIn !== undefined && sentIn.split("-")[0] !== i18n.language;
+  const { steps } = projectForm(questions, answers, language);
+  const shown = new Set(steps.flatMap((step) => step.questions.map(({ id }) => id)));
+  const hidden = questions
+    .filter(({ id }) => !shown.has(id))
+    .map((question) => localizeQuestion(question, language));
+  const asked = new Set(questions.map(({ id }) => id));
+  const added = (form?.questions ?? [])
+    .filter(({ id }) => !asked.has(id))
+    .map((question) => localizeQuestion(question, language));
 
   useEffect(() => {
     if (opened.current) return;
@@ -98,30 +123,58 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
 
       {notification?.status === "failed" && <FailedNotification submission={submission} />}
 
-      <dl className="mt-8 grid gap-6">
-        {questions.map(({ id, label, control }) => {
-          const answer = answers[id];
-          return (
-            <div key={id}>
-              <dt className="text-muted text-pretty">{label}</dt>
-              <dd className="mt-1 text-base wrap-anywhere whitespace-pre-wrap">
-                {answer === undefined || answer === "" ? (
-                  <span className="text-muted italic">{t("inbox.noAnswer")}</span>
-                ) : (
-                  <Answer text={formatAnswer(answer, control, locale, "full")} />
-                )}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      {foreign && languages.size > 1 && language !== undefined && (
+        <div className="mt-6 sm:max-w-72">
+          <Segments
+            label={t("inbox.questionLanguage")}
+            value={language}
+            onChange={setChosen}
+            options={Array.from(languages, (name) => ({
+              value: name,
+              label: capitalize(languageName(name)),
+            }))}
+          />
+        </div>
+      )}
 
-      <NeverAsked submission={submission} form={form} />
+      <div lang={language} className="mt-8 grid gap-10">
+        {steps.map((step, index) => (
+          <section key={index}>
+            {step.title && <h2 className="mb-4 text-lg">{step.title}</h2>}
+            <dl className="grid gap-6">
+              {step.questions.map((question) => (
+                <div key={question.id}>
+                  <dt className="text-muted text-pretty">{question.label}</dt>
+                  <dd className="mt-1 text-base wrap-anywhere whitespace-pre-wrap">
+                    <AnswerText question={question} answer={answers[question.id]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+
+      <Unasked
+        title={t("inbox.hidden")}
+        help={t("inbox.hiddenHelp")}
+        questions={hidden}
+        language={language}
+      />
+      <Unasked
+        title={t("inbox.notAsked")}
+        help={t("inbox.notAskedHelp")}
+        questions={added}
+        language={language}
+      />
 
       <dl className="border-line mt-10 grid gap-x-6 gap-y-1 border-t pt-5 sm:grid-cols-[10rem_minmax(0,1fr)]">
         <Fact label={t("inbox.formRevision")}>
           {t("inbox.revision", { form: formName, revision: submission.revision })}
         </Fact>
+        {submission.locale && (
+          <Fact label={t("inbox.language")}>{capitalize(languageName(submission.locale))}</Fact>
+        )}
         {notification && notification.status !== "failed" && (
           <Fact label={t("inbox.notification")}>
             {notification.status === "pending"
@@ -140,16 +193,51 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
   );
 }
 
-function Answer({ text }: { text: string }) {
-  if (!isEmail(text)) return text;
+interface AnswerTextProps {
+  question: Question;
+  answer: SubmissionDetail["answers"][string] | undefined;
+}
+
+function AnswerText({ question, answer }: AnswerTextProps) {
+  const { t, i18n } = useTranslation();
+  const locale = useLocale();
+  if (answer === undefined || answer === "" || (Array.isArray(answer) && !answer.length)) {
+    return (
+      <span lang={i18n.language} className="text-muted italic">
+        {t("inbox.noAnswer")}
+      </span>
+    );
+  }
+  if (answer === true || answer === false) {
+    return <span lang={i18n.language}>{t(answer ? "common.yes" : "common.no")}</span>;
+  }
+  if (Array.isArray(answer)) {
+    return (
+      <ul className="grid gap-0.5">
+        {answer.map((value) => (
+          <li key={value}>{formatAnswer(value, question, locale, "full")}</li>
+        ))}
+      </ul>
+    );
+  }
+  const text = formatAnswer(answer, question, locale, "full");
+  const link = linkFor(question, text);
+  if (!link) return text;
   return (
     <a
-      href={`mailto:${encodeURIComponent(text)}`}
+      {...link}
       className="text-mint-ink decoration-mint-ink/40 hover:decoration-mint-ink underline underline-offset-4"
     >
       {text}
     </a>
   );
+}
+
+function linkFor({ control }: Question, text: string) {
+  if (isEmail(text)) return { href: `mailto:${encodeURIComponent(text)}` };
+  if (control === "phone") return { href: `tel:${text.replaceAll(/[^+\d]/g, "")}` };
+  // Forms only accepts web addresses here. The visitor chose the page, so it learns nothing of Studio.
+  if (control === "url") return { href: text, target: "_blank", rel: "noopener noreferrer" };
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -241,22 +329,22 @@ function FailedNotification({ submission }: { submission: SubmissionDetail }) {
   );
 }
 
-interface NeverAskedProps {
-  submission: SubmissionDetail;
-  form: FormSummary | undefined;
+interface UnaskedProps {
+  title: string;
+  help: string;
+  questions: readonly Question[];
+  language: string | undefined;
 }
 
-function NeverAsked({ submission, form }: NeverAskedProps) {
-  const { t } = useTranslation();
-  const asked = new Set(submission.questions.map(({ id }) => id));
-  const missing = form?.questions.filter(({ id }) => !asked.has(id)) ?? [];
-  if (!missing.length) return null;
+/** Explains why a question has no answer when the visitor never saw it. */
+function Unasked({ title, help, questions, language }: UnaskedProps) {
+  if (!questions.length) return null;
   return (
     <section className="border-line mt-10 border-t pt-5">
-      <h2 className="text-sm">{t("inbox.notAsked")}</h2>
-      <p className="text-muted mt-0.5 text-pretty">{t("inbox.notAskedHelp")}</p>
-      <ul className="mt-3 grid gap-1.5">
-        {missing.map(({ id, label }) => (
+      <h2 className="text-sm">{title}</h2>
+      <p className="text-muted mt-0.5 text-pretty">{help}</p>
+      <ul lang={language} className="mt-3 grid gap-1.5">
+        {questions.map(({ id, label }) => (
           <li key={id} className="text-pretty">
             {label}
           </li>

@@ -4,9 +4,12 @@ import { regexes } from "zod/mini";
 
 type Answer = SubmissionDetail["answers"][string];
 
+export function capitalize(text: string) {
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}
+
 export function displayName(id: string) {
-  const words = id.replaceAll(/[-_]+/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return capitalize(id.replaceAll(/[-_]+/g, " ").trim());
 }
 
 export function siteName(project: string) {
@@ -23,20 +26,30 @@ export function isEmail(value: string) {
   return regexes.html5Email.test(value);
 }
 
+/** Without its question, an answer reads exactly as it was stored. */
 export function formatAnswer(
   answer: Answer,
-  control: Question["control"] | undefined,
+  question: Question | undefined,
   locale: string,
   dateStyle: "full" | "medium",
-) {
-  if (control === "integer") return Number(answer).toLocaleString(locale);
-  if (control === "date") {
+): string {
+  if (Array.isArray(answer)) {
+    return answer.map((item) => formatAnswer(item, question, locale, dateStyle)).join(", ");
+  }
+  const text = String(answer);
+  if (question?.control === "integer" || question?.control === "number") {
+    return Number(answer).toLocaleString(locale, { maximumFractionDigits: 20 });
+  }
+  if (question?.control === "choice" || question?.control === "multiChoice") {
+    return question.optionLabels?.[text] ?? text;
+  }
+  if (question?.control === "date") {
     const date = new Date(`${answer}T00:00:00Z`);
     if (!Number.isNaN(date.getTime())) {
       return date.toLocaleDateString(locale, { dateStyle, timeZone: "UTC" });
     }
   }
-  return String(answer);
+  return text;
 }
 
 function startOfDay(time: number) {

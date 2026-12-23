@@ -2,8 +2,9 @@ import { Copy } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { capitalize } from "../format.ts";
+import { useLanguageName } from "../i18n/index.ts";
 import { Thumbnail } from "../images/photo.tsx";
-import { capitalize, useLanguageName } from "./data.ts";
 import { copyInput, isBlank, type Input } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
 import { useScope, type Amend } from "./scope.ts";

@@ -2,7 +2,6 @@ import type { Collection, ContentConfig, ContentDraft } from "@pakshi/staff";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { createContext, use } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 
@@ -61,15 +60,4 @@ export function usePlace(): Place | undefined {
   const locale =
     search.locale && config.locales.includes(search.locale) ? search.locale : config.defaultLocale;
   return { collection, definition, locale };
-}
-
-/** Names a content language in the language Studio is shown in. */
-export function useLanguageName() {
-  const { i18n } = useTranslation();
-  const names = new Intl.DisplayNames([i18n.language], { type: "language" });
-  return (locale: string) => names.of(locale) ?? locale;
-}
-
-export function capitalize(text: string) {
-  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }

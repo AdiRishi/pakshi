@@ -2,10 +2,11 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { TextChange } from "../components/text-change.tsx";
 import { imageQuery } from "../images/data.ts";
 import { Thumbnail } from "../images/photo.tsx";
 import { entryQuery, useConfig } from "./data.ts";
-import { changedFields, describeTextChange, fieldLabel, titleOf } from "./entries.ts";
+import { changedFields, fieldLabel, titleOf } from "./entries.ts";
 import { imageFields, type Input, type InputOf, type Inputs } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
 
@@ -137,30 +138,4 @@ function ReferenceChange({
   });
   const names = (input: InputOf<"reference">) => input.value.map((id) => titles.get(id)).join(", ");
   return <TextChange from={names(from)} to={names(to)} />;
-}
-
-function TextChange({ from, to }: { from: string; to: string }) {
-  const { t } = useTranslation();
-  // Moving a block or changing bold text leaves the words as they were.
-  if (from === to) return <p className="text-muted">{t("content.layoutChanged")}</p>;
-  const { before, removed, added, after } = describeTextChange(from, to);
-  return (
-    <p className="max-h-40 min-w-0 overflow-y-auto wrap-anywhere whitespace-pre-line">
-      {before}
-      {removed && (
-        <del className="text-danger decoration-danger/50">
-          <span className="sr-only">{t("content.removedText")} </span>
-          {removed}
-        </del>
-      )}
-      {removed && added && " "}
-      {added && (
-        <ins className="text-mint-ink bg-mint-wash no-underline">
-          <span className="sr-only">{t("content.addedText")} </span>
-          {added}
-        </ins>
-      )}
-      {after}
-    </p>
-  );
 }
