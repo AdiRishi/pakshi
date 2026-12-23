@@ -6,12 +6,13 @@ import {
   decodeInput,
   type CheckoutInput,
   type CheckoutResult,
+  type CheckoutStatus,
   type PurchaseKey,
 } from "@repo/checkout";
 import { Clock, DateTime, Effect, Option, Schema } from "effect";
 
 import { fulfilment, type CheckoutModules, type FulfilmentOptions } from "./fulfilment.js";
-import { paymentRuntime, type PaymentsOptions } from "./payments.js";
+import { paymentRuntime, type Payments, type PaymentsOptions } from "./payments.js";
 
 export type { CheckoutPaid } from "./paid-events.js";
 
@@ -68,12 +69,12 @@ export type Confirmation =
 export interface Checkout
   extends
     CheckoutModules,
-    Pick<
-      ReturnType<typeof paymentRuntime>["payments"],
-      "initialize" | "status" | "recover" | "webhook" | "drain" | "refund"
-    > {
+    Pick<Payments, "initialize" | "status" | "webhook" | "drain" | "refund"> {
   start(input: StartCheckout): Effect.Effect<CheckoutResult>;
   confirm(input: ConfirmQuote): Effect.Effect<Confirmation>;
+  recover(
+    input: PurchaseKey | Pick<ConfirmQuote, "buyer" | "quoteId">,
+  ): Effect.Effect<CheckoutStatus | null>;
 }
 
 const directKey = ({ buyer, idempotencyKey }: PurchaseKey) => ({
@@ -264,7 +265,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     confirm,
     drain,
     status: payments.status,
-    recover: (input) => payments.recover(directKey(input)),
+    recover: (input) => payments.recover("quoteId" in input ? quoteKey(input) : directKey(input)),
     webhook: payments.webhook,
     refund: payments.refund,
   };

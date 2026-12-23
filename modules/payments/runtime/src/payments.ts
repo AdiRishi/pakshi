@@ -68,6 +68,7 @@ const tryExternal = <A>(operation: () => Promise<A>) =>
 export function makePayments(options: PaymentsOptions) {
   return paymentRuntime(options).payments;
 }
+export type Payments = ReturnType<typeof makePayments>;
 
 export function paymentRuntime({
   db,

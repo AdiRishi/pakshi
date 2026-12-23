@@ -319,13 +319,14 @@ it.effect(
       const { checkout, options } = yield* storefront();
       const claim = yield* basket(checkout);
       const unsupported = makeCheckout({ ...options, provider: new Unsupported() });
+      expect(yield* checkout.recover(claim)).toBeNull();
       expect(yield* unsupported.confirm(claim)).toEqual({ status: "unsupported" });
       expect(yield* checkout.commerce.accepted(claim)).toBeNull();
       const available = yield* checkout.commerce.staff.overview();
       expect(available.stock).toMatchObject([{ available: 5, held: 0 }]);
       expect(available.giftCards).toMatchObject([{ available: 300, held: 0 }]);
       const open = yield* ready(checkout.confirm(claim));
-      expect(yield* checkout.confirm(claim)).toEqual(open);
+      expect(yield* checkout.recover(claim)).toEqual(open);
     }),
 );
 
