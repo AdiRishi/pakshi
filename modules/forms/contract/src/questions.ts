@@ -1,5 +1,8 @@
 import type { FormDefinition, Question } from "@repo/forms-contract/site";
 
+export const maxFileBytes = 8 * 1024 * 1024;
+export const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+
 type Requirements = Pick<FormDefinition, "controls" | "required" | "features" | "locales">;
 
 export function initialQuestions(definition: FormDefinition): readonly Question[] {
@@ -47,6 +50,19 @@ function questionError(
         return "Choose an available option.";
     } else {
       return "Base the condition on an earlier choice or checkbox.";
+    }
+  }
+  if (control === "file") {
+    const { accept, maxBytes } = question;
+    if (
+      !accept.length ||
+      new Set(accept).size !== accept.length ||
+      !accept.every((type) => fileTypes.includes(type))
+    ) {
+      return "Choose one or more distinct supported file types.";
+    }
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > maxFileBytes) {
+      return "Set a file size limit between 1 byte and 8 MiB.";
     }
   }
   if (control === "choice" || control === "multiChoice") {

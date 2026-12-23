@@ -1,6 +1,6 @@
 import type { Answers, Question } from "@repo/forms-contract/site";
 
-export { validateQuestions } from "./questions.ts";
+export { fileTypes, maxFileBytes, validateQuestions } from "./questions.ts";
 
 export function localizeQuestion(question: Question, locale?: string): Question {
   const { translations } = question;
@@ -38,6 +38,9 @@ function answerError(question: Question, value: Answers[string] | undefined) {
   if (question.required && typeof value === "string" && !value.trim()) return "required";
 
   switch (question.control) {
+    case "file":
+      if (typeof value !== "string" || !value.trim()) return "file";
+      return;
     case "text":
     case "textarea":
       if (typeof value !== "string") return "text";

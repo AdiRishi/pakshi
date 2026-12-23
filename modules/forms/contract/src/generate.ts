@@ -19,6 +19,8 @@ import {
   Question,
   SubmitInput,
   SubmitResult,
+  UploadInput,
+  UploadResult,
 } from "./index.ts";
 
 await writeDeclarations("dist/site.d.ts", {
@@ -40,4 +42,6 @@ await writeDeclarations("dist/site.d.ts", {
   Question,
   SubmitInput,
   SubmitResult,
+  UploadInput,
+  UploadResult,
 });

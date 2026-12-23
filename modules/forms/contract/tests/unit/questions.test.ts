@@ -63,3 +63,22 @@ it("requires a default locale and rejects ambiguous or malformed locale tags", (
     expect(validateQuestions({ ...site, locales }, [start]).size).toBe(1);
   }
 });
+
+it("requires an explicit file allowlist and a positive byte limit up to 8 MiB", () => {
+  const site = { controls: ["file"], required: {} } as const;
+  const question = {
+    id: "waiver",
+    label: "Signed waiver",
+    control: "file",
+    accept: ["application/pdf", "image/jpeg"],
+    maxBytes: 8_388_608,
+  } satisfies Question;
+  expect(validateQuestions(site, [question]).size).toBe(0);
+  for (const maxBytes of [0, 0.5, 8_388_609]) {
+    expect(validateQuestions(site, [{ ...question, maxBytes }]).has("waiver")).toBe(true);
+  }
+  expect(validateQuestions(site, [{ ...question, accept: [] }]).has("waiver")).toBe(true);
+  expect(
+    validateQuestions(site, [{ ...question, accept: ["image/png", "image/png"] }]).has("waiver"),
+  ).toBe(true);
+});

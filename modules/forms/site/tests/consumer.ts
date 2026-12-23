@@ -48,8 +48,21 @@ const preferences = defineForm({
     },
   ],
 });
+const waiver = defineForm({
+  controls: ["file"],
+  required: { signed: "file" },
+  initialQuestions: [
+    {
+      id: "signed",
+      control: "file",
+      label: "Signed waiver",
+      accept: ["application/pdf"],
+      maxBytes: 100_000,
+    },
+  ],
+});
 const config = defineSite({
-  modules: { enquiries: forms({ definitions: { booking, feedback, preferences } }) },
+  modules: { enquiries: forms({ definitions: { booking, feedback, preferences, waiver } }) },
 });
 
 export async function submit(binding: RuntimeBinding<typeof config>) {
@@ -137,3 +150,24 @@ defineForm({
   // @ts-expect-error The site must support the control used by each initial question.
   initialQuestions: [{ id: "call", control: "phone", label: "Phone" }],
 });
+
+export async function submitWaiver(site: Client<typeof config>, request: Request) {
+  const upload = await site.enquiries.upload(
+    "waiver",
+    {
+      revision: 1,
+      question: "signed",
+      type: "application/pdf",
+      size: 1234,
+      filename: "signed.pdf",
+    },
+    request,
+  );
+  if (upload.status !== "uploaded") return;
+  const attempt = { revision: 1, idempotencyKey: "signed-1" };
+  await site.enquiries.submit("waiver", { ...attempt, answers: { signed: upload.id } });
+  // @ts-expect-error Each question accepts one upload ID.
+  await site.enquiries.submit("waiver", { ...attempt, answers: { signed: [upload.id] } });
+  // @ts-expect-error Only staff can download attachments.
+  await site.enquiries.download("receipt", "signed");
+}
