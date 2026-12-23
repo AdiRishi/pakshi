@@ -262,6 +262,32 @@ it.effect("a period cannot move to another agreement, customer or billing window
   }),
 );
 
+it.effect("a late payment grants the resources agreed before the plan was withdrawn", () =>
+  Effect.gen(function* () {
+    const { pass } = yield* setup;
+    yield* TestClock.setTime(january);
+    const { subscriptions, read } = yield* open({});
+    yield* subscriptions.fulfil({ ...pass, resources: ["headland", "beach"] });
+    expect(yield* read.resources("listener")).toEqual(new Set(["headland", "beach"]));
+  }),
+);
+
+it.effect("renewals follow the last prepaid period of an eligible agreement", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass, renewal } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.fulfil(pass);
+    yield* subscriptions.fulfil(renewal);
+    expect(yield* subscriptions.renewalStart(renewal)).toBe(march);
+    expect(yield* subscriptions.renewalStart({ ...renewal, customerId: "other" })).toBeNull();
+    expect(yield* subscriptions.renewalStart({ ...renewal, plan: "other" })).toBeNull();
+    yield* subscriptions.refund(renewal);
+    expect(yield* subscriptions.renewalStart(renewal)).toBe(february);
+    yield* subscriptions.cancelAtPeriodEnd(pass.checkoutId);
+    expect(yield* subscriptions.renewalStart(renewal)).toBeNull();
+  }),
+);
+
 it.effect("unknown plans and invalid timestamps cannot consume a checkout", () =>
   Effect.gen(function* () {
     const { subscriptions, pass, read } = yield* setup;

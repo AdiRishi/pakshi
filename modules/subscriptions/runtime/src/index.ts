@@ -13,6 +13,8 @@ export interface PaidPeriod extends Omit<MembershipPeriod, "agreementId"> {
   /** Renewals refer to the first checkout. Each paid period has its own checkout ID. */
   readonly agreementId?: string;
   readonly plan: string;
+  /** Resources agreed at checkout, even if the plan has since changed. */
+  readonly resources?: readonly string[];
 }
 
 interface SubscriptionOptions {
@@ -68,7 +70,7 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
         WHERE checkout_id = ? AND agreement_id = ? AND customer_id = ? AND plan = ?
           AND starts_at = ? AND ends_at = ?`)
       .bind(checkoutId, agreementId, customerId, plan, startsAt, endsAt);
-    const included = resources.get(plan);
+    const included = input.resources ?? resources.get(plan);
     const grant =
       refundedAt !== null
         ? access.refund(period, refundedAt)
@@ -135,6 +137,24 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
   const get = (agreementId: string) =>
     Effect.map(memberships(db, "agreement_id", agreementId), (rows) => rows[0] ?? null);
 
+  const renewalStart = Effect.fnUntraced(function* ({
+    agreementId,
+    customerId,
+    plan,
+  }: Pick<Membership, "agreementId" | "customerId" | "plan">) {
+    const now = yield* Clock.currentTimeMillis;
+    return yield* Effect.promise(() =>
+      db
+        .prepare(`SELECT max(ends_at) AS paidThrough FROM subscription_periods
+          JOIN subscription_agreements USING (agreement_id)
+          WHERE agreement_id = ? AND customer_id = ? AND plan = ?
+            AND non_renewing_at IS NULL AND cancelled_at IS NULL AND refunded_at IS NULL
+            AND ends_at > ?`)
+        .bind(agreementId, customerId, plan, now)
+        .first<number>("paidThrough"),
+    );
+  });
+
   const list = Effect.fnUntraced(function* (
     userId: string,
   ): Effect.fn.Return<readonly Membership[]> {
@@ -150,6 +170,7 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
     cancelAtPeriodEnd,
     cancel,
     get,
+    renewalStart,
     list,
   };
 }
