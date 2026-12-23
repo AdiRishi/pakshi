@@ -3,10 +3,13 @@ import * as Schema from "effect/Schema";
 import type { DataConfig as Config } from "./types.js";
 
 export type * from "./types.js";
-const validNames = Schema.makeFilter((input: object) => {
-  const invalid = Object.keys(input).find((name) => !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/u.test(name));
-  if (invalid !== undefined) return { path: [invalid], issue: "Invalid collection or field name" };
-});
+const validNames = Schema.makeFilter(
+  (input: Config["collections"] | Config["collections"][string]["fields"]) => {
+    const invalid = Object.keys(input).find((name) => !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/u.test(name));
+    if (invalid !== undefined)
+      return { path: [invalid], issue: "Invalid collection or field name" };
+  },
+);
 const fields = Schema.Record(
   Schema.String,
   Schema.Literals(["text", "integer", "date", "dates"]),
