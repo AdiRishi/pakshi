@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@repo/email-provider": "workspace:*",
+    "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
     "effect": "catalog:",
     "mime": "catalog:"

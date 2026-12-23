@@ -12,7 +12,7 @@ import {
 
 export type Problem =
   | { kind: "label" | "id" | "duplicateId" | "maxLength" | "integer" | "number" | "range" }
-  | { kind: "options" | "blankOption" | "duplicateOption" }
+  | { kind: "options" | "blankOption" | "duplicateOption" | "fileTypes" }
   | { kind: "conditionLost" | "conditionLater" | "conditionNeeded" | "conditionUnsupported" }
   | { kind: "stepTitle" | "stepEmpty" | "stepUnsupported" }
   | { kind: "control" | "contract"; control: Control }
@@ -104,6 +104,7 @@ function limitProblems(row: QuestionRow, original: string): Problem[] {
     }
     return min !== undefined && max !== undefined && min > max ? [{ kind: "range" }] : [];
   }
+  if (control === "file") return row.accept.length ? [] : [{ kind: "fileTypes" }];
   if (hasChoices(control)) {
     const { choices } = row;
     const labels = choices.map(({ label }) => label[original]?.trim() ?? "");

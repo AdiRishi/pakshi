@@ -1,5 +1,10 @@
 import type { FormDefinition, Question } from "@repo/forms-contract/site";
 
+const MiB = 1024 * 1024;
+export const maxFileBytes = 8 * MiB;
+export const guestUploadLimit = { count: 8, bytes: 24 * MiB } as const;
+export const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+
 type Requirements = Pick<FormDefinition, "controls" | "required" | "features" | "locales">;
 
 export function initialQuestions(definition: FormDefinition): readonly Question[] {
@@ -49,6 +54,19 @@ function questionError(
       return "Base the condition on an earlier choice or checkbox.";
     }
   }
+  if (control === "file") {
+    const { accept, maxBytes } = question;
+    if (
+      !accept.length ||
+      new Set(accept).size !== accept.length ||
+      !accept.every((type) => fileTypes.includes(type))
+    ) {
+      return "Choose one or more distinct supported file types.";
+    }
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > maxFileBytes) {
+      return `Set a file size limit between 1 byte and ${maxFileBytes / MiB} MiB.`;
+    }
+  }
   if (control === "choice" || control === "multiChoice") {
     const { options, optionLabels } = question;
     if (
@@ -89,10 +107,28 @@ export function validateQuestions(definition: Requirements, questions: readonly 
     errors.set("locales", "Provide distinct, valid form locales.");
   }
   const byId = new Map<string, Question>();
+  let fileCount = 0;
+  let fileBytes = 0;
   for (const question of questions) {
     const error = questionError(definition, question, byId);
-    if (error) errors.set(question.id, error);
     byId.set(question.id, question);
+    if (error) {
+      errors.set(question.id, error);
+    } else if (question.control === "file") {
+      fileCount++;
+      fileBytes += question.maxBytes;
+      if (fileCount > guestUploadLimit.count) {
+        errors.set(
+          question.id,
+          `Remove file questions until the form has at most ${guestUploadLimit.count}, including optional and conditional questions.`,
+        );
+      } else if (fileBytes > guestUploadLimit.bytes) {
+        errors.set(
+          question.id,
+          `Lower the file size limits to a combined maximum of ${guestUploadLimit.bytes / MiB} MiB, including optional and conditional questions.`,
+        );
+      }
+    }
   }
   for (const [id, control] of Object.entries(definition.required)) {
     const question = byId.get(id);

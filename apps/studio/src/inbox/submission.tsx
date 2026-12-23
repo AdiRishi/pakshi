@@ -1,17 +1,34 @@
 import { localizeQuestion, projectForm, type Question, type SubmissionDetail } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, ArrowLeft, Mail, MailOpen, Reply, RotateCw } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  Download,
+  Mail,
+  MailOpen,
+  Reply,
+  RotateCw,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { can, formsQuery, submissionQuery } from "../api.ts";
+import { api, can, formsQuery, submissionQuery } from "../api.ts";
 import { Button, buttonClass, IconButton } from "../components/button.tsx";
 import { CopyButton } from "../components/copy-button.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
-import { capitalize, displayName, formatAnswer, formatMoment, isEmail } from "../format.ts";
+import {
+  capitalize,
+  displayName,
+  formatAnswer,
+  formatBytes,
+  formatMoment,
+  isEmail,
+} from "../format.ts";
+import { fileTypeNames } from "../forms/files.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { useInbox, useMark, useRetryNotification } from "./inbox-data.ts";
@@ -146,12 +163,7 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
                 <div key={question.id}>
                   <dt className="text-muted text-pretty">{question.label}</dt>
                   <dd className="mt-1 text-base wrap-anywhere whitespace-pre-wrap">
-                    <AnswerText
-                      question={question}
-                      answer={
-                        Object.hasOwn(answers, question.id) ? answers[question.id] : undefined
-                      }
-                    />
+                    <AnswerText submission={submission} question={question} />
                   </dd>
                 </div>
               ))}
@@ -199,13 +211,22 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
 }
 
 interface AnswerTextProps {
+  submission: SubmissionDetail;
   question: Question;
-  answer: SubmissionDetail["answers"][string] | undefined;
 }
 
-function AnswerText({ question, answer }: AnswerTextProps) {
+function AnswerText({ submission, question }: AnswerTextProps) {
   const { t, i18n } = useTranslation();
   const locale = useLocale();
+  const attachment = Object.hasOwn(submission.attachments, question.id)
+    ? submission.attachments[question.id]
+    : undefined;
+  if (attachment) {
+    return <Attachment url={api.attachmentUrl(submission.receipt, question.id)} {...attachment} />;
+  }
+  const answer = Object.hasOwn(submission.answers, question.id)
+    ? submission.answers[question.id]
+    : undefined;
   if (answer === undefined || answer === "" || (Array.isArray(answer) && !answer.length)) {
     return (
       <span lang={i18n.language} className="text-muted italic">
@@ -234,6 +255,32 @@ function AnswerText({ question, answer }: AnswerTextProps) {
       className="text-mint-ink decoration-mint-ink/40 hover:decoration-mint-ink underline underline-offset-4"
     >
       {text}
+    </a>
+  );
+}
+
+type AttachmentProps = SubmissionDetail["attachments"][string] & { url: string };
+
+function Attachment({ url, filename, type, size }: AttachmentProps) {
+  const { t, i18n } = useTranslation();
+  const locale = useLocale();
+  return (
+    <a
+      href={url}
+      download={filename}
+      lang={i18n.language}
+      className="ring-control/50 hover:bg-mist hover:ring-control group inline-flex max-w-full items-center gap-3 rounded-lg px-3.5 py-2.5 ring-1 transition-colors duration-150 ring-inset"
+    >
+      <span className="min-w-0">
+        <span className="block font-medium wrap-anywhere">{filename}</span>
+        <span className="text-muted block text-sm">
+          {fileTypeNames[type]}, {formatBytes(size, locale)}
+        </span>
+      </span>
+      <Download
+        aria-label={t("inbox.download")}
+        className="text-muted group-hover:text-ink size-4 shrink-0"
+      />
     </a>
   );
 }

@@ -10,6 +10,8 @@ import {
   type SiteApi as SiteContract,
   SubmitInput,
   type SubmitResult,
+  UploadInput,
+  type UploadResult,
 } from "@repo/forms-contract";
 import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
 import { handleStaff } from "@repo/staff-api";
@@ -29,6 +31,7 @@ interface Bindings extends AuthBindings {
   readonly RUN_ID: string;
   readonly STAFF_ORIGIN?: string;
   readonly MEDIA?: R2Bucket;
+  readonly FORM_FILES?: R2Bucket;
   readonly EMAIL?: SendEmail;
   readonly EMAIL_FROM?: string;
   readonly EMAIL_TO?: string;
@@ -70,6 +73,7 @@ function assemble(env: Bindings) {
     makeForms({
       db: env.DB,
       options: env.CONFIG.forms,
+      files: env.FORM_FILES,
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
@@ -108,6 +112,7 @@ async function runSite<A>(operation: Effect.Effect<A>) {
 
 const isIdentifier = Schema.is(Schema.NonEmptyString);
 const decodeSubmission = Schema.decodeOption(SubmitInput);
+const decodeUpload = Schema.decodeOption(UploadInput);
 
 const releaseProps = Schema.is(Schema.Struct({ release: Schema.NonEmptyString }));
 const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
@@ -196,6 +201,31 @@ export class SiteApi
     return forms ? runSite(forms.get(formId)) : null;
   }
 
+  async upload(
+    formId: string,
+    input: UploadInput,
+    request: Request,
+    credential: string | undefined,
+  ): Promise<UploadResult> {
+    if (!this.env.FORM_FILES) return { status: "forbidden" };
+    const guest = await runSite(identifyGuest(this.env.DB, credential));
+    if (!guest) return { status: "forbidden" };
+    const { forms } = assemble(this.env);
+    if (!forms) return { status: "forbidden" };
+    const upload = decodeUpload(input);
+    if (
+      !isIdentifier(formId) ||
+      Option.isNone(upload) ||
+      !(request instanceof Request) ||
+      !request.body ||
+      request.bodyUsed ||
+      request.body.locked
+    ) {
+      return { status: "invalid", errors: { form: "file" } };
+    }
+    return runSite(forms.upload(formId, upload.value, request, guest));
+  }
+
   async submit(
     formId: string,
     input: SubmitInput,
@@ -248,11 +278,12 @@ export default class Runtime extends SiteApi {
   }
 
   async drain(authorize?: (actor: string) => Promise<boolean>) {
-    const { content, media, notifications: delivery } = assemble(this.env);
+    const { content, forms, media, notifications: delivery } = assemble(this.env);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([
       delivery && Effect.runPromise(delivery.email.drain()),
+      forms && Effect.runPromise(forms.sweep()),
       content && check && content.drain(check),
       media?.drain(),
     ]);

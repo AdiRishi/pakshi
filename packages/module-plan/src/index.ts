@@ -48,6 +48,12 @@ export function planModules({ modules }: SiteConfig): RuntimeConfig {
   return config;
 }
 
+export function hasFormFiles(config: RuntimeConfig) {
+  return Object.values(config.forms?.definitions ?? {}).some(({ controls }) =>
+    new Set<string>(controls).has("file"),
+  );
+}
+
 export function hasScheduledWork(config: RuntimeConfig) {
-  return Boolean(config.forms?.notify || config.content || config.media);
+  return Boolean(config.forms?.notify || config.content || config.media || hasFormFiles(config));
 }

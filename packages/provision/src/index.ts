@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { hasFormFiles, type RuntimeConfig } from "@repo/module-plan";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AuthProvidersLive } from "alchemy/Auth/Registry";
@@ -75,18 +76,25 @@ function context(target: Target) {
   };
 }
 
-export function installedStorage(target: Target, media: boolean) {
+type BucketStage = "media" | "form-files";
+
+export function installedStorage(target: Target, config: RuntimeConfig) {
   const stack = parseName(target.name);
   return Effect.gen(function* () {
     const state = yield* makeLocalState();
     const { databaseId } = yield* Schema.decodeUnknownEffect(
       Schema.Struct({ databaseId: Schema.NonEmptyString }),
     )(yield* state.getOutput({ stack, stage: "environment" }));
-    if (!media) return { databaseId };
-    const bucketName = yield* Schema.decodeUnknownEffect(Schema.NonEmptyString)(
-      yield* state.getOutput({ stack, stage: "media" }),
-    );
-    return { databaseId, bucketName };
+    const bucket = Effect.fnUntraced(function* (stage: BucketStage) {
+      return yield* Schema.decodeUnknownEffect(Schema.NonEmptyString)(
+        yield* state.getOutput({ stack, stage }),
+      );
+    });
+    return {
+      databaseId,
+      ...(config.media && { mediaBucketName: yield* bucket("media") }),
+      ...(hasFormFiles(config) && { formFilesBucketName: yield* bucket("form-files") }),
+    };
   }).pipe(
     Effect.provideService(Alchemy.AlchemyContext, context(target)),
     Effect.provide(PlatformServices),
@@ -96,7 +104,7 @@ export function installedStorage(target: Target, media: boolean) {
 
 function deploy<A>(
   target: Target,
-  stage: "control" | "environment" | "media",
+  stage: "control" | "environment" | BucketStage,
   resources: Effect.Effect<A, never, Cloudflare.Providers>,
 ) {
   const stack = Alchemy.Stack(
@@ -142,15 +150,23 @@ export function provisionDatabase(target: Target) {
   );
 }
 
-export function provisionMedia(target: Target) {
-  return deploy(
-    target,
-    "media",
-    Effect.gen(function* () {
-      const bucket = yield* Cloudflare.R2.Bucket("assets", { publicAccess: false });
-      return bucket.bucketName;
-    }),
-  );
+export async function provisionBuckets(target: Target, config: RuntimeConfig) {
+  function provision(stage: BucketStage) {
+    return deploy(
+      target,
+      stage,
+      Effect.gen(function* () {
+        const bucket = yield* Cloudflare.R2.Bucket(stage === "media" ? "assets" : "uploads", {
+          publicAccess: false,
+        });
+        return bucket.bucketName;
+      }),
+    );
+  }
+  return {
+    ...(config.media && { mediaBucketName: await provision("media") }),
+    ...(hasFormFiles(config) && { formFilesBucketName: await provision("form-files") }),
+  };
 }
 
 const namespaces = Effect.fnUntraced(function* (stage: "production" | "preview") {

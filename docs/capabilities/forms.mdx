@@ -15,7 +15,7 @@ The site author lists the kinds of input the site knows how to display, the fiel
 import { defineForm } from "@pakshi/forms"
 
 export const groupEnquiry = defineForm({
-	controls: ["email", "integer", "date", "choice", "checkbox", "phone", "multiChoice"],
+	controls: ["email", "integer", "date", "choice", "checkbox", "phone", "multiChoice", "file"],
 	features: ["steps", "conditions"],
 	locales: ["en", "fr"],
 	required: { email: "email", places: "integer" },
@@ -93,6 +93,43 @@ The second step keeps its heading when the phone question disappears. A step wit
 The controls `text` and `textarea` accept `maxLength`. The controls `integer` and `number` accept inclusive `min` and `max`. Use `email`, `phone`, `url` and `date` for an email address, a phone number with 7 to 15 digits, an HTTP or HTTPS address, and a calendar date in `YYYY-MM-DD` format.
 
 The value of a `choice` answer is the selected option's stable key. A `multiChoice` answer contains an array of distinct keys. Translate the labels and keep the keys unchanged. The visitor sees the default text wherever a translation is missing.
+
+## Collect a private attachment
+
+Add a file question in Studio and choose the types and maximum size. For example, ask a visitor to attach a signed waiver. Studio previews the selected file locally. The starter uploads the file when the visitor continues or submits the form.
+
+```ts title="A file question"
+{
+  id: "waiver",
+  control: "file",
+  label: "Signed waiver",
+  accept: ["application/pdf", "image/jpeg", "image/png"],
+  maxBytes: 4 * 1024 * 1024,
+  required: true,
+}
+```
+
+Forms accepts still JPEG, PNG and WebP images and unencrypted PDFs. The Runtime checks the filename, byte count and file contents. It rejects PDFs with embedded files or scripts. Treat downloads as untrusted documents. The checks do not scan for malware.
+
+Each question accepts one file up to 8 MiB. A form can have eight file questions with a combined limit of 24 MiB. Optional and conditional questions count toward both limits. Include `file` in the controls before deploying so the host provisions private storage.
+
+Use the visitor's guest credential for both requests. Send the raw file body in the upload request. A custom site can pass the incoming request to its SDK without parsing multipart data.
+
+```ts
+const result = await site.forms.upload("group-enquiry", {
+  revision: displayedRevision,
+  question: "waiver",
+  filename: "waiver.pdf",
+  type: "application/pdf",
+  size: byteCount,
+}, request)
+```
+
+For `uploaded`, put `result.id` in `answers.waiver` when submitting. For `changed`, show the new questions before uploading again. A rejected upload returns `invalid`, a missing guest credential returns `forbidden`, and a full staging area returns `limited`.
+
+The guest has one hour to submit the file with that question and revision. Keep the same upload ID when retrying a submission after a lost reply. A successful submission claims the file in the same transaction as the receipt. Scheduled cleanup deletes expired, unclaimed uploads. Each guest can stage eight files totalling 24 MiB. Each environment can stage 256 files totalling 256 MiB.
+
+Staff can search the inbox by filename. Open the receipt to download the file. A custom staff client can read `submission.attachments.waiver` for the filename, type and size, and use `staff.attachmentUrl(submission.receipt, "waiver")` for the download. The request needs an authenticated staff session with `inbox.read`.
 
 ## Show the form and submit it
 

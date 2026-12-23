@@ -2,7 +2,9 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { InboxQuery } from "@repo/forms-contract";
 
 export const pageSize = 25;
-const columns = "s.form, s.receipt, s.revision, s.locale, s.answers, s.submitted_at AS submittedAt";
+const staffAnswers = `json_patch(s.answers, (SELECT json_group_object(question, filename)
+  FROM forms_uploads WHERE receipt = s.receipt))`;
+const columns = `s.form, s.receipt, s.revision, s.locale, ${staffAnswers} AS answers, s.submitted_at AS submittedAt`;
 const state = "coalesce(i.read, 0) AS read, coalesce(i.archived, 0) AS archived";
 const fromInbox = "FROM forms_submissions s LEFT JOIN forms_inbox i USING (receipt)";
 
@@ -11,7 +13,10 @@ const withQuestions = "JOIN forms_revisions r USING (form, revision)";
 export const list = `SELECT ${columns}, r.questions FROM forms_submissions s ${withQuestions}
   ORDER BY s.submitted_at DESC, s.rowid DESC`;
 
-export const detail = `SELECT ${columns}, r.questions, ${state} ${fromInbox} ${withQuestions}
+export const detail = `SELECT ${columns}, r.questions, ${state},
+  (SELECT json_group_object(question, json_object('filename', filename, 'type', type, 'size', size))
+   FROM forms_uploads WHERE receipt = s.receipt) AS attachments
+  ${fromInbox} ${withQuestions}
   WHERE s.receipt = ?`;
 
 export const unread = `SELECT (SELECT count(*) FROM forms_submissions) -
@@ -44,7 +49,7 @@ export function page(
   const search = q?.trim();
   if (search) {
     conditions.push(`(instr(lower(s.receipt), lower(?)) OR instr(lower(s.form), lower(?))
-      OR EXISTS (SELECT 1 FROM json_each(s.answers) WHERE instr(lower(value), lower(?))))`);
+      OR EXISTS (SELECT 1 FROM json_each(${staffAnswers}) WHERE instr(lower(value), lower(?))))`);
     params.push(search, search, search);
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";

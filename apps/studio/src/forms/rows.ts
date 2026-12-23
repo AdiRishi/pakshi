@@ -1,6 +1,13 @@
-import type { Control, FormSummary, Question } from "@pakshi/staff";
+import {
+  fileTypes,
+  maxFileBytes,
+  type Control,
+  type FormSummary,
+  type Question,
+} from "@pakshi/staff";
 
 import { optionLabel } from "../format.ts";
+import { inOrder, type FileType } from "./files.ts";
 
 /** What the site's code can handle, whatever the questions are. */
 export type Contract = Pick<FormSummary, "controls" | "required" | "features" | "locales">;
@@ -38,6 +45,8 @@ export interface QuestionRow {
   maxLength: number | undefined;
   min: number | undefined;
   max: number | undefined;
+  accept: readonly FileType[];
+  maxBytes: number;
   choices: readonly Choice[];
   showWhen: Condition | undefined;
 }
@@ -123,6 +132,8 @@ export function blankQuestion(control: Control, id: string): QuestionRow {
     maxLength: undefined,
     min: undefined,
     max: undefined,
+    accept: fileTypes,
+    maxBytes: maxFileBytes,
     choices: [],
     showWhen: undefined,
   };
@@ -223,6 +234,8 @@ export function toRows(questions: readonly Question[], form: Form): Row[] {
       maxLength: "maxLength" in question ? question.maxLength : undefined,
       min: "min" in question ? question.min : undefined,
       max: "max" in question ? question.max : undefined,
+      accept: "accept" in question ? question.accept : fileTypes,
+      maxBytes: "maxBytes" in question ? question.maxBytes : maxFileBytes,
       choices: readChoices(question, form, original),
       showWhen: undefined,
     } satisfies QuestionRow,
@@ -295,7 +308,7 @@ function writeQuestion(
     ...(row.showWhen && { showWhen: writeCondition(row.showWhen, rows) }),
     ...(Object.keys(translations).length > 0 && { translations }),
   };
-  const { control, min, max, maxLength } = row;
+  const { control, min, max, maxLength, accept, maxBytes } = row;
   switch (control) {
     case "text":
     case "textarea":
@@ -308,6 +321,8 @@ function writeQuestion(
         ...(min !== undefined && { min }),
         ...(max !== undefined && { max }),
       };
+    case "file":
+      return { ...shared, control, accept: inOrder(accept), maxBytes };
     case "choice":
     case "multiChoice": {
       const optionLabels = writeLabels(choices, (choice) => {

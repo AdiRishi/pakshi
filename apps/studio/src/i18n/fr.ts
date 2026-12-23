@@ -129,6 +129,7 @@ export const fr: typeof en = {
     restoredToast: "Demande remise dans la liste",
     markFailed: "La demande n'a pas été modifiée",
     noAnswer: "Sans réponse",
+    download: "Télécharger",
     notAsked: "Ajouté après cette demande",
     notAskedHelp: "Le formulaire a reçu ces questions après l'envoi de cette demande.",
     formRevision: "Formulaire",
@@ -190,6 +191,7 @@ export const fr: typeof en = {
       choice: "Choix unique",
       multiChoice: "Choix multiple",
       checkbox: "Case à cocher",
+      file: "Fichier",
     },
     summary: "{{control}} : {{limits}}",
     limits: {
@@ -197,6 +199,8 @@ export const fr: typeof en = {
       min: "{{min}} ou plus",
       max: "{{max}} ou moins",
       range: "de {{min}} à {{max}}",
+      file: "{{types}}, {{size}} au plus",
+      fileSize: "{{size}} au plus",
     },
     field: {
       label: "Question",
@@ -211,6 +215,10 @@ export const fr: typeof en = {
       optionLabel: "Choix {{position}}",
       addOption: "Ajouter un choix",
       removeOption: "Supprimer {{option}}",
+      fileTypes: "Types de fichier",
+      maxBytes: "Taille maximale",
+      fileHelp:
+        "Les visiteurs joignent un seul fichier. Seules les personnes qui ont accès aux demandes peuvent le télécharger.",
       id: "Identifiant de la question",
       idHelp:
         "Les réponses sont enregistrées sous cet identifiant, et le code du site peut l'utiliser.",
@@ -280,7 +288,14 @@ export const fr: typeof en = {
         phone: "Saisissez un numéro de téléphone de 7 à 15 chiffres.",
         url: "Saisissez une adresse web complète qui commence par https://.",
         date: "Saisissez une date.",
+        file: "Choisissez un fichier.",
+        fileType: "Choisissez un fichier {{types}}.",
+        fileSize: "Choisissez un fichier de {{size}} au plus.",
+        fileEmpty: "Ce fichier est vide. Choisissez-en un autre.",
       },
+      chooseFile: "Choisir un fichier",
+      replaceFile: "Remplacer",
+      removeFile: "Retirer {{file}}",
     },
     moveUp: "Monter",
     moveDown: "Descendre",
@@ -301,6 +316,7 @@ export const fr: typeof en = {
       options: "Ajoutez au moins un choix.",
       blankOption: "Remplissez ou supprimez les choix vides.",
       duplicateOption: "Deux choix ont le même texte.",
+      fileTypes: "Choisissez au moins un type de fichier.",
       conditionLost:
         "Cette question dépend d'une réponse qui n'est plus dans le formulaire. Choisissez-en une autre.",
       conditionLater:

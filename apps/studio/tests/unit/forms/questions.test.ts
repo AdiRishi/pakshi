@@ -44,8 +44,16 @@ const breakfast: Question = {
   translations: { fr: { label: "Ajouter un petit-déjeuner", step: "Options" } },
 };
 
+const waiver: Question = {
+  id: "waiver",
+  control: "file",
+  label: "Signed waiver",
+  accept: ["application/pdf"],
+  maxBytes: 2 * 1024 * 1024,
+};
+
 const form: Omit<FormSummary, "id" | "revision" | "notification"> = {
-  controls: ["text", "email", "integer", "number", "choice", "multiChoice", "checkbox"],
+  controls: ["text", "email", "integer", "number", "choice", "multiChoice", "checkbox", "file"],
   required: { email: "email", places: "integer" },
   features: ["steps", "conditions"],
   locales: ["en", "fr"],
@@ -73,9 +81,10 @@ function problemsOf(rows: readonly Row[], contract = form) {
 
 describe("editing a stored form", () => {
   it("loses nothing when nobody changes anything", () => {
-    const stored = toQuestions(toRows(form.questions, form), form);
-    expect(sameQuestions(stored, form.questions)).toBe(true);
-    expect(changesBetween(form.questions, stored)).toEqual([]);
+    const questions = [...form.questions, waiver];
+    const stored = toQuestions(toRows(questions, form), form);
+    expect(sameQuestions(stored, questions)).toBe(true);
+    expect(changesBetween(questions, stored)).toEqual([]);
   });
 
   it("preserves translated help without default help and choices named after object properties", () => {
@@ -212,6 +221,23 @@ describe("changes the reviewer sees before publishing", () => {
     ]);
   });
 
+  it("reports a wider file limit but not the order its types are stored in", () => {
+    const scans: Question = { ...waiver, accept: ["image/png", "application/pdf"] };
+    const reordered: Question = { ...waiver, accept: ["application/pdf", "image/png"] };
+    const larger: Question = { ...waiver, maxBytes: 8 * 1024 * 1024 };
+    expect(changesBetween([scans], [reordered])).toEqual([]);
+    for (const next of [scans, larger]) {
+      expect(changesBetween([waiver], [next])).toEqual([
+        {
+          kind: "edited",
+          id: "waiver",
+          label: "Signed waiver",
+          details: [{ kind: "limits", from: waiver, to: next }],
+        },
+      ]);
+    }
+  });
+
   it("reports a new order only when questions kept in the form swap places", () => {
     expect(changesBetween([email, places], [places, email])).toEqual([{ kind: "reordered" }]);
     expect(changesBetween([email, places, time], [email, time])).toEqual([
@@ -255,6 +281,13 @@ describe("problems", () => {
         timeOfDay: ["duplicateOption"],
         day: ["control"],
       },
+      savable: true,
+    });
+  });
+
+  it("stops a file question that accepts nothing from being published", () => {
+    expect(problemsOf(toRows([{ ...waiver, accept: [] }], form))).toEqual({
+      kinds: { waiver: ["fileTypes"] },
       savable: true,
     });
   });

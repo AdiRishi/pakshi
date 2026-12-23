@@ -7,6 +7,7 @@ await build({
   outfile: "dist/runtime.mjs",
   bundle: true,
   platform: "neutral",
+  mainFields: ["module", "main"],
   conditions: ["workerd", "worker"],
   format: "esm",
   external: ["cloudflare:*", "node:*"],

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
+import { hasFormFiles, hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
 import { siteAuthSecret } from "@repo/provision/site-secret";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
@@ -51,6 +51,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
             env: {
               DB: { type: "d1", id: "site" },
               ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
+              ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),
               MODE: { type: "text", value: "simulated" },
               CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
               SITE_ORIGIN: { type: "text", value: siteOrigin },

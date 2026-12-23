@@ -1,6 +1,7 @@
 import type { Control, Question } from "@pakshi/staff";
 
 import { optionLabel } from "../format.ts";
+import { inOrder } from "./files.ts";
 
 /** The answer that makes a question appear, in the words visitors read. */
 export interface ShownWhen {
@@ -30,6 +31,8 @@ function limits(question: Question) {
     case "integer":
     case "number":
       return [question.min ?? null, question.max ?? null];
+    case "file":
+      return [...inOrder(question.accept), question.maxBytes];
     default:
       return [];
   }

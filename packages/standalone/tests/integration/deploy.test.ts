@@ -65,8 +65,8 @@ function cloud(context: TestContext) {
     async provisionDatabase() {
       return { databaseId: "db-1", databaseName: "walks-db" };
     },
-    async provisionMedia() {
-      throw new Error("No media bucket configured");
+    async provisionBuckets() {
+      return {};
     },
     async cloudflare() {
       return { uuid: "db-1", name: "walks-db" };
@@ -220,7 +220,7 @@ await test("rollback can restore a healthy build after an activation whose respo
 await test("a media-only site attaches its bucket and schedules abandoned upload cleanup", async (context) => {
   const { host } = cloud(context);
   const build = save("library", { media: { id: "media" } });
-  host.provisionMedia = async ({ name }) => name + "-images";
+  host.provisionBuckets = async ({ name }) => ({ mediaBucketName: name + "-images" });
   let schedules: readonly string[] | undefined;
   host.configureWorker = async (_auth, worker) => {
     if (worker.name === "walks-runtime") schedules = worker.schedules;
@@ -228,6 +228,28 @@ await test("a media-only site attaches its bucket and schedules abandoned upload
   const stage = host.stageRuntime;
   host.stageRuntime = async (auth, runtime) => {
     assert.equal(runtime.mediaBucketName, "walks-images");
+    return stage(auth, runtime);
+  };
+  await deploy(publish(build), host);
+  assert.deepEqual(schedules, ["* * * * *"]);
+});
+
+await test("Forms schedules cleanup even before staff add the first file question", async (context) => {
+  const { host } = cloud(context);
+  const build = save("registration", {
+    forms: {
+      id: "forms",
+      definitions: { registration: { controls: ["file"], required: {}, initialQuestions: [] } },
+    },
+  });
+  host.provisionBuckets = async ({ name }) => ({ formFilesBucketName: name + "-uploads" });
+  let schedules: readonly string[] | undefined;
+  host.configureWorker = async (_auth, worker) => {
+    if (worker.name === "walks-runtime") schedules = worker.schedules;
+  };
+  const stage = host.stageRuntime;
+  host.stageRuntime = async (auth, runtime) => {
+    assert.equal(runtime.formFilesBucketName, "walks-uploads");
     return stage(auth, runtime);
   };
   await deploy(publish(build), host);

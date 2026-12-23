@@ -15,16 +15,22 @@ import {
   type Enquiry,
   type Entry,
   answerQuestion,
+  chooseFile,
+  filesToUpload,
   formLocale,
+  keepUpload,
   newAttempt,
   projectEnquiry,
   sendEnquiry,
   settleEnquiry,
+  settleFailedUpload,
   startEnquiry,
 } from "../enquiry";
+import { uploadFile } from "../files";
 import { type Locale, defaultLocale } from "../locale";
 import { formatQuantity, messages } from "../messages";
 import { Button } from "./button";
+import { FileField } from "./file-field";
 import { QuestionField } from "./question-field";
 import { Stop, type StopState } from "./stop";
 
@@ -83,19 +89,24 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
   const t = messages[locale];
   const hydrated = useHydrated();
   const { enquiry, update } = useEnquiry(publishedForm);
-  const { form, entries, problems, submission } = enquiry;
+  const { form, entries, attachments, problems, submission } = enquiry;
 
   const top = useRef<HTMLDivElement>(null);
   const notice = useRef<HTMLDivElement>(null);
   const formElement = useRef<HTMLFormElement>(null);
-  const nextFocus = useRef<"top" | "notice" | "step" | "problem" | null>(null);
+  const nextFocus = useRef<"top" | "notice" | "step" | "problem" | "submit" | null>(null);
   useEffect(() => {
     const target = nextFocus.current;
     nextFocus.current = null;
     if (target === "top") top.current?.focus();
     if (target === "notice") notice.current?.focus();
     if (target === "problem") {
-      formElement.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      formElement.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"], button[data-invalid]')
+        ?.focus();
+    }
+    if (target === "submit") {
+      formElement.current?.querySelector<HTMLElement>('[type="submit"]')?.focus();
     }
     if (target === "step") {
       const step = formElement.current?.querySelector('[aria-current="step"]');
@@ -133,7 +144,9 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
   const { steps, answers, errors } = projectEnquiry(enquiry, writtenIn);
   const current = Math.min(enquiry.step, steps.length - 1);
   const last = current === steps.length - 1;
+  const uploading = submission.status === "uploading";
   const sending = submission.status === "sending";
+  const pending = uploading || sending;
   const retry = submission.status === "retry";
   const stopped = submission.status === "conflict" || submission.status === "forbidden";
 
@@ -160,6 +173,41 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
     }));
   }
 
+  /** The form stays locked meanwhile, so the answers can't change before they are sent. */
+  async function uploadThenMoveOn() {
+    const upload = new AbortController();
+    let ready = enquiry;
+    for (const { question, attachment } of filesToUpload(enquiry, current)) {
+      const { filename } = attachment;
+      const showProgress = (progress: number) => {
+        if (upload.signal.aborted) return;
+        update((enquiry) => ({
+          ...enquiry,
+          problems: new Map(),
+          submission: { status: "uploading", filename, progress, upload },
+        }));
+      };
+      showProgress(0);
+      const result = await uploadFile({
+        question: question.id,
+        revision: form.revision,
+        attachment,
+        signal: upload.signal,
+        onProgress: showProgress,
+      }).catch(() => ({ status: "lost" }) as const);
+      if (upload.signal.aborted) return;
+      if (result.status !== "uploaded") {
+        nextFocus.current = result.status === "changed" ? "notice" : "problem";
+        update((enquiry) => settleFailedUpload(enquiry, question.id, result));
+        return;
+      }
+      ready = keepUpload(ready, question.id, result.id);
+      update((enquiry) => keepUpload(enquiry, question.id, result.id));
+    }
+    if (last) send(newAttempt(ready, writtenIn));
+    else moveTo(current + 1);
+  }
+
   function proceed(fields: HTMLFormControlsCollection) {
     // The browser reports a half-typed date or number as empty.
     const unreadable = new Set(
@@ -175,43 +223,73 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
     if (found.size > 0) {
       nextFocus.current = "problem";
       update((enquiry) => ({ ...enquiry, problems: found }));
-    } else if (last) {
-      send(newAttempt(form, answers, writtenIn));
     } else {
-      moveTo(current + 1);
+      uploadThenMoveOn().catch(reportError);
     }
   }
 
   const fields = (questions: readonly Question[]) => (
     <div className="grid min-w-0 gap-5">
-      {questions.map((question) => (
-        <QuestionField
-          key={`${question.id}:${question.control}`}
-          question={question}
-          entry={entries.get(question.id) ?? []}
-          problem={problems.get(question.id)}
-          onChange={(entry) => update((enquiry) => answerQuestion(enquiry, question.id, entry))}
-          locale={locale}
-          lang={lang}
-        />
-      ))}
+      {questions.map((question) => {
+        const { id, control } = question;
+        const shared = { problem: problems.get(id), locale, lang };
+        return control === "file" ? (
+          <FileField
+            key={`${id}:${control}`}
+            {...shared}
+            question={question}
+            attachment={attachments.get(id)}
+            onChange={(file) => update((enquiry) => chooseFile(enquiry, question, file))}
+          />
+        ) : (
+          <QuestionField
+            key={`${id}:${control}`}
+            {...shared}
+            question={question}
+            entry={entries.get(id) ?? []}
+            onChange={(entry) => update((enquiry) => answerQuestion(enquiry, id, entry))}
+          />
+        );
+      })}
     </div>
   );
 
+  const label = retry ? t.retryEnquiry : last ? t.sendEnquiry : t.continue;
   const action = !stopped && (
-    <Button
-      type="submit"
-      disabled={!hydrated}
-      pending={sending}
-      className="mt-6 w-full disabled:cursor-progress sm:mt-8"
-    >
-      {sending ? t.sending : retry ? t.retryEnquiry : last ? t.sendEnquiry : t.continue}
-    </Button>
+    <>
+      <Button
+        type="submit"
+        disabled={!hydrated}
+        pending={pending}
+        className="mt-6 w-full disabled:cursor-progress sm:mt-8"
+      >
+        {uploading ? t.uploading : sending ? t.sending : label}
+      </Button>
+      {uploading && (
+        <div className="mt-4 flex items-center gap-x-5">
+          <label className="grid min-w-0 flex-1 gap-1">
+            <span className="truncate text-sm text-slate-600">{submission.filename}</span>
+            <progress value={submission.progress} className="upload-progress" />
+          </label>
+          <button
+            type="button"
+            className="link py-1 font-medium"
+            onClick={() => {
+              submission.upload.abort();
+              nextFocus.current = "submit";
+              update((enquiry) => ({ ...enquiry, submission: { status: "idle" } }));
+            }}
+          >
+            {t.cancelUpload}
+          </button>
+        </div>
+      )}
+    </>
   );
 
   // An answer can reveal the second step, so the layout can't depend on how many are visible now.
   const hasSteps = form.questions.some(({ step }, index) => index > 0 && step);
-  const locked = sending || retry || stopped;
+  const locked = pending || retry || stopped;
   return (
     <form
       ref={formElement}
@@ -219,7 +297,7 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (sending) return;
+        if (pending) return;
         if (retry) send(submission.attempt);
         else proceed(event.currentTarget.elements);
       }}
@@ -230,7 +308,7 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
           {t.planWalkIntro}
         </p>
       </div>
-      {submission.status !== "idle" && submission.status !== "sending" && (
+      {submission.status !== "idle" && !pending && (
         <div ref={notice} tabIndex={-1} role="alert" className="mb-6 rounded-lg bg-amber-100 p-4">
           {t.enquiryNotices[submission.status]}
         </div>
