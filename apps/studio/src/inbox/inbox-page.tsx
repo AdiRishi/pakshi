@@ -179,7 +179,7 @@ interface RequestProps {
 function Request({ item, form, selected }: RequestProps) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const { search, filters } = useInboxFilters();
+  const { search } = useInboxFilters();
   const { title, rest } = summarize(item, form, locale);
   return (
     <Link
@@ -239,7 +239,7 @@ function Request({ item, form, selected }: RequestProps) {
 
 function NoRequests() {
   const { t } = useTranslation();
-  const { search, filters } = useInboxFilters();
+  const { search } = useInboxFilters();
   if (search.q || search.form) {
     return (
       <Empty title={t("inbox.emptySearch")} help={t("inbox.emptySearchHelp")}>

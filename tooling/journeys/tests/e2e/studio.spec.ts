@@ -108,9 +108,14 @@ test("an owner can export a request and erase it without a visitor retry restori
   await expect(owner.getByRole("combobox", { name: "Keep requests" })).toHaveValue("month");
   await owner.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  const download = owner.waitForEvent("download");
-  await owner.getByRole("link", { name: "Download requests" }).click();
-  const csv = await readFile(await (await download).path(), "utf8");
+  async function exportSearch(text: string) {
+    const download = owner.waitForEvent("download");
+    await owner.getByLabel("Search requests").fill(text);
+    await owner.getByRole("link", { name: "Download requests" }).click();
+    return readFile(await (await download).path(), "utf8");
+  }
+  expect(await exportSearch("another@example.com")).not.toContain(answers.email);
+  const csv = await exportSearch("");
   expect(csv).toContain(receipt);
   expect(csv).toContain(answers.email);
 
