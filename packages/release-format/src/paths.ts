@@ -6,6 +6,7 @@ const projectFiles = new Set([
   "cloudflare.config.ts",
   "vite.config.ts",
   "tsconfig.json",
+  "tsconfig.base.json",
   "pnpm-workspace.yaml",
 ]);
 

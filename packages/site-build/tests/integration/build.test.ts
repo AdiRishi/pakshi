@@ -100,6 +100,13 @@ it("refuses to save a build with a missing project input", async () => {
   await expect(captureBuild(["shared/pricing.ts"])).rejects.toThrow("shared/pricing.ts");
 });
 
+it("reports inherited compiler settings that would be missing after recovery", async () => {
+  await writeFile("tsconfig.json", '{"extends":"./tsconfig.base.json"}');
+  await writeFile("tsconfig.base.json", '{"extends":"./compiler.json"}');
+  await writeFile("compiler.json", '{"compilerOptions":{"strict":true}}');
+  await expect(captureBuild()).rejects.toThrow("compiler.json");
+});
+
 it.each([".", ".."])("rejects form ID %s that staff cannot open", async (id) => {
   await writeFile("pakshi.config.ts", config.replace("enquiry:", JSON.stringify(id) + ":"));
   await expect(captureBuild()).rejects.toThrow(/form ID/u);

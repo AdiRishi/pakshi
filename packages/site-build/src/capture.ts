@@ -11,6 +11,7 @@ import {
 } from "@repo/release-format";
 import { loadSiteConfig } from "@repo/site-config";
 import * as Schema from "effect/Schema";
+import { getExtendsChain } from "get-tsconfig";
 
 import { rejectLinks } from "./files.ts";
 import { loadBuild, saveBuild } from "./storage.ts";
@@ -79,7 +80,10 @@ export async function captureBuild(projectFiles: readonly string[] = []) {
   const source = collect(".", "source");
   const { runtime, dependencies } = await loadSiteConfig("build");
   const captured = new Set(source.map((file) => file.path));
-  for (const file of [...projectFiles, ...dependencies]) {
+  const configs = captured.has("tsconfig.json")
+    ? getExtendsChain("tsconfig.json").map((entry) => entry.path)
+    : [];
+  for (const file of [...projectFiles, ...dependencies, ...configs]) {
     const path = relative(".", file).split(sep).join("/");
     if (
       path.split("/").includes("node_modules") ||

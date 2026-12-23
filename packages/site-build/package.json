@@ -13,7 +13,8 @@
   "dependencies": {
     "@repo/release-format": "workspace:*",
     "@repo/site-config": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "get-tsconfig": "5.0.0-beta.7"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
