@@ -7,7 +7,7 @@ sidebar:
 
 > We run a walk every Saturday. Could you build us a site that shows the next walk, when it starts, and where to meet? We need to change those details ourselves. Send us a link we can try.
 
-The owner of Weekend Walks, a fictional walking club, gives a coding agent that brief and one link, `https://pakshi.example/agents.md`. The owner can try the result before choosing a database, setting up hosting, or giving the agent production credentials.
+The owner of Weekend Walks, a fictional walking club, gives a coding agent that brief and one link, [the guide for coding agents](/agents). The owner can try the result before choosing a database, setting up hosting, or giving the agent production credentials.
 
 The agent writes a TanStack Start application. Pakshi supplies a TypeScript SDK, a Runtime that executes the modules the site uses, and an optional admin app called Studio. The club owns the source. It can run the same application on Pakshi Cloud or in its own Cloudflare account.
 
@@ -16,8 +16,8 @@ The agent writes a TanStack Start application. Pakshi supplies a TypeScript SDK,
 The [public guide](/capabilities/starter#the-public-guide) gives the agent the commands to create a project and run it locally. These commands and the TypeScript examples illustrate the proposed interfaces.
 
 ```sh
-pnpm create pakshi weekend-walks
-cd weekend-walks
+pnpm preview:local ../weekend-walks --example weekend-walks
+cd ../weekend-walks
 pnpm dev
 ```
 

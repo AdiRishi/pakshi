@@ -43,6 +43,42 @@ async function grant(staff: APIRequestContext, draft: Decision) {
   return readGrant(await response.json());
 }
 
+test("the default site publishes a service without installing the club's other modules", async ({
+  createSite,
+  page,
+}) => {
+  const cwd = await createSite("framer");
+  await using run = await launch(cwd, "--fresh");
+  const modules = await authenticatedResponse(run.staff.get("modules"));
+  expect(await modules.json()).toEqual(["content"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(run.site);
+  await expect(page.getByRole("link", { name: "Ask for a quote" })).toBeVisible();
+  const draft = await saved(
+    run.staff.post("content/services", {
+      data: {
+        locale: "en",
+        data: {
+          name: "Canvas stretching",
+          price: 62,
+          description:
+            "https://example.com/art/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        },
+      },
+    }),
+  );
+  const heading = page.getByRole("heading", { name: "Canvas stretching" });
+  await page.reload();
+  await expect(heading).toHaveCount(0);
+  await authenticatedResponse(
+    run.staff.post(`content/services/${draft.id}/publish`, { data: draft }),
+  );
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(page.getByText("From £62")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("a stale publication leaves the draft private and its current preview works once", async ({
   weekendWalks,
   request,
