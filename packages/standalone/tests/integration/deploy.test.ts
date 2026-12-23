@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
@@ -21,6 +22,7 @@ import {
   resetStaffPassword,
   rollback,
 } from "@repo/standalone";
+import * as Schema from "effect/Schema";
 
 const target = { accountId: "a".repeat(32), name: "walks" };
 
@@ -311,27 +313,16 @@ await test("clearing an unsent Site activation restores inspection of the last c
   const pending = await reconcile(target, host);
   assert.equal(pending.status, "pending");
   await reconcile({ ...target, confirmNotSent: "walks/" + pending.versionId }, host);
-  context.mock.method(globalThis, "fetch", async () =>
-    Response.json({
-      success: true,
-      result: [
-        {
-          success: true,
-          results: [
-            {
-              submissions: null,
-              pendingEmails: null,
-              failedEmails: null,
-              dueSchedules: null,
-              staleUploads: null,
-              submission: "unknown",
-              delivery: "unknown",
-            },
-          ],
-        },
-      ],
-    }),
+  using database = new DatabaseSync(":memory:");
+  const query = Schema.decodeUnknownSync(
+    Schema.Struct({ sql: Schema.String, params: Schema.Array(Schema.String) }),
   );
+  const send: typeof fetch = async (input, init) => {
+    const { sql, params } = query(await new Request(input, init).json());
+    const results = database.prepare(sql).all(...params);
+    return Response.json({ success: true, result: [{ success: true, results }] });
+  };
+  context.mock.method(globalThis, "fetch", send);
   const report = await inspect();
   assert.equal(report.identity.deployment, 1);
   assert.equal(report.buildId, initial.buildId);
