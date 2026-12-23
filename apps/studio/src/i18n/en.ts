@@ -1241,6 +1241,7 @@ export const en = {
       ordersRead: "View orders",
       ordersManage: "Manage orders",
       paymentsRefund: "Refund payments",
+      workflowsManage: "Manage workflows",
       teamManage: "Manage the team",
     },
     permissionHelp: {
@@ -1258,6 +1259,7 @@ export const en = {
       ordersManage: "View orders, update fulfilment, record returns and issue private order links.",
       paymentsRefund:
         "View payments and issue full or partial refunds, including gift card reversals.",
+      workflowsManage: "Start workflows, check their status and send decisions.",
       teamManage: "Invite and remove people, and change their access.",
     },
   },

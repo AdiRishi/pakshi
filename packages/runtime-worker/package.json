@@ -40,8 +40,10 @@
     "@repo/studio-assets": "workspace:*",
     "@repo/test-inbox": "workspace:*",
     "@repo/test-payments": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "effect": "catalog:",
-    "standardwebhooks": "1.4.2"
+    "standardwebhooks": "1.4.2",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

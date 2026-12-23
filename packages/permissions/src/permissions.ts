@@ -12,6 +12,7 @@ export const permissions = [
   "orders.read",
   "orders.manage",
   "payments.refund",
+  "workflows.manage",
   "team.manage",
 ] as const;
 
@@ -60,6 +61,7 @@ const moduleOperations: [RegExp, ModulePermission[]][] = [
   [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
   [/^POST \/payments\/(?:list|get|refund)$/, ["payments.refund"]],
+  [/^(?:POST \/workflows(?:\/[^/]+\/signals)?|GET \/workflows\/[^/]+)$/, ["workflows.manage"]],
   [/^(?:GET \/records|(?:GET|POST) \/records\/[^/]+)$/, ["records.manage"]],
   [
     /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,

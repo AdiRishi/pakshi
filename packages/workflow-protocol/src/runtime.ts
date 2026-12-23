@@ -21,7 +21,7 @@ interface Options {
   readonly sdks: ReadonlyMap<string, ModuleBinding>;
 }
 
-interface Start {
+export interface WorkflowStart {
   readonly name: string;
   readonly key: string;
   readonly input: Json;
@@ -37,6 +37,7 @@ export interface WorkflowReport extends WorkflowRun {
     | null;
 }
 
+export class InvalidWorkflow extends Error {}
 export class WorkflowConflict extends Error {}
 export class WorkflowInUse extends Error {}
 export class WorkflowUnavailable extends Error {
@@ -62,7 +63,7 @@ function encode(value: Json) {
       : item,
   );
   if (new TextEncoder().encode(text).length > 1024 * 1024)
-    throw new Error("Workflow data exceeds the 1 MiB event limit.");
+    throw new InvalidWorkflow("Workflow data exceeds the 1 MiB event limit.");
   return text;
 }
 
@@ -76,7 +77,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
   async function initialize() {
     await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_catalogue (
-        environment TEXT PRIMARY KEY, active TEXT NOT NULL
+        environment TEXT PRIMARY KEY, active TEXT NOT NULL, deployment INTEGER NOT NULL
       ) STRICT`),
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_runs (
         environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
@@ -97,29 +98,45 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
   async function activate(
     active: readonly WorkflowRevision[],
     retained: readonly WorkflowRevision[] = [],
+    deployment?: number,
   ) {
     if (new Set(active.map((r) => r.name)).size !== active.length) {
-      throw new Error("Select one active revision per workflow.");
+      throw new InvalidWorkflow("Select one active revision per workflow.");
     }
     const supported = z.array(revisionSchema).parse([...active, ...retained]);
     for (const pin of supported) {
-      if (!sdks.has(pin.sdk)) throw new Error(`Unsupported workflow SDK: ${pin.sdk}.`);
+      if (!sdks.has(pin.sdk)) throw new InvalidWorkflow(`Unsupported workflow SDK: ${pin.sdk}.`);
     }
 
     // A concurrent start must either pin the new revision or block retirement of the old one.
     const result = await db
-      .prepare(`INSERT INTO workflow_catalogue (environment, active)
-      SELECT ?1, ?2 WHERE NOT EXISTS (
+      .prepare(`INSERT INTO workflow_catalogue (environment, active, deployment)
+      SELECT ?1, ?2, coalesce(?4, 0) WHERE NOT EXISTS (
         SELECT 1 FROM workflow_runs r WHERE r.environment = ?1 AND ${open} AND NOT EXISTS (
           SELECT 1 FROM json_each(?3) pin
           WHERE pin.value ->> 'name' = r.name AND pin.value ->> 'revision' = r.revision
             AND pin.value ->> 'sdk' = r.sdk
         )
-      ) ON CONFLICT (environment) DO UPDATE SET active = excluded.active`)
-      .bind(environment, JSON.stringify(active), JSON.stringify(supported))
+      ) ON CONFLICT (environment) DO UPDATE SET active = excluded.active, deployment = excluded.deployment
+      WHERE ?4 IS NULL OR excluded.deployment > deployment
+         OR (excluded.deployment = deployment AND excluded.active = active)`)
+      .bind(environment, JSON.stringify(active), JSON.stringify(supported), deployment ?? null)
       .run();
     if (!result.meta.changes)
       throw new WorkflowInUse("Keep the code and SDK of each open workflow.");
+  }
+
+  async function catalogue() {
+    const current = await db
+      .prepare("SELECT deployment, active FROM workflow_catalogue WHERE environment = ?")
+      .bind(environment)
+      .first<{ deployment: number; active: string }>();
+    return {
+      environment,
+      deployment: current?.deployment ?? 0,
+      active: current ? z.array(revisionSchema).parse(JSON.parse(current.active)) : [],
+      required: await requiredRevisions(),
+    };
   }
 
   async function requiredRevisions() {
@@ -196,7 +213,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     return saved;
   }
 
-  async function start(request: Start) {
+  async function start(request: WorkflowStart) {
     const { name, key, input } = startSchema.parse(request);
     const value = encode(input);
     const [, found] = await db.batch<WorkflowReport & { input: string }>([
@@ -213,7 +230,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         .bind(environment, name, key),
     ]);
     const existing = found?.results[0];
-    if (!existing) throw new Error("Unknown workflow.");
+    if (!existing) throw new WorkflowUnavailable();
     const { input: saved, ...report } = existing;
     if (saved !== value) throw new WorkflowConflict("The workflow key has a different input.");
     return refresh(report, "recover");
@@ -288,6 +305,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     initialize,
     activate,
     requiredRevisions,
+    catalogue,
     start,
     signal,
     inspect,

@@ -16,6 +16,17 @@ export const workflowRunSchema = revisionSchema.extend({
 });
 export type WorkflowRun = z.infer<typeof workflowRunSchema>;
 
+export const workflowCatalogueSchema = z.strictObject({
+  environment: environmentSchema,
+  deployment: z.int().nonnegative(),
+  active: z.array(revisionSchema),
+  required: z.array(revisionSchema),
+});
+
+export function workflowRevisions(entries: readonly WorkflowRevision[]) {
+  return entries.map(({ name, revision, sdk }) => ({ name, revision, sdk }));
+}
+
 export interface WorkflowSignal {
   readonly type: string;
   readonly payload: Json;
@@ -45,6 +56,14 @@ export interface WorkflowHost {
   create(run: WorkflowRun): Promise<void>;
   status(run: WorkflowRun): Promise<WorkflowStatus>;
   send(run: WorkflowRun, signal: WorkflowSignal): Promise<void>;
+}
+
+export interface ManagedWorkflowHost extends WorkflowHost {
+  verify(environment: string, revisions: readonly WorkflowRevision[]): Promise<boolean>;
+}
+
+export function workflowBindingName({ revision }: Pick<WorkflowRevision, "revision">) {
+  return `WF_${revision}` as const;
 }
 
 export interface WorkflowRuntime {

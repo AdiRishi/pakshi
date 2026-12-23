@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
-import { workflowInstanceId, workflowCodeKey, type WorkflowHost } from "@repo/workflow-protocol";
+import {
+  workflowInstanceId,
+  workflowCodeKey,
+  type ManagedWorkflowHost,
+} from "@repo/workflow-protocol";
 import { workflowEntry } from "@repo/workflow-protocol/definition";
 import { build } from "esbuild";
 import { Miniflare, Response, type MiniflareWorkerConfig } from "miniflare";
@@ -281,10 +285,10 @@ it("restricts a managed preview to its private SDK and rejects other projects an
   });
   const env = await mf.getBindings<{
     RUNTIME: Runtime;
-    HOST: WorkflowHost;
-    OTHER: WorkflowHost;
-    EXPIRED: WorkflowHost;
-    LIVE: WorkflowHost;
+    HOST: ManagedWorkflowHost;
+    OTHER: ManagedWorkflowHost;
+    EXPIRED: ManagedWorkflowHost;
+    LIVE: ManagedWorkflowHost;
   }>(preview);
   await env.RUNTIME.initialize();
   const { id: runId } = await env.RUNTIME.start("preview-booking");
@@ -302,6 +306,11 @@ it("restricts a managed preview to its private SDK and rejects other projects an
   });
   const run = { ...pin, id: runId, environment: preview };
   expect(await env.HOST.status(run)).toBe("complete");
+  expect(await env.HOST.verify(preview, [pin])).toBe(true);
+  expect(await env.HOST.verify(preview, [updated])).toBe(false);
+  await expect(async () => env.OTHER.verify(preview, [pin])).rejects.toThrow(
+    "Invalid workflow destination.",
+  );
   await expect(async () => env.OTHER.status(run)).rejects.toThrow("Invalid workflow destination.");
   await expect(async () => env.EXPIRED.status(run)).rejects.toThrow(
     "Invalid workflow destination.",

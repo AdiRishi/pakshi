@@ -1272,6 +1272,7 @@ export const fr: typeof en = {
       ordersRead: "Consulter les commandes",
       ordersManage: "Gérer les commandes",
       paymentsRefund: "Rembourser les paiements",
+      workflowsManage: "Gérer les processus",
       teamManage: "Gérer l'équipe",
     },
     permissionHelp: {
@@ -1293,6 +1294,7 @@ export const fr: typeof en = {
         "Consulter et traiter les commandes, enregistrer les retours et créer des liens privés de suivi.",
       paymentsRefund:
         "Consulter les paiements et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
+      workflowsManage: "Lancer les processus, suivre leur état et transmettre les décisions.",
       teamManage: "Inviter et retirer des personnes, et modifier leurs accès.",
     },
   },

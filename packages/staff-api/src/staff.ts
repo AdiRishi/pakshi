@@ -31,10 +31,20 @@ export interface StaffBindings {
   readonly STAFF_PROJECT?: string;
   readonly PAKSHI_VERSION?: WorkerVersionMetadata;
   readonly STAFF_ORIGIN?: string;
+  readonly WORKFLOW_ENVIRONMENT?: string;
+}
+
+function enabledModules(env: StaffBindings) {
+  const names = moduleNames(env.CONFIG);
+  if (env.WORKFLOW_ENVIRONMENT) names.push("workflows");
+  return names;
 }
 
 export interface StaffServices extends ShopServices {
   readonly jobs: () => ReturnType<typeof makeJobs>;
+  readonly workflows:
+    | { handle(request: Request, operator: boolean): Promise<Response> }
+    | undefined;
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
@@ -126,7 +136,7 @@ async function authenticate(
       secret,
       project,
       trusted,
-      modules: moduleNames(env.CONFIG),
+      modules: enabledModules(env),
     });
     return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
@@ -159,12 +169,23 @@ const route = Effect.fnUntraced(function* (
   actor: StaffActor | "operator",
   invoke?: InvokeStaff,
 ) {
-  const { initialize, forms, content, media, records, notifications, testCodes, handleSchema } =
-    services;
+  const {
+    initialize,
+    forms,
+    content,
+    media,
+    records,
+    notifications,
+    testCodes,
+    handleSchema,
+    workflows,
+  } = services;
   const { method } = request;
   const { pathname, searchParams } = new URL(request.url);
   const [, resource, id, action, extra] = pathname.split("/");
   const body = Effect.promise(() => request.text());
+  if (workflows && /^\/(?:workflows|workflow-catalogue)(?:\/|$)/u.test(pathname))
+    return yield* Effect.promise(() => workflows.handle(request, actor === "operator"));
   if (pathname.startsWith("/schema/") && method === "POST" && actor === "operator")
     return yield* Effect.promise(() => handleSchema(request));
   if (pathname === "/initialize" && method === "POST") {
@@ -191,7 +212,7 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
-  if (pathname === "/modules" && method === "GET") return Response.json(moduleNames(env.CONFIG));
+  if (pathname === "/modules" && method === "GET") return Response.json(enabledModules(env));
   if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
     return yield* routeJobs(request, services.jobs(), actor === "operator" ? actor : actor.id);
   if (

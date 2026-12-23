@@ -1,1 +1,1 @@
-export { default, SiteApi } from "./worker.ts";
+export { default, SiteApi, WorkflowOperations } from "./worker.ts";

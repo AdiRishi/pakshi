@@ -30,6 +30,8 @@ import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { makeTestInbox } from "@repo/test-inbox";
+import type { WorkflowRun, WorkflowRuntime } from "@repo/workflow-protocol";
+import { WorkflowUnavailable } from "@repo/workflow-protocol/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -51,8 +53,9 @@ import {
 } from "./release.ts";
 import { store, visitShop, type ShopBindings } from "./shop.ts";
 import { webhook, type WebhookBindings } from "./webhook.ts";
+import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
-interface Bindings extends ShopBindings, WebhookBindings {
+interface Bindings extends ShopBindings, WebhookBindings, WorkflowBindings {
   readonly MEDIA?: R2Bucket;
   readonly FORM_FILES?: R2Bucket;
   readonly FORM_REPLAY_SECRET?: string;
@@ -97,6 +100,18 @@ function collectionChange<A>(run: () => Promise<A>) {
   });
 }
 
+function workflows(env: Bindings) {
+  return workflowService(env, {
+    invoke: (request) =>
+      runSite(
+        SiteApi.catalogue.invoke(env.DB, env.CONFIG, request, async () => ({
+          user: null,
+          guestId: null,
+        })),
+      ),
+  });
+}
+
 function assemble(
   env: Bindings,
   context: ExecutionContext,
@@ -104,6 +119,7 @@ function assemble(
   invokeJob?: InvokeJob,
 ) {
   const shop = store(env, context);
+  const runs = workflows(env);
   const delivery = notifications(env);
   const signIn = siteAuth(env);
   const media = mediaService(env);
@@ -124,6 +140,7 @@ function assemble(
     const jobs = runtimeJobs(env);
     yield* jobs.initialize();
     yield* initializeGuests(env.DB);
+    if (runs) yield* Effect.promise(runs.initialize);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
       if (delivery.inbox) yield* delivery.inbox.initialize();
@@ -156,6 +173,7 @@ function assemble(
     media,
     notifications: delivery,
     jobs: () => runtimeJobs(env, release, invokeJob),
+    workflows: runs,
     handleSchema: (request: Request) => handleSchema(env, request),
     initialize,
     testCodes: signIn?.mailbox?.list,
@@ -433,7 +451,39 @@ type CollectionCall = {
   [K in keyof Collections]: [method: K, args: Parameters<Collections[K]>];
 }[keyof Collections];
 
-export default class Runtime extends SiteApi {
+function workflowConnection(env: Bindings, allowed: boolean) {
+  const service = allowed && workflows(env);
+  if (!service) throw new WorkflowUnavailable();
+  return service;
+}
+
+export class WorkflowOperations
+  extends WorkerEntrypoint<Bindings, { revision: string }>
+  implements WorkflowRuntime
+{
+  workflowInput(run: WorkflowRun) {
+    return workflowConnection(this.env, this.ctx.props.revision === run.revision).workflowInput(
+      run,
+    );
+  }
+
+  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
+    return workflowConnection(this.env, this.ctx.props.revision === run.revision).workflowInvoke(
+      run,
+      request,
+    );
+  }
+}
+
+export default class Runtime extends SiteApi implements WorkflowRuntime {
+  workflowInput(run: WorkflowRun) {
+    return workflowConnection(this.env, !!this.env.WORKFLOW_HOST).workflowInput(run);
+  }
+
+  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
+    return workflowConnection(this.env, !!this.env.WORKFLOW_HOST).workflowInvoke(run, request);
+  }
+
   async ready(revision?: string) {
     await projectRelease(this.env, revision);
     return this.env.RUN_ID;
@@ -537,6 +587,7 @@ export default class Runtime extends SiteApi {
       notifications: delivery,
       content,
       shop,
+      workflows,
     } = assemble(env ?? this.env, this.ctx, selected?.release, invokeJob);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
@@ -558,6 +609,7 @@ export default class Runtime extends SiteApi {
         ),
       env && content && check && content.drain(check),
       media?.drain(),
+      workflows?.recover(),
     ]);
   }
 }

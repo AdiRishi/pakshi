@@ -6,12 +6,14 @@ import {
 import { runtimeName, targetSchema, type Target } from "@repo/domains";
 import type { ModuleRequest } from "@repo/protocol";
 import {
+  revisionSchema,
   terminalStatuses,
   workflowCodeKey,
   workflowInstanceId,
   workflowRunSchema,
   type WorkflowStatus,
-  type WorkflowHost,
+  type ManagedWorkflowHost,
+  type WorkflowRevision,
   type WorkflowRun,
   type WorkflowRuntime,
   type WorkflowSignal,
@@ -37,32 +39,46 @@ interface Bindings {
   readonly LIMITS: { cpuMs: number; subRequests: number };
 }
 
+const destination = targetSchema.extend({ runtimeAttempt: z.uuidv4().optional() });
 const target = z.discriminatedUnion("environment", [
-  targetSchema.extend({ environment: z.literal("production") }).strict(),
-  targetSchema
-    .extend({ environment: z.literal("preview"), expiresAt: z.int().positive() })
-    .strict(),
+  destination.extend({ environment: z.literal("production") }).strict(),
+  destination.extend({ environment: z.literal("preview"), expiresAt: z.int().positive() }).strict(),
 ]);
 const route = z.strictObject({ target, run: workflowRunSchema });
 type Route = z.infer<typeof route>;
 
-function check(env: Bindings, route: Route) {
-  const { target, run } = route;
+function checkDestination(env: Bindings, target: Route["target"], environment: string) {
   if (
     target.environment !== env.ENVIRONMENT ||
-    run.environment !== runtimeName(target) ||
+    environment !== runtimeName(target) ||
     (target.environment === "preview" && target.expiresAt <= Date.now())
   )
     throw new Error("Invalid workflow destination.");
+}
+
+function check(env: Bindings, route: Route) {
+  checkDestination(env, route.target, route.run.environment);
   return route;
 }
 
-function matchesCode(file: R2Object | null, run: WorkflowRun) {
+function matchesCode(file: R2Object | null, run: WorkflowRevision) {
   const sha256 = file?.checksums.sha256;
   return sha256 !== undefined && new Uint8Array(sha256).toHex() === run.revision;
 }
 
-export default class ManagedWorkflows extends WorkerEntrypoint<Bindings> implements WorkflowHost {
+export default class ManagedWorkflows
+  extends WorkerEntrypoint<Bindings>
+  implements ManagedWorkflowHost
+{
+  async verify(environment: string, revisions: readonly WorkflowRevision[]) {
+    checkDestination(this.env, target.parse(this.ctx.props), environment);
+    for (const pin of z.array(revisionSchema).parse(revisions)) {
+      const key = workflowCodeKey({ environment, revision: pin.revision });
+      if (!matchesCode(await this.env.WORKFLOW_CODE.head(key), pin)) return false;
+    }
+    return true;
+  }
+
   #host() {
     return cloudflareWorkflows((run) => {
       const props = route.parse({ target: this.ctx.props, run });
@@ -91,14 +107,14 @@ export default class ManagedWorkflows extends WorkerEntrypoint<Bindings> impleme
 
 export class WorkflowSdk extends WorkerEntrypoint<Bindings, Route> implements WorkflowRuntime {
   async #connection(run: WorkflowRun) {
-    const { run: pinned } = check(this.env, this.ctx.props);
+    const { target, run: pinned } = check(this.env, this.ctx.props);
     if (pinned.id !== run.id || pinned.environment !== run.environment) {
       throw new Error("Invalid workflow identity.");
     }
     if (!matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(pinned)), pinned)) {
       throw new WorkflowCodeMissing("Workflow code withdrawn.");
     }
-    return { runtime: this.env.RUNTIMES.get(pinned.environment), pinned };
+    return { runtime: this.env.RUNTIMES.get(runtimeName(target, target.runtimeAttempt)), pinned };
   }
 
   async workflowInput(run: WorkflowRun) {

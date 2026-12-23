@@ -188,3 +188,13 @@ it("reports a missing standalone binding and holds its pinned revision for recov
     issue: null,
   });
 });
+
+it("rejects a delayed or conflicting release after selecting a newer workflow", async () => {
+  const runs = await open(new Engine());
+  await runs.activate([original], [], 1);
+  await runs.activate([updated], [], 2);
+  await runs.activate([updated], [], 2);
+  await expect(runs.activate([original], [], 1)).rejects.toThrow(WorkflowInUse);
+  await expect(runs.activate([original], [], 2)).rejects.toThrow(WorkflowInUse);
+  expect(await runs.start(booking)).toMatchObject(updated);
+});
