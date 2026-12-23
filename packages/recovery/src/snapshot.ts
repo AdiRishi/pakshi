@@ -6,8 +6,9 @@ import type { ReleaseBuild } from "@repo/release-format";
 import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
-export const formTables = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
-export const retentionTables = ["forms_retention", "forms_tombstones"];
+const formTables = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
+const retentionTables = ["forms_retention", "forms_tombstones"];
+const journals = ["module_migrations", "migration_backfills"];
 const content = [
   "content_environment",
   "content_entries",
@@ -50,6 +51,7 @@ export const checkoutTables = new Set(checkoutModules.flat());
 const allowed = new Set([
   ...formTables,
   ...retentionTables,
+  ...journals,
   ...content,
   schemaTable,
   "collection_release",
@@ -61,6 +63,14 @@ const allowed = new Set([
   "site_user",
   "site_factor",
 ]);
+
+export function hasFormRetention(tables: readonly string[]) {
+  const present = (name: string) => tables.includes(name);
+  const retention = retentionTables.some(present);
+  if (!formTables.every(present) || (retention && !retentionTables.every(present)))
+    throw new Error("Cannot back up an incomplete Forms schema.");
+  return retention;
+}
 
 export function isModuleData(name: string) {
   return /^ext_(?:[a-f0-9]{2})+_[a-z][a-z0-9_]*$/u.test(name);
@@ -129,6 +139,9 @@ export function backupTables(
     }
   }
   if (!tables.length) throw new Error("No application tables to export.");
+  for (const journal of journals) {
+    if (moduleTables.includes(journal)) tables.push(journal);
+  }
   return [...new Set(tables)];
 }
 

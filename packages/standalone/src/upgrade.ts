@@ -1,6 +1,6 @@
 import { probe } from "@repo/deploy";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
-import { cloudflareSource } from "@repo/recovery-kit";
+import { cloudflareSource, hasFormRetention } from "@repo/recovery-kit";
 import { loadBuild } from "@repo/site-build";
 
 import { openLedger } from "./ledger.ts";
@@ -40,7 +40,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
     await verifiedStorage(auth, ledger, build.config, host);
     if (build.config.forms && installed.sdk === "legacy") {
       const source = cloudflareSource({ ...auth, databaseId: database.databaseId }, host.fetch);
-      if (!(await source.hasFormRetention?.()))
+      if (!hasFormRetention(await source.moduleTables()))
         throw new Error(
           "This installation predates Forms retention. Install the retention tables and replay secret with a compatible intermediate release before upgrading.",
         );

@@ -341,6 +341,36 @@ await test("a failed schema query cannot downgrade a Forms backup", async () => 
   assert.deepEqual(readdirSync(temp.path), []);
 });
 
+await test("a Forms-only archive preserves migration checksums and rejects an omitted journal", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "forms-history-"));
+  using installed = new DatabaseSync(":memory:");
+  const journal = `CREATE TABLE module_migrations (
+    owner TEXT NOT NULL, id INTEGER NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY(owner,id)
+  ) STRICT;
+  INSERT INTO module_migrations VALUES ('forms',1,'${"a".repeat(64)}');`;
+  const sql = previousForms + retention;
+  installed.exec(sql + journal);
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const exportForms = (dump: string) =>
+    createBackup({
+      directory: archive,
+      identity,
+      build: formsOnly,
+      source: databaseSource(installed, dump),
+    });
+  await assert.rejects(exportForms(sql), /incomplete/);
+  const report = await exportForms(sql + journal);
+  assert.equal(report.counts.module_migrations, 1);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(
+    copy.prepare("SELECT checksum FROM module_migrations WHERE owner='forms' AND id=1").get()
+      ?.checksum,
+    "a".repeat(64),
+  );
+});
+
 await test("an incomplete Forms schema or export cannot pass as a legacy backup", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "partial-forms-"));
   using db = new DatabaseSync(":memory:");
@@ -600,6 +630,42 @@ await test("an export cannot omit installed collection metadata", async () => {
       source: databaseSource(installed, previousContent),
     }),
     /incomplete/,
+  );
+});
+
+await test("a Content archive retains the pinned transformation and its draft checkpoint", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "content-backfill-"));
+  using installed = new DatabaseSync(":memory:");
+  const sql =
+    previousContent +
+    contentMetadata +
+    `
+    CREATE TABLE migration_backfills (
+      id TEXT PRIMARY KEY, revision TEXT NOT NULL, definition TEXT NOT NULL, cursor TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO migration_backfills VALUES
+      ('walk-leaders','december','["walks","guide","leader","leaders","name","en"]','1');`;
+  installed.exec(sql);
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const report = await createBackup({
+    directory: archive,
+    identity,
+    build: contentRelease,
+    source: databaseSource(installed, sql),
+  });
+  assert.equal(report.counts.migration_backfills, 1);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  const job = copy.prepare("SELECT * FROM migration_backfills WHERE id='walk-leaders'").get();
+  assert.deepEqual(
+    { ...job },
+    {
+      id: "walk-leaders",
+      revision: "december",
+      definition: '["walks","guide","leader","leaders","name","en"]',
+      cursor: "1",
+    },
   );
 });
 

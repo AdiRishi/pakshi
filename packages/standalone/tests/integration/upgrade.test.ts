@@ -72,7 +72,21 @@ await test("an older Forms database stays on its working Runtime until retention
     if (url.pathname.endsWith("/d1/database/db-1/query"))
       return Response.json({
         success: true,
-        result: [{ success: true, results: [{ forms: 4, retention: 0 }] }],
+        result: [
+          {
+            success: true,
+            results: [
+              {
+                names: JSON.stringify([
+                  "forms_revisions",
+                  "forms_drafts",
+                  "forms_submissions",
+                  "forms_inbox",
+                ]),
+              },
+            ],
+          },
+        ],
       });
     return send(input, init);
   };
