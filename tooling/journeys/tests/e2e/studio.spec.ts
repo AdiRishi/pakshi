@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { expect, type Page } from "@playwright/test";
@@ -19,6 +20,7 @@ import { signInVisitor, verificationEmail } from "../visitor.ts";
 import { photo } from "./photo.ts";
 
 const email = "owner@example.com";
+const runCommand = promisify(execFile);
 
 async function acceptInvitation(owner: Page, inviteFile: string | undefined) {
   if (!inviteFile) throw new Error("Missing Studio invitation");
@@ -249,6 +251,45 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
 });
 
+test("staff can confirm bookings with different development and built Worker names", async ({
+  createSite,
+  browser,
+}) => {
+  const cwd = await createSite("custom-worker", "weekend-walks");
+  const config = join(cwd, "cloudflare.config.ts");
+  await rename(config, join(cwd, "src/cloudflare.ts"));
+  await writeFile(
+    config,
+    `import { defineConfig } from "cf/config";
+     import base from "./src/cloudflare.ts";
+     export default defineConfig(({ mode }) => ({
+       worker: { ...base.worker, name: "club-" + mode },
+     }));`,
+  );
+  await runCommand("pnpm", ["check"], { cwd });
+  for (const flags of [[], ["--built"]] as const) {
+    if (flags.length) await writeFile(config, 'throw new Error("Unbuilt change");');
+    await using run = await launch(cwd, "--fresh", `--owner=${email}`, ...flags);
+    await using owner = await browser.newPage();
+    await acceptInvitation(owner, run.inviteFile);
+    await using visitor = await browser.newPage();
+    await visitor.goto(new URL("/en/request-a-date", run.site).href);
+    await signInVisitor(visitor, run.staff, "party@example.com");
+    await visitor.getByLabel("How many people are coming?").fill("5");
+    await visitor.getByRole("button", { name: "Next month" }).click();
+    await visitor.getByRole("grid").getByRole("button").first().click();
+    await visitor.getByRole("button", { name: "Send request" }).click();
+    await visitor.getByRole("link", { name: "See my bookings" }).click();
+    await owner.getByRole("link", { name: "Bookings", exact: true }).first().click();
+    const confirm = owner.getByRole("button", { name: /^Confirm /u });
+    await expect(confirm).toHaveCount(1);
+    await confirm.click();
+    await expect(owner.getByText(/Confirmed for /u)).toBeVisible();
+    await visitor.reload();
+    await expect(visitor.getByRole("heading", { name: /^Confirmed for /u })).toBeVisible();
+  }
+});
+
 test("only the requesting visitor sees the date that wins a concurrent confirmation", async ({
   weekendWalks,
   browser,
@@ -359,7 +400,7 @@ test("a shop can issue a private estimate for a rider's drop-off", async ({
   page,
 }) => {
   const cwd = await createSite("bikes", "repair-shop");
-  await promisify(execFile)("pnpm", ["check"], { cwd });
+  await runCommand("pnpm", ["check"], { cwd });
   await using run = await launch(cwd, "--built", "--fresh", `--owner=${email}`);
   await using owner = await browser.newPage();
   await acceptInvitation(owner, run.inviteFile);

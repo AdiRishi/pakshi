@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 
 import { version } from "../package.json";
 import { domain } from "./domain.js";
+import { addAuthGuide, addRecordsGuide, authGuide, deploymentGuide, staffGuide } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
@@ -84,7 +85,8 @@ const check = Command.make("check", {}, () =>
         execFileSync("pnpm", ["exec", "tsc", "--noEmit"], { stdio: "inherit" });
         execFileSync("pnpm", ["run", "--if-present", "test"], { stdio: "inherit" });
       });
-      const { buildId } = yield* localSite({ fresh: true, built: true });
+      const { buildId, checkStaffActions } = yield* localSite({ fresh: true, built: true });
+      yield* Effect.tryPromise(checkStaffActions);
       yield* Console.log(`Verified site and staff API for build ${buildId}.`);
     }),
   ),
@@ -92,7 +94,7 @@ const check = Command.make("check", {}, () =>
 
 const docs = Command.make("docs", {}, () =>
   Effect.gen(function* () {
-    const { config } = yield* Effect.tryPromise(() => loadSiteConfig());
+    const { config, runtime } = yield* Effect.tryPromise(() => loadSiteConfig());
     yield* Console.log(
       `Pakshi ${version} · Read AGENTS.md for local development and staff access.`,
     );
@@ -103,14 +105,7 @@ const docs = Command.make("docs", {}, () =>
         continue;
       }
       if (module.id === "auth") {
-        yield* Console.log(
-          [
-            "Auth",
-            `  const user = await ${operation}.currentUser()`,
-            `  const member = await ${operation}.requireUser()`,
-            `  return ${operation}.handle(request) // /__pakshi/auth/*`,
-          ].join("\n"),
-        );
+        yield* Console.log(authGuide(operation));
         continue;
       }
       if (module.id === "media") {
@@ -132,12 +127,12 @@ const docs = Command.make("docs", {}, () =>
               `Private records · ${collection.label}`,
               `  const page = await ${client}.list()`,
               `  const result = await ${client}.create({ key, values })`,
-              `  Visitor fields: ${Object.keys(collection.fields).join(", ")}`,
-              `  Staff action fields: ${Object.keys(collection.managed).join(", ")}`,
-              "  The visitor session determines ownership. Reuse the original key for retries.",
+              `  Visitor fields: ${JSON.stringify(collection.fields)}`,
+              `  Staff action fields: ${JSON.stringify(collection.managed)}`,
             ].join("\n"),
           );
         }
+        yield* Console.log(staffGuide);
         continue;
       }
       if (module.id === "content") {
@@ -177,8 +172,11 @@ const docs = Command.make("docs", {}, () =>
         );
       }
     }
+    if (!runtime.auth) yield* Console.log(addAuthGuide());
+    if (!runtime.data) yield* Console.log(addRecordsGuide);
+    yield* Console.log(deploymentGuide);
   }),
-).pipe(Command.withDescription("Show the SDK operations for this site's enabled modules"));
+).pipe(Command.withDescription("Show this site's SDK, setup and deployment guides"));
 
 Command.make("pakshi").pipe(
   Command.withSubcommands([

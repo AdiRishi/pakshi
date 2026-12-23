@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./records": "./dist/records.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
