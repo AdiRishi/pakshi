@@ -327,6 +327,16 @@ const upgrade = {
 } as const;
 const upgraded = "runtime-6c66c75c5545b7fec9cd7f03fa1af53b9281df5c";
 
+it("keeps ordinary activation UUIDs valid while requiring a random Runtime attempt", async () => {
+  await owner.upload("walks", first);
+  const attempt = "018e766d-bd45-7f0c-9d91-5762bf6aeb17";
+  const live = await owner.activate("walks", { ...plan, attempt }, "host");
+  await expect(owner.activate("walks", { ...upgrade, attempt }, "host")).rejects.toMatchObject({
+    status: 400,
+  });
+  expect((await owner.current("walks")).route).toEqual(live);
+});
+
 it("requires both the project owner and host for every step of a Runtime upgrade", async () => {
   await owner.upload("walks", first);
   const live = await owner.activate("walks", plan, "host");

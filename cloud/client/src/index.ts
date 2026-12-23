@@ -74,7 +74,7 @@ export function createControl(
     },
     async initializeRuntime(
       project: string,
-      activation: Activation & { upgradeRuntime: true },
+      activation: Extract<Activation, { upgradeRuntime: true }>,
       activationToken: string,
     ) {
       const response = await request(project, "/upgrade-runtime", {
