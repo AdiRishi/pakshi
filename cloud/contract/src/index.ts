@@ -11,6 +11,7 @@ import { z } from "zod";
 import { releaseRole } from "./registry.ts";
 
 export * from "./registry.ts";
+export * from "./accounts.ts";
 
 const grant = z.strictObject({
   operator: operatorSchema,
