@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc"
+    "compile": "tsc"
   },
   "dependencies": {
     "@repo/payments-contract": "workspace:*"

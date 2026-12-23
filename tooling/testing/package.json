@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
-    "test:integration": "vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

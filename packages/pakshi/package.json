@@ -14,7 +14,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "build-package"
+    "compile": "build-package",
+    "test": "check-package"
   },
   "devDependencies": {
     "@repo/fields": "workspace:*",
