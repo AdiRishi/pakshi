@@ -22,14 +22,23 @@ const release = Schema.Struct({
   unconfirmed: Schema.optionalKey(Schema.Literal(true)),
   buildId: Schema.NonEmptyString,
 });
-const runtime = Schema.Struct({
+const runtimeFields = {
   siteAuth: Schema.optionalKey(Schema.Literal(true)),
   versionId: Schema.NonEmptyString,
   id: Schema.NullOr(Schema.NonEmptyString),
   runId: Schema.NonEmptyString,
-  fingerprint: Schema.NonEmptyString,
   buildId: Schema.NonEmptyString,
-});
+};
+const runtime = Schema.Union([
+  Schema.Struct({
+    ...runtimeFields,
+    major: Schema.Natural,
+    sdk: Schema.Literals(["legacy", "modules-v2"]),
+    providerFingerprint: Schema.NonEmptyString,
+  }),
+  Schema.Struct({ ...runtimeFields, fingerprint: Schema.NonEmptyString }),
+]);
+export type Runtime = typeof runtime.Type;
 const ledger = Schema.Struct({
   accountId: Schema.NonEmptyString,
   name: Schema.NonEmptyString,
@@ -38,6 +47,12 @@ const ledger = Schema.Struct({
     Schema.Struct({ databaseId: Schema.NonEmptyString, databaseName: Schema.NonEmptyString }),
   ),
   runtime: Schema.NullOr(runtime),
+  upgrades: Schema.optionalKey(Schema.Natural),
+  upgrading: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({ versionId: Schema.NonEmptyString, id: Schema.NullOr(Schema.NonEmptyString) }),
+    ),
+  ),
   siteTarget: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),
   siteBinding: Schema.optionalKey(Schema.NullOr(deployment)),
   domain: Schema.optionalKey(
@@ -150,6 +165,9 @@ export function openLedger(
     staffToken,
     get state() {
       return state;
+    },
+    get deployment() {
+      return state.releases.length + (state.upgrades ?? 0);
     },
     save,
   };

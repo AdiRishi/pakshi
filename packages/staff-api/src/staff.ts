@@ -26,6 +26,7 @@ export interface StaffBindings {
   readonly STAFF_TOKEN?: string;
   readonly STAFF_SECRET?: string;
   readonly STAFF_PROJECT?: string;
+  readonly PAKSHI_VERSION?: WorkerVersionMetadata;
 }
 
 interface StaffServices {
@@ -156,8 +157,11 @@ const route = Effect.fnUntraced(function* (
   const { pathname, searchParams } = new URL(request.url);
   const body = Effect.promise(() => request.text());
   if (pathname === "/initialize" && method === "POST") {
+    const version = request.headers.get("X-Pakshi-Version");
+    if (version && env.PAKSHI_VERSION?.id !== version)
+      return new Response("Waiting for the requested Runtime version.", { status: 409 });
     return yield* Effect.match(initialize, {
-      onSuccess: (runId) => new Response(runId),
+      onSuccess: (runId) => new Response(version ? runId + ":" + version : runId),
       onFailure: (error) => new Response(error.message, { status: 400 }),
     });
   }

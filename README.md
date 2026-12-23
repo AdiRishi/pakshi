@@ -126,7 +126,15 @@ pnpm exec pakshi publish "$BUILD_ID" --account-id "$CLOUDFLARE_ACCOUNT_ID" --nam
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged module configuration, provider settings and Runtime.
+Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Publishing and rolling back site code keep the installed Runtime, D1, and staff edits.
+
+To [upgrade the standalone Runtime](docs/operations/releases.mdx#upgrade-the-standalone-runtime), install the desired CLI version in the site project. Keep the same provider settings. For the test site above, run this command.
+
+```sh
+pnpm exec pakshi upgrade --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --simulate-email
+```
+
+The upgrade keeps the live Site Worker and existing sessions. If the command stops during activation, retry `pakshi upgrade` with the same options.
 
 Retry an interrupted release with the same build ID. If activation stays unresolved, run `pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"` and follow the [recovery steps](docs/operations/releases.mdx#recover-a-standalone-activation). An old version can still be live while Cloudflare processes the request.
 

@@ -119,7 +119,7 @@ An ordinary site deployment must never move the site to a new major version of P
 
 A new Runtime can change its internal tables and still answer calls from sites built with the previous SDK. Each major release states how long that support lasts. If a new Runtime cannot support a site, block the upgrade and name what is in the way, such as an old SDK contract, a running workflow, or an intermediate version that has to be installed first.
 
-- **Standalone.** The operator runs `pakshi upgrade`. It uses the same migration code as an ordinary deployment, and it doesn't contact Pakshi Cloud.
+- **Standalone.** The operator runs [`pakshi upgrade`](/operations/releases#upgrade-the-standalone-runtime). The new Runtime runs the same initialization and migration code as an ordinary deployment. The CLI needs no connection to Pakshi Cloud.
 - **Managed.** Pakshi Cloud upgrades environments in small groups. It can pause one site without holding up the rest, and it stops the rollout if failures repeat. Pakshi Cloud's own database for projects and accounts has a separate history. The [EmDash fleet tooling proposal](https://github.com/emdash-cms/emdash/blob/main/proposals/fleet-tooling.md) is a reference for coordinating upgrades across independently deployed sites.
 
 [Rolling back a release](/operations/releases#roll-back) changes the code and leaves the data as it is. That is why a migration has to work with every release you might roll back to, unless you have planned a cutover.

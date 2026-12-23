@@ -81,6 +81,28 @@ The publisher executes the same deployment plan on both hosts. It serialises cha
 
 Publishing code never copies data from a preview into production. Staff publish content [separately](/capabilities/content#publish-the-revision-that-was-reviewed), and that needs no deployment.
 
+## Upgrade the standalone Runtime
+
+Installing a newer CLI leaves the deployed Runtime in place. Use `pakshi upgrade` to install the Runtime that comes with the CLI. The command supports the `modules-v2` SDK contract within the installed Pakshi major version.
+
+On an older installation that only recorded a bundle fingerprint, upgrade before publishing a new site build with private records. The host cannot establish which query and edit operations the installed Runtime supports. You can still retry an existing release or roll back to a previously deployed build.
+
+For Forms, the upgrade requires the retention tables and the original replay secret. Sites that predate retention need a compatible intermediate release to install them. The CLI stops before it moves traffic if either prerequisite is missing.
+
+1. Use the site's original private `.pakshi` directory. Keep the saved build for the last confirmed deployment, even if you have built the site again since then.
+2. Supply the same email and webhook settings you used to publish. For a site with approved extensions, set [`PAKSHI_CATALOGUE`](/architecture/modules#install-an-independent-module) to the trusted catalogue.
+3. Set `SITE` to the Site Worker name. If the site uses simulated delivery, add `--simulate-email` to the command.
+
+```sh
+pnpm exec pakshi upgrade --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+The CLI checks the saved build and both deployed Workers. It stages a new version of the same Runtime Worker. Cloudflare [inherits the bindings from the exact deployed version](https://developers.cloudflare.com/api/workers/versions/methods/create/), including the database, buckets, and secrets. Staff and visitors stay signed in. The CLI never rebuilds or uploads the site.
+
+Older ledgers record one fingerprint for the Runtime code and provider settings together. The CLI checks those settings against the source of the recorded Worker version before it accepts a separate provider fingerprint. If verification fails, restore the original settings and check your access to that Worker version.
+
+After activation, the CLI waits for the new Runtime to initialize and report its [Worker version ID](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/). An earlier version can still answer requests while the change reaches Cloudflare locations. The CLI checks the staff API and verifies the public site. Expect a new `runtimeVersion` and a higher `deployment` number. The `buildId`, `siteVersion`, and `runId` stay the same. A subsequent [site rollback](#roll-back) keeps the upgraded Runtime.
+
 ## Recover from an interrupted deployment
 
 If a deployment fails before the switch, the current release stays live. The publisher records completed steps and retains the resources it created so a retry can resume.
@@ -91,7 +113,7 @@ Seeing the approved release at one moment is not enough, because the late upload
 
 ### Recover a standalone activation
 
-Use the original checkout and its private `.pakshi` directory. Retry the same saved build or rollback first. If Cloudflare has activated the version, the CLI resumes the checks without issuing another activation.
+Use the original checkout and its private `.pakshi` directory. Retry the same saved build, rollback, or `pakshi upgrade` command first. If Cloudflare has activated the version, the CLI resumes the checks without issuing another activation. A pending Runtime upgrade blocks site releases and rollbacks until you resolve it.
 
 If activation remains unresolved, read the pending Worker and version from the local ledger. This command works offline.
 
@@ -109,7 +131,7 @@ Set `WORKER` and `VERSION_ID` to the exact `worker` and `versionId` reported by 
 pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --confirm-not-sent "$WORKER/$VERSION_ID"
 ```
 
-The CLI checks both Workers against their last recorded deployments. It refuses to clear an active version or a changed deployment. A `cleared` result removes only the pending activation. Retry the release or rollback. The CLI keeps the previous deployment number, database, and credentials.
+The CLI checks both Workers against their last recorded deployments. It refuses to clear an active version or a changed deployment. A `cleared` result removes only the pending activation. Retry the release, rollback, or upgrade. The CLI keeps the previous Runtime version, deployment number, database, and credentials.
 
 ## Roll back
 

@@ -4,7 +4,9 @@ import {
   activeDeployment,
   cloudflare,
   publishRuntime,
+  readRuntimeSource,
   stageRuntime,
+  stageRuntimeUpgrade,
   stageSite,
   stageSiteTarget,
   syncAuthOrigin,
@@ -154,6 +156,112 @@ test("a standalone Runtime without private records needs no Site Worker binding"
   });
   await stageRuntime(auth, standaloneRuntime);
   expect(metadata).not.toContain('"SITE"');
+});
+
+const installed = "36ff6c30-6734-4594-953f-a46a74515890";
+const upgraded = "160ae71a-ae77-4953-bc2e-f9366b32ee77";
+const versions = "/workers/walks-runtime/versions";
+
+test("an upgrade inherits the deployed Runtime bindings even after another version was uploaded", async () => {
+  const bindings = [
+    { name: "STAFF_SECRET", type: "secret_text" },
+    { name: "STAFF_TOKEN", type: "secret_text" },
+    { name: "SITE_AUTH_SECRET", type: "secret_text" },
+    { name: "FORM_REPLAY_SECRET", type: "secret_text" },
+    { name: "WEBHOOK_SECRET", type: "secret_text" },
+    { name: "DB", type: "d1", id: "walks" },
+    { name: "MEDIA", type: "r2_bucket", bucket_name: "private-photos" },
+    { name: "RUN_ID", type: "plain_text", text: "unchanged" },
+    { name: "MODE", type: "plain_text", text: "production" },
+    { name: "CONFIG", type: "json", json: { forms } },
+    { name: "SITE", type: "service", service: "walks" },
+  ];
+  let upload: Schema.Json | undefined;
+  let deploy: string | null = null;
+  api(async (request, path) => {
+    if (path === versions + "/" + installed && request.method === "GET")
+      return success({ id: installed, bindings });
+    if (path === versions && request.method === "POST") {
+      deploy = new URL(request.url).searchParams.get("deploy");
+      upload = Schema.decodeUnknownSync(Schema.Json)(await request.json());
+      return success({ id: upgraded });
+    }
+    return new Response(null, { status: 403 });
+  });
+  const result = await stageRuntimeUpgrade(auth, {
+    name: "walks-runtime",
+    versionId: installed,
+    source: "export default {}",
+    forms: true,
+  });
+  expect(result).toBe(upgraded);
+  expect(deploy).toBe("false");
+  expect(upload).toEqual({
+    compatibility_date: "2026-12-01",
+    compatibility_flags: ["nodejs_compat"],
+    main_module: "worker.mjs",
+    modules: [
+      {
+        name: "worker.mjs",
+        content_type: "application/javascript+module",
+        content_base64: "ZXhwb3J0IGRlZmF1bHQge30=",
+      },
+    ],
+    bindings: [
+      ...bindings.map(({ name }) => ({ name, type: "inherit", version_id: installed })),
+      { name: "PAKSHI_VERSION", type: "version_metadata" },
+    ],
+  });
+});
+
+test("a Forms upgrade needs the installed replay secret", async () => {
+  api(() => success({ id: installed, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] }));
+  await expect(
+    stageRuntimeUpgrade(auth, {
+      name: "walks-runtime",
+      versionId: installed,
+      source: "new",
+      forms: true,
+    }),
+  ).rejects.toThrow(/Forms replay secret/);
+});
+
+test("an upgrade cannot replace a missing staff secret or inherit from a different version", async () => {
+  for (const response of [
+    { id: installed, bindings: [{ name: "STAFF_TOKEN", type: "secret_text" }] },
+    { id: upgraded, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] },
+  ]) {
+    api((_request, path) =>
+      path === versions + "/" + installed ? success(response) : success({ id: "staged" }),
+    );
+    await expect(
+      stageRuntimeUpgrade(auth, {
+        name: "walks-runtime",
+        versionId: installed,
+        source: "new",
+        forms: false,
+      }),
+    ).rejects.toThrow(/Runtime bindings/);
+  }
+});
+
+test("the previous Runtime source must come from the exact version recorded in the ledger", async () => {
+  let id = installed;
+  api((request, path) =>
+    path === versions + "/" + installed &&
+    new URL(request.url).searchParams.get("include") === "modules"
+      ? success({
+          id,
+          main_module: "worker.mjs",
+          modules: [{ name: "worker.mjs", content_base64: "ZXhwb3J0IGRlZmF1bHQge30=" }],
+        })
+      : new Response(null, { status: 403 }),
+  );
+  expect(await readRuntimeSource(auth, "walks-runtime", installed)).toBe("export default {}");
+  id = upgraded;
+  await expect(readRuntimeSource(auth, "walks-runtime", installed)).rejects.toThrow(
+    /Runtime source/,
+  );
 });
 
 test("staging preserves both browser releases and gives the site only the private Runtime entrypoint", async () => {

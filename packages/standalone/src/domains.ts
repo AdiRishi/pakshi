@@ -29,7 +29,7 @@ export async function manageDomain(
   const ledger = openLedger(resources, input, "existing");
   const { owner, switching, domain, releases } = ledger.state;
   const current = releases.at(-1);
-  if (!current || current.unconfirmed || switching)
+  if (!current || current.unconfirmed || switching || ledger.state.upgrading)
     throw new Error("Confirm a standalone deployment before managing its domain.");
   if (
     domain &&

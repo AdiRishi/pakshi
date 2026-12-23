@@ -14,7 +14,7 @@ import { version } from "../package.json";
 import { domain } from "./domain.js";
 import { addAuthGuide, addRecordsGuide, authGuide, deploymentGuide, staffGuide } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
-import { build, catalogue, deploy, publish, reconcile, rollback } from "./release.js";
+import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
@@ -186,6 +186,7 @@ Command.make("pakshi").pipe(
     build,
     deploy,
     publish,
+    upgrade,
     rollback,
     reconcile,
     resetPassword,

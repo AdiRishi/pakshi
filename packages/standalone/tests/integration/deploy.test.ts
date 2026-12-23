@@ -1,19 +1,10 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempDisposableSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 
-import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
+import { encodeBuild, sealBuild } from "@repo/release-format";
 import {
   deploy,
   manageDomain,
@@ -24,119 +15,14 @@ import {
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
-const target = { accountId: "a".repeat(32), name: "walks" };
-
-const forms = {
-  id: "forms",
-  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
-} as const;
-
-function save(layout: string, config: ReleaseBuild["config"] = { forms }) {
-  const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
-  const build = sealBuild({
-    config,
-    mainModule: "site.js",
-    modules: [file("site.js")],
-    assets: [file(`assets/${layout}-Xb6x2vDt.js`), file(`assets/${layout}-q4x5evDX.css`)],
-    source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
-      file,
-    ),
-  });
-  writeFileSync(join(".pakshi/builds", build.id), encodeBuild(build));
-  return build;
-}
-
-function publish(build: ReleaseBuild) {
-  return { ...target, runtimeSource: "trusted", mode: "simulated" as const, build };
-}
-
-type Host = NonNullable<Parameters<typeof deploy>[1]>;
-function cloud(context: TestContext) {
-  const directory = mkdtempDisposableSync(join(tmpdir(), "standalone-"));
-  const original = process.cwd();
-  context.after(() => {
-    process.chdir(original);
-    directory.remove();
-  });
-  process.chdir(directory.path);
-  mkdirSync(".pakshi/builds", { recursive: true });
-  const active = new Map<string, { id: string; versionId: string }>();
-  const builds = new Map<string, ReleaseBuild>();
-  let runId = "";
-  let authorization = "";
-  const resetToken = randomUUID();
-  const host: Host = {
-    async cloudflareToken() {
-      return "token";
-    },
-    async getSubdomain() {
-      return "test";
-    },
-    async provisionDatabase() {
-      return { databaseId: "db-1", databaseName: "walks-db" };
-    },
-    async provisionBuckets() {
-      return {};
-    },
-    async cloudflare() {
-      return { uuid: "db-1", name: "walks-db" };
-    },
-    async activeDeployment(_auth, name) {
-      return active.get(name) ?? null;
-    },
-    async stageSiteTarget() {
-      return randomUUID();
-    },
-    async stageRuntime(_auth, runtime) {
-      if (runtime.config.data && !active.has(runtime.project))
-        throw new Error("The Site Worker has no deployment for the binding.");
-      runId = runtime.runId;
-      authorization = "Bearer " + runtime.staffToken;
-      return randomUUID();
-    },
-    async activateWorker(_auth, { name, versionId }) {
-      active.set(name, { id: randomUUID(), versionId });
-    },
-    async configureWorker() {},
-    async stageSite(_auth, { build }) {
-      const versionId = randomUUID();
-      builds.set(versionId, build);
-      return versionId;
-    },
-    async fetch(input, init) {
-      const request = new Request(input, init);
-      const url = new URL(request.url);
-      if (url.hostname === "walks-runtime.test.workers.dev") {
-        if (request.headers.get("authorization") !== authorization)
-          return new Response(null, { status: 401 });
-        if (url.pathname === "/initialize" && request.method === "POST") return new Response(runId);
-        if (url.pathname === "/password-resets" && request.method === "POST") {
-          assert.deepEqual(await request.json(), { email: "ada@example.com" });
-          return Response.json({ token: resetToken });
-        }
-        if (url.pathname === "/preview-release" && request.method === "POST")
-          return new Response(request.headers.get("X-Pakshi-Release"));
-        if (url.pathname === "/modules") return Response.json([]);
-      }
-      if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {
-        if (url.pathname === "/") return new Response("Welcome");
-        const live = active.get(target.name);
-        if (url.pathname === "/api/ready" && live)
-          return new Response(builds.get(live.versionId)?.id + ":" + runId);
-        const asset =
-          live &&
-          builds.get(live.versionId)?.assets.find((file) => "/" + file.path === url.pathname);
-        if (asset) return new Response(new Uint8Array(asset.bytes));
-      }
-      return new Response(null, { status: 404 });
-    },
-  };
-  return { host, active, builds, resetToken };
-}
+import { cloud, forms, legacyInstallation, publish, save, target } from "./host.ts";
 
 await test("writes the selected member's reset link only to a private file for the verified Runtime", async (context) => {
   const { host, active, resetToken } = cloud(context);
   const { stateDirectory } = await deploy(publish(save("calendar")), host);
+  host.cloudflare = async () => {
+    throw new Error("D1 metadata access denied.");
+  };
   const selected = { ...target, email: "ada@example.com" };
   const result = await resetStaffPassword(selected, host);
   assert.deepEqual(Object.keys(result), ["resetFile"]);
@@ -181,6 +67,39 @@ await test("a lost Site binding activation still produces just one public releas
   assert.equal(release.buildId, build.id);
   assert.ok(active.has(target.name));
   await assert.rejects(rollback(target, host), /earlier build/);
+});
+
+await test("a newer CLI can publish new site code without changing the installed Runtime or mode", async (context) => {
+  const { host } = cloud(context);
+  const first = await deploy(publish(save("calendar")), host);
+  const options = { ...publish(save("map")), runtimeSource: "a newer Runtime" };
+  const next = await deploy(options, host);
+  assert.equal(next.runtimeVersion, first.runtimeVersion);
+  assert.notEqual(next.siteVersion, first.siteVersion);
+  assert.equal(next.runId, first.runId);
+  await assert.rejects(deploy({ ...options, mode: "production" }, host), /provider settings/u);
+});
+
+await test("legacy provider settings require proof against the recorded Worker code before a new CLI can publish", async (context) => {
+  const { host, options, first, sources } = await legacyInstallation(context);
+  const newer = { ...options, runtimeSource: "newer" };
+  await assert.rejects(
+    deploy({ ...newer, authEmailFrom: "other@example.com" }, host),
+    /provider settings/u,
+  );
+  sources.set(first.runtimeVersion, "wrong source");
+  await assert.rejects(deploy(newer, host), /provider settings/u);
+  sources.set(first.runtimeVersion, "trusted");
+  const next = await deploy(newer, host);
+  assert.equal(next.runtimeVersion, first.runtimeVersion);
+  assert.equal(next.deployment, 2);
+  sources.clear();
+  const later = await deploy({ ...options, runtimeSource: "later" }, host);
+  assert.equal(later.runtimeVersion, first.runtimeVersion);
+  await assert.rejects(
+    deploy({ ...newer, authEmailFrom: "other@example.com" }, host),
+    /provider settings/u,
+  );
 });
 
 await test("a retry keeps its provisioned database and rollback uses the sealed build and current Runtime", async (context) => {

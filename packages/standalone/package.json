@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@repo/deploy": "workspace:*",
-    "@repo/email-provider": "workspace:*",
     "@repo/hostnames": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
@@ -26,8 +25,11 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@repo/runtime-worker": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "miniflare": "catalog:",
     "typescript": "catalog:"
   }
 }
