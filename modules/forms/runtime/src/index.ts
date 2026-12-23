@@ -4,11 +4,15 @@ import {
   Answers,
   initialQuestions,
   validateQuestions,
-  PublishedForm,
   Submission,
   type Draft,
   type DraftResult,
   type FormsConfig,
+  type FormSummary,
+  type InboxChange,
+  type InboxPage,
+  type InboxQuery,
+  type PublishedForm,
   type PublishInput,
   type PublishResult,
   type SubmissionDetail,
@@ -17,12 +21,13 @@ import {
 } from "@repo/forms-contract";
 import { Clock, Effect, Schema } from "effect";
 
+import * as Inbox from "./inbox.js";
 import { validateAnswers } from "./validation.js";
 
 interface FormsOptions {
   db: Pick<D1Database, "prepare" | "batch">;
   options: FormsConfig;
-  email?: Email | Pick<Email, "status">;
+  email?: Email | Pick<Email, "status" | "statuses">;
 }
 
 export class InvalidFormsConfig extends Schema.TaggedError<
@@ -30,15 +35,20 @@ export class InvalidFormsConfig extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("InvalidFormsConfig", { message: Schema.String }) {}
 
-const questions = Schema.fromJsonString(PublishedForm.fields.questions);
+const { questions: questionList, ...fields } = Submission.fields;
+const questions = Schema.fromJsonString(questionList);
 const encodeQuestions = Schema.encodeSync(questions);
 const decodeQuestions = Schema.decodeUnknownSync(questions);
-const decodeSubmission = Schema.decodeUnknownSync(
-  Schema.Struct({ ...Submission.fields, questions, answers: Schema.fromJsonString(Answers) }),
-);
 
-const inbox = `SELECT s.form, s.receipt, s.revision, s.answers, s.submitted_at AS submittedAt, r.questions
-  FROM forms_submissions s JOIN forms_revisions r USING (form, revision)`;
+const answers = Schema.fromJsonString(Answers);
+const submission = { ...fields, answers, questions };
+const flags = { read: Schema.BooleanFromBit, archived: Schema.BooleanFromBit };
+const decodeSubmission = Schema.decodeUnknownSync(Schema.Struct(submission));
+const decodeDetail = Schema.decodeUnknownSync(Schema.Struct({ ...submission, ...flags }));
+const decodeRows = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ ...fields, answers, ...flags })),
+);
+const decodeCount = Schema.decodeUnknownSync(Schema.Struct({ unread: Schema.Natural }));
 
 export function makeForms({ db, options, email }: FormsOptions) {
   const sender = email && "enqueue" in email ? email : undefined;
@@ -86,6 +96,15 @@ export function makeForms({ db, options, email }: FormsOptions) {
           UNIQUE (form, idempotency_key),
           FOREIGN KEY (form, revision) REFERENCES forms_revisions(form, revision)
         ) STRICT`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS forms_recent
+          ON forms_submissions(submitted_at DESC, receipt DESC)`),
+        db.prepare(`CREATE INDEX IF NOT EXISTS forms_by_form
+          ON forms_submissions(form, submitted_at DESC, receipt DESC)`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS forms_inbox (
+          receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),
+          read INTEGER NOT NULL CHECK (read IN (0, 1)),
+          archived INTEGER NOT NULL CHECK (archived IN (0, 1))
+        ) STRICT`),
       ]),
     );
 
@@ -114,6 +133,30 @@ export function makeForms({ db, options, email }: FormsOptions) {
       }
     }
     if (seeds.length) yield* Effect.promise(() => db.batch(seeds));
+  });
+
+  const overview = Effect.fnUntraced(function* (): Effect.fn.Return<FormSummary[]> {
+    const rows = yield* Effect.promise(() =>
+      db
+        .prepare(`SELECT form, revision, questions FROM forms_revisions
+          JOIN (SELECT form, max(revision) AS revision FROM forms_revisions GROUP BY form)
+          USING (form, revision) ORDER BY form`)
+        .all<{ form: string; revision: number; questions: string }>(),
+    );
+    return rows.results.flatMap(({ form, revision, questions }) => {
+      const definition = definitions.get(form);
+      if (!definition) return [];
+      return [
+        {
+          id: form,
+          revision,
+          questions: decodeQuestions(questions),
+          controls: definition.controls,
+          required: definition.required,
+          notification: options.notify ?? null,
+        },
+      ];
+    });
   });
 
   const draft = Effect.fnUntraced(function* (name: string): Effect.fn.Return<Draft | null> {
@@ -225,22 +268,46 @@ export function makeForms({ db, options, email }: FormsOptions) {
   });
 
   const list = Effect.fnUntraced(function* (): Effect.fn.Return<Submission[]> {
-    const rows = yield* Effect.promise(() =>
-      db.prepare(`${inbox} ORDER BY s.submitted_at DESC, s.rowid DESC`).all(),
-    );
+    const rows = yield* Effect.promise(() => db.prepare(Inbox.list).all());
     return rows.results.map((row) => decodeSubmission(row));
   });
 
   const open = Effect.fnUntraced(function* (
     receipt: string,
   ): Effect.fn.Return<SubmissionDetail | null> {
-    const row = yield* Effect.promise(() =>
-      db.prepare(`${inbox} WHERE s.receipt = ?`).bind(receipt).first(),
-    );
+    const row = yield* Effect.promise(() => db.prepare(Inbox.detail).bind(receipt).first());
     if (!row) return null;
     const notification = email ? yield* email.status(receipt) : null;
-    return { ...decodeSubmission(row), notification };
+    return { ...decodeDetail(row), notification };
   });
 
-  return { initialize, get, submit, draft, saveDraft, publish, list, open };
+  const inbox = Effect.fnUntraced(function* (query: InboxQuery): Effect.fn.Return<InboxPage> {
+    const [page, count] = yield* Effect.promise(() =>
+      db.batch([Inbox.page(db, query), db.prepare(Inbox.unread)]),
+    );
+    const rows = decodeRows(page?.results);
+    const { unread } = decodeCount(count?.results[0]);
+    const items = rows.slice(0, Inbox.pageSize);
+    const statuses = email ? yield* email.statuses(items.map((row) => row.receipt)) : undefined;
+    return {
+      items: items.map((row) => ({
+        ...row,
+        notification: statuses?.get(row.receipt)?.status ?? null,
+      })),
+      unread,
+      nextCursor: rows.length > Inbox.pageSize ? (items.at(-1)?.receipt ?? null) : null,
+    };
+  });
+
+  const mark = Effect.fnUntraced(function* (receipt: string, change: InboxChange) {
+    const result = yield* Effect.promise(() =>
+      db
+        .prepare(Inbox.mark)
+        .bind(change.read ?? null, change.archived ?? null, receipt)
+        .run(),
+    );
+    return result.meta.changes === 1;
+  });
+
+  return { initialize, get, submit, overview, draft, saveDraft, publish, list, open, inbox, mark };
 }
