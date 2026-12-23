@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
 import { simulatedWorker } from "@repo/runtime-assembly";
-import { deploy, upgrade } from "@repo/standalone";
+import { deploy, reconcile, rollback, upgrade } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
 import {
@@ -16,7 +16,7 @@ import {
   type Response as WorkerResponse,
 } from "miniflare";
 
-import { cloud, publish, save } from "./host.ts";
+import { cloud, publish, save, target } from "./host.ts";
 
 const readVersion = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -83,7 +83,7 @@ function cookies(response: WorkerResponse) {
   return values.join("; ");
 }
 
-await test("Studio and visitor cookies survive activation of an upgraded Runtime on the same D1 database", async (context) => {
+async function installed(context: TestContext, config: Parameters<typeof save>[1]) {
   const { host } = cloud(context);
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(import.meta.resolve("@repo/runtime-worker"))],
@@ -98,7 +98,7 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
   const [bundle] = outputFiles;
   assert.ok(bundle);
   const options = {
-    ...publish(save("members", { auth: { id: "auth" } })),
+    ...publish(save("members", config)),
     runtimeSource: bundle.text,
   };
   const release = await deploy(options, host);
@@ -109,7 +109,9 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
     runId: release.runId,
     token: authorization.slice("Bearer ".length),
     siteOrigin: site,
-    siteAuthSecret: readFileSync(release.stateDirectory + "/site-auth.secret", "utf8"),
+    ...(config?.auth && {
+      siteAuthSecret: readFileSync(release.stateDirectory + "/site-auth.secret", "utf8"),
+    }),
     staffSecret: randomUUID(),
   });
   assert.ok(initial.env);
@@ -118,8 +120,7 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
   env.STAFF_PROJECT = { type: "text", value: release.name };
   env.DB = { type: "d1", id: release.databaseId };
   const runtime = new Miniflare(local(initial, site));
-  await using resources = new AsyncDisposableStack();
-  resources.defer(() => runtime.dispose());
+  context.after(() => runtime.dispose());
 
   const operator = { headers: { authorization } };
   const initialized = await runtime.dispatchFetch(staff + "/initialize", {
@@ -127,6 +128,57 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
     method: "POST",
   });
   assert.equal(await initialized.text(), release.runId);
+  const fetch = host.fetch;
+  host.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).origin !== staff) return fetch(input, init);
+    const response = await runtime.dispatchFetch(request.url, {
+      method: request.method,
+      headers: Object.fromEntries(request.headers),
+      ...(request.body && { body: await request.text() }),
+    });
+    return new Response(await response.text(), { status: response.status });
+  };
+  return { host, options, release, initial, runtime, env, staff, site, operator };
+}
+
+await test("reconciling an unsent collection change reopens Studio on the prior schema", async (context) => {
+  const walks = { publishing: true, fields: { title: { type: "text" } } } as const;
+  const content = {
+    id: "content",
+    defaultLocale: "en",
+    locales: ["en"],
+    collections: { walks },
+  } as const;
+  const { host, runtime, staff, operator, release } = await installed(context, { content });
+  const extra = { publishing: true, fields: { name: { type: "text" } } } as const;
+  const expanded = { ...content, collections: { walks, guides: extra } };
+  const update = publish(save("guides", { content: expanded }));
+  const schema = () => runtime.dispatchFetch(staff + "/content", operator);
+  const activate = host.activateWorker;
+  host.activateWorker = async () => {
+    throw new Error("Offline");
+  };
+  await assert.rejects(deploy(update, host), /Offline/u);
+  assert.equal((await schema()).status, 503);
+  const pending = await reconcile(target, host);
+  assert.equal(pending.status, "pending");
+  await reconcile({ ...target, confirmNotSent: "walks/" + pending.versionId }, host);
+  assert.deepEqual(await (await schema()).json(), content);
+  host.activateWorker = activate;
+  const next = await deploy(update, host);
+  assert.equal(next.runtimeVersion, release.runtimeVersion);
+  assert.deepEqual(await (await schema()).json(), expanded);
+  const previous = await rollback(target, host);
+  assert.equal(previous.buildId, release.buildId);
+  assert.deepEqual(await (await schema()).json(), content);
+});
+
+await test("Studio and visitor cookies survive activation of an upgraded Runtime on the same D1 database", async (context) => {
+  const { host, options, release, initial, runtime, env, staff, site, operator } = await installed(
+    context,
+    { auth: { id: "auth" } },
+  );
   const invitation = await runtime.dispatchFetch(staff + "/bootstrap", {
     ...operator,
     method: "POST",
@@ -222,16 +274,6 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
     assert.ok(staged);
     await runtime.setOptions(local(staged, site));
     await activate(auth, worker);
-  };
-  const fetch = host.fetch;
-  host.fetch = async (input, init) => {
-    const request = new Request(input, init);
-    if (new URL(request.url).origin !== staff) return fetch(input, init);
-    const response = await runtime.dispatchFetch(request.url, {
-      method: request.method,
-      headers: Object.fromEntries(request.headers),
-    });
-    return new Response(await response.text(), { status: response.status });
   };
   const result = await upgrade(options, host);
   assert.equal(result.runtimeVersion, next);
