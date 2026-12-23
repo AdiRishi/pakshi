@@ -27,6 +27,15 @@ The printed curl command uses a separate credential with full staff access. The 
 
 In the generated project, `pnpm exec pakshi docs` shows the installed form contract. Use `pnpm exec pakshi dev --fresh` for a disposable session. Run `pnpm check` to build, typecheck and start the compiled site against an empty database. The local `--built` flag checks the compiled output against the saved build and uses that build's configuration.
 
+## Publish a walk
+
+1. Open **Content**, then **Walks** in Studio. Create an English entry with a title, meeting point and future start time. Add a route block and save the draft.
+2. Choose **Preview**. The site opens the saved revision in another tab. Check the public calendar at `/en/walks`. The draft stays private.
+3. Review and publish the entry. Open `/fr/walks` to see the English fallback. Switch the entry to French in Studio and publish a translated title and meeting point.
+4. Correct the start time in English. Publishing that shared field updates both calendars. A pending French translation stays private. Withdraw French to hide the entry on that calendar while keeping English live.
+
+Compare the [English draft in Studio](docs/screenshots/studio-walk.png) with the [published French page](docs/screenshots/translated-walk.png). Studio accepts times in your local time zone. The example calendar shows UK time. The [publication guide](docs/capabilities/content.mdx) covers scheduling, history and preview access.
+
 ## Test a failed notification
 
 Set `staff` and `headerFile` from the launcher's JSON output. Make the local email provider unavailable, then submit another enquiry through the site.
@@ -62,7 +71,7 @@ pnpm exec pakshi publish "$BUILD_ID" --account-id "$CLOUDFLARE_ACCOUNT_ID" --nam
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged Forms configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
+Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Rollback retains D1, the active Runtime, and staff edits. Use a new deployment name to try Studio on a site deployed with an earlier Runtime. This preview supports site releases with unchanged module configuration, provider settings and Runtime. Retry an interrupted release with the same build ID.
 
 The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 

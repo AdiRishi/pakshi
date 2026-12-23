@@ -10,13 +10,15 @@ import { deploy, rollback } from "@repo/standalone";
 
 const target = { accountId: "a".repeat(32), name: "walks" };
 
-function save(layout: string) {
+const forms = {
+  id: "forms",
+  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+} as const;
+
+function save(layout: string, config: ReleaseBuild["config"] = { forms }) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   const build = sealBuild({
-    config: {
-      id: "forms",
-      definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
-    },
+    config,
     mainModule: "site.js",
     modules: [file("site.js")],
     assets: [file(`assets/${layout}-Xb6x2vDt.js`), file(`assets/${layout}-q4x5evDX.css`)],
@@ -83,7 +85,9 @@ function cloud(context: TestContext) {
         if (request.headers.get("authorization") !== authorization)
           return new Response(null, { status: 401 });
         if (url.pathname === "/initialize" && request.method === "POST") return new Response(runId);
-        if (url.pathname === "/submissions") return Response.json([]);
+        if (url.pathname === "/preview-release" && request.method === "POST")
+          return new Response(request.headers.get("X-Pakshi-Release"));
+        if (url.pathname === "/modules") return Response.json([]);
       }
       if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {
         if (url.pathname === "/") return new Response("Welcome");
@@ -171,12 +175,34 @@ await test("rollback can restore a healthy build after an activation whose respo
   assert.equal(restored.deployment, 3);
 });
 
+await test("a content-only site schedules publication and refuses an incompatible locale change", async (context) => {
+  const { host, active } = cloud(context);
+  const content = {
+    id: "content",
+    locales: ["en", "fr"],
+    defaultLocale: "en",
+    collections: {
+      walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
+    },
+  } as const;
+  const first = save("calendar", { content });
+  let schedules: readonly string[] | undefined;
+  host.configureWorker = async (_auth, worker) => {
+    if (worker.name === "walks-runtime") schedules = worker.schedules;
+  };
+  const initial = await deploy(publish(first), host);
+  assert.deepEqual(schedules, ["* * * * *"]);
+  const changed = sealBuild({ ...first, config: { content: { ...content, defaultLocale: "fr" } } });
+  await assert.rejects(deploy(publish(changed), host), /different module configuration/u);
+  assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
+});
+
 await test("an incompatible Forms build leaves the live site and Runtime untouched", async (context) => {
   const { host, active } = cloud(context);
   const first = save("map");
   const initial = await deploy(publish(first), host);
-  const changed = sealBuild({ ...first, config: { ...first.config, notify: "team" } });
-  await assert.rejects(deploy(publish(changed), host), /different Forms configuration/u);
+  const changed = sealBuild({ ...first, config: { forms: { ...forms, notify: "team" } } });
+  await assert.rejects(deploy(publish(changed), host), /different module configuration/u);
   assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
   assert.equal(active.get(target.name + "-runtime")?.versionId, initial.runtimeVersion);
 });

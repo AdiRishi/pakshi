@@ -71,3 +71,10 @@ export const routeSchema = z
   .refine((record) => record.runtime === runtimeName(record), "Unexpected Runtime")
   .refine((record) => record.site === siteName(record), "Unexpected Site Worker");
 export type Route = z.infer<typeof routeSchema>;
+
+export function previewKey(route: Route, token: string) {
+  const digest = createHash("sha256")
+    .update(JSON.stringify([route.hostname, route.site, route.owner, token]))
+    .digest("hex");
+  return "draft-previews/" + digest;
+}

@@ -14,6 +14,10 @@ Ask the owner before changing who can read submissions or what the site promises
 
 For first access, run `pnpm dev --owner` with the owner's email address. Give the owner the path in `inviteFile` so they can open the link privately. Keep the link and the staff header out of chat and logs. On later runs use the printed Studio address.
 
+## Change the calendar
+
+Read the collections in `src/collections` and the enabled locales in `pakshi.config.ts`. Use Studio for editorial changes. Check `/en/walks` and `/fr/walks` after publishing. Preview links grant access to a private revision. Keep them out of logs.
+
 ## Verify an enquiry
 
 1. Run `pnpm check`.

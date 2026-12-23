@@ -1,4 +1,3 @@
-import type { Permission } from "@pakshi/staff";
 import {
   createHashHistory,
   createRootRoute,
@@ -12,20 +11,22 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/mini";
 
-import { can } from "./api.ts";
 import { Button } from "./components/button.tsx";
 import { Empty } from "./components/states.tsx";
+import { CollectionPage } from "./content/collection-page.tsx";
+import { ContentPage } from "./content/content-page.tsx";
 import { FormsPage } from "./forms/forms-page.tsx";
 import { InboxPage } from "./inbox/inbox-page.tsx";
 import { SubmissionPage } from "./inbox/submission.tsx";
 import { useSession } from "./session.ts";
-import { areas } from "./shell/areas.ts";
+import { areasFor, type Area } from "./shell/areas.ts";
 import { Shell } from "./shell/shell.tsx";
 
 const FormEditorPage = lazyRouteComponent(
   () => import("./forms/editor-page.tsx"),
   "FormEditorPage",
 );
+const EntryPage = lazyRouteComponent(() => import("./content/entry-page.tsx"), "EntryPage");
 const TeamPage = lazyRouteComponent(() => import("./team/team-page.tsx"), "TeamPage");
 
 const rootRoute = createRootRoute({
@@ -49,7 +50,7 @@ const inboxRoute = createRoute({
     status: z.catch(z.optional(z.enum(["unread", "archived", "all"])), undefined),
   }),
   component: () => (
-    <Allow any={["inbox.read"]}>
+    <Allow area="inbox">
       <InboxPage />
     </Allow>
   ),
@@ -65,7 +66,7 @@ const formsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forms",
   component: () => (
-    <Allow any={["forms.edit", "forms.publish"]}>
+    <Allow area="forms">
       <FormsPage />
     </Allow>
   ),
@@ -75,17 +76,48 @@ const formRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forms/$form",
   component: () => (
-    <Allow any={["forms.edit", "forms.publish"]}>
+    <Allow area="forms">
       <FormEditorPage />
     </Allow>
   ),
+});
+
+const contentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/content",
+  component: () => (
+    <Allow area="content">
+      <ContentPage />
+    </Allow>
+  ),
+});
+
+const collectionRoute = createRoute({
+  getParentRoute: () => contentRoute,
+  path: "$collection",
+  validateSearch: z.object({
+    q: z.catch(z.optional(z.string()), undefined),
+    locale: z.catch(z.optional(z.string()), undefined),
+  }),
+});
+
+const entriesRoute = createRoute({
+  getParentRoute: () => collectionRoute,
+  path: "/",
+  component: CollectionPage,
+});
+
+const entryRoute = createRoute({
+  getParentRoute: () => collectionRoute,
+  path: "$entry",
+  component: EntryPage,
 });
 
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
   component: () => (
-    <Allow any={["team.manage"]}>
+    <Allow area="team">
       <TeamPage />
     </Allow>
   ),
@@ -94,6 +126,7 @@ const teamRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   homeRoute,
   inboxRoute.addChildren([submissionRoute]),
+  contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
   formsRoute,
   formRoute,
   teamRoute,
@@ -109,17 +142,17 @@ declare module "@tanstack/react-router" {
   }
 }
 
-function Allow({ any, children }: { any: Permission[]; children: ReactNode }) {
+function Allow({ area, children }: { area: Area["label"]; children: ReactNode }) {
   const { t } = useTranslation();
   const session = useSession();
-  if (can(session, ...any)) return children;
+  if (areasFor(session).some(({ label }) => label === area)) return children;
   return <Empty title={t("shell.areaDenied")} help={t("shell.noAccessHelp")} />;
 }
 
 function Home() {
   const { t } = useTranslation();
   const session = useSession();
-  const area = areas.find(({ any }) => can(session, ...any));
+  const [area] = areasFor(session);
   if (area) return <Navigate to={area.to} replace />;
   return <Empty title={t("shell.noAccess")} help={t("shell.noAccessHelp")} />;
 }

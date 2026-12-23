@@ -1,1 +1,241 @@
-export {};
+import type { D1Database } from "@cloudflare/workers-types";
+import {
+  validateConfig,
+  validateValues,
+  type Change,
+  type ContentConfig,
+  type Decision,
+  type DraftQuery,
+  type Restore,
+  type Schedule,
+  type Values,
+  type Write,
+} from "@repo/content-contract";
+
+import { changes, missingReferences, valuesFor } from "./changes.js";
+import { draftQueries, readDraft, type DraftRow } from "./drafts.js";
+import { publicQueries } from "./queries.js";
+import { column, decodeValues, digest, initialize } from "./schema.js";
+
+export { InvalidDraftCursor } from "./drafts.js";
+
+type Operation =
+  | { action: "save"; input: Write }
+  | { action: "publish" | "withdraw" | "cancel"; input: Decision }
+  | { action: "schedule"; input: Schedule }
+  | { action: "restore"; input: Restore }
+  | { action: "due"; input: Decision; data: Values };
+
+function invalid(key: string, code: string): Change {
+  return { status: "invalid", errors: { [key]: code } };
+}
+
+export function makeContent(db: D1Database, config: ContentConfig) {
+  const collections = new Map(Object.entries(config.collections));
+  const staff = draftQueries(db);
+  const { list, get, previewEntry } = publicQueries(db, config);
+
+  async function lookup(name: string, id: string, locale: string) {
+    if (!collections.has(name) || !config.locales.includes(locale)) return null;
+    const row = await staff.select(name, id, locale).first<DraftRow>();
+    return (
+      row && {
+        version: row.version,
+        scheduledRevision: row.scheduledRevision,
+        shared: row.shared,
+        draft: await readDraft(name, locale, row),
+      }
+    );
+  }
+
+  async function mutate(name: string, operation: Operation, actor: string): Promise<Change> {
+    const collection = collections.get(name);
+    if (!collection) return { status: "missing" };
+    const { action, input } = operation;
+    const { locale } = input;
+    if (!config.locales.includes(locale)) return invalid("locale", "locale");
+    const id = input.id ?? crypto.randomUUID();
+    const current = input.id === undefined ? null : await lookup(name, id, locale);
+    if (input.id !== undefined && !current) return { status: "missing" };
+    if (current?.draft.version !== input.version) return { status: "conflict" };
+
+    let data: Values = current?.draft.data ?? {};
+    if (action === "save") data = input.data;
+    if (operation.action === "due") data = operation.data;
+    if (action === "restore") {
+      const revision = await db
+        .prepare("SELECT data FROM content_revisions WHERE id=? AND locale=? AND revision=?")
+        .bind(id, locale, input.revision)
+        .first<string>("data");
+      if (!revision) return { status: "missing" };
+      data = decodeValues(revision);
+    }
+    if (action === "schedule" && input.at <= Date.now()) return invalid("at", "schedule");
+    if (action === "cancel" && !current?.draft.scheduledAt) return { status: "missing" };
+    const edit = action === "save" || action === "restore";
+    const publish = action === "publish" || action === "due";
+    if (edit || publish || action === "schedule") {
+      const errors = validateValues(config, name, data, !edit);
+      if (Object.keys(errors).length) return { status: "invalid", errors };
+      const missing = await missingReferences(db, collection, data);
+      if (missing.length)
+        return {
+          status: "invalid",
+          errors: Object.fromEntries(missing.map((field) => [field, "reference"])),
+        };
+    }
+    const transaction = changes({
+      db,
+      collection,
+      name,
+      id,
+      previous: current?.version ?? null,
+      actor,
+      shared: edit ? JSON.stringify(valuesFor(collection, data, false)) : (current?.shared ?? "{}"),
+    });
+    if (edit) transaction.edit(locale, data, action);
+    if (action === "schedule") transaction.schedule(locale, data, input.at);
+    if (action === "cancel") transaction.cancel(locale, data);
+    if (action === "withdraw") {
+      transaction.project(locale, data, "withdraw");
+      transaction.unschedule(locale);
+    }
+    if (publish) await transaction.publish(locale, data);
+    transaction.statements.push(staff.select(name, id, locale));
+    try {
+      const result = await db.batch<DraftRow>(transaction.statements);
+      if (!result[0]?.meta.changes) return { status: "conflict" };
+      const row = result.at(-1)?.results[0];
+      if (!row) throw new Error("Missing saved draft");
+      return { status: "saved", draft: await readDraft(name, locale, row) };
+    } catch (error) {
+      if (error instanceof Error) {
+        const duplicate = /content_unique_(f_[0-9a-f]+)/u.exec(error.message)?.[1];
+        if (duplicate) {
+          for (const key of Object.keys(collection.fields)) {
+            if (column(key) === duplicate) return invalid(key, "unique");
+          }
+        }
+      }
+      throw error;
+    }
+  }
+
+  async function drain(canPublish: (actor: string) => Promise<boolean>) {
+    await db.prepare("DELETE FROM content_previews WHERE expires_at<=?").bind(Date.now()).run();
+    const due = await db
+      .prepare(`SELECT e.id,e.collection,s.locale,s.revision,r.actor,r.data
+      FROM content_schedule s JOIN content_entries e ON e.id=s.id
+      JOIN content_revisions r ON r.revision=s.revision WHERE s.due<=? ORDER BY s.due LIMIT 10`)
+      .bind(Date.now())
+      .all<{
+        id: string;
+        collection: string;
+        locale: string;
+        revision: string;
+        actor: string;
+        data: string;
+      }>();
+    for (const { id, collection, locale, actor, revision, data } of due.results) {
+      const current = await lookup(collection, id, locale);
+      if (current?.scheduledRevision !== revision) continue;
+      const input = { id, locale, version: current.draft.version };
+      if (await canPublish(actor)) {
+        const result = await mutate(
+          collection,
+          { action: "due", input, data: decodeValues(data) },
+          actor,
+        );
+        if (result.status !== "invalid") continue;
+      }
+      await mutate(collection, { action: "cancel", input }, actor);
+    }
+  }
+
+  async function issuePreview(name: string, input: Decision) {
+    const current = await lookup(name, input.id, input.locale);
+    if (!current || current.draft.version !== input.version) return null;
+    const token = crypto.randomUUID();
+    const expiresAt = Date.now() + 60_000;
+    const issued = await db
+      .prepare(`INSERT INTO content_previews (digest,id,locale,version,expires_at)
+      SELECT ?,id,?,version,? FROM content_entries WHERE version=?`)
+      .bind(await digest(token), input.locale, expiresAt, current.version)
+      .run();
+    return issued.meta.changes ? { token, expiresAt } : null;
+  }
+
+  async function setPreviewRelease(release: string) {
+    await db.batch([
+      db
+        .prepare(
+          "DELETE FROM content_previews WHERE (SELECT release FROM content_preview_release) <> ?",
+        )
+        .bind(release),
+      db.prepare("UPDATE content_preview_release SET release=? WHERE singleton=1").bind(release),
+    ]);
+  }
+
+  async function preview(token: string, fallback = false, release = "") {
+    const grant = await db
+      .prepare(
+        `DELETE FROM content_previews WHERE digest=? AND expires_at>?
+        AND (SELECT release FROM content_preview_release)=? RETURNING id,locale,version`,
+      )
+      .bind(await digest(token), Date.now(), release)
+      .first<{ id: string; locale: string; version: string }>();
+    if (!grant) return null;
+    const record = await db
+      .prepare(`SELECT e.collection,e.shared,t.data
+      FROM content_entries e LEFT JOIN content_translations t ON e.id=t.id AND t.locale=?
+      WHERE e.id=? AND e.version=?`)
+      .bind(grant.locale, grant.id, grant.version)
+      .first<{ collection: string; shared: string; data: string | null }>();
+    if (!record || !collections.has(record.collection)) return null;
+    return previewEntry(
+      record.collection,
+      grant.id,
+      grant.locale,
+      grant.version,
+      {
+        ...decodeValues(record.shared),
+        ...decodeValues(record.data ?? "{}"),
+      },
+      fallback,
+    );
+  }
+
+  return {
+    async initialize() {
+      validateConfig(config);
+      await initialize(db, config);
+    },
+    list,
+    get,
+    drain,
+    setPreviewRelease,
+    issuePreview,
+    preview,
+    async draft(name: string, id: string, locale: string) {
+      return (await lookup(name, id, locale))?.draft ?? null;
+    },
+    async drafts(name: string, query: DraftQuery) {
+      if (!collections.has(name) || !config.locales.includes(query.locale))
+        return { items: [], nextCursor: null };
+      return staff.drafts(name, query);
+    },
+    history: staff.history,
+    save: (name: string, input: Write, actor: string) =>
+      mutate(name, { action: "save", input }, actor),
+    publish: (name: string, input: Decision, actor: string) =>
+      mutate(name, { action: "publish", input }, actor),
+    withdraw: (name: string, input: Decision, actor: string) =>
+      mutate(name, { action: "withdraw", input }, actor),
+    cancel: (name: string, input: Decision, actor: string) =>
+      mutate(name, { action: "cancel", input }, actor),
+    schedule: (name: string, input: Schedule, actor: string) =>
+      mutate(name, { action: "schedule", input }, actor),
+    restore: (name: string, input: Restore, actor: string) =>
+      mutate(name, { action: "restore", input }, actor),
+  };
+}

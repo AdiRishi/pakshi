@@ -35,6 +35,13 @@ export const submissionQuery = (receipt: string) =>
       state.data?.notification?.status === "pending" ? 4_000 : false,
   });
 
+export const contentQuery = queryOptions({
+  queryKey: ["content"],
+  queryFn: () => api.content.config(),
+  // Collections only change with a release, which also replaces Studio's page.
+  staleTime: Infinity,
+});
+
 export function can(session: Session, ...permissions: Permission[]) {
   return permissions.some((permission) => session.permissions.includes(permission));
 }

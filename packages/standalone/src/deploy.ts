@@ -43,7 +43,7 @@ interface Rollback extends Target {
 }
 
 export async function deploy(options: Publish, host = cloudflareHost) {
-  checkEmail({ ...options, notify: options.build.config.notify });
+  checkEmail({ ...options, notify: options.build.config.forms?.notify });
   return release(options, host);
 }
 
@@ -164,6 +164,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     const trusted = {
       project: name,
       staffOrigin: new URL(staff).origin,
+      siteOrigin: new URL(site).origin,
       mode: options.mode,
       name: runtimeName,
       source: options.runtimeSource,
@@ -189,20 +190,22 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (!runtime.id) {
     await host.configureWorker(auth, {
       name: runtimeName,
-      schedules: build.config.notify ? ["* * * * *"] : [],
+      schedules: build.config.forms?.notify || build.config.content ? ["* * * * *"] : [],
     });
     ledger.save({ runtime: { ...runtime, id: deployedRuntime.id } });
   }
   const { runId } = runtime;
   const headers = { authorization: `Bearer ${staffToken}` };
   await probe(host.fetch, new URL("/initialize", staff), { headers, method: "POST" }, runId);
-  await probe(host.fetch, new URL("/submissions", staff), { headers });
+  await probe(host.fetch, new URL("/modules", staff), { headers });
   let live: Deployment;
   const retry = current?.unconfirmed && current.buildId === build.id;
+  const history = retry ? releases.slice(0, -1) : releases;
+  const release = build.id + ":" + (history.length + 1);
   if (retry) {
     live = { versionId: current.versionId, id: current.id };
   } else {
-    const siteOptions = { name, owner, build, service: runtimeName };
+    const siteOptions = { name, owner, build, service: runtimeName, release };
     const versionId = await host.stageSite(
       auth,
       previous ? { ...siteOptions, previous } : siteOptions,
@@ -221,7 +224,17 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   await probe(host.fetch, new URL(site), {});
   await verify(name, live);
   await verify(runtimeName, deployedRuntime);
-  const history = retry ? releases.slice(0, -1) : releases;
+  if (build.config.content) {
+    await probe(
+      host.fetch,
+      new URL("/preview-release", staff),
+      {
+        method: "POST",
+        headers: { ...headers, "X-Pakshi-Release": release },
+      },
+      release,
+    );
+  }
   ledger.save({ switching: null, releases: [...history, { ...live, buildId: build.id }] });
   return {
     accountId,

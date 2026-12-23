@@ -1,4 +1,9 @@
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
+import { HeadContent, Link, Scripts, createRootRoute, useParams } from "@tanstack/react-router";
+
+import { Notice } from "../components/notice";
+import { SiteHeader } from "../components/site-header";
+import { defaultLocale, isLocale } from "../locale";
+import { messages } from "../messages";
 
 import appCss from "../styles.css?url";
 
@@ -13,7 +18,7 @@ export const Route = createRootRoute({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "Weekend Walks | Group enquiry",
+        title: "Weekend Walks",
       },
     ],
     links: [
@@ -28,11 +33,33 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: RootDocument,
+  notFoundComponent: MissingPage,
 });
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function usePageLocale() {
+  const { locale } = useParams({ strict: false });
+  return locale && isLocale(locale) ? locale : defaultLocale;
+}
+
+function MissingPage() {
+  const locale = usePageLocale();
+  const t = messages[locale];
   return (
-    <html lang="en">
+    <main className="bg-foam min-h-svh">
+      <SiteHeader locale={locale} />
+      <Notice title={t.pageNotFound}>
+        <Link to="/$locale/walks" params={{ locale }} className="link">
+          {t.seeCalendar}
+        </Link>
+      </Notice>
+    </main>
+  );
+}
+
+function RootDocument({ children }: { children: React.ReactNode }) {
+  const locale = usePageLocale();
+  return (
+    <html lang={locale}>
       <head>
         <HeadContent />
       </head>

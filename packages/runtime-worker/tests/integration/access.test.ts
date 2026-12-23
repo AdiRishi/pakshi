@@ -26,7 +26,7 @@ const config: FormsConfig = {
 
 const defaults = {
   DB: env.DB,
-  CONFIG: config,
+  CONFIG: { forms: config },
   RUN_ID: "walks",
   STAFF_TOKEN: "test-staff",
   MODE: "simulated",
@@ -193,7 +193,7 @@ it("rejects invalid inbox filters and empty changes", async () => {
 it("fails closed if the host omitted the staff credential", async () => {
   const runtime = new Runtime(createExecutionContext(), {
     DB: env.DB,
-    CONFIG: config,
+    CONFIG: { forms: config },
     RUN_ID: "walks",
     MODE: "production",
   });
@@ -204,7 +204,7 @@ it("fails closed if the host omitted the staff credential", async () => {
   expect((await runtime.fetch(request)).status).toBe(401);
 });
 
-const withNotifications = { ...config, notify: "duty" };
+const withNotifications = { forms: { ...config, notify: "duty" } };
 
 it("keeps the delivery status of an earlier enquiry after notifications are disabled", async () => {
   const { site, context } = await start({ ...defaults, CONFIG: withNotifications });
@@ -301,7 +301,7 @@ it("retries a queued receipt only through its original destination", async ({ on
   const { receipt } = await pendingSubmission();
   const other = await start({
     ...connected,
-    CONFIG: { ...config, notify: "marketing" },
+    CONFIG: { forms: { ...config, notify: "marketing" } },
     EMAIL_DESTINATION: "marketing",
     EMAIL_TO: "marketing@walks.example",
   });

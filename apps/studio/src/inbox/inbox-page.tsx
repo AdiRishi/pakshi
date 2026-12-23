@@ -2,13 +2,14 @@ import type { FormSummary, InboxItem } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import clsx from "clsx";
-import { MailWarning, Search, X } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { MailWarning } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formsQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { controlClass } from "../components/field.tsx";
+import { SearchBox } from "../components/search-box.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { displayName, formatDay, formatMoment, formatTime } from "../format.ts";
@@ -52,7 +53,17 @@ function Filters() {
   return (
     <header className="border-line grid gap-3 border-b p-4 lg:px-5">
       <h1 className="text-xl">{t("inbox.title")}</h1>
-      <SearchBox />
+      <SearchBox
+        label={t("inbox.search")}
+        value={search.q ?? ""}
+        onChange={(q) => {
+          navigate({
+            to: ".",
+            replace: true,
+            search: (previous) => ({ ...previous, q: q || undefined }),
+          }).catch(reportError);
+        }}
+      />
       <Segments
         label={t("inbox.status")}
         value={search.status ?? "active"}
@@ -91,67 +102,6 @@ function Filters() {
         </select>
       )}
     </header>
-  );
-}
-
-function SearchBox() {
-  const { t } = useTranslation();
-  const { search } = useInbox();
-  const navigate = useNavigate({ from: "/inbox" });
-  const current = search.q ?? "";
-  const [text, setText] = useState(current);
-  const [sent, setSent] = useState(current);
-  const [seen, setSeen] = useState(current);
-
-  // Follow a search changed elsewhere, such as Back or Clear filters, but never undo typing.
-  if (current !== seen) {
-    setSeen(current);
-    if (current !== sent) {
-      setSent(current);
-      setText(current);
-    }
-  }
-
-  useEffect(() => {
-    if (text.trim() === current) return;
-    const timer = setTimeout(() => {
-      const q = text.trim() || undefined;
-      setSent(q ?? "");
-      navigate({ to: ".", replace: true, search: (previous) => ({ ...previous, q }) }).catch(
-        reportError,
-      );
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [text, current, navigate]);
-
-  return (
-    <div className="relative">
-      <Search
-        aria-hidden
-        className="text-muted pointer-events-none absolute inset-y-0 left-3 my-auto size-4"
-      />
-      <input
-        type="text"
-        inputMode="search"
-        enterKeyHint="search"
-        autoComplete="off"
-        aria-label={t("inbox.search")}
-        placeholder={t("inbox.search")}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        className="bg-mist placeholder:text-muted focus:ring-mint-ink h-11 w-full rounded-lg px-9 text-base focus:bg-white focus:ring-2 focus:outline-none focus:ring-inset lg:h-9 lg:text-sm"
-      />
-      {text && (
-        <button
-          type="button"
-          aria-label={t("inbox.clearSearch")}
-          onClick={() => setText("")}
-          className="text-muted hover:text-ink absolute inset-y-0 right-0 grid w-9 place-items-center rounded-lg"
-        >
-          <X aria-hidden className="size-4" />
-        </button>
-      )}
-    </div>
   );
 }
 

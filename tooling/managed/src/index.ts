@@ -24,6 +24,11 @@ async function main() {
   const host = await openHost(directory, action === "setup");
   const { auth, config, control, url, stateDirectory, secret, resources } = host;
   if (action === "setup") {
+    for (const { project, owner } of control.projects) {
+      await probe(fetch, new URL("/projects/" + project, url), {
+        headers: { Authorization: "Bearer " + secret("operator-" + owner) },
+      });
+    }
     console.log(JSON.stringify({ url, projects: control.projects.map((p) => p.hostname) }));
     return;
   }
@@ -95,6 +100,7 @@ async function main() {
       namespace: namespace.runtimes,
       databaseId,
       config: build.config,
+      siteOrigin: "https://" + hostname,
       staffToken: secret("runtime-" + project),
       runId,
       mode,

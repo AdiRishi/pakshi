@@ -130,9 +130,24 @@ export function provisionControl(target: Target) {
     "control",
     Effect.gen(function* () {
       const bucket = yield* Cloudflare.R2.Bucket("builds");
+      // Alchemy replaces all lifecycle rules on a bucket it updates.
+      const tickets = yield* Cloudflare.R2.Bucket("draft-previews", {
+        lifecycleRules: [
+          {
+            id: "expire-preview-tickets",
+            prefix: "draft-previews/",
+            deleteObjectsTransition: { condition: { type: "Age", maxAge: 24 * 60 * 60 } },
+          },
+        ],
+      });
       const production = yield* namespaces("production");
       const preview = yield* namespaces("preview");
-      return { bucketName: bucket.bucketName, production, preview };
+      return {
+        bucketName: bucket.bucketName,
+        ticketBucketName: tickets.bucketName,
+        production,
+        preview,
+      };
     }),
   );
 }

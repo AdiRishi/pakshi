@@ -40,12 +40,16 @@ const dev = Command.make(
   (options) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { site, staff, headerFile, buildId, runId } = yield* localSite(options);
+        const { site, staff, headerFile, buildId, runId, modules } = yield* localSite(options);
         const access = yield* Effect.tryPromise(() =>
           studioAccess(staff, headerFile, options.owner),
         );
+        yield* Console.log(`Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}`);
+        const [endpoint, description] = modules.includes("forms")
+          ? (["/submissions", "the inbox"] as const)
+          : (["/content", "the collection definitions"] as const);
         yield* Console.log(
-          `Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}\nUse curl --header "@${headerFile}" "${new URL("/submissions", staff).href}" to read the inbox.`,
+          `Use curl --header "@${headerFile}" "${new URL(endpoint, staff).href}" to read ${description}.`,
         );
         if (access.inviteFile)
           yield* Console.log(`Open the private invitation in ${access.inviteFile}`);
@@ -77,8 +81,25 @@ const docs = Command.make("docs", {}, () =>
       `Pakshi ${version} · Read AGENTS.md for local development and staff access.`,
     );
     for (const [name, module] of Object.entries(config.modules)) {
+      const operation = `site[${JSON.stringify(name)}]`;
+      if (module.id === "content") {
+        yield* Console.log(
+          `Content · ${module.locales.join(", ")} (default ${module.defaultLocale})`,
+        );
+        for (const [id, collection] of Object.entries(module.collections)) {
+          const client = `${operation}[${JSON.stringify(id)}]`;
+          yield* Console.log(
+            [
+              `  const page = await ${client}.list({ locale: ${JSON.stringify(module.defaultLocale)} })`,
+              `  const entry = await ${client}.get(id)`,
+              `  Fields: ${Object.keys(collection.fields).join(", ")}`,
+              "  Public reads only return published entries. Use Studio to edit and publish drafts.",
+            ].join("\n"),
+          );
+        }
+        continue;
+      }
       for (const [form, definition] of Object.entries(module.definitions)) {
-        const operation = `site[${JSON.stringify(name)}]`;
         const id = JSON.stringify(form);
         yield* Console.log(
           [
@@ -94,7 +115,7 @@ const docs = Command.make("docs", {}, () =>
       }
     }
   }),
-).pipe(Command.withDescription("Show the SDK operations for this site's forms"));
+).pipe(Command.withDescription("Show the SDK operations for this site's enabled modules"));
 
 Command.make("pakshi").pipe(
   Command.withSubcommands([dev, check, docs, build, deploy, publish, rollback]),

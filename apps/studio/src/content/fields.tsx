@@ -1,0 +1,228 @@
+import clsx from "clsx";
+import { lazy, Suspense } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Checkbox } from "../components/checkbox.tsx";
+import { controlClass, Field } from "../components/field.tsx";
+import { fromLocalInput, timeZoneName, toLocalInput } from "../format.ts";
+import { useLocale } from "../i18n/index.ts";
+import { BlocksField } from "./blocks-field.tsx";
+import { fieldLabel } from "./entries.ts";
+import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
+import type { Input, Inputs } from "./inputs.ts";
+import { ReferenceField } from "./reference-field.tsx";
+import { useScope, type Amend } from "./scope.ts";
+
+const RichTextField = lazy(async () => ({
+  default: (await import("./rich-text-field.tsx")).RichTextField,
+}));
+
+const textClass = clsx(controlClass, "read-only:bg-mist");
+
+interface FieldListProps {
+  inputs: Inputs;
+  names: readonly string[];
+  /** Where these fields sit in the entry, such as "body.0.data.". */
+  prefix?: string;
+  onChange: (name: string, amend: Amend) => void;
+}
+
+export function FieldList({ inputs, names, prefix = "", onChange }: FieldListProps) {
+  const { source } = useScope();
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      {names.map((name) => {
+        const input = inputs[name];
+        if (!input) return null;
+        const original = prefix || !input.field.localized ? undefined : source?.inputs[name];
+        const change = (amend: Amend) => onChange(name, amend);
+        return (
+          <div key={name} className="grid grid-cols-1 gap-2">
+            <InputField name={name} path={prefix + name} input={input} onChange={change} />
+            {original && <SourceText original={original} input={input} onChange={change} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface InputFieldProps {
+  name: string;
+  path: string;
+  input: Input;
+  onChange: (amend: Amend) => void;
+}
+
+function InputField({ name, path, input, onChange }: InputFieldProps) {
+  const { t } = useTranslation();
+  const { locale, readOnly } = useScope();
+  const error = useProblem(path);
+  const label = fieldLabel(name, input.field);
+  const tag = input.field.required && input.type !== "boolean" ? t("content.required") : undefined;
+  const writing = { lang: locale, dir: "auto", readOnly } as const;
+
+  switch (input.type) {
+    case "text":
+      return (
+        <Field label={label} tag={tag} error={error}>
+          {(control) =>
+            input.field.multiline ? (
+              <textarea
+                {...control}
+                {...writing}
+                rows={3}
+                value={input.value}
+                onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+                className={clsx(textClass, "h-auto field-sizing-content min-h-20 py-2 lg:h-auto")}
+              />
+            ) : (
+              <input
+                {...control}
+                {...writing}
+                autoComplete="off"
+                value={input.value}
+                onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+                className={textClass}
+              />
+            )
+          }
+        </Field>
+      );
+    case "number":
+      return (
+        <Field label={label} tag={tag} error={error}>
+          {(control) => (
+            <input
+              {...control}
+              readOnly={readOnly}
+              inputMode="decimal"
+              autoComplete="off"
+              value={input.value}
+              onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+              className={clsx(textClass, "sm:max-w-48")}
+            />
+          )}
+        </Field>
+      );
+    case "datetime":
+      return (
+        <DateField
+          label={label}
+          tag={tag}
+          error={error}
+          value={input.value}
+          readOnly={readOnly}
+          onChange={(value) => onChange(() => ({ ...input, value }))}
+        />
+      );
+    case "boolean":
+      return (
+        <Checkbox
+          label={label}
+          checked={input.value}
+          disabled={readOnly}
+          onChange={(value) => onChange(() => ({ ...input, value }))}
+        />
+      );
+    case "media":
+      return (
+        <Field label={label} tag={tag} error={error} help={t("content.mediaHelp")}>
+          {(control) => (
+            <input
+              {...control}
+              readOnly={readOnly}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={input.value}
+              onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+              className={textClass}
+            />
+          )}
+        </Field>
+      );
+    case "richText":
+      return (
+        <Cluster label={label} tag={tag} path={path}>
+          {(labelId) => (
+            <Suspense fallback={<div className="ring-line h-32 rounded-lg ring-1 ring-inset" />}>
+              <RichTextField
+                labelId={labelId}
+                invalid={error !== undefined}
+                input={input}
+                onChange={onChange}
+              />
+            </Suspense>
+          )}
+        </Cluster>
+      );
+    case "reference":
+      return (
+        <Cluster label={label} tag={tag} path={path}>
+          {() => <ReferenceField label={label} input={input} onChange={onChange} />}
+        </Cluster>
+      );
+    case "group":
+      return (
+        <Cluster label={label} tag={tag} path={path}>
+          {() => (
+            <div className="border-line border-l pl-4 sm:pl-5">
+              <FieldList
+                inputs={input.value}
+                names={Object.keys(input.value)}
+                prefix={`${path}.`}
+                onChange={(child, amend) =>
+                  onChange((current) => {
+                    const inner = current.type === "group" ? current.value[child] : undefined;
+                    return current.type === "group" && inner
+                      ? { ...current, value: { ...current.value, [child]: amend(inner) } }
+                      : current;
+                  })
+                }
+              />
+            </div>
+          )}
+        </Cluster>
+      );
+    case "blocks":
+      return (
+        <Cluster label={label} tag={tag} path={path}>
+          {() => <BlocksField path={path} input={input} onChange={onChange} />}
+        </Cluster>
+      );
+  }
+}
+
+interface DateFieldProps {
+  label: string;
+  tag?: string | undefined;
+  error: string | undefined;
+  value: string;
+  readOnly?: boolean;
+  onChange: (value: string) => void;
+}
+
+export function DateField({ label, tag, error, value, readOnly, onChange }: DateFieldProps) {
+  const { t } = useTranslation();
+  const locale = useLocale();
+  return (
+    <Field
+      label={label}
+      tag={tag}
+      error={error}
+      help={t("content.timeZone", { zone: timeZoneName(locale) })}
+    >
+      {(control) => (
+        <input
+          {...control}
+          type="datetime-local"
+          readOnly={readOnly}
+          value={toLocalInput(value)}
+          onChange={({ target }) => onChange(fromLocalInput(target.value))}
+          className={clsx(textClass, "sm:max-w-64")}
+        />
+      )}
+    </Field>
+  );
+}

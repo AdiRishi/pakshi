@@ -8,6 +8,8 @@ export const controlClass =
 
 interface FieldProps {
   label: string;
+  /** A short remark on the label's own line. */
+  tag?: string | undefined;
   help?: string | undefined;
   error?: string | undefined;
 }
@@ -20,6 +22,7 @@ interface ControlProps {
 
 export function Field({
   label,
+  tag,
   help,
   error,
   children,
@@ -28,9 +31,12 @@ export function Field({
   const note = error ?? help;
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={id} className="font-medium">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="font-medium">
+          {label}
+        </label>
+        {tag && <span className="text-muted">{tag}</span>}
+      </div>
       {children({
         id,
         "aria-describedby": note ? `${id}-note` : undefined,

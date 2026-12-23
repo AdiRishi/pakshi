@@ -16,7 +16,11 @@ declare global {
   namespace Cloudflare {
     interface Env {
       RELEASES: R2Bucket;
+      DRAFT_PREVIEWS: R2Bucket;
       STAFF_DB: D1Database;
+      SCHEDULED: {
+        publish(actors: string[], allowed: (actor: string) => Promise<boolean>): Promise<string[]>;
+      };
     }
   }
 }
@@ -27,12 +31,14 @@ function build(version: string) {
   return sealBuild({
     mainModule: "index.js",
     config: {
-      id: "forms",
-      definitions: {
-        enquiry: {
-          controls: ["integer"],
-          required: { places: "integer" },
-          initialQuestions: [{ id: "places", label: "Party size", control: "integer" }],
+      forms: {
+        id: "forms",
+        definitions: {
+          enquiry: {
+            controls: ["integer"],
+            required: { places: "integer" },
+            initialQuestions: [{ id: "places", label: "Party size", control: "integer" }],
+          },
         },
       },
     },
@@ -90,6 +96,13 @@ function namespace(environment: string, pending = new Set<string>()) {
       return {
         async fetch(request: Request) {
           const path = new URL(request.url).pathname;
+          if (path === "/modules") return Response.json(["forms", "content"]);
+          if (path === "/content/walks/one/preview")
+            return Response.json({
+              token: crypto.randomUUID(),
+              expiresAt: Date.now() + 60_000,
+              url: "https://walks.example.com/__pakshi/preview",
+            });
           return Response.json({
             name,
             environment,
@@ -139,6 +152,7 @@ function bindings(settings: ControlConfig, pending?: Set<string>) {
     CONTROL: settings,
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
+    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
@@ -333,6 +347,7 @@ it("uses current project grants and sends only verified staff details to the Run
     await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
     "Lee",
   );
+  expect(admin.session.modules).toEqual(["forms", "content"]);
   const reader = await accept(
     await post("invitations", admin.headers, {
       email: "reader@example.com",
@@ -476,3 +491,84 @@ it.each([
     expect((await owner.current("walks")).route).toEqual(live);
   },
 );
+
+it("issues previews only to content staff on an active deployment", async () => {
+  const path = "content/walks/one/preview";
+  const decision = { id: "one", version: "v1", locale: "en" };
+  const ownerHeaders = { Authorization: "Bearer lee" };
+  expect((await post(path, ownerHeaders, decision)).status).toBe(404);
+  await owner.upload("walks", first);
+  await owner.activate("walks", plan, "host");
+  const admin = await accept(
+    await post("bootstrap", ownerHeaders, { email: "lee@example.com" }),
+    "Lee",
+  );
+  const reader = await accept(
+    await post("invitations", admin.headers, {
+      email: "reader@example.com",
+      permissions: ["inbox.read"],
+    }),
+    "Guide",
+  );
+  expect((await post(path, reader.headers, decision)).status).toBe(403);
+  const grant = await post(path, admin.headers, decision);
+  expect(grant.headers.get("Cache-Control")).toBe("no-store");
+  expect(await grant.json()).toMatchObject({
+    url: "https://walks.example.com/__pakshi/preview",
+    token: expect.any(String),
+  });
+});
+
+it("checks the current publisher grant across the scheduler RPC boundary", async () => {
+  await owner.upload("walks", first);
+  await owner.activate("walks", plan, "host");
+  const admin = await accept(
+    await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
+    "Lee",
+  );
+  const editor = await accept(
+    await post("invitations", admin.headers, {
+      email: "editor@example.com",
+      permissions: ["content.publish"],
+    }),
+    "Guide",
+  );
+  const schedule = await post("content/walks/one/schedule", { Authorization: "Bearer sam" }, {});
+  expect(await schedule.json()).toMatchObject({ staff: "operator:sam" });
+  const authors = [admin.session.id, editor.session.id, "operator:sam", "operator:jo"];
+  async function publish(settings: ControlConfig) {
+    const published: string[] = [];
+    const services = bindings(settings);
+    const ctx = createExecutionContext();
+    control.scheduled(
+      createScheduledController(),
+      {
+        ...services,
+        PRODUCTION_RUNTIMES: {
+          get(name) {
+            return {
+              ...services.PRODUCTION_RUNTIMES.get(name),
+              async drain(allowed) {
+                published.push(...(await env.SCHEDULED.publish(authors, allowed)));
+              },
+            };
+          },
+        },
+      },
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return published;
+  }
+  expect(await publish(config)).toEqual([admin.session.id, editor.session.id, "operator:sam"]);
+  const revoke = await send(
+    new Request(staffBase + "team/" + editor.session.id, {
+      method: "DELETE",
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+    }),
+  );
+  expect(revoke.ok).toBe(true);
+  expect(
+    await publish({ ...config, projects: config.projects.map((p) => ({ ...p, grants: [] })) }),
+  ).toEqual([admin.session.id]);
+});

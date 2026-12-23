@@ -1,4 +1,4 @@
-import { siteName, type Route } from "@repo/domains";
+import { previewKey, siteName, type Route } from "@repo/domains";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -8,6 +8,7 @@ declare global {
   namespace Cloudflare {
     interface Env {
       ROUTES: R2Bucket;
+      DRAFT_PREVIEWS: R2Bucket;
       LIVE: Fetcher;
       DRAFT: Fetcher;
     }
@@ -50,6 +51,7 @@ async function activate(route: Route) {
 function visit(request: Request) {
   return dispatcher.fetch(request, {
     ROUTES: env.ROUTES,
+    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     PRODUCTION: {
       get(name) {
         if (name !== production.site) throw new Error("Worker not found");
@@ -105,4 +107,51 @@ it("distinguishes an unknown host from a route copied from a different host", as
 it("rejects a route that identifies an existing Worker as a different deployment", async () => {
   await activate({ ...production, deployment: 8 });
   expect((await visit(new Request(address, { headers }))).status).toBe(503);
+});
+
+function previewPost(token: string) {
+  const body = new URLSearchParams({ token }).toString();
+  return new Request(address + "/__pakshi/preview", {
+    method: "POST",
+    body,
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Cookie: "guest=walker",
+    },
+  });
+}
+
+it("lets a staff preview reach the selected private release once without a visitor cookie", async () => {
+  await activate(production);
+  const token = crypto.randomUUID();
+  await env.DRAFT_PREVIEWS.put(previewKey(production, token), String(Date.now() + 60_000));
+  const results = await Promise.all([visit(previewPost(token)), visit(previewPost(token))]);
+  const allowed = results.filter((result) => result.ok);
+  expect(allowed).toHaveLength(1);
+  const response = allowed[0];
+  expect(response?.headers.get("Set-Cookie")).toBeNull();
+  expect(response?.headers.get("Cache-Control")).toContain("no-store");
+  expect(await response?.json()).toEqual({
+    site: "live",
+    cookie: null,
+    token: null,
+    body: "token=" + token,
+  });
+  expect((await visit(previewPost(token))).status).toBe(403);
+  expect((await visit(new Request(address))).status).toBe(403);
+});
+
+it("rejects expired draft links and grants issued for a previous deployment", async () => {
+  const token = crypto.randomUUID();
+  await activate(production);
+  await env.DRAFT_PREVIEWS.put(previewKey(production, token), String(Date.now() - 1));
+  expect((await visit(previewPost(token))).status).toBe(410);
+  const previous = {
+    ...production,
+    site: siteName({ ...production, deployment: 6 }),
+    deployment: 6,
+  };
+  const old = crypto.randomUUID();
+  await env.DRAFT_PREVIEWS.put(previewKey(previous, old), String(Date.now() + 60_000));
+  expect((await visit(previewPost(old))).status).toBe(403);
 });

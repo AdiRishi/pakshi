@@ -8,6 +8,7 @@ interface Namespaces {
 interface Platform {
   name: string;
   bucketName: string;
+  ticketBucketName: string;
   production: Namespaces;
   preview: Namespaces;
   ingresses: readonly string[];
@@ -67,6 +68,7 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
     source: sources.dispatcher,
     bindings: [
       { name: "ROUTES", type: "r2_bucket", bucket_name: bucketName },
+      { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: platform.ticketBucketName },
       { name: "PRODUCTION", type: "dispatch_namespace", namespace: production.sites },
       {
         name: "PREVIEW",

@@ -1,18 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
-import { can, unreadQuery } from "../api.ts";
-import mark from "../assets/pakshi.svg";
+import { contentQuery, unreadQuery } from "../api.ts";
+import mark from "../assets/pakshi.svg?inline";
+import { collectionLabel } from "../content/entries.ts";
 import { siteName } from "../format.ts";
 import { useSession } from "../session.ts";
 import { AccountMenu } from "./account-menu.tsx";
-import { areas } from "./areas.ts";
+import { areasFor } from "./areas.ts";
 
 export function Shell() {
   const { t } = useTranslation();
   const session = useSession();
-  const allowed = areas.filter(({ any }) => can(session, ...any));
+  const allowed = areasFor(session);
 
   return (
     <div className="flex h-dvh flex-col lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
@@ -34,15 +36,18 @@ export function Shell() {
         </header>
         <nav aria-label={t("shell.nav")} className="mt-5 grid gap-0.5 overflow-y-auto p-0.5">
           {allowed.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              className="group text-river-muted aria-[current=page]:bg-river-hover flex h-9 items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white"
-            >
-              <Icon aria-hidden className="group-aria-[current=page]:text-mint size-4" />
-              <span className="flex-1">{t(`shell.${label}`)}</span>
-              {label === "inbox" && <UnreadCount />}
-            </Link>
+            <Fragment key={to}>
+              <Link
+                to={to}
+                activeOptions={{ includeSearch: false }}
+                className="group text-river-muted aria-[current=page]:not-has-[+ul]:bg-river-hover flex h-9 items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white"
+              >
+                <Icon aria-hidden className="group-aria-[current=page]:text-mint size-4" />
+                <span className="flex-1">{t(`shell.${label}`)}</span>
+                {label === "inbox" && <UnreadCount />}
+              </Link>
+              {label === "content" && <Collections />}
+            </Fragment>
           ))}
         </nav>
         <div className="mt-auto">
@@ -80,6 +85,28 @@ export function Shell() {
         <AccountMenu placement="tabs" />
       </nav>
     </div>
+  );
+}
+
+function Collections() {
+  const { t } = useTranslation();
+  const { data: config } = useQuery(contentQuery);
+  if (!config) return null;
+  return (
+    <ul aria-label={t("content.collections")} className="mb-1.5 grid gap-0.5">
+      {Object.keys(config.collections).map((collection) => (
+        <li key={collection}>
+          <Link
+            to="/content/$collection"
+            params={{ collection }}
+            activeOptions={{ includeSearch: false }}
+            className="text-river-muted aria-[current=page]:bg-river-hover flex min-h-8 items-center rounded-lg py-1 pr-2.5 pl-9 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white"
+          >
+            <span className="truncate">{collectionLabel(config, collection)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

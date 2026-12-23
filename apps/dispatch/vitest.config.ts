@@ -3,7 +3,7 @@ import { workerTests } from "@repo/testing/workers";
 export default workerTests({
   miniflare: {
     compatibilityDate: "2026-09-18",
-    r2Buckets: ["ROUTES"],
+    r2Buckets: ["ROUTES", "DRAFT_PREVIEWS"],
     serviceBindings: { LIVE: "live", DRAFT: "draft" },
     workers: ["live", "draft"].map((name) => ({
       name,

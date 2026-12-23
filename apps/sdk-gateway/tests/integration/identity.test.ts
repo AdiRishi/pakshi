@@ -13,6 +13,21 @@ function gateway(props: { project: string; environment: string; runtime: string;
           async ready() {
             return name === "runtime-preview-walks" ? "walks-preview-run-42" : "other-run";
           },
+          async contentList() {
+            return { items: [], nextCursor: null };
+          },
+          async contentGet(collection, id, query) {
+            return {
+              id,
+              collection,
+              locale: query.locale ?? "en",
+              revision: "public",
+              data: { name },
+            };
+          },
+          async contentPreview() {
+            return null;
+          },
           async guest() {
             return "guest";
           },
@@ -66,4 +81,18 @@ it("rejects RPC from a binding without identity props", async () => {
   await expect(async () => await exports.default.guest()).rejects.toThrow(
     "Invalid Runtime identity",
   );
+});
+
+it("resolves content against the bound project and environment", async () => {
+  const page = await gateway(preview).contentGet("walks", "harbour", { locale: "fr" });
+  expect(page).toEqual({
+    id: "harbour",
+    collection: "walks",
+    locale: "fr",
+    revision: "public",
+    data: { name: "runtime-preview-walks" },
+  });
+  await expect(async () =>
+    gateway({ ...preview, project: "other" }).contentPreview("grant"),
+  ).rejects.toThrow("Invalid Runtime identity");
 });

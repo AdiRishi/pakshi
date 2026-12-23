@@ -5,6 +5,24 @@ export default workerTests({
     compatibilityDate: "2026-09-18",
     compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["STAFF_DB"],
-    r2Buckets: ["RELEASES"],
+    r2Buckets: ["RELEASES", "DRAFT_PREVIEWS"],
+    serviceBindings: { SCHEDULED: "scheduled" },
+    workers: [
+      {
+        name: "scheduled",
+        compatibilityDate: "2026-09-18",
+        modules: true,
+        script: `import { WorkerEntrypoint } from "cloudflare:workers";
+        export default class Scheduler extends WorkerEntrypoint {
+          async publish(actors, allowed) {
+            const published = [];
+            for (const actor of actors) {
+              if (await allowed(actor)) published.push(actor);
+            }
+            return published;
+          }
+        }`,
+      },
+    ],
   },
 });

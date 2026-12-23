@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { SiteConfig } from "@repo/forms-contract";
+import { planModules, type RuntimeConfig, SiteConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 
 export function siteVite(): Promise<typeof import("vite")> {
@@ -10,7 +10,11 @@ export function siteVite(): Promise<typeof import("vite")> {
   return import(pathToFileURL(require.resolve("vite")).href);
 }
 
-export async function loadSiteConfig(command: "serve" | "build" = "serve") {
+export async function loadSiteConfig(command: "serve" | "build" = "serve"): Promise<{
+  config: SiteConfig;
+  runtime: RuntimeConfig;
+  dependencies: string[];
+}> {
   const vite = await siteVite();
   const loaded = await vite.loadConfigFromFile(
     { command, mode: command === "serve" ? "development" : "production" },
@@ -18,11 +22,9 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve") {
   );
   if (!loaded) throw new Error("Run this command in a site containing pakshi.config.ts.");
   const config = Schema.decodeUnknownSync(SiteConfig)(loaded.config);
-  const [forms] = Object.values(config.modules);
-  if (!forms) throw new Error("Enable Forms in pakshi.config.ts.");
   return {
     config,
-    forms,
+    runtime: planModules(config),
     dependencies: loaded.dependencies.map((file) => resolve(file)),
   };
 }
