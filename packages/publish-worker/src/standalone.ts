@@ -161,11 +161,12 @@ export async function stageRuntimeUpgrade(
           content_base64: Buffer.from(source).toString("base64"),
         },
       ],
-      bindings: installed.bindings.map(({ name }) => ({
-        name,
-        type: "inherit",
-        version_id: versionId,
-      })),
+      bindings: [
+        ...installed.bindings
+          .filter(({ name }) => name !== "PAKSHI_VERSION")
+          .map(({ name }) => ({ name, type: "inherit", version_id: versionId })),
+        { name: "PAKSHI_VERSION", type: "version_metadata" },
+      ],
     }),
   );
   if (!hasVersionUuid(result) || result.id === versionId)

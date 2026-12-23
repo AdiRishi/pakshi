@@ -206,7 +206,10 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
         content_base64: "ZXhwb3J0IGRlZmF1bHQge30=",
       },
     ],
-    bindings: bindings.map(({ name }) => ({ name, type: "inherit", version_id: installed })),
+    bindings: [
+      ...bindings.map(({ name }) => ({ name, type: "inherit", version_id: installed })),
+      { name: "PAKSHI_VERSION", type: "version_metadata" },
+    ],
   });
 });
 

@@ -223,11 +223,17 @@ await test("a rejected upgrade leaves the previous Runtime available for a site 
 
 await test("a failed upgrade check pins the observed deployment until the same Runtime passes", async (context) => {
   const { host, active } = cloud(context);
-  await deploy(publish(save("map")), host);
+  const first = await deploy(publish(save("map")), host);
   const fetch = host.fetch;
+  let propagating = true;
   host.fetch = async (input, init) => {
-    if (new URL(new Request(input, init).url).pathname === "/initialize")
+    if (new URL(new Request(input, init).url).pathname === "/initialize") {
+      if (propagating) {
+        propagating = false;
+        return new Response(first.runId);
+      }
       return new Response("Module rejected", { status: 400 });
+    }
     return fetch(input, init);
   };
   await assert.rejects(upgrade(upgradeOptions, host), /rejected the module configuration/u);

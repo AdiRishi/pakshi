@@ -67,8 +67,15 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     return live;
   }
 
-  async function initialize(runId: string) {
-    await probe(host.fetch, new URL("/initialize", staff), { headers, method: "POST" }, runId);
+  async function initialize(runId: string, versionId?: string) {
+    // During propagation the previous Worker can still report the same run ID.
+    const target = versionId ? { ...headers, "X-Pakshi-Version": versionId } : headers;
+    await probe(
+      host.fetch,
+      new URL("/initialize", staff),
+      { headers: target, method: "POST" },
+      versionId ? runId + ":" + versionId : runId,
+    );
     await probe(host.fetch, new URL("/modules", staff), { headers });
   }
 

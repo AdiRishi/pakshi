@@ -123,7 +123,12 @@ export function cloud(context: TestContext) {
       if (url.hostname === "walks-runtime.test.workers.dev") {
         if (request.headers.get("authorization") !== authorization)
           return new Response(null, { status: 401 });
-        if (url.pathname === "/initialize" && request.method === "POST") return new Response(runId);
+        if (url.pathname === "/initialize" && request.method === "POST") {
+          const version = active.get("walks-runtime")?.versionId;
+          return new Response(
+            request.headers.has("X-Pakshi-Version") ? runId + ":" + version : runId,
+          );
+        }
         if (url.pathname === "/password-resets" && request.method === "POST") {
           assert.deepEqual(await request.json(), { email: "ada@example.com" });
           return Response.json({ token: resetToken });

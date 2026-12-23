@@ -21,11 +21,14 @@ import { cloud, publish, save } from "./host.ts";
 const readVersion = Schema.decodeUnknownSync(
   Schema.Struct({
     bindings: Schema.Array(
-      Schema.Struct({
-        type: Schema.Literal("inherit"),
-        name: Schema.String,
-        version_id: Schema.String,
-      }),
+      Schema.Union([
+        Schema.Struct({
+          type: Schema.Literal("inherit"),
+          name: Schema.String,
+          version_id: Schema.String,
+        }),
+        Schema.Struct({ type: Schema.Literal("version_metadata"), name: Schema.String }),
+      ]),
     ),
     modules: Schema.Tuple([Schema.Struct({ content_base64: Schema.String })]),
   }),
@@ -182,9 +185,14 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
       if (path.endsWith(versions) && request.method === "POST") {
         const { bindings, modules } = readVersion(await request.json());
         const inherited: NonNullable<MiniflareWorkerConfig["env"]> = {};
-        for (const { name, version_id } of bindings) {
+        for (const entry of bindings) {
+          const { name } = entry;
+          if (entry.type === "version_metadata") {
+            inherited[name] = { type: "json", value: { id: next } };
+            continue;
+          }
           const binding = env[name];
-          assert.equal(version_id, release.runtimeVersion);
+          assert.equal(entry.version_id, release.runtimeVersion);
           assert.ok(binding);
           inherited[name] = binding;
         }

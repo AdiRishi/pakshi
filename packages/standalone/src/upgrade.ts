@@ -51,7 +51,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
     verifyDeployment(runtimeName, live, { id: pending.id, versionId: pending.versionId });
   else ledger.save({ upgrading: live });
 
-  await workers.initialize(runtime.runId);
+  await workers.initialize(runtime.runId, live.versionId);
   const confirmed = await workers.confirm(build.id, runtime.runId, current, live);
   ledger.save({
     runtime: { ...installed, ...live, buildId: build.id },

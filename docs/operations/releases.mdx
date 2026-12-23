@@ -97,7 +97,7 @@ The CLI checks the saved build and both deployed Workers. It stages a new versio
 
 Older ledgers record one fingerprint for the Runtime code and provider settings together. The CLI checks those settings against the source of the recorded Worker version before it accepts a separate provider fingerprint. If verification fails, restore the original settings and check your access to that Worker version.
 
-After activation, the CLI initializes the Runtime, checks the staff API, and verifies the public site. Expect a new `runtimeVersion` and a higher `deployment` number. The `buildId`, `siteVersion`, and `runId` stay the same. A subsequent [site rollback](#roll-back) keeps the upgraded Runtime.
+After activation, the CLI waits for the new Runtime to initialize and report its [Worker version ID](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/). An earlier version can still answer requests while the change reaches Cloudflare locations. The CLI checks the staff API and verifies the public site. Expect a new `runtimeVersion` and a higher `deployment` number. The `buildId`, `siteVersion`, and `runId` stay the same. A subsequent [site rollback](#roll-back) keeps the upgraded Runtime.
 
 ## Recover from an interrupted deployment
 
