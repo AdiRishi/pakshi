@@ -435,9 +435,12 @@ it("keeps the selected Runtime through a site rollback and rejects a delayed upg
     deployment: 4,
     runtime: upgraded,
     runtimeAttempt: upgrade.attempt,
+    previousBuildId: second.id,
   });
   await expect(owner.activate("walks", delayed, "host")).rejects.toMatchObject({ status: 409 });
   expect((await owner.current("walks")).route).toEqual(rollback);
+  const next = await owner.activate("walks", { ...delayed, deployment: 4 }, "host");
+  expect(next).toMatchObject({ buildId: first.id, previousBuildId: second.id });
 });
 
 it("cannot switch to a staged Runtime after a site release wins the route write", async () => {

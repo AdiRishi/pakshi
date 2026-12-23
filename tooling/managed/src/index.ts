@@ -277,7 +277,11 @@ export async function runOperator(argv: string[]) {
       service: host.host + "-gateway-" + environment,
       props: { project, environment, runtime, nonce, ...(runtimeAttempt && { runtimeAttempt }) },
     };
-    await stageSite(auth, { ...site, build, previous });
+    const retained =
+      upgrading && route?.previousBuildId
+        ? (await api.get(project, route.previousBuildId)).build
+        : previous;
+    await stageSite(auth, { ...site, build, previous: retained });
     await verifySiteBinding(auth, site);
     await plan.verifyLive?.();
     await verifyRuntime();

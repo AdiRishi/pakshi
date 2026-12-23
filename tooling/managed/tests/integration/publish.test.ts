@@ -75,7 +75,7 @@ interface Cloud extends Script {
     | "change-settings";
 }
 
-function build(layout: string, buckets: boolean) {
+function build(layout: string, buckets: boolean, asset?: string) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   return sealBuild({
     config: {
@@ -96,7 +96,7 @@ function build(layout: string, buckets: boolean) {
     },
     mainModule: "site.js",
     modules: [file("site.js")],
-    assets: [],
+    assets: asset ? [{ path: asset, bytes: Buffer.from(asset) }] : [],
     source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
       file,
     ),
@@ -144,6 +144,7 @@ function operator(t: TestContext, buckets = false) {
   const runId = (name: string) =>
     scripts.get(name)?.bindings.find((b) => b.name === "RUN_ID")?.text;
   const builds = new Map<string, Uint8Array>();
+  const assets = new Set<string>();
   const output: string[] = [];
   t.mock.method(console, "log", (message: string) => output.push(message));
   const success = <T>(result: T) => Response.json({ success: true, result, errors: [] });
@@ -156,6 +157,8 @@ function operator(t: TestContext, buckets = false) {
     const path = url.pathname.replace("/client/v4/accounts/" + accountId, "");
     if (url.hostname === hostname) {
       if (path === "/api/ready") return new Response(cloud.ready);
+      if (path.startsWith("/assets/"))
+        return assets.has(path) ? new Response(path.slice(1)) : new Response(null, { status: 404 });
       if (cloud.fault === "site-unavailable") return new Response(null, { status: 503 });
       if (cloud.fault === "replace-before-success") cloud.deployment = "out-of-band";
       if (cloud.fault === "change-settings")
@@ -220,6 +223,9 @@ function operator(t: TestContext, buckets = false) {
       if (cloud.ready !== plan.expectedReady) return new Response("Wrong proof", { status: 502 });
       current.route = {
         ...release,
+        previousBuildId: plan.upgradeRuntime
+          ? current.route?.previousBuildId
+          : current.route?.buildId,
         hostname,
         site,
         runtime,
@@ -317,6 +323,14 @@ function operator(t: TestContext, buckets = false) {
         : missing();
     }
     if (path.startsWith("/workers/dispatch/namespaces/production-sites/scripts/")) {
+      if (path.endsWith("/assets-upload-session")) {
+        const { manifest } = z
+          .object({ manifest: z.record(z.string(), z.unknown()) })
+          .parse(await request.json());
+        assets.clear();
+        for (const path of Object.keys(manifest)) assets.add(path);
+        return success({ jwt: "completed", buckets: [] });
+      }
       if (cloud.fault === "replace-before-activation") cloud.deployment = "out-of-band";
       if (path.endsWith("/bindings"))
         return success([
@@ -344,8 +358,8 @@ function operator(t: TestContext, buckets = false) {
     throw new Error("Unexpected request " + path);
   };
   t.mock.method(globalThis, "fetch", send);
-  function save(layout: string) {
-    const release = build(layout, buckets);
+  function save(layout: string, asset?: string) {
+    const release = build(layout, buckets, asset);
     const file = join(state.path, release.id);
     writeFileSync(file, encodeBuild(release));
     return { id: release.id, file };
@@ -374,6 +388,7 @@ function operator(t: TestContext, buckets = false) {
     cloud,
     output,
     builds,
+    assets,
     ledger,
     withoutProviderRecord,
     credentials,
@@ -678,6 +693,16 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
     .parse(JSON.parse(z.string().parse(output.at(-1))));
   assert.equal(report.identity.runtimeVersion, next.deployment);
   assert.equal(report.identity.databaseId, databaseId);
+});
+
+await test("a Runtime upgrade keeps the chunks open tabs need after a rollback", async (t) => {
+  const { save, publish, upgrade, assets } = operator(t);
+  const first = save("Walks", "assets/map-aaaaaaaa.js");
+  await publish(first.file);
+  await publish(save("Walks", "assets/map-bbbbbbbb.js").file);
+  await publish(first.id);
+  await upgrade();
+  assert.deepEqual([...assets].sort(), ["/assets/map-aaaaaaaa.js", "/assets/map-bbbbbbbb.js"]);
 });
 
 await test("a timed-out upgrade cannot replace the retried Runtime, even after a site rollback", async (t) => {

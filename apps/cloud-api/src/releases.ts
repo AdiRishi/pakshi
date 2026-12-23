@@ -144,6 +144,7 @@ export async function prepareActivation(
   const next = { ...plan, project: target.project, deployment: plan.deployment + 1 };
   const record = routeSchema.parse({
     ...next,
+    previousBuildId: route?.buildId === plan.buildId ? route.previousBuildId : route?.buildId,
     site: siteName(next),
     runtime: runtimeName(target, runtimeAttempt),
     runtimeAttempt,

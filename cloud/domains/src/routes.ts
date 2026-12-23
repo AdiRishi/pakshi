@@ -68,6 +68,7 @@ export function routeKey(hostname: string) {
 
 const route = releaseSchema.extend({
   ...runtimeBinding.shape,
+  previousBuildId: digestSchema.optional(),
   hostname: hostnameSchema,
   site: z.string(),
   owner: operatorSchema,
