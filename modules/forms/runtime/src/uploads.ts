@@ -1,6 +1,6 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { UploadInput, type PublishedForm, type UploadResult } from "@repo/forms-contract";
-import { maxFileBytes } from "@repo/forms-contract/projection";
+import { guestUploadLimit, maxFileBytes } from "@repo/forms-contract/projection";
 import { Effect, Schema } from "effect";
 
 import { acceptsFilename, readFile } from "./file-content.js";
@@ -8,7 +8,6 @@ import { acceptsFilename, readFile } from "./file-content.js";
 type Database = Pick<D1Database, "prepare">;
 export type Files = Pick<R2Bucket, "put" | "get" | "delete">;
 const hour = 60 * 60 * 1000;
-const guestLimit = { count: 8, bytes: 24 * 1024 * 1024 };
 const environmentLimit = { count: 256, bytes: 256 * 1024 * 1024 };
 const validInput = Schema.is(UploadInput);
 
@@ -73,7 +72,7 @@ const reserve = `INSERT INTO forms_uploads
   WHERE ?3 = (SELECT max(revision) FROM forms_revisions WHERE form = ?2)
     AND (SELECT count(*) < ${environmentLimit.count} AND total(size) + ?8 <= ${environmentLimit.bytes}
       FROM forms_uploads WHERE receipt IS NULL)
-    AND (SELECT count(*) < ${guestLimit.count} AND total(size) + ?8 <= ${guestLimit.bytes}
+    AND (SELECT count(*) < ${guestUploadLimit.count} AND total(size) + ?8 <= ${guestUploadLimit.bytes}
       FROM forms_uploads WHERE receipt IS NULL AND owner = ?5)`;
 
 async function store(db: Database, files: Files, id: string, input: UploadInput, request: Request) {

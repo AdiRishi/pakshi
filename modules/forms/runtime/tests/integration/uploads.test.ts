@@ -81,7 +81,12 @@ it.effect("only the claimed receipt and question can download the original file"
     const result = yield* forms.submit("trip", submission(id), "guest");
     if (result.status !== "accepted") throw new Error(result.status);
     const { receipt } = result;
-    expect((yield* forms.open(receipt))?.attachments).toEqual({ photo: metadata });
+    expect(yield* forms.open(receipt)).toMatchObject({
+      answers: { photo: metadata.filename },
+      attachments: { photo: metadata },
+    });
+    expect((yield* forms.inbox({ q: metadata.filename })).items).toMatchObject([{ receipt }]);
+    expect((yield* forms.inbox({ q: id })).items).toEqual([]);
     expect(yield* forms.download(receipt, "waiver")).toBeNull();
     expect(yield* forms.download(crypto.randomUUID(), "photo")).toBeNull();
     const response = yield* forms.download(receipt, "photo");

@@ -64,21 +64,41 @@ it("requires a default locale and rejects ambiguous or malformed locale tags", (
   }
 });
 
+const uploads = { ...site, controls: ["choice", "file"] } as const;
+const waiver = {
+  id: "waiver",
+  label: "Signed waiver",
+  control: "file",
+  accept: ["application/pdf", "image/jpeg"],
+  maxBytes: 8_388_608,
+} satisfies Question;
+
 it("requires an explicit file allowlist and a positive byte limit up to 8 MiB", () => {
-  const site = { controls: ["file"], required: {} } as const;
-  const question = {
-    id: "waiver",
-    label: "Signed waiver",
-    control: "file",
-    accept: ["application/pdf", "image/jpeg"],
-    maxBytes: 8_388_608,
-  } satisfies Question;
-  expect(validateQuestions(site, [question]).size).toBe(0);
+  expect(validateQuestions(uploads, [waiver]).size).toBe(0);
   for (const maxBytes of [0, 0.5, 8_388_609]) {
-    expect(validateQuestions(site, [{ ...question, maxBytes }]).has("waiver")).toBe(true);
+    expect(validateQuestions(uploads, [{ ...waiver, maxBytes }]).has("waiver")).toBe(true);
   }
-  expect(validateQuestions(site, [{ ...question, accept: [] }]).has("waiver")).toBe(true);
+  expect(validateQuestions(uploads, [{ ...waiver, accept: [] }]).has("waiver")).toBe(true);
   expect(
-    validateQuestions(site, [{ ...question, accept: ["image/png", "image/png"] }]).has("waiver"),
+    validateQuestions(uploads, [{ ...waiver, accept: ["image/png", "image/png"] }]).has("waiver"),
   ).toBe(true);
+});
+
+it("flags a ninth file question even when it is conditional and optional", () => {
+  const forms = Array.from({ length: 8 }, (_, index) => ({
+    ...waiver,
+    id: `participant${index}`,
+    maxBytes: 1_048_576,
+  }));
+  expect(validateQuestions(uploads, [start, ...forms]).size).toBe(0);
+  const extra = { ...waiver, showWhen: { question: "start", equals: "am" } };
+  const errors = validateQuestions(uploads, [start, ...forms, extra]);
+  expect(errors.get("waiver")).toContain("at most 8");
+});
+
+it("allows 24 MiB across all file questions and flags a single byte over", () => {
+  const files = [waiver, { ...waiver, id: "insurance" }, { ...waiver, id: "consent" }];
+  expect(validateQuestions(uploads, files).size).toBe(0);
+  const errors = validateQuestions(uploads, [...files, { ...waiver, id: "photo", maxBytes: 1 }]);
+  expect(errors.get("photo")).toContain("24 MiB");
 });

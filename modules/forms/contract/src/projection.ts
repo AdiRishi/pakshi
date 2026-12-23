@@ -1,6 +1,6 @@
 import type { Answers, Question } from "@repo/forms-contract/site";
 
-export { fileTypes, maxFileBytes, validateQuestions } from "./questions.ts";
+export { fileTypes, guestUploadLimit, maxFileBytes, validateQuestions } from "./questions.ts";
 
 export function localizeQuestion(question: Question, locale?: string): Question {
   const { translations } = question;
