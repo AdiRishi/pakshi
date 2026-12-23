@@ -3452,9 +3452,6 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../deploy
-      '@repo/email-provider':
-        specifier: workspace:*
-        version: link:../../providers/email
       '@repo/hostnames':
         specifier: workspace:*
         version: link:../hostnames
@@ -3489,12 +3486,21 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@repo/runtime-worker':
+        specifier: workspace:*
+        version: link:../runtime-worker
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
