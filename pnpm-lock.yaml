@@ -1880,6 +1880,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/static-image':
+        specifier: workspace:*
+        version: link:../../../packages/static-image
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -3202,6 +3205,19 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
+  packages/static-image:
+    dependencies:
+      image-size:
+        specifier: 'catalog:'
+        version: 2.4.0
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
