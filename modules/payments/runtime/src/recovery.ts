@@ -77,18 +77,31 @@ export async function preserve(bucket: Attempts, attempt: Attempt) {
   return (await read(bucket, index)) === checkoutId ? "recover" : null;
 }
 
-// Separate immutable keys keep rapid provider replies off the original R2 object.
+// Replaying a different checkout first must not change which purchase owns a provider reference.
+async function bindReference(
+  bucket: Attempts,
+  { checkoutId, provider, merchant }: Attempt,
+  kind: "sessions" | "charges",
+  reference: string,
+) {
+  const identity = await digest(JSON.stringify([provider, merchant, reference]));
+  return (
+    (await bind(bucket, `payments/owners/${kind}/${identity}`, checkoutId)) &&
+    bind(bucket, `payments/${kind}/${checkoutId}`, reference)
+  );
+}
+
 export async function remember(bucket: Attempts, attempt: Attempt, session: PaymentSession) {
   const { checkoutId } = attempt;
   const saved = await load(bucket, checkoutId);
   if (!saved || !sameAttempt(saved.attempt, attempt)) return false;
   if (saved.sessionId !== null) {
     if (saved.sessionId !== session.id) return false;
-  } else if (!(await bind(bucket, "payments/sessions/" + checkoutId, session.id))) return false;
+  } else if (!(await bindReference(bucket, attempt, "sessions", session.id))) return false;
   const path = "payments/charges/" + checkoutId;
   const paid = await read(bucket, path);
   if (paid !== null) return session.status === "paid" && paid === session.paymentId;
-  return session.status !== "paid" || bind(bucket, path, session.paymentId);
+  return session.status !== "paid" || bindReference(bucket, attempt, "charges", session.paymentId);
 }
 
 const Reservation = Schema.Struct({

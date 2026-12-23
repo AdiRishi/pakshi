@@ -170,9 +170,10 @@ it.effect(
 
 it.effect("one verified charge cannot satisfy two checkouts on the same account", () =>
   Effect.gen(function* () {
-    const { merchant, payments, grants } = yield* setup();
+    const { merchant, payments, grants, config } = yield* setup();
     const first = yield* open(payments);
-    const second = yield* open(payments, { ...audio, idempotencyKey: "another" });
+    const other = { ...audio, idempotencyKey: "another" };
+    const second = yield* open(payments, other);
     merchant.pay(first.checkoutId, "charge-1");
     merchant.pay(second.checkoutId, "charge-1");
     expect(yield* payments.webhook(merchant.notice(first.checkoutId))).toBe(true);
@@ -183,6 +184,18 @@ it.effect("one verified charge cannot satisfy two checkouts on the same account"
       checkoutId: second.checkoutId,
       status: "pending",
     });
+    const restored = makePayments({ ...config, db: env.RESTORED });
+    yield* restored.initialize();
+    expect(yield* restored.recover(other)).toEqual({
+      checkoutId: second.checkoutId,
+      status: "pending",
+    });
+    expect(yield* restored.recover(audio)).toMatchObject({
+      checkoutId: first.checkoutId,
+      status: "paid",
+    });
+    yield* restored.drain();
+    expect([...grants.keys()]).toEqual([first.checkoutId]);
   }),
 );
 
@@ -238,4 +251,20 @@ it.effect(
       expect(grants.get(checkoutId)?.paymentId).toBe("while-opening");
       expect(provider.sessions.size).toBe(1);
     }),
+);
+
+it.effect("the same provider payment ID on two merchant accounts identifies separate charges", () =>
+  Effect.gen(function* () {
+    const { merchant, payments, grants, config } = yield* setup();
+    const next = new Merchant("other-account");
+    const switched = makePayments({ ...config, provider: next, previousProviders: [merchant] });
+    const first = yield* open(payments);
+    const second = yield* open(switched, { ...audio, idempotencyKey: "after-switch" });
+    merchant.pay(first.checkoutId, "charge-1");
+    next.pay(second.checkoutId, "charge-1");
+    expect(yield* switched.webhook(merchant.notice(first.checkoutId))).toBe(true);
+    expect(yield* switched.webhook(next.notice(second.checkoutId))).toBe(true);
+    yield* switched.drain();
+    expect(new Set(grants.keys())).toEqual(new Set([first.checkoutId, second.checkoutId]));
+  }),
 );
