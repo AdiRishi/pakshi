@@ -21,6 +21,8 @@ pnpm install --frozen-lockfile
 pnpm docs:dev
 ```
 
-See [Contributing](CONTRIBUTING.md) for verification and publishing. The workspace tooling is based on [Application Platform Starter](https://github.com/AdiRishi/application-platform-starter).
+Run `pnpm verify` to check the workspace and build the docs. GitHub Actions publishes the verified site to GitHub Pages on pushes to `main`.
+
+The workspace tooling is based on [Application Platform Starter](https://github.com/AdiRishi/application-platform-starter).
 
 Pakshi uses the [MIT license](LICENSE). The vendored Oxlint rules include their [upstream license](tooling/oxlint/anti-slop/LICENSE).
