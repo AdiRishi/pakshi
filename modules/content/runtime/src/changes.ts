@@ -9,7 +9,14 @@ import {
 import * as Equal from "effect/Equal";
 
 import type { DraftRow } from "./drafts.js";
-import { column, decodeValues, scalarFields, storedCollection, table } from "./schema.js";
+import {
+  column,
+  decodeValues,
+  reviewedFields,
+  scalarFields,
+  storedCollection,
+  table,
+} from "./schema.js";
 import { references, retainHidden, visibleValues } from "./values.js";
 
 interface Mutation {
@@ -105,10 +112,10 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
     const revision = record(locale, "schedule", await publication(data));
     statements.push(
       db
-        .prepare(`INSERT INTO content_schedule (id,locale,revision,due)
-      SELECT ?,?,?,? WHERE ${guard}
-      ON CONFLICT(id,locale) DO UPDATE SET revision=excluded.revision,due=excluded.due`)
-        .bind(id, locale, revision, due, version),
+        .prepare(`INSERT INTO content_schedule (id,locale,revision,due,reviewed)
+      SELECT ?,?,?,?,? WHERE ${guard}
+      ON CONFLICT(id,locale) DO UPDATE SET revision=excluded.revision,due=excluded.due,reviewed=excluded.reviewed`)
+        .bind(id, locale, revision, due, JSON.stringify(Object.keys(fields)), version),
     );
   }
 
@@ -182,24 +189,31 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
     }
   }
 
-  async function publish(locale: string, data: Values, action: "publish" | "due") {
-    await project(locale, action === "due" ? data : await publication(data), "publish");
+  async function publish(locale: string, data: Values) {
+    await project(locale, await publication(data), "publish");
     unschedule(locale);
     if (Object.values(fields).every((field) => field.localized)) return;
     // A shared correction updates only the live fields of other locales. A
     // later scheduled snapshot must never roll back the corrected values.
     const sharedFields = visibleValues(fields, data, false);
     const peers = await db
-      .prepare(`SELECT locale,data,'live' AS source FROM ${table(name)}
+      .prepare(`SELECT locale,data,'live' AS source,NULL AS reviewed FROM ${table(name)}
        WHERE id=?1 AND locale<>?2 AND withdrawn=0
-       UNION ALL SELECT s.locale,r.data,'scheduled' FROM content_schedule s
+       UNION ALL SELECT s.locale,r.data,'scheduled',s.reviewed FROM content_schedule s
        JOIN content_revisions r ON r.revision=s.revision
        WHERE s.id=?1 AND s.locale<>?2`)
       .bind(id, locale)
-      .all<{ locale: string; data: string; source: "live" | "scheduled" }>();
+      .all<{
+        locale: string;
+        data: string;
+        source: "live" | "scheduled";
+        reviewed: string | null;
+      }>();
     for (const peer of peers.results) {
       const snapshot = decodeValues(peer.data);
-      if (Equal.equals(visibleValues(fields, snapshot, false), sharedFields)) continue;
+      const common = reviewedFields(fields, peer.reviewed);
+      if (Equal.equals(visibleValues(common, snapshot, false), visibleValues(common, sharedFields)))
+        continue;
       if (peer.source === "scheduled") cancel(peer.locale, snapshot);
       else
         await project(

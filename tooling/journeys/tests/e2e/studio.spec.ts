@@ -286,7 +286,7 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
 }) => {
   const cwd = await createSite("framing");
   await using run = await launch(cwd, "--fresh", `--owner=${email}`);
-  await acceptInvitation(page, run.inviteFile);
+  const password = await acceptInvitation(page, run.inviteFile);
   await expect(page.getByLabel("Search entries")).toBeVisible();
   await using reviewer = await context.newPage();
   await reviewer.goto(page.url());
@@ -340,6 +340,21 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
   await expect(fresh.getByText("Draft saved", { exact: true })).toBeVisible();
   await fresh.reload();
   await expect(fresh.getByLabel("Turnaround")).toHaveValue("");
+
+  await fresh.getByLabel("Turnaround").fill("Ready on Saturday");
+  await writeFile(collection, source);
+  await expect(async () => {
+    const config = await authenticatedResponse(run.staff.get("content"));
+    expect(await config.text()).not.toContain('"turnaround"');
+  }).toPass({ timeout: 20_000 });
+  await context.clearCookies();
+  await fresh.getByRole("button", { name: "Save draft" }).click();
+  await fresh.getByLabel("Password", { exact: true }).fill(password);
+  await fresh.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(fresh.getByText("Sign in again to continue")).toBeHidden();
+  await fresh.getByRole("button", { name: "Save draft" }).click();
+  await expect(fresh.getByRole("alert").getByRole("link", { name: "Reload" })).toBeVisible();
+  await expect(fresh.getByLabel("Turnaround")).toHaveValue("Ready on Saturday");
 });
 
 test("staff can confirm bookings with different development and built Worker names", async ({

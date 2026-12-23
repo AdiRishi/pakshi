@@ -24,14 +24,26 @@ import { missingReferences } from "./values.js";
 export const decodeValues = Schema.decodeUnknownSync(Schema.fromJsonString(Values));
 
 const decodeField = Schema.decodeUnknownSync(Schema.fromJsonString(Field));
+const decodeNames = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
-export async function storedCollection(db: D1Database, name: string, collection: Collection) {
+export function reviewedFields(fields: Fields, reviewed: string | null) {
+  if (reviewed === null) return fields;
+  const names = new Set(decodeNames(reviewed));
+  return Object.fromEntries(Object.entries(fields).filter(([key]) => names.has(key)));
+}
+
+export async function storedCollection(
+  db: D1Database,
+  name: string,
+  collection: Collection,
+  reviewed: string | null = null,
+) {
   const stored = await storedFields(db, table(name));
   const hidden = stored.filter(({ name }) => !Object.hasOwn(collection.fields, name));
   const fields = Object.fromEntries(
     hidden.map(({ name, definition }) => [name, decodeField(definition)]),
   );
-  return { ...collection, fields: { ...collection.fields, ...fields } };
+  return { ...collection, fields: reviewedFields({ ...collection.fields, ...fields }, reviewed) };
 }
 
 // SQLite identifiers are case insensitive, even when quoted.
@@ -221,7 +233,7 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
     `CREATE TABLE IF NOT EXISTS content_schedule (
       id TEXT NOT NULL REFERENCES content_entries(id), locale TEXT NOT NULL,
       revision TEXT NOT NULL REFERENCES content_revisions(revision),
-      due INTEGER NOT NULL, PRIMARY KEY (id,locale)
+      due INTEGER NOT NULL, reviewed TEXT, PRIMARY KEY (id,locale)
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_due ON content_schedule(due)",
     `CREATE TABLE IF NOT EXISTS content_links (
@@ -240,6 +252,12 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS content_expiry ON content_previews(expires_at)",
   ];
+  const legacySchedule = await db
+    .prepare(
+      "SELECT count(*) FROM pragma_table_info('content_schedule') HAVING sum(name='reviewed')=0",
+    )
+    .first();
+  if (legacySchedule) statements.push("ALTER TABLE content_schedule ADD COLUMN reviewed TEXT");
   const projections = await planCollections(
     db,
     Object.entries(config.collections).map(([name, collection]) =>

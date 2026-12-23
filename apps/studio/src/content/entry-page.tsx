@@ -125,11 +125,11 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
   const canEdit = can(session, "content.edit");
   const canPublish = can(session, "content.publish");
   const multilingual = config.locales.length > 1;
-  const names = Object.keys(fields);
-  const shared = multilingual ? names.filter((name) => !fields[name]?.localized) : [];
+  const { inputs, dirty } = editor;
+  const names = Object.keys(inputs);
+  const shared = multilingual ? names.filter((name) => !inputs[name]?.field.localized) : [];
   const own = names.filter((name) => !shared.includes(name));
   const original = drafts.find((item) => item.locale === config.defaultLocale);
-  const { inputs, dirty } = editor;
   const pending = editor.doing !== undefined || editor.previewing;
   const blocked = pending || editor.needsReload;
   const title = titleOf(fields, encode(inputs)) || (original && titleOf(fields, original.data));

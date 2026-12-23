@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { decodeValues, digest, table } from "./schema.js";
 import { visibleValues } from "./values.js";
 
-function versionOf(version: string, locale: string, fields: Fields) {
+export function versionOf(version: string, locale: string, fields: Fields) {
   // The schema plan fixes each key's meaning. Labels and order can still change.
   return digest(JSON.stringify([version, locale, Object.keys(fields).sort()]));
 }

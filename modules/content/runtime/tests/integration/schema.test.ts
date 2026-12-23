@@ -86,6 +86,9 @@ it("keeps hidden shared and translated draft values separate from their publishe
   const grant = await limited.issuePreview("walks", current);
   assert(grant);
   expect((await limited.preview(grant.token))?.data).toEqual(visible);
+  const beforeRestore = await limited.issuePreview("walks", current);
+  assert(beforeRestore);
+  expect(await full.preview(beforeRestore.token)).toBeNull();
   const edit = await saved(
     limited.save("walks", { ...current, data: { title: "Harbour" } }, actor),
   );
@@ -284,6 +287,37 @@ it("preserves the locale scope of a legacy unique field before the first slug is
   );
   await original.initialize();
 });
+
+it.each([-1, 1])(
+  "keeps a shared correction when a translated title is due %i minute later",
+  async (offset) => {
+    const full = open({ title, distance: { type: "number" } });
+    await full.initialize();
+    const first = await saved(
+      full.save("walks", { locale: "en", data: { title: "Pier", distance: 5 } }, actor),
+    );
+    const live = await saved(full.publish("walks", first, actor));
+    const edit = await saved(
+      full.save("walks", { ...live, data: { title: "Pier", distance: 8 } }, actor),
+    );
+    const at = Date.now() + 120_000;
+    await saved(full.schedule("walks", { ...edit, at }, actor));
+    const limited = open({ title });
+    await limited.initialize();
+    const translation = await limited.draft("walks", live.id, "fr");
+    assert(translation);
+    const french = await saved(
+      limited.save("walks", { ...translation, data: { title: "Quai" } }, actor),
+    );
+    await saved(limited.schedule("walks", { ...french, at: at + offset * 60_000 }, actor));
+    vi.setSystemTime(at + 60_000);
+    await limited.drain(async () => true);
+    expect((await full.get("walks", live.id, { locale: "fr" }))?.data).toEqual({
+      title: "Quai",
+      distance: 8,
+    });
+  },
+);
 
 it("restoring a cancellation or withdrawal recovers hidden draft values", async () => {
   const full = open({
