@@ -254,9 +254,12 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const inspectCart = Effect.fnUntraced(function* (input: Pick<ConfirmQuote, "buyer" | "quoteId">) {
     const key = quoteKey(input);
     const row = yield* Effect.promise(() => checkouts.lookup(key));
-    const original =
-      row ?? (yield* Effect.promise(() => Recovery.byKey(options.attempts, key)))?.attempt;
-    return original ? yield* carts.reconcile(original, "inspect") : null;
+    if (row) return yield* carts.reconcile(row, "inspect");
+    const saved = yield* Effect.option(
+      Effect.tryPromise(() => Recovery.byKey(options.attempts, key)),
+    );
+    if (Option.isNone(saved)) return "evidence" as const;
+    return saved.value ? yield* carts.reconcile(saved.value.attempt, "inspect") : null;
   });
 
   return {

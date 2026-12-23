@@ -553,3 +553,16 @@ it.effect(
       expect(merchant.sessions.size).toBe(2);
     }),
 );
+
+it.effect("inspection reports an indexed attempt missing from R2 without claiming the cart", () =>
+  Effect.gen(function* () {
+    const { checkout, options, merchant } = yield* storefront();
+    const claim = yield* basket(checkout);
+    const restored = yield* backup(options);
+    const { checkoutId } = yield* ready(checkout.confirm(claim));
+    yield* Effect.promise(() => env.ATTEMPTS.delete("payments/attempts/" + checkoutId));
+    expect(yield* restored.inspectCart(claim)).toBe("evidence");
+    expect(yield* restored.commerce.accepted(claim)).toBeNull();
+    expect(merchant.sessions.size).toBe(1);
+  }),
+);

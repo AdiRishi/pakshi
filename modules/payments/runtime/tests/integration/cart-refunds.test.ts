@@ -16,6 +16,11 @@ it.effect("a lost confirmation still fulfils one gift-only order under the same 
     if (paid.status !== "paid") throw new Error(paid.status);
     const { checkoutId } = paid;
     expect(yield* restored.confirm(claim)).toEqual(paid);
+    expect(yield* restored.inspectCart(claim)).toBe("held");
+    expect(yield* restored.commerce.staff.overview()).toMatchObject({
+      stock: [{ onHand: 5, held: 2 }],
+      giftCards: [{ balance: 3000, held: 2520 }],
+    });
     yield* restored.drain();
     expect(yield* restored.recover(claim)).toEqual({
       checkoutId,

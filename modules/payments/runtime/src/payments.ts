@@ -154,7 +154,10 @@ export function paymentRuntime({
     source: "start" | "status" | "drain",
   ): Effect.fn.Return<CheckoutStatus> {
     const { checkoutId } = row;
-    if (row.status === "paid") yield* Effect.promise(() => refunds.restore(row));
+    if (row.status === "paid") {
+      yield* Effect.promise(() => refunds.restore(row));
+      if (carts && row.fulfilledAt === null) yield* carts.prepare(row);
+    }
     const adapter = account(row);
     let session: PaymentSession | null = null;
     if (row.status === "pending" || (row.status === "creating" && source !== "status")) {
