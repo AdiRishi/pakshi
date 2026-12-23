@@ -1,5 +1,5 @@
 {
-  "include": [".cloudflare/types", "src", "*.config.ts"],
+  "include": [".cloudflare/types", "src", "scripts", "*.config.ts"],
   "compilerOptions": {
     "target": "ES2023",
     "jsx": "react-jsx",

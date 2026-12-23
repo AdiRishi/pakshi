@@ -2,6 +2,8 @@
 
 This site starts as Mitre, a fictional picture framing workshop. You edit the services in Studio. The rest of the page is in the source code.
 
+Run `pnpm demo` to try the workshop with four published services. Change the price of Gallery frames in Studio, publish it and reload the home page. Ctrl+C discards the demo data.
+
 ## Add your first service
 
 1. Start the site with your email address.

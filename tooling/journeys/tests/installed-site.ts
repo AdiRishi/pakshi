@@ -69,19 +69,24 @@ const readReady = Schema.decodeUnknownOption(
   ),
 );
 
-export async function launch(
+export function launch(
   project: string | { directory: string; catalogue: string },
   ...flags: ("--built" | "--fresh" | `--owner=${string}`)[]
 ) {
-  await using resources = new AsyncDisposableStack();
   const cwd = Predicate.isString(project) ? project : project.directory;
-  const cli = spawn(join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], {
-    cwd,
-    env: Predicate.isString(project)
-      ? process.env
-      : { ...process.env, PAKSHI_CATALOGUE: project.catalogue },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const env = Predicate.isString(project)
+    ? process.env
+    : { ...process.env, PAKSHI_CATALOGUE: project.catalogue };
+  return startSite(cwd, join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], env);
+}
+
+export function launchDemo(cwd: string) {
+  return startSite(cwd, "pnpm", ["demo"]);
+}
+
+async function startSite(cwd: string, command: string, args: string[], env = process.env) {
+  await using resources = new AsyncDisposableStack();
+  const cli = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
   const closed = once(cli, "close");
   resources.defer(async () => {
     cli.kill("SIGINT");
