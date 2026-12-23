@@ -178,13 +178,28 @@ it.effect("a refund arriving before the paid event cannot be undone by a replay"
     yield* TestClock.setTime(january);
     yield* subscriptions.refund(pass);
     const restarted = yield* open();
-    yield* restarted.subscriptions.fulfil(pass);
     yield* restarted.subscriptions.refund(pass);
+    yield* restarted.subscriptions.fulfil(pass);
     expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({
       status: "refunded",
       renews: false,
     });
     expect(yield* restarted.read.resources("listener")).toEqual(new Set());
+  }),
+);
+
+it.effect("a refunded purchase stays playable only until the independent pass expires", () =>
+  Effect.gen(function* () {
+    const { subscriptions, purchases, read, pass } = yield* setup;
+    yield* TestClock.setTime(january);
+    const audio = { checkoutId: "audio-1", customerId: pass.customerId, resource: "harbour-loop" };
+    yield* purchases.fulfil(audio);
+    yield* subscriptions.fulfil(pass);
+    yield* purchases.refund(audio);
+    yield* purchases.fulfil(audio);
+    expect(yield* read.has("listener", "harbour-loop")).toBe(true);
+    yield* TestClock.setTime(february);
+    expect(yield* read.has("listener", "harbour-loop")).toBe(false);
   }),
 );
 
