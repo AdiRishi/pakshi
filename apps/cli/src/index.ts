@@ -84,7 +84,8 @@ const check = Command.make("check", {}, () =>
         execFileSync("pnpm", ["exec", "tsc", "--noEmit"], { stdio: "inherit" });
         execFileSync("pnpm", ["run", "--if-present", "test"], { stdio: "inherit" });
       });
-      const { buildId } = yield* localSite({ fresh: true, built: true });
+      const { buildId, checkStaffActions } = yield* localSite({ fresh: true, built: true });
+      yield* Effect.tryPromise(checkStaffActions);
       yield* Console.log(`Verified site and staff API for build ${buildId}.`);
     }),
   ),

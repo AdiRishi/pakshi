@@ -2646,6 +2646,9 @@ importers:
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
+      '@repo/staff-api':
+        specifier: workspace:*
+        version: link:../staff-api
       effect:
         specifier: 4.2.1
         version: 4.2.1

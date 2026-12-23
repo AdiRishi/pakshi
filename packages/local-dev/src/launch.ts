@@ -7,6 +7,9 @@ import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
+import type { StaffBindings } from "@repo/staff-api";
+import { StaffListDecision } from "@repo/staff-api/records";
+import * as Schema from "effect/Schema";
 import {
   getDefaultDevRegistryPath,
   getWorkerRegistry,
@@ -25,6 +28,7 @@ interface LaunchOptions {
 
 const runtimeName = "pakshi-runtime";
 const candidate = "pakshi-candidate";
+const isListDecision = Schema.is(StaffListDecision);
 
 function siteWorkerName() {
   const registry = getWorkerRegistry(getDefaultDevRegistryPath());
@@ -32,7 +36,7 @@ function siteWorkerName() {
   const [site] = names;
   if (!site || names.length !== 1) {
     throw new Error(
-      `Expected one Site Worker in this run's Cloudflare registry. Give it a name other than ${runtimeName}.`,
+      `Expected one Site Worker in this run's Cloudflare registry. Give it a name other than ${runtimeName} or ${candidate}.`,
     );
   }
   return site;
@@ -169,6 +173,38 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   siteOrigin = new URL(site).origin;
   await runtime.setOptions(options(current));
 
+  async function checkStaffActions() {
+    if (!current.config.data) return;
+    const { SITE } = await runtime.getBindings<StaffBindings>();
+    if (!SITE) throw new Error("The local Runtime needs a SITE binding for staffAction.");
+    const actor = { id: randomUUID(), owner: false };
+    for (const collection of Object.keys(current.config.data.collections)) {
+      let decision: unknown;
+      try {
+        decision = await SITE.staffAction({
+          operation: "list",
+          actor,
+          collection,
+          records: [],
+          locale: "en",
+        });
+      } catch (cause) {
+        throw new Error(
+          `Could not call staffAction for "${collection}". Check the list handler on the default WorkerEntrypoint in src/worker.ts. Run pnpm exec pakshi docs for an example.`,
+          { cause },
+        );
+      }
+      if (
+        !isListDecision(decision) ||
+        (decision.status === "allowed" && decision.cards.length > 0)
+      ) {
+        throw new Error(
+          `staffAction returned an invalid decision for the empty "${collection}" list.`,
+        );
+      }
+    }
+  }
+
   async function deliver() {
     if (!hasScheduledWork(current.config)) return;
     const worker = await runtime.getWorker();
@@ -193,6 +229,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     runId,
     buildId,
     modules: moduleNames(current.config),
+    checkStaffActions,
     close: () => resources.disposeAsync(),
   };
 }
