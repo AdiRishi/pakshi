@@ -1,7 +1,7 @@
 import type { makeCommerce } from "@pakshi/commerce-runtime";
 import type { makeOrders } from "@pakshi/orders-runtime";
-import type { makePayments, RefundInput } from "@pakshi/payments-runtime";
-import { Amount, Attempt } from "@repo/checkout";
+import { PaymentList, type makePayments, type RefundInput } from "@pakshi/payments-runtime";
+import { Attempt } from "@repo/checkout";
 import * as Commerce from "@repo/commerce-contract";
 import * as Orders from "@repo/orders-contract";
 import * as Effect from "effect/Effect";
@@ -10,15 +10,15 @@ import * as Schema from "effect/Schema";
 export interface ShopServices {
   readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff"> | undefined;
   readonly orders?: Pick<ReturnType<typeof makeOrders>, "staff"> | undefined;
-  readonly payments?: Pick<ReturnType<typeof makePayments>, "refund"> | undefined;
+  readonly payments?: Pick<ReturnType<typeof makePayments>, "refund" | "staff"> | undefined;
   /** Absolute customer order page on the site's trusted origin. */
   readonly orderUrl?: string | undefined;
 }
 
 const refund = Schema.Struct({
-  checkoutId: Schema.NonEmptyString,
+  checkoutId: Attempt.fields.checkoutId,
   idempotencyKey: Attempt.fields.idempotencyKey,
-  amount: Amount,
+  amount: Schema.Natural,
 }) satisfies Schema.Codec<RefundInput>;
 
 const notFound = () => new Response("Not found", { status: 404 });
@@ -82,20 +82,45 @@ export const routeShop = Effect.fnUntraced(function* (
   if (orders) {
     const { staff } = orders;
     const page = orderPage(orderUrl);
-    const detail = (order: Orders.StaffOrder) => ({ ...order, linkAvailable: page !== null });
+    const detail = Effect.fnUntraced(function* (order: Orders.StaffOrder) {
+      const payment = payments && (yield* payments.staff.get({ checkoutId: order.checkoutId }));
+      return {
+        ...order,
+        linkAvailable: page !== null,
+        balance: payment?.balance ?? null,
+      };
+    });
+    const list = Effect.fnUntraced(function* (input: Orders.OrderList) {
+      const { items, nextCursor } = yield* staff.list(input);
+      const balances =
+        payments && items.length > 0
+          ? yield* payments.staff.balances(items.map((item) => item.checkoutId))
+          : null;
+      return {
+        nextCursor,
+        items: items.map((item) => ({
+          ...item,
+          balance: balances?.get(item.checkoutId) ?? null,
+        })),
+      };
+    });
+    const get = Effect.fnUntraced(function* (input: Orders.OrderLookup) {
+      const order = yield* staff.get(input);
+      return order && (yield* detail(order));
+    });
+    const update = Effect.fnUntraced(function* (input: Orders.OrderChange) {
+      const result = yield* staff.update(input);
+      return result.status === "updated"
+        ? { ...result, order: yield* detail(result.order) }
+        : result;
+    });
     switch (pathname) {
       case "/orders/list":
-        return yield* post(Orders.OrderList, staff.list);
+        return yield* post(Orders.OrderList, list);
       case "/orders/get":
-        return yield* post(Orders.OrderLookup, (input) =>
-          Effect.map(staff.get(input), (order) => order && detail(order)),
-        );
+        return yield* post(Orders.OrderLookup, get);
       case "/orders/update":
-        return yield* post(Orders.OrderChange, (input) =>
-          Effect.map(staff.update(input), (result) =>
-            result.status === "updated" ? { ...result, order: detail(result.order) } : result,
-          ),
-        );
+        return yield* post(Orders.OrderChange, update);
       case "/orders/issue-link":
         if (!page) return notFound();
         return yield* post(Orders.OrderLookup, (input) =>
@@ -108,6 +133,21 @@ export const routeShop = Effect.fnUntraced(function* (
         );
     }
   }
-  if (payments && pathname === "/payments/refund") return yield* post(refund, payments.refund);
+  if (payments) {
+    switch (pathname) {
+      case "/payments/list":
+        return yield* post(PaymentList, payments.staff.list);
+      case "/payments/get":
+        return yield* post(Orders.OrderByCheckout, payments.staff.get);
+      case "/payments/refund":
+        return yield* post(
+          refund,
+          Effect.fnUntraced(function* (input) {
+            if (yield* payments.staff.hasPendingRefund(input)) return { status: "conflict" };
+            return yield* payments.refund(input);
+          }),
+        );
+    }
+  }
   return notFound();
 });

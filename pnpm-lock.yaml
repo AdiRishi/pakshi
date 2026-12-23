@@ -3675,6 +3675,9 @@ importers:
       '@pakshi/staff':
         specifier: workspace:*
         version: link:../staff
+      '@repo/test-payments':
+        specifier: workspace:*
+        version: link:../../providers/test-payments
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing

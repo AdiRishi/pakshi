@@ -35,6 +35,8 @@ it("keeps shop data and refund authority away from inbox and team managers", asy
   const api = await studio(services, ["inbox.read", "team.manage"]);
   await expect(api.commerce.overview()).rejects.toMatchObject({ status: 403 });
   await expect(api.orders.list()).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments.list()).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments.get({ checkoutId })).rejects.toMatchObject({ status: 403 });
   await expect(
     api.payments.refund({ checkoutId, amount: 100, idempotencyKey: "return" }),
   ).rejects.toMatchObject({ status: 403 });
@@ -47,6 +49,8 @@ it("reports a missing service to an authorised member without requiring other mo
   const api = await studio({});
   await expect(api.commerce.overview()).rejects.toMatchObject({ status: 404 });
   await expect(api.orders.list()).rejects.toMatchObject({ status: 404 });
+  await expect(api.payments.list()).rejects.toMatchObject({ status: 404 });
+  await expect(api.payments.get({ checkoutId: "checkout" })).rejects.toMatchObject({ status: 404 });
   await expect(
     api.payments.refund({ checkoutId: "checkout", amount: 100, idempotencyKey: "refund" }),
   ).rejects.toMatchObject({ status: 404 });
@@ -59,6 +63,10 @@ it("does not accept managed staff headers on a standalone deployment credential"
   for (const headers of [operator, member("commerce.manage", "orders.manage", "payments.refund")]) {
     expect((await send(request("commerce", headers))).status).toBe(403);
     expect((await send(request("orders/list", headers, "{}"))).status).toBe(403);
+    expect((await send(request("payments/list", headers, "{}"))).status).toBe(403);
+    expect(
+      (await send(request("payments/get", headers, JSON.stringify({ checkoutId })))).status,
+    ).toBe(403);
     expect((await send(request("payments/refund", headers, refund))).status).toBe(403);
   }
 });
@@ -123,6 +131,10 @@ it("rejects malformed JSON, invalid values and extra fields before applying chan
     ["orders/list", '{"q":"private","buyer":"guest"}'],
     ["orders/list?status=placed", "{}"],
     ["orders/get", '{"orderId":"invalid"}'],
+    ["payments/list", '{"limit":101}'],
+    ["payments/list", '{"status":"approved"}'],
+    ["payments/get", JSON.stringify({ checkoutId, buyer: "private" })],
+    ["payments/refund", JSON.stringify({ ...refund, amount: -1 })],
     ["payments/refund", JSON.stringify({ ...refund, amount: 1.5 })],
     ["payments/refund", JSON.stringify({ ...refund, refunded: 800 })],
   ] as const) {

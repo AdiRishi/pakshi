@@ -37,7 +37,6 @@ export type {
 
 export type {
   OrderList,
-  OrderPage,
   OrderLookup,
   OrderTerms,
   OrderLine,
@@ -50,6 +49,14 @@ export type {
 
 export interface StaffOrder extends Orders.StaffOrder {
   readonly linkAvailable: boolean;
+  readonly balance: RefundHistory | null;
+}
+
+export interface OrderPage {
+  readonly items: readonly (Orders.OrderPage["items"][number] & {
+    readonly balance: RefundBalance | null;
+  })[];
+  readonly nextCursor: string | null;
 }
 
 export type OrderUpdate =
@@ -59,6 +66,63 @@ export type OrderUpdate =
 export interface OrderLink extends Orders.OrderLookup {
   readonly url: string;
   readonly expiresAt: number;
+}
+
+export interface RefundBalance {
+  /** Verified refunds of the provider charge, in minor units. */
+  readonly refunded: number;
+  readonly pending: number;
+  /** A verified refund is still being applied to the purchase. */
+  readonly applying: boolean;
+  /** Includes a confirmed reversal of a zero-due sale. */
+  readonly full: boolean;
+  readonly failed: boolean;
+}
+
+export interface RefundHistory extends RefundBalance {
+  /** Reuse this key for retries. Read the new balance before requesting another refund. */
+  readonly nextKey: string | null;
+  readonly attempts: readonly {
+    readonly refundId: string | null;
+    readonly amount: number;
+    readonly createdAt: number;
+    readonly status: "pending" | "succeeded" | "failed";
+    readonly applied: boolean;
+  }[];
+}
+
+export interface PaymentSummary {
+  readonly checkoutId: string;
+  readonly createdAt: number;
+  readonly title: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: "pending" | "paid" | "expired";
+  readonly fulfilled: boolean;
+  readonly balance: RefundBalance;
+}
+
+export interface StaffPayment extends PaymentSummary {
+  readonly offer: string;
+  readonly kind: "access" | "pass" | "order" | "cart";
+  readonly recipientId: string | null;
+  readonly paymentId: string | null;
+  readonly giftCard: number;
+  readonly hasGoods: boolean;
+  readonly hasAccess: boolean;
+  readonly balance: RefundHistory;
+}
+
+export interface PaymentPage {
+  readonly items: readonly PaymentSummary[];
+  readonly nextCursor: string | null;
+}
+
+export interface PaymentList {
+  readonly q?: string;
+  readonly status?: PaymentSummary["status"] | "refunding" | "refunded" | "failed";
+  readonly cursor?: string;
+  readonly limit?: number;
 }
 
 export interface RefundInput {
@@ -178,6 +242,8 @@ type StaffInput =
   | Orders.OrderList
   | Orders.OrderLookup
   | Orders.OrderChange
+  | PaymentList
+  | Pick<StaffPayment, "checkoutId">
   | RefundInput
   | RecordAction
   | FormData;
@@ -293,7 +359,7 @@ export function createStaffClient(base: URL) {
     },
     orders: {
       list(query: Orders.OrderList = {}) {
-        return request<Orders.OrderPage>("orders/list", "POST", query);
+        return request<OrderPage>("orders/list", "POST", query);
       },
       get(input: Orders.OrderLookup) {
         return request<StaffOrder | null>("orders/get", "POST", input);
@@ -306,6 +372,12 @@ export function createStaffClient(base: URL) {
       },
     },
     payments: {
+      list(query: PaymentList = {}) {
+        return request<PaymentPage>("payments/list", "POST", query);
+      },
+      get(input: Pick<StaffPayment, "checkoutId">) {
+        return request<StaffPayment | null>("payments/get", "POST", input);
+      },
       refund(input: RefundInput) {
         return request<RefundResult>("payments/refund", "POST", input);
       },

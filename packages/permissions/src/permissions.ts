@@ -54,7 +54,7 @@ const moduleOperations: [RegExp, Permission[]][] = [
   ],
   [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
-  [/^POST \/payments\/refund$/, ["payments.refund"]],
+  [/^POST \/payments\/(?:list|get|refund)$/, ["payments.refund"]],
   [/^(?:GET \/records|(?:GET|POST) \/records\/[^/]+)$/, ["records.manage"]],
   [
     /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,

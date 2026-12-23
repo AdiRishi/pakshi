@@ -88,6 +88,10 @@ it("allows read-only access without permitting order changes, new links or refun
     api.orders.update({ orderId, revision: order.revision, action: "cancel" }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(api.orders.issueLink({ orderId })).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments.list()).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments.get({ checkoutId: order.checkoutId })).rejects.toMatchObject({
+    status: 403,
+  });
   await expect(
     api.payments.refund({
       checkoutId: order.checkoutId,

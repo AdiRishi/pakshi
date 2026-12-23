@@ -12,12 +12,14 @@ import {
   type OrderLink,
   type OrderPage,
   type OrderUpdate,
+  type PaymentPage,
   type Question,
   type RecordAction,
   type RefundResult,
   type RetentionDays,
   type StaffClient,
   type StaffOrder,
+  type StaffPayment,
   type StaffPage,
 } from "@pakshi/staff";
 
@@ -123,11 +125,17 @@ export async function dispatchOrder({ orders }: StaffClient) {
   return link?.url;
 }
 
-export async function refund(staff: StaffClient, checkoutId: string, idempotencyKey: string) {
-  const result: RefundResult = await staff.payments.refund({
+export async function refund({ payments }: StaffClient, q: string) {
+  const page: PaymentPage = await payments.list({ q, status: "paid" });
+  const item = page.items[0];
+  if (!item) return;
+  const { checkoutId } = item;
+  const payment: StaffPayment | null = await payments.get({ checkoutId });
+  if (!payment?.balance.nextKey) return;
+  const result: RefundResult = await payments.refund({
     checkoutId,
-    idempotencyKey,
-    amount: 500,
+    idempotencyKey: payment.balance.nextKey,
+    amount: payment.amount - payment.balance.refunded,
   });
   if (result.status === "succeeded") return result.refunded;
   return result.status;
