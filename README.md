@@ -6,10 +6,22 @@ Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same T
 
 ## Try it locally
 
-Use Node 26 and pnpm 12.30.1. For a new project, choose an empty directory outside this checkout.
+Use Node 26 and pnpm 12.30.1 in the Pakshi checkout.
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm demo
+```
+
+The terminal prints links to the English and French calendars for Weekend Walks. Follow the link in the private invitation file to set up Studio. Open **Request a date**, enter `walker@example.com`, then run the printed sign-in command in another terminal to read the simulated email code. Request a date and confirm it in Studio under **Bookings**.
+
+Use `pnpm demo repair-shop` for bicycle repairs or `pnpm demo starter` for a framing workshop. Each run installs the local packages in a temporary project. Press Ctrl+C to delete it. You can also run `pnpm demo` inside a generated project without changing its saved data.
+
+## Create a site to keep
+
+Choose an empty directory outside this checkout.
+
+```sh
 pnpm preview:local ../my-site
 cd ../my-site
 pnpm dev --owner owner@example.com
