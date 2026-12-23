@@ -4,9 +4,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "turbo run build",
+    "build": "turbo run compile build",
     "check:boundaries": "turbo boundaries && pnpm --filter @repo/package-checks check:boundaries",
-    "deploy": "turbo run build --filter=@repo/cloud-infra && pnpm --filter @repo/cloud-infra run deploy",
+    "compile": "turbo run compile",
+    "deploy": "turbo run compile --filter=@repo/cloud-infra && pnpm --filter @repo/cloud-infra run deploy",
     "dev": "turbo run dev --filter=@repo/cloud-infra",
     "dev:destroy": "pnpm --filter @repo/cloud-infra dev:destroy",
     "docs:build": "turbo run build --filter=@repo/docs",
@@ -19,7 +20,7 @@
     "test": "turbo run test test:unit test:integration",
     "test:e2e": "turbo run test:e2e",
     "test:integration": "turbo run test:integration",
-    "test:packages": "turbo run build --filter='!@repo/*' && pnpm --filter @repo/package-checks test:packages",
+    "test:packages": "turbo run compile build --filter='!@repo/*' && pnpm --filter @repo/package-checks test:packages",
     "test:unit": "turbo run test:unit",
     "typecheck": "turbo run typecheck"
   },
