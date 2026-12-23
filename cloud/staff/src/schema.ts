@@ -45,7 +45,8 @@ export async function initializeCloud(db: D1Database) {
     `CREATE TRIGGER IF NOT EXISTS cloud_password_reset AFTER UPDATE OF password ON staff_account BEGIN
       DELETE FROM cloud_cli_session WHERE account = NEW.userId;
     END`,
-    `CREATE TRIGGER IF NOT EXISTS cloud_revoke_project_session AFTER DELETE ON cloud_grant BEGIN
+    `CREATE TRIGGER IF NOT EXISTS cloud_revoke_project_session AFTER DELETE ON cloud_grant
+      WHEN NOT EXISTS (SELECT 1 FROM cloud_access WHERE project = OLD.project AND account = OLD.account) BEGIN
       DELETE FROM cloud_cli_session WHERE project = OLD.project AND account = OLD.account;
     END`,
     `CREATE TRIGGER IF NOT EXISTS cloud_revoke_staff AFTER DELETE ON cloud_member BEGIN

@@ -236,3 +236,24 @@ it("accepts a CI credential for its own scopes without turning it into an accoun
   await projects.revokeCredential({ account, project, id });
   expect((await api("scopes", bearer(credential))).status).toBe(401);
 });
+
+it("keeps an owner's approved permissions when a redundant project grant is removed", async () => {
+  const { account, organization, headers } = await join();
+  const { revision } = await projects.create({ account, organization, project });
+  const { code, token } = await start(false, project);
+  const approval = await api(
+    "approve",
+    headers,
+    JSON.stringify({
+      code,
+      project,
+      organization,
+      scopes: ["manage"],
+    }),
+  );
+  assert(approval.ok);
+  await projects.grant({ account, project, revision, member: account, role: null });
+  await expect(
+    authorizeProject(current(bearer(token)), bindings, project, "manage"),
+  ).resolves.toMatchObject({ role: "admin", scopes: ["manage"] });
+});
