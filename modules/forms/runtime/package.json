@@ -27,6 +27,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
     "@pakshi/email-runtime": "workspace:*",
+    "@repo/delivery": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/static-image": "workspace:*",
