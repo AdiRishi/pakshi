@@ -67,6 +67,8 @@
         "!$TURBO_ROOT$/examples/starter/src/routeTree.gen.ts",
         "$TURBO_ROOT$/examples/weekend-walks/**",
         "!$TURBO_ROOT$/examples/weekend-walks/src/routeTree.gen.ts",
+        "$TURBO_ROOT$/examples/repair-shop/**",
+        "!$TURBO_ROOT$/examples/repair-shop/src/routeTree.gen.ts",
         "$TURBO_ROOT$/apps/cli/package.json",
         "$TURBO_ROOT$/modules/auth/site/package.json",
         "$TURBO_ROOT$/modules/forms/site/package.json",

@@ -1,6 +1,6 @@
 # Pakshi
 
-Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Give [this guide](https://adirishi.github.io/pakshi/agents.md) and a brief to your coding agent, or try the two examples below.
+Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Give [this guide](https://adirishi.github.io/pakshi/agents.md) and a brief to your coding agent, or try the examples below.
 
 ![Studio shows the selected enquiry, contact address, answers, and delivery status beside the inbox.](docs/screenshots/studio-inbox.png)
 
@@ -18,6 +18,19 @@ pnpm dev --owner owner@example.com
 The default site is a framing workshop. Follow the private invitation in `inviteFile` to create a Studio account. Add a service with a name and starting price. Preview the draft, publish it and reload the home page. The [starter guide](examples/starter/README.md) shows where to change the rest of the page.
 
 Omit the directory to use a temporary project. Keep the unpublished packages in `pakshi-packages` with the lockfile when moving the site.
+
+## Run a bicycle repair shop
+
+In the Pakshi checkout, create a site with customer accounts and private repair histories.
+
+```sh
+pnpm preview:local ../bikes --example repair-shop
+cd ../bikes
+pnpm check
+pnpm dev --owner owner@example.com
+```
+
+Publish a service and price in Studio. Sign in as a rider, book a drop-off, then check the bike in and issue an estimate in Studio. The rider sees the estimate in **My repairs**. The [shop guide](examples/repair-shop/README.md) explains the remaining steps. The site's [repair rules](examples/repair-shop/src/repairs.ts) decide which changes staff can make.
 
 ## Try Weekend Walks
 
