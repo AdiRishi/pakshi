@@ -43,7 +43,7 @@ export async function buy(
 }
 
 export async function offers(binding: RuntimeBinding<typeof config>, key: string) {
-  const site = createClient(config, binding, { guest: "guest" });
+  const site = createClient(config, binding, { guest: await binding.guest() });
   await site.shop.start({ offer: "map", idempotencyKey: key });
   await site.shop.start({ offer: "pass", subscriber: { id: "walker" }, idempotencyKey: key });
   // @ts-expect-error A recording needs a recipient, even with a guest credential.

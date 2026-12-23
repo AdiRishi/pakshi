@@ -7,6 +7,11 @@ export type { CheckoutResult, CheckoutStatus, Confirmation } from "@repo/payment
 export type { Offer, PaymentsConfig } from "@repo/payments-contract/site";
 
 type Account = { readonly id: string };
+
+export interface CheckoutBinding extends ShopBinding<CheckoutOperations> {
+  guest(credential?: string): Promise<string>;
+}
+
 type Selection<Offers extends PaymentsConfig["offers"]> = {
   [K in keyof Offers & string]: {
     readonly offer: K;
@@ -53,7 +58,7 @@ export function checkout<const Offers extends Readonly<Record<string, Offer>>>({
     offers,
     returnPath,
     presentation,
-    client(binding: ShopBinding<CheckoutOperations>, visitor: ClientOptions = {}) {
+    client(binding: CheckoutBinding, visitor: ClientOptions = {}) {
       return {
         start(input: Purchase<Offers>) {
           const { offer, idempotencyKey, presentation: choice } = input;
