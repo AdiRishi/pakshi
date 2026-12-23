@@ -1,0 +1,18 @@
+{
+  "name": "@repo/sdk-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/bindings": "workspace:*",
+    "@repo/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@repo/carts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/commerce-contract": "workspace:*",
+    "@repo/database": "workspace:*",
+    "@repo/product-catalogue": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

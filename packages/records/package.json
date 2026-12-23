@@ -1,0 +1,22 @@
+{
+  "name": "@repo/records",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@pakshi/runtime": "workspace:*",
+    "@repo/database": "workspace:*",
+    "@repo/fields": "workspace:*",
+    "@repo/queries": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

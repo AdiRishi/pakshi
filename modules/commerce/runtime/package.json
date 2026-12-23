@@ -1,0 +1,32 @@
+{
+  "name": "@pakshi/commerce-runtime",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "build-package"
+  },
+  "dependencies": {
+    "@pakshi/payment-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/carts": "workspace:*",
+    "@repo/commerce-contract": "workspace:*",
+    "@repo/fulfilment": "workspace:*",
+    "@repo/inventory": "workspace:*",
+    "@repo/package-checks": "workspace:*",
+    "@repo/product-catalogue": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

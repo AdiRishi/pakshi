@@ -1,0 +1,24 @@
+{
+  "name": "create-pakshi",
+  "version": "0.0.0",
+  "license": "MIT",
+  "bin": {
+    "create-pakshi": "./dist/index.js"
+  },
+  "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "build-package"
+  },
+  "devDependencies": {
+    "@repo/package-checks": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

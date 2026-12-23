@@ -2,24 +2,25 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "stream",
   "agentGuidance": false,
-  "globalDependencies": [".node-version", "pnpm-workspace.yaml"],
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml", "LICENSE", "patches/*.patch"],
   "tasks": {
     "transit": {
       "dependsOn": ["^transit"]
     },
     "build": {
       "dependsOn": ["^build", "transit"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "outputLogs": "errors-only"
     },
     "typecheck": {
-      "dependsOn": ["^build", "transit"]
-    },
-    "test": {
-      "dependsOn": ["^build", "transit"]
+      "dependsOn": ["^build", "transit"],
+      "outputLogs": "errors-only"
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
     },
     "//#docs:build": {
       "inputs": ["docs/**", "blume.config.ts", "package.json", "pnpm-lock.yaml"],
@@ -35,8 +36,28 @@
         "docs/**/meta.ts",
         "tooling/typescript-config/**",
         "package.json",
-        "pnpm-lock.yaml"
+        "pnpm-lock.yaml",
+        "scripts/**/*.ts"
       ]
+    },
+    "test:unit": {
+      "dependsOn": ["^build", "transit"]
+    },
+    "test:integration": {
+      "dependsOn": ["^build", "transit"],
+      "cache": false
+    },
+    "test:e2e": {
+      "dependsOn": ["^build", "transit"],
+      "cache": false
+    },
+    "@repo/cloud-infra#deploy": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
     }
+  },
+  "remoteCache": {
+    "signature": true
   }
 }

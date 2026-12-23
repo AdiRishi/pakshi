@@ -1,0 +1,29 @@
+{
+  "name": "@repo/cloud-infra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "dev": "alchemy dev --stage $(node scripts/dev-stage.ts)",
+    "dev:destroy": "alchemy destroy --stage $(node scripts/dev-stage.ts)",
+    "deploy": "alchemy deploy --stage prod",
+    "plan": "alchemy plan --stage prod",
+    "test:unit": "vitest run tests/unit"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@repo/bindings": "workspace:*",
+    "@repo/hostnames": "workspace:*",
+    "@repo/limits": "workspace:*",
+    "alchemy": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

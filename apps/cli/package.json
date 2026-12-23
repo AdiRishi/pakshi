@@ -1,0 +1,34 @@
+{
+  "name": "@pakshi/cli",
+  "version": "0.0.0",
+  "license": "MIT",
+  "bin": {
+    "pakshi": "./dist/index.js"
+  },
+  "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "build-package"
+  },
+  "dependencies": {
+    "@pakshi/staff": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/agent-guides": "workspace:*",
+    "@repo/cli-session": "workspace:*",
+    "@repo/cloud-client": "workspace:*",
+    "@repo/diagnostics": "workspace:*",
+    "@repo/local-dev": "workspace:*",
+    "@repo/package-checks": "workspace:*",
+    "@repo/site-build": "workspace:*",
+    "@repo/standalone": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@repo/runtime-assembly",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/bindings": "workspace:*",
+    "@repo/module-plan": "workspace:*",
+    "@repo/release-format": "workspace:*",
+    "@repo/runtime-worker": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/d1": "workspace:*",
+    "@repo/email-provider": "workspace:*",
+    "@repo/postgres": "workspace:*",
+    "@repo/r2": "workspace:*",
+    "@repo/test-inbox": "workspace:*",
+    "@repo/test-payments": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

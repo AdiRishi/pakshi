@@ -92,9 +92,10 @@
     // `@effect/vitest` and Alchemy supply Effect-aware test functions.
     "vitest/no-standalone-expect": [
       "error",
-      { "additionalTestBlockFunctions": ["it.effect", "it.live", "test"] }
+      { "additionalTestBlockFunctions": ["it.effect", "it.effect.each", "it.live", "test"] }
     ]
   },
+  "settings": { "react": { "version": "19.3.1" } },
   "ignorePatterns": [
     ".agent/**",
     ".agents/**",

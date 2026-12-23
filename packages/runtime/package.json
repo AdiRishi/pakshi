@@ -1,0 +1,25 @@
+{
+  "name": "@pakshi/runtime",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "build-package"
+  },
+  "devDependencies": {
+    "@repo/package-checks": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@repo/workflow-host",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/bindings": "workspace:*",
+    "@repo/limits": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

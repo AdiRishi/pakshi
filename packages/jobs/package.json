@@ -1,0 +1,23 @@
+{
+  "name": "@repo/jobs",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@pakshi/runtime": "workspace:*",
+    "@repo/database": "workspace:*",
+    "@repo/site-callbacks": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

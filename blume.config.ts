@@ -2,6 +2,7 @@ import { defineConfig } from "blume";
 
 export default defineConfig({
   title: "Pakshi",
+  examples: "docs/examples",
   description:
     "Technical specification for Pakshi, a proposed TypeScript framework for building and operating websites on Cloudflare Workers.",
   deployment: { site: "https://adirishi.github.io", base: "/pakshi" },

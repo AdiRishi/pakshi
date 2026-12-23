@@ -1,0 +1,22 @@
+{
+  "name": "@repo/previews",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@repo/hostnames": "workspace:*",
+    "@repo/limits": "workspace:*",
+    "@repo/projects": "workspace:*",
+    "@repo/source": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
