@@ -66,7 +66,9 @@ function workflows({ DB, ID, HOST, ORIGINAL, UPDATED, FIRST, SECOND }: Bindings)
 }
 
 export class WorkflowOperations extends WorkerEntrypoint<Bindings> implements WorkflowRuntime {
-  workflowInput(run: WorkflowRun) {
+  async workflowInput(run: WorkflowRun) {
+    const { meta } = await this.env.DB.prepare("DELETE FROM outages").run();
+    if (meta.changes) throw new Error("Database unavailable.");
     return workflows(this.env).workflowInput(run);
   }
 
@@ -85,6 +87,11 @@ export default class Runtime extends WorkflowOperations {
       allowed INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0,
       cents INTEGER, hours INTEGER, sdk TEXT
     ) STRICT`).run();
+    await this.env.DB.prepare("CREATE TABLE outages (id INTEGER PRIMARY KEY) STRICT").run();
+  }
+
+  async failNextRead() {
+    await this.env.DB.prepare("INSERT INTO outages VALUES (1)").run();
   }
 
   upgrade() {

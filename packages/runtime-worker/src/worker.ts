@@ -25,10 +25,13 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
+import type { InvokeDiscount, InvokeJob, JobRelease } from "@repo/site-callbacks/types";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { makeTestInbox } from "@repo/test-inbox";
+import type { WorkflowRun, WorkflowRuntime } from "@repo/workflow-protocol";
+import { WorkflowUnavailable } from "@repo/workflow-protocol/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -36,20 +39,23 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
+import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 import {
   incompatibleSchema,
   planInstallation,
-  activeCollections,
+  activeRelease,
   handleSchema,
   privateRecords,
-  projectCollections,
-} from "./collections.ts";
-import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
+  projectRelease,
+  local,
+  runtimeDiscounts,
+  runtimeJobs,
+} from "./release.ts";
 import { store, visitShop, type ShopBindings } from "./shop.ts";
 import { webhook, type WebhookBindings } from "./webhook.ts";
+import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
-interface Bindings extends ShopBindings, WebhookBindings {
-  readonly RUN_ID: string;
+interface Bindings extends ShopBindings, WebhookBindings, WorkflowBindings {
   readonly MEDIA?: R2Bucket;
   readonly FORM_FILES?: R2Bucket;
   readonly FORM_REPLAY_SECRET?: string;
@@ -94,8 +100,27 @@ function collectionChange<A>(run: () => Promise<A>) {
   });
 }
 
-function assemble(env: Bindings, context: ExecutionContext) {
-  const shop = store(env, context);
+function workflows(env: Bindings) {
+  return workflowService(env, {
+    invoke: (request) =>
+      runSite(
+        SiteApi.catalogue.invoke(env.DB, env.CONFIG, request, async () => ({
+          user: null,
+          guestId: null,
+        })),
+      ),
+  });
+}
+
+function assemble(
+  env: Bindings,
+  context: ExecutionContext,
+  release?: JobRelease,
+  invokeJob?: InvokeJob,
+  handlersReady = false,
+) {
+  const shop = store(env, context, { handlersReady });
+  const runs = workflows(env);
   const delivery = notifications(env);
   const signIn = siteAuth(env);
   const media = mediaService(env);
@@ -113,7 +138,10 @@ function assemble(env: Bindings, context: ExecutionContext) {
     });
   const initialize = Effect.gen(function* () {
     const initialization = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
+    const jobs = runtimeJobs(env);
+    yield* jobs.initialize();
     yield* initializeGuests(env.DB);
+    if (runs) yield* Effect.promise(runs.initialize);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
       if (delivery.inbox) yield* delivery.inbox.initialize();
@@ -134,6 +162,7 @@ function assemble(env: Bindings, context: ExecutionContext) {
         if (initialForms) yield* initialForms.seed;
       } else yield* step;
     }
+    if (local(env)) yield* jobs.configure();
     return env.RUN_ID;
   });
   return {
@@ -144,6 +173,8 @@ function assemble(env: Bindings, context: ExecutionContext) {
     content,
     media,
     notifications: delivery,
+    jobs: () => runtimeJobs(env, release, invokeJob),
+    workflows: runs,
     handleSchema: (request: Request) => handleSchema(env, request),
     initialize,
     testCodes: signIn?.mailbox?.list,
@@ -195,11 +226,31 @@ export class SiteApi
 {
   static readonly catalogue = new ModuleCatalogue();
 
-  async shop<K extends keyof Shop>(operation: K, input: Shop[K]["input"], visitor: Visitor) {
+  async shop<K extends keyof Shop>(
+    operation: K,
+    input: Shop[K]["input"],
+    visitor: Visitor,
+    schema?: string,
+    invoke?: InvokeDiscount,
+  ) {
     const user =
       visitor.cookie && operation !== "catalogue" ? await this.authUser(visitor.cookie) : null;
     try {
-      return await visitShop(this.env, operation, input, visitor, user, this.ctx);
+      const props = this.ctx.props;
+      const discounts =
+        operation === "prepare"
+          ? await runtimeDiscounts(
+              this.env,
+              this.env.STAFF_PROJECT
+                ? {
+                    schema: hasSchema(props) ? props.schema : undefined,
+                    ...(releaseProps(props) && { release: props.release }),
+                  }
+                : { schema },
+              invoke,
+            )
+          : undefined;
+      return await visitShop(this.env, operation, input, visitor, user, this.ctx, discounts);
     } catch {
       throw new Error("The Runtime could not complete the shop request.");
     }
@@ -234,7 +285,7 @@ export class SiteApi
 
   #projection() {
     const props = this.ctx.props;
-    return projectCollections(this.env, hasSchema(props) ? props.schema : undefined);
+    return projectRelease(this.env, hasSchema(props) ? props.schema : undefined);
   }
 
   async #records(cookie?: string) {
@@ -401,14 +452,46 @@ type CollectionCall = {
   [K in keyof Collections]: [method: K, args: Parameters<Collections[K]>];
 }[keyof Collections];
 
-export default class Runtime extends SiteApi {
+function workflowConnection(env: Bindings, allowed: boolean) {
+  const service = allowed && workflows(env);
+  if (!service) throw new WorkflowUnavailable();
+  return service;
+}
+
+export class WorkflowOperations
+  extends WorkerEntrypoint<Bindings, { revision: string }>
+  implements WorkflowRuntime
+{
+  workflowInput(run: WorkflowRun) {
+    return workflowConnection(this.env, this.ctx.props.revision === run.revision).workflowInput(
+      run,
+    );
+  }
+
+  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
+    return workflowConnection(this.env, this.ctx.props.revision === run.revision).workflowInvoke(
+      run,
+      request,
+    );
+  }
+}
+
+export default class Runtime extends SiteApi implements WorkflowRuntime {
+  workflowInput(run: WorkflowRun) {
+    return workflowConnection(this.env, !!this.env.WORKFLOW_HOST).workflowInput(run);
+  }
+
+  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
+    return workflowConnection(this.env, !!this.env.WORKFLOW_HOST).workflowInvoke(run, request);
+  }
+
   async ready(revision?: string) {
-    await projectCollections(this.env, revision);
+    await projectRelease(this.env, revision);
     return this.env.RUN_ID;
   }
 
   async collection(revision: string, ...[method, args]: CollectionCall) {
-    const site = new SiteApi(this.ctx, await projectCollections(this.env, revision));
+    const site = new SiteApi(this.ctx, await projectRelease(this.env, revision));
     switch (method) {
       case "recordCreate":
         return site.recordCreate(...args);
@@ -434,13 +517,32 @@ export default class Runtime extends SiteApi {
     return this.#staff(request, invoke);
   }
 
-  async #staff(request: Request, invoke?: InvokeStaff) {
+  async managedJobs(request: Request, release: JobRelease, invoke: InvokeJob) {
+    if (this.env.STAFF_PROJECT) return new Response(null, { status: 403 });
+    return this.#staff(request, undefined, release, invoke);
+  }
+
+  async activateJobs(revision: string, release: JobRelease) {
+    if (this.env.STAFF_PROJECT) throw new Error("The Runtime is standalone.");
+    const env = await projectRelease(this.env, revision);
+    await Effect.runPromise(runtimeJobs(env, release).configure(release.deployment));
+  }
+
+  async #staff(
+    request: Request,
+    invoke?: InvokeStaff,
+    managed?: JobRelease,
+    invokeJob?: InvokeJob,
+  ) {
     const { pathname } = new URL(request.url);
-    const env = /^\/(content|records)(\/|$)/u.test(pathname)
-      ? await activeCollections(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined)
-      : this.env;
-    if (!env) return new Response("A collection release is in progress.", { status: 503 });
-    return handleStaff(request, env, () => assemble(env, this.ctx), invoke);
+    if (/^\/jobs(?:\/|$)/u.test(pathname) && !this.env.STAFF_PROJECT && !managed)
+      return new Response(null, { status: 403 });
+    const selected = /^\/(content|records|jobs)(\/|$)/u.test(pathname)
+      ? await activeRelease(this.env, request.headers.get("X-Pakshi-Schema") ?? undefined, managed)
+      : { env: this.env };
+    if (!selected) return new Response("A release is in progress.", { status: 503 });
+    const { env, release } = selected;
+    return handleStaff(request, env, () => assemble(env, this.ctx, release, invokeJob), invoke);
   }
 
   override async fetch(request: Request) {
@@ -472,19 +574,35 @@ export default class Runtime extends SiteApi {
     return this.drain();
   }
 
-  async drain(authorize?: (actor: string) => Promise<boolean>, revision?: string) {
-    const env = await activeCollections(this.env, revision);
+  async drain(
+    authorize?: (actor: string) => Promise<boolean>,
+    revision?: string,
+    managed?: JobRelease,
+    invokeJob?: InvokeJob,
+  ) {
+    const selected = await activeRelease(this.env, revision, managed);
+    const env = selected?.env;
     const {
       forms,
       media,
       notifications: delivery,
       content,
       shop,
-    } = assemble(env ?? this.env, this.ctx);
+      workflows,
+    } = assemble(env ?? this.env, this.ctx, selected?.release, invokeJob, managed !== undefined);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
+    const jobs =
+      env &&
+      (project || managed) &&
+      (env.CONFIG.callbacks || selected?.release) &&
+      runtimeJobs(env, selected?.release, invokeJob);
+    // A managed route can switch before its handlers are registered.
+    if (managed && jobs && selected.release)
+      await Effect.runPromise(jobs.configure(managed.deployment));
     await Promise.all([
       shop && Effect.runPromise(shop.drain),
+      jobs && Effect.runPromise(jobs.recover(selected?.release?.deployment)),
       delivery && Effect.runPromise(delivery.email.drain()),
       forms &&
         Effect.runPromise(
@@ -495,6 +613,7 @@ export default class Runtime extends SiteApi {
         ),
       env && content && check && content.drain(check),
       media?.drain(),
+      workflows?.recover(),
     ]);
   }
 }

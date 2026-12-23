@@ -37,7 +37,7 @@ export async function reconcile(
   const live = activation.worker === name ? liveSite : liveRuntime;
   if (upgrading?.id || live?.versionId === activation.versionId)
     throw new Error(
-      upgrading
+      upgrading && !upgrading.bindingsOnly
         ? "The pending Runtime version was already active. Retry pakshi upgrade."
         : "The pending version is already active. Retry the interrupted release.",
     );
@@ -52,7 +52,8 @@ export async function reconcile(
     ledger.save({ ...clear, siteTarget: null, siteBinding: liveSite });
   } else {
     verifyDeployment(name, liveSite, current ?? siteBinding ?? undefined);
-    if (switching?.schema) await (await connect(ledger, host)).schema("cancel");
+    if (switching && (switching.schema || runtime?.workflows))
+      await (await connect(ledger, host)).transition("cancel");
     ledger.save(clear);
   }
   return { status: "cleared", ...activation } as const;

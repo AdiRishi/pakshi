@@ -80,6 +80,30 @@ await test("a newer CLI can publish new site code without changing the installed
   await assert.rejects(deploy({ ...options, mode: "production" }, host), /provider settings/u);
 });
 
+await test("an interrupted first publish can resume without a reserved Site Worker on older installations", async (context) => {
+  const { host, active } = cloud(context);
+  const options = publish(save("calendar"));
+  const stage = host.stageSite;
+  host.stageSite = async () => {
+    throw new Error("interrupted before staging the site");
+  };
+  await assert.rejects(deploy(options, host), /interrupted before staging/u);
+  const installed = active.get("walks-runtime");
+  assert.ok(installed);
+  // Older installations without private records did not deploy a binding target.
+  active.delete(target.name);
+  {
+    using db = new DatabaseSync(
+      join(".pakshi/deployments", target.accountId, target.name, "ledger.sqlite"),
+    );
+    db.exec("UPDATE ledger SET state = json_remove(state, '$.siteBinding')");
+  }
+  host.stageSite = stage;
+  const live = await deploy(options, host);
+  assert.equal(live.deployment, 1);
+  assert.equal(live.runtimeVersion, installed.versionId);
+});
+
 await test("legacy provider settings require proof against the recorded Worker code before a new CLI can publish", async (context) => {
   const { host, options, first, sources } = await legacyInstallation(context);
   const newer = { ...options, runtimeSource: "newer" };

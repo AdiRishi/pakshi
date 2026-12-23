@@ -7,6 +7,7 @@ const Paid = Schema.Struct({
   checkoutId: Schema.NonEmptyString,
   buyer: Schema.NonEmptyString,
   recipientId: Schema.NullOr(Schema.NonEmptyString),
+  resources: Schema.Array(Schema.NonEmptyString),
   offer: Terms.fields.offer,
   amount: Terms.fields.amount,
   currency: Terms.fields.currency,

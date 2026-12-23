@@ -1,10 +1,23 @@
-import { data, defineSite, type Client } from "pakshi";
+import {
+  data,
+  defineDiscount,
+  defineSite,
+  defineSiteModule,
+  on,
+  schedule,
+  type Client,
+} from "pakshi";
 import {
   createClient,
+  runDiscount,
+  runJob,
+  type DiscountInvocation,
+  type JobInvocation,
   type RuntimeBinding,
   type StaffDecision,
   type StaffInvocation,
 } from "pakshi/server";
+import { defineWorkflow } from "pakshi/workflow";
 
 const config = defineSite({
   modules: {
@@ -37,6 +50,42 @@ const config = defineSite({
 });
 
 const values = { places: 5, requestedDates: ["2032-05-14"] } as const;
+
+const withCallbacks = defineSite(config, [
+  on("checkout.paid", async ({ site, checkout, deliveryId, attempt }) => {
+    if (!checkout.recipientId) return;
+    await site.data.journals.createIfAbsent(checkout.id, { title: checkout.offer });
+    // @ts-expect-error A handler must use the collection's inferred fields.
+    await site.data.journals.createIfAbsent(deliveryId, { title: attempt });
+  }),
+  schedule({
+    name: "weekly-report",
+    cron: "0 9 * * MON",
+    timezone: "Europe/London",
+    async run(input) {
+      const { site, scheduledAt, manual } = input;
+      if (manual) await site.data.journals.list({ where: { title: scheduledAt } });
+      // @ts-expect-error A schedule has no paid checkout.
+      await site.data.journals.get(input.checkout.id);
+    },
+  }),
+  defineDiscount("group", async ({ site, customerId, quantity }) => {
+    if (customerId && quantity >= 10 && (await site.data.journals.get(customerId)))
+      return { label: "Group", percentOff: 15 };
+    return null;
+  }),
+  // @ts-expect-error Only declared event contracts can be subscribed to.
+  on("checkout.payment", async () => {}),
+  // @ts-expect-error A discount must be a proposal or null.
+  defineDiscount("bad", async () => 15),
+]);
+
+export function worker(PAKSHI: RuntimeBinding<typeof withCallbacks>) {
+  return {
+    job: (input: JobInvocation) => runJob(withCallbacks, { PAKSHI }, input),
+    discount: (input: DiscountInvocation) => runDiscount(withCallbacks, { PAKSHI }, input),
+  };
+}
 
 export async function book(binding: RuntimeBinding<typeof config>, cookie: string) {
   const site: Client<typeof config> = createClient(config, binding, { cookie });
@@ -192,3 +241,35 @@ export async function sharedOptions(binding: RuntimeBinding<typeof config>, opti
   page.values.note.trim();
   return page.values.note?.trim() ?? page.values.title.trim();
 }
+
+const bookings = defineSiteModule({
+  name: "bookings",
+  version: "1.0.0",
+  options: {},
+  client: (invoke) => ({
+    offer: async (id: string, hours: number) => (await invoke("offer", { id, hours })) === true,
+  }),
+});
+
+export const offer = defineWorkflow({
+  site: { modules: { bookings } },
+  input: {
+    parse(value) {
+      if (value !== "booking-8") throw new Error("Unknown booking ID.");
+      return { bookingId: value };
+    },
+  },
+  async run({ input, step, site }) {
+    const decision = await step.waitForEvent<{ hours: number }>("Approve", {
+      type: "staff-decision",
+      timeout: "7 days",
+    });
+    // @ts-expect-error Only configured modules are available in workflow code.
+    await site.billing.send();
+    // @ts-expect-error The step payload has no booking ID.
+    decision.payload.bookingId.trim();
+    // @ts-expect-error The input schema determines the typed booking ID.
+    input.bookingId.toFixed();
+    await step.do("Send offer", () => site.bookings.offer(input.bookingId, decision.payload.hours));
+  },
+});

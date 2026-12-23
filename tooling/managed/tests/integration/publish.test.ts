@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempDisposableSync,
@@ -20,7 +20,7 @@ import {
   siteName,
   type Route,
 } from "@repo/domains";
-import { encodeBuild, sealBuild } from "@repo/release-format";
+import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
 import { runOperator } from "../../src/index.ts";
@@ -75,10 +75,16 @@ interface Cloud extends Script {
     | "change-settings";
 }
 
-function build(layout: string, buckets: boolean, asset?: string) {
+function build(
+  layout: string,
+  buckets: boolean,
+  callbacks?: ReleaseBuild["config"]["callbacks"],
+  asset?: string,
+) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   return sealBuild({
     config: {
+      ...(callbacks && { callbacks }),
       auth: { id: "auth" },
       ...(buckets && { media: { id: "media" } }),
       forms: {
@@ -195,6 +201,15 @@ function operator(t: TestContext, buckets = false) {
       initialized.add(name);
       return new Response(runId(name));
     }
+    if (path === "/projects/walks/staff/schema/prepare") {
+      if (request.headers.get("X-Pakshi-Activation") !== "a".repeat(64))
+        return new Response("Forbidden", { status: 403 });
+      return new Response(
+        createHash("sha256")
+          .update(await request.text())
+          .digest("hex"),
+      );
+    }
     if (path === "/projects/walks/activate") {
       const plan = z
         .object({
@@ -219,13 +234,24 @@ function operator(t: TestContext, buckets = false) {
       const id = runId(runtime);
       if (!props || props.runtime !== runtime || !id || !initialized.has(runtime))
         return new Response("No ready Runtime", { status: 502 });
-      cloud.ready = readinessProof(props.nonce, id, runtimeAttempt);
+      cloud.ready = readinessProof(
+        props.nonce,
+        id,
+        runtimeAttempt,
+        props.schema,
+        props.discountSite,
+      );
       if (cloud.ready !== plan.expectedReady) return new Response("Wrong proof", { status: 502 });
       current.route = {
         ...release,
         previousBuildId: plan.upgradeRuntime
           ? current.route?.previousBuildId
           : current.route?.buildId,
+        ...(props.schema && {
+          schema: props.schema,
+          installationBuild:
+            current.route?.installationBuild ?? current.route?.buildId ?? plan.buildId,
+        }),
         hostname,
         site,
         runtime,
@@ -248,6 +274,8 @@ function operator(t: TestContext, buckets = false) {
         bindings: [
           { name: "RELEASES", type: "r2_bucket", bucket_name: "builds" },
           { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: "drafts" },
+          { name: "PRODUCTION_WORKFLOW_CODE", type: "r2_bucket", bucket_name: "live-code" },
+          { name: "PREVIEW_WORKFLOW_CODE", type: "r2_bucket", bucket_name: "preview-code" },
           ...["production", "preview"].flatMap((stage) =>
             ["sites", "runtimes"].map((kind) => ({
               name: (stage + "_" + kind).toUpperCase(),
@@ -358,8 +386,8 @@ function operator(t: TestContext, buckets = false) {
     throw new Error("Unexpected request " + path);
   };
   t.mock.method(globalThis, "fetch", send);
-  function save(layout: string, asset?: string) {
-    const release = build(layout, buckets, asset);
+  function save(layout: string, callbacks?: ReleaseBuild["config"]["callbacks"], asset?: string) {
+    const release = build(layout, buckets, callbacks, asset);
     const file = join(state.path, release.id);
     writeFileSync(file, encodeBuild(release));
     return { id: release.id, file };
@@ -396,6 +424,31 @@ function operator(t: TestContext, buckets = false) {
     sites,
   };
 }
+
+await test("a managed discount hook stays on its exact site across rollback and republication", async (t) => {
+  const { save, publish, current, cloud, sites } = operator(t);
+  const original = save("ordinary prices");
+  const sale = save("group offer", [{ kind: "discount", variantId: "group" }]);
+  await publish(original.file);
+  const installed = cloud.deployment;
+  await publish(sale.file);
+  const first = current.route;
+  assert.ok(first?.schema);
+  assert.equal(sites.get(first.site)?.props.discountSite, first.site);
+  await publish(original.id);
+  const removed = current.route;
+  assert.ok(removed);
+  assert.notEqual(removed.schema, first.schema);
+  assert.equal(sites.get(removed.site)?.props.discountSite, undefined);
+  await publish(sale.id);
+  const next = current.route;
+  assert.ok(next);
+  assert.notEqual(next.site, first.site);
+  assert.equal(next.schema, first.schema);
+  assert.equal(sites.get(next.site)?.props.discountSite, next.site);
+  assert.equal(sites.get(first.site)?.props.discountSite, first.site);
+  assert.equal(cloud.deployment, installed);
+});
 
 await test("a managed release cannot silently retain the previous webhook for a reused destination", async (t) => {
   const { save, publish, cloud, current, output, builds, ledger } = operator(t);
@@ -667,7 +720,27 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
   const next = scripts.get(after.runtime);
   assert.ok(next);
   assert.notEqual(next.deployment, original);
+  assert.deepEqual(
+    cloud.bindings.find((b) => b.name === "WORKFLOW_HOST"),
+    {
+      name: "WORKFLOW_HOST",
+      type: "service",
+      service: installation + "-workflows-production",
+      props: { project: "walks", environment: "production" },
+    },
+  );
+  assert.deepEqual(
+    next.bindings.find((b) => b.name === "WORKFLOW_HOST"),
+    {
+      name: "WORKFLOW_HOST",
+      type: "service",
+      service: installation + "-workflows-production",
+      props: { project: "walks", environment: "production", runtimeAttempt: after.runtimeAttempt },
+    },
+  );
+  assert.equal(next.bindings.find((b) => b.name === "WORKFLOW_ENVIRONMENT")?.text, originalRuntime);
   for (const name of [
+    "WORKFLOW_ENVIRONMENT",
     "DB",
     "MEDIA",
     "FORM_FILES",
@@ -697,8 +770,8 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
 
 await test("a Runtime upgrade keeps the chunks open tabs need after a rollback", async (t) => {
   const { save, publish, upgrade, assets, current } = operator(t);
-  const first = save("Walks", "assets/map-aaaaaaaa.js");
-  const second = save("Redesign", "assets/map-bbbbbbbb.js");
+  const first = save("Walks", undefined, "assets/map-aaaaaaaa.js");
+  const second = save("Redesign", undefined, "assets/map-bbbbbbbb.js");
   await publish(first.file);
   await publish(second.file);
   await publish(first.id);
@@ -808,4 +881,15 @@ await test("failed initialization, a wrong gateway or a replaced candidate leave
   await publish(save("new layout").file);
   assert.equal(current.route?.deployment, 2);
   assert.equal(current.route?.runtime, originalRuntime);
+});
+
+await test("the operator rejects a Runtime bound to the other workflow host", async (t) => {
+  const { save, publish, cloud, current } = operator(t);
+  const original = save("initial");
+  await publish(original.file);
+  const binding = cloud.bindings.find((item) => item.name === "WORKFLOW_HOST");
+  assert.ok(binding);
+  binding.service = installation + "-workflows-preview";
+  await assert.rejects(publish(save("changed").file), /different workflow host/u);
+  assert.equal(current.route?.buildId, original.id);
 });

@@ -11,6 +11,7 @@ const strict = { onExcessProperty: "error" } as const;
 const readSite = Schema.decodeUnknownSync(
   Schema.Struct({
     modules: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+    callbacks: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
   }),
   strict,
 );
@@ -36,7 +37,11 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
   const modules = Record.map(site.modules, (module) =>
     Predicate.isFunction(module.client) ? Record.remove(module, "client") : module,
   );
-  const config = readOptions({ modules });
+  const callbacks = site.callbacks?.map(({ run, ...declaration }) => {
+    if (!Predicate.isFunction(run)) throw new Error("Each site callback needs a run function.");
+    return declaration;
+  });
+  const config = readOptions({ modules, ...(callbacks && { callbacks }) });
   return {
     config,
     runtime: planModules(config),

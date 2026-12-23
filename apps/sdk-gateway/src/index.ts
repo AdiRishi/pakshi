@@ -6,20 +6,31 @@ import type { MediaApi } from "@repo/media-contract/site";
 import type { Shop, ShopBinding, Visitor } from "@repo/payments-contract/api";
 import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
 import type { RecordsApi } from "@repo/records/types";
+import { dispatchSite } from "@repo/site-callbacks/dispatch";
+import type { InvokeDiscount } from "@repo/site-callbacks/types";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 type Collections = ContentApi & RecordsApi;
 
 interface Bindings {
   ENVIRONMENT: Target["environment"];
+  SITES: {
+    get(...args: Parameters<DispatchNamespace["get"]>): { discount: InvokeDiscount };
+  };
   RUNTIMES: {
     get(name: string): SiteApi &
       AuthApi &
       ContentApi &
       MediaApi &
       RecordsApi &
-      ModuleBinding &
-      ShopBinding<Shop> & {
+      ModuleBinding & {
+        shop<K extends keyof Shop>(
+          operation: K,
+          input: Shop[K]["input"],
+          visitor: Visitor,
+          schema?: string,
+          discount?: InvokeDiscount,
+        ): Promise<Shop[K]["result"]>;
         ready(schema?: string): Promise<string>;
         collection<K extends keyof Collections>(
           schema: string,
@@ -39,17 +50,27 @@ export default class Gateway
     if (!props.success || props.data.environment !== this.env.ENVIRONMENT) {
       throw new Error("Invalid Runtime identity");
     }
-    const { runtime, nonce, runtimeAttempt, schema } = props.data;
-    return { runtime: this.env.RUNTIMES.get(runtime), nonce, runtimeAttempt, schema };
+    const { runtime, nonce, runtimeAttempt, schema, discountSite } = props.data;
+    const invokeDiscount: InvokeDiscount | undefined = discountSite
+      ? (input) => dispatchSite(this.env.SITES, discountSite).discount(input)
+      : undefined;
+    return {
+      runtime: this.env.RUNTIMES.get(runtime),
+      nonce,
+      runtimeAttempt,
+      schema,
+      discountSite,
+      invokeDiscount,
+    };
   }
 
   override async fetch(request: Request) {
     if (request.method !== "GET" || new URL(request.url).pathname !== "/ready") {
       return new Response(null, { status: 404 });
     }
-    const { runtime, nonce, runtimeAttempt, schema } = this.#connection();
+    const { runtime, nonce, runtimeAttempt, schema, discountSite } = this.#connection();
     return new Response(
-      readinessProof(nonce, await runtime.ready(schema), runtimeAttempt, schema),
+      readinessProof(nonce, await runtime.ready(schema), runtimeAttempt, schema, discountSite),
       {
         headers: { "Cache-Control": "no-store" },
       },
@@ -61,7 +82,10 @@ export default class Gateway
   }
 
   shop<K extends keyof Shop>(operation: K, input: Shop[K]["input"], visitor: Visitor) {
-    return this.#connection().runtime.shop(operation, input, visitor);
+    const { runtime, schema, invokeDiscount } = this.#connection();
+    return operation === "prepare"
+      ? runtime.shop(operation, input, visitor, schema, invokeDiscount)
+      : runtime.shop(operation, input, visitor);
   }
 
   invoke(request: ModuleRequest) {

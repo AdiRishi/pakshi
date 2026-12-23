@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 
-import { workflowInstanceId, workflowCodeKey, type WorkflowHost } from "@repo/workflow-protocol";
+import {
+  workflowInstanceId,
+  workflowCodeKey,
+  type ManagedWorkflowHost,
+} from "@repo/workflow-protocol";
+import { workflowEntry } from "@repo/workflow-protocol/definition";
 import { build } from "esbuild";
 import { Miniflare, Response, type MiniflareWorkerConfig } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
@@ -9,7 +14,9 @@ import type Runtime from "../fixtures/runtime.ts";
 
 async function bundle(path: string, hours?: number) {
   const { outputFiles } = await build({
-    entryPoints: [path],
+    ...(hours
+      ? { stdin: { contents: workflowEntry("./" + path), resolveDir: process.cwd() } }
+      : { entryPoints: [path] }),
     bundle: true,
     format: "esm",
     platform: "node",
@@ -189,6 +196,7 @@ it.each(["standalone", "managed"] as const)(
     expect(await current.payment("bay-9")).toBeNull();
     await current.signal(runId);
     await expect.poll(async () => (await current.inspect(runId))?.status).toBe("complete");
+    expect(await current.inspect(runId)).toMatchObject({ status: "complete", output: true });
     expect(await current.payment("bay-9")).toEqual({ cents: 1500, hours: 48, sdk: "modules-v2" });
 
     const next = await current.start("bay-10");
@@ -197,6 +205,23 @@ it.each(["standalone", "managed"] as const)(
     await current.signal(next.id);
     await expect.poll(async () => (await current.inspect(next.id))?.status).toBe("complete");
     expect(await current.payment("bay-10")).toEqual({ cents: 1500, hours: 24, sdk: "modules-v3" });
+  },
+);
+
+it.each(["standalone", "managed"] as const)(
+  "acts on an approval when the %s Runtime fails once as the booking wakes",
+  async (mode) => {
+    const { api, restart, waitForQuote } = await startSite(mode);
+    const { id: runId } = await api.start("bay-9");
+    expect(await waitForQuote(runId)).toBe(1500);
+    await api.decide("bay-9", "approved");
+    const current = await restart();
+    await current.failNextRead();
+    await current.signal(runId);
+    await expect
+      .poll(async () => (await current.inspect(runId))?.status)
+      .toMatch(/complete|errored/u);
+    expect(await current.payment("bay-9")).toMatchObject({ hours: 48 });
   },
 );
 
@@ -278,10 +303,10 @@ it("restricts a managed preview to its private SDK and rejects other projects an
   });
   const env = await mf.getBindings<{
     RUNTIME: Runtime;
-    HOST: WorkflowHost;
-    OTHER: WorkflowHost;
-    EXPIRED: WorkflowHost;
-    LIVE: WorkflowHost;
+    HOST: ManagedWorkflowHost;
+    OTHER: ManagedWorkflowHost;
+    EXPIRED: ManagedWorkflowHost;
+    LIVE: ManagedWorkflowHost;
   }>(preview);
   await env.RUNTIME.initialize();
   const { id: runId } = await env.RUNTIME.start("preview-booking");
@@ -298,7 +323,13 @@ it("restricts a managed preview to its private SDK and rejects other projects an
     bindings: ["RUNTIME"],
   });
   const run = { ...pin, id: runId, environment: preview };
-  expect(await env.HOST.status(run)).toBe("complete");
+  expect(await env.HOST.status(run)).toMatchObject({ status: "complete" });
+  expect(await env.HOST.verify(preview, [pin], preview)).toBe(true);
+  expect(await env.HOST.verify(preview, [pin], id)).toBe(false);
+  expect(await env.HOST.verify(preview, [updated])).toBe(false);
+  await expect(async () => env.OTHER.verify(preview, [pin])).rejects.toThrow(
+    "Invalid workflow destination.",
+  );
   await expect(async () => env.OTHER.status(run)).rejects.toThrow("Invalid workflow destination.");
   await expect(async () => env.EXPIRED.status(run)).rejects.toThrow(
     "Invalid workflow destination.",

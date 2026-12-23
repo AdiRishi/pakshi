@@ -1,4 +1,5 @@
 import { createStaffClient, type Permission } from "@pakshi/staff";
+import { makeJobs } from "@repo/jobs";
 import { initializeStaff } from "@repo/staff-directory";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -45,7 +46,16 @@ export function staff(shop: Shop, bindings = runtime) {
       forms: undefined,
       media: undefined,
       records: undefined,
+      workflows: undefined,
       notifications: undefined,
+      jobs: () =>
+        makeJobs({
+          db: env.DB,
+          environmentId: "walks",
+          revision: "1",
+          preview: false,
+          handlers: [],
+        }),
       initialize: Effect.succeed("walks"),
       handleSchema: async () => new Response(null, { status: 404 }),
     }));

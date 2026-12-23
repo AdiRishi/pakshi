@@ -3,10 +3,11 @@ import { stageRuntimeUpgrade } from "@repo/publish-worker";
 import { cloudflareSource } from "@repo/recovery-kit";
 import { loadBuild } from "@repo/site-build";
 
-import { openLedger, verifyDeployment } from "./ledger.ts";
+import { openLedger } from "./ledger.ts";
 import { runtimeSettings, type RuntimeOptions } from "./runtime.ts";
 import { storageHost, verifiedStorage } from "./storage.ts";
 import { connect, workerHost } from "./workers.ts";
+import { selectWorkflows } from "./workflows.ts";
 
 const upgradeHost = { ...workerHost, ...storageHost, stageRuntimeUpgrade };
 
@@ -14,6 +15,8 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   using resources = new DisposableStack();
   const ledger = openLedger(resources, options, "existing");
   const { name, database, runtime, releases, switching, upgrades } = ledger.state;
+  if (ledger.state.upgrading?.bindingsOnly)
+    throw new Error("Retry the interrupted site release before upgrading the Runtime.");
   const current = releases.at(-1);
   if (!current || current.unconfirmed || switching || !runtime?.id || !database)
     throw new Error("Confirm the standalone deployment before upgrading the Runtime.");
@@ -45,6 +48,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
     await probe(host.fetch, new URL("/modules", staff), { headers });
     const versionId = await host.stageRuntimeUpgrade(auth, {
       name: runtimeName,
+      project: name,
       versionId: runtime.versionId,
       source: await settings.assemble(),
       forms: Boolean(build.config.forms),
@@ -56,12 +60,9 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
     await workers.activate(runtimeName, versionId, () => ledger.save({ upgrading: null }));
   }
 
-  const live = await workers.resolveActivation(runtimeName, pending.versionId);
-  if (pending.id)
-    verifyDeployment(runtimeName, live, { id: pending.id, versionId: pending.versionId });
-  else ledger.save({ upgrading: live });
-
-  await workers.initialize(runtime.runId, live.versionId);
+  const live = await workers.confirmRuntime(runtime.runId, pending);
+  if (installed.workflows)
+    await selectWorkflows(host, workers, "verify", build, ledger.deployment + 1, live.versionId);
   const confirmed = await workers.confirm(build.id, runtime.runId, current, live);
   ledger.save({
     runtime: { ...installed, ...settings.identity(ledger.staffToken), ...live },

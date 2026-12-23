@@ -43,7 +43,10 @@ export function makeScheduler({ db, environmentId, revision, preview, prepare }:
       ON job_schedules(environment_id, revision, next_at, name)`),
   ];
 
-  const configure = Effect.fnUntraced(function* (schedules: readonly Schedule[]) {
+  const configure = Effect.fnUntraced(function* (
+    schedules: readonly Schedule[],
+    guard: SqlCondition,
+  ) {
     const now = yield* Clock.currentTimeMillis;
     const rows = new Map<string, Schedule & { nextAt: number | null }>();
     for (const declaration of schedules) {
@@ -65,21 +68,21 @@ export function makeScheduler({ db, environmentId, revision, preview, prepare }:
     return [
       db
         .prepare(`DELETE FROM job_schedules WHERE environment_id = ?
-        AND name NOT IN (SELECT value ->> 'name' FROM json_each(?))`)
-        .bind(environmentId, definitions),
+        AND name NOT IN (SELECT value ->> 'name' FROM json_each(?)) AND ${guard.where}`)
+        .bind(environmentId, definitions, ...guard.values),
       db
         .prepare(`INSERT INTO job_schedules
           (environment_id, revision, name, handler, version, cron, timezone, next_at)
         SELECT ?, ?, value ->> 'name', value ->> 'handler', value ->> 'version',
           value ->> 'cron', value ->> 'timezone', value ->> 'nextAt'
-        FROM json_each(?) WHERE 1
+        FROM json_each(?) WHERE ${guard.where}
         ON CONFLICT(environment_id, name) DO UPDATE SET
           revision = excluded.revision, handler = excluded.handler, version = excluded.version,
           cron = excluded.cron, timezone = excluded.timezone,
           next_at = CASE WHEN cron = excluded.cron AND timezone = excluded.timezone
                          AND next_at IS NOT NULL AND excluded.next_at IS NOT NULL
                     THEN next_at ELSE excluded.next_at END`)
-        .bind(environmentId, revision, definitions),
+        .bind(environmentId, revision, definitions, ...guard.values),
     ];
   });
 

@@ -5,9 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { deploy, type upgrade } from "@repo/standalone";
+import { workflowSelectionSchema, type WorkflowRevision } from "@repo/workflow-protocol";
+import * as Schema from "effect/Schema";
+import { build } from "esbuild";
+import type { MiniflareOptions, MiniflareWorkerConfig } from "miniflare";
 
 export const target = { accountId: "a".repeat(32), name: "walks" };
 export const forms = {
@@ -53,6 +58,13 @@ export function cloud(context: TestContext) {
   const active = new Map<string, { id: string; versionId: string }>();
   const builds = new Map<string, ReleaseBuild>();
   const sources = new Map<string, string>();
+  const workflow = {
+    bundles: new Map<string, Uint8Array>(),
+    bindings: new Map<string, readonly WorkflowRevision[]>(),
+    active: new Array<WorkflowRevision>(),
+    required: new Array<WorkflowRevision>(),
+    deployment: 0,
+  };
   let runId = "";
   let authorization = "";
   const resetToken = randomUUID();
@@ -101,11 +113,18 @@ export function cloud(context: TestContext) {
         throw new Error("Missing Runtime source");
       return source;
     },
-    async stageRuntimeUpgrade(_auth, { name, versionId, source }) {
+    async installWorkflow(_auth, { runtime, revision, bytes }) {
+      if (runtime !== "walks-runtime") throw new Error("Wrong workflow destination");
+      if (bytes) workflow.bundles.set(revision, bytes);
+      if (!workflow.bundles.has(revision)) throw new Error("Missing retained code");
+    },
+    async stageRuntimeUpgrade(_auth, { name, versionId, source, workflows }) {
       if (name !== "walks-runtime" || active.get(name)?.versionId !== versionId)
         throw new Error("The installed Runtime has changed");
       const staged = randomUUID();
       sources.set(staged, source);
+      const revisions = workflows ?? workflow.bindings.get(versionId);
+      if (revisions) workflow.bindings.set(staged, revisions);
       return staged;
     },
     async activateWorker(_auth, { name, versionId }) {
@@ -129,6 +148,37 @@ export function cloud(context: TestContext) {
             request.headers.has("X-Pakshi-Version") ? runId + ":" + version : runId,
           );
         }
+        if (url.pathname.startsWith("/schema/")) {
+          const { version, revision } = Schema.decodeUnknownSync(
+            Schema.Struct({
+              version: Schema.String,
+              revision: Schema.optionalKey(Schema.String),
+            }),
+          )(await request.json());
+          return new Response(revision ?? version);
+        }
+        if (url.pathname.startsWith("/workflow-catalogue")) {
+          const live = active.get("walks-runtime");
+          assert.ok(live);
+          const version = request.headers.get("X-Pakshi-Version");
+          const bindings = workflow.bindings.get(live.versionId);
+          if (!bindings) return new Response(null, { status: 204 });
+          assert.equal(version, live.versionId);
+          if (request.method === "GET")
+            return Response.json({
+              environment: "walks-runtime",
+              bindings,
+              active: workflow.active,
+              deployment: workflow.deployment,
+              required: workflow.required,
+            });
+          const selection = workflowSelectionSchema.parse(await request.json());
+          if (url.pathname === "/workflow-catalogue/activate") {
+            workflow.active = selection.active;
+            workflow.deployment = selection.deployment;
+          }
+          return new Response(String(selection.deployment));
+        }
         if (url.pathname === "/password-resets" && request.method === "POST") {
           assert.deepEqual(await request.json(), { email: "ada@example.com" });
           return Response.json({ token: resetToken });
@@ -150,7 +200,7 @@ export function cloud(context: TestContext) {
       return new Response(null, { status: 404 });
     },
   };
-  return { host, active, builds, sources, resetToken };
+  return { host, active, builds, sources, resetToken, workflow };
 }
 
 export async function legacyInstallation(
@@ -179,4 +229,57 @@ export async function legacyInstallation(
     JSON.stringify(runtime),
   );
   return { ...cloudflare, options, first };
+}
+
+export async function runtimeSource() {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(import.meta.resolve("@repo/runtime-worker"))],
+    bundle: true,
+    platform: "neutral",
+    mainFields: ["module", "main"],
+    conditions: ["workerd", "worker"],
+    format: "esm",
+    external: ["cloudflare:*", "node:*"],
+    write: false,
+  });
+  const [bundle] = outputFiles;
+  assert.ok(bundle);
+  return bundle.text;
+}
+
+export function local(
+  runtime: MiniflareWorkerConfig,
+  site: string,
+  contents = "export default { fetch(request, env) { return env.PAKSHI.authHandle(request) } }",
+): MiniflareOptions {
+  return {
+    cf: false,
+    enableDevRegistry: false,
+    host: "127.0.0.1",
+    port: 0,
+    resourcePersistencePath: process.cwd(),
+    workers: [
+      { config: runtime },
+      {
+        config: {
+          name: "site",
+          triggers: [{ type: "fetch", pattern: site + "/*" }],
+          compatibilityDate: "2026-12-01",
+          manifest: {
+            mainModule: "site.mjs",
+            modulesRoot: process.cwd(),
+            modules: {
+              "site.mjs": {
+                type: "esm",
+                contents,
+              },
+            },
+          },
+          env: {
+            PAKSHI: { type: "worker", worker: runtime.name, exportName: "SiteApi" },
+          },
+        },
+      },
+    ],
+  };
 }

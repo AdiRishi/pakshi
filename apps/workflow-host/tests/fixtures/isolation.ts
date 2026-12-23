@@ -1,5 +1,5 @@
 import type { WorkflowRun } from "@repo/workflow-protocol";
-import type { WorkflowBindings } from "@repo/workflow-protocol/worker";
+import type { WorkflowBindings } from "@repo/workflow-protocol/definition";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
 export class SiteWorkflow extends WorkflowEntrypoint<WorkflowBindings, WorkflowRun> {

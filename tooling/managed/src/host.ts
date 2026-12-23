@@ -59,12 +59,15 @@ export async function bundle(entry: string) {
 
 const provider = { cloudflareToken, getSubdomain, activeDeployment, cloudflare, provisionControl };
 
+type Resources = Awaited<ReturnType<typeof provisionControl>>;
+type Installed = Omit<Resources, "workflowCode"> & Partial<Pick<Resources, "workflowCode">>;
+
 async function installedControl(
   client: typeof provider,
   auth: CloudflareAuth,
   api: string,
   owner: string,
-): ReturnType<typeof provisionControl> {
+): Promise<Installed> {
   const live = await client.activeDeployment(auth, api, owner);
   if (!live) throw new Error("No active control Worker. Run setup first.");
   const version = await client.cloudflare(
@@ -100,6 +103,12 @@ async function installedControl(
   return {
     bucketName: resource("RELEASES", "r2_bucket"),
     ticketBucketName: resource("DRAFT_PREVIEWS", "r2_bucket"),
+    ...(bindings.some((binding) => binding.name.endsWith("_WORKFLOW_CODE")) && {
+      workflowCode: {
+        production: resource("PRODUCTION_WORKFLOW_CODE", "r2_bucket"),
+        preview: resource("PREVIEW_WORKFLOW_CODE", "r2_bucket"),
+      },
+    }),
     production: namespaces("PRODUCTION"),
     preview: namespaces("PREVIEW"),
   };
@@ -148,9 +157,20 @@ export async function openHost(directory: string, action: string, client = provi
     throw new Error("Shorten the installation or project name.");
   const api = host + "-api";
   const url = "https://" + api + suffix;
-  const resources = setup
+  const provisioned = setup
     ? await client.provisionControl({ accountId, name, stateDirectory })
-    : await installedControl(client, auth, api, host);
+    : undefined;
+  const resources = provisioned ?? (await installedControl(client, auth, api, host));
+  if (
+    resources.workflowCode &&
+    new Set([
+      resources.workflowCode.production,
+      resources.workflowCode.preview,
+      resources.bucketName,
+      resources.ticketBucketName,
+    ]).size !== 4
+  )
+    throw new Error("Workflow code requires separate private production and preview buckets.");
   const { production, preview } = resources;
   if (new Set([production.sites, production.runtimes, preview.sites, preview.runtimes]).size !== 4)
     throw new Error(
@@ -160,7 +180,7 @@ export async function openHost(directory: string, action: string, client = provi
   const staff = Object.fromEntries(
     control.projects.map(({ project }) => [project, secret("runtime-" + project)]),
   );
-  if (setup) {
+  if (provisioned) {
     const { databaseId } = await provisionDatabase({
       accountId,
       name: host + "-staff",
@@ -169,7 +189,7 @@ export async function openHost(directory: string, action: string, client = provi
     const workers = await installDispatch(
       auth,
       {
-        ...resources,
+        ...provisioned,
         name: host,
         ingresses: control.projects.map((p) => host + "-site-" + p.project),
       },
@@ -177,6 +197,7 @@ export async function openHost(directory: string, action: string, client = provi
         dispatcher: await bundle("apps/dispatch/src/index.ts"),
         ingress: await bundle("apps/dispatch/src/ingress.ts"),
         gateway: await bundle("apps/sdk-gateway/src/index.ts"),
+        workflowHost: await bundle("apps/workflow-host/src/index.ts"),
         outbound: await bundle("apps/outbound/src/index.ts"),
       },
     );
@@ -189,6 +210,16 @@ export async function openHost(directory: string, action: string, client = provi
       bindings: [
         { name: "RELEASES", type: "r2_bucket", bucket_name: resources.bucketName },
         { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: resources.ticketBucketName },
+        {
+          name: "PRODUCTION_WORKFLOW_CODE",
+          type: "r2_bucket",
+          bucket_name: provisioned.workflowCode.production,
+        },
+        {
+          name: "PREVIEW_WORKFLOW_CODE",
+          type: "r2_bucket",
+          bucket_name: provisioned.workflowCode.preview,
+        },
         {
           name: "PRODUCTION_SITES",
           type: "dispatch_namespace",

@@ -1,5 +1,5 @@
 import { defineSiteModule } from "@repo/sdk-client";
-import { defineWorkflow } from "@repo/workflow-protocol/worker";
+import { defineWorkflow } from "@repo/workflow-protocol/definition";
 import { z } from "zod";
 
 declare const PAYMENT_HOURS: number;
@@ -20,7 +20,7 @@ const bookings = defineSiteModule({
   }),
 });
 
-export const SiteWorkflow = defineWorkflow({
+export default defineWorkflow({
   site: { modules: { bookings } },
   input: z.strictObject({ bookingId: z.string() }),
   async run({ input, step, site }) {

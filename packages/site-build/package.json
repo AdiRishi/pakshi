@@ -13,12 +13,15 @@
   "dependencies": {
     "@repo/release-format": "workspace:*",
     "@repo/site-config": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "effect": "catalog:",
+    "esbuild": "catalog:",
     "get-tsconfig": "5.0.0-beta.7"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "pakshi": "workspace:*",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

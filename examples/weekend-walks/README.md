@@ -15,6 +15,9 @@ Then try the audio walks and the shop. Payments are simulated.
 1. Open `/en/audio/harbour-loop` and play the first stop without signing in. Buy the walk and sign in when the site asks. After you pay, every stop plays.
 2. Tick off a stop. Sign in on another browser to find the same journal.
 3. Open `/en/audio` and order the printed map as a guest. In Studio, mark the order as packed. The page at `/en/order` then shows that it is ready to collect.
-4. Open `/en/shop`, fill a basket, and review the order before you pay.
+4. In the demo, open `/en/shop` and add three packs of postcards. Choose collection. The shop should offer a 15% discount and ask for £15.30.
+5. Start a new basket with the recording and the folded map. Choose collection and apply `HARBOUR10` and `WALK-DEMO-GIFT-500`. The £10.80 order needs a £5.80 payment. In Studio, refund the payment and check the gift card balance and stock.
+
+Each paid recording starts a journal in a background job. On Mondays at 09:00 London time, `check-calendar` checks for an upcoming walk in each language. Both handlers and the postcard discount are in `pakshi.config.ts`.
 
 Run `pnpm dev` next time to keep your data. Use `pnpm exec pakshi dev --fresh` for an empty, disposable environment. Keep the staff header, invitation, and preview links private.

@@ -15,7 +15,7 @@ const enSteps: Record<Step, string> = {
 const en = {
   shop: "Shop",
   shopIntro:
-    "Maps, notebooks and recordings for the walk. Collect at the harbour or have it posted.",
+    "Maps, postcards and recordings for the walk. Save 15% when you buy three or more packs of postcards.",
   shopEmpty: "Nothing is on sale right now",
   shopEmptyHint: "New stock appears here as soon as we add it.",
   recording: "Recording, plays in your account",
@@ -150,7 +150,7 @@ export type ShopMessages = typeof en;
 const fr: ShopMessages = {
   shop: "Boutique",
   shopIntro:
-    "Cartes, carnets et enregistrements pour la balade. À retirer au port ou à recevoir par la poste.",
+    "Plans, cartes postales et enregistrements pour la balade. Économisez 15 % dès trois lots de cartes postales.",
   shopEmpty: "Rien n'est en vente pour le moment",
   shopEmptyHint: "Les nouveautés s'affichent ici dès que nous les ajoutons.",
   recording: "Enregistrement, à écouter dans votre compte",

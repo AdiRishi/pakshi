@@ -32,7 +32,8 @@ SiteApi.catalogue.install(module${index});`;
   const result = await build({
     stdin: {
       contents: `import { SiteApi } from "pakshi:runtime";
-export { default, SiteApi } from "pakshi:runtime";
+export { default } from "pakshi:runtime";
+export * from "pakshi:runtime";
 ${imports.join("\n")}`,
       resolveDir: dirname(resolve(catalogue)),
     },

@@ -22,6 +22,7 @@
     "@repo/runtime-packages": "workspace:*",
     "@repo/scheduler": "workspace:*",
     "@repo/site-build": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

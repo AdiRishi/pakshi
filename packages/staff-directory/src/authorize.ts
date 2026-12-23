@@ -129,7 +129,7 @@ async function route(
   if (!session) return error(401);
   if (pathname === "/session" && method === "GET") return Response.json(session);
   const { permissions } = session;
-  if (permitsModule(request, permissions)) return session;
+  if (permitsModule(request, permissions, session.owner)) return session;
   if (!permitsTeam(permissions, [])) return error(403);
   if (pathname === "/team" && method === "GET") return Response.json(await staff.team());
   if (pathname === "/invitations" && method === "POST") {

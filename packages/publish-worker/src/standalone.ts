@@ -1,8 +1,10 @@
 import { Buffer } from "node:buffer";
 
+import type { WorkflowRevision } from "@repo/workflow-protocol";
 import * as Schema from "effect/Schema";
 
 import { cloudflare, type CloudflareAuth, CloudflareError, json, script } from "./api.ts";
+import { isWorkflowBinding, workflowBindings } from "./workflows.ts";
 
 const isSubdomain = Schema.is(Schema.Struct({ subdomain: Schema.NonEmptyString }));
 const isWorker = Schema.is(Schema.Struct({ tags: Schema.Array(Schema.String) }));
@@ -137,7 +139,19 @@ export async function readRuntimeSource(auth: CloudflareAuth, name: string, vers
 
 export async function stageRuntimeUpgrade(
   auth: CloudflareAuth,
-  { name, versionId, source, forms }: Activation & { source: string; forms: boolean },
+  {
+    name,
+    versionId,
+    source,
+    forms,
+    project,
+    workflows,
+  }: Activation & {
+    source: string;
+    forms: boolean;
+    project: string;
+    workflows?: readonly WorkflowRevision[];
+  },
 ) {
   const path = versions(name);
   const installed = await cloudflare(auth, `${path}/${encodeURIComponent(versionId)}`);
@@ -168,9 +182,15 @@ export async function stageRuntimeUpgrade(
       ],
       bindings: [
         ...installed.bindings
-          .filter(({ name }) => name !== "PAKSHI_VERSION")
+          .filter(
+            ({ name }) => name !== "PAKSHI_VERSION" && (!workflows || !isWorkflowBinding(name)),
+          )
           .map(({ name }) => ({ name, type: "inherit", version_id: versionId })),
+        ...(installed.bindings.some(({ name }) => name === "SITE")
+          ? []
+          : [{ name: "SITE", type: "service", service: project }]),
         { name: "PAKSHI_VERSION", type: "version_metadata" },
+        ...(workflows ? workflowBindings(name, workflows) : []),
       ],
     }),
   );

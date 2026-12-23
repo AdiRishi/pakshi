@@ -20,6 +20,7 @@
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
+    "@repo/jobs": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",

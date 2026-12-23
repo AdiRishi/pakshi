@@ -30,6 +30,8 @@ it("the release schema rejects invalid cron fields and unknown zones before acti
   const valid = Schema.is(Schedule);
   expect(valid(weekly)).toBe(true);
   expect(valid({ ...weekly, cron: "0 25 * * MON" })).toBe(false);
+  expect(valid({ ...weekly, cron: "0 9 31 FEB *" })).toBe(false);
+  expect(valid({ ...weekly, cron: "0 9 29 FEB *" })).toBe(true);
   expect(valid({ ...weekly, timezone: "Europe/Nowhere" })).toBe(false);
   expect(valid({ ...weekly, timezone: "GMT+05:30" })).toBe(false);
 });
@@ -69,6 +71,28 @@ const setup = Effect.fnUntraced(function* (options: Release = {}) {
   yield* jobs.configure();
   return { worker, jobs, reports };
 });
+
+it.effect("a delayed activation cannot revive a retired schedule or take its queued work", () =>
+  Effect.gen(function* () {
+    const { worker, jobs, reports } = yield* setup();
+    yield* jobs.configure(2);
+    expect(yield* jobs.trigger(weekly.name, "first")).toBe(true);
+    const retired = worker({ revision: "winter", schedules: [], handlers: [] });
+    yield* retired.configure(3);
+    yield* jobs.configure(2);
+    expect(yield* jobs.trigger(weekly.name, "late")).toBe(false);
+    yield* jobs.drain();
+    expect(yield* retired.list()).toMatchObject([{ status: "paused", attempts: 0 }]);
+
+    const rollback = worker({ revision: "spring-again" });
+    yield* rollback.configure(4);
+    yield* retired.configure(3);
+    yield* jobs.drain();
+    expect(reports).toEqual([]);
+    yield* rollback.drain();
+    expect(reports).toMatchObject([{ name: "weekly-groups", manual: true }]);
+  }),
+);
 
 it.effect(
   "a new release recovers a missed Monday and keeps 09:00 local after the clocks change",

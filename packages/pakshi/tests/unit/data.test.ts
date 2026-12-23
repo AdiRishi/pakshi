@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { data, defineSite } from "pakshi";
-import { createClient, type RuntimeBinding } from "pakshi/server";
+import { data, defineSite, on } from "pakshi";
+import { createClient, runJob, type RuntimeBinding } from "pakshi/server";
 
 const config = defineSite({
   modules: {
@@ -65,6 +65,32 @@ const runtime: RuntimeBinding<typeof config> = {
 };
 
 const { repairs } = createClient(config, runtime, { cookie }).account;
+
+await test("the paid handler gets one checkout write without inheriting the rider's private reads", async () => {
+  const subscriptions = defineSite(config, [
+    on("checkout.paid", async ({ checkout, site }) => {
+      const saved = await site.account.repairs.createIfAbsent(checkout.id, { bike: "Tourer" });
+      assert.deepEqual(saved, { status: "saved", record });
+      assert.equal(await site.account.repairs.get(record.id), null);
+    }),
+  ]);
+  await runJob(
+    subscriptions,
+    { PAKSHI: runtime },
+    {
+      kind: "checkout.paid",
+      version: 1,
+      attempt: 1,
+      deliveryId: "repair-1",
+      checkout: { id: "paid-1", offer: "service", recipientId: "customer-ada", resources: [] },
+      async createIfAbsent(collection, key, values) {
+        if (collection !== "repairs" || key !== "paid-1" || values.bike !== "Tourer")
+          return { status: "forbidden" };
+        return { status: "saved", record };
+      },
+    },
+  );
+});
 
 await test("a site can check the estimate and submit the version the rider reviewed", async () => {
   const created = await repairs.createIfAbsent("first", { bike: "Tourer" });

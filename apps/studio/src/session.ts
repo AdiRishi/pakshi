@@ -25,6 +25,7 @@ const permissionModule = {
   "orders.read": "orders",
   "orders.manage": "orders",
   "payments.refund": "payments",
+  "workflows.manage": "workflows",
   "team.manage": undefined,
 } as const satisfies Record<Permission, string | undefined>;
 

@@ -70,7 +70,15 @@ it.effect("a lost payment reply and a failed journal handoff leave the saved lis
     yield* resumed.drain();
     yield* resumed.drain();
     expect(delivered).toEqual([
-      { checkoutId, buyer, offer: "audio", recipientId, amount: 800, currency: "GBP" },
+      {
+        checkoutId,
+        buyer,
+        offer: "audio",
+        recipientId,
+        resources: ["harbour-loop"],
+        amount: 800,
+        currency: "GBP",
+      },
     ]);
     expect(merchant.sessions.size).toBe(1);
     expect(replacement.sessions.size).toBe(0);

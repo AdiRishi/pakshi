@@ -1,7 +1,9 @@
 import type { RefundInput } from "@pakshi/payments-runtime";
+import type { JsonObject } from "@repo/protocol";
+import type { JobInvocation } from "@repo/site-callbacks";
 import { waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { assert, expect, it } from "vitest";
+import { assert, expect, it, onTestFinished, vi } from "vitest";
 
 import type Runtime from "../../src/index.ts";
 import { startWithVisitors } from "../visitors.ts";
@@ -14,7 +16,7 @@ declare global {
   }
 }
 
-const shop = () =>
+const shop = (host?: Partial<ConstructorParameters<typeof Runtime>[1]>) =>
   startWithVisitors({
     DB: env.DB,
     RUN_ID: "walks",
@@ -61,6 +63,7 @@ const shop = () =>
         },
       },
     },
+    ...host,
   });
 
 async function pay(runtime: Runtime, url: string) {
@@ -119,6 +122,59 @@ it("delivers the purchase to the original listener after sign-out without a retu
     status: "paid",
     fulfilment: "fulfilled",
   });
+});
+
+it("keeps a purchase made during a release for the handler that release adds", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const delivered: JobInvocation[] = [];
+  const { runtime, site, login, context } = await shop({
+    STAFF_PROJECT: "walks",
+    STAFF_ORIGIN: "https://staff.example",
+    STAFF_SECRET: crypto.randomUUID(),
+    PAYMENT_URL: "https://staff.example/",
+    SITE: {
+      async job(input) {
+        delivered.push(input);
+      },
+      async staffAction() {
+        return { status: "forbidden" };
+      },
+      async discount() {
+        return null;
+      },
+    },
+  });
+  const post = (path: string, body: JsonObject) =>
+    runtime.fetch(
+      new Request("https://staff.example/schema/" + path, {
+        method: "POST",
+        headers: { Authorization: "Bearer private" },
+        body: JSON.stringify(body),
+      }),
+    );
+  const prepared = await post("prepare", { callbacks: [{ kind: "checkout.paid", version: 1 }] });
+  assert(prepared.ok);
+  const release = { deployment: 1, version: "first", revision: await prepared.text() };
+  assert((await post("begin", release)).ok);
+
+  const cookie = await login("camille@example.com");
+  const listener = await site.authUser(cookie);
+  assert(listener);
+  const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
+  const purchase = await site.shop("start", input, { cookie });
+  assert(purchase.status === "ready" && purchase.action.kind === "hosted");
+  await pay(runtime, purchase.action.url);
+  await waitOnExecutionContext(context);
+  await runtime.scheduled();
+  expect(await site.shop("resources", null, { cookie })).toEqual(["harbour"]);
+  expect(delivered).toEqual([]);
+
+  assert((await post("confirm", release)).ok);
+  vi.setSystemTime(Date.now() + 60_000);
+  await runtime.scheduled();
+  await runtime.scheduled();
+  expect(delivered).toMatchObject([{ checkout: { id: purchase.checkoutId, offer: "audio" } }]);
 });
 
 it("withdraws a refunded recording without waiting for the next scheduled run", async () => {

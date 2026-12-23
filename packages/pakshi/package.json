@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./server": "./dist/server.js"
+    "./server": "./dist/server.js",
+    "./workflow": "./dist/workflow.js"
   },
   "publishConfig": {
     "access": "public",
@@ -17,13 +18,18 @@
     "compile": "build-package",
     "test": "check-package && node --test tests/**/*.test.ts"
   },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:"
+  },
   "devDependencies": {
     "@repo/fields": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/sdk-client": "workspace:*",
+    "@repo/site-callbacks": "workspace:*",
     "@repo/site-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
     "typescript": "catalog:"
   }
 }

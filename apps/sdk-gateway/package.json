@@ -15,7 +15,8 @@
     "@repo/media-contract": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
-    "@repo/records": "workspace:*"
+    "@repo/records": "workspace:*",
+    "@repo/site-callbacks": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
