@@ -52,7 +52,7 @@ export function webhook(
       try: async () => {
         const response = await fetch(endpoint, {
           method: "POST",
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(5000),
           headers,
           body,
