@@ -1,0 +1,38 @@
+---
+title: "Build a site with Pakshi"
+description: "Give this guide and your brief to a coding agent with terminal access."
+sidebar:
+  order: 0
+---
+
+Start with the owner's brief. Identify the main visitor task and who needs to manage the result. Ask only about missing decisions that affect the site.
+
+## Choose a project
+
+- **Existing Pakshi site.** Work in its directory. Read its `AGENTS.md` and run `pnpm install --frozen-lockfile`. Keep the existing hosting target and package versions.
+- **New site.** Use the source distribution below while packages are unpublished.
+- **Site to convert.** Inspect the existing site and agree on what must carry over before replacing files.
+
+If you cannot run commands and edit files, return the brief and this guide to someone with a coding agent that can.
+
+## Start a new site
+
+Use Node 26 and pnpm 12.30.1. Start in a directory where you can create the framework checkout and a separate project. Reuse an existing Pakshi checkout if you have one. Choose a new project directory for each site.
+
+```sh
+git clone https://github.com/AdiRishi/pakshi.git pakshi
+cd pakshi
+pnpm install --frozen-lockfile
+pnpm preview:local ../my-site
+cd ../my-site
+```
+
+The project begins with an editable services page. For a working reference with forms, sign-in, media, and private bookings, use `pnpm preview:local ../club --example weekend-walks` in the framework checkout.
+
+## Work in the site directory
+
+1. Read `AGENTS.md`, `pakshi.config.ts`, and the output of `pnpm exec pakshi docs`.
+2. Adapt the design and write the business rules in the site's TypeScript code. Use the SDK on the server. Staff manage entries in Studio.
+3. Run `pnpm dev` and follow the project's first-owner instructions. Give the owner the private invitation file separately. Never share credentials in project files, logs, or chat.
+4. Run `pnpm check`. Exercise the visitor task and its staff outcome in a browser. For private records, check a second account.
+5. Tell the owner where to try the site, what they can edit, and which services were simulated. Local addresses work on the machine running the server. A public deployment needs the owner's authorization.

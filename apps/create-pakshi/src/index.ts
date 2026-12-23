@@ -26,8 +26,8 @@ function createSite() {
   }
   const [directory] = positionals;
   const { example } = values;
-  const selected = Object.entries(templates).find(([name]) => name === example);
-  if (!directory || positionals.length !== 1 || !selected) throw new Error(usage);
+  const manifest = new Map(Object.entries(templates)).get(example);
+  if (!directory || positionals.length !== 1 || !manifest) throw new Error(usage);
   const cwd = resolve(directory);
   mkdirSync(cwd, { recursive: true });
   if (readdirSync(cwd).length > 0) {
@@ -48,7 +48,7 @@ function createSite() {
   }
   writeFileSync(
     join(cwd, "package.json"),
-    JSON.stringify({ ...selected[1], name: name || "pakshi-site" }, null, 2) + "\n",
+    JSON.stringify({ ...manifest, name: name || "pakshi-site" }, null, 2) + "\n",
     { flag: "wx" },
   );
 

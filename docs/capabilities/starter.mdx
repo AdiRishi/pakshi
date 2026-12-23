@@ -3,14 +3,14 @@ title: "Starter and site CLI"
 description: "The public guide helps an agent open the right project. The starter and installed guides explain how to build, verify, and hand back that site."
 ---
 
-An agent opening a site created several releases ago needs examples for the packages in its lockfile. Only the steps for finding or creating a project belong in the public guide. The commands below describe the proposed product.
+An agent opening a site created several releases ago needs examples for the packages in its lockfile. Only the steps for finding or creating a project belong in the public guide. [The agent guide](/agents) uses the local distribution while npm publication is pending.
 
 ## The public guide
 
 The owner gives their agent one link to `agents.md`. The guide asks the agent to identify the main task a visitor needs to complete and who handles the result. It then directs the agent to the appropriate project.
 
 - **Existing Pakshi project.** Open the site directory and read its `AGENTS.md`. Keep the installed versions and hosting target unless the owner requests a change.
-- **New site.** Create the project in an empty directory with `pnpm create pakshi .`, or use a new directory as in the example below.
+- **New site.** Use the local generator in the Pakshi checkout. Choose a new or empty destination.
 - **Existing application to convert.** Inspect the application and agree with the owner on what must survive the conversion before replacing files.
 
 If the agent cannot edit files or run commands, the guide instructs it to return the brief and the link so the owner can continue with a coding agent.
@@ -18,8 +18,8 @@ If the agent cannot edit files or run commands, the guide instructs it to return
 ## What the generator creates
 
 ```sh title="Create a site"
-pnpm create pakshi weekend-walks
-cd weekend-walks
+pnpm preview:local ../my-site
+cd ../my-site
 pnpm dev
 ```
 
@@ -27,7 +27,7 @@ The generator creates one TanStack Start application with React, TypeScript, Vit
 
 <FileTree>
 
-- **`weekend-walks/`**
+- **`my-site/`**
   - `AGENTS.md` Instructions for this version of Pakshi
   - `pakshi.config.ts` The modules this site uses
   - `package.json`
@@ -43,7 +43,7 @@ The generator creates one TanStack Start application with React, TypeScript, Vit
 
 </FileTree>
 
-The starter includes a working page that staff can edit. The tree shows how the site grows as the author adds collections, forms, actions, and custom Studio screens. The generator only creates directories the starter uses.
+The starter uses Content alone. Staff can change the services and prices on a framing workshop's home page. Choose `--example weekend-walks` to explore the calendar, forms, sign-in, and bookings. The tree shows how the site grows as the author adds collections, forms, actions, and custom Studio screens. The generator only creates directories the starter uses.
 
 ## Instructions in the project
 

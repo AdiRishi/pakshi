@@ -1,19 +1,33 @@
 # Pakshi
 
-Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Try the Weekend Walks group enquiry as a visitor, then open the same request as staff.
+Pakshi is a TypeScript framework for sites on Cloudflare Workers. Run the same TanStack Start site locally, in your Cloudflare account or on a [private managed host](tooling/managed/README.md). A separate Pakshi Runtime owns the D1 database. Give [this guide](https://adirishi.github.io/pakshi/agents.md) and a brief to your coding agent, or try the two examples below.
 
 ![Studio shows the selected enquiry, contact address, answers, and delivery status beside the inbox.](docs/screenshots/studio-inbox.png)
 
 ## Try it locally
 
-Use Node 26 and pnpm 12.30.1. No Cloudflare account is needed.
+Use Node 26 and pnpm 12.30.1. For a new project, choose an empty directory outside this checkout.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm preview:local
+pnpm preview:local ../my-site
+cd ../my-site
+pnpm dev --owner owner@example.com
 ```
 
-The command packs the generator, CLI and SDK, then creates a temporary project outside this repository. Run the printed `cd` command and `pnpm dev --owner owner@example.com`. The project includes the unpublished packages in `pakshi-packages`. Keep that directory with the lockfile when moving the site.
+The default site is a framing workshop. Follow the private invitation in `inviteFile` to create a Studio account. Add a service with a name and starting price. Preview the draft, publish it and reload the home page. The [starter guide](examples/starter/README.md) shows where to change the rest of the page.
+
+Omit the directory to use a temporary project. Keep the unpublished packages in `pakshi-packages` with the lockfile when moving the site.
+
+## Try Weekend Walks
+
+For the calendar, forms and private bookings, start a separate project from the Pakshi checkout.
+
+```sh
+pnpm preview:local ../club --example weekend-walks
+cd ../club
+pnpm dev --owner owner@example.com
+```
 
 1. Open the site address and request five places. Copy the receipt.
 2. Open the link in the private file named by `inviteFile`. Choose a name and a password of at least 12 characters. Find the receipt in Studio and archive the enquiry.
