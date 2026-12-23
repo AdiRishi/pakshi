@@ -325,6 +325,34 @@ it.effect("staff share read and archive state without losing concurrent changes"
   }),
 );
 
+it.effect(
+  "the unread count covers all forms and pages and excludes archived and erased requests",
+  () =>
+    Effect.gen(function* () {
+      const forms = makeForms({
+        db: env.DB,
+        options: { ...options, definitions: { [name]: definition, waitlist: definition } },
+        replaySecret: crypto.randomUUID(),
+      });
+      yield* forms.initialize();
+      expect(yield* forms.unreadCount()).toBe(0);
+      for (let i = 0; i < 26; i++) {
+        yield* forms.submit(name, { ...input, idempotencyKey: String(i) }, "visitor");
+      }
+      const saved = yield* forms.submit("waitlist", input, "visitor");
+      if (saved.status !== "accepted") throw new Error(saved.status);
+      expect(yield* forms.unreadCount()).toBe(27);
+      yield* forms.mark(saved.receipt, { read: true });
+      expect(yield* forms.unreadCount()).toBe(26);
+      yield* forms.mark(saved.receipt, { read: false, archived: true });
+      expect(yield* forms.unreadCount()).toBe(26);
+      yield* forms.mark(saved.receipt, { archived: false });
+      expect(yield* forms.unreadCount()).toBe(27);
+      yield* forms.remove(saved.receipt);
+      expect(yield* forms.unreadCount()).toBe(26);
+    }),
+);
+
 it.effect("search matches literal answers and receipts within a form", () =>
   Effect.gen(function* () {
     const forms = makeForms({
@@ -542,7 +570,7 @@ it.effect(
 );
 
 it.effect(
-  "upgrading keeps old receipts unlocalized and records the default for new submissions",
+  "an upgrade counts untouched requests and applies the default locale only to new submissions",
   () =>
     Effect.gen(function* () {
       const db = env.DB;
@@ -572,6 +600,7 @@ it.effect(
 
       const forms = makeForms({ db, options: multilingual });
       yield* Effect.all([forms.initialize(), forms.initialize()], { concurrency: 2 });
+      expect(yield* forms.unreadCount()).toBe(1);
       const previous = { ...input, answers: { custom: false } };
       expect(yield* forms.submit(name, previous, "visitor")).toEqual({
         status: "accepted",

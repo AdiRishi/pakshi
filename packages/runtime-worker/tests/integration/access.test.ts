@@ -189,6 +189,23 @@ it("keeps the staff inbox off the Site Worker binding even with a staff token", 
   expect((await site.fetch(request)).status).toBe(404);
 });
 
+it("only inbox readers can fetch the unread count without request details", async () => {
+  const { runtime, site } = await start();
+  const saved = await site.submit("enquiry", input, await site.guest());
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  const request = staff("inbox/unread");
+  expect((await site.fetch(request)).status).toBe(404);
+  expect((await runtime.fetch(new Request(request.url))).status).toBe(401);
+  request.headers.set("X-Pakshi-Staff", "coordinator");
+  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["forms.edit"]));
+  expect((await runtime.fetch(request)).status).toBe(403);
+  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read"]));
+  const response = await runtime.fetch(request);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(await response.json()).toEqual({ unread: 1 });
+});
+
 const standalone = {
   ...defaults,
   STAFF_ORIGIN: "https://staff",

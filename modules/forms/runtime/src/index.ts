@@ -177,11 +177,7 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
           ON forms_submissions(submitted_at DESC, receipt DESC)`),
         db.prepare(`CREATE INDEX IF NOT EXISTS forms_by_form
           ON forms_submissions(form, submitted_at DESC, receipt DESC)`),
-        db.prepare(`CREATE TABLE IF NOT EXISTS forms_inbox (
-          receipt TEXT PRIMARY KEY REFERENCES forms_submissions(receipt),
-          read INTEGER NOT NULL CHECK (read IN (0, 1)),
-          archived INTEGER NOT NULL CHECK (archived IN (0, 1))
-        ) STRICT`),
+        ...Inbox.schema.map((sql) => db.prepare(sql)),
         db.prepare(Retention.policies),
         db.prepare(Retention.tombstones),
         db.prepare(Uploads.table),
@@ -422,6 +418,11 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
     return { ...decodeDetail(row), notification, ...(delivery && { webhook: delivery }) };
   });
 
+  const unreadCount = Effect.fnUntraced(function* () {
+    const row = yield* Effect.promise(() => db.prepare(Inbox.unread).first());
+    return decodeCount(row).unread;
+  });
+
   const inbox = Effect.fnUntraced(function* (query: InboxQuery): Effect.fn.Return<InboxPage> {
     const [page, count] = yield* Effect.promise(() =>
       db.batch([Inbox.page(db, query), db.prepare(Inbox.unread)]),
@@ -472,6 +473,7 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
     list,
     open,
     inbox,
+    unreadCount,
     exportCsv: Csv.makeExportCsv(db, get, decodeRows),
     mark,
   };
