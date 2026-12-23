@@ -58,12 +58,12 @@ test("running a demo leaves a workshop's saved service list alone", async ({
   const cwd = await createSite("demo-workshop");
   {
     await using run = await launch(cwd);
-    const draft = await saved(
-      run.staff.post("content/services", {
-        data: { locale: "en", data: { name: "Gold leaf restoration", price: 140 } },
-      }),
-    );
-    await saved(run.staff.post(`content/services/${draft.id}/publish`, { data: draft }));
+    const services = await editor(run.staff, "services");
+    const draft = await services.save({
+      locale: "en",
+      data: { name: "Gold leaf restoration", price: 140 },
+    });
+    await saved(services.action("publish", draft));
   }
   const restored = page.getByRole("heading", { name: "Gold leaf restoration" });
   const gallery = page.getByRole("heading", { name: "Gallery frames" });
