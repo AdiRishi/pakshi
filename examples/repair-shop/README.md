@@ -1,0 +1,40 @@
+# Good Nick bicycle repairs
+
+Good Nick is a fictional repair shop. Staff edit services and prices in Studio. Riders sign in to book a repair, read the estimate and follow the work.
+
+## Try it
+
+1. Start the site with your email address.
+
+   ```sh
+   pnpm dev --owner you@example.com
+   ```
+
+2. Open the file that the launcher names after "Open the private invitation in". Copy the link into your browser and create the owner account. Keep the link private.
+3. In **Services**, select **New entry**. Enter a name and a starting price. Under **Other estimates staff can issue**, add the total price for bigger jobs. Select **Review and publish**, then **Publish**.
+4. Open the site address that the launcher printed. Select **Book** beside the service. Sign in with a fictional email address. The launcher prints a command that reads the simulated sign-in codes.
+5. Book the repair. It appears in **Repairs** in Studio.
+6. In Studio, select **Check in the bike**, then choose an estimate. The rider sees the price in **My repairs**.
+7. Select **Rider agreed, start the repair**, then **Mark ready to collect** and **Mark collected**.
+
+Next time, run `pnpm dev`. Your account, prices and repairs stay in `.pakshi/data` on this computer.
+
+## What staff should know
+
+- The site doesn't email riders about estimates or progress. Call the rider, then record their answer in Studio.
+- Changing a price affects new estimates only. An issued estimate keeps its price.
+- If you withdraw a service, you can still finish repairs that have an estimate. Publish the service again to issue a new one.
+- Each step has an **Undo** button. A cancelled repair can be reopened.
+
+## Make it yours
+
+| To change                                       | Edit                                 |
+| ----------------------------------------------- | ------------------------------------ |
+| Name, address, phone, opening days and holidays | `src/shop.ts`                        |
+| Home page text                                  | `src/routes/index.tsx`               |
+| Repair stages and what staff can do in each     | `src/repairs.ts`                     |
+| What riders read at each stage                  | `src/components/repair-card.tsx`     |
+| Colours and type sizes                          | `src/theme.css` and `src/styles.css` |
+| Service fields in Studio                        | `src/collections/services.ts`        |
+
+Run `pnpm check` before you share the site.
