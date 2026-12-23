@@ -138,6 +138,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
   const own = names.filter((name) => !shared.includes(name));
   const original = drafts.find((item) => item.locale === config.defaultLocale);
   const { inputs, dirty } = editor;
+  const busy = editor.doing !== undefined || editor.previewing;
   const title = titleOf(fields, encode(inputs)) || (original && titleOf(fields, original.data));
   const problems = checked ? editor.problemsBefore(checked.goingLive) : new Map();
   const live = editor.draft?.live;
@@ -193,7 +194,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
   const saveShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "s" || !(event.metaKey || event.ctrlKey) || event.altKey) return;
     event.preventDefault();
-    if (canEdit && dirty && !editor.doing && !panel) save();
+    if (canEdit && dirty && !busy && !panel && !editor.conflict) save();
   });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => saveShortcut(event);
@@ -228,6 +229,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
                 {dirty && editor.draft && (
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => {
                       editor.discard();
                       setChecked(undefined);
@@ -249,6 +251,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
               <div className="max-sm:hidden">
                 <Button
                   icon={<ExternalLink aria-hidden />}
+                  disabled={busy}
                   pending={editor.previewing}
                   onClick={preview}
                 >
@@ -256,14 +259,14 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
                 </Button>
               </div>
               {canEdit && (
-                <Button disabled={!dirty} pending={editor.doing === "save"} onClick={save}>
+                <Button disabled={busy || !dirty} pending={editor.doing === "save"} onClick={save}>
                   {t("content.save")}
                 </Button>
               )}
               {canPublish && (
                 <Button
                   variant="primary"
-                  disabled={!publishable}
+                  disabled={busy || !publishable}
                   onClick={() => {
                     if (isReady(true)) setPanel("publish");
                   }}
@@ -275,25 +278,25 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
                 <Menu
                   align="end"
                   trigger={
-                    <IconButton label={t("content.actions")}>
+                    <IconButton disabled={busy} label={t("content.actions")}>
                       <Ellipsis aria-hidden />
                     </IconButton>
                   }
                 >
                   <div className="sm:hidden">
-                    <MenuItem disabled={editor.previewing} onClick={preview}>
+                    <MenuItem disabled={busy} onClick={preview}>
                       <ExternalLink aria-hidden />
                       {t("content.preview.action")}
                     </MenuItem>
                   </div>
                   {editor.draft && (
-                    <MenuItem onClick={() => setPanel("history")}>
+                    <MenuItem disabled={busy} onClick={() => setPanel("history")}>
                       <History aria-hidden />
                       {t("content.history.title")}
                     </MenuItem>
                   )}
                   {canPublish && live && (
-                    <MenuItem onClick={() => setPanel("withdraw")}>
+                    <MenuItem disabled={busy} onClick={() => setPanel("withdraw")}>
                       <EyeOff aria-hidden />
                       {t("content.withdraw.action")}
                     </MenuItem>
@@ -318,7 +321,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
           <Schedule
             draft={editor.draft}
             at={editor.draft.scheduledAt}
-            canPublish={canPublish}
+            canPublish={canPublish && (!busy || editor.doing === "cancel")}
             cancelling={editor.doing === "cancel"}
             onCancel={() => attempt({ kind: "cancel" })}
             place={place}

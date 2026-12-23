@@ -81,14 +81,48 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await page.getByLabel("Title", { exact: true }).fill("Ferry walk");
   await page.getByLabel("Web address", { exact: true }).fill("ferry-walk");
   const opened = context.waitForEvent("page");
-  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const save = page.getByRole("button", { name: "Save draft" });
+  const review = page.getByRole("button", { name: "Review and publish" });
+  const previewButton = page.getByRole("button", { name: "Preview", exact: true });
+  const finishPreview = Promise.withResolvers<void>();
+  await page.route(
+    "**/content/walks",
+    async (route) => {
+      await finishPreview.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await previewButton.click();
+  try {
+    await expect(save).toBeDisabled();
+    await expect(review).toBeDisabled();
+  } finally {
+    finishPreview.resolve();
+  }
   const preview = await opened;
   await expect(preview.getByRole("heading", { name: "Ferry walk" })).toBeVisible();
   await preview.close();
   await page.getByRole("link", { name: /French/ }).click();
   await expect(page.getByLabel("Web address", { exact: true })).toHaveValue("ferry-walk");
   await page.getByLabel("Title", { exact: true }).fill("Le bac");
-  await page.getByRole("button", { name: "Save draft" }).click();
+  const finishSave = Promise.withResolvers<void>();
+  await page.route(
+    "**/content/walks",
+    async (route) => {
+      await finishSave.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await save.click();
+  try {
+    await expect(previewButton).toBeDisabled();
+    await expect(review).toBeDisabled();
+    await expect(page.getByLabel("Title", { exact: true })).toBeEditable();
+  } finally {
+    finishSave.resolve();
+  }
   await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /English/ }).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
