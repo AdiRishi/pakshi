@@ -2846,6 +2846,12 @@ importers:
 
   packages/local-dev:
     dependencies:
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../modules/commerce/runtime
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan

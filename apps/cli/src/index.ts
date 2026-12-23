@@ -9,6 +9,7 @@ import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { version } from "../package.json";
 import { domain } from "./domain.js";
@@ -17,11 +18,21 @@ import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
-function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
+function localSite(options: {
+  readonly fresh: boolean;
+  readonly built: boolean;
+  readonly storeFile?: Option.Option<string>;
+}) {
   return Effect.acquireRelease(
     Effect.tryPromise(async () => {
       const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
-      return launch({ runtimeSource, catalogue, fresh: options.fresh, built: options.built });
+      return launch({
+        runtimeSource,
+        catalogue,
+        fresh: options.fresh,
+        built: options.built,
+        storeFile: options.storeFile && Option.getOrUndefined(options.storeFile),
+      });
     }),
     (session) => Effect.promise(() => session.close()),
   );
@@ -34,6 +45,10 @@ const dev = Command.make(
     resetPassword: Flag.String("reset-password").pipe(
       Flag.optional,
       Flag.withDescription("Save a private reset link for this local Studio member's email"),
+    ),
+    storeFile: Flag.String("seed-store").pipe(
+      Flag.optional,
+      Flag.withDescription("Load a sample catalogue into a disposable --fresh site"),
     ),
     fresh: Flag.Boolean("fresh").pipe(
       Flag.withDefault(false),
