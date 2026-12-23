@@ -4,7 +4,7 @@ import type { FormDefinition, FormsConfig, UploadInput } from "@repo/forms-contr
 import { makeTestInbox } from "@repo/test-inbox";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName } from "pdf-lib";
 
 import { makeForms } from "../../src/index.ts";
 
@@ -155,8 +155,17 @@ it.effect("permits a PDF page but rejects scripts, missing trailers and fabricat
   Effect.gen(function* () {
     const { forms } = yield* setup;
     const document = yield* Effect.promise(() => PDFDocument.create());
-    document.addPage();
+    const page = document.addPage();
+    const action = PDFName.of("OpenAction");
+    const destination = document.context.obj([page.ref, "Fit"]);
+    document.catalog.set(action, destination);
     const normal = yield* Effect.promise(() => document.save());
+    const goTo = document.context.obj({ S: "GoTo", D: destination });
+    document.catalog.set(action, document.context.register(goTo));
+    const local = yield* Effect.promise(() => document.save());
+    document.catalog.set(action, document.context.obj({ S: "URI", URI: "external" }));
+    const remote = yield* Effect.promise(() => document.save());
+    document.catalog.delete(action);
     document.addJavaScript("test", "app.alert('Hello')");
     const script = yield* Effect.promise(() => document.save());
     const send = (bytes: Uint8Array) =>
@@ -173,7 +182,9 @@ it.effect("permits a PDF page but rejects scripts, missing trailers and fabricat
         "guest",
       );
     expect((yield* send(normal)).status).toBe("uploaded");
+    expect((yield* send(local)).status).toBe("uploaded");
     for (const bytes of [
+      remote,
       script,
       normal.slice(0, -6),
       new Uint8Array([...normal, 1]),

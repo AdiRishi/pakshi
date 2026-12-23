@@ -56,9 +56,18 @@ function hasActiveContent(object: PDFObject): boolean {
   if (object instanceof PDFStream) return hasActiveContent(object.dict);
   if (object instanceof PDFArray) return object.asArray().some(hasActiveContent);
   if (object instanceof PDFDict) {
-    return object
-      .entries()
-      .some(([key, value]) => hasActiveContent(key) || hasActiveContent(value));
+    return object.entries().some(([key, value]) => {
+      if (object instanceof PDFCatalog && key === PDFName.of("OpenAction")) {
+        const action = object.lookup(key);
+        const local =
+          action instanceof PDFArray ||
+          (action instanceof PDFDict &&
+            action.lookup(PDFName.of("S")) === PDFName.of("GoTo") &&
+            !action.has(PDFName.of("Next")));
+        return !local || hasActiveContent(value);
+      }
+      return hasActiveContent(key) || hasActiveContent(value);
+    });
   }
   return false;
 }

@@ -260,8 +260,11 @@ export function createStaffClient(base: URL) {
     inbox(query: InboxQuery = {}) {
       return request<InboxPage>("inbox?" + search(query));
     },
-    open(receipt: string) {
-      return request<SubmissionDetail>("submissions/" + segment(receipt));
+    async open(receipt: string) {
+      const detail = await request<SubmissionDetail>("submissions/" + segment(receipt));
+      // Managed Studio can run against a Runtime deployed before file questions.
+      detail.attachments ??= {};
+      return detail;
     },
     attachmentUrl(receipt: string, questionId: string) {
       const url = new URL("attachments/" + segment(receipt), base);

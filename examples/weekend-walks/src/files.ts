@@ -49,7 +49,7 @@ export function fileProblem({ accept, maxBytes }: FileQuestion, { file, filename
 
 /** The server keeps an unsent file for an hour, and only for the questions it was sent with. */
 export function isUploaded({ upload }: Attachment, revision: number) {
-  return upload?.revision === revision && Date.now() - upload.at < 55 * 60 * 1000;
+  return upload?.revision === revision && Date.now() - upload.at < 60 * 60 * 1000;
 }
 
 export function describeTypes({ accept }: FileQuestion, locale: Locale) {

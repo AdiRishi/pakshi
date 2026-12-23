@@ -163,7 +163,7 @@ export function makeUploads(
     const row = yield* Effect.promise(() =>
       db
         .prepare(`SELECT id, filename FROM forms_uploads
-          WHERE receipt = ? AND question = ? AND status = 'ready'`)
+          WHERE receipt = ? AND question = ?`)
         .bind(receipt, question)
         .first<{ id: string; filename: string }>(),
     );

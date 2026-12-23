@@ -2,7 +2,14 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Page } from "@playwright/test";
 
-import { answers, fillEnquiry, publishQuestions, readReceipt, send } from "../group-enquiry.ts";
+import {
+  answers,
+  fillEnquiry,
+  openEnquiry,
+  publishQuestions,
+  readReceipt,
+  send,
+} from "../group-enquiry.ts";
 import { authenticatedResponse } from "../http.ts";
 import { launch, test } from "../installed-site.ts";
 import { photo } from "./photo.ts";
@@ -48,6 +55,11 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
     .getByRole("region", { name: "Requests" })
     .getByRole("link", { name: answers.email });
   const reference = owner.getByRole("article").getByText(receipt, { exact: true });
+  // A managed Studio upgrade can precede the project's first Runtime with file questions.
+  const detail = await openEnquiry(run.staff, receipt);
+  await owner.route(submission.href, (route) =>
+    route.fulfill({ json: { ...detail, attachments: undefined } }),
+  );
   await owner.reload();
   await enquiry.click();
   await expect(reference).toBeVisible();
