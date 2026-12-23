@@ -57,8 +57,10 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   const reference = owner.getByRole("article").getByText(receipt, { exact: true });
   // A managed Studio upgrade can precede the project's first Runtime with file questions.
   const detail = await openEnquiry(run.staff, receipt);
-  await owner.route(submission.href, (route) =>
-    route.fulfill({ json: { ...detail, attachments: undefined } }),
+  await owner.route(
+    submission.href,
+    (route) => route.fulfill({ json: { ...detail, attachments: undefined } }),
+    { times: 1 },
   );
   await owner.reload();
   await enquiry.click();
