@@ -45,6 +45,35 @@ Each environment has its own D1 database by default, and an operator can choose 
 
 Content uses D1 prepared statements and collection-specific projections. Drizzle remains the planned query builder for general records. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
 
+## Private records
+
+For an account page, enable Auth and add `data` from `pakshi` to the site's modules. A bicycle shop lets riders acknowledge repair estimates. Staff set the amount in cents.
+
+```ts title="Inside modules in pakshi.config.ts"
+data: data({
+	collections: {
+		repairs: {
+			label: "Repairs",
+			fields: {
+				bike: "text",
+				acknowledgedEstimate: { type: "integer", optional: true, editable: true },
+			},
+			managed: { estimate: "integer" },
+		},
+	},
+})
+```
+
+The Runtime takes the owner from the signed-in visitor's session. It checks the session on each call. The site decides when to offer an acknowledgement and which amount to save.
+
+- Declare visitor inputs under `fields`. A shorthand field such as `bike: "text"` is required at creation and cannot change later.
+- Set `editable: true` to allow the owner to change a field. Set `optional: true` to allow omission at creation. To clear an editable optional field, pass `null` in `changes`. Reads omit fields with no value.
+- Put staff fields under `managed`. Only a [staff action](/group-walks#confirm-a-date-in-studio) can change them. Omit `managed` for a collection with no staff fields.
+
+Use `create({ key, values })` to submit a request. Reuse the key and values after a lost response. If the visitor inputs differ from the stored values, a retry returns `conflict`. Set `retryOnly: true` if the site can accept a retry but can no longer accept a new request.
+
+Use `createIfAbsent(key, values)` to initialise a record once. The key belongs to one owner in one collection. A retry returns the current record, even if the owner or staff have edited it. Both methods return `{ status: "saved", record }` on success.
+
 ## Query records
 
 The leader page needs the next ten walks led by one person. The site captures `asOf` when the visitor opens the page and reuses it when fetching subsequent pages.
@@ -58,7 +87,7 @@ const page = await site.content.walks.list({
 })
 ```
 
-Published collections are read through `site.content`, which only ever returns published revisions. Ordinary collections, such as bookings, use `site.data`. For those, the site's own code must check who is allowed to see each record.
+Read published revisions through `site.content`. For private collections, `site.data` returns only the signed-in visitor's records.
 
 The query API must protect visibility and preserve the ordering of results.
 
@@ -68,6 +97,29 @@ The query API must protect visibility and preserve the ordering of results.
 - **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`.
 - **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
 - **Tie each page cursor to its query.** The cursor for the next page is only valid for the same environment, collection, filters, and sort order. Check access again for every page. If records change while someone is paging, an item can still move between pages.
+
+### Filter a visitor's history
+
+`site.data.repairs.get(id)` returns one repair. It returns `null` if the visitor signed out, the repair belongs to another rider, or the ID is missing.
+
+```ts title="Read the rider's largest estimates first"
+const query = {
+	where: { bike: "Tourer", estimate: { gte: 10000 } },
+	orderBy: { estimate: "desc" },
+	limit: 10,
+} as const
+
+const page = await site.data.repairs.list(query)
+if (page?.nextCursor) {
+	const next = await site.data.repairs.list({ ...query, cursor: page.nextCursor })
+}
+```
+
+Filter up to 15 fields in `where`. Every condition must match. Use a value for equality or `null` for a missing optional or managed field. A date list must match in full and in order. Text, integers, and dates support `gt`, `gte`, `lt`, and `lte`. The SDK rejects `undefined` filters and bounds before it sends the query.
+
+Sort by up to five text, integer, or date fields in the order you specify. The Runtime breaks ties by ID. Missing values come first in ascending order and last in descending order. Set `limit` to a whole number between 1 and 100.
+
+By default, `list()` returns up to 25 records, newest first. If `page.nextCursor` is present, pass it to `list` to continue that default query. For a custom query, repeat the filters, order, and limit with the cursor. A cursor belongs to one environment, collection, owner, and query. The Runtime returns `null` if the visitor signed out or the query or cursor is invalid.
 
 ### Suggest missing indexes
 
@@ -81,24 +133,29 @@ The two indexes in the example serve different pages. The first lists walks for 
 
 In the club's [booking calendar](/group-walks#confirm-a-date-in-studio), two coordinators open the same pending request. One selects Tuesday, the other Friday. Only the first decision can succeed. The other coordinator must see the confirmed date before taking any further action.
 
-Every record therefore has a version that changes each time it is saved. The caller sends back the version it originally read.
+Every write must change the record's version, including writes by background jobs and migrations. The caller sends back the version it originally read.
 
-The [club's confirmation action](/group-walks#confirm-a-date-in-studio) checks the version twice. The first check detects edits that happened while the coordinator was reviewing the request. The second closes the gap between reading the record and updating it.
+The Runtime checks the version before it calls the [club's staff action](/group-walks#confirm-a-date-in-studio). It checks again when it saves the proposed change. Staff actions and owner edits share one version.
 
-```ts title="Save only if the reviewed booking is still current" {2}
-return site.data.bookings.update(booking.id, {
+The bicycle shop sends back the version displayed with the estimate. The site reads the amount from the repair so the rider cannot supply a different price.
+
+```ts title="Acknowledge the estimate the rider saw"
+const repair = await site.data.repairs.get(id)
+if (!repair) return { status: "missing" }
+if (repair.version !== reviewedVersion) return { status: "conflict" }
+if (repair.values.estimate === undefined) return { status: "invalid" }
+
+return site.data.repairs.update(id, {
 	ifVersion: reviewedVersion,
-	changes: { status: "confirmed", confirmedDate: date },
+	changes: { acknowledgedEstimate: repair.values.estimate },
 })
 ```
 
-The Runtime checks `ifVersion` and saves the change in one database statement. If the version no longer matches, it changes nothing and reports a conflict, or reports that the record is missing. A retry must never bring a deleted record back.
+The Runtime checks ownership and `ifVersion` in the same statement that saves the change. On success, `saved` includes the record with its new version. A stale version returns `conflict`. Show the rider the new estimate before asking for another decision. Never substitute a fresh version for the one the person reviewed.
 
-For this to work, everything that writes to the record has to change its version, including background jobs and migrations. Site code should treat the version as an opaque value. Internally it identifies the environment, the record, the revision, and the [recovery generation](/operations/recovery#restore-a-database). The last of those prevents a version from before a database restore from matching afterwards.
+An owner update returns `missing` for an absent record or another visitor's record. Retrying an update cannot recreate a deleted record. The Runtime returns `forbidden` without a session and `invalid` for an empty patch, invalid value, or field without edit permission. A rejected patch changes nothing.
 
-Site code must keep the version that the person actually saw. If it fetched a new version just before saving, the check would always pass and would protect nothing.
-
-The staff record browser must respect the same restriction on changing `status`. How a site marks a field as [writable only through an action](/decisions#what-still-needs-designing) remains open.
+Treat versions and cursors as opaque. The Runtime signs them with the environment's site secret and binds them to its origin. A restart preserves them. A change of origin or secret invalidates them. Production restores still require a separate [recovery generation](/operations/recovery#restore-a-database) to reject versions issued before a restore under the same origin and secret.
 
 ### When a form may merge changes
 

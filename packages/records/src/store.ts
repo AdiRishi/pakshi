@@ -6,18 +6,21 @@ import {
   planCollections,
   type CollectionTable,
 } from "@repo/schema-plan";
-import { DateTime, Option, Schema } from "effect";
+import { DateTime, Option, Predicate, Schema } from "effect";
 
+import { pageQuery } from "./query.js";
+import { recordTokens, type RecordEnvironment } from "./tokens.js";
 import type {
+  Changes,
   Collection,
   DataConfig,
   PrivateRecord,
   RecordPage,
+  RecordQuery,
   Values,
   WriteResult,
 } from "./types.js";
 
-const pageSize = 25;
 const text = Schema.String.check(Schema.isPattern(/\S/u));
 const isText = Schema.is(text);
 const isId = Schema.is(Schema.String.check(Schema.isUUID(4)));
@@ -51,27 +54,48 @@ function column(name: string) {
 }
 
 function fields(definition: Collection["fields"], managed: boolean) {
-  return Object.entries(definition).map(([name, type]) => ({
-    name,
-    column: column(name),
-    type,
-    managed,
-  }));
+  return Object.entries(definition).map(([name, field]) => {
+    const {
+      type,
+      optional = false,
+      editable = false,
+    } = Predicate.isString(field) ? { type: field } : field;
+    return { name, column: column(name), type, managed, editable, required: !managed && !optional };
+  });
 }
 
-function collection(db: D1Database, name: string, definition: Collection) {
+function patch(writable: ReturnType<typeof fields>) {
+  if (!writable.length) return Schema.Never;
+  return Schema.Struct(
+    Object.fromEntries(
+      writable.map(({ name, type, required }) => [
+        name,
+        Schema.optionalKey(required ? schemas[type] : Schema.NullOr(schemas[type])),
+      ]),
+    ),
+  ).check(Schema.isMinProperties(1));
+}
+
+function collection(
+  db: D1Database,
+  name: string,
+  definition: Collection,
+  tokens: ReturnType<typeof recordTokens>,
+) {
   const table = recordTable(name);
   const visitor = fields(definition.fields, false);
-  const staff = fields(definition.managed, true);
+  const staff = fields(definition.managed ?? {}, true);
   const all = [...visitor, ...staff];
   const create = Schema.Struct(
-    Object.fromEntries(visitor.map(({ name, type }) => [name, schemas[type]])),
+    Object.fromEntries(
+      visitor.map(({ name, type, required }) => [
+        name,
+        required ? schemas[type] : Schema.optionalKey(schemas[type]),
+      ]),
+    ),
   );
-  const update = Schema.Struct(
-    Object.fromEntries(staff.map(({ name, type }) => [name, Schema.optionalKey(schemas[type])])),
-  ).check(Schema.isMinProperties(1));
 
-  function record(row: Row): PrivateRecord {
+  async function record(row: Row): Promise<PrivateRecord> {
     const values = new Map<string, Values[string]>();
     for (const field of all) {
       const value = row[field.column];
@@ -81,13 +105,17 @@ function collection(db: D1Database, name: string, definition: Collection) {
     return {
       id: row.id,
       owner: row.owner,
-      version: row.version,
+      version: await tokens.sign(["version", name, row.id], row.version),
       createdAt: row.created_at,
       values: Object.fromEntries(values),
     };
   }
 
-  async function checkLegacy() {
+  async function checkLegacy(columns: ReadonlySet<string>) {
+    for (const field of visitor) {
+      if (!field.required && columns.has(field.column))
+        throw new IncompatibleSchema(`data.${name}.${field.name}`, "was a staff field");
+    }
     const validators = all.map(({ name, column, type }) => ({
       name,
       column,
@@ -109,16 +137,25 @@ function collection(db: D1Database, name: string, definition: Collection) {
   return {
     table,
     record,
+    columns: new Map(
+      all.map((field) => [field.name, { ...field, valid: Schema.is(schemas[field.type]) }]),
+    ),
+    createDefaults: Object.fromEntries(
+      visitor.filter((field) => !field.required).map(({ name }) => [name, null] as const),
+    ),
     decodeCreate: Schema.decodeUnknownOption(create, { onExcessProperty: "error" }),
-    decodeUpdate: Schema.decodeUnknownOption(update, { onExcessProperty: "error" }),
+    decodeStaff: Schema.decodeUnknownOption(patch(staff), { onExcessProperty: "error" }),
+    decodeOwner: Schema.decodeUnknownOption(patch(visitor.filter((field) => field.editable)), {
+      onExcessProperty: "error",
+    }),
     schema: {
       name: `data.${name}`,
       table,
-      fields: all.map(({ name, type, column, managed }) => ({
+      fields: all.map(({ name, type, column, managed, required }) => ({
         name,
-        definition: type,
-        required: !managed,
-        column: { name: column, type: type === "integer" ? "INTEGER" : "TEXT", notNull: !managed },
+        definition: managed || required ? type : `visitor:${type}`,
+        required,
+        column: { name: column, type: type === "integer" ? "INTEGER" : "TEXT", notNull: required },
       })),
       checkLegacy,
       systemColumns: [
@@ -137,18 +174,19 @@ function collection(db: D1Database, name: string, definition: Collection) {
   };
 }
 
-function encode(values: Partial<Values>) {
+function encode(values: Partial<Changes>) {
   return Object.entries(values).map(([name, value]) => ({
     column: column(name),
     value: Array.isArray(value) ? JSON.stringify(value) : value,
   }));
 }
 
-export function makeRecords(db: D1Database, config: DataConfig) {
+export function makeRecords(db: D1Database, config: DataConfig, environment: RecordEnvironment) {
+  const tokens = recordTokens(environment);
   const collections = new Map(
     Object.entries(config.collections).map(([name, definition]) => [
       name,
-      collection(db, name, definition),
+      collection(db, name, definition, tokens),
     ]),
   );
 
@@ -164,20 +202,26 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     name: string,
     key: string,
     values: Values,
-    retryOnly = false,
+    mode: "create" | "retryOnly" | "ifAbsent" = "create",
   ): Promise<WriteResult> {
     if (!isText(owner)) return { status: "forbidden" };
     const target = collections.get(name);
     if (!target) return { status: "missing" };
     const input = target.decodeCreate(values);
     if (!isText(key) || Option.isNone(input)) return { status: "invalid" };
-    const entries = encode(input.value);
-    if (!retryOnly) {
-      const columns = entries.map((entry) => entry.column);
+    const entries = encode({ ...target.createDefaults, ...input.value });
+    if (mode !== "retryOnly") {
+      const columns = [
+        "id",
+        "owner",
+        "idempotency_key",
+        "version",
+        "created_at",
+        ...entries.map((entry) => entry.column),
+      ];
       const row = await db
-        .prepare(`INSERT INTO ${target.table}
-        (id, owner, idempotency_key, version, created_at, ${columns.join(", ")})
-        VALUES (?, ?, ?, ?, ?, ${columns.map(() => "?").join(", ")})
+        .prepare(`INSERT INTO ${target.table} (${columns.join(", ")})
+        VALUES (${columns.map(() => "?").join(", ")})
         ON CONFLICT (owner, idempotency_key) DO NOTHING RETURNING *`)
         .bind(
           crypto.randomUUID(),
@@ -188,54 +232,50 @@ export function makeRecords(db: D1Database, config: DataConfig) {
           ...entries.map((entry) => entry.value),
         )
         .first<Row>();
-      if (row) return { status: "saved", record: target.record(row) };
+      if (row) return { status: "saved", record: await target.record(row) };
     }
     const existing = await db
       .prepare(`SELECT * FROM ${target.table} WHERE owner = ? AND idempotency_key = ?`)
       .bind(owner, key)
       .first<Row>();
     if (!existing) return { status: "invalid" };
-    if (entries.some((entry) => existing[entry.column] !== entry.value)) {
+    if (mode !== "ifAbsent" && entries.some((entry) => existing[entry.column] !== entry.value)) {
       return { status: "conflict" };
     }
-    return { status: "saved", record: target.record(existing) };
+    return { status: "saved", record: await target.record(existing) };
   }
 
   async function list(
     name: string,
     owner: string | null,
-    cursor?: string,
+    input: RecordQuery | string = {},
   ): Promise<RecordPage | null> {
     const target = collections.get(name);
     if (!target || (owner !== null && !isText(owner))) return null;
-    const conditions: string[] = [];
-    const params: string[] = [];
-    if (owner !== null) {
-      conditions.push("owner = ?");
-      params.push(owner);
-    }
-    if (cursor !== undefined) {
-      if (!isId(cursor)) return null;
-      conditions.push(`(created_at, id) < (
-        SELECT created_at, id FROM ${target.table} WHERE id = ?${owner === null ? "" : " AND owner = ?"}
-      )`);
-      params.push(cursor);
-      if (owner !== null) params.push(owner);
-    }
-    const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
-    const query = db.prepare(`SELECT * FROM ${target.table} ${where}
-      ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1}`);
-    const { results } = await query.bind(...params).all<Row>();
-    const items = results.slice(0, pageSize).map(target.record);
-    return { items, nextCursor: results.length > pageSize ? (items.at(-1)?.id ?? null) : null };
+    const query = await pageQuery(target.columns, tokens, name, owner, input);
+    if (!query) return null;
+    const { results } = await db
+      .prepare(`SELECT * FROM ${target.table} ${query.sql}`)
+      .bind(...query.params)
+      .all<Row>();
+    const items = await Promise.all(results.slice(0, query.limit).map(target.record));
+    const last = results[query.limit - 1];
+    const nextCursor = last && results.length > query.limit ? await query.next(last) : null;
+    return { items, nextCursor };
   }
 
-  async function get(name: string, id: string): Promise<PrivateRecord | null> {
+  async function get(
+    name: string,
+    id: string,
+    owner: string | null = null,
+  ): Promise<PrivateRecord | null> {
     const target = collections.get(name);
-    if (!target || !isId(id)) return null;
+    if (!target || !isId(id) || (owner !== null && !isText(owner))) return null;
     const row = await db
-      .prepare(`SELECT * FROM ${target.table} WHERE id = ?`)
-      .bind(id)
+      .prepare(
+        `SELECT * FROM ${target.table} WHERE id = ?${owner === null ? "" : " AND owner = ?"}`,
+      )
+      .bind(id, ...(owner === null ? [] : [owner]))
       .first<Row>();
     return row && target.record(row);
   }
@@ -244,21 +284,30 @@ export function makeRecords(db: D1Database, config: DataConfig) {
     name: string,
     id: string,
     version: string,
-    changes: Values,
+    changes: Changes,
+    owner: string | null = null,
   ): Promise<WriteResult> {
+    if (owner !== null && !isText(owner)) return { status: "forbidden" };
     const target = collections.get(name);
     if (!target || !isId(id)) return { status: "missing" };
-    const input = target.decodeUpdate(changes);
+    const input = owner === null ? target.decodeStaff(changes) : target.decodeOwner(changes);
     if (!isText(version) || Option.isNone(input)) return { status: "invalid" };
+    const expected = await tokens.read(["version", name, id], version);
     const entries = encode(input.value);
     const assignments = entries.map((entry) => entry.column + " = ?");
     const saved = await db
       .prepare(`UPDATE ${target.table} SET version = ?, ${assignments.join(", ")}
-        WHERE id = ? AND version = ? RETURNING *`)
-      .bind(crypto.randomUUID(), ...entries.map((entry) => entry.value), id, version)
+        WHERE id = ? AND version = ?${owner === null ? "" : " AND owner = ?"} RETURNING *`)
+      .bind(
+        crypto.randomUUID(),
+        ...entries.map((entry) => entry.value),
+        id,
+        expected,
+        ...(owner === null ? [] : [owner]),
+      )
       .first<Row>();
-    if (saved) return { status: "saved", record: target.record(saved) };
-    return { status: (await get(name, id)) ? "conflict" : "missing" };
+    if (saved) return { status: "saved", record: await target.record(saved) };
+    return { status: (await get(name, id, owner)) ? "conflict" : "missing" };
   }
 
   return { plan, initialize: () => initializeCollections(db, plan), create, list, get, update };
