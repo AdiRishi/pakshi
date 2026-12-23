@@ -3,7 +3,7 @@ title: "Hosting and isolation"
 description: "How standalone and managed deployments keep each site's code, data, and credentials isolated across production and previews."
 ---
 
-A preview and the live site can run the same build and accept the same submission key. Both can return valid receipts even if a configuration error sends both enquiries to the production inbox.
+The club tests a new question on its [group enquiry form](/group-walks#let-the-organisers-change-the-questions). A test enquiry and a real enquiry both return receipts. If both appear in the production inbox, the preview has just written to the live database. Checking the receipts alone would miss the error.
 
 The hostname selects the Site Worker. The host controls which Runtime that Worker can call. Neither site code nor a visitor can override that connection with a header, an SDK argument, or a setting in an uploaded build.
 
@@ -78,7 +78,9 @@ Claiming a project does not prove that someone controls its domain. The host ver
 
 ## Connect a provider
 
-A site says which kind of service it needs, such as payments. Someone with permission to set up providers then connects a real account to **one environment**, using Studio, the CLI, or another staff client.
+The club can [sell an audio walk](/audio-walks#sell-one-recording) through a provider that supports one-off charges. If it adds a monthly pass, that same merchant account must support renewals or the club needs another provider.
+
+The site declares which capabilities it needs. Someone with permission to set up providers then connects a real account to **one environment**, using Studio, the CLI, or another staff client.
 
 The host receives the credentials privately and asks the adapter to verify the account and its capabilities. The staff API can then show which account is connected, what it can do, and whether setup is complete. It never shows the secret again. Only the Runtime and its adapter can use these credentials, and they must never appear in source code, build inputs, logs of any kind, or the Site Worker.
 

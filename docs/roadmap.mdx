@@ -3,14 +3,14 @@ title: "Implementation roadmap"
 description: "Start with one enquiry, deploy the same site on both hosts, then give a team the tools to operate it. The full product includes Pakshi Cloud."
 sidebar:
   label: "Implementation roadmap"
-  order: 4
+  order: 6
 ---
 
-The first three stages follow one form submission through the SDK, the Runtime, and the staff API. The order exposes integration failures early. Adjust the sequence, package boundaries, and parallel work as the implementation develops.
+The [club's first request](/product) is an editable listing. For the implementation, start with its [group enquiry](/group-walks#add-a-form-to-the-existing-site). A single submission exercises the SDK, the Runtime, storage, and the staff API before the team needs a working editor.
 
 ## Stage 1. Deliver one form submission
 
-Build enough of Pakshi that a visitor can request five places on a course and a staff member can read that request.
+Build enough of Pakshi that a visitor can request a private walk for five people and a staff member can read that request.
 
 Exercise the [project generator](/capabilities/starter#what-the-generator-creates), CLI, and SDK as packaged distributions. Create a site outside the Pakshi repository. Run it locally with a real Runtime and database. Staff read the request through the staff API, because Studio does not exist yet.
 
@@ -30,9 +30,9 @@ Start [testing managed hosting on Cloudflare](/contributing/verification) while 
 
 ## Stage 3. Let a team run its site
 
-Add content editing, media uploads, Studio, and custom domains. An editor should be able to correct a course title, preview the change, and publish it without an agent. Build Studio on the staff API, so that a custom admin app can do everything Studio can.
+Add content editing, media uploads, Studio, and custom domains. An editor should be able to change the meeting point for Harbour Loop, preview the change, and publish it without an agent. Build Studio on the staff API, so that a custom admin app can do everything Studio can.
 
-**This stage is done when** a real team can run a course catalogue and an inbox on its own domain. A coordinator can find a request even if the notification email failed. A developer can redesign the catalogue without losing an editor's corrections. An operator can [investigate a problem and recover the data](/operations/recovery).
+**This stage is done when** a real team can run a calendar of walks and an inbox on its own domain. A coordinator can find a request even if the notification email failed. A developer can redesign the calendar without losing an editor's corrections. An operator can [investigate a problem and recover the data](/operations/recovery).
 
 This is the first release for a team outside the project. Use their experience to prioritise the remaining work.
 
@@ -40,9 +40,9 @@ This is the first release for a team outside the project. Use their experience t
 
 Work can proceed in parallel once the shared contracts are in place. For example, an offer for personal access depends on site sign-in, while a guest order can proceed independently.
 
-**Custom applications.** Add sign-in for site users, private records, and staff actions, so that Abhyas can offer each customer a booking history. Then add scheduled jobs with time zones, and workflows that keep running across releases.
+**Custom applications.** Add sign-in for site users, private records, and staff actions, so that Weekend Walks can show visitors their own bookings. Then add scheduled jobs with time zones, and workflows that keep running across releases.
 
-**Commerce.** Start with one recording for sale through one payment provider. Prove that a buyer who closes the browser after paying still gets access. Then add regional providers, subscriptions, carts, stock, orders, and shipping. A customer who both buys a recording and subscribes to a membership that includes it must keep the recording when the membership ends.
+**Commerce.** Sell [one audio walk](/audio-walks) through one provider. Verify that the recipient can play the walk even when the buyer closes the browser after paying. Then add regional providers, subscriptions, carts, stock, orders, and shipping. A listener who buys Harbour Loop and then subscribes to the library must keep Harbour Loop when the membership ends.
 
 **Managed hosting.** Accept builds from a developer's machine, the team's CI, and Pakshi's own CI. Add project transfer and source recovery. Open anonymous previews only when isolation, expiry, and spending limits have been shown to work.
 
@@ -50,6 +50,8 @@ Work can proceed in parallel once the shared contracts are in place. For example
 
 ## The final test
 
-Follow the complete story in [What Pakshi does](/product). An owner starts with a brief and the public link. Staff edit the site, and customers make bookings and purchases. A different agent then recovers the source, adds a field, and publishes. Check that existing data, scheduled work, and a rollback all behave correctly.
+Start with the [owner's brief](/product). Publish a walk, change the meeting point in Studio, confirm a group booking, and buy the audio walk. Leave a scheduled job pending. Then have [a second agent recover the live source](/audio-walks#a-different-agent-takes-over), add a distance field, and deploy a new calendar.
 
-Then repeat it with a business that works differently from a training company. If you have to change Pakshi to support that business's rules, one of Abhyas's rules has probably leaked into the framework.
+Place an order during the rollout and roll back the calendar. Check the meeting point, booking, audio access, journal entries, and order. Verify that the scheduled job still runs.
+
+Repeat the handoff for another business, such as a repair shop that takes drop-off requests and gives customers a private repair history. If it needs a change to Pakshi's core to enforce its own rules, check whether the framework assumes the club's booking policy.

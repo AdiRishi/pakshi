@@ -3,17 +3,35 @@ title: "Editing and publication"
 description: "Content keeps drafts private, publishes the revision staff reviewed, and schedules cache invalidation when public content changes."
 ---
 
-An editor corrects a course title. Saving the draft leaves the public catalogue and course page unchanged. Once the editor publishes, new reads from the Runtime return the correction. Cached pages may still show the previous title until invalidation or expiry. A later redesign must preserve the correction.
+The [first version of Weekend Walks](/product#the-first-page) gives organisers three fields. Adding a second walk takes no code. A staff member enters a title, start time, and meeting point in Studio. Both walks appear in the calendar once published.
 
 ## What code decides and what staff decide
 
-The site author defines the structure in code. Staff fill it in.
+The club wants to add descriptions, photos, and highlights along each route. Some walks stop at a café. Others cross open country. The agent could add a field for every possible stop, but the editors need to decide how many stops a walk has and in what order they appear.
 
-- **Fields** hold individual values, such as a course title or a hero image.
-- **References** point to shared records, such as an instructor who appears on several courses.
-- **Blocks** are sections that staff can add, remove, and reorder. The author defines each type of block and how it looks.
+The agent keeps the fields the calendar needs and gives the rest of the page an ordered list of blocks. Enabling Media lets organisers upload their own photos.
 
-Staff can add another testimonial without any new code. A completely new kind of block needs the author, because the site has to know how to display it. Layout and styling always stay in the site's code. We do not provide a freeform page builder.
+```ts title="Fields on a walk"
+fields: {
+	title: text(),
+	startsAt: datetime(),
+	meetingPoint: text(),
+	body: blocks([directions, photo, stop]),
+}
+```
+
+The agent implements a React component for each block. An organiser can now assemble the detail page in Studio.
+
+```text title="Harbour Loop"
+Directions    Take the path along the east wall.
+Photo         The old ferry landing
+Stop          Look for the high-water mark on the wall.
+Stop          Follow the quay to the fish market.
+```
+
+Moving the photo below the first stop is a staff edit. Adding an interactive map requires a new block definition and a renderer. The site author controls layout and styling. Studio offers only the blocks the site can display.
+
+When several walks share a leader, the club can [reference one profile](/architecture/data#define-a-collection) instead of copying the biography onto every page. The same publication rules apply to that profile.
 
 ## Who can see drafts
 
@@ -27,7 +45,7 @@ A collection becomes publishable when its definition includes [`publishing: true
 
 The SDK exposes publishable collections only through `site.content`. A second, unrestricted path through `site.data` would let a missing filter expose drafts.
 
-The visibility rule covers every route to the content, including lists, single lookups, references from other entries, and media files. If a published course refers to an unpublished instructor, the public result shows no instructor. It never falls back to the draft.
+The visibility rule covers every route to the content, including lists, single lookups, references from other entries, and media files. If a published walk refers to an unpublished leader, the public result shows no leader. It never falls back to the draft.
 
 ### Media
 
@@ -37,8 +55,10 @@ Media retains files referenced by any recoverable revision. Disabling uploads pr
 
 ## Publish the revision that was reviewed
 
+An organiser corrects the meeting point on Harbour Loop. Saving the draft leaves the public calendar unchanged. When the organiser chooses **Publish**, Studio sends the version the organiser reviewed.
+
 ```ts title="Staff client"
-await staff.content.courses.publish(courseId, {
+await staff.content.walks.publish(walkId, {
 	ifVersion: reviewedVersion,
 })
 ```
@@ -57,7 +77,7 @@ An ordinary field update must never change whether something is published. Other
 
 A static page makes no Pakshi calls. Enabling Content or Auth must not add a session check or a database query to every page view.
 
-For dynamic pages, the site author separates public data from personal data. On a learner's dashboard, the list of courses is the same for everyone and can be cached. The learner's progress is private and has to be read each time.
+For dynamic pages, the site author separates public data from personal data. On the club's audio page, everyone sees the same list of available walks. The listener's [journal](/audio-walks#remember-the-last-stop) is private. The site can cache the list and read the journal separately for each request.
 
 ### What can be cached
 
@@ -69,8 +89,8 @@ For dynamic pages, the site author separates public data from personal data. On 
 
 ### Refresh pages after publishing
 
-When something is published, every cached page that shows it has to be refreshed. A course page depends on that course and its instructor. The catalogue depends on the whole collection, because a newly published course has to appear on a page that never mentioned it before. When caching a page, the site records dependencies on individual records and on collection queries. [EmDash route caching](https://docs.emdashcms.com/deployment/route-caching/) illustrates how dependency tags support this. Saving a draft leaves the cache intact.
+When something is published, every cached page that shows it has to be refreshed. A walk page depends on that walk and its leader. The calendar depends on the whole collection. A newly published walk can become the next departure even though the previous homepage never listed it. When caching a page, the site records dependencies on individual records and on collection queries. [EmDash route caching](https://docs.emdashcms.com/deployment/route-caching/) illustrates how dependency tags support this. Saving a draft leaves the cache intact.
 
 The Runtime schedules invalidation as a [delivery](/architecture/execution#follow-one-delivery). With Cloudflare's Workers Cache, a page can [only be purged by the Worker entrypoint that cached it](https://developers.cloudflare.com/workers/cache/purge/). The Runtime therefore cannot purge the site's pages itself. The Runtime requests a purge through an authenticated call to the Site Worker. The entrypoint that cached the page must perform the purge. The site integration also invalidates the underlying data, or the next render can cache the old content again.
 
-If saving the refresh work fails, publishing fails too. If the purge fails after commit, the new revision stays live and the Runtime retries the delivery. The site integration sets an expiry on every cached item. A slow render can repopulate the cache after a purge, and [Workers KV updates](https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency) can take a minute or more to propagate. Content that has to disappear immediately when it is withdrawn must not use a shared cache.
+After commit, new reads from the Runtime return the corrected meeting point. Cached pages may still show the ferry steps until invalidation or expiry. If saving the refresh work fails, publishing fails too. If the purge fails after commit, the new revision stays live and the Runtime retries the delivery. The site integration sets an expiry on every cached item. A slow render can repopulate the cache after a purge, and [Workers KV updates](https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency) can take a minute or more to propagate. Content that has to disappear immediately when it is withdrawn must not use a shared cache.

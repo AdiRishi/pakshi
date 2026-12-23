@@ -8,10 +8,13 @@ The team owns the application code. Staff can run the site through Studio, and a
 
 ## Read the specification
 
-1. [What Pakshi does](https://adirishi.github.io/pakshi/product/) describes the problem and follows one site from its first brief to a redesign by a different agent.
-2. [System architecture](https://adirishi.github.io/pakshi/system/) explains the two Workers behind every site and what each one is trusted with.
-3. [Design decisions](https://adirishi.github.io/pakshi/decisions/) gives the reasons for the main choices and lists what still needs testing.
-4. [The implementation roadmap](https://adirishi.github.io/pakshi/roadmap/) suggests an order for building it.
+Follow Weekend Walks, a fictional walking club, as its site grows.
+
+1. [Publish the first walk](https://adirishi.github.io/pakshi/product/). An organiser changes a meeting point without a code release.
+2. [Take group bookings](https://adirishi.github.io/pakshi/group-walks/). The agent starts with Forms, adds email, then builds a calendar with the club's own approval rules.
+3. [Sell an audio walk](https://adirishi.github.io/pakshi/audio-walks/). The club adds a subscription and physical orders without changing how the player checks access.
+
+[System architecture](https://adirishi.github.io/pakshi/system/) explains how the code runs. For implementation, see the [roadmap](https://adirishi.github.io/pakshi/roadmap/) and [design decisions](https://adirishi.github.io/pakshi/decisions/).
 
 The [start page](https://adirishi.github.io/pakshi/) lists which page to read for each kind of task. Coding agents can use the [machine-readable index](https://adirishi.github.io/pakshi/llms.txt).
 

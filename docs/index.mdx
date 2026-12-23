@@ -6,33 +6,34 @@ sidebar:
   order: 0
 ---
 
-This specification is for engineers and agents implementing Pakshi. The SDK and CLI examples describe the intended interfaces. The [repository README](https://github.com/AdiRishi/pakshi#work-locally) lists the commands that work today.
+A team gives a coding agent a brief and a link to Pakshi. The agent builds a TanStack Start application and writes the rules unique to that business. It can add content editing, forms, sign-in, and payments through the same TypeScript SDK.
 
-A team gives a coding agent a brief and one link. The agent writes a complete TanStack Start application, including its server logic. Pakshi supplies the capabilities that sites would otherwise have to integrate individually.
+Staff use Studio to run the site after launch. The team keeps the source and can deploy it in its own Cloudflare account or on Pakshi Cloud.
 
-- The **SDK** gives site code typed operations for the modules the author enables, such as Forms or Payments.
-- The **Runtime** executes those operations in a separate Worker with access to the site's database and provider credentials.
-- **Studio** lets staff manage content, enquiries, and other site records. Teams can build their own admin app with the same staff API.
-- **Pakshi Cloud** hosts sites and manages deployments. Its web app, **Console**, manages organizations, projects, and hosting. Teams can also deploy directly to their own Cloudflare account.
+## How a site grows
 
-## Read these first
+Weekend Walks is a fictional walking club. Its first request is a page the organisers can update themselves. Each chapter follows the same site as the club asks for something new. The examples illustrate the proposed SDK and CLI.
 
 <CardGroup cols={2}>
-  <Card title="1. What Pakshi does" href="/product" icon="book-open">
-    Follow Abhyas from the owner's brief through launch and a redesign by a different agent.
+  <Card title="1. Publish the first walk" href="/product" icon="book-open">
+    The meeting point changes. An organiser updates it once in Studio, and every page reads the correction.
   </Card>
-  <Card title="2. System architecture" href="/system" icon="network">
-    The two Workers behind every site, what each one is trusted with, and what changes between hosts.
+  <Card title="2. Take group bookings" href="/group-walks" icon="calendar">
+    Start with a shared inbox. Add email, sign-in, and a calendar where coordinators confirm dates.
   </Card>
-  <Card title="3. Design decisions" href="/decisions" icon="scale">
-    What we chose, why we chose it, and which assumptions still need testing on Cloudflare.
+  <Card title="3. Sell an audio walk" href="/audio-walks" icon="headphones">
+    Sell one recording, add a monthly pass, then let guests order a printed map through the same checkout.
   </Card>
-  <Card title="4. Implementation roadmap" href="/roadmap" icon="map">
-    Start with one enquiry that staff can read, then run the same site on both hosts.
+  <Card title="4. See how it runs" href="/system" icon="network">
+    Trace a request through the two Workers and see why a redesign leaves purchases and bookings intact.
   </Card>
 </CardGroup>
 
-The [glossary](/glossary) defines the terms that every page uses, such as host, environment, and release.
+## Building Pakshi
+
+The [implementation roadmap](/roadmap) starts with one form submission that reaches staff. The [design decisions](/decisions) explain the trade-offs behind the architecture and which assumptions still need testing. The [glossary](/glossary) defines the terms used across the specification.
+
+The [repository README](https://github.com/AdiRishi/pakshi#work-locally) lists the commands that work today.
 
 ## Find the page for a task
 

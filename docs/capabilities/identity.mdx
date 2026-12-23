@@ -3,7 +3,7 @@ title: "Identity and permissions"
 description: "Site users, customers, and staff have distinct identities. Access depends on the operation, environment, and caller's current permissions."
 ---
 
-Priya edits courses for one school and also buys a recording from it, using the same email address for both. When she leaves the school, her next attempt to edit a course must fail. She must still be able to watch the recording she bought, and she must keep her staff role at a second school.
+A walk leader edits the club's calendar and buys an audio walk using the same email address. When the leader leaves the team, their next attempt to publish a walk must fail. They must still be able to play the audio they bought and edit a second club's calendar if they work there.
 
 Pakshi records staff permissions and purchase grants separately. A matching email address establishes neither.
 
@@ -11,10 +11,10 @@ Pakshi records staff permissions and purchase grants separately. A matching emai
 
 | Question | Who answers it |
 | --- | --- |
-| Can Priya see this booking? | The site's code, by comparing the signed-in user with the booking's owner. |
-| Can she watch this recording? | The Access module, by checking what her customer record is entitled to. |
-| Can she publish a course? | The Content module, by checking her current staff permissions in this environment. |
-| Can she deploy the site? | The host, by checking her role in the project and the permissions of her login. |
+| Can the visitor see a group booking? | The site's code, by comparing the signed-in user with the booking's owner. |
+| Can the listener play Harbour Loop? | The Access module, by checking what the customer record is entitled to. |
+| Can the editor publish a walk? | The Content module, by checking current staff permissions in this environment. |
+| Can the developer deploy the site? | The host, by checking the project role and login permissions. |
 
 ## Users and customers
 
@@ -41,7 +41,7 @@ On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. If Abhyas wants only certain staff to confirm bookings, it keeps that list in its own data, using the staff ID that Pakshi provides. The [restriction on editing a booking status directly](/decisions#what-still-needs-designing) still needs a design.
+Pakshi does not know about a site's own roles. Weekend Walks keeps its own list of coordinators, keyed by the staff ID that Pakshi provides. An editor who can publish a walk may have no authority to confirm bookings. The [restriction on editing a booking status directly](/decisions#what-still-needs-designing) still needs a design.
 
 ### Custom staff screens and actions
 
@@ -49,7 +49,7 @@ A site author can build extra admin screens. The host must isolate site-authored
 
 A screen inside a frame never receives the staff session. It sends its request to the Studio page through a small message interface that checks where the message came from, and Studio makes the call.
 
-When a screen calls an action in the site, such as confirming a booking, the call goes through the Runtime.
+When a coordinator [chooses Friday on the booking calendar](/group-walks#confirm-a-date-in-studio), the call goes through the Runtime.
 
 1. The Runtime checks the staff member's session and permissions.
 2. It calls the site's action over a private connection, and passes the action being performed and a staff ID that is only meaningful on this site. It must not pass the person's Pakshi Cloud account ID.
