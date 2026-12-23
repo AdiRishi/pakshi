@@ -3,12 +3,7 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
-import {
-  deliveryHistory,
-  makeDelivery,
-  type DeliveryProvider,
-  type Message,
-} from "../../src/index.ts";
+import { makeDelivery, type DeliveryProvider, type Message } from "../../src/index.ts";
 
 declare global {
   namespace Cloudflare {
@@ -26,8 +21,6 @@ it.effect("only the saved receipt gets a webhook even when another write interve
     const db = env.DB;
     const email = makeDelivery(db, "email", { send: () => Effect.void });
     const webhook = makeDelivery(db, "webhook", { send: () => Effect.void });
-    const history = deliveryHistory(db, "webhook");
-    expect(yield* history.status(message.receipt)).toBeNull();
     yield* email.initialize();
     yield* webhook.initialize();
     yield* Effect.promise(() =>
@@ -41,8 +34,8 @@ it.effect("only the saved receipt gets a webhook even when another write interve
     );
 
     yield* webhook.drain();
-    expect(yield* history.status("W-105")).toBeNull();
-    expect(yield* history.status(message.receipt)).toEqual({
+    expect(yield* webhook.status("W-105")).toBeNull();
+    expect(yield* webhook.status(message.receipt)).toEqual({
       status: "sent",
       attempts: 1,
       error: null,
