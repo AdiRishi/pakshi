@@ -144,6 +144,8 @@ Before contacting the provider, Payments must preserve an independent copy of th
 
 After recovery, the Runtime verifies the caller again. A user signs in again. A guest presents the original guest credential. If the caller is authorised and the original session is still payable, Payments returns it. If identity or payment status is uncertain, Payments keeps the attempt pending for review. A replacement requires evidence that the original can no longer be paid and has no pending or successful charge.
 
+For a cart, the payment attempt points to the accepted quote and cart revision in private R2 storage. Checkout checks the original buyer, recipient, prices, physical items and gift credit before rebuilding missing holds. It never calculates a replacement quote. If stock, credit or fulfilment records conflict, Checkout withholds the payment action. A verified payment stays paid with fulfilment pending while the operator reconciles the records.
+
 ### Operator procedure
 
 <Steps>
