@@ -1,6 +1,6 @@
 ---
 title: "Records and concurrent writes"
-description: "How a site defines its data, how the Runtime stores and queries it, and how writes stay safe when several people edit at once."
+description: "Collection definitions determine storage and visibility. Version checks protect concurrent edits, while shared counters protect capacity."
 ---
 
 Abhyas publishes courses and keeps bookings private. A course can have a draft that the public must never see. A booking has no draft, but the site must decide which users can see it. Both start as TypeScript collection definitions.

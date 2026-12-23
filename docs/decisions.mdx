@@ -1,24 +1,24 @@
 ---
 title: "Design decisions"
-description: "What we chose, why we chose it, what would change our minds, and what has not been tested on Cloudflare yet."
+description: "Why Pakshi separates application code from the Runtime, supports two hosts, and starts with D1. Some choices still need live verification."
 sidebar:
   label: "Design decisions"
   order: 3
 ---
 
-This page records the larger choices behind Pakshi and the reasons for them. Read it before you replace one of these choices with an alternative, because we have probably considered that alternative already. Where measurements or tests could change a decision, the section says which ones.
+Two constraints shape the architecture. Site authors need the freedom to implement business rules in their own server code. Teams must be able to run the same application with or without Pakshi Cloud.
 
 ## Build our own framework
 
-Payload and Medusa are both good open-source products, and an earlier attempt at this problem patched Payload to run on Cloudflare. That work was awkward, because Payload assumes a different kind of host and its commerce features are limited.
+[Offload CMS](https://github.com/AdiRishi/offload-cms) adapted Payload for TanStack Start on Cloudflare Workers. Maintaining a patched CMS tied unrelated capabilities, including regional payment integrations, to Payload's data model. A Pakshi site can sell a recording without adopting a CMS or a full storefront.
 
-Pakshi is therefore a new framework designed for Cloudflare Workers. It borrows ideas from both products. Payload shows how to define content types in code and let staff fill them in. Medusa shows how to separate commerce into modules and how to let applications react to events. Both are MIT licensed, so we can also reuse specific pieces of code where they fit.
+Pakshi borrows code-defined fields and blocks from Payload and independent commerce modules and event handlers from Medusa. [Offload's payment integrations](/capabilities/payments#what-an-adapter-must-do) provide a starting point for the regional adapters.
 
 ## Support standalone and managed hosting from the start
 
 Some teams will want Pakshi Cloud to run everything. Others will want to avoid the cost or the dependency and use their own Cloudflare account. Both must be able to run the same site code.
 
-This is why the Runtime cannot depend on Pakshi Cloud. If we built Pakshi Cloud first, that dependency would creep in and be hard to remove. The [roadmap](/roadmap) puts standalone hosting first for the same reason.
+This is why the Runtime cannot depend on Pakshi Cloud. Deploying a site into a team's own account first exposes dependencies on hosted services while they are still cheap to remove. The [roadmap](/roadmap) puts standalone hosting first for the same reason.
 
 ## Run the site and the Runtime as two Workers
 
@@ -30,47 +30,49 @@ We considered putting everything in one Worker for standalone sites. We rejected
 
 ## Let site authors write ordinary server code
 
-An early design had site authors declare their permission rules, and Pakshi enforced them. We dropped it. The site already has a complete backend, so a rule such as "coordinators can confirm bookings" is simpler to write in TypeScript than in a rules language that we would have to invent and maintain.
+An early design had site authors declare their permission rules, and Pakshi enforced them. We dropped it. The Site Worker already provides a complete backend, so a rule such as "coordinators can confirm bookings" is simpler to write in TypeScript than in a rules language that we would have to invent and maintain.
 
 Pakshi protects its own infrastructure and the guarantees of its own modules. The site is responsible for its business rules.
 
 ## Use D1, with one database for each environment
 
-Each environment gets its own D1 database, and Cloudflare can create these through an API. Separate databases mean that a mistake in one site cannot expose another site's data. They also let each site upgrade on its own schedule. An operator can choose Postgres for a site that needs it.
+Each environment gets its own D1 database by default. Separate databases isolate schema changes and let each site upgrade independently. The publisher must bind the database to the correct Runtime. On managed hosting, the [SDK gateway](/operations/hosting#verify-the-runtime-connection) must route each site to that Runtime. An operator can choose Postgres for a site that needs it.
 
-The serious alternative was one SQLite-backed Durable Object for each environment. It offers real transactions, and the code runs beside its data. It was a close call, and we stayed with D1 for these reasons.
+A SQLite-backed Durable Object per environment would run the code beside its data and allow synchronous transactions. D1 gives operators database tooling they would otherwise have to provide themselves. Before changing storage, first eliminate redundant round trips.
 
-- Most of the slow operations in our prototypes were slow because they made too many queries. Joining and batching those queries fixed them.
-- D1 comes with more of the database tooling that we would otherwise have to build.
-- If distance to the database becomes a problem, we can call the Runtime through its default `fetch()` handler, which makes it eligible for Cloudflare's [Smart Placement](https://developers.cloudflare.com/workers/configuration/placement/). The SDK would not change.
+In a local Better Auth prototype, enabling [database joins](https://better-auth.com/docs/reference/options) and moving schema checks off the request path reduced session lookup from four D1 calls to one. Recording access and starting checkout each went from five calls to two. The test counted database calls. Response times on deployed Workers and the relative performance of Durable Objects remain unmeasured. If the host skips request-time schema checks, it must validate the schema during deployment.
 
-D1 has one important limit. It can run a fixed batch of statements atomically, but it cannot hold a transaction open while TypeScript decides what to do next. [Records and concurrent writes](/architecture/data#protect-the-last-seat) explains how to work within that.
+If optimised queries still spend too long crossing regions, test [Smart Placement through the default `fetch()` handler](/operations/hosting#placement-and-identity). Remote hops drop `ctx.props`, so the gateway must select the Runtime before the hop. This change can preserve the public SDK.
+
+D1 can run a fixed batch of statements atomically, but it cannot hold a transaction open while TypeScript decides what to do next. [Records and concurrent writes](/architecture/data#protect-the-last-seat) explains how to work within that.
 
 **What would change this.** Measurements from deployed sites that remain too slow after the queries have been optimised.
 
-## Generate real tables for each collection
+## Generate a table for each collection
 
-When a site author defines a `courses` collection, the Runtime creates a `courses` table. Simple fields and references become columns. Grouped content, such as the blocks on a page, is stored as JSON in a single column.
+The host creates a table for each deployed collection. Scalar fields and single references become columns. Grouped content, such as the blocks on a page, is stored as JSON in a single column.
 
-Storing every record as JSON looked attractive, because the author can change the shape of a record without a migration. It has two drawbacks. References between records are harder to enforce, and an edit to one field can cause extra work on indexes for other fields. JSON also does not remove the hardest part of a schema change, which is knowing whether a missing field was renamed or deleted.
+Storing every record as JSON looked attractive, because adding an optional property need not change the table. It has two drawbacks. References between records are harder to enforce, and an edit to one field can cause extra work on indexes for other fields. JSON also does not remove the hardest part of a schema change, which is knowing whether a missing field was renamed or deleted.
 
 ## Keep database access out of the SDK
 
-Site authors get typed operations and never a query builder. Many will be agents of modest ability, and raw database access would let them skip visibility rules and other guarantees by accident. Pakshi's own modules have no such restriction. They can use specialised SQL or Durable Objects internally.
+Site authors get typed operations and never a query builder. A raw query could bypass published-revision filtering or a conditional write. Pakshi's own modules have no such restriction. They can use specialised SQL or Durable Objects internally.
 
 ## Use Effect inside Pakshi and plain TypeScript outside
 
-Pakshi's internal code uses Effect v4 to connect services and handle failures. Site authors never see it. They call methods that return Promises, and installing the SDK must not install Effect. An agent should be able to use Pakshi with ordinary TypeScript knowledge.
+Pakshi uses Effect v4 internally to connect services and handle failures. The site SDK exposes Promise-based methods and must install without Effect. The contract that defines an operation must also govern runtime validation and the public types.
 
-## Prefer bulk SDK calls to clever batching
+[Generating declarations from Effect schemas](/architecture/modules#what-a-module-contains) is the starting approach. The choice of generator is provisional. A clean consumer must get the correct decoded values, distinct identifier types, and useful editor diagnostics regardless of how Pakshi produces its declarations.
 
-A page that checks access for twenty courses one at a time can use up the 32-invocation limit. We solve this by offering operations that accept a list, and by warning the author during development when a page repeats a call.
+## Prefer bulk SDK operations
 
-Cloudflare also has a way to share one connection across several calls, using a returned RPC object. We set it aside because it complicates the SDK. We can add it later without changing site code.
+A page that checks access for twenty courses one at a time can use up the 32-invocation limit. Modules provide operations that accept a list. Development diagnostics flag repeated calls and name the bulk operation.
+
+A returned RPC object could share one request context across calls. Revisit that optimisation only if deployed measurements justify it. The SDK must manage the object's lifetime internally.
 
 ## Route managed sites by hostname
 
-In Pakshi Cloud, the dispatcher works out the name of the Site Worker directly from the hostname. No database or cache lookup is involved, so existing sites keep working even if the part of Pakshi Cloud that manages projects is down.
+In Pakshi Cloud, the dispatcher works out the name of the Site Worker directly from the hostname. The preferred path needs no routing lookup and remains available during a control plane outage.
 
 We also considered these alternatives.
 
@@ -78,7 +80,7 @@ We also considered these alternatives.
 - **A short-lived cache** helps very little for quiet sites, because most visits find it empty.
 - **Hostname metadata** attached by Cloudflare needs an Enterprise plan.
 
-**What would change this.** Each hostname has one Worker name, so a new release replaces the previous one. If Cloudflare cannot guarantee that a slow upload never replaces a newer release, use the [R2 routing design](/operations/hosting#the-fallback-route-records-in-r2).
+**What would change this.** A delayed upload that can undo a rollback requires [conditional release switching in R2](/operations/hosting#the-fallback-route-records-in-r2). If the deployed binding loses the Runtime identity, test a [connection scoped to each request](/operations/hosting#verify-the-runtime-connection). Either failure can occur independently.
 
 ## Save follow-up work in the database before queueing it
 
@@ -88,7 +90,7 @@ Work that does not depend on a database change can go directly to the queue. [Jo
 
 ## Transfer projects with a claim link
 
-A developer who builds a site for a client hands it over by sending a link, as on Vercel. The client opens it and chooses which organization will own the project.
+A developer can offer an unpublished project to a client through a private, single-use link. The client signs in and chooses the destination organization. Only acceptance transfers ownership.
 
 We considered letting one organization give another access to its projects, so that an agency could manage its own staff across many client sites. We left it out because it adds a lot of complexity and we have no evidence yet that teams need it.
 
@@ -120,15 +122,15 @@ These gaps are known. Settle each one before you build the feature that depends 
 
 ## What still needs testing
 
-The design was tested with local prototypes that used simulated payments and Cloudflare's local tools. **Nothing has been deployed to Cloudflare, and no real payment provider has been connected.** The following assumptions matter most.
+Local prototypes used simulated payments and Cloudflare's local tools. The following assumptions still need verification on deployed infrastructure or with provider test accounts.
 
 | Assumption | Why it matters | If it turns out to be wrong |
 | --- | --- | --- |
-| Cloudflare passes trusted properties through a service binding on an uploaded Site Worker. | The SDK gateway uses them to find the right Runtime. Cloudflare's guide describes the feature, but its upload API reference does not list the field. | Keep each site's Runtime in a private record. The dispatcher reads it, and passes the site a connection to that Runtime with each request. |
+| Cloudflare passes trusted properties through a service binding on an uploaded Site Worker. | The SDK gateway uses them to find the right Runtime. The upload API omits the property. | Test the dispatcher's [per-request connection](/operations/hosting#verify-the-runtime-connection). |
 | A slow upload cannot replace a newer release after a rollback. | Otherwise a rollback could silently undo itself. | Publish every build under its own name and switch between them with R2 route records. |
 | Ordinary pages stay within the limit of 32 Worker invocations on managed hosting. | Managed requests pass through extra Workers, so they use more of the limit than local tests show. | Add more bulk operations, then consider sharing one connection across calls. |
-| Response times are acceptable from India, Mauritius, and the UK. | The database is in one region, and visitors are in several. | Optimise queries first, then try Smart Placement, then reconsider storage. |
-| Managed hosting costs roughly what we expect. | The [platform plan](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) cost $25 a month for the first 1,000 Workers in December 2026, with usage allowances. Storage, builds, and logs cost extra. | Adjust how many old releases and previews each project keeps. |
-| Razorpay, mIPS, and Stripe behave as documented. | Retry rules differ between providers and between kinds of payment. | Fix the adapter. Don't offer the operation until it passes its tests. |
+| Response times are acceptable from India, Mauritius, and the UK. | The database is in one region, and visitors are in several. | Optimise queries, test [placement after resolving identity](/operations/hosting#placement-and-identity), then reconsider storage. |
+| Managed hosting costs roughly what we expect. | The December 2026 [platform plan](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) includes 1,000 scripts and usage allowances for $25 per month. Storage, builds, and logs can add charges. | Adjust how many old releases and previews each project keeps. |
+| Razorpay, mIPS, and Stripe behave as documented. | Retry rules differ between providers and between kinds of payment. | Keep the operation disabled until the adapter passes its tests. |
 
 [Launch requirements](/contributing/verification) lists the exact checks to run and what each one must pass before a feature is enabled.

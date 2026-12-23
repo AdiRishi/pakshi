@@ -1,13 +1,11 @@
 ---
 title: "Identity and permissions"
-description: "How Pakshi tells site users, customers, and staff apart, how staff permissions work, and what a CLI login can do."
+description: "Site users, customers, and staff have distinct identities. Access depends on the operation, environment, and caller's current permissions."
 ---
 
-This page specifies the different identities in Pakshi, where each kind of permission is checked, and how to keep staff access away from public site code.
+Priya edits courses for one school and also buys a recording from it, using the same email address for both. When she leaves the school, her next attempt to edit a course must fail. She must still be able to watch the recording she bought, and she must keep her staff role at a second school.
 
-Consider Priya, who edits courses for one school and also buys a recording from it, using the same email address for both. When she leaves the school, her next attempt to edit a course must fail. She must still be able to watch the recording she bought, and she must keep her staff role at a second school.
-
-That only works if working for a school and buying from it are separate records. Pakshi therefore never decides access by matching email addresses.
+Pakshi records staff permissions and purchase grants separately. A matching email address establishes neither.
 
 ## Where each permission is checked
 
@@ -20,34 +18,34 @@ That only works if working for a school and buying from it are separate records.
 
 ## Users and customers
 
-A **user** is someone with a sign-in account on one site. The Auth module uses Better Auth for sign-in and sessions. `site.auth.requireUser()` returns the user that the Runtime has [verified for the current request](/system#how-a-request-identifies-its-caller). When someone signs in through an external service, identify them by the service and the ID it gives them.
+A **user** is someone with a sign-in account on one site. The Auth module uses Better Auth for sign-in and sessions. `site.auth.requireUser()` returns the user that the Runtime has [verified for the current request](/system#how-a-request-identifies-its-caller). For an external login, Auth identifies the user by the service and the ID that service issues.
 
-A **customer** is a business record of someone who buys something. The two are separate because a site can have either one without the other. A private members' area may have no purchases, and a shop may sell to guests who never create an account.
+A **customer** is a business record that can hold purchases and access grants. The two are separate because a site can have either one without the other. A private members' area may have no purchases, and a shop may sell to guests who never create an account.
 
-Checkout creates a customer record the first time a purchase needs one. That record stays with the purchase even if the buyer signs out before the [payment is confirmed](/capabilities/checkout#fulfil-the-purchase).
+When an offer requires a customer, Checkout asks Customers to resolve or create the record. Checkout saves the intended recipient before starting payment. Signing out cannot change who receives access when [payment is confirmed](/capabilities/checkout#fulfil-the-purchase).
 
 ## Staff use a separate API
 
 Staff operations are only available through the staff API, which has its own web address, separate from the public site. Studio is served from that address too. The separation means that a script running on the public site cannot use a staff member's session.
 
-- **On managed hosting,** staff sign in with their Pakshi Cloud account and need permission for the specific project. One login can cover several sites.
+- **On managed hosting,** staff sign in with their Pakshi Cloud account and need permission for the specific project. A single browser sign-in can cover several projects.
 - **On standalone hosting,** staff have accounts on the site itself. The first one is created during the authenticated deployment.
 
-Staff and site users must have separate cookies, secrets, and database tables, even when both are stored in the same database. Set cookies for one exact hostname.
+Staff and site users must have separate cookies, secrets, and database tables, even when both are stored in the same database. Each service sets its cookies for its exact hostname.
 
-On every call, the staff API checks the session, where the request came from, the project, the environment, and the person's current permissions. Don't cache permissions, because someone who has just been removed must lose access on their next request. Better Auth's browser handler includes protection against forged requests. Any endpoint that bypasses that handler needs equivalent protection.
+The staff API verifies the session, origin, project, and environment on each call. The staff sign-in service disables [Better Auth session cookie caching](https://better-auth.com/docs/concepts/session-management) with `session.cookieCache.enabled: false`. The API checks current grants on every request so revocation takes effect immediately. Better Auth's browser handler includes protection against forged requests. Any endpoint that bypasses that handler needs equivalent protection.
 
-On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and passes the verified identity to the Runtime. Staff may therefore be unable to work while the control plane is down. Visitors must not be affected. The CLI uses the staff API as well. On a standalone site, it signs in with a staff account on that site, and deploys with the team's own Cloudflare credentials.
+On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and passes the verified identity to the Runtime. Staff may therefore be unable to work while the control plane is down. Visitors must not be affected. The CLI also uses the staff API for site administration. On a standalone site, it signs in with a local staff account and deploys with the team's Cloudflare credentials.
 
 ### What staff can do
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. If Abhyas wants only certain staff to confirm bookings, it keeps that list in its own data, using the staff ID that Pakshi provides.
+Pakshi does not know about a site's own roles. If Abhyas wants only certain staff to confirm bookings, it keeps that list in its own data, using the staff ID that Pakshi provides. The [restriction on editing a booking status directly](/decisions#what-still-needs-designing) still needs a design.
 
 ### Custom staff screens and actions
 
-A site author can build extra admin screens. Those screens run code we have not reviewed, so they must not run on the same address as Studio. Serve them from a separate address or in an isolated frame.
+A site author can build extra admin screens. The host must isolate site-authored JavaScript from Studio, either on a separate origin or in a sandboxed frame. A script running on the Studio origin could act as the signed-in staff member.
 
 A screen inside a frame never receives the staff session. It sends its request to the Studio page through a small message interface that checks where the message came from, and Studio makes the call.
 
@@ -61,7 +59,9 @@ The Site Worker never receives the staff session or any credentials belonging to
 
 ## Organizations and projects in Pakshi Cloud
 
-Every new account gets a personal organization with that person as its owner. Every saved project belongs to exactly one organization, and whoever creates a project becomes its first project admin. If someone belongs to several organizations, ask which one to use when the project is created, and then remember the project's ID so that later commands cannot pick the wrong one.
+Pakshi Cloud uses Better Auth's [organization plugin](https://better-auth.com/docs/plugins/organization) for memberships and organization roles. Pakshi stores project and staff grants separately. A project editor needs no global user administration or impersonation privileges. The [admin plugin](https://better-auth.com/docs/plugins/admin) offers those capabilities, so its administrator role is unsuitable for Studio access.
+
+Every new account gets a personal organization with that person as its owner. Every saved project belongs to exactly one organization, and whoever creates a project becomes its first project admin. If someone belongs to several organizations, Console or the CLI asks which one should own the new project. The CLI remembers the project ID so a later login cannot change the target.
 
 | Role | What they can do |
 | --- | --- |
@@ -72,15 +72,15 @@ Every new account gets a personal organization with that person as its owner. Ev
 
 A developer outside the organization can be given access to a single project, with only the permissions they need.
 
-When someone leaves an organization, remove their project roles, their pending staff invitations, and any credentials issued through that membership. The organization keeps the project and its source. If the person is invited back later, they start with no project roles. To make that work, attach project roles to the membership and not to the person's account.
+Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes the roles, staff grants, pending invitations, and credentials associated with that membership. The organization retains the project and source. If the person rejoins, the new membership cannot reactivate their old grants. Their access to unrelated organizations and personal purchases stays intact.
 
 [Previews and project transfer](/operations/ownership) explains how a project moves to a different organization.
 
 ## What a CLI session can do
 
-`pakshi login` opens a browser page that shows the project, its environments, and a list of permissions. Everything the person's role allows for normal site work is already selected, and they can clear any item. After that, commands run without asking again. Developers and agents use exactly the same login.
+`pakshi login` opens a browser page that shows the project, its environments, and a list of permissions. For the selected project, the CLI preselects routine permissions the role allows, such as source access, previews, publishing, and diagnostics. The person can clear any item. After that, commands run without asking again. Developers and agents use exactly the same login.
 
-- **A session can never do more than the person.** Check both the session's permissions and the person's current role on every call. If the person loses a role, their existing sessions lose it immediately.
+- **A session can never do more than the person.** The API checks both the session permissions and the current role on every call. If the person loses a role, their existing sessions lose it immediately.
 - **A session never gains permissions by itself.** If the person is promoted, or a new module is installed, they have to log in again to use the new permissions.
 - **Sensitive permissions are separate.** Transferring a project, billing, and managing the organization are not part of the normal selection.
 - **CI can use narrower credentials** that only allow what the job needs.
@@ -91,6 +91,6 @@ When a command is refused, the error must name the missing permission and what i
 
 ### Publishing gives control of the live site
 
-Someone who can publish code can do anything the site can do. They can read what visitors submit from then on, and they can use any secret that has been given to the site's own code. Make this clear on the login page.
+Someone who can publish code can do anything the site can do. They can read what visitors submit from then on, and they can use any secret that has been given to the site's own code. The login page must explain that consequence before the user grants publish access.
 
 Publishing does not give them a staff session, access to other projects, or the payment credentials held by the Runtime.

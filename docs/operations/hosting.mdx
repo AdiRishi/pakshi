@@ -1,17 +1,17 @@
 ---
 title: "Hosting and isolation"
-description: "How a site runs in a team's own Cloudflare account or on Pakshi Cloud, and how each environment is kept apart from every other one."
+description: "How standalone and managed deployments keep each site's code, data, and credentials isolated across production and previews."
 ---
 
-This page specifies how the two Workers for each site are deployed and connected on each kind of host. The most important requirement is isolation. A call from one environment must never reach the data of another.
+A preview and the live site can run the same build and accept the same submission key. Both can return valid receipts even if a configuration error sends both enquiries to the production inbox.
 
-That is easy to get wrong without noticing. A preview and the live site can run exactly the same code and receive a submission with the same idempotency key. If they are connected to the wrong Runtime, both submissions return a valid receipt while one of them sits in the wrong inbox. So nothing in a browser request, an SDK call, or an uploaded build may influence which environment is used.
+The hostname selects the Site Worker. The host controls which Runtime that Worker can call. Neither site code nor a visitor can override that connection with a header, an SDK argument, or a setting in an uploaded build.
 
 ## Standalone hosting
 
-One command creates the Site Worker, the Runtime, and the database in the team's Cloudflare account, and joins the two Workers with a private service binding. The staff API gets its own address, separate from the site. The CLI deploys both Workers together as one release.
+The CLI creates the Site Worker, Runtime, and database in the team's Cloudflare account. A private service binding connects the Workers. The staff API gets its own address, separate from the site. The CLI deploys both Workers together as one release.
 
-We use Alchemy to create the Cloudflare resources. It keeps a record of what it created, which may need a small extra Worker in the account. That record is only used during deployment. The site must keep serving visitors when Alchemy's store is unavailable, and it never needs Pakshi Cloud or Workers for Platforms.
+The CLI uses Alchemy to provision Cloudflare resources. Alchemy's shared state store can require an additional management Worker in the account. That record is only used during deployment. The site must keep serving visitors when Alchemy's store is unavailable, and it never needs Pakshi Cloud or Workers for Platforms.
 
 ## Managed hosting
 
@@ -46,8 +46,8 @@ Staff calls and payment webhooks don't take this route. They arrive at addresses
 A request from a visitor goes through these steps.
 
 1. **The dispatcher finds the site.** It works out the Site Worker's name from the hostname, without a database lookup. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. A preview's hostname includes its expiry time, so the dispatcher can reject an expired one without a lookup. Editing the time in the address only leads to a site that does not exist.
-2. **The Site Worker runs.** It has limits on CPU time and on the number of requests it can make. Always run customer sites in Cloudflare's untrusted mode, which keeps them isolated from each other. If the page needs no data, the request ends here.
-3. **The SDK gateway finds the Runtime.** When Pakshi deploys the site, the publisher gives it a private connection to the gateway. That connection carries the identity of the site's Runtime, which the site cannot see or change. If the identity is missing or inconsistent, the gateway rejects the call.
+2. **The Site Worker runs.** It has limits on CPU time and on the number of requests it can make. Pakshi Cloud runs customer sites in untrusted dispatch namespaces to isolate them from each other. If the page needs no data, the request ends here.
+3. **The SDK gateway finds the Runtime.** When Pakshi deploys the site, the publisher gives it a private connection to the gateway. The gateway reads the publisher-assigned Runtime identity from the service binding through `ctx.props`. The site cannot override it. The gateway rejects missing or inconsistent identities. [Verifying the binding](#verify-the-runtime-connection) is a prerequisite for launch.
 4. **The Runtime does the work.** It checks who is calling, and then runs the operation against its own database.
 
 The control plane, which manages projects and deployments, plays no part in this. If it goes down, existing sites keep working.
@@ -56,31 +56,35 @@ The site's code never receives access to a dispatch namespace, a database connec
 
 ### Keep previews away from production
 
-Production and previews use separate dispatch namespaces, both for Site Workers and for Runtimes. Each has its own SDK gateway, which can only reach Runtimes of the same kind. This means that a mistake in one preview's configuration cannot connect it to live data.
+Production and previews use separate dispatch namespaces, both for Site Workers and for Runtimes. Each has its own SDK gateway, which can only reach Runtimes of the same kind. A production Runtime ID sent to the preview gateway cannot resolve to a live Runtime.
+
+This separation cannot detect a publisher assigning the valid binding of a different production site. Before switching traffic, the publisher checks the actual bindings against the intended project and environment. A missing or mismatched destination blocks activation.
 
 Blocking outgoing network requests is not enough by itself. Workers for Platforms can filter the `fetch()` calls that a site makes, but that filter does not apply to service bindings. In a local prototype, a preview with all its network access blocked still saved a submission in the live inbox through a wrong binding. Both protections are needed.
 
-Inside a preview, everything uses test services, including scheduled jobs and workflows. Anonymous previews also need limits on how often they can be created, and on computing time, storage, and outgoing requests. Pakshi must be able to stop one project without affecting any other. To stop a preview before it expires, remove its deployment.
+The host restricts preview network access to approved test services. The same restriction applies to scheduled jobs and workflows. Anonymous previews also need limits on how often they can be created, and on computing time, storage, and outgoing requests. Pakshi must be able to stop one project without affecting any other. To stop a preview before it expires, remove its deployment.
 
 These platform limits are not enough by themselves. A single cheap request can still send an email or start a checkout. The module that performs an expensive or sensitive operation has to apply its own limit too.
 
 ### Connect a custom domain
 
-The owner proves control of the domain and adds a DNS record. Start with subdomains such as `www.example.com`, which only need a CNAME record. A root domain such as `example.com` depends on what the DNS provider supports, so handle that as a separate, explicit step. Don't activate the domain until its ownership and certificate are both ready.
+Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/) to connect customer domains. Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
 
-Each site has one main hostname, and the Site Worker is named after it. Redirect any other hostname to the main one.
+The owner proves control of the domain and adds a CNAME for a subdomain such as `www.example.com`. Pakshi Cloud activates the hostname only after Cloudflare verifies ownership and the certificate is ready. For a root domain such as `example.com`, the host must check the DNS provider's capabilities or arrange a redirect. The default design requires neither Enterprise apex proxying nor custom hostname metadata.
 
-Claiming a project does not prove that someone controls its domain. Check them separately.
+Each site has one main hostname, and the Site Worker is named after it. The host redirects verified aliases to the main hostname.
+
+Claiming a project does not prove that someone controls its domain. The host verifies domain ownership separately.
 
 ## Connect a provider
 
 A site says which kind of service it needs, such as payments. Someone with permission to set up providers then connects a real account to **one environment**, using Studio, the CLI, or another staff client.
 
-The host receives the credentials privately and uses the adapter to check that the account works. The staff API can then show which account is connected, what it can do, and whether setup is complete. It never shows the secret again. Only the Runtime and its adapter can use these credentials, and they must never appear in source code, build inputs, logs of any kind, or the Site Worker.
+The host receives the credentials privately and asks the adapter to verify the account and its capabilities. The staff API can then show which account is connected, what it can do, and whether setup is complete. It never shows the secret again. Only the Runtime and its adapter can use these credentials, and they must never appear in source code, build inputs, logs of any kind, or the Site Worker.
 
 A site that needs payments can still run in a preview with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
 
-When someone changes the default account, only new operations use it. A purchase that has already started stays with the account it began with, even after credentials are rotated, because the buyer may still pay. When credentials are rotated, keep the ability to verify incoming messages, look up earlier payments, and manage existing subscriptions on the old account. [Unfinished payments](/operations/releases#check-for-unfinished-payments) can also block the change.
+When someone changes the default account, only new operations use it. A purchase that has already started stays with the account it began with, even after credentials are rotated, because the buyer may still pay. The host must retain the ability to verify incoming messages, look up earlier payments, and manage existing subscriptions on the original account across credential rotations. [Unfinished payments](/operations/releases#check-for-unfinished-payments) can also block the change.
 
 ### Secrets for a team's own integrations
 
@@ -88,31 +92,37 @@ A team may write its own integration with a service that Pakshi doesn't support.
 
 ## Call the site from the Runtime
 
-The Runtime sometimes calls the site, either for a hook or to deliver an event.
+A **hook** runs synchronously in the release handling the operation. For example, Checkout calls the discount hook while calculating a quote. A deployment can replace that release at any moment. If the release is gone, the Runtime stops the calculation. The buyer can request a new calculation on the new release. Only the Runtime can invoke the hook through its private connection. A public request cannot impersonate that call.
 
-A **hook** needs an answer right away, so it goes to the release that is handling the current checkout. A deployment can replace that release at any moment. If it is no longer available, stop the calculation and ask the buyer to try again, which uses the new release. The call uses a private connection, and nothing in a public request can trigger a hook or imitate one.
+An **event** or **scheduled job** may run much later. The Runtime records the environment ID and event version with the delivery. A domain can move to another customer while a job is waiting, and the job's data must not follow it. The Runtime calls the release currently live in the original environment. If its handler cannot accept the event, the Runtime [pauses the delivery](/architecture/execution#rules-for-running-deliveries).
 
-An **event** or **scheduled job** may run much later. Save the environment ID and the version of the event with the delivery, and never the hostname. A domain can move to another customer while a job is waiting, and the job's data must not follow it. When the job runs, call the release that is live in the original environment. If its handler can't accept the event, [pause the delivery](/architecture/execution#rules-for-running-deliveries).
+Before reassigning a domain, the host pauses deliveries whose destination is uncertain and waits for current requests and uploads to finish. Payment webhooks use an address that belongs to the host, so a change of domain never affects them.
 
-Before a domain moves to a different project, pause any deliveries whose destination is in doubt, and wait for current requests and uploads to finish. Payment webhooks use an address that belongs to the host, so a change of domain never affects them.
+## Verify the Runtime connection
 
-## Prove these two things on Cloudflare first
+Cloudflare [recommends binding properties](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/limits/#cf-object) for identifying a calling Worker, but the [script upload API](https://developers.cloudflare.com/api/workers-for-platforms/dispatch-namespaces/scripts/methods/update/) omits `props` from its service binding description. Local checks establish what the client sends. The [managed hosting checks](/contributing/verification#before-opening-managed-hosting) must establish what the deployed gateway receives.
 
-The design depends on two behaviours that have only been tested locally. Don't open managed hosting to other teams until both are proven. [Launch requirements](/contributing/verification#before-opening-managed-hosting) has the detailed checks.
+If an uploaded binding loses the identity, the gateway must reject the call. A hostname alone cannot authenticate a call to the gateway.
 
-**Each site reaches only its own Runtime.** The SDK gateway relies on Cloudflare to deliver the Runtime's identity through the service binding. If a deployment loses that value, every call must fail. Looking up the Runtime by hostname is not a safe replacement, because it does not prove which site is calling.
+**Alternative if binding properties fail.** The dispatcher can look up the approved Site Worker and Runtime together in a private deployment record. It can then pass a connection scoped to that Runtime using [per-request capabilities](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/dynamic-dispatch/). This adds a lookup to the request path. A job or staff action needs its own trusted connection. Repeat the isolation checks on every path before enabling managed hosting.
 
-**A slow upload cannot undo a rollback.** Suppose the publisher uploads release 8, and the upload times out. An operator then rolls back to release 7. If the first upload finishes late, release 8 could go live again. The publisher must [find out what is actually live](/operations/releases#recover-from-an-interrupted-deployment) before it allows another change to the same site.
+### Placement and identity
+
+If deployed measurements justify moving an operation closer to D1, the gateway can call the Runtime's default `fetch()` handler over a private HTTP service binding. [Remote placement does not forward `ctx.props`](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#smart-placement). The gateway must verify the caller's environment and select the destination **before** the remote hop. A site-supplied header cannot replace the missing identity.
+
+## Verify release ordering
+
+Suppose the publisher uploads release 8 and the upload times out. An operator rolls back to release 7. If the original upload finishes late, release 8 could go live again. The publisher must [resolve the outstanding upload](/operations/releases#recover-from-an-interrupted-deployment) before it allows another change. If Cloudflare cannot establish upload order, the host needs a conditional release switch.
 
 ### The fallback: route records in R2
 
-If Cloudflare cannot guarantee the order of uploads, use a different way of switching releases. Give every release its own Worker name that is never reused. Store a small private record in R2 for each hostname that says which release is live. Update that record only if the deployment number is still the expected one, so that an old deployment cannot overwrite a newer one.
+The publisher assigns every release a unique Worker name. A private R2 record for each hostname identifies the active release. The publisher checks the deployment number in the record and writes the replacement only if the record has not changed since that read. A stale deployment cannot overwrite a newer one.
 
-This costs an extra read for visitors whose location has no cached record. It also adds these rules.
+This costs an extra read for visitors whose location has no cached record. The dispatcher and publisher must also account for cached routes.
 
-- Check a preview's expiry on every request, even when the record came from a cache.
-- Count the cache time from when the read started. A slow read could otherwise keep an old release alive for longer than intended.
-- If the record cannot be refreshed after it expires, stop serving the site instead of using the old one.
-- Before giving a hostname to another project, wait until every cached copy has expired.
+- The dispatcher checks a preview's expiry on every request, even when the record came from a cache.
+- Cache lifetime starts when the dispatcher begins the read. A slow read could otherwise keep an old release alive for longer than intended.
+- If the dispatcher cannot refresh an expired record, it stops serving that route.
+- The host waits for every cached copy to expire before reassigning a hostname.
 
-R2 only replaces the way releases are switched. The connection from each site to its own Runtime still has to be proven.
+R2 controls which release receives traffic. Every release still needs a [verified connection to its Runtime](#verify-the-runtime-connection).

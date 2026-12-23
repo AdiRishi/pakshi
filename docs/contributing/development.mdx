@@ -1,6 +1,6 @@
 ---
 title: "Local development and testing"
-description: "How to run a whole site locally, how to keep separate runs apart, and which kind of test should catch which kind of bug."
+description: "The local launcher runs the Site Worker and Runtime together. Development, agent verification, and CI each need isolated storage and credentials."
 ---
 
 A site author editing a page, an agent testing a form, and CI verifying a release all need a Site Worker connected to its own Runtime. The Pakshi CLI starts both Workers. Each run selects a build mode and decides whether to keep its data.
