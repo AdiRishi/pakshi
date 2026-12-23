@@ -1,16 +1,20 @@
 import type { FormSummary, Question } from "@pakshi/staff";
 import { describe, expect, it } from "vitest";
 
+import { blocksSaving, findProblems, missingQuestions } from "../../../src/forms/problems.ts";
+import { changesBetween, sameQuestions } from "../../../src/forms/questions.ts";
 import {
-  blocksSaving,
-  changesBetween,
-  editable,
-  findProblems,
-  missingQuestions,
+  isQuestion,
+  rewordChoice,
   suggestId,
-} from "../../../src/forms/questions.ts";
+  toQuestions,
+  toRows,
+  untranslated,
+  type QuestionRow,
+  type Row,
+} from "../../../src/forms/rows.ts";
 
-const email: Question = { id: "email", control: "text", label: "Contact email", required: true };
+const email: Question = { id: "email", control: "email", label: "Contact email", required: true };
 const places: Question = {
   id: "places",
   control: "integer",
@@ -23,45 +27,187 @@ const time: Question = {
   control: "choice",
   label: "When would you like to start?",
   options: ["Morning", "Afternoon"],
+  translations: {
+    fr: {
+      label: "Quand voulez-vous partir ?",
+      optionLabels: { Morning: "Matin", Afternoon: "Après-midi" },
+    },
+  },
+};
+const breakfast: Question = {
+  id: "breakfast",
+  control: "checkbox",
+  label: "Add breakfast",
+  help: "Served at the café.",
+  step: "Extras",
+  showWhen: { question: "timeOfDay", equals: "Morning" },
+  translations: { fr: { label: "Ajouter un petit-déjeuner", step: "Options" } },
 };
 
-const form: Pick<FormSummary, "controls" | "required"> = {
-  controls: ["text", "integer", "choice"],
-  required: { email: "text", places: "integer" },
+const form: Omit<FormSummary, "id" | "revision" | "notification"> = {
+  controls: ["text", "email", "integer", "number", "choice", "multiChoice", "checkbox"],
+  required: { email: "email", places: "integer" },
+  features: ["steps", "conditions"],
+  locales: ["en", "fr"],
+  questions: [email, places, time, breakfast],
 };
 
-function problemsOf(...questions: Question[]) {
-  const items = editable(questions);
-  const problems = findProblems(form, items);
-  return {
-    kinds: items.map(({ key }) => (problems.get(key) ?? []).map(({ kind }) => kind)),
-    savable: !blocksSaving(problems),
-  };
+function replace(rows: readonly Row[], id: string, change: (row: QuestionRow) => Row) {
+  return rows.map((row) => (row.kind === "question" && row.id === id ? change(row) : row));
 }
 
-describe("changes the reviewer sees before publishing", () => {
-  it("reports what each question gained, lost or changed", () => {
-    const relabelled = { ...places, label: "Group size", max: 40 };
-    const optional = { ...time, required: false, options: ["Morning", "Evening"] };
-    const notes: Question = { id: "notes", control: "text", label: "Notes" };
+function without(rows: readonly Row[], id: string) {
+  return rows.filter((row) => row.kind === "step" || row.id !== id);
+}
 
-    expect(changesBetween([email, places, time], [relabelled, optional, notes])).toEqual([
+function problemsOf(rows: readonly Row[], contract = form) {
+  const problems = findProblems(contract, rows);
+  const kinds = Object.fromEntries(
+    rows.flatMap((row) => {
+      const found = problems.get(row.key)?.map(({ kind }) => kind);
+      return found ? [[row.kind === "question" ? row.id : "step", found]] : [];
+    }),
+  );
+  return { kinds, savable: !blocksSaving(problems) };
+}
+
+describe("editing a stored form", () => {
+  it("loses nothing when nobody changes anything", () => {
+    const stored = toQuestions(toRows(form.questions, form), form);
+    expect(sameQuestions(stored, form.questions)).toBe(true);
+    expect(changesBetween(form.questions, stored)).toEqual([]);
+  });
+
+  it("preserves translated help without default help and choices named after object properties", () => {
+    const question: Question = {
+      id: "constructor",
+      control: "choice",
+      label: "Topic",
+      options: ["constructor", "other"],
+      optionLabels: { other: "Something else" },
+      translations: { fr: { help: "Choisissez un sujet", optionLabels: { other: "Autre" } } },
+    };
+    const rows = toRows([question], form);
+    expect(sameQuestions(toQuestions(rows, form), [question])).toBe(true);
+    const edited = replace(rows, "constructor", (row) => ({ ...row, required: true }));
+    expect(toQuestions(edited, form)).toMatchObject([{ ...question, required: true }]);
+  });
+
+  it("keeps the value, translation and condition of a live choice when its words change", () => {
+    const rows = replace(toRows(form.questions, form), "timeOfDay", (row) => ({
+      ...row,
+      choices: row.choices.map((choice) =>
+        choice.value === "Morning"
+          ? rewordChoice(row.choices, choice, "Early morning", "en")
+          : choice,
+      ),
+    }));
+    const [, , edited, dependent] = toQuestions(rows, form);
+    expect(edited).toMatchObject({
+      options: ["Morning", "Afternoon"],
+      optionLabels: { Morning: "Early morning" },
+      translations: { fr: { optionLabels: { Morning: "Matin" } } },
+    });
+    expect(dependent?.showWhen).toEqual({ question: "timeOfDay", equals: "Morning" });
+    expect(problemsOf(rows).kinds).toEqual({});
+  });
+
+  it("carries a condition along when an unpublished question and its choice are renamed", () => {
+    const unpublished = { ...form, questions: [email, places] };
+    const rows = replace(toRows(form.questions, unpublished), "timeOfDay", (row) => ({
+      ...row,
+      id: "start",
+      choices: row.choices.map((choice) =>
+        choice.value === "Morning" ? rewordChoice(row.choices, choice, "Sunrise", "en") : choice,
+      ),
+    }));
+    expect(toQuestions(rows, unpublished).at(-1)?.showWhen).toEqual({
+      question: "start",
+      equals: "Sunrise",
+    });
+  });
+
+  it("gives a reused word its own value while an earlier choice still stores it", () => {
+    const [row] = toRows([time], form).filter(isQuestion);
+    const [morning, afternoon] = row?.choices ?? [];
+    if (!morning || !afternoon) throw new Error("The question has two choices.");
+    const renamed = [rewordChoice([morning, afternoon], morning, "Sunrise", "en"), afternoon];
+    const added = { key: "new", value: "", fixed: false, label: {} };
+    expect(rewordChoice(renamed, added, "Morning", "en").value).toBe("Morning2");
+  });
+
+  it("starts a step at whichever question follows its heading", () => {
+    const rows = toRows(form.questions, form);
+    const heading = rows.find(({ kind }) => kind === "step");
+    if (!heading) throw new Error("The form has a step.");
+    const moved = [heading, ...rows.filter((row) => row !== heading)];
+    expect(
+      toQuestions(moved, form).map(({ id, step, translations }) => [
+        id,
+        step,
+        translations?.fr?.step,
+      ]),
+    ).toEqual([
+      ["email", "Extras", "Options"],
+      ["places", undefined, undefined],
+      ["timeOfDay", undefined, undefined],
+      ["breakfast", undefined, undefined],
+    ]);
+  });
+
+  it("counts the texts a French visitor would still read in English", () => {
+    const rows = toRows(form.questions, form);
+    expect(rows.map((row) => untranslated(row, "fr", "en"))).toEqual([1, 1, 0, 0, 1]);
+  });
+});
+
+describe("changes the reviewer sees before publishing", () => {
+  it("reports the new text, limits, conditions and translations of each question", () => {
+    const relabelled = { ...places, label: "Group size", max: 40 };
+    const { showWhen: _always, ...always } = breakfast;
+    const translated: Question = { ...always, translations: { fr: { label: "Petit-déjeuner" } } };
+    const notes: Question = { id: "notes", control: "text", label: "Notes", help: "Anything else" };
+
+    expect(
+      changesBetween([email, places, time, breakfast], [relabelled, time, translated, notes]),
+    ).toEqual([
       {
         kind: "edited",
         id: "places",
         label: "Group size",
         details: [
-          { kind: "label", from: "How many places?" },
+          { kind: "label", from: "How many places?", to: "Group size" },
           { kind: "limits", from: places, to: relabelled },
         ],
       },
       {
         kind: "edited",
-        id: "timeOfDay",
-        label: "When would you like to start?",
-        details: [{ kind: "options", from: time, to: optional }],
+        id: "breakfast",
+        label: "Add breakfast",
+        details: [
+          {
+            kind: "condition",
+            from: { question: "When would you like to start?", answer: "Morning" },
+            to: undefined,
+          },
+          {
+            kind: "label",
+            locale: "fr",
+            from: "Ajouter un petit-déjeuner",
+            to: "Petit-déjeuner",
+          },
+          { kind: "step", locale: "fr", from: "Options", to: "" },
+        ],
       },
-      { kind: "added", id: "notes", label: "Notes" },
+      {
+        kind: "added",
+        id: "notes",
+        label: "Notes",
+        details: [
+          { kind: "control", from: undefined, to: "text" },
+          { kind: "help", from: "", to: "Anything else" },
+        ],
+      },
       { kind: "removed", id: "email", label: "Contact email" },
     ]);
   });
@@ -72,11 +218,28 @@ describe("changes the reviewer sees before publishing", () => {
       { kind: "removed", id: "places", label: "How many places?" },
     ]);
   });
+
+  it("points out stored values that change behind the same words", () => {
+    const recoded: Question = {
+      ...time,
+      options: ["am", "Afternoon"],
+      optionLabels: { am: "Morning" },
+      translations: {
+        fr: {
+          label: "Quand voulez-vous partir ?",
+          optionLabels: { am: "Matin", Afternoon: "Après-midi" },
+        },
+      },
+    };
+    expect(changesBetween([time], [recoded])).toEqual([
+      { kind: "edited", id: "timeOfDay", label: time.label, details: [{ kind: "values" }] },
+    ]);
+  });
 });
 
 describe("problems", () => {
   it("accepts a form that satisfies the site's code", () => {
-    expect(problemsOf(email, places, time)).toEqual({ kinds: [[], [], []], savable: true });
+    expect(problemsOf(toRows(form.questions, form))).toEqual({ kinds: {}, savable: true });
   });
 
   it("stops a form that would break the site from being published, but keeps it as a draft", () => {
@@ -85,33 +248,82 @@ describe("problems", () => {
     const backwards = { ...places, min: 10, max: 2 };
     const repeated = { ...time, options: ["Morning", "Morning "] };
 
-    expect(problemsOf(optionalEmail, backwards, repeated, date)).toEqual({
-      kinds: [["contract"], ["range"], ["duplicateOption"], ["control"]],
+    expect(problemsOf(toRows([optionalEmail, backwards, repeated, date], form))).toEqual({
+      kinds: {
+        email: ["contract"],
+        places: ["range"],
+        timeOfDay: ["duplicateOption"],
+        day: ["control"],
+      },
       savable: true,
     });
   });
 
   it("stops a draft the server cannot store from being saved", () => {
-    expect(problemsOf({ ...email, label: " " })).toEqual({ kinds: [["label"]], savable: false });
-    expect(problemsOf({ ...email, maxLength: 0 })).toEqual({
-      kinds: [["maxLength"]],
+    const refused = (question: Question) => problemsOf(toRows([question], form));
+    expect(refused({ ...time, label: " " })).toEqual({
+      kinds: { timeOfDay: ["label"] },
       savable: false,
     });
-    expect(problemsOf({ ...time, options: ["Morning", ""] })).toEqual({
-      kinds: [["blankOption"]],
+    expect(refused({ ...time, control: "text", maxLength: 0 })).toEqual({
+      kinds: { timeOfDay: ["maxLength"] },
       savable: false,
+    });
+    expect(refused({ ...time, options: ["Morning", ""] })).toEqual({
+      kinds: { timeOfDay: ["blankOption"] },
+      savable: false,
+    });
+  });
+
+  it("flags a condition whose question was removed, moved below it or changed type", () => {
+    const rows = toRows(form.questions, form);
+    expect(problemsOf(without(rows, "timeOfDay"))).toEqual({
+      kinds: { breakfast: ["conditionLost"] },
+      savable: false,
+    });
+    expect(problemsOf([...without(rows, "timeOfDay"), ...toRows([time], form)]).kinds).toEqual({
+      breakfast: ["conditionLost"],
+    });
+    const parent = rows.filter(isQuestion).find(({ id }) => id === "timeOfDay");
+    if (!parent) throw new Error("The form asks for a time.");
+    expect(problemsOf([...without(rows, "timeOfDay"), parent])).toEqual({
+      kinds: { breakfast: ["conditionLater"] },
+      savable: true,
+    });
+    const retyped = replace(rows, "timeOfDay", (row) => ({ ...row, control: "text" }));
+    expect(problemsOf(retyped).kinds).toEqual({ breakfast: ["conditionLost"] });
+  });
+
+  it("never lets a condition hide an answer the site's code needs", () => {
+    const hidden: Question = { ...places, showWhen: { question: "timeOfDay", equals: "Morning" } };
+    expect(problemsOf(toRows([email, time, hidden], form)).kinds).toEqual({
+      places: ["conditionNeeded"],
+    });
+  });
+
+  it("flags a step that has no questions", () => {
+    const rows = without(toRows(form.questions, form), "breakfast");
+    expect(problemsOf(rows)).toEqual({ kinds: { step: ["stepEmpty"] }, savable: false });
+  });
+
+  it("flags steps and conditions that a release no longer supports", () => {
+    const { features: _features, ...older } = form;
+    expect(problemsOf(toRows(form.questions, form), older).kinds).toEqual({
+      step: ["stepUnsupported"],
+      breakfast: ["conditionUnsupported"],
     });
   });
 
   it("flags both questions that share an ID", () => {
-    expect(problemsOf(time, { ...time, label: "Again" }).kinds).toEqual([
-      ["duplicateId"],
-      ["duplicateId"],
+    const rows = toRows([time, { ...time, label: "Again" }], form);
+    expect(rows.map(({ key }) => findProblems(form, rows).get(key))).toEqual([
+      [{ kind: "duplicateId" }],
+      [{ kind: "duplicateId" }],
     ]);
   });
 
   it("names the questions the site needs and the form lacks", () => {
-    expect(missingQuestions(form, editable([email]))).toEqual([
+    expect(missingQuestions(form, toRows([email], form))).toEqual([
       { id: "places", control: "integer" },
     ]);
   });

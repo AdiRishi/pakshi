@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Locale } from "../locale";
 import { messages } from "../messages";
 import { Brand } from "./brand";
+import { PrivateWalksLink } from "./private-walks-link";
 
 export function SiteHeader({ locale, children }: { locale: Locale; children?: ReactNode }) {
   const t = messages[locale];
@@ -22,9 +23,7 @@ export function SiteHeader({ locale, children }: { locale: Locale; children?: Re
           >
             {t.calendar}
           </Link>
-          <Link to="/" hrefLang="en" className="link">
-            {t.privateWalks}
-          </Link>
+          <PrivateWalksLink locale={locale}>{t.privateWalks}</PrivateWalksLink>
           <Link to="/$locale/account" params={{ locale }} className="link">
             {t.account}
           </Link>

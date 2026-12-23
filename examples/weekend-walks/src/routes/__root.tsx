@@ -1,5 +1,13 @@
-import { HeadContent, Link, Scripts, createRootRoute, useParams } from "@tanstack/react-router";
+import {
+  HeadContent,
+  Link,
+  Outlet,
+  Scripts,
+  createRootRoute,
+  useParams,
+} from "@tanstack/react-router";
 
+import { EnquiryProvider } from "../components/enquiry-form";
 import { Notice } from "../components/notice";
 import { SiteHeader } from "../components/site-header";
 import { defaultLocale, isLocale } from "../locale";
@@ -33,6 +41,11 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: RootDocument,
+  component: () => (
+    <EnquiryProvider>
+      <Outlet />
+    </EnquiryProvider>
+  ),
   notFoundComponent: MissingPage,
 });
 

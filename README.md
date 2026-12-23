@@ -44,6 +44,12 @@ Compare the [English draft in Studio](docs/screenshots/studio-walk.png) with the
 
 Open **Images** in Studio and upload a photo. Open the [image details](docs/screenshots/studio-image.png) to edit its folder and alt text. Choose it on a walk, set the translated photo description and preview the draft. Publish the walk to make its resized photo available to visitors. Archiving alone keeps published images visible. See the [image library guide](docs/capabilities/media.mdx) for access rules and file limits.
 
+## Try a conditional form
+
+In Studio, open [Forms](docs/screenshots/studio-forms.png) and add a tick box labelled "Call me". Add a second step with a required phone number. Show the phone question only when the visitor ticks "Call me". Add a French label for each question and try both paths in the visitor preview. Review the changes and publish.
+
+Open `/fr/private-walks`. Ask for a call, enter a number, then go back and untick the box. Send the enquiry. Check the Inbox to confirm that the number stayed private. See [the French form](docs/screenshots/enquiry-steps.png) and the [form guide](docs/capabilities/forms.mdx).
+
 ## Test a failed notification
 
 Set `staff` and `headerFile` from the launcher's JSON output. Make the local email provider unavailable, then submit another enquiry through the site.

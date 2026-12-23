@@ -2,7 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { InboxQuery } from "@repo/forms-contract";
 
 export const pageSize = 25;
-const columns = "s.form, s.receipt, s.revision, s.answers, s.submitted_at AS submittedAt";
+const columns = "s.form, s.receipt, s.revision, s.locale, s.answers, s.submitted_at AS submittedAt";
 const state = "coalesce(i.read, 0) AS read, coalesce(i.archived, 0) AS archived";
 const fromInbox = "FROM forms_submissions s LEFT JOIN forms_inbox i USING (receipt)";
 

@@ -1,6 +1,8 @@
-import type { FormDefinition, Question } from "./index.ts";
+import type { FormDefinition, Question } from "@repo/forms-contract/site";
 
-export function initialQuestions(definition: FormDefinition) {
+type Requirements = Pick<FormDefinition, "controls" | "required" | "features" | "locales">;
+
+export function initialQuestions(definition: FormDefinition): readonly Question[] {
   return definition.initialQuestions.map((question) =>
     question.required === undefined && Object.hasOwn(definition.required, question.id)
       ? { ...question, required: true }
@@ -8,40 +10,94 @@ export function initialQuestions(definition: FormDefinition) {
   );
 }
 
-export function validateQuestions(definition: FormDefinition, questions: readonly Question[]) {
+function validLocales(locales: readonly string[]) {
+  try {
+    return locales.length > 0 && Intl.getCanonicalLocales([...locales]).length === locales.length;
+  } catch {
+    return false;
+  }
+}
+
+function validLabels(question: Question, labels: Readonly<Record<string, string>>) {
+  if (question.control !== "choice" && question.control !== "multiChoice") return false;
+  const options = new Set(question.options);
+  return Object.entries(labels).every(([value, label]) => options.has(value) && label.trim());
+}
+
+function questionError(
+  { controls, features, locales }: Requirements,
+  question: Question,
+  earlier: ReadonlyMap<string, Question>,
+) {
+  const { id, control, showWhen, step } = question;
+  if (!id.trim() || !question.label.trim()) return "Provide a question ID and label.";
+  if (earlier.has(id)) return "Question IDs must be unique.";
+  if (!controls.includes(control)) return `The site does not support ${control} questions.`;
+  if (step !== undefined) {
+    if (!features?.includes("steps")) return "The site does not support steps.";
+    if (!step.trim()) return "Provide a step title.";
+  }
+  if (showWhen) {
+    if (!features?.includes("conditions")) return "The site does not support conditions.";
+    const source = earlier.get(showWhen.question);
+    if (source?.control === "checkbox") {
+      if (showWhen.equals !== true && showWhen.equals !== false) return "Choose a checkbox state.";
+    } else if (source?.control === "choice") {
+      if (!source.options.some((value) => value === showWhen.equals))
+        return "Choose an available option.";
+    } else {
+      return "Base the condition on an earlier choice or checkbox.";
+    }
+  }
+  if (control === "choice" || control === "multiChoice") {
+    const { options, optionLabels } = question;
+    if (
+      !options.length ||
+      options.some((item) => !item.trim()) ||
+      new Set(options).size !== options.length
+    ) {
+      return "Provide distinct, nonempty choices.";
+    }
+    if (optionLabels && !validLabels(question, optionLabels)) {
+      return "Provide nonempty labels for available choices only.";
+    }
+  }
+  if (
+    (control === "integer" || control === "number") &&
+    question.min !== undefined &&
+    question.max !== undefined &&
+    question.min > question.max
+  ) {
+    return "The minimum exceeds the maximum.";
+  }
+  for (const [locale, translation] of Object.entries(question.translations ?? {})) {
+    if (!locales?.includes(locale)) return `The site does not support the ${locale} locale.`;
+    if (translation.label !== undefined && !translation.label.trim())
+      return `Provide a label for ${locale}.`;
+    if (translation.step !== undefined && (!step || !translation.step.trim())) {
+      return `Translate an existing step title for ${locale}.`;
+    }
+    if (translation.optionLabels && !validLabels(question, translation.optionLabels)) {
+      return `Provide nonempty labels for available choices only in ${locale}.`;
+    }
+  }
+}
+
+export function validateQuestions(definition: Requirements, questions: readonly Question[]) {
   const errors = new Map<string, string>();
+  if (definition.locales && !validLocales(definition.locales)) {
+    errors.set("locales", "Provide distinct, valid form locales.");
+  }
   const byId = new Map<string, Question>();
   for (const question of questions) {
-    const { id, control } = question;
-    if (!id.trim() || !question.label.trim()) errors.set(id, "Provide a question ID and label.");
-    if (byId.has(id)) errors.set(id, "Question IDs must be unique.");
-    byId.set(id, question);
-    if (!definition.controls.includes(control)) {
-      errors.set(id, `The site does not support ${control} questions.`);
-    }
-    if (control === "choice") {
-      const { options } = question;
-      if (
-        !options.length ||
-        options.some((item) => !item.trim()) ||
-        new Set(options).size !== options.length
-      ) {
-        errors.set(id, "Provide distinct, nonempty choices.");
-      }
-    }
-    if (
-      control === "integer" &&
-      question.min !== undefined &&
-      question.max !== undefined &&
-      question.min > question.max
-    ) {
-      errors.set(id, "The minimum exceeds the maximum.");
-    }
+    const error = questionError(definition, question, byId);
+    if (error) errors.set(question.id, error);
+    byId.set(question.id, question);
   }
   for (const [id, control] of Object.entries(definition.required)) {
     const question = byId.get(id);
-    if (!question?.required || question.control !== control) {
-      errors.set(id, `The site requires a ${control} answer.`);
+    if (!question?.required || question.control !== control || question.showWhen) {
+      errors.set(id, `The site requires a ${control} answer on every submission.`);
     }
   }
   return errors;

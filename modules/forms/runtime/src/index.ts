@@ -7,6 +7,7 @@ import {
   Submission,
   type Draft,
   type DraftResult,
+  type FormDefinition,
   type FormsConfig,
   type FormSummary,
   type InboxChange,
@@ -19,7 +20,7 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Order, Schema, SchemaTransformation } from "effect";
 
 import * as Inbox from "./inbox.js";
 import { validateAnswers } from "./validation.js";
@@ -41,21 +42,56 @@ const encodeQuestions = Schema.encodeSync(questions);
 const decodeQuestions = Schema.decodeUnknownSync(questions);
 
 const answers = Schema.fromJsonString(Answers);
-const submission = { ...fields, answers, questions };
+const decodeAnswers = Schema.decodeSync(answers);
+const locale = Schema.OptionFromNullOr(Schema.String).pipe(
+  Schema.decodeTo(fields.locale, SchemaTransformation.optionFromOptionalKey<string>().flip()),
+);
+const rowFields = { ...fields, answers, locale };
+const submission = { ...rowFields, questions };
 const flags = { read: Schema.BooleanFromBit, archived: Schema.BooleanFromBit };
 const decodeSubmission = Schema.decodeUnknownSync(Schema.Struct(submission));
 const decodeDetail = Schema.decodeUnknownSync(Schema.Struct({ ...submission, ...flags }));
 const decodeRows = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...fields, answers, ...flags })),
+  Schema.Array(Schema.Struct({ ...rowFields, ...flags })),
 );
 const decodeCount = Schema.decodeUnknownSync(Schema.Struct({ unread: Schema.Natural }));
+
+function publishedForm(
+  { features, locales }: FormDefinition,
+  revision: number,
+  questions: PublishedForm["questions"],
+): PublishedForm {
+  return {
+    revision,
+    questions,
+    ...(features && { features }),
+    ...(locales && { locales }),
+  };
+}
+
+function canonicalAnswers(answers: Answers) {
+  return JSON.stringify(
+    Object.keys(answers)
+      .sort()
+      .map((id) => {
+        const value = answers[id];
+        return [id, Array.isArray(value) ? value.toSorted(Order.String) : value];
+      }),
+  );
+}
+
+type Attempt = { revision: number; questions: string } & (
+  | { receipt: null }
+  | { receipt: string; owner: string; answers: string }
+);
 
 export function makeForms({ db, options, email }: FormsOptions) {
   const sender = email && "enqueue" in email ? email : undefined;
   const definitions = new Map(Object.entries(options.definitions));
 
   const get = Effect.fnUntraced(function* (name: string): Effect.fn.Return<PublishedForm | null> {
-    if (!definitions.has(name)) return null;
+    const definition = definitions.get(name);
+    if (!definition) return null;
     const row = yield* Effect.promise(() =>
       db
         .prepare(`SELECT revision, questions FROM forms_revisions
@@ -63,7 +99,7 @@ export function makeForms({ db, options, email }: FormsOptions) {
         .bind(name)
         .first<{ revision: number; questions: string }>(),
     );
-    return row && { revision: row.revision, questions: decodeQuestions(row.questions) };
+    return row && publishedForm(definition, row.revision, decodeQuestions(row.questions));
   });
 
   const initialize = Effect.fnUntraced(function* () {
@@ -72,7 +108,10 @@ export function makeForms({ db, options, email }: FormsOptions) {
         message: `forms.notify requires Email for ${options.notify}.`,
       });
     }
-    yield* Effect.promise(() =>
+    const localeColumn = db.prepare(
+      "SELECT 1 FROM pragma_table_info('forms_submissions') WHERE name = 'locale'",
+    );
+    const schema = yield* Effect.promise(() =>
       db.batch([
         db.prepare(`CREATE TABLE IF NOT EXISTS forms_revisions (
           form TEXT NOT NULL,
@@ -93,6 +132,7 @@ export function makeForms({ db, options, email }: FormsOptions) {
           owner TEXT NOT NULL,
           answers TEXT NOT NULL,
           submitted_at INTEGER NOT NULL,
+          locale TEXT,
           UNIQUE (form, idempotency_key),
           FOREIGN KEY (form, revision) REFERENCES forms_revisions(form, revision)
         ) STRICT`),
@@ -105,8 +145,19 @@ export function makeForms({ db, options, email }: FormsOptions) {
           read INTEGER NOT NULL CHECK (read IN (0, 1)),
           archived INTEGER NOT NULL CHECK (archived IN (0, 1))
         ) STRICT`),
+        localeColumn,
       ]),
     );
+    if (!schema.at(-1)?.results.length) {
+      yield* Effect.promise(async () => {
+        try {
+          await db.prepare("ALTER TABLE forms_submissions ADD COLUMN locale TEXT").run();
+        } catch (error) {
+          // Another initializer can add the column between the schema check and ALTER.
+          if (!(await localeColumn.first())) throw error;
+        }
+      });
+    }
 
     const seeds: D1PreparedStatement[] = [];
     for (const [name, definition] of definitions) {
@@ -149,8 +200,7 @@ export function makeForms({ db, options, email }: FormsOptions) {
       return [
         {
           id: form,
-          revision,
-          questions: decodeQuestions(questions),
+          ...publishedForm(definition, revision, decodeQuestions(questions)),
           controls: definition.controls,
           required: definition.required,
           notification: options.notify ?? null,
@@ -210,7 +260,10 @@ export function makeForms({ db, options, email }: FormsOptions) {
     );
     const row = published?.results[0];
     if (!row) return { status: "conflict" };
-    return { status: "published", form: { revision: row.revision, questions: reviewed.questions } };
+    return {
+      status: "published",
+      form: publishedForm(definition, row.revision, reviewed.questions),
+    };
   });
 
   const submit = Effect.fnUntraced(function* (
@@ -218,7 +271,8 @@ export function makeForms({ db, options, email }: FormsOptions) {
     input: SubmitInput,
     guestId: string,
   ): Effect.fn.Return<SubmitResult> {
-    if (!definitions.has(name)) return { status: "invalid", errors: { form: "Unknown form." } };
+    const definition = definitions.get(name);
+    if (!definition) return { status: "invalid", errors: { form: "Unknown form." } };
     const row = yield* Effect.promise(() =>
       db
         .prepare(`SELECT r.revision, r.questions, s.receipt, s.owner, s.answers
@@ -226,37 +280,44 @@ export function makeForms({ db, options, email }: FormsOptions) {
           LEFT JOIN forms_submissions s ON s.form = r.form AND s.idempotency_key = ?
           WHERE r.form = ? ORDER BY r.revision DESC LIMIT 1`)
         .bind(input.idempotencyKey, name)
-        .first<{
-          revision: number;
-          questions: string;
-          receipt: string | null;
-          owner: string | null;
-          answers: string | null;
-        }>(),
+        .first<Attempt>(),
     );
     if (!row) return { status: "invalid", errors: { form: "Unknown form." } };
-    if (row.receipt && row.owner !== guestId) return { status: "forbidden" };
-    const answers = JSON.stringify(input.answers, Object.keys(input.answers).sort());
-    if (row.receipt) {
-      return row.answers === answers
+    if (row.receipt !== null) {
+      if (row.owner !== guestId) return { status: "forbidden" };
+      return canonicalAnswers(decodeAnswers(row.answers)) === canonicalAnswers(input.answers)
         ? { status: "accepted", receipt: row.receipt }
         : { status: "conflict" };
     }
-    const form = { revision: row.revision, questions: decodeQuestions(row.questions) };
+    const form = publishedForm(definition, row.revision, decodeQuestions(row.questions));
     if (form.revision !== input.revision) return { status: "changed", form };
+    if (input.locale !== undefined && !form.locales?.includes(input.locale)) {
+      return { status: "invalid", errors: { locale: "locale" } };
+    }
     const errors = validateAnswers(form.questions, input.answers);
     if (errors.size) return { status: "invalid", errors: Object.fromEntries(errors) };
 
     const receipt = crypto.randomUUID();
     const submittedAt = yield* Clock.currentTimeMillis;
+    const answers = JSON.stringify(input.answers, Object.keys(input.answers).sort());
+    const locale = input.locale ?? form.locales?.[0] ?? null;
     const writes = [
       db
         .prepare(`INSERT INTO forms_submissions
-          (receipt, form, revision, idempotency_key, owner, answers, submitted_at)
-          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+          (receipt, form, revision, idempotency_key, owner, answers, submitted_at, locale)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
           WHERE ?3 = (SELECT MAX(revision) FROM forms_revisions WHERE form = ?2)
           ON CONFLICT (form, idempotency_key) DO NOTHING`)
-        .bind(receipt, name, input.revision, input.idempotencyKey, guestId, answers, submittedAt),
+        .bind(
+          receipt,
+          name,
+          input.revision,
+          input.idempotencyKey,
+          guestId,
+          answers,
+          submittedAt,
+          locale,
+        ),
     ];
     if (options.notify && sender) {
       writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));

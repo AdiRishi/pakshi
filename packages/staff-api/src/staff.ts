@@ -45,7 +45,9 @@ interface StaffServices {
     | undefined;
 }
 
-const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(Draft));
+const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(Draft), {
+  onExcessProperty: "error",
+});
 const decodePublish = Schema.decodeEffect(Schema.fromJsonString(PublishInput));
 const decodeQuery = Schema.decodeUnknownEffect(InboxQuery, { onExcessProperty: "error" });
 const decodeChange = Schema.decodeEffect(Schema.fromJsonString(InboxChange), {

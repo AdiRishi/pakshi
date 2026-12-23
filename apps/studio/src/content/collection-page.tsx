@@ -10,17 +10,10 @@ import { Button, buttonClass } from "../components/button.tsx";
 import { controlClass } from "../components/field.tsx";
 import { SearchBox } from "../components/search-box.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
-import { formatMoment, formatRecent } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
+import { capitalize, formatMoment, formatRecent } from "../format.ts";
+import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
-import {
-  capitalize,
-  collectionKey,
-  unsaved,
-  useConfig,
-  useLanguageName,
-  usePlace,
-} from "./data.ts";
+import { collectionKey, unsaved, useConfig, usePlace } from "./data.ts";
 import { collectionLabel, firstDate } from "./entries.ts";
 import { EntryTitle } from "./entry-title.tsx";
 import { ScheduleMark, StateMark } from "./state-mark.tsx";

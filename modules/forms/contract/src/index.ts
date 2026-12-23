@@ -2,40 +2,70 @@ import type * as Site from "@repo/forms-contract/site";
 import * as Schema from "effect/Schema";
 
 const positive = Schema.Int.check(Schema.isGreaterThan(0));
+const optionLabels = Schema.optionalKey(Schema.Record(Schema.String, Schema.NonEmptyString));
+const translation = Schema.Struct({
+  label: Schema.optionalKey(Schema.NonEmptyString),
+  help: Schema.optionalKey(Schema.String),
+  step: Schema.optionalKey(Schema.NonEmptyString),
+  optionLabels,
+});
 const question = {
   id: Schema.NonEmptyString,
   label: Schema.NonEmptyString,
   required: Schema.optionalKey(Schema.Boolean),
+  help: Schema.optionalKey(Schema.String),
+  step: Schema.optionalKey(Schema.NonEmptyString),
+  showWhen: Schema.optionalKey(
+    Schema.Struct({
+      question: Schema.NonEmptyString,
+      equals: Schema.Union([Schema.String, Schema.Boolean]),
+    }),
+  ),
+  translations: Schema.optionalKey(Schema.Record(Schema.String, translation)),
 };
+const text = { ...question, maxLength: Schema.optionalKey(positive) };
+const choice = { ...question, options: Schema.Array(Schema.NonEmptyString), optionLabels };
 
 export const Question = Schema.Union([
-  Schema.Struct({
-    ...question,
-    control: Schema.Literal("text"),
-    maxLength: Schema.optionalKey(positive),
-  }),
+  Schema.Struct({ ...text, control: Schema.Literal("text") }),
+  Schema.Struct({ ...text, control: Schema.Literal("textarea") }),
+  Schema.Struct({ ...question, control: Schema.Literal("email") }),
+  Schema.Struct({ ...question, control: Schema.Literal("phone") }),
+  Schema.Struct({ ...question, control: Schema.Literal("url") }),
   Schema.Struct({
     ...question,
     control: Schema.Literal("integer"),
     min: Schema.optionalKey(Schema.Int),
     max: Schema.optionalKey(Schema.Int),
   }),
-  Schema.Struct({ ...question, control: Schema.Literal("date") }),
   Schema.Struct({
     ...question,
-    control: Schema.Literal("choice"),
-    options: Schema.Array(Schema.NonEmptyString),
+    control: Schema.Literal("number"),
+    min: Schema.optionalKey(Schema.Finite),
+    max: Schema.optionalKey(Schema.Finite),
   }),
+  Schema.Struct({ ...question, control: Schema.Literal("date") }),
+  Schema.Struct({ ...question, control: Schema.Literal("checkbox") }),
+  Schema.Struct({ ...choice, control: Schema.Literal("choice") }),
+  Schema.Struct({ ...choice, control: Schema.Literal("multiChoice") }),
 ]);
 export type Question = typeof Question.Type;
+type QuestionList = Schema.$Array<typeof Question>;
+const questions: QuestionList = Schema.Array(Question);
 
 export const Control = Schema.Union(Question.members.map((member) => member.fields.control));
 export type Control = typeof Control.Type;
 
+const capabilities = {
+  features: Schema.optionalKey(Schema.Array(Schema.Literals(["steps", "conditions"]))),
+  locales: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+};
+
 export const FormDefinition = Schema.Struct({
+  ...capabilities,
   controls: Schema.Array(Control).check(Schema.isNonEmpty()),
   required: Schema.Record(Schema.String, Control),
-  initialQuestions: Schema.Array(Question),
+  initialQuestions: questions,
 });
 export type FormDefinition = typeof FormDefinition.Type;
 
@@ -47,8 +77,9 @@ export const FormsConfig = Schema.Struct({
 export type FormsConfig = typeof FormsConfig.Type;
 
 export const PublishedForm = Schema.Struct({
+  ...capabilities,
   revision: positive,
-  questions: Schema.Array(Question),
+  questions,
 });
 export type PublishedForm = typeof PublishedForm.Type;
 
@@ -61,13 +92,17 @@ export const FormSummary = Schema.Struct({
 });
 export type FormSummary = typeof FormSummary.Type;
 
-export const Answers = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite]));
+export const Answers = Schema.Record(
+  Schema.String,
+  Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Array(Schema.String)]),
+);
 export type Answers = typeof Answers.Type;
 
 export const SubmitInput = Schema.Struct({
   revision: positive,
   idempotencyKey: Schema.NonEmptyString,
   answers: Answers,
+  locale: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type SubmitInput = typeof SubmitInput.Type;
 
@@ -98,7 +133,7 @@ export interface SiteApi {
 
 export const Draft = Schema.Struct({
   version: Schema.Natural,
-  questions: Schema.Array(Question),
+  questions,
 });
 export type Draft = typeof Draft.Type;
 
@@ -123,11 +158,12 @@ const submission = {
   receipt: Schema.NonEmptyString,
   revision: positive,
   answers: Answers,
+  locale: Schema.optionalKey(Schema.NonEmptyString),
   submittedAt: Schema.Natural,
 };
 export const Submission = Schema.Struct({
   ...submission,
-  questions: PublishedForm.fields.questions,
+  questions,
 });
 export type Submission = typeof Submission.Type;
 

@@ -1,3 +1,5 @@
+import type { Question } from "@pakshi/forms";
+
 import type { Locale } from "./locale";
 
 const en = {
@@ -52,6 +54,49 @@ const en = {
     signInFailed: "We couldn't check the code. Check your connection and try again.",
     cookiesBlocked:
       "Your browser didn't keep you signed in. Allow cookies for this site, then send a new code.",
+  },
+  planWalk: "Plan a private walk",
+  planWalkIntro: "We'll check when a walk leader is free and email you to confirm a date.",
+  enquiriesClosed: "Group enquiries are currently closed.",
+  formUnavailable: "The enquiry form didn't load",
+  scriptNeededToSend: "Enable JavaScript to send your enquiry.",
+  optional: "Optional",
+  chooseOption: "Choose an option",
+  charactersUsed: (used: number, limit: number) => `${used} of ${limit} characters`,
+  yes: "Yes",
+  no: "No",
+  firstStep: "Your enquiry",
+  continue: "Continue",
+  change: "Change",
+  sendEnquiry: "Send enquiry",
+  retryEnquiry: "Retry enquiry",
+  enquiryNotices: {
+    retry: "We didn't get a reply. Retry to check your request without sending it twice.",
+    invalid: "Check the highlighted answers and try again.",
+    changed: "Our questions have changed. Review your answers before sending.",
+    conflict: "You already sent this request with different answers. We kept the original.",
+    forbidden:
+      "We couldn't verify this request. Use the browser you started with and allow cookies.",
+  },
+  requestReceived: "Request received",
+  requestReceivedHint:
+    "Your walk isn't booked yet. We'll check with a walk leader and email you about availability.",
+  yourReference: "Your reference",
+  planAnotherWalk: "Plan another walk",
+  answerProblems: {
+    required: "Answer this question.",
+    requiredChoice: "Choose an option.",
+    requiredTick: "Tick this box to continue.",
+    integer: "Enter a whole number, using digits only.",
+    number: "Enter a number, using digits only.",
+    min: (limit: string) => `Enter ${limit} or more.`,
+    max: (limit: string) => `Enter ${limit} or less.`,
+    maxLength: (limit: string) => `Shorten your answer to ${limit} characters.`,
+    email: "Enter a full email address, such as name@example.com.",
+    phone: "Enter a full phone number, such as 020 7946 0018.",
+    url: "Enter a full web address, such as https://example.com.",
+    date: "Enter a full date, with the day, month and year.",
+    other: "Check this answer.",
   },
   draft: "Draft preview",
   draftHint: "Visitors can't see this version until someone publishes it.",
@@ -123,6 +168,52 @@ const fr: Messages = {
     cookiesBlocked:
       "Votre navigateur n'a pas conservé la connexion. Autorisez les cookies pour ce site, puis demandez un nouveau code.",
   },
+  planWalk: "Organiser une balade privée",
+  planWalkIntro:
+    "Nous cherchons un guide disponible, puis nous vous confirmons une date par e-mail.",
+  enquiriesClosed: "Les demandes de groupe sont fermées pour le moment.",
+  formUnavailable: "Le formulaire ne s'est pas chargé",
+  scriptNeededToSend: "Activez JavaScript pour envoyer votre demande.",
+  optional: "Facultatif",
+  chooseOption: "Choisissez une option",
+  charactersUsed: (used, limit) => `${used} caractères sur ${limit}`,
+  yes: "Oui",
+  no: "Non",
+  firstStep: "Votre demande",
+  continue: "Continuer",
+  change: "Modifier",
+  sendEnquiry: "Envoyer la demande",
+  retryEnquiry: "Relancer l'envoi",
+  enquiryNotices: {
+    retry:
+      "Nous n'avons pas reçu de réponse. Relancez l'envoi pour vérifier votre demande sans l'envoyer deux fois.",
+    invalid: "Vérifiez les réponses signalées, puis réessayez.",
+    changed: "Nos questions ont changé. Relisez vos réponses avant l'envoi.",
+    conflict:
+      "Vous avez déjà envoyé cette demande avec d'autres réponses. Nous avons conservé la première.",
+    forbidden:
+      "Nous n'avons pas pu vérifier cette demande. Utilisez le navigateur dans lequel vous l'avez commencée et autorisez les cookies.",
+  },
+  requestReceived: "Demande reçue",
+  requestReceivedHint:
+    "Votre balade n'est pas encore réservée. Nous consultons nos guides et vous écrivons au sujet des disponibilités.",
+  yourReference: "Votre référence",
+  planAnotherWalk: "Organiser une autre balade",
+  answerProblems: {
+    required: "Répondez à cette question.",
+    requiredChoice: "Choisissez une option.",
+    requiredTick: "Cochez cette case pour continuer.",
+    integer: "Saisissez un nombre entier, en chiffres.",
+    number: "Saisissez un nombre, en chiffres.",
+    min: (limit) => `Saisissez un nombre supérieur ou égal à ${limit}.`,
+    max: (limit) => `Saisissez un nombre inférieur ou égal à ${limit}.`,
+    maxLength: (limit) => `Raccourcissez votre réponse à ${limit} caractères.`,
+    email: "Saisissez une adresse e-mail complète, par exemple nom@example.com.",
+    phone: "Saisissez un numéro de téléphone complet, par exemple 01 99 00 12 34.",
+    url: "Saisissez une adresse web complète, par exemple https://example.com.",
+    date: "Saisissez une date complète, avec le jour, le mois et l'année.",
+    other: "Vérifiez cette réponse.",
+  },
   draft: "Aperçu du brouillon",
   draftHint: "Les visiteurs ne voient pas cette version tant qu'elle n'est pas publiée.",
   previewWithoutPhoto: "La photo ne peut pas s'afficher dans cet aperçu.",
@@ -135,3 +226,38 @@ const fr: Messages = {
 };
 
 export const messages: Record<Locale, Messages> = { en, fr };
+
+/** Explains an error code from Forms. */
+export function formatQuantity(value: number, locale: Locale) {
+  return new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 }).format(value);
+}
+
+export function describeProblem(code: string, question: Question, locale: Locale) {
+  const t = messages[locale].answerProblems;
+  const limit = (value: number | undefined) => formatQuantity(value ?? 0, locale);
+  switch (code) {
+    case "required":
+      if (question.control === "checkbox") return t.requiredTick;
+      if (question.control === "choice" || question.control === "multiChoice") {
+        return t.requiredChoice;
+      }
+      return t.required;
+    case "min":
+    case "max":
+      return "min" in question || "max" in question ? t[code](limit(question[code])) : t.other;
+    case "maxLength":
+      return "maxLength" in question ? t.maxLength(limit(question.maxLength)) : t.other;
+    case "integer":
+    case "number":
+    case "email":
+    case "phone":
+    case "url":
+    case "date":
+      return t[code];
+    case "choice":
+    case "multiChoice":
+      return t.requiredChoice;
+    default:
+      return t.other;
+  }
+}

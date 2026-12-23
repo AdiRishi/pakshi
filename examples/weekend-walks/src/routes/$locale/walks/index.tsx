@@ -2,6 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { MonthGrid } from "../../../components/month-grid";
+import { PrivateWalksLink } from "../../../components/private-walks-link";
 import { SiteHeader } from "../../../components/site-header";
 import { dayKey, formatDay, formatDistance, formatTime } from "../../../dates";
 import { defaultLocale, locales } from "../../../locale";
@@ -129,9 +130,7 @@ function Calendar() {
                   <h3 className="text-2xl font-bold tracking-tight">{t.noWalks}</h3>
                   <p className="mt-3 text-lg text-slate-700">{t.noWalksHint}</p>
                   <p className="mt-6 text-lg font-bold">
-                    <Link to="/" hrefLang="en" className="link">
-                      {t.planPrivateWalk}
-                    </Link>
+                    <PrivateWalksLink locale={locale}>{t.planPrivateWalk}</PrivateWalksLink>
                   </p>
                 </div>
               )}

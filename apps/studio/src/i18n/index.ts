@@ -34,6 +34,13 @@ export function useLocale() {
   return navigator.languages.find((tag) => tag.split("-")[0] === i18n.language) ?? i18n.language;
 }
 
+/** Names a language of the site in the language Studio is shown in. */
+export function useLanguageName() {
+  const { i18n } = useTranslation();
+  const names = new Intl.DisplayNames([i18n.language], { type: "language" });
+  return (locale: string) => names.of(locale) ?? locale;
+}
+
 export async function setLanguage(language: Language) {
   localStorage.setItem(storageKey, language);
   await i18next.changeLanguage(language);

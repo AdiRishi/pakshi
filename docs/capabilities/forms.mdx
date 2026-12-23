@@ -15,10 +15,12 @@ The site author lists the kinds of input the site knows how to display, the fiel
 import { defineForm } from "@pakshi/forms"
 
 export const groupEnquiry = defineForm({
-	controls: ["text", "integer", "date", "choice"],
-	required: { email: "text", places: "integer" },
+	controls: ["email", "integer", "date", "choice", "checkbox", "phone", "multiChoice"],
+	features: ["steps", "conditions"],
+	locales: ["en", "fr"],
+	required: { email: "email", places: "integer" },
 	initialQuestions: [
-		{ id: "email", control: "text", label: "Contact email" },
+		{ id: "email", control: "email", label: "Contact email" },
 		{ id: "places", control: "integer", label: "How many places?" },
 		{ id: "preferredDate", control: "date", label: "Preferred date" },
 	],
@@ -27,10 +29,7 @@ export const groupEnquiry = defineForm({
 
 On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-`controls` and `required` apply to every deployment, because they describe what the code can handle. Before each release, the publisher checks them against the live form. It blocks the release and identifies the affected question in either case below.
-
-- The new version drops a control that the live form uses.
-- A required question is missing, optional, or of a different type in the live form. Staff must publish a compatible question first.
+The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. The current publisher requires an unchanged module configuration across site releases. Use a fresh environment to try a different contract, including the starter's change from plain text to an email field.
 
 ## Let staff edit the questions
 
@@ -52,6 +51,49 @@ The organiser can relabel `places` or move it higher on the page. Removing it wo
 
 These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. Studio and custom editors use the same staff API.
 
+## Show questions conditionally
+
+A club can ask for a phone number only if the visitor requests a call. Add the following questions after the contact details. A `step` title starts a page before the question. A condition may refer to an earlier checkbox or single choice. Reordering or removing its source can block publication.
+
+```ts
+[
+  {
+    id: "call",
+    control: "checkbox",
+    label: "Call me",
+    translations: { fr: { label: "Appelez-moi" } },
+  },
+  {
+    id: "phone",
+    control: "phone",
+    label: "Phone number",
+    step: "Plan your route",
+    required: true,
+    showWhen: { question: "call", equals: true },
+    translations: { fr: { label: "Téléphone", step: "Votre itinéraire" } },
+  },
+  {
+    id: "interests",
+    control: "multiChoice",
+    label: "What interests you?",
+    options: ["birds", "plants"],
+    optionLabels: { birds: "Birds", plants: "Plants" },
+    translations: {
+      fr: {
+        label: "Quels sont vos centres d'intérêt ?",
+        optionLabels: { birds: "Oiseaux", plants: "Plantes" },
+      },
+    },
+  },
+]
+```
+
+The second step keeps its heading when the phone question disappears. A step with no visible questions disappears entirely. Hidden or invalid answers cannot reveal later questions. An unticked box has the value `false` in the starter. A missing checkbox answer matches neither `true` nor `false`. A required checkbox must be ticked.
+
+The controls `text` and `textarea` accept `maxLength`. The controls `integer` and `number` accept inclusive `min` and `max`. Use `email`, `phone`, `url` and `date` for an email address, a phone number with 7 to 15 digits, an HTTP or HTTPS address, and a calendar date in `YYYY-MM-DD` format.
+
+The value of a `choice` answer is the selected option's stable key. A `multiChoice` answer contains an array of distinct keys. Translate the labels and keep the keys unchanged. The visitor sees the default text wherever a translation is missing.
+
 ## Show the form and submit it
 
 The site reads the published questions and displays them. The result includes the question IDs, controls, labels, choices, limits, and the revision number. It never includes drafts or notification settings.
@@ -59,16 +101,25 @@ The site reads the published questions and displays them. The result includes th
 ```ts title="Read the published form"
 const form = await site.forms.get("group-enquiry")
 if (!form) return showUnavailable()
-return renderQuestions(form.questions, form.revision)
+const visible = projectForm(form.questions, answers, locale)
+return renderSteps(visible.steps, visible.errors, form.revision)
 ```
+
+Import `projectForm` from `@pakshi/forms`. Recalculate the visible steps as the visitor edits. Only submit `visible.answers`. The Runtime also checks the answers and rejects hidden and unknown fields. Field errors use codes that the site can translate.
 
 When the visitor submits, the site sends back the revision they saw, an idempotency key, and the answers, keyed by question ID.
 
-```ts title="Submit the answers" {2-3}
+```ts title="Submit the answers"
+const { email, places } = visible.answers
+if (typeof email !== "string" || typeof places !== "number") {
+  return showFieldErrors(visible.errors)
+}
+
 const result = await site.forms.submit("group-enquiry", {
 	revision: displayedRevision,
 	idempotencyKey: submissionKey,
-	answers,
+	locale,
+	answers: { ...visible.answers, email, places },
 })
 
 switch (result.status) {
@@ -92,6 +143,8 @@ The site cannot choose the environment or the email recipient, because the Runti
 ## Accept each submission once
 
 Two visitors have revision 1 open when the organiser publishes the new question. One submitted a moment earlier and lost the reply. The other is about to submit for the first time. Both send the old revision, but only the second visitor needs to answer the new question.
+
+Forms compares selections independently of the order in which the visitor ticked them. It preserves the first submission's order, revision and language. Staff can read the labels from that revision, even after the organiser edits or removes a question.
 
 The site creates the idempotency key before the first attempt, and sends the same key with every retry of the same answers. The Runtime also needs to know [who is submitting](/system#how-a-request-identifies-its-caller), so a guest must have their credential before the first attempt.
 
