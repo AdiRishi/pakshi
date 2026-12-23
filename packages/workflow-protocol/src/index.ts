@@ -1,5 +1,6 @@
 export {
   revisionSchema,
+  sameWorkflowRevision,
   terminalStatuses,
   workflowBindingName,
   workflowCatalogueSchema,
@@ -7,6 +8,7 @@ export {
   workflowCodeKey,
   workflowInstanceId,
   workflowRunSchema,
+  workflowSelectionSchema,
   type ManagedWorkflowHost,
   type WorkflowHost,
   type WorkflowProgress,

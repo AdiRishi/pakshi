@@ -184,14 +184,23 @@ const route = Effect.fnUntraced(function* (
   const { pathname, searchParams } = new URL(request.url);
   const [, resource, id, action, extra] = pathname.split("/");
   const body = Effect.promise(() => request.text());
-  if (workflows && /^\/(?:workflows|workflow-catalogue)(?:\/|$)/u.test(pathname))
-    return yield* Effect.promise(() => workflows.handle(request, actor === "operator"));
+  const version = request.headers.get("X-Pakshi-Version");
+  if (
+    (pathname === "/initialize" || pathname.startsWith("/workflow-catalogue")) &&
+    version &&
+    env.PAKSHI_VERSION?.id !== version
+  )
+    return new Response("Waiting for the requested Runtime version.", { status: 409 });
+  if (/^\/(?:workflows|workflow-catalogue)(?:\/|$)/u.test(pathname)) {
+    if (workflows)
+      return yield* Effect.promise(() => workflows.handle(request, actor === "operator"));
+    if (actor === "operator" && pathname === "/workflow-catalogue" && method === "GET")
+      return new Response(null, { status: 204 });
+    return notFound();
+  }
   if (pathname.startsWith("/schema/") && method === "POST" && actor === "operator")
     return yield* Effect.promise(() => handleSchema(request));
   if (pathname === "/initialize" && method === "POST") {
-    const version = request.headers.get("X-Pakshi-Version");
-    if (version && env.PAKSHI_VERSION?.id !== version)
-      return new Response("Waiting for the requested Runtime version.", { status: 409 });
     return yield* Effect.match(initialize, {
       onSuccess: (runId) => new Response(version ? runId + ":" + version : runId),
       onFailure: (error) => new Response(error.message, { status: 400 }),

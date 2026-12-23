@@ -11,13 +11,17 @@ import { parse } from "tldts";
 import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
 import {
+  activeDeployment,
   compatibility,
   configureWorker,
   ensureWorker,
+  readRuntimeSource,
   stageVersion,
   workerModule,
 } from "./standalone.ts";
+import { registerWorkflow, workflowWorkerName } from "./workflows.ts";
 
+export { registerWorkflow, workflowWorkerName } from "./workflows.ts";
 export { cloudflare, type CloudflareAuth, CloudflareError } from "./api.ts";
 export {
   activateWorker,
@@ -30,9 +34,16 @@ export {
 } from "./standalone.ts";
 
 export type WorkerBinding = { name: string } & (
+  | { type: "workflow"; workflow_name: string; class_name: string }
+  | { type: "worker_loader" }
   | { type: "dispatch_namespace"; namespace: string; outbound?: { worker: { service: string } } }
   | { type: "r2_bucket"; bucket_name: string }
-  | { type: "service"; service: string; entrypoint?: string; props?: Record<string, string> }
+  | {
+      type: "service";
+      service: string;
+      entrypoint?: string;
+      props?: Record<string, string | number>;
+    }
   | { type: "plain_text" | "secret_text"; text: string }
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
@@ -92,6 +103,73 @@ export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) 
     await configureWorker(auth, { ...worker, workersDev: worker.workersDev ?? false });
   }
   return receipt;
+}
+
+const workflowSettings = Schema.is(
+  Schema.Struct({
+    bindings: Schema.Tuple([
+      Schema.Struct({
+        type: Schema.Literal("service"),
+        name: Schema.Literal("RUNTIME"),
+        entrypoint: Schema.Literal("WorkflowOperations"),
+        service: Schema.String,
+        props: Schema.optionalKey(Schema.Struct({ revision: Schema.String })),
+      }),
+    ]),
+  }),
+);
+
+export async function installWorkflow(
+  auth: CloudflareAuth,
+  {
+    owner,
+    runtime,
+    revision,
+    bytes,
+  }: {
+    owner: string;
+    runtime: string;
+    revision: string;
+    bytes: Uint8Array | undefined;
+  },
+) {
+  const name = workflowWorkerName(runtime, revision);
+  let installed = await activeDeployment(auth, name, owner);
+  if (!installed) {
+    if (!bytes) throw new Error(`Missing retained workflow code for ${revision}.`);
+    if (createHash("sha256").update(bytes).digest("hex") !== revision)
+      throw new Error("The workflow bundle has changed since it was sealed.");
+    await uploadWorker(auth, {
+      name,
+      owner,
+      source: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+      bindings: [
+        {
+          type: "service",
+          name: "RUNTIME",
+          service: runtime,
+          entrypoint: "WorkflowOperations",
+          props: { revision },
+        },
+      ],
+    });
+    installed = await activeDeployment(auth, name, owner);
+  }
+  if (!installed) throw new Error(`Could not confirm workflow code for ${revision}.`);
+  const source = await readRuntimeSource(auth, name, installed.versionId);
+  const settings = await cloudflare(auth, script({ name }) + "/settings");
+  if (
+    createHash("sha256").update(source).digest("hex") !== revision ||
+    !workflowSettings(settings) ||
+    settings.bindings[0].service !== runtime ||
+    (settings.bindings[0].props && settings.bindings[0].props.revision !== revision)
+  )
+    throw new Error(`The installed workflow ${revision} has changed.`);
+  await registerWorkflow(auth, {
+    name,
+    className: "SiteWorkflow",
+    mode: bytes ? "install" : "retain",
+  });
 }
 
 export interface WebhookSettings {

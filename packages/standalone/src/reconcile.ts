@@ -37,7 +37,7 @@ export async function reconcile(
   const live = activation.worker === name ? liveSite : liveRuntime;
   if (upgrading?.id || live?.versionId === activation.versionId)
     throw new Error(
-      upgrading
+      upgrading && !upgrading.bindingsOnly
         ? "The pending Runtime version was already active. Retry pakshi upgrade."
         : "The pending version is already active. Retry the interrupted release.",
     );

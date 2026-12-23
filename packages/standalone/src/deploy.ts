@@ -10,19 +10,25 @@ import {
 import { hasScheduledWork } from "@repo/module-plan";
 import { provisionDatabase, provisionBuckets } from "@repo/provision";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
-import { configureWorker, stageRuntime, stageSite, stageSiteTarget } from "@repo/publish-worker";
+import { stageRuntime, stageSite, stageSiteTarget } from "@repo/publish-worker";
 import type { ReleaseBuild } from "@repo/release-format";
 import { loadBuild } from "@repo/site-build";
 
 import { openLedger, type Deployment, type Target } from "./ledger.ts";
 import { runtimeSettings, type RuntimeOptions } from "./runtime.ts";
 import { connect, workerHost } from "./workers.ts";
+import {
+  finishWorkflowBindings,
+  prepareWorkflows,
+  selectWorkflows,
+  workflowHost,
+} from "./workflows.ts";
 
 const cloudflareHost = {
   ...workerHost,
   provisionDatabase,
   provisionBuckets,
-  configureWorker,
+  ...workflowHost,
   stageRuntime,
   stageSite,
   stageSiteTarget,
@@ -64,13 +70,14 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   const settings = "build" in options ? runtimeSettings(options, options.build.config) : undefined;
   using resources = new DisposableStack();
   const ledger = openLedger(resources, options);
-  if (ledger.state.upgrading)
+  if (ledger.state.upgrading && !ledger.state.upgrading.bindingsOnly)
     throw new Error("A Runtime upgrade is pending. Retry pakshi upgrade before changing the site.");
   const { accountId, name } = options;
-  const { owner, switching, runtime: installed } = ledger.state;
-  const source = !installed && settings ? await settings.assemble() : undefined;
+  const source = !ledger.state.runtime && settings ? await settings.assemble() : undefined;
   const workers = await connect(ledger, host);
   await workers.verifyDatabase();
+  if (ledger.state.upgrading?.bindingsOnly) await finishWorkflowBindings(ledger, workers, host);
+  const { owner, switching, runtime: installed } = ledger.state;
   const { auth, runtimeName, site, staff, headers } = workers;
   async function openStudio(build: ReleaseBuild, release: string) {
     if (build.config.content) {
@@ -97,10 +104,17 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     const live = await workers.resolveActivation(name, switching.versionId);
     if (installed?.id)
       await workers.verify(runtimeName, { id: installed.id, versionId: installed.versionId });
-    await openStudio(
-      await loadBuild(switching.buildId),
-      switching.buildId + ":" + (ledger.deployment + 1),
-    );
+    const activated = await loadBuild(switching.buildId);
+    await openStudio(activated, activated.id + ":" + (ledger.deployment + 1));
+    if (installed?.workflows)
+      await selectWorkflows(
+        host,
+        workers,
+        "activate",
+        activated,
+        ledger.deployment + 1,
+        installed.versionId,
+      );
     ledger.save({
       switching: null,
       releases: [...ledger.state.releases, { ...switching, ...live, unconfirmed: true }],
@@ -214,7 +228,18 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   let live: Deployment;
   const retry = current?.unconfirmed && current.buildId === build.id;
   const history = retry ? releases.slice(0, -1) : releases;
-  const release = build.id + ":" + (ledger.deployment + (retry ? 0 : 1));
+  const deployment = ledger.deployment + (retry ? 0 : 1);
+  const release = build.id + ":" + deployment;
+  deployedRuntime = await prepareWorkflows(
+    ledger,
+    workers,
+    host,
+    build,
+    deployedRuntime,
+    expectedSite,
+  );
+  if (ledger.state.runtime?.workflows)
+    await selectWorkflows(host, workers, "verify", build, deployment, deployedRuntime.versionId);
   if (retry) {
     live = { versionId: current.versionId, id: current.id };
   } else {
@@ -245,10 +270,16 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   await verifyAssets({ site, build, fetch: host.fetch });
   const confirmed = await workers.confirm(build.id, runId, live, deployedRuntime);
   await openStudio(build, release);
-  if (baseline && (current?.unconfirmed || hasScheduledWork(baseline.config) !== scheduled))
+  if (ledger.state.runtime?.workflows)
+    await selectWorkflows(host, workers, "activate", build, deployment, deployedRuntime.versionId);
+  else if (baseline && (current?.unconfirmed || hasScheduledWork(baseline.config) !== scheduled))
     await configureRuntime();
   ledger.save({
-    runtime: { ...(verified ?? runtime), id: deployedRuntime.id },
+    runtime: {
+      ...(verified ?? runtime),
+      ...deployedRuntime,
+      ...(ledger.state.runtime?.workflows && { workflows: true }),
+    },
     siteBinding: null,
     siteTarget: null,
     switching: null,

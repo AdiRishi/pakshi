@@ -16,12 +16,21 @@ export const workflowRunSchema = revisionSchema.extend({
 });
 export type WorkflowRun = z.infer<typeof workflowRunSchema>;
 
-export const workflowCatalogueSchema = z.strictObject({
+export const workflowSelectionSchema = z.strictObject({
+  deployment: z.int().positive(),
+  active: z.array(revisionSchema),
+});
+
+export const workflowCatalogueSchema = workflowSelectionSchema.extend({
   environment: environmentSchema,
   deployment: z.int().nonnegative(),
-  active: z.array(revisionSchema),
   required: z.array(revisionSchema),
+  bindings: z.array(revisionSchema),
 });
+
+export function sameWorkflowRevision(a: WorkflowRevision, b: WorkflowRevision) {
+  return a.name === b.name && a.revision === b.revision && a.sdk === b.sdk;
+}
 
 export function workflowRevisions(entries: readonly WorkflowRevision[]) {
   return entries.map(({ name, revision, sdk }) => ({ name, revision, sdk }));

@@ -27,6 +27,7 @@ const release = Schema.Struct({
   unconfirmed: Schema.optionalKey(Schema.Literal(true)),
 });
 const runtimeFields = {
+  workflows: Schema.optionalKey(Schema.Literal(true)),
   siteAuth: Schema.optionalKey(Schema.Literal(true)),
   versionId: Schema.NonEmptyString,
   id: Schema.NullOr(Schema.NonEmptyString),
@@ -54,7 +55,11 @@ const ledger = Schema.Struct({
   upgrades: Schema.optionalKey(Schema.Natural),
   upgrading: Schema.optionalKey(
     Schema.NullOr(
-      Schema.Struct({ versionId: Schema.NonEmptyString, id: Schema.NullOr(Schema.NonEmptyString) }),
+      Schema.Struct({
+        versionId: Schema.NonEmptyString,
+        id: Schema.NullOr(Schema.NonEmptyString),
+        bindingsOnly: Schema.optionalKey(Schema.Literal(true)),
+      }),
     ),
   ),
   siteTarget: Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString)),

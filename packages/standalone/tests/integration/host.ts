@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { deploy, type upgrade } from "@repo/standalone";
+import { workflowSelectionSchema, type WorkflowRevision } from "@repo/workflow-protocol";
 import { build } from "esbuild";
 import type { MiniflareOptions, MiniflareWorkerConfig } from "miniflare";
 
@@ -56,6 +57,13 @@ export function cloud(context: TestContext) {
   const active = new Map<string, { id: string; versionId: string }>();
   const builds = new Map<string, ReleaseBuild>();
   const sources = new Map<string, string>();
+  const workflow = {
+    bundles: new Map<string, Uint8Array>(),
+    bindings: new Map<string, readonly WorkflowRevision[]>(),
+    active: new Array<WorkflowRevision>(),
+    required: new Array<WorkflowRevision>(),
+    deployment: 0,
+  };
   let runId = "";
   let authorization = "";
   const resetToken = randomUUID();
@@ -104,11 +112,18 @@ export function cloud(context: TestContext) {
         throw new Error("Missing Runtime source");
       return source;
     },
-    async stageRuntimeUpgrade(_auth, { name, versionId, source }) {
+    async installWorkflow(_auth, { runtime, revision, bytes }) {
+      if (runtime !== "walks-runtime") throw new Error("Wrong workflow destination");
+      if (bytes) workflow.bundles.set(revision, bytes);
+      if (!workflow.bundles.has(revision)) throw new Error("Missing retained code");
+    },
+    async stageRuntimeUpgrade(_auth, { name, versionId, source, workflows }) {
       if (name !== "walks-runtime" || active.get(name)?.versionId !== versionId)
         throw new Error("The installed Runtime has changed");
       const staged = randomUUID();
       sources.set(staged, source);
+      const revisions = workflows ?? workflow.bindings.get(versionId);
+      if (revisions) workflow.bindings.set(staged, revisions);
       return staged;
     },
     async activateWorker(_auth, { name, versionId }) {
@@ -132,6 +147,28 @@ export function cloud(context: TestContext) {
             request.headers.has("X-Pakshi-Version") ? runId + ":" + version : runId,
           );
         }
+        if (url.pathname.startsWith("/workflow-catalogue")) {
+          const live = active.get("walks-runtime");
+          assert.ok(live);
+          const version = request.headers.get("X-Pakshi-Version");
+          const bindings = workflow.bindings.get(live.versionId);
+          if (!bindings) return new Response(null, { status: 204 });
+          assert.equal(version, live.versionId);
+          if (request.method === "GET")
+            return Response.json({
+              environment: "walks-runtime",
+              bindings,
+              active: workflow.active,
+              deployment: workflow.deployment,
+              required: workflow.required,
+            });
+          const selection = workflowSelectionSchema.parse(await request.json());
+          if (url.pathname === "/workflow-catalogue/activate") {
+            workflow.active = selection.active;
+            workflow.deployment = selection.deployment;
+          }
+          return new Response(String(selection.deployment));
+        }
         if (url.pathname === "/password-resets" && request.method === "POST") {
           assert.deepEqual(await request.json(), { email: "ada@example.com" });
           return Response.json({ token: resetToken });
@@ -153,7 +190,7 @@ export function cloud(context: TestContext) {
       return new Response(null, { status: 404 });
     },
   };
-  return { host, active, builds, sources, resetToken };
+  return { host, active, builds, sources, resetToken, workflow };
 }
 
 export async function legacyInstallation(

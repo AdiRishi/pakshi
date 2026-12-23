@@ -3125,6 +3125,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3872,6 +3875,9 @@ importers:
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1

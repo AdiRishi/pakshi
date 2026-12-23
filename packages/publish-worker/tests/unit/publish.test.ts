@@ -3,6 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import {
   activeDeployment,
   cloudflare,
+  installWorkflow,
+  registerWorkflow,
   publishRuntime,
   readRuntimeSource,
   stageRuntime,
@@ -13,7 +15,7 @@ import {
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
-import { sealBuild } from "@repo/release-format";
+import { sealBuild, workflowBundle } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -738,4 +740,140 @@ test("an operator cannot back up another project's storage after a Runtime bindi
   media.bucket_name = "walks-images";
   database.id = "repairs-d1";
   await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
+});
+
+test("a binding-only Runtime version keeps the deployed secrets and targets each revision Worker", async () => {
+  const old = { name: "booking", sdk: "modules-v2", revision: "a".repeat(64) };
+  const updated = { ...old, revision: "b".repeat(64) };
+  const existing = [
+    { name: "STAFF_SECRET", type: "secret_text" },
+    { name: "DB", type: "d1" },
+    { name: "PAKSHI_VERSION", type: "version_metadata" },
+    { name: "WORKFLOW_ENVIRONMENT", type: "plain_text" },
+    { name: "WORKFLOW_REVISIONS", type: "json" },
+    { name: "WF_" + old.revision, type: "workflow" },
+  ];
+  let upload: Schema.Json | undefined;
+  api(async (request, path) => {
+    if (path === versions + "/" + installed && request.method === "GET")
+      return success({ id: installed, bindings: existing });
+    if (path === versions && request.method === "POST") {
+      upload = Schema.decodeUnknownSync(Schema.Json)(await request.json());
+      return success({ id: upgraded });
+    }
+    return new Response(null, { status: 403 });
+  });
+  await stageRuntimeUpgrade(auth, {
+    name: "walks-runtime",
+    versionId: installed,
+    source: "trusted",
+    project: "walks",
+    forms: false,
+    workflows: [old, updated],
+  });
+  expect(upload).toMatchObject({
+    bindings: [
+      { name: "STAFF_SECRET", type: "inherit", version_id: installed },
+      { name: "DB", type: "inherit", version_id: installed },
+      { name: "SITE", type: "service", service: "walks" },
+      { name: "PAKSHI_VERSION", type: "version_metadata" },
+      { name: "WORKFLOW_ENVIRONMENT", type: "plain_text", text: "walks-runtime" },
+      { name: "WORKFLOW_REVISIONS", type: "json", json: [old, updated] },
+      {
+        name: "WF_" + old.revision,
+        type: "workflow",
+        script_name: expect.stringMatching(/^pakshi-wf-/u),
+      },
+      {
+        name: "WF_" + updated.revision,
+        type: "workflow",
+        script_name: expect.stringMatching(/^pakshi-wf-/u),
+      },
+    ],
+  });
+  const bindings = Schema.decodeUnknownSync(
+    Schema.Struct({
+      bindings: Schema.Array(
+        Schema.Struct({
+          type: Schema.String,
+          script_name: Schema.optionalKey(Schema.String),
+          workflow_name: Schema.optionalKey(Schema.String),
+        }),
+      ),
+    }),
+  )(upload).bindings.filter((binding) => binding.type === "workflow");
+  expect(bindings[0]?.workflow_name).toEqual(bindings[0]?.script_name);
+  expect(bindings[1]?.workflow_name).toEqual(bindings[1]?.script_name);
+  expect(bindings[0]?.workflow_name).not.toBe(bindings[1]?.workflow_name);
+});
+
+test("a standalone workflow has only its revision-scoped SDK and registers the selected class", async () => {
+  const bytes = Buffer.from("export class SiteWorkflow {}");
+  const { revision } = workflowBundle("booking", bytes);
+  const runtime = "walks-runtime";
+  let worker: string | undefined;
+  let upload: FormData | undefined;
+  let registration: Schema.Json | undefined;
+  let subdomain: Schema.Json | undefined;
+  const binding = {
+    name: "RUNTIME",
+    type: "service",
+    service: runtime,
+    entrypoint: "WorkflowOperations",
+    props: { revision },
+  };
+  api(async (request, path, body) => {
+    const absent = () =>
+      Response.json({ success: false, errors: [{ code: 10200 }] }, { status: 404 });
+    if (path === "/workers" && request.method === "POST") {
+      worker = Schema.decodeUnknownSync(Schema.Struct({ name: Schema.String }))(
+        await request.json(),
+      ).name;
+      return success({ name: worker });
+    }
+    if (!worker) return absent();
+    if (path === "/workers/" + worker) return success({ tags: [owner] });
+    if (path === "/scripts/" + worker && request.method === "PUT") {
+      upload = body;
+      return success({});
+    }
+    if (path === `/scripts/${worker}/subdomain`) {
+      subdomain = Schema.decodeUnknownSync(Schema.Json)(await request.json());
+      return success({});
+    }
+    if (path === `/scripts/${worker}/deployments`)
+      return success({
+        deployments: [{ id: "live", versions: [{ version_id: installed, percentage: 100 }] }],
+      });
+    if (path === `/workers/${worker}/versions/${installed}`)
+      return success({
+        id: installed,
+        main_module: "worker.mjs",
+        modules: [{ name: "worker.mjs", content_base64: bytes.toString("base64") }],
+      });
+    if (path === `/scripts/${worker}/settings`) return success({ bindings: [binding] });
+    if (path.endsWith("/workflows/" + worker)) {
+      if (request.method === "PUT")
+        registration = Schema.decodeUnknownSync(Schema.Json)(await request.json());
+      return registration
+        ? success({ name: worker, script_name: worker, class_name: "SiteWorkflow" })
+        : absent();
+    }
+    return new Response(null, { status: 403 });
+  });
+  await installWorkflow(auth, { owner, runtime, revision, bytes });
+  const metadata = JSON.parse(readMetadata(upload?.get("metadata")));
+  expect(metadata.bindings).toEqual([binding]);
+  expect(subdomain).toEqual({ enabled: false, previews_enabled: false });
+  const code = upload?.get("worker.mjs");
+  expect(code).toBeInstanceOf(Blob);
+  expect(code instanceof Blob && Buffer.from(await code.arrayBuffer())).toEqual(bytes);
+  expect(registration).toEqual({ script_name: worker, class_name: "SiteWorkflow" });
+});
+
+test("registration refuses to take over a workflow owned by a different Worker", async () => {
+  api(() => success({ name: "walks", script_name: "tickets", class_name: "SiteWorkflow" }));
+  await expect(
+    registerWorkflow(auth, { name: "walks", className: "SiteWorkflow", mode: "install" }),
+  ).rejects.toThrow(/expected Worker/u);
 });

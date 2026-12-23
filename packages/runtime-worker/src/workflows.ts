@@ -1,7 +1,9 @@
 import type { ModuleBinding } from "@repo/protocol";
 import {
-  revisionSchema,
+  sameWorkflowRevision,
   workflowBindingName,
+  workflowRevisions,
+  workflowSelectionSchema,
   type ManagedWorkflowHost,
   type WorkflowRevision,
   type WorkflowRun,
@@ -25,11 +27,6 @@ export interface WorkflowBindings {
   readonly [name: `WF_${string}`]: Workflow<WorkflowRun> | undefined;
 }
 
-const selection = z.strictObject({
-  deployment: z.int().positive(),
-  active: z.array(revisionSchema),
-});
-
 const notFound = () => new Response("Workflow not found.", { status: 404 });
 
 function result(report: WorkflowReport | null) {
@@ -52,17 +49,13 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
   });
 
   async function select(request: Request, activate: boolean) {
-    const { active, deployment } = selection.parse(await request.json());
+    const { active, deployment } = workflowSelectionSchema.parse(await request.json());
     const required = await runs.requiredRevisions();
     const pins = [...active, ...required];
     const supported = pins.every((pin) => sdks.has(pin.sdk));
     const available = managed
       ? await managed.verify(environment, pins)
-      : pins.every((pin) =>
-          bindings.some(
-            (b) => b.name === pin.name && b.revision === pin.revision && b.sdk === pin.sdk,
-          ),
-        );
+      : pins.every((pin) => bindings.some((entry) => sameWorkflowRevision(entry, pin)));
     if (!supported || !available)
       return new Response("Keep the code and SDK of each open workflow.", { status: 409 });
     if (activate) await runs.activate(active, required, deployment);
@@ -74,7 +67,10 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
     const { pathname } = new URL(request.url);
     if (operator) {
       if (pathname === "/workflow-catalogue" && method === "GET")
-        return Response.json(await runs.catalogue());
+        return Response.json({
+          ...(await runs.catalogue()),
+          bindings: workflowRevisions(bindings),
+        });
       if (pathname === "/workflow-catalogue/verify" && method === "POST")
         return select(request, false);
       if (pathname === "/workflow-catalogue/activate" && method === "POST")

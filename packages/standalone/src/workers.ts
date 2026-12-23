@@ -94,6 +94,18 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     await probe(host.fetch, new URL("/modules", staff), { headers });
   }
 
+  async function confirmRuntime(
+    runId: string,
+    pending: NonNullable<typeof ledger.state.upgrading>,
+  ) {
+    const live = await resolveActivation(runtimeName, pending.versionId);
+    if (pending.id)
+      verifyDeployment(runtimeName, live, { id: pending.id, versionId: pending.versionId });
+    else ledger.save({ upgrading: { ...pending, ...live } });
+    await initialize(runId, live.versionId);
+    return live;
+  }
+
   async function confirm(buildId: string, runId: string, live: Deployment, runtime: Deployment) {
     await probe(host.fetch, new URL("/api/ready", site), {}, buildId + ":" + runId);
     await probe(host.fetch, new URL(site), {});
@@ -124,6 +136,7 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     activate,
     resolveActivation,
     initialize,
+    confirmRuntime,
     schema,
     confirm,
   };

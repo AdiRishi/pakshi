@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   MissingWorkflowBinding,
+  sameWorkflowRevision,
   workflowInstanceId,
   type WorkflowHost,
   type WorkflowRevision,
@@ -63,10 +64,8 @@ export function cloudflareWorkflows(
 export function standaloneWorkflows(
   retained: readonly (WorkflowRevision & { readonly binding: Workflow<WorkflowRun> })[],
 ) {
-  return cloudflareWorkflows(({ name, revision, sdk }) => {
-    const entry = retained.find(
-      (pin) => pin.name === name && pin.revision === revision && pin.sdk === sdk,
-    );
+  return cloudflareWorkflows((run) => {
+    const entry = retained.find((pin) => sameWorkflowRevision(pin, run));
     if (!entry) throw new MissingWorkflowBinding("The retained workflow binding is missing.");
     return entry.binding;
   });
