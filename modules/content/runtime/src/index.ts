@@ -13,11 +13,13 @@ import {
   type Values,
   type Write,
 } from "@repo/content-contract";
+import { initializeCollections } from "@repo/schema-plan";
 
-import { changes, missingReferences, valuesFor } from "./changes.js";
-import { draftQueries, readDraft, type DraftRow } from "./drafts.js";
+import { changes } from "./changes.js";
+import { draftQueries, draftValues, readDraft, type DraftRow } from "./drafts.js";
 import { publicQueries } from "./queries.js";
-import { column, decodeValues, digest, initialize } from "./schema.js";
+import { column, decodeValues, digest, planSchema } from "./schema.js";
+import { missingReferences, visibleValues } from "./values.js";
 
 export { InvalidDraftCursor } from "./drafts.js";
 
@@ -42,14 +44,13 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
   const { list, get, previewEntry } = publicQueries(db, config);
 
   async function lookup(name: string, id: string, locale: string) {
-    if (!collections.has(name) || !config.locales.includes(locale)) return null;
+    const collection = collections.get(name);
+    if (!collection || !config.locales.includes(locale)) return null;
     const row = await staff.select(name, id, locale).first<DraftRow>();
     return (
       row && {
-        version: row.version,
-        scheduledRevision: row.scheduledRevision,
-        shared: row.shared,
-        draft: await readDraft(name, locale, row),
+        row,
+        draft: await readDraft(name, collection.fields, locale, row),
       }
     );
   }
@@ -67,14 +68,15 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
 
     let data: Values = current?.draft.data ?? {};
     if (action === "save") data = input.data;
-    if (operation.action === "due") data = operation.data;
+    if ((action === "cancel" || action === "withdraw") && current) data = draftValues(current.row);
+    if (operation.action === "due") data = visibleValues(collection.fields, operation.data);
     if (action === "restore") {
       const revision = await db
         .prepare("SELECT data FROM content_revisions WHERE id=? AND locale=? AND revision=?")
         .bind(id, locale, input.revision)
         .first<string>("data");
       if (!revision) return { status: "missing" };
-      data = decodeValues(revision);
+      data = visibleValues(collection.fields, decodeValues(revision));
     }
     if (action === "schedule" && input.at <= Date.now()) return invalid("at", "schedule");
     if (action === "cancel" && !current?.draft.scheduledAt) return { status: "missing" };
@@ -91,15 +93,14 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       collection,
       name,
       id,
-      previous: current?.version ?? null,
+      previous: current?.row,
       actor,
-      shared: edit ? JSON.stringify(valuesFor(collection, data, false)) : (current?.shared ?? "{}"),
+      edit: edit ? { locale, action, data } : undefined,
     });
-    if (edit) transaction.edit(locale, data, action);
-    if (action === "schedule") transaction.schedule(locale, data, input.at);
+    if (action === "schedule") await transaction.schedule(locale, data, input.at);
     if (action === "cancel") transaction.cancel(locale, data);
     if (action === "withdraw") {
-      transaction.project(locale, data, "withdraw");
+      await transaction.project(locale, data, "withdraw");
       transaction.unschedule(locale);
     }
     if (publish) await transaction.publish(locale, data);
@@ -109,7 +110,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       if (!result[0]?.meta.changes) return { status: "conflict" };
       const row = result.at(-1)?.results[0];
       if (!row) throw new Error("Missing saved draft");
-      return { status: "saved", draft: await readDraft(name, locale, row) };
+      return { status: "saved", draft: await readDraft(name, collection.fields, locale, row) };
     } catch (error) {
       if (error instanceof Error) {
         const duplicate = /content_unique_(f_[0-9a-f]+)/u.exec(error.message)?.[1];
@@ -140,7 +141,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       }>();
     for (const { id, collection, locale, actor, revision, data } of due.results) {
       const current = await lookup(collection, id, locale);
-      if (current?.scheduledRevision !== revision) continue;
+      if (current?.row.scheduledRevision !== revision) continue;
       const input = { id, locale, version: current.draft.version };
       if (await canPublish(actor)) {
         const result = await mutate(
@@ -162,7 +163,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     const issued = await db
       .prepare(`INSERT INTO content_previews (digest,id,locale,version,expires_at)
       SELECT ?,id,?,version,? FROM content_entries WHERE version=?`)
-      .bind(await digest(token), input.locale, expiresAt, current.version)
+      .bind(await digest(token), input.locale, expiresAt, current.row.version)
       .run();
     return issued.meta.changes ? { token, expiresAt } : null;
   }
@@ -196,7 +197,10 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     if (!record) return null;
     const collection = collections.get(record.collection);
     if (!collection) return null;
-    const data = { ...decodeValues(record.shared), ...decodeValues(record.data ?? "{}") };
+    const data = visibleValues(collection.fields, {
+      ...decodeValues(record.shared),
+      ...decodeValues(record.data ?? "{}"),
+    });
     const entry = await previewEntry(
       record.collection,
       grant.id,
@@ -210,11 +214,14 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     return ids.size ? { ...entry, previewImages: await media.preview([...ids]) } : entry;
   }
 
+  function plan() {
+    validateConfig(config);
+    return planSchema(db, config);
+  }
+
   return {
-    async initialize() {
-      validateConfig(config);
-      await initialize(db, config);
-    },
+    plan,
+    initialize: () => initializeCollections(db, plan),
     list,
     get,
     drain,
@@ -225,11 +232,15 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
       return (await lookup(name, id, locale))?.draft ?? null;
     },
     async drafts(name: string, query: DraftQuery) {
-      if (!collections.has(name) || !config.locales.includes(query.locale))
+      const collection = collections.get(name);
+      if (!collection || !config.locales.includes(query.locale))
         return { items: [], nextCursor: null };
-      return staff.drafts(name, query);
+      return staff.drafts(name, collection.fields, query);
     },
-    history: staff.history,
+    async history(name: string, id: string, locale: string) {
+      const collection = collections.get(name);
+      return collection ? staff.history(name, collection.fields, id, locale) : [];
+    },
     save: (name: string, input: Write, actor: string) =>
       mutate(name, { action: "save", input }, actor),
     publish: (name: string, input: Decision, actor: string) =>

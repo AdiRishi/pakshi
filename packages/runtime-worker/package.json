@@ -29,6 +29,7 @@
     "@repo/protocol": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/runtime-rpc": "workspace:*",
+    "@repo/schema-plan": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "@repo/staff-api": "workspace:*",
     "@repo/staff-directory": "workspace:*",

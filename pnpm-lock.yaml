@@ -1697,6 +1697,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/schema-plan':
+        specifier: workspace:*
+        version: link:../../../packages/schema-plan
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2793,6 +2796,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/schema-plan':
+        specifier: workspace:*
+        version: link:../schema-plan
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2824,6 +2830,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      '@repo/schema-plan':
+        specifier: workspace:*
+        version: link:../schema-plan
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -3052,6 +3061,9 @@ importers:
       '@repo/runtime-rpc':
         specifier: workspace:*
         version: link:../runtime-rpc
+      '@repo/schema-plan':
+        specifier: workspace:*
+        version: link:../schema-plan
       '@repo/site-callbacks':
         specifier: workspace:*
         version: link:../site-callbacks
@@ -3111,6 +3123,9 @@ importers:
 
   packages/schema-plan:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/fields':
         specifier: workspace:*
         version: link:../fields

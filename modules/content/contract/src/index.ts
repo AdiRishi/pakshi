@@ -5,6 +5,7 @@ import type * as Content from "./types.ts";
 export type * from "./types.ts";
 
 export type ContentConfig = Content.ContentConfig;
+export type Field = Content.Field;
 export type Values = Content.Values;
 export type Write = Content.Write;
 export type Decision = Content.Decision;
@@ -18,9 +19,9 @@ const label = Schema.optionalKey(Schema.NonEmptyString.check(Schema.isTrimmed())
 const options = { label, required: flag, localized: flag, unique: flag };
 const fields = Schema.Record(
   Schema.String,
-  Schema.suspend((): Schema.Codec<Content.Field> => field),
+  Schema.suspend((): Schema.Codec<Content.Field> => Field),
 ).check(Schema.isBetweenProperties(1, 80));
-const field = Schema.Union([
+export const Field = Schema.Union([
   Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag }),
   Schema.Struct({
     type: Schema.Literals(["datetime", "number", "boolean", "richText", "media"]),

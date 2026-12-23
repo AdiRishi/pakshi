@@ -24,16 +24,19 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   const vite = await siteVite();
   const siteConfig = built ? await loadPreview() : await loadSiteConfig();
   const buildId = "id" in siteConfig ? siteConfig.id : runId;
-  let current = siteConfig.runtime;
+  async function prepare(config: RuntimeConfig) {
+    return { config, contents: await assembleRuntime(runtimeSource, config, catalogue) };
+  }
+  let current = await prepare(siteConfig.runtime);
   let siteOrigin = "http://localhost";
   let dependencies: string[] = siteConfig.dependencies;
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
   const authorization = `Bearer ${token}`;
 
-  async function options(config: RuntimeConfig): Promise<MiniflareOptions> {
-    const contents = await assembleRuntime(runtimeSource, config, catalogue);
-    const worker = simulatedWorker(contents, config, {
+  const candidate = "pakshi-candidate";
+  function worker({ config, contents }: typeof current) {
+    return simulatedWorker(contents, config, {
       ...runtimeSecrets(config, storage),
       site: config.data ? "pakshi-site" : undefined,
       siteOrigin,
@@ -41,17 +44,22 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
       runId,
       staffSecret,
     });
+  }
+
+  function options(config: typeof current, next?: typeof current): MiniflareOptions {
+    const workers = [{ config: worker(config) }];
+    if (next) workers.push({ config: { ...worker(next), name: candidate } });
     return {
       host: "127.0.0.1",
       port: 0,
       cf: false,
       resourcePersistencePath: storage,
       enableDevRegistry: true,
-      workers: [{ config: worker }],
+      workers,
     };
   }
 
-  const runtime = new Miniflare(await options(current));
+  const runtime = new Miniflare(options(current));
   startup.defer(() => runtime.dispose());
   const staff = (await runtime.ready).href;
 
@@ -60,13 +68,15 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   async function reload() {
     const next = await loadSiteConfig();
     dependencies = next.dependencies;
-    const updated = next.runtime;
+    const updated = await prepare(next.runtime);
     try {
-      await runtime.setOptions(await options(updated));
-      await initializeRuntime(runtime, token, runId);
+      // The site and Studio keep the working configuration until the database is ready.
+      await runtime.setOptions(options(current, updated));
+      await initializeRuntime(runtime, token, runId, candidate);
+      await runtime.setOptions(options(updated));
       current = updated;
     } catch (error) {
-      await runtime.setOptions(await options(current));
+      await runtime.setOptions(options(current));
       throw error;
     }
   }
@@ -129,14 +139,14 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
   if (!site) throw new Error("Vite did not start a local server.");
   // Vite picks its port after connecting to the Runtime through the dev registry.
   siteOrigin = new URL(site).origin;
-  await runtime.setOptions(await options(current));
+  await runtime.setOptions(options(current));
   const response = await fetch(new URL("/api/ready", site));
   if (!response.ok || (await response.text()) !== runId) {
     throw new Error("The site failed to read from this run's Runtime.");
   }
 
   async function deliver() {
-    if (!hasScheduledWork(current)) return;
+    if (!hasScheduledWork(current.config)) return;
     const worker = await runtime.getWorker();
     await worker.scheduled();
   }
@@ -158,7 +168,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built }: LaunchO
     headerFile,
     runId,
     buildId,
-    modules: moduleNames(current),
+    modules: moduleNames(current.config),
     close: () => resources.disposeAsync(),
   };
 }

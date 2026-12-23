@@ -59,6 +59,8 @@ Compare the returned build ID, bookmark, table counts and media counts with the 
 
 For Forms, format 3 includes retention periods and the records used to recognise retries after deletion. Protect the environment's form replay secret separately from the archive. Before resuming writes after a recovery, reconcile deletions that happened after the backup. Otherwise a restore could bring back erased answers or files.
 
+For Records and Content, format 4 includes the field definitions in `collection_fields`, including hidden fields. The backup command checks whether the installed Runtime has this table. You can still back up older installations and restore earlier archive formats.
+
 For a site with Auth, check that the archive includes both `site_user` and `site_factor`. Keep the original site secret separately. It protects the enrolled authenticator and recovery codes. Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Passwords are excluded.
 
 This command creates an isolated local copy. It cannot rewind a production database. The remaining sections describe the requirements for production recovery and for modules that handle payments and access.

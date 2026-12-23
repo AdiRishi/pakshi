@@ -1,3 +1,4 @@
+import { makeContent } from "@pakshi/content-runtime";
 import { defineRuntimeModule, operation } from "@pakshi/runtime";
 import type { Extension, RuntimeConfig } from "@repo/module-plan";
 import { createExecutionContext } from "cloudflare:test";
@@ -100,7 +101,19 @@ it("rejects missing requirements and cycles at initialization", async () => {
   expect(await cyclic.text()).toContain("Circular module dependency");
 });
 
-it("a rejected module cannot leave its initial form questions behind", async () => {
+const form = (label: string) =>
+  ({
+    id: "forms",
+    definitions: {
+      signup: {
+        controls: ["text"],
+        required: {},
+        initialQuestions: [{ id: "name", label, control: "text" }],
+      },
+    },
+  }) as const;
+
+it("a rejected module cannot reserve collection fields or seed initial form questions", async () => {
   SiteApi.catalogue.install(
     defineRuntimeModule({
       name: "welcome",
@@ -125,19 +138,16 @@ it("a rejected module cannot leave its initial form questions behind", async () 
       }),
     }),
   );
+  function calendar(type: "number" | "text") {
+    return {
+      id: "content",
+      locales: ["en"],
+      defaultLocale: "en",
+      collections: { walks: { publishing: true, fields: { distance: { type } } } },
+    } as const;
+  }
   const initial = start({ extensions: [enabled("welcome")] });
   expect((await initial.initialize()).status).toBe(200);
-  const form = (label: string) =>
-    ({
-      id: "forms",
-      definitions: {
-        signup: {
-          controls: ["text"],
-          required: {},
-          initialQuestions: [{ id: "name", label, control: "text" }],
-        },
-      },
-    }) as const;
   const invalid = start({
     extensions: [{ ...enabled("welcome"), options: {} }],
     forms: form("Abandoned"),
@@ -145,10 +155,74 @@ it("a rejected module cannot leave its initial form questions behind", async () 
   expect((await invalid.initialize()).status).toBe(400);
   const conflicting = start({
     extensions: [{ ...enabled("welcome"), options: { greeting: "bonjour" } }],
+    content: calendar("number"),
     forms: form("Abandoned"),
   });
   expect((await conflicting.initialize()).status).toBe(500);
-  const fixed = start({ extensions: [enabled("welcome")], forms: form("Your name") });
+  const fixed = start({
+    extensions: [enabled("welcome")],
+    content: calendar("text"),
+    forms: form("Your name"),
+  });
   expect((await fixed.initialize()).status).toBe(200);
   expect(await fixed.site.get("signup")).toMatchObject({ questions: [{ label: "Your name" }] });
+});
+
+it("initializes collections before modules that depend on their fields", async () => {
+  const content = {
+    id: "content",
+    locales: ["en"],
+    defaultLocale: "en",
+    collections: {
+      walks: {
+        publishing: true,
+        fields: { title: { type: "text" }, distance: { type: "number" } },
+      },
+    },
+  } as const;
+  SiteApi.catalogue.install(
+    defineRuntimeModule({
+      name: "trail-count",
+      version: "1.0.0",
+      requires: ["content"],
+      options: Schema.Struct({}),
+      setup: ({ db }) => ({
+        site: {},
+        initialize: Effect.asVoid(
+          Effect.promise(() => makeContent(db, content).list("walks", { where: { distance: 5 } })),
+        ),
+      }),
+    }),
+  );
+  const setup = start({
+    content,
+    extensions: [{ ...enabled("trail-count"), options: {} }],
+  });
+  expect((await setup.initialize()).status).toBe(200);
+});
+
+it("a failed Content extension cannot publish unrelated signup questions", async () => {
+  SiteApi.catalogue.install(
+    defineRuntimeModule({
+      name: "map",
+      version: "1.0.0",
+      requires: ["content"],
+      options: Schema.Struct({}),
+      setup: () => ({ site: {}, initialize: Effect.die(new Error("Map setup failed")) }),
+    }),
+  );
+  const rejected = start({
+    content: {
+      id: "content",
+      locales: ["en"],
+      defaultLocale: "en",
+      collections: { walks: { publishing: true, fields: { name: { type: "text" } } } },
+    },
+    extensions: [{ ...enabled("map"), options: {} }],
+    forms: form("Abandoned"),
+  });
+  expect((await rejected.initialize()).status).toBe(500);
+  const corrected = start({ forms: form("Your name") });
+  expect((await corrected.initialize()).status).toBe(200);
+  expect(await corrected.site.get("signup")).toMatchObject({ questions: [{ label: "Your name" }] });
 });

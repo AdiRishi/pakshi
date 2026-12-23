@@ -23,6 +23,7 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
+import { prepareCollectionChanges } from "@repo/schema-plan";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -74,6 +75,16 @@ function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
   return makeMedia(DB, MEDIA);
 }
 
+function collectionChange<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: run,
+    catch(error) {
+      if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema")) return error;
+      throw error;
+    },
+  });
+}
+
 function assemble(env: Bindings) {
   const delivery = notifications(env);
   const signIn = siteAuth(env);
@@ -91,7 +102,7 @@ function assemble(env: Bindings) {
       email: delivery?.email ?? emailHistory(env.DB),
     });
   const initialize = Effect.gen(function* () {
-    const extensions = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
+    const initialization = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
     yield* initializeGuests(env.DB);
     if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
     if (delivery) {
@@ -102,13 +113,19 @@ function assemble(env: Bindings) {
       yield* Effect.promise(() => signIn.auth.initialize());
       if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
     }
-    if (records) yield* Effect.promise(() => records.initialize());
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
-    if (content) yield* Effect.promise(() => content.initialize());
-    for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
-    // A rejected configuration must not leave the first published revision behind.
-    if (initialForms) yield* initialForms.seed;
+    const plans = [records?.plan, content?.plan].filter((plan) => plan !== undefined);
+    const commit = plans.length
+      ? yield* collectionChange(() => prepareCollectionChanges(env.DB, ...plans))
+      : undefined;
+    for (const step of initialization) {
+      if (step === "collections") {
+        if (commit) yield* collectionChange(commit);
+      } else if (step === "forms") {
+        if (initialForms) yield* initialForms.seed;
+      } else yield* step;
+    }
     return env.RUN_ID;
   });
   return {
