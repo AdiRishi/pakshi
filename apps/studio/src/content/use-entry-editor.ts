@@ -1,10 +1,4 @@
-import {
-  StaffError,
-  type Change,
-  type ContentDraft,
-  type Fields,
-  type PreviewGrant,
-} from "@pakshi/staff";
+import { StaffError, type Change, type ContentDraft, type Fields } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +16,7 @@ import {
   type Inputs,
   type Problems,
 } from "./inputs.ts";
-import { openPreviewTab } from "./preview.ts";
+import { openPreviewTab, type PreviewTab } from "./preview.ts";
 import type { Amend } from "./scope.ts";
 
 export type Step =
@@ -43,9 +37,18 @@ interface Subject {
   locale: string;
   /** The entry as last read, or nothing for an entry nobody has saved. */
   draft: ContentDraft | undefined;
+  /** Holds the version on screen while the author decides something about it. */
+  deciding: boolean;
+  /** Runs once, as soon as a new entry has an ID. */
+  onCreated: (draft: ContentDraft) => void;
 }
 
 const none: Problems = new Map();
+
+/** The chosen time can pass between opening the dialog and the server's answer. */
+export function isTooLate(change: Change) {
+  return change.status === "invalid" && change.errors["at"] === "schedule";
+}
 
 /** Steps that decide what visitors see apply to the exact version on screen, never to a merge. */
 function decide(collection: string, step: Step, { id, locale, version }: ContentDraft) {
@@ -67,7 +70,14 @@ function decide(collection: string, step: Step, { id, locale, version }: Content
   }
 }
 
-export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
+export function useEntryEditor({
+  collection,
+  fields,
+  locale,
+  draft,
+  deciding,
+  onCreated,
+}: Subject) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [base, setBase] = useState(() => ({ draft, inputs: decode(fields, draft?.data ?? {}) }));
@@ -78,7 +88,7 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
   const dirty = !sameInputs(base.inputs, inputs);
 
   // Someone else's save replaces what is on screen only while there is nothing here to lose.
-  if (draft !== seen) {
+  if (draft !== seen && !deciding) {
     setSeen(draft);
     if (draft && draft.version !== base.draft?.version && !dirty) replace(draft);
   }
@@ -120,7 +130,11 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
     );
   }
 
-  async function store(target: ContentDraft | undefined, mine: Inputs, retried = false) {
+  /**
+   * `settle` allows a save to carry on after a conflict that nobody needs to resolve. A publication
+   * can't: a colleague may have withdrawn the entry without changing a word of it.
+   */
+  async function store(target: ContentDraft | undefined, mine: Inputs, settle: boolean) {
     const change = await api.content.save(collection, {
       ...(target && { id: target.id, version: target.version }),
       locale,
@@ -129,8 +143,9 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
     if (change.status === "saved") {
       await rememberDraft(client, change.draft);
       advance(change.draft);
+      if (!target) onCreated(change.draft);
     }
-    if (change.status === "invalid") setRejections(readRejections(change.errors));
+    if (change.status === "invalid") reject(change.errors);
     if (change.status !== "conflict" || !target) return change;
 
     const latest = await readLatest(target);
@@ -138,7 +153,7 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
     const theirs = decode(fields, latest.data);
     if (sameInputs(theirs, mine)) {
       advance(latest);
-      return { status: "saved", draft: latest } satisfies Change;
+      return settle ? ({ status: "saved", draft: latest } satisfies Change) : change;
     }
     const original = decode(fields, target.data);
     const differences = compareDrafts(original, mine, theirs);
@@ -147,9 +162,18 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
     const separate = differences.every(
       ({ name, changedBy }) => changedBy === "me" && fields[name]?.localized,
     );
-    if (separate && !retried && (await untouchedSince(target))) return store(latest, mine, true);
+    if (separate && settle && (await untouchedSince(target))) return store(latest, mine, false);
     setConflict({ latest, theirs, differences });
     return change;
+  }
+
+  function isField(path: string) {
+    return Object.hasOwn(fields, path.split(".")[0] ?? path);
+  }
+
+  /** An error about something other than a field has nowhere to be shown or cleared. */
+  function reject(errors: Readonly<Record<string, string>>) {
+    setRejections(new Map([...readRejections(errors)].filter(([path]) => isField(path))));
   }
 
   async function readLatest(target: ContentDraft) {
@@ -166,12 +190,12 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
         if (!conflict) throw new Error("There is no conflict to resolve.");
         const merged = mergeDrafts(inputs, conflict.theirs, step.keepMine);
         setInputs(merged);
-        return store(conflict.latest, merged);
+        return store(conflict.latest, merged, true);
       }
       let target = base.draft;
       const ships = step.kind === "publish" || step.kind === "schedule";
       if (step.kind === "save" || !target || (ships && dirty)) {
-        const saved = await store(target, inputs);
+        const saved = await store(target, inputs, !ships);
         if (saved.status !== "saved") return saved;
         target = saved.draft;
       }
@@ -182,7 +206,7 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
         if (step.kind === "restore") replace(decided.draft);
         else advance(decided.draft);
       }
-      if (decided.status === "invalid") setRejections(readRejections(decided.errors));
+      if (decided.status === "invalid" && !isTooLate(decided)) reject(decided.errors);
       if (decided.status === "conflict") {
         const latest = await readLatest(target);
         if (latest && !dirty) replace(latest);
@@ -193,6 +217,13 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
       if (change.status === "saved") toasts.add({ title: t(`content.done.${step.kind}`) });
       if (change.status === "missing") {
         toasts.add({ type: "error", title: t("content.failed"), description: t("error.missing") });
+      }
+      if (
+        change.status === "invalid" &&
+        !isTooLate(change) &&
+        !Object.keys(change.errors).some(isField)
+      ) {
+        toasts.add({ type: "error", title: t("content.failed"), description: t("error.server") });
       }
       if (change.status === "conflict" && step.kind !== "save" && step.kind !== "merge") {
         toasts.add({ type: "error", title: t("content.superseded") });
@@ -210,49 +241,53 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
   }
 
   const previewing = useMutation({
-    mutationFn: async (): Promise<PreviewGrant | undefined> => {
+    mutationFn: async (tab: PreviewTab) => {
       let target = base.draft;
       if (!target || dirty) {
-        const saved = await store(target, inputs);
-        if (saved.status !== "saved") return undefined;
+        const saved = await store(target, inputs, true);
+        if (saved.status !== "saved") {
+          tab.close();
+          return;
+        }
         target = saved.draft;
       }
       const { id, version } = target;
-      return api.content.preview(collection, { id, locale, version });
+      tab.show(await api.content.preview(collection, { id, locale, version }));
+    },
+    onError: (error, tab) => {
+      tab.close();
+      if (error instanceof StaffError && error.status === 409) {
+        toasts.add({ type: "error", title: t("content.superseded") });
+        if (base.draft) readLatest(base.draft).catch(fail);
+      } else if (error instanceof StaffError && error.status === 503) {
+        toasts.add({ type: "error", title: t("content.preview.unavailable") });
+      } else {
+        fail(error);
+      }
     },
   });
 
   /** Opens the tab during the click, because browsers block tabs that open after a wait. */
   function preview() {
     const tab = openPreviewTab(t("content.preview.opening"));
-    if (!tab) {
-      toasts.add({
-        type: "error",
-        title: t("content.preview.blocked"),
-        description: t("content.preview.blockedHelp"),
-      });
+    if (tab) {
+      previewing.mutate(tab);
       return;
     }
-    previewing.mutate(undefined, {
-      onSuccess: (grant) => (grant ? tab.show(grant) : tab.close()),
-      onError: (error) => {
-        tab.close();
-        if (error instanceof StaffError && error.status === 409) {
-          toasts.add({ type: "error", title: t("content.superseded") });
-          if (base.draft) {
-            readLatest(base.draft).catch(fail);
-          }
-        } else if (error instanceof StaffError && error.status === 503) {
-          toasts.add({ type: "error", title: t("content.preview.unavailable") });
-        } else {
-          fail(error);
-        }
-      },
+    toasts.add({
+      type: "error",
+      title: t("content.preview.blocked"),
+      description: t("content.preview.blockedHelp"),
     });
   }
 
   function problemsBefore(goingLive: boolean): Problems {
     return new Map([...rejections, ...findProblems(inputs, goingLive)]);
+  }
+
+  /** The server judges again on every attempt, so an earlier rejection never blocks the next one. */
+  function isReady(goingLive: boolean) {
+    return findProblems(inputs, goingLive).size === 0;
   }
 
   return {
@@ -266,6 +301,7 @@ export function useEntryEditor({ collection, fields, locale, draft }: Subject) {
       setRejections(none);
     },
     problemsBefore,
+    isReady,
     perform: perform.mutateAsync,
     doing: perform.isPending ? perform.variables.kind : undefined,
     preview,

@@ -40,6 +40,9 @@ export async function rememberDraft(client: QueryClient, draft: ContentDraft) {
   });
 }
 
+/** The address of an entry nobody has saved. The server never issues it as an ID. */
+export const unsaved = "new";
+
 interface Place {
   collection: string;
   definition: Collection;

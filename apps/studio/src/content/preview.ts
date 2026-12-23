@@ -28,3 +28,5 @@ export function openPreviewTab(message: string) {
     close: () => tab.close(),
   };
 }
+
+export type PreviewTab = NonNullable<ReturnType<typeof openPreviewTab>>;

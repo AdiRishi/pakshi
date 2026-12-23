@@ -1,4 +1,4 @@
-import type { ContentDraft } from "@pakshi/staff";
+import type { Change, ContentDraft } from "@pakshi/staff";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +10,7 @@ import { useLanguageName } from "./data.ts";
 import { changedFields } from "./entries.ts";
 import { DateField } from "./fields.tsx";
 import { decode, type Inputs } from "./inputs.ts";
-import type { EntryEditor, Step } from "./use-entry-editor.ts";
+import { isTooLate, type EntryEditor, type Step } from "./use-entry-editor.ts";
 
 interface PublishDialogProps {
   editor: EntryEditor;
@@ -20,7 +20,7 @@ interface PublishDialogProps {
   /** The same entry in the site's other languages. */
   siblings: readonly ContentDraft[];
   onClose: () => void;
-  onStep: (step: Step) => Promise<void>;
+  onStep: (step: Step) => Promise<Change>;
 }
 
 export function PublishDialog(props: PublishDialogProps) {
@@ -35,12 +35,17 @@ export function PublishDialog(props: PublishDialogProps) {
   const busy = editor.doing === "publish" || editor.doing === "schedule";
   const live = draft?.live ? decodeLive(draft.live.data, inputs) : undefined;
 
-  function submit() {
-    if (when === "now") return onStep({ kind: "publish" });
+  async function submit() {
+    if (when === "now") {
+      await onStep({ kind: "publish" });
+      return;
+    }
     const time = Date.parse(at);
-    const valid = time > Date.now();
-    setWrong(!valid);
-    return valid ? onStep({ kind: "schedule", at: time }) : Promise.resolve();
+    if (!(time > Date.now())) {
+      setWrong(true);
+      return;
+    }
+    setWrong(isTooLate(await onStep({ kind: "schedule", at: time })));
   }
 
   return (

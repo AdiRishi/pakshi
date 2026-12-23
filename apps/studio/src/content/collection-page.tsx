@@ -13,7 +13,14 @@ import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment, formatRecent } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
-import { capitalize, collectionKey, useConfig, useLanguageName, usePlace } from "./data.ts";
+import {
+  capitalize,
+  collectionKey,
+  unsaved,
+  useConfig,
+  useLanguageName,
+  usePlace,
+} from "./data.ts";
 import { collectionLabel, firstDate } from "./entries.ts";
 import { EntryTitle } from "./entry-title.tsx";
 import { ScheduleMark, StateMark } from "./state-mark.tsx";
@@ -60,8 +67,8 @@ function Entries({ collection, definition, locale }: Place) {
             <h1 className="min-w-0 truncate text-xl">{label}</h1>
             {canEdit && (
               <Link
-                to="/content/$collection/new"
-                params={{ collection }}
+                to="/content/$collection/$entry"
+                params={{ collection, entry: unsaved }}
                 search={{ locale }}
                 className={buttonClass({ variant: "primary" })}
               >

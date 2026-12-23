@@ -107,12 +107,6 @@ const entriesRoute = createRoute({
   component: CollectionPage,
 });
 
-const newEntryRoute = createRoute({
-  getParentRoute: () => collectionRoute,
-  path: "new",
-  component: EntryPage,
-});
-
 const entryRoute = createRoute({
   getParentRoute: () => collectionRoute,
   path: "$entry",
@@ -132,9 +126,7 @@ const teamRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   homeRoute,
   inboxRoute.addChildren([submissionRoute]),
-  contentRoute.addChildren([
-    collectionRoute.addChildren([entriesRoute, newEntryRoute, entryRoute]),
-  ]),
+  contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
   formsRoute,
   formRoute,
   teamRoute,

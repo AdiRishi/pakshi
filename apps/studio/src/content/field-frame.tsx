@@ -28,7 +28,7 @@ export function Cluster({ label, tag, path, children }: ClusterProps) {
     <fieldset
       aria-labelledby={id}
       aria-describedby={error ? `${id}-error` : undefined}
-      className="grid min-w-0 gap-1.5"
+      className="grid min-w-0 grid-cols-1 gap-1.5"
     >
       <div className="flex items-baseline justify-between gap-3">
         <span id={id} className="font-medium">

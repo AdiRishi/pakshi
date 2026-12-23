@@ -30,14 +30,14 @@ interface FieldListProps {
 export function FieldList({ inputs, names, prefix = "", onChange }: FieldListProps) {
   const { source } = useScope();
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {names.map((name) => {
         const input = inputs[name];
         if (!input) return null;
         const original = prefix || !input.field.localized ? undefined : source?.inputs[name];
         const change = (amend: Amend) => onChange(name, amend);
         return (
-          <div key={name} className="grid gap-2">
+          <div key={name} className="grid grid-cols-1 gap-2">
             <InputField name={name} path={prefix + name} input={input} onChange={change} />
             {original && <SourceText original={original} input={input} onChange={change} />}
           </div>

@@ -21,6 +21,7 @@ import {
   capitalize,
   entryQuery,
   historyQuery,
+  unsaved,
   useConfig,
   useLanguageName,
   usePlace,
@@ -33,34 +34,57 @@ import { decode, encode, sameInputs } from "./inputs.ts";
 import { PublishDialog } from "./publish-dialog.tsx";
 import { ScopeProvider } from "./scope.ts";
 import { StateDot, StateMark, useEntryState } from "./state-mark.tsx";
-import { useEntryEditor, type Step } from "./use-entry-editor.ts";
+import { isTooLate, useEntryEditor, type Step } from "./use-entry-editor.ts";
 
 export function EntryPage() {
   const { t } = useTranslation();
   const place = usePlace();
-  const { entry: id } = useParams({ strict: false });
+  const { entry } = useParams({ from: "/content/$collection/$entry" });
+  const id = entry === unsaved ? undefined : entry;
   const config = useConfig();
   const session = useSession();
+  const navigate = useNavigate();
   const drafts = useQueries({
     queries: config.locales.map((locale) => ({
-      ...entryQuery(place?.collection ?? "", id ?? "", locale),
+      ...entryQuery(place?.collection ?? "", entry, locale),
       enabled: place !== undefined && id !== undefined,
     })),
   });
+
+  // Each address gets its own editor, except that a new entry keeps its editor when it is first
+  // saved. Anything typed or opened during that save then survives the move to the new address.
+  const address = `${place?.collection} ${entry} ${place?.locale}`;
+  const [created, setCreated] = useState<string>();
+  const [shown, setShown] = useState({ address, editor: 0 });
+  if (shown.address !== address) {
+    setShown({ address, editor: address === created ? shown.editor : shown.editor + 1 });
+    setCreated(undefined);
+  }
+
+  function follow({ collection, id: saved, locale }: ContentDraft) {
+    setCreated(`${collection} ${saved} ${locale}`);
+    navigate({
+      to: "/content/$collection/$entry",
+      params: { collection, entry: saved },
+      search: { locale },
+      replace: true,
+      ignoreBlocker: true,
+    }).catch(reportError);
+  }
+
   if (!place) return <Empty title={t("error.notFound")} />;
   if (id === undefined && !can(session, "content.edit")) {
     return <Empty title={t("content.createDenied")} help={t("shell.noAccessHelp")} />;
   }
-  if (id === undefined) return <Editor key={place.locale} place={place} drafts={[]} />;
-
-  const current = drafts[config.locales.indexOf(place.locale)];
-  if (current?.data) {
+  const current = id === undefined ? undefined : drafts[config.locales.indexOf(place.locale)];
+  if (id === undefined || current?.data) {
     return (
       <Editor
-        key={`${id} ${place.locale}`}
+        key={shown.editor}
         place={place}
-        draft={current.data}
-        drafts={drafts.flatMap(({ data }) => data ?? [])}
+        draft={current?.data ?? undefined}
+        drafts={id === undefined ? [] : drafts.flatMap(({ data }) => data ?? [])}
+        onCreated={follow}
       />
     );
   }
@@ -78,23 +102,30 @@ export function EntryPage() {
 interface EditorProps {
   place: NonNullable<ReturnType<typeof usePlace>>;
   /** Missing for an entry nobody has saved. */
-  draft?: ContentDraft;
+  draft: ContentDraft | undefined;
   /** The entry in every language, for its translation states and source text. */
   drafts: readonly ContentDraft[];
+  onCreated: (draft: ContentDraft) => void;
 }
 
 type Panel = "publish" | "history" | "withdraw";
 
-function Editor({ place, draft, drafts }: EditorProps) {
+function Editor({ place, draft, drafts, onCreated }: EditorProps) {
   const { t } = useTranslation();
   const { collection, definition, locale } = place;
   const { fields } = definition;
   const config = useConfig();
   const session = useSession();
-  const navigate = useNavigate();
   const languageName = useLanguageName();
-  const editor = useEntryEditor({ collection, fields, locale, draft });
   const [panel, setPanel] = useState<Panel>();
+  const editor = useEntryEditor({
+    collection,
+    fields,
+    locale,
+    draft,
+    deciding: panel !== undefined,
+    onCreated,
+  });
   /** Nothing is marked until the author tries to save or publish. */
   const [checked, setChecked] = useState<{ goingLive: boolean; attempt: number }>();
   const page = useRef<HTMLDivElement>(null);
@@ -129,32 +160,21 @@ function Editor({ place, draft, drafts }: EditorProps) {
   }
 
   function isReady(goingLive: boolean) {
-    if (!editor.problemsBefore(goingLive).size) return true;
+    if (editor.isReady(goingLive)) return true;
     showProblems(goingLive);
     return false;
   }
 
   async function take(step: Step) {
     const change = await editor.perform(step);
+    if (isTooLate(change)) return change;
     if (change.status === "invalid") {
       showProblems(step.kind !== "save");
-      return;
+      return change;
     }
     setPanel(undefined);
-    if (change.status !== "saved") return;
-    setChecked(undefined);
-    if (!draft) openSaved(change.draft);
-  }
-
-  /** The entry has an address once it exists. Its own unsaved flag must not block the way there. */
-  function openSaved(saved: ContentDraft) {
-    navigate({
-      to: "/content/$collection/$entry",
-      params: { collection, entry: saved.id },
-      search: { locale },
-      replace: true,
-      ignoreBlocker: true,
-    }).catch(reportError);
+    if (change.status === "saved") setChecked(undefined);
+    return change;
   }
 
   function attempt(step: Step) {
@@ -164,6 +184,10 @@ function Editor({ place, draft, drafts }: EditorProps) {
 
   function save() {
     if (isReady(false)) attempt({ kind: "save" });
+  }
+
+  function preview() {
+    if (isReady(false)) editor.preview();
   }
 
   const saveShortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -197,7 +221,9 @@ function Editor({ place, draft, drafts }: EditorProps) {
               <h1 className="truncate text-xl">
                 {title || (editor.draft ? <EntryTitle draft={editor.draft} /> : t("content.new"))}
               </h1>
-              <div className="text-muted mt-0.5 flex min-h-5 items-center gap-4">
+              <div
+                className={clsx("text-muted mt-0.5 flex min-h-5 items-center", dirty && "gap-4")}
+              >
                 <output>{dirty && t("content.unsaved")}</output>
                 {dirty && editor.draft && (
                   <button
@@ -220,17 +246,15 @@ function Editor({ place, draft, drafts }: EditorProps) {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {(editor.draft || canEdit) && (
+              <div className="max-sm:hidden">
                 <Button
                   icon={<ExternalLink aria-hidden />}
                   pending={editor.previewing}
-                  onClick={() => {
-                    if (isReady(false)) editor.preview();
-                  }}
+                  onClick={preview}
                 >
                   {t("content.preview.action")}
                 </Button>
-              )}
+              </div>
               {canEdit && (
                 <Button disabled={!dirty} pending={editor.doing === "save"} onClick={save}>
                   {t("content.save")}
@@ -247,7 +271,7 @@ function Editor({ place, draft, drafts }: EditorProps) {
                   {t("content.review")}
                 </Button>
               )}
-              {editor.draft && (
+              <div className={editor.draft ? undefined : "sm:hidden"}>
                 <Menu
                   align="end"
                   trigger={
@@ -256,10 +280,18 @@ function Editor({ place, draft, drafts }: EditorProps) {
                     </IconButton>
                   }
                 >
-                  <MenuItem onClick={() => setPanel("history")}>
-                    <History aria-hidden />
-                    {t("content.history.title")}
-                  </MenuItem>
+                  <div className="sm:hidden">
+                    <MenuItem disabled={editor.previewing} onClick={preview}>
+                      <ExternalLink aria-hidden />
+                      {t("content.preview.action")}
+                    </MenuItem>
+                  </div>
+                  {editor.draft && (
+                    <MenuItem onClick={() => setPanel("history")}>
+                      <History aria-hidden />
+                      {t("content.history.title")}
+                    </MenuItem>
+                  )}
                   {canPublish && live && (
                     <MenuItem onClick={() => setPanel("withdraw")}>
                       <EyeOff aria-hidden />
@@ -267,14 +299,14 @@ function Editor({ place, draft, drafts }: EditorProps) {
                     </MenuItem>
                   )}
                 </Menu>
-              )}
+              </div>
             </div>
           </div>
           {multilingual && <Languages place={place} drafts={drafts} id={draft?.id} />}
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-3xl gap-8 px-5 pt-6 pb-24 lg:px-8">
+      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-8 px-5 pt-6 pb-24 lg:px-8">
         {!canEdit && <p className="text-muted">{t("content.readOnly")}</p>}
         {count > 0 && (
           <div role="alert" className="bg-beak-wash rounded-xl p-4">
@@ -306,7 +338,12 @@ function Editor({ place, draft, drafts }: EditorProps) {
         >
           <FieldList inputs={inputs} names={own} onChange={editor.change} />
           {shared.length > 0 && (
-            <section className={clsx("grid gap-6", own.length > 0 && "border-line border-t pt-8")}>
+            <section
+              className={clsx(
+                "grid grid-cols-1 gap-6",
+                own.length > 0 && "border-line border-t pt-8",
+              )}
+            >
               <div>
                 <h2 className="text-base">{t("content.sharedTitle")}</h2>
                 <p className="text-muted mt-0.5 text-pretty">{t("content.sharedHelp")}</p>
@@ -398,22 +435,11 @@ function Languages({ place: { collection, definition, locale }, drafts, id }: La
             ? "border-mint-ink font-medium text-ink"
             : "border-transparent text-muted hover:text-ink",
         );
-        return id === undefined ? (
-          <Link
-            key={name}
-            to="/content/$collection/new"
-            params={{ collection }}
-            search={{ locale: name }}
-            aria-current={current ? "true" : undefined}
-            className={className}
-          >
-            {label}
-          </Link>
-        ) : (
+        return (
           <Link
             key={name}
             to="/content/$collection/$entry"
-            params={{ collection, entry: id }}
+            params={{ collection, entry: id ?? unsaved }}
             search={{ locale: name }}
             aria-current={current ? "true" : undefined}
             className={className}
