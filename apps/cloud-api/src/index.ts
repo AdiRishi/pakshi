@@ -168,6 +168,18 @@ async function staff(
 ) {
   const url = new URL(request.url);
   if (url.origin !== env.STAFF_ORIGIN) return forbidden();
+  if (/^\/test-payments\/[a-f0-9]{64}$/u.test(path)) {
+    const { route } = await release(env.RELEASES, target);
+    if (!route || (request.method !== "POST" && request.method !== "GET")) return notFound();
+    const headers = new Headers();
+    for (const key of ["Origin", "Content-Type"]) {
+      const value = request.headers.get(key);
+      if (value) headers.set(key, value);
+    }
+    return runtime(env, target, route.runtime).fetch(
+      new Request(url, { method: request.method, headers, body: request.body, redirect: "manual" }),
+    );
+  }
   const studio = serveStudio(request, "https://" + target.hostname);
   if (studio) return studio;
 

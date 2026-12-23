@@ -97,6 +97,15 @@ function namespace(environment: string, pending = new Set<string>()) {
       return {
         async fetch(request: Request) {
           const path = new URL(request.url).pathname;
+          if (path.includes("/test-payments/"))
+            return Response.json({
+              url: request.url,
+              name,
+              origin: request.headers.get("Origin"),
+              cookie: request.headers.get("Cookie"),
+              authorization: request.headers.get("Authorization"),
+              body: await request.text(),
+            });
           if (path === "/modules") return Response.json(["forms", "content", "media"]);
           if (path === "/media" && request.method === "POST") {
             const form = await request.formData();
@@ -271,6 +280,33 @@ it("keeps staff on the active build's collections across a failed release and a 
   expect(await staff()).toMatchObject({ schema });
   await owner.activate("walks", { ...rollback, schema: oldSchema }, "host");
   expect(await staff()).toMatchObject({ schema: oldSchema });
+});
+
+it("routes a simulated payment to the active project without its Studio credentials", async () => {
+  const url = "https://control/projects/walks/staff/test-payments/" + "a".repeat(64);
+  const pay = () =>
+    send(
+      new Request(url, {
+        method: "POST",
+        headers: {
+          Origin: "https://control",
+          Cookie: "staff=private",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: "decision=pay",
+      }),
+    );
+  expect((await pay()).status).toBe(404);
+  await owner.upload("walks", first);
+  const route = await owner.activate("walks", plan, "host");
+  expect(await (await pay()).json()).toEqual({
+    url,
+    name: route.runtime,
+    origin: "https://control",
+    cookie: null,
+    authorization: null,
+    body: "decision=pay",
+  });
 });
 
 it("reads the active project when a new control address is still propagating", async () => {

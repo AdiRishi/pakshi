@@ -76,7 +76,12 @@ function context(target: Target) {
   };
 }
 
-type BucketStage = "media" | "form-files";
+const bucketNames = {
+  media: "assets",
+  "form-files": "uploads",
+  payments: "attempts",
+} as const;
+type BucketStage = keyof typeof bucketNames;
 
 export function installedStorage(target: Target, config: RuntimeConfig) {
   const stack = parseName(target.name);
@@ -93,6 +98,7 @@ export function installedStorage(target: Target, config: RuntimeConfig) {
     return {
       databaseId,
       ...(config.media && { mediaBucketName: yield* bucket("media") }),
+      ...(config.payments && { paymentBucketName: yield* bucket("payments") }),
       ...(hasFormFiles(config) && { formFilesBucketName: yield* bucket("form-files") }),
     };
   }).pipe(
@@ -156,7 +162,7 @@ export async function provisionBuckets(target: Target, config: RuntimeConfig) {
       target,
       stage,
       Effect.gen(function* () {
-        const bucket = yield* Cloudflare.R2.Bucket(stage === "media" ? "assets" : "uploads", {
+        const bucket = yield* Cloudflare.R2.Bucket(bucketNames[stage], {
           publicAccess: false,
         });
         return bucket.bucketName;
@@ -165,6 +171,7 @@ export async function provisionBuckets(target: Target, config: RuntimeConfig) {
   }
   return {
     ...(config.media && { mediaBucketName: await provision("media") }),
+    ...(config.payments && { paymentBucketName: await provision("payments") }),
     ...(hasFormFiles(config) && { formFilesBucketName: await provision("form-files") }),
   };
 }
