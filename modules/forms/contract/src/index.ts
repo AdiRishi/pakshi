@@ -228,6 +228,11 @@ export const SubmissionDetail = Schema.Struct({
 });
 export type SubmissionDetail = typeof SubmissionDetail.Type;
 
+export const Retention = Schema.Struct({
+  days: Schema.NullOr(Schema.Literals([30, 90, 365])),
+});
+export type Retention = typeof Retention.Type;
+
 export const InboxChange = Schema.Struct({
   read: Schema.optionalKey(Schema.Boolean),
   archived: Schema.optionalKey(Schema.Boolean),
