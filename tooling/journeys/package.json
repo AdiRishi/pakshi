@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test --pass-with-no-tests"
+    "test": "playwright test --pass-with-no-tests"
   },
   "dependencies": {
     "@repo/testing": "workspace:*"

@@ -13,7 +13,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "compile": "build-package"
+    "compile": "build-package",
+    "test": "check-package"
   },
   "dependencies": {
     "@pakshi/email-service": "workspace:*",

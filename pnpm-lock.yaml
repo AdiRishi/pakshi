@@ -3063,9 +3063,6 @@ importers:
         specifier: 'catalog:'
         version: 0.23.11(@volar/typescript@2.4.28(typescript@7.1.2))(typescript@7.1.2)
     devDependencies:
-      '@repo/testing':
-        specifier: workspace:*
-        version: link:../testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config

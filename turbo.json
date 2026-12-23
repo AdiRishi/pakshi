@@ -30,16 +30,17 @@
       "dependsOn": ["compile"],
       "env": ["CI"]
     },
-    "test:unit": {
-      "dependsOn": ["compile"],
+    "@pakshi/cli#test": {
+      "dependsOn": ["build"],
       "env": ["CI"]
     },
-    "test:integration": {
-      "dependsOn": ["compile"],
-      "cache": false
+    "create-pakshi#test": {
+      "dependsOn": ["build"],
+      "env": ["CI"]
     },
-    "test:e2e": {
+    "@repo/journeys#test": {
       "dependsOn": ["compile"],
+      "passThroughEnv": ["CI"],
       "cache": false
     },
     "dev": {

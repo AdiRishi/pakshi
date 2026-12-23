@@ -17,11 +17,7 @@
     "plan": "pnpm --filter @repo/cloud-infra plan",
     "prepare": "effect-tsgo patch --typescript --oxlint",
     "sync:repos": "node scripts/src/sync-reference-repos.ts",
-    "test": "turbo run test test:unit test:integration",
-    "test:e2e": "turbo run test:e2e",
-    "test:integration": "turbo run test:integration",
-    "test:packages": "turbo run compile build --filter='!@repo/*' && pnpm --filter @repo/package-checks test:packages",
-    "test:unit": "turbo run test:unit",
+    "test": "turbo run test",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {

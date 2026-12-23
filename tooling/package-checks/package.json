@@ -2,12 +2,12 @@
   "name": "@repo/package-checks",
   "private": true,
   "bin": {
-    "build-package": "./src/build-package.ts"
+    "build-package": "./src/build-package.ts",
+    "check-package": "./src/check-package.ts"
   },
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:packages": "node src/check-packages.ts",
     "check:boundaries": "node src/check-boundaries.ts"
   },
   "dependencies": {
@@ -16,7 +16,6 @@
     "tsdown": "catalog:"
   },
   "devDependencies": {
-    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:"
