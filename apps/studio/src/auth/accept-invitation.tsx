@@ -5,12 +5,10 @@ import { useTranslation } from "react-i18next";
 
 import { api, describeError, sessionQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
-import { PasswordField, TextField } from "../components/field.tsx";
+import { minimumPassword, PasswordField, TextField } from "../components/field.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Alert } from "../components/states.tsx";
 import { AuthFrame } from "./frame.tsx";
-
-const minimumPassword = 12;
 
 interface AcceptInvitationProps {
   token: string;
@@ -110,6 +108,7 @@ export function AcceptInvitation({ token, onDone }: AcceptInvitationProps) {
           {t(isNew ? "auth.join" : "auth.accept")}
         </Button>
       </form>
+      {!isNew && <p className="text-muted mt-6 text-pretty">{t("auth.forgot")}</p>}
       <button
         type="button"
         onClick={onDone}

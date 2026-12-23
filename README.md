@@ -37,6 +37,8 @@ On a phone, tap a request to [see the answers and notification status](docs/scre
 
 The first owner link expires after 48 hours. Running with `--owner` again replaces an unused owner link. Once someone claims the account, invite other staff through Team. Share each invitation privately with the intended recipient. This preview does not send invitations by email or verify control of the address. Existing users must enter their current password. Five failed attempts trigger a 60-second cooldown.
 
+If a local member forgets their password, stop the server and run `pnpm dev --reset-password owner@example.com` with that member's email. Open the private link in `resetFile` while the server is running. It works once and expires after 30 minutes. The [Studio recovery guide](docs/capabilities/identity.mdx#reset-a-studio-password) covers both hosts, including projects with only one owner.
+
 The printed curl command uses a separate credential with full staff access. The CLI replaces it on each local launch. Keep both the header and invitation files private.
 
 In the generated project, `pnpm exec pakshi docs` shows the installed form contract. Use `pnpm exec pakshi dev --fresh` for a disposable session. Run `pnpm check` to build, typecheck and start the compiled site against an empty database. The local `--built` flag checks the compiled output against the saved build and uses that build's configuration.

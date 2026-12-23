@@ -58,7 +58,7 @@ await test("reading an existing host uses its deployed names and never provision
     },
   };
 
-  for (const action of ["domain", "inspect", "backup", "pull", "publish"]) {
+  for (const action of ["domain", "inspect", "backup", "pull", "publish", "reset-password"]) {
     const { resources } = await openHost(directory.path, action, provider);
     assert.deepEqual(resources, {
       bucketName: "installed-builds",

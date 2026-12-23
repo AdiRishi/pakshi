@@ -4,7 +4,13 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { createControl } from "@repo/cloud-client";
-import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/deploy";
+import {
+  checkCompatibility,
+  inviteOwner,
+  issuePasswordReset,
+  probe,
+  verifyAssets,
+} from "@repo/deploy";
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
 import { installedStorage } from "@repo/provision";
@@ -29,11 +35,23 @@ export async function runOperator(argv: string[]) {
   if (
     !directory ||
     !action ||
-    !["setup", "publish", "pull", "invite-owner", "domain", "inspect", "backup"].includes(action)
+    ![
+      "setup",
+      "publish",
+      "pull",
+      "invite-owner",
+      "reset-password",
+      "domain",
+      "inspect",
+      "backup",
+    ].includes(action)
   )
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | pull <project> <build-id> <directory> | invite-owner <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | pull <project> <build-id> <directory> | invite-owner <project> <email> | reset-password <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
     );
+  const issueLink = action === "invite-owner" || action === "reset-password";
+  if (issueLink && (!project || !selection || args.length !== 1))
+    throw new Error("Provide one project and one staff email address.");
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
   lockOperator(lock);
   const host = await openHost(directory, action);
@@ -144,18 +162,26 @@ export async function runOperator(argv: string[]) {
   }
   if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())
     throw new Error("Preview expired.");
-  if (!selection)
-    throw new Error(action === "invite-owner" ? "Provide an email address." : "Choose a build.");
+  if (!selection) throw new Error("Choose a build.");
   const staff = url + "/projects/" + project + "/staff/";
-  if (action === "invite-owner") {
-    if (role !== "owner")
-      throw new Error("Only the project owner can invite the first Studio owner.");
-    const result = await inviteOwner({
+  if (issueLink) {
+    if (role !== "owner" || actor !== owner)
+      throw new Error("Use the configured project owner to issue a private Studio link.");
+    const recipient = {
       staff,
       authorization: "Bearer " + token,
       email: selection,
       directory: host.credentials,
-    });
+    };
+    if (action === "reset-password") {
+      const result = await issuePasswordReset({
+        ...recipient,
+        activationToken: host.activationToken,
+      });
+      console.log(JSON.stringify(result));
+      return;
+    }
+    const result = await inviteOwner(recipient);
     if (!result.inviteFile) throw new Error("This project already has a Studio owner.");
     console.log(JSON.stringify(result));
     return;

@@ -10,6 +10,7 @@ import {
   initializeSiteSignIn,
   makeSignIn,
   makeSiteSignIn,
+  passwordRecovery,
 } from "../../src/index.ts";
 
 declare global {
@@ -202,6 +203,41 @@ function beforeWrite(pattern: RegExp, overlap: () => Promise<void>) {
   });
   onTestFinished(() => pause.mockRestore());
 }
+
+async function staffAccount() {
+  const settings = { db: env.DB, origin, secret: crypto.randomUUID() };
+  const staff = makeSignIn(settings);
+  const member = await staff.accept(invitation);
+  assert(member);
+  const recovery = passwordRecovery(settings, { id: crypto.randomUUID(), email: invitation.email });
+  const link = await recovery.issue();
+  assert(link);
+  return {
+    staff,
+    reset: async () => {
+      assert(await recovery.reset(link.token, "the twenty lakes"));
+    },
+  };
+}
+
+it("revokes a staff session created during the password write", async () => {
+  const { staff, reset } = await staffAccount();
+  let concurrent: Headers | null = null;
+  beforeWrite(/update "staff_account"/iu, async () => {
+    const signed = await staff.signIn(credentials);
+    assert(signed);
+    concurrent = sessionHeaders(signed.headers);
+  });
+  await reset();
+  assert(concurrent);
+  expect(await staff.getSession(concurrent)).toBeNull();
+});
+
+it("withholds a staff session when a reset finishes after checking the old password", async () => {
+  const { staff, reset } = await staffAccount();
+  beforeWrite(/insert into "staff_session"/iu, reset);
+  expect(await staff.signIn(credentials)).toBeNull();
+});
 
 it("revokes a session issued while the password reset was writing the credential", async () => {
   const { site, cookie, login, reset } = await passwordAccount();

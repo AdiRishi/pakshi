@@ -412,6 +412,35 @@ async function inviteInboxReader() {
   return { admin, reader };
 }
 
+it("requires host approval and the project owner to issue a reset for a shared staff account", async () => {
+  const { admin, reader } = await inviteInboxReader();
+  const owner = { Authorization: "Bearer lee" };
+  const approval = { "X-Pakshi-Activation": "host" };
+  const target = { email: reader.session.email };
+  for (const headers of [
+    owner,
+    { ...owner, "X-Pakshi-Activation": "wrong" },
+    { ...approval, Authorization: "Bearer sam" },
+    admin.headers,
+    reader.headers,
+  ]) {
+    expect((await post("password-resets", headers, target)).status).toBe(403);
+  }
+  const link = await post("password-resets", { ...owner, ...approval }, target);
+  expect(link.headers.get("Cache-Control")).toBe("no-store");
+  expect(link.ok).toBe(true);
+  const { token } = await link.json<{ token: string }>();
+  const browser = { Origin: "https://control" };
+  const change = { ...target, password: "a different password" };
+  const reset = await post("password-resets/complete", browser, { ...change, token });
+  expect(reset.status).toBe(204);
+  expect(reset.headers.has("Set-Cookie")).toBe(false);
+  const inbox = (headers: HeadersInit) => send(new Request(staffBase + "inbox", { headers }));
+  expect((await inbox(reader.headers)).status).toBe(401);
+  expect((await inbox(admin.headers)).status).toBe(200);
+  expect(await (await post("session", browser, change)).json()).toEqual(reader.session);
+});
+
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
   const { admin, reader } = await inviteInboxReader();
   expect(admin.session.modules).toEqual(["forms", "content", "media"]);

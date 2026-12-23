@@ -1,12 +1,12 @@
 import { mediaUploadType, permitsModule, permitsTeam, type Session } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
-import { makeSignIn } from "@repo/sign-in";
+import { makeSignIn, passwordRecovery } from "@repo/sign-in";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { regexes } from "zod/mini";
 
 import { directory } from "./directory.ts";
-import { checkPassword } from "./throttle.ts";
+import { checkPassword, clearAttempts } from "./throttle.ts";
 
 interface StaffContext {
   readonly db: D1Database;
@@ -18,8 +18,13 @@ interface StaffContext {
 
 const email = Schema.Trim.check(Schema.isMaxLength(254), Schema.isPattern(regexes.email));
 const password = Schema.String.check(Schema.isMinLength(12), Schema.isMaxLength(128));
-const Bootstrap = Schema.Struct({ email });
+const Target = Schema.Struct({ email });
 const SignIn = Schema.Struct({ email, password });
+const Reset = Schema.Struct({
+  email,
+  password,
+  token: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
+});
 const Accept = Schema.Struct({
   token: Schema.String.check(Schema.isUUID(4)),
   name: Schema.Trim.check(Schema.isMaxLength(128)),
@@ -37,8 +42,12 @@ function error(status: number) {
   return new Response(null, { status });
 }
 
-function issued(invite: { token: string } | null) {
-  return invite ? Response.json(invite) : error(409);
+function issued(link: { token: string } | null) {
+  return link ? Response.json(link) : error(409);
+}
+
+export function isOperatorLink(path: string) {
+  return path === "/bootstrap" || path === "/password-resets";
 }
 
 function sameOrigin(request: Request, origin: string) {
@@ -53,9 +62,13 @@ async function route(request: Request, { db, project, secret, trusted, modules }
   const { method, headers } = request;
   const { pathname, origin } = new URL(request.url);
   const staff = directory(db, project, modules);
-  if (trusted && method === "POST" && pathname === "/bootstrap") {
-    const body = await input(request, Bootstrap);
-    return body ? issued(await staff.bootstrap(body.email.toLowerCase())) : error(400);
+  const settings = { db, origin, secret };
+  if (trusted && method === "POST" && isOperatorLink(pathname)) {
+    const body = await input(request, Target);
+    if (!body) return error(400);
+    if (pathname === "/bootstrap") return issued(await staff.bootstrap(body.email.toLowerCase()));
+    const member = await staff.findMember(body.email);
+    return member ? issued(await passwordRecovery(settings, member).issue()) : error(404);
   }
   if (trusted || headers.has("Authorization")) return error(401);
   if (!sameOrigin(request, origin)) return error(403);
@@ -67,7 +80,18 @@ async function route(request: Request, { db, project, secret, trusted, modules }
     return error(415);
   }
 
-  const identity = makeSignIn({ db, origin, secret });
+  if (pathname === "/password-resets/complete" && method === "POST") {
+    const body = await input(request, Reset);
+    if (!body) return error(400);
+    const member = await staff.findMember(body.email);
+    if (!member || !(await passwordRecovery(settings, member).reset(body.token, body.password))) {
+      return error(410);
+    }
+    await clearAttempts(db, secret, member.email);
+    return new Response(null, { status: 204 });
+  }
+
+  const identity = makeSignIn(settings);
   if (pathname === "/session" && method === "POST") {
     const body = await input(request, SignIn);
     if (!body) return error(400);

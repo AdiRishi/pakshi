@@ -1,10 +1,33 @@
 import { betterAuth } from "better-auth";
 import { isAPIError } from "better-auth/api";
+import { makeSignature } from "better-auth/crypto";
 
-import { identity, initializeDirectory, options, type Directory } from "./directory.ts";
+import {
+  identity,
+  initializeDirectory,
+  options,
+  signInWithPassword,
+  type Directory,
+} from "./directory.ts";
 
-export function initializeSignIn(db: D1Database) {
-  return initializeDirectory("staff", db);
+const passwordPolicy = { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 };
+
+export async function initializeSignIn(db: D1Database) {
+  await initializeDirectory("staff", db);
+  await db.batch([
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_replace_reset
+      AFTER INSERT ON staff_verification WHEN NEW.identifier GLOB 'reset:*'
+      BEGIN
+        DELETE FROM staff_verification WHERE value = NEW.value AND id <> NEW.id
+          AND identifier GLOB 'reset:*';
+      END`),
+    // Better Auth revokes before the password write. D1 can admit a sign-in between the two.
+    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_revoke_sessions
+      AFTER UPDATE OF password ON staff_account
+      BEGIN
+        DELETE FROM staff_session WHERE userId = NEW.userId;
+      END`),
+  ]);
 }
 
 interface Credentials {
@@ -15,16 +38,15 @@ interface Credentials {
 export function makeSignIn(directory: Directory) {
   const { api, $ERROR_CODES: codes } = betterAuth({
     ...options("staff", directory),
-    emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
+    emailAndPassword: passwordPolicy,
   });
 
   async function signIn({ email, password }: Credentials) {
     try {
-      const { response, headers } = await api.signInEmail({
-        body: { email, password },
-        returnHeaders: true,
-      });
-      return { user: identity(response.user), headers };
+      const login = await signInWithPassword("staff", directory.db, email, () =>
+        api.signInEmail({ body: { email, password }, returnHeaders: true }),
+      );
+      return login && { user: identity(login.response.user), headers: login.headers };
     } catch (error) {
       if (!isAPIError(error)) throw error;
       if (error.statusCode === 400 || error.body?.code === codes.INVALID_EMAIL_OR_PASSWORD.code) {
@@ -60,6 +82,44 @@ export function makeSignIn(directory: Directory) {
     async signOut(headers: Headers) {
       const result = await api.signOut({ headers, returnHeaders: true });
       return result.headers;
+    },
+  };
+}
+
+export function passwordRecovery(directory: Directory, member: { id: string; email: string }) {
+  const settings = options("staff", directory);
+  let issued: { token: string } | null = null;
+  const { api, $ERROR_CODES: codes } = betterAuth({
+    ...settings,
+    verification: {
+      ...settings.verification,
+      storeIdentifier: {
+        hash: async (identifier) =>
+          `reset:${member.id}:${await makeSignature(identifier, directory.secret)}`,
+      },
+    },
+    emailAndPassword: {
+      ...passwordPolicy,
+      resetPasswordTokenExpiresIn: 30 * 60,
+      revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ token }) {
+        issued = { token };
+      },
+    },
+  });
+  return {
+    async issue() {
+      await api.requestPasswordReset({ body: { email: member.email } });
+      return issued;
+    },
+    async reset(token: string, password: string) {
+      try {
+        await api.resetPassword({ body: { token, newPassword: password } });
+        return true;
+      } catch (error) {
+        if (isAPIError(error) && error.body?.code === codes.INVALID_TOKEN.code) return false;
+        throw error;
+      }
     },
   };
 }

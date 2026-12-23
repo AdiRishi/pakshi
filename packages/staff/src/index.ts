@@ -78,10 +78,12 @@ export function projectForm(questions: readonly Question[], answers: Answers, lo
 }
 
 type SignIn = { email: string; password: string };
+type ResetPassword = SignIn & { token: string };
 type AcceptInvitation = { token: string; name: string; password: string };
 type Invite = { email: string; permissions: Permission[] };
 type StaffInput =
   | SignIn
+  | ResetPassword
   | AcceptInvitation
   | Invite
   | Pick<Invite, "permissions">
@@ -252,6 +254,9 @@ export function createStaffClient(base: URL) {
     },
     signIn(input: SignIn) {
       return request<Session>("session", "POST", input);
+    },
+    async resetPassword(input: ResetPassword) {
+      await send("password-resets/complete", "POST", input);
     },
     async signOut() {
       await send("session", "DELETE");

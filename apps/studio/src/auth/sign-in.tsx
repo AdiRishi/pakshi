@@ -6,24 +6,50 @@ import { useTranslation } from "react-i18next";
 import { api, describeError, sessionQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
-import { PasswordField, TextField } from "../components/field.tsx";
+import { minimumPassword, PasswordField, TextField } from "../components/field.tsx";
 import { Alert } from "../components/states.tsx";
 import { AuthFrame } from "./frame.tsx";
 
-export function SignIn() {
+export function SignIn({ resetEmail }: { resetEmail: string | undefined }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   return (
     <AuthFrame>
       <title>{t("auth.signInTitle")}</title>
       <h1 className="text-2xl">{t("auth.signInTitle")}</h1>
-      <SignInForm
-        email=""
+      {resetEmail && (
+        <output className="text-mint-ink mt-2 block text-pretty">{t("auth.changed")}</output>
+      )}
+      <CredentialsForm
+        email={resetEmail ?? ""}
         onSignedIn={(session) => {
           client.setQueryData(sessionQuery.queryKey, session);
         }}
       />
       <p className="text-muted mt-6 text-pretty">{t("auth.forgot")}</p>
+    </AuthFrame>
+  );
+}
+
+interface ResetProps {
+  token: string;
+  onDone: (email: string) => void;
+}
+
+export function ResetPassword(props: ResetProps) {
+  const { t } = useTranslation();
+  return (
+    <AuthFrame>
+      <title>{t("auth.resetTitle")}</title>
+      <h1 className="text-2xl">{t("auth.resetTitle")}</h1>
+      <p className="text-muted mt-2 text-pretty">{t("auth.resetHelp")}</p>
+      <CredentialsForm {...props} />
+      <a
+        href={location.pathname}
+        className="text-muted decoration-control hover:text-ink mt-6 inline-block underline underline-offset-4"
+      >
+        {t("auth.toSignIn")}
+      </a>
     </AuthFrame>
   );
 }
@@ -52,7 +78,8 @@ export function SignInAgain({ member }: { member: Session }) {
       title={t("auth.signInAgainTitle")}
       description={t("auth.signInAgainHelp")}
     >
-      <SignInForm email={member.email} onSignedIn={(session) => resume(session)} />
+      <CredentialsForm email={member.email} onSignedIn={(session) => resume(session)} />
+      <p className="text-muted mt-6 text-pretty">{t("auth.forgot")}</p>
     </Dialog>
   );
 }
@@ -62,32 +89,42 @@ interface SignInFormProps {
   onSignedIn: (session: Session) => void | Promise<void>;
 }
 
-function SignInForm({ email: initialEmail, onSignedIn }: SignInFormProps) {
+function CredentialsForm(props: SignInFormProps | ResetProps) {
   const { t } = useTranslation();
-  const [email, setEmail] = useState(initialEmail);
+  const reset = "token" in props;
+  const [email, setEmail] = useState(reset ? "" : props.email);
   const [password, setPassword] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const signIn = useMutation({
-    mutationFn: (input: { email: string; password: string }) => api.signIn(input),
+  const validPassword = reset ? password.length >= minimumPassword : !!password;
+  const action = useMutation({
+    mutationFn: async (input: Parameters<typeof api.signIn>[0]) => {
+      if (reset) {
+        await api.resetPassword({ ...input, token: props.token });
+        props.onDone(input.email);
+      } else {
+        await props.onSignedIn(await api.signIn(input));
+      }
+    },
     meta: { signIn: true },
-    onSuccess: onSignedIn,
+    gcTime: 0,
   });
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (email.trim() && password) signIn.mutate({ email: email.trim(), password });
+    if (email.trim() && validPassword) action.mutate({ email: email.trim(), password });
   }
 
   function failure(error: Error) {
     if (!(error instanceof StaffError)) return describeError(t, error);
+    if (reset && (error.status === 400 || error.status === 410)) return t("auth.resetInvalid");
     if (error.status === 400 || error.status === 401) return t("auth.wrong");
     return error.status === 403 ? t("auth.removed") : describeError(t, error);
   }
 
   return (
     <form noValidate onSubmit={submit} className="mt-6 grid gap-5">
-      {signIn.isError && <Alert>{failure(signIn.error)}</Alert>}
+      {action.isError && <Alert>{failure(action.error)}</Alert>}
       <TextField
         label={t("auth.email")}
         type="email"
@@ -97,14 +134,20 @@ function SignInForm({ email: initialEmail, onSignedIn }: SignInFormProps) {
         error={submitted && !email.trim() ? t("auth.emailRequired") : undefined}
       />
       <PasswordField
-        label={t("auth.password")}
-        autoComplete="current-password"
+        label={t(reset ? "auth.newPassword" : "auth.password")}
+        autoComplete={reset ? "new-password" : "current-password"}
+        help={reset ? t("auth.passwordRule") : undefined}
+        maxLength={reset ? 128 : undefined}
         value={password}
         onChange={(event) => setPassword(event.target.value)}
-        error={submitted && !password ? t("auth.passwordRequired") : undefined}
+        error={
+          submitted && !validPassword
+            ? t(reset ? "auth.passwordRule" : "auth.passwordRequired")
+            : undefined
+        }
       />
-      <Button type="submit" variant="primary" pending={signIn.isPending}>
-        {t("auth.signIn")}
+      <Button type="submit" variant="primary" pending={action.isPending}>
+        {t(reset ? "auth.reset" : "auth.signIn")}
       </Button>
     </form>
   );
