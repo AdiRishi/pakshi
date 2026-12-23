@@ -23,7 +23,12 @@ interface Operator extends Target {
   api: Pick<ReturnType<typeof createControl>, "current" | "readDomain" | "setDomain">;
   provider: DomainProvider;
   activeDeployment: typeof activeDeployment;
-  syncOrigin(change: { buildId: string; hostname: string; active: boolean }): Promise<void>;
+  syncOrigin(change: {
+    buildId: string;
+    runtime: string;
+    hostname: string;
+    active: boolean;
+  }): Promise<void>;
   db: DatabaseSync;
 }
 
@@ -176,14 +181,19 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
   )
     throw new Error("The domain moved after this ownership challenge was issued.");
 
-  return { binding, save, buildId: route.buildId, routed: claim?.state === "active" };
+  return {
+    binding,
+    save,
+    release: { buildId: route.buildId, runtime: route.runtime },
+    routed: claim?.state === "active",
+  };
 }
 
 export async function manageDomain(args: string[], host: Operator) {
   const input = command(args);
   const { hostname, action } = input;
   const { project, auth, api, provider, activationToken, db, installation } = host;
-  const { binding, save, buildId, routed } = await prepare(input, host);
+  const { binding, save, release, routed } = await prepare(input, host);
   const { target, generation, primary, previousGeneration } = binding;
   let { providerId } = binding;
   if (action === "detach") {
@@ -194,7 +204,7 @@ export async function manageDomain(args: string[], host: Operator) {
         { action: "detach", hostname, generation, providerId, previousGeneration },
         activationToken,
       );
-      if (!primary) await host.syncOrigin({ buildId, hostname, active: false });
+      if (!primary) await host.syncOrigin({ ...release, hostname, active: false });
       await provider.detach(target, providerId);
     }
     db.prepare("DELETE FROM domains WHERE hostname=?").run(hostname);
@@ -218,7 +228,7 @@ export async function manageDomain(args: string[], host: Operator) {
   if (!providerId) return challenge;
   const { active, ...details } = await provider.status(target, providerId);
   if (!active) {
-    if (routed && !primary) await host.syncOrigin({ buildId, hostname, active });
+    if (routed && !primary) await host.syncOrigin({ ...release, hostname, active });
     return { hostname, status: "pending", ...details };
   }
   if (!routed) {
@@ -237,6 +247,6 @@ export async function manageDomain(args: string[], host: Operator) {
       activationToken,
     );
   }
-  if (!primary) await host.syncOrigin({ buildId, hostname, active });
+  if (!primary) await host.syncOrigin({ ...release, hostname, active });
   return { hostname, primary, status: "active", ...details };
 }
