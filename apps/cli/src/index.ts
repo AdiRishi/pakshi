@@ -9,6 +9,7 @@ import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { version } from "../package.json";
 import { domain } from "./domain.js";
@@ -17,11 +18,21 @@ import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
-function localSite(options: { readonly fresh: boolean; readonly built: boolean }) {
+function localSite(options: {
+  readonly fresh: boolean;
+  readonly built: boolean;
+  readonly storeFile?: Option.Option<string>;
+}) {
   return Effect.acquireRelease(
     Effect.tryPromise(async () => {
       const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
-      return launch({ runtimeSource, catalogue, fresh: options.fresh, built: options.built });
+      return launch({
+        runtimeSource,
+        catalogue,
+        fresh: options.fresh,
+        built: options.built,
+        storeFile: options.storeFile && Option.getOrUndefined(options.storeFile),
+      });
     }),
     (session) => Effect.promise(() => session.close()),
   );
@@ -34,6 +45,10 @@ const dev = Command.make(
     resetPassword: Flag.String("reset-password").pipe(
       Flag.optional,
       Flag.withDescription("Save a private reset link for this local Studio member's email"),
+    ),
+    storeFile: Flag.String("seed-store").pipe(
+      Flag.optional,
+      Flag.withDescription("Load a sample catalogue into a disposable --fresh site"),
     ),
     fresh: Flag.Boolean("fresh").pipe(
       Flag.withDefault(false),
@@ -106,6 +121,61 @@ const docs = Command.make("docs", {}, () =>
       }
       if (module.id === "auth") {
         yield* Console.log(authGuide(operation));
+        continue;
+      }
+      if (module.id === "payments") {
+        const offers = Object.entries(module.offers).map(([offer, { fulfilment }]) => {
+          const role =
+            fulfilment.kind === "access"
+              ? ", recipient: user"
+              : fulfilment.kind === "pass"
+                ? ", subscriber: user"
+                : "";
+          return `  await ${operation}.start({ offer: ${JSON.stringify(offer)}, idempotencyKey${role} })`;
+        });
+        yield* Console.log(
+          [
+            "Checkout",
+            ...offers,
+            ...(runtime.commerce
+              ? [
+                  `  const plan = await ${operation}.prepare({ cartId })`,
+                  `  After the buyer accepts a ready quote, call ${operation}.confirm({ quoteId: plan.quote.id }).`,
+                ]
+              : []),
+            "  Use the current signed-in visitor for personal access. Send the guest credential for guest orders.",
+            "  Keep the purchase key across retries. Only ready includes a payment action.",
+            `  On return to ${module.returnPath}, check await ${operation}.status(checkoutId).`,
+            "  Only a verified paid checkout with fulfilled delivery completes the purchase.",
+          ].join("\n"),
+        );
+        continue;
+      }
+      if (module.id === "commerce") {
+        yield* Console.log(`Store
+  const catalogue = await ${operation}.catalogue({ market, currency })
+  const cart = await ${operation}.cart({ cartId })
+  Use ${operation}.saveCart with all lines, the last revision and a fresh key for each edit.`);
+        continue;
+      }
+      if (module.id === "orders") {
+        yield* Console.log(`Orders
+  const order = await ${operation}.byCheckout({ checkoutId })
+  Handle private links on ${module.path} with ${operation}.get({ orderId, token }).
+  Clear the fragment after reading the order and token. Keep them out of logs.`);
+        continue;
+      }
+      if (module.id === "access") {
+        yield* Console.log(`Access
+  Check await ${operation}.has(resource) before returning private files.
+  Use ${operation}.hasMany(resources) for a list. Disable shared caching.`);
+        continue;
+      }
+      if (module.id === "subscriptions") {
+        yield* Console.log(`Memberships
+  const passes = await ${operation}.list()
+  Each renewal needs a new payment. Pass the original agreementId when renewing.
+  To stop renewals, use ${operation}.cancelAtPeriodEnd(agreementId).`);
         continue;
       }
       if (module.id === "media") {

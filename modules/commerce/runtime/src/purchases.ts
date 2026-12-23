@@ -1,3 +1,4 @@
+import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import { Accept, DiscountInput, Quote, type AcceptResult } from "@repo/commerce-contract";
 import { movements } from "@repo/inventory";
 import { Clock, Effect, Option, Schema } from "effect";
@@ -19,13 +20,17 @@ const acceptInput = Schema.decodeUnknownOption(Acceptance, { onExcessProperty: "
 const paymentInput = Schema.decodeUnknownOption(Payment);
 
 const quote = Schema.decodeUnknownSync(Schema.NullOr(Schema.Struct({ terms: quoteTerms })));
+const Review = Schema.Struct({
+  terms: quoteTerms,
+  state: Schema.NullOr(Schema.Literals(["held", "paid", "released"])),
+  customerId: DiscountInput.fields.customerId,
+});
+const decodeReview = Schema.decodeUnknownSync(Schema.NullOr(Review));
 const result = Schema.decodeUnknownSync(
   Schema.Struct({
-    terms: quoteTerms,
-    state: Schema.NullOr(Schema.Literals(["held", "paid", "released"])),
+    ...Review.fields,
     revision: Quote.fields.revision,
     claimed: Schema.BooleanFromBit,
-    customerId: DiscountInput.fields.customerId,
   }),
 );
 
@@ -64,8 +69,26 @@ const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,state,hel
   ON CONFLICT DO NOTHING`;
 
 export function purchaseOperations(db: Database) {
+  const review = Effect.fnUntraced(function* (
+    input: typeof Claim.Type,
+  ): Effect.fn.Return<typeof Review.Type | null> {
+    const decoded = claimInput(input);
+    if (Option.isNone(decoded)) return null;
+    const { buyer, quoteId } = decoded.value;
+    const row = yield* Effect.promise(() =>
+      db
+        .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state FROM commerce_quotes q
+          LEFT JOIN commerce_purchases p ON p.quote_id=q.id WHERE q.id=? AND q.buyer=?`)
+        .bind(quoteId, buyer)
+        .first(),
+    );
+    return decodeReview(row);
+  });
+
   const accept = Effect.fnUntraced(function* (
     input: typeof Acceptance.Type,
+    /** Runs immediately after the guarded hold. Require changes() = 1 in this statement. */
+    reserveCheckout?: D1PreparedStatement,
   ): Effect.fn.Return<AcceptResult> {
     const decoded = acceptInput(input);
     if (Option.isNone(decoded)) return { status: "invalid" };
@@ -79,6 +102,7 @@ export function purchaseOperations(db: Database) {
         db
           .prepare(reserve)
           .bind(now + holdMillis, transition, quoteId, buyer, recipientId, now, customerId),
+        ...(reserveCheckout ? [reserveCheckout] : []),
         ...movements(db, transition, "hold", now),
         db
           .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state,c.revision,EXISTS (
@@ -181,5 +205,5 @@ export function purchaseOperations(db: Database) {
     return batch.at(-1)?.results.length === 1;
   });
 
-  return { accept, accepted, settle, dueHolds, release };
+  return { review, accept, accepted, settle, dueHolds, release };
 }

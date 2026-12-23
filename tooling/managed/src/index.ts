@@ -249,6 +249,7 @@ export async function runOperator(argv: string[]) {
       namespace: namespace.runtimes,
       config: installation.config,
       siteOrigin: "https://" + hostname,
+      ...(installation.config.payments && { paymentUrl: staff }),
       staffToken: secret("runtime-" + project),
       runId,
       mode,

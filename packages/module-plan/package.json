@@ -14,6 +14,7 @@
     "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
+    "@repo/payments-contract": "workspace:*",
     "@repo/records": "workspace:*",
     "effect": "catalog:"
   },

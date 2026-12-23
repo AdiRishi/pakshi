@@ -77,6 +77,12 @@ Only a `ready` result contains a quote. Checkout checks the cart again on accept
 
 The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. If a site needs to hold stock while someone pays, that has to be an explicit reservation with its own expiry time.
 
+### Keep the cart when a guest signs in
+
+Pass both the guest credential and the signed-in visitor's cookie to `createClient`. After sign-in, call `site.commerce.claimCart({ cartId, revision })` with the guest cart's last saved revision. The Runtime moves the lines, address, discount and gift credit together. The site never needs to read the gift code back.
+
+If the move succeeds, prepare a fresh quote for the signed-in buyer. If the response is lost, retry with the same revision. A changed guest cart, an existing cart with that ID on the account or an accepted quote returns `conflict`. Read the carts again. A payment the guest already opened stays with the guest.
+
 ### Apply a custom discount
 
 The club adds a fourth offer, a private walk priced per person. Partner organizations get 15% off for groups of ten or more. A discount calculated only on the website would disappear when a coordinator sends a payment link from Studio. The site author registers a pricing hook on the group offer so both routes use the same rule.
@@ -105,7 +111,7 @@ If someone edits the price list, existing quotes keep their price until they exp
 
 ### Accept a quote once
 
-The buyer confirms, and the site calls `site.checkout.start({ quote: quote.id })`. The Runtime evaluates the request in order.
+The buyer confirms, and the site calls `site.checkout.confirm({ quoteId: quote.id })`. The Runtime evaluates the request in order.
 
 1. It verifies that the caller can use the quote.
 2. If a purchase already exists for this quote, the Runtime returns it even if the quote has since expired. The buyer accepted in time, and this call is a retry.

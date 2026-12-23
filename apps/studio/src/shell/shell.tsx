@@ -8,13 +8,20 @@ import mark from "../assets/pakshi.svg?inline";
 import { collectionLabel } from "../content/entries.ts";
 import { siteName } from "../format.ts";
 import { useSession } from "../session.ts";
+import { storeSections } from "../store/sections.ts";
 import { AccountMenu } from "./account-menu.tsx";
 import { areasFor } from "./areas.ts";
+import { MoreAreas } from "./more-areas.tsx";
+import { RecordsLabel } from "./records-label.tsx";
+
+/** A phone fits this many areas beside the account with their names still readable. */
+const maxTabs = 6;
 
 export function Shell() {
   const { t } = useTranslation();
   const session = useSession();
   const allowed = areasFor(session);
+  const tabs = allowed.length > maxTabs ? allowed.slice(0, maxTabs - 1) : allowed;
 
   return (
     <div className="flex h-dvh flex-col lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
@@ -49,6 +56,7 @@ export function Shell() {
                 {label === "inbox" && <UnreadCount />}
               </Link>
               {label === "records" && <RecordCollections />}
+              {label === "store" && <StoreSections />}
               {label === "content" && <Collections />}
             </Fragment>
           ))}
@@ -70,7 +78,7 @@ export function Shell() {
         aria-label={t("shell.nav")}
         className="on-river grid auto-cols-[minmax(0,auto)] grid-flow-col pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {allowed.map(({ to, label, icon: Icon }) => (
+        {tabs.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
             to={to}
@@ -87,6 +95,7 @@ export function Shell() {
             )}
           </Link>
         ))}
+        {tabs.length < allowed.length && <MoreAreas areas={allowed.slice(tabs.length)} />}
         <AccountMenu placement="tabs" />
       </nav>
     </div>
@@ -95,6 +104,21 @@ export function Shell() {
 
 const collectionClass =
   "text-river-muted aria-[current=page]:bg-river-hover flex min-h-8 items-center rounded-lg py-1 pr-2.5 pl-9 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white";
+
+function StoreSections() {
+  const { t } = useTranslation();
+  return (
+    <ul aria-label={t("shell.store")} className="mb-1.5 grid gap-0.5">
+      {storeSections.map(({ to, label }) => (
+        <li key={to}>
+          <Link to={to} className={collectionClass}>
+            <span className="truncate">{t(`store.sections.${label}`)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function Collections() {
   const { t } = useTranslation();
@@ -116,15 +140,6 @@ function Collections() {
       ))}
     </ul>
   );
-}
-
-/** A site with one collection sees its name in place of the area's. */
-function RecordsLabel() {
-  const { t } = useTranslation();
-  const { data: collections, isPending } = useQuery(recordCollectionsQuery);
-  if (isPending) return <span className="opacity-0">{t("shell.records")}</span>;
-  const [only, another] = collections ?? [];
-  return only && !another ? only.label : t("shell.records");
 }
 
 function RecordCollections() {

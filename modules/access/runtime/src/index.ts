@@ -1,6 +1,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Access, MembershipGrants, Purchase, PurchaseGrants } from "@pakshi/access-service";
+import type {
+  Access,
+  MembershipGrants,
+  Purchase,
+  PurchaseBundle,
+  PurchaseGrants,
+} from "@pakshi/access-service";
 import type { Customers } from "@pakshi/customer-service";
+import { initializeWithConstraintChange } from "@repo/d1";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -11,18 +18,23 @@ interface AccessOptions {
 
 export function makeAccess({ db, customers }: AccessOptions) {
   const initialize = () =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        db.batch([
-          db.prepare(`CREATE TABLE IF NOT EXISTS access_purchases (
-            checkout_id TEXT PRIMARY KEY,
+    Effect.promise(() =>
+      initializeWithConstraintChange(db, {
+        table: "access_purchases",
+        previousConstraint: "checkout_id TEXT PRIMARY KEY",
+        nextConstraint: "checkout_id TEXT NOT NULL",
+        statements: [
+          `CREATE TABLE IF NOT EXISTS access_purchases (
+            checkout_id TEXT NOT NULL,
             customer_id TEXT NOT NULL,
             resource TEXT NOT NULL,
             refunded_at INTEGER
-          ) STRICT`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS access_owned
-            ON access_purchases(customer_id, resource) WHERE refunded_at IS NULL`),
-          db.prepare(`CREATE TABLE IF NOT EXISTS access_memberships (
+          ) STRICT`,
+          `CREATE UNIQUE INDEX IF NOT EXISTS access_purchase_source
+            ON access_purchases(checkout_id, resource)`,
+          `CREATE INDEX IF NOT EXISTS access_owned
+            ON access_purchases(customer_id, resource) WHERE refunded_at IS NULL`,
+          `CREATE TABLE IF NOT EXISTS access_memberships (
             checkout_id TEXT NOT NULL,
             agreement_id TEXT NOT NULL,
             customer_id TEXT NOT NULL,
@@ -31,13 +43,13 @@ export function makeAccess({ db, customers }: AccessOptions) {
             ends_at INTEGER NOT NULL,
             revoked_at INTEGER,
             PRIMARY KEY (checkout_id, resource)
-          ) STRICT`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS access_periods
-            ON access_memberships(customer_id, resource, ends_at) WHERE revoked_at IS NULL`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS access_agreement
-            ON access_memberships(agreement_id) WHERE revoked_at IS NULL`),
-        ]),
-      ),
+          ) STRICT`,
+          `CREATE INDEX IF NOT EXISTS access_periods
+            ON access_memberships(customer_id, resource, ends_at) WHERE revoked_at IS NULL`,
+          `CREATE INDEX IF NOT EXISTS access_agreement
+            ON access_memberships(agreement_id) WHERE revoked_at IS NULL`,
+        ],
+      }),
     );
 
   const resources = Effect.fnUntraced(function* (userId: string, requested?: readonly string[]) {
@@ -68,18 +80,27 @@ export function makeAccess({ db, customers }: AccessOptions) {
   };
 
   const record = Effect.fnUntraced(function* (
-    { checkoutId, customerId, resource }: Purchase,
+    input: Purchase | PurchaseBundle,
     refundedAt: number | null,
   ) {
+    const resources = "resources" in input ? input.resources : [input.resource];
     const saved = yield* Effect.promise(() =>
       db
-        .prepare(`INSERT INTO access_purchases (checkout_id, customer_id, resource, refunded_at)
-          VALUES (?, ?, ?, ?)
-          ON CONFLICT(checkout_id) DO UPDATE
+        .prepare(`WITH incoming AS (
+            SELECT DISTINCT ?2 AS customer_id, value AS resource FROM json_each(?3)
+          ), previous AS MATERIALIZED (
+            SELECT customer_id, resource FROM access_purchases WHERE checkout_id = ?1
+          )
+          INSERT INTO access_purchases (checkout_id, customer_id, resource, refunded_at)
+          SELECT ?1, customer_id, resource, ?4 FROM incoming
+          WHERE NOT EXISTS (SELECT 1 FROM previous) OR (
+            NOT EXISTS (SELECT * FROM previous EXCEPT SELECT * FROM incoming) AND
+            NOT EXISTS (SELECT * FROM incoming EXCEPT SELECT * FROM previous)
+          )
+          ON CONFLICT(checkout_id, resource) DO UPDATE
           SET refunded_at = coalesce(access_purchases.refunded_at, excluded.refunded_at)
-          WHERE customer_id = excluded.customer_id AND resource = excluded.resource
           RETURNING checkout_id`)
-        .bind(checkoutId, customerId, resource, refundedAt)
+        .bind(input.checkoutId, input.customerId, JSON.stringify(resources), refundedAt)
         .first(),
     );
     if (!saved) return yield* Effect.fail("The purchase does not match this checkout.");

@@ -2,6 +2,7 @@ import { calculate, distinct, type DiscountHook } from "@repo/carts";
 import {
   Cart,
   CartQuery,
+  ClaimCart,
   DiscountInput,
   Prepare,
   Quote,
@@ -45,6 +46,7 @@ export const customers = {
   customerId: Schema.optionalKey(DiscountInput.fields.customerId),
 };
 const Get = Schema.Struct({ buyer, ...CartQuery.fields });
+const Claim = Schema.Struct({ buyer, guest: buyer, ...ClaimCart.fields });
 const Save = Schema.Struct({ buyer, ...SaveCart.fields });
 const PrepareCart = Schema.Struct({ buyer, ...customers, ...Prepare.fields });
 const strict = { onExcessProperty: "error" } as const;
@@ -131,6 +133,32 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     });
   });
 
+  const claimCart = command(Claim, (data) => {
+    const { buyer, guest, cartId, revision } = data;
+    return write(db, {
+      operation: "claimCart",
+      owner: buyer,
+      input: { ...data, idempotencyKey: revision },
+      condition: `EXISTS (SELECT 1 FROM commerce_carts WHERE buyer=? AND id=? AND revision=?
+          AND json_array_length(details,'$.lines')>0)
+        AND NOT EXISTS (SELECT 1 FROM commerce_carts WHERE buyer=? AND id=?)
+        AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE buyer=? AND cart_id=? AND state!='released')`,
+      params: [guest, cartId, revision, buyer, cartId, guest, cartId],
+      statements: (next) => [
+        db
+          .prepare(`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash)
+          SELECT ?,id,?,details,gift_hash FROM commerce_carts WHERE buyer=? AND id=? AND ${guard}`)
+          .bind(buyer, next, guest, cartId, next),
+        // Earlier quotes still refer to this row. Clear the guest's details and invalidate those quotes.
+        db
+          .prepare(`UPDATE commerce_carts SET revision=?,gift_hash=NULL,
+          details=json_set(json_remove(details,'$.delivery','$.discountCode'),'$.lines',json_array())
+          WHERE buyer=? AND id=? AND ${guard}`)
+          .bind(crypto.randomUUID(), guest, cartId, next),
+      ],
+    });
+  });
+
   const prepare = Effect.fnUntraced(function* (
     input: typeof PrepareCart.Type,
   ): Effect.fn.Return<PrepareResult> {
@@ -206,5 +234,5 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     return (yield* replay()) ?? { status: "blocked", reason: "changed" };
   });
 
-  return { cart, saveCart, prepare };
+  return { cart, saveCart, claimCart, prepare };
 }

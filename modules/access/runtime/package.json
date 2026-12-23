@@ -26,6 +26,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
     "@pakshi/customers-runtime": "workspace:*",
+    "@repo/d1": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

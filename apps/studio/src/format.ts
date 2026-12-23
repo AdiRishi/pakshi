@@ -64,6 +64,10 @@ function startOfDay(time: number) {
   return new Date(time).setHours(0, 0, 0, 0);
 }
 
+export function isPast(time: number) {
+  return time <= Date.now();
+}
+
 export function formatDay(time: number, t: TFunction, locale: string) {
   const days = Math.round((startOfDay(Date.now()) - startOfDay(time)) / 86_400_000);
   if (days === 0) return t("inbox.today");

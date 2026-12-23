@@ -1,5 +1,5 @@
 import type { PaymentProvider, PaymentRefund, RefundRequest } from "@pakshi/payment-service";
-import { Amount, purchase, type Attempt, type PaidCheckout } from "@repo/checkout";
+import { purchase, type Attempt, type PaidCheckout } from "@repo/checkout";
 import { Clock, Effect, Schema } from "effect";
 
 import { leaseMillis, type Database, type Paid, type Checkout } from "./checkouts.js";
@@ -8,7 +8,7 @@ import * as Recovery from "./recovery.js";
 const Input = Schema.Struct({
   checkoutId: Schema.NonEmptyString,
   idempotencyKey: Schema.NonEmptyString.check(Schema.isTrimmed()),
-  amount: Amount,
+  amount: Schema.Natural,
 });
 export type RefundInput = typeof Input.Type;
 const valid = Schema.is(Input);
@@ -34,7 +34,7 @@ export const table = `CREATE TABLE IF NOT EXISTS payments_refunds (
   reference TEXT PRIMARY KEY,
   checkout_id TEXT NOT NULL REFERENCES payments_checkouts(checkout_id),
   idempotency_key TEXT NOT NULL,
-  amount INTEGER NOT NULL CHECK (amount > 0),
+  amount INTEGER NOT NULL CHECK (amount >= 0),
   created_at INTEGER NOT NULL,
   refund_id TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
@@ -56,6 +56,7 @@ const decode = Schema.decodeUnknownSync(
   Schema.NullOr(
     Schema.Struct({
       ...Recovery.Refund.fields,
+      amount: Schema.Natural,
       checkoutId: Schema.NonEmptyString,
       lease: Schema.NullOr(Schema.String),
     }),
@@ -204,9 +205,23 @@ export function makeRefunds(
     const { checkoutId, idempotencyKey, amount } = input;
     const row = yield* Effect.promise(() => findCheckout(checkoutId));
     if (row?.status !== "paid") return { status: "unpaid" };
-    yield* Effect.promise(() => restore(row.checkoutId));
     const now = yield* Clock.currentTimeMillis;
-    if (account(row)?.refunds) {
+    if (row.terms.amount === 0) {
+      if (amount !== 0) return { status: "excess" };
+      // A zero-due sale has one local reversal and no merchant transaction.
+      yield* Effect.promise(() =>
+        db
+          .prepare(`INSERT INTO payments_refunds
+          (checkout_id, idempotency_key, amount, reference, created_at, status, refund_id)
+          VALUES (?, ?, 0, ?, ?, 'succeeded', ?) ON CONFLICT DO NOTHING`)
+          .bind(checkoutId, idempotencyKey, crypto.randomUUID(), now, "credit:" + checkoutId)
+          .run(),
+      );
+    } else {
+      if (amount === 0) return { status: "invalid" };
+      yield* Effect.promise(() => restore(row.checkoutId));
+    }
+    if (amount > 0 && account(row)?.refunds) {
       const reference = crypto.randomUUID();
       yield* Effect.promise(() =>
         db
@@ -221,7 +236,7 @@ export function makeRefunds(
       );
     }
     const entry = yield* Effect.promise(() => get(input));
-    if (!entry) return { status: account(row)?.refunds ? "excess" : "unsupported" };
+    if (!entry) return { status: amount === 0 || account(row)?.refunds ? "excess" : "unsupported" };
     if (entry.amount !== amount) return { status: "conflict" };
     if (entry.status === "pending") yield* check(row, entry.reference, now);
     const current = entry.status === "pending" ? yield* Effect.promise(() => get(input)) : entry;

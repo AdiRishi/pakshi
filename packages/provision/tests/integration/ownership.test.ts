@@ -120,6 +120,7 @@ await test("the host can recover each site's private upload bucket independently
   assert.equal(buckets.size, 0);
   const config = {
     media: { id: "media" },
+    payments: { id: "payments", offers: {}, returnPath: "/paid", presentation: "hosted" },
     forms: {
       id: "forms",
       definitions: {
@@ -131,7 +132,8 @@ await test("the host can recover each site's private upload bucket independently
   const storage = await provisionBuckets(target, config);
   assert.ok(storage.mediaBucketName && buckets.has(storage.mediaBucketName));
   assert.ok(storage.formFilesBucketName && buckets.has(storage.formFilesBucketName));
-  assert.notEqual(storage.mediaBucketName, storage.formFilesBucketName);
+  assert.ok(storage.paymentBucketName && buckets.has(storage.paymentBucketName));
+  assert.equal(new Set(Object.values(storage)).size, 3);
   assert.deepEqual(await installedStorage(target, config), { databaseId, ...storage });
   assert.deepEqual(await installedStorage(target, { forms: config.forms }), {
     databaseId,

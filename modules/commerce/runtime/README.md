@@ -36,6 +36,8 @@ A gift code is a bearer credential. Use a fresh random value of at least 16 char
 
 `site.saveCart` replaces the cart's lines, market, currency, delivery selection, and promotion code. Use a single line per variant and a positive quantity. An empty list clears the cart. The limit is 100 distinct variants. Omit `giftCardCode` to keep the existing card, pass a code to apply one, or pass `null` to remove it. Reads expose only `hasGiftCard`.
 
+For `site.claimCart({ guest, buyer, cartId, revision })`, the host verifies both the guest credential and the signed-in buyer. Only a nonempty guest cart with the reviewed revision and no active purchase can move. The destination must be empty of carts with that ID. Earlier guest quotes expire when the cart moves. A retry with the same identities and revision returns the original result without changing the cart.
+
 `site.prepare({ buyer, cartId, customerId?, recipientId?, idempotencyKey? })` recalculates the requirements for the current cart. Access needs a recipient. Physical goods need a delivery method. Shipping also needs an address in the configured country.
 
 - `incomplete` lists the missing requirements.
@@ -57,7 +59,7 @@ Each percentage calculation rounds half up to a minor unit. Commerce rejects tot
 
 ## Trusted checkout operations
 
-Keep these operations in the Runtime. Commerce never contacts a payment provider. Use `{ kind: "order", reference: quote.id }` as the checkout fulfilment reference.
+For the integrated service, use [Checkout](../../payments/runtime/checkout.md). Keep the following operations in the Runtime. Commerce never contacts a payment provider. Use `{ kind: "order", reference: quote.id }` as the checkout fulfilment reference.
 
 1. After buyer confirmation, call `accept({ buyer, quoteId, customerId?, recipientId? })` with the identities used during preparation. A quote lasts 15 minutes or until the gift card expires, whichever comes first. An active price can change without invalidating the agreed amount. A new cart, variant, tax, or delivery revision requires a fresh review.
 2. An `accepted` result claims that cart and holds all physical units and gift credit in one D1 batch. A retry by the buyer returns the accepted quote even after the review deadline. `accepted({ buyer, quoteId })` reads the saved terms for a held or paid purchase. Use the quote ID as a stable purchase key across checkout retries.

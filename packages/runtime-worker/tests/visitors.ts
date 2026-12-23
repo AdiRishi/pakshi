@@ -1,0 +1,44 @@
+import { createExecutionContext } from "cloudflare:test";
+import { assert } from "vitest";
+
+import Runtime, { SiteApi } from "../src/index.ts";
+
+export async function startWithVisitors(
+  bindings: ConstructorParameters<typeof Runtime>[1] & { SITE_ORIGIN: string; STAFF_TOKEN: string },
+) {
+  function staff(path: string, method = "GET") {
+    return new Request("https://staff/" + path, {
+      method,
+      headers: { Authorization: "Bearer " + bindings.STAFF_TOKEN },
+    });
+  }
+  const context = createExecutionContext();
+  const runtime = new Runtime(context, bindings);
+  const site = new SiteApi(context, bindings);
+  const init = await runtime.fetch(staff("initialize", "POST"));
+  assert.equal(init.status, 200);
+  const origin = bindings.SITE_ORIGIN;
+  function auth(path: string, body: Record<string, string>, cookie = "") {
+    return site.authHandle(
+      new Request(origin + "/__pakshi/auth/" + path, {
+        method: "POST",
+        headers: { origin, cookie, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+  async function login(email: string) {
+    const issued = await auth("request-code", { email, locale: "en" });
+    assert.equal(issued.status, 200);
+    const inbox = await runtime.fetch(staff("test-auth-inbox"));
+    const { messages } = await inbox.json<{ messages: { email: string; code: string }[] }>();
+    const message = messages.find((entry) => entry.email === email);
+    assert(message);
+    const verified = await auth("verify-code", { email, code: message.code });
+    assert.equal(verified.status, 200);
+    const cookie = verified.headers.get("set-cookie")?.split(";")[0];
+    assert(cookie);
+    return cookie;
+  }
+  return { runtime, site, login, auth, context };
+}

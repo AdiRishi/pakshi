@@ -87,7 +87,7 @@ The player can open as soon as Access grants the recording. Suppose the handler 
 
 ## Offer the whole library
 
-Six recordings later, the club introduces a monthly pass. The agent enables Subscriptions and adds an offer that grants access to the library while the subscription is active. The host checks that the merchant account supports recurring billing before publishing the offer.
+The club sells a monthly pass. It gives the listener access to the library for a month. Weekend Walks uses manual renewals. Each additional month needs a separate checkout, and the shop never charges the listener automatically.
 
 ```ts title="Start a monthly pass"
 await site.checkout.start({
@@ -96,6 +96,10 @@ await site.checkout.start({
 	subscriber: await site.auth.requireUser(),
 })
 ```
+
+To add a month, pass the current `agreementId` and a new purchase key to the same offer. Read `paidThrough` from `site.subscriptions.list()` to show when prepaid access ends. The current period keeps its own `endsAt` even after the listener pays for another month.
+
+Call `site.subscriptions.cancelAtPeriodEnd(agreementId)` to close the pass to new renewals. A payment page already open can still complete the purchase. The listener gets that month too. A full refund removes the corresponding period.
 
 The player still calls `site.access.has("harbour-loop")`. A listener who bought Harbour Loop before joining can acquire access to the same recording twice.
 

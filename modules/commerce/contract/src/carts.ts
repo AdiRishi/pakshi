@@ -6,9 +6,9 @@ import { code, country, edit, market, name, positive, revision } from "./common.
 export const Address = Schema.Struct({
   name,
   line1: name,
-  line2: Schema.optionalKey(name),
+  line2: Schema.optional(name),
   city: name,
-  region: Schema.optionalKey(name),
+  region: Schema.optional(name),
   postalCode: name,
   country,
 });
@@ -18,14 +18,14 @@ export type CartLine = typeof CartLine.Type;
 const lines = Schema.Array(CartLine).check(Schema.isMaxLength(100));
 export const CartQuery = Schema.Struct({ cartId: name });
 export type CartQuery = typeof CartQuery.Type;
+export const ClaimCart = Schema.Struct({ ...CartQuery.fields, revision });
+export type ClaimCart = typeof ClaimCart.Type;
 const cart = {
   cartId: name,
   ...market,
   lines,
-  delivery: Schema.optionalKey(
-    Schema.Struct({ methodId: name, address: Schema.optionalKey(Address) }),
-  ),
-  discountCode: Schema.optionalKey(name),
+  delivery: Schema.optional(Schema.Struct({ methodId: name, address: Schema.optional(Address) })),
+  discountCode: Schema.optional(name),
 };
 export const Cart = Schema.Struct({
   ...cart,
@@ -37,7 +37,7 @@ export type Cart = typeof Cart.Type;
 export const SaveCart = Schema.Struct({
   ...cart,
   ...edit,
-  giftCardCode: Schema.optionalKey(Schema.NullOr(code)),
+  giftCardCode: Schema.optional(Schema.NullOr(code)),
 });
 export type SaveCart = typeof SaveCart.Type;
 

@@ -7,19 +7,26 @@
     "./records": "./dist/records.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "compile": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@pakshi/commerce-runtime": "workspace:*",
     "@pakshi/content-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/media-runtime": "workspace:*",
+    "@pakshi/orders-runtime": "workspace:*",
+    "@pakshi/payments-runtime": "workspace:*",
+    "@repo/checkout": "workspace:*",
+    "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
+    "@repo/orders-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/records": "workspace:*",
     "@repo/runtime-rpc": "workspace:*",
@@ -28,8 +35,14 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/payment-service": "workspace:*",
+    "@pakshi/staff": "workspace:*",
+    "@repo/test-payments": "workspace:*",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

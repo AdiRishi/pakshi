@@ -2,6 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { bookingMessages } from "../../../booking-messages";
+import { LanguageLinks } from "../../../components/language-links";
 import { MonthGrid } from "../../../components/month-grid";
 import { PrivateWalksLink } from "../../../components/private-walks-link";
 import { SiteHeader } from "../../../components/site-header";
@@ -66,20 +67,7 @@ function Calendar() {
   return (
     <>
       <SiteHeader locale={locale}>
-        {locales
-          .filter((other) => other !== locale)
-          .map((other) => (
-            <Link
-              key={other}
-              to="/$locale/walks"
-              params={{ locale: other }}
-              lang={other}
-              hrefLang={other}
-              className="link"
-            >
-              {messages[other].language}
-            </Link>
-          ))}
+        <LanguageLinks locale={locale} />
       </SiteHeader>
       <main>
         <header className="bg-foam">

@@ -38,7 +38,7 @@ Read `staff.get({ orderId })` before a change. Include that order's `revision` a
 
 ## Reconcile refunds and stock
 
-Issue refunds through Payments. Only verified refund evidence changes `refunded`. Pass each verified checkout refund to `onRefund`. Preserve the `missing` failure so Payments retries after fulfilment. Each refund ID records the greatest **cumulative** amount reported with that ID. Never add those totals together. Handle any gift card credit separately.
+Issue refunds through Payments. Only verified refund evidence changes `refunded`. Pass each verified checkout refund to `onRefund`. Preserve the `missing` failure so Payments retries after fulfilment. Each refund ID records the greatest **cumulative** amount reported with that ID. Never add those totals together. The [trusted checkout](../../payments/runtime/checkout.md) restores gift card credit automatically on a full refund.
 
 A full refund cancels a placed or packed order. After dispatch or collection, record physical returns separately. A partial refund leaves the fulfilment status unchanged.
 

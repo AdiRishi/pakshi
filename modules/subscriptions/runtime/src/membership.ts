@@ -1,19 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { Membership } from "@repo/subscriptions-contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const Membership = Schema.Struct({
-  agreementId: Schema.String,
-  customerId: Schema.String,
-  plan: Schema.String,
-  status: Schema.Literals(["scheduled", "active", "expired", "cancelled", "refunded"]),
-  renews: Schema.BooleanFromBit,
-  startsAt: Schema.Natural,
-  endsAt: Schema.Natural,
-});
-
-export type Membership = typeof Membership.Type;
+export type { Membership } from "@repo/subscriptions-contract";
 
 const decodeMemberships = Schema.decodeUnknownSync(Schema.Array(Membership));
 
@@ -42,11 +33,14 @@ export const memberships = Effect.fnUntraced(function* (
           PARTITION BY agreementId
           ORDER BY status = 'active' DESC, status = 'scheduled' DESC,
             CASE WHEN status = 'scheduled' THEN startsAt END, endsAt DESC, startsAt DESC
-        ) AS priority
+        ) AS priority,
+        max(endsAt) FILTER (WHERE status IN ('active','scheduled')) OVER (
+          PARTITION BY agreementId
+        ) AS paidThrough
         FROM periods
       )
-      SELECT agreementId, customerId, plan, status, startsAt, endsAt,
-        non_renewing_at IS NULL AND status IN ('active', 'scheduled') AS renews
+      SELECT agreementId, customerId, plan, status, startsAt, endsAt, paidThrough,
+        non_renewing_at IS NULL AND paidThrough IS NOT NULL AS renews
       FROM ranked WHERE priority = 1 ORDER BY agreementId`)
       .bind(now, id)
       .all(),

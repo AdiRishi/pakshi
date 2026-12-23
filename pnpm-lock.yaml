@@ -735,6 +735,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../modules/payments/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -1375,9 +1378,15 @@ importers:
       '@fontsource-variable/dm-sans':
         specifier: 'catalog:'
         version: 5.3.1
+      '@pakshi/access':
+        specifier: workspace:*
+        version: link:../../modules/access/site
       '@pakshi/auth':
         specifier: workspace:*
         version: link:../../modules/auth/site
+      '@pakshi/commerce':
+        specifier: workspace:*
+        version: link:../../modules/commerce/site
       '@pakshi/content':
         specifier: workspace:*
         version: link:../../modules/content/site
@@ -1387,6 +1396,15 @@ importers:
       '@pakshi/media':
         specifier: workspace:*
         version: link:../../modules/media/site
+      '@pakshi/orders':
+        specifier: workspace:*
+        version: link:../../modules/orders/site
+      '@pakshi/payments':
+        specifier: workspace:*
+        version: link:../../modules/payments/site
+      '@pakshi/subscriptions':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/site
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1523,6 +1541,9 @@ importers:
       '@pakshi/customers-runtime':
         specifier: workspace:*
         version: link:../../customers/runtime
+      '@repo/d1':
+        specifier: workspace:*
+        version: link:../../../packages/d1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -1574,6 +1595,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -1817,6 +1841,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -2244,6 +2271,9 @@ importers:
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/d1':
+        specifier: workspace:*
+        version: link:../../../packages/d1
       '@repo/orders-contract':
         specifier: workspace:*
         version: link:../contract
@@ -2277,6 +2307,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -2304,9 +2337,21 @@ importers:
 
   modules/payments/contract:
     dependencies:
+      '@repo/checkout':
+        specifier: workspace:*
+        version: link:../checkout
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../commerce/contract
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../orders/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../../packages/protocol
+      '@repo/subscriptions-contract':
+        specifier: workspace:*
+        version: link:../../subscriptions/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2339,9 +2384,24 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/access-runtime':
+        specifier: workspace:*
+        version: link:../../access/runtime
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../commerce/runtime
+      '@pakshi/customers-runtime':
+        specifier: workspace:*
+        version: link:../../customers/runtime
+      '@pakshi/orders-runtime':
+        specifier: workspace:*
+        version: link:../../orders/runtime
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../service
+      '@pakshi/subscriptions-runtime':
+        specifier: workspace:*
+        version: link:../../subscriptions/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2355,6 +2415,9 @@ importers:
       '@repo/checkout':
         specifier: workspace:*
         version: link:../checkout
+      '@repo/d1':
+        specifier: workspace:*
+        version: link:../../../packages/d1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2393,6 +2456,9 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/pakshi
     devDependencies:
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../commerce/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2457,6 +2523,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/subscriptions-contract':
+        specifier: workspace:*
+        version: link:../contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2481,6 +2550,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/subscriptions-contract':
         specifier: workspace:*
         version: link:../contract
@@ -2774,6 +2846,12 @@ importers:
 
   packages/local-dev:
     dependencies:
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../modules/commerce/runtime
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -2845,6 +2923,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../modules/payments/contract
       '@repo/records':
         specifier: workspace:*
         version: link:../records
@@ -3235,12 +3316,18 @@ importers:
       '@pakshi/media-runtime':
         specifier: workspace:*
         version: link:../../modules/media/runtime
+      '@pakshi/payments-runtime':
+        specifier: workspace:*
+        version: link:../../modules/payments/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../../modules/auth/contract
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -3265,6 +3352,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../modules/payments/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -3292,6 +3382,9 @@ importers:
       '@repo/test-inbox':
         specifier: workspace:*
         version: link:../../providers/test-inbox
+      '@repo/test-payments':
+        specifier: workspace:*
+        version: link:../../providers/test-payments
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3471,6 +3564,9 @@ importers:
 
   packages/staff:
     devDependencies:
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -3480,6 +3576,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -3500,6 +3599,9 @@ importers:
 
   packages/staff-api:
     dependencies:
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../modules/commerce/runtime
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
@@ -3512,6 +3614,18 @@ importers:
       '@pakshi/media-runtime':
         specifier: workspace:*
         version: link:../../modules/media/runtime
+      '@pakshi/orders-runtime':
+        specifier: workspace:*
+        version: link:../../modules/orders/runtime
+      '@pakshi/payments-runtime':
+        specifier: workspace:*
+        version: link:../../modules/payments/runtime
+      '@repo/checkout':
+        specifier: workspace:*
+        version: link:../../modules/payments/checkout
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -3527,6 +3641,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -3546,15 +3663,33 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/payment-service':
+        specifier: workspace:*
+        version: link:../../modules/payments/service
+      '@pakshi/staff':
+        specifier: workspace:*
+        version: link:../staff
+      '@repo/test-payments':
+        specifier: workspace:*
+        version: link:../../providers/test-payments
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/staff-directory:
     dependencies:
@@ -3883,16 +4018,34 @@ importers:
 
   providers/test-payments:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../modules/payments/service
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@pakshi/payments-runtime':
+        specifier: workspace:*
+        version: link:../../modules/payments/runtime
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   scripts:
     dependencies:

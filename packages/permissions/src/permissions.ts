@@ -8,6 +8,10 @@ export const permissions = [
   "content.publish",
   "media.manage",
   "records.manage",
+  "commerce.manage",
+  "orders.read",
+  "orders.manage",
+  "payments.refund",
   "team.manage",
 ] as const;
 
@@ -43,6 +47,14 @@ export function mediaUploadType(request: Request) {
 }
 
 const moduleOperations: [RegExp, Permission[]][] = [
+  [/^GET \/commerce$/, ["commerce.manage"]],
+  [
+    /^POST \/commerce\/(?:save-(?:product|variant|price|tax|shipping|discount)|adjust-stock|(?:issue|adjust)-gift-card|(?:stock|gift)-changes)$/,
+    ["commerce.manage"],
+  ],
+  [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
+  [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
+  [/^POST \/payments\/(?:list|get|refund)$/, ["payments.refund"]],
   [/^(?:GET \/records|(?:GET|POST) \/records\/[^/]+)$/, ["records.manage"]],
   [
     /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,

@@ -1,11 +1,140 @@
+import type * as Commerce from "@repo/commerce-contract/site";
 import type * as Content from "@repo/content-contract/site";
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
 import type * as Media from "@repo/media-contract/site";
+import type * as Orders from "@repo/orders-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
 import type { RecordAction, StaffPage } from "@repo/records/types";
 
 export type { RecordAction, StaffPage } from "@repo/records/types";
+
+export type {
+  Overview as CommerceOverview,
+  SaveResult as CommerceSaveResult,
+  Product,
+  Variant,
+  Fulfilment,
+  Price,
+  TaxRule,
+  ShippingRule,
+  Discount,
+  Stock,
+  GiftCard,
+  BalanceChange,
+  SaveProduct,
+  SaveVariant,
+  SavePrice,
+  SaveTax,
+  SaveShipping,
+  SaveDiscount,
+  AdjustStock,
+  IssueGiftCard,
+  AdjustGiftCard,
+  StockQuery,
+  GiftQuery,
+} from "@repo/commerce-contract/site";
+
+export type {
+  OrderList,
+  OrderLookup,
+  OrderTerms,
+  OrderLine,
+  OrderDelivery,
+  OrderQuantity,
+  OrderStatus,
+  OrderChange,
+  RefundEvidence,
+} from "@repo/orders-contract/site";
+
+export interface StaffOrder extends Orders.StaffOrder {
+  readonly linkAvailable: boolean;
+  readonly balance: RefundHistory | null;
+}
+
+export interface OrderPage {
+  readonly items: readonly (Orders.OrderPage["items"][number] & {
+    readonly balance: RefundBalance | null;
+  })[];
+  readonly nextCursor: string | null;
+}
+
+export type OrderUpdate =
+  | { readonly status: "updated"; readonly order: StaffOrder }
+  | Exclude<Orders.OrderUpdate, { status: "updated" }>;
+
+export interface OrderLink extends Orders.OrderLookup {
+  readonly url: string;
+  readonly expiresAt: number;
+}
+
+export interface RefundBalance {
+  /** Verified refunds of the provider charge, in minor units. */
+  readonly refunded: number;
+  readonly pending: number;
+  /** A verified refund is still being applied to the purchase. */
+  readonly applying: boolean;
+  /** Includes a confirmed reversal of a zero-due sale. */
+  readonly full: boolean;
+  readonly failed: boolean;
+}
+
+export interface RefundHistory extends RefundBalance {
+  /** Reuse this key for retries. Read the new balance before requesting another refund. */
+  readonly nextKey: string | null;
+  readonly attempts: readonly {
+    readonly refundId: string | null;
+    readonly amount: number;
+    readonly createdAt: number;
+    readonly status: "pending" | "succeeded" | "failed";
+    readonly applied: boolean;
+  }[];
+}
+
+export interface PaymentSummary {
+  readonly checkoutId: string;
+  readonly createdAt: number;
+  readonly title: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: "pending" | "paid" | "expired";
+  readonly fulfilled: boolean;
+  readonly balance: RefundBalance;
+}
+
+export interface StaffPayment extends PaymentSummary {
+  readonly offer: string;
+  readonly kind: "access" | "pass" | "order" | "cart";
+  readonly recipientId: string | null;
+  readonly paymentId: string | null;
+  readonly giftCard: number;
+  readonly hasGoods: boolean;
+  readonly hasAccess: boolean;
+  readonly balance: RefundHistory;
+}
+
+export interface PaymentPage {
+  readonly items: readonly PaymentSummary[];
+  readonly nextCursor: string | null;
+}
+
+export interface PaymentList {
+  readonly q?: string;
+  readonly status?: PaymentSummary["status"] | "refunding" | "refunded" | "failed";
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export interface RefundInput {
+  readonly checkoutId: string;
+  /** Use balance.nextKey from the order or payment being refunded. */
+  readonly idempotencyKey: string;
+  readonly amount: number;
+}
+
+export type RefundResult =
+  | { readonly status: "invalid" | "unpaid" | "unsupported" | "conflict" | "excess" }
+  | { readonly status: "pending" | "succeeded" | "failed"; readonly refunded: number };
 
 export type {
   ContentConfig,
@@ -100,6 +229,23 @@ type StaffInput =
   | Content.Write
   | Content.Decision
   | Media.MediaUpdate
+  | Commerce.SaveProduct
+  | Commerce.SaveVariant
+  | Commerce.SavePrice
+  | Commerce.SaveTax
+  | Commerce.SaveShipping
+  | Commerce.SaveDiscount
+  | Commerce.AdjustStock
+  | Commerce.IssueGiftCard
+  | Commerce.AdjustGiftCard
+  | Commerce.StockQuery
+  | Commerce.GiftQuery
+  | Orders.OrderList
+  | Orders.OrderLookup
+  | Orders.OrderChange
+  | PaymentList
+  | Pick<StaffPayment, "checkoutId">
+  | RefundInput
   | RecordAction
   | FormData;
 
@@ -174,6 +320,69 @@ export function createStaffClient(base: URL) {
   }
 
   return {
+    commerce: {
+      overview() {
+        return request<Commerce.Overview>("commerce");
+      },
+      saveProduct(input: Commerce.SaveProduct) {
+        return request<Commerce.SaveResult>("commerce/save-product", "POST", input);
+      },
+      saveVariant(input: Commerce.SaveVariant) {
+        return request<Commerce.SaveResult>("commerce/save-variant", "POST", input);
+      },
+      savePrice(input: Commerce.SavePrice) {
+        return request<Commerce.SaveResult>("commerce/save-price", "POST", input);
+      },
+      saveTax(input: Commerce.SaveTax) {
+        return request<Commerce.SaveResult>("commerce/save-tax", "POST", input);
+      },
+      saveShipping(input: Commerce.SaveShipping) {
+        return request<Commerce.SaveResult>("commerce/save-shipping", "POST", input);
+      },
+      saveDiscount(input: Commerce.SaveDiscount) {
+        return request<Commerce.SaveResult>("commerce/save-discount", "POST", input);
+      },
+      adjustStock(input: Commerce.AdjustStock) {
+        return request<Commerce.SaveResult>("commerce/adjust-stock", "POST", input);
+      },
+      issueGiftCard(input: Commerce.IssueGiftCard) {
+        return request<Commerce.SaveResult>("commerce/issue-gift-card", "POST", input);
+      },
+      adjustGiftCard(input: Commerce.AdjustGiftCard) {
+        return request<Commerce.SaveResult>("commerce/adjust-gift-card", "POST", input);
+      },
+      stockChanges(query: Commerce.StockQuery) {
+        return request<readonly Commerce.BalanceChange[]>("commerce/stock-changes", "POST", query);
+      },
+      giftChanges(query: Commerce.GiftQuery) {
+        return request<readonly Commerce.BalanceChange[]>("commerce/gift-changes", "POST", query);
+      },
+    },
+    orders: {
+      list(query: Orders.OrderList = {}) {
+        return request<OrderPage>("orders/list", "POST", query);
+      },
+      get(input: Orders.OrderLookup) {
+        return request<StaffOrder | null>("orders/get", "POST", input);
+      },
+      update(input: Orders.OrderChange) {
+        return request<OrderUpdate>("orders/update", "POST", input);
+      },
+      issueLink(input: Orders.OrderLookup) {
+        return request<OrderLink | null>("orders/issue-link", "POST", input);
+      },
+    },
+    payments: {
+      list(query: PaymentList = {}) {
+        return request<PaymentPage>("payments/list", "POST", query);
+      },
+      get(input: Pick<StaffPayment, "checkoutId">) {
+        return request<StaffPayment | null>("payments/get", "POST", input);
+      },
+      refund(input: RefundInput) {
+        return request<RefundResult>("payments/refund", "POST", input);
+      },
+    },
     recordCollections() {
       return request<{ id: string; label: string }[]>("records");
     },

@@ -3,14 +3,22 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./site": {
+      "types": "./dist/site.d.ts"
+    },
+    "./api": "./dist/api.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "compile": "node src/generate.ts && tsc"
   },
   "dependencies": {
+    "@repo/checkout": "workspace:*",
+    "@repo/commerce-contract": "workspace:*",
+    "@repo/orders-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/subscriptions-contract": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

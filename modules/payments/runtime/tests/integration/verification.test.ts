@@ -45,6 +45,7 @@ it.effect(
       yield* Effect.all([restored.drain(), restarted.drain()], { concurrency: "unbounded" });
       expect(grants.get(checkoutId)).toEqual({
         checkoutId,
+        createdAt: 0,
         paymentId: "charge-1",
         buyer: "user:alex",
         offer: "harbour-audio",

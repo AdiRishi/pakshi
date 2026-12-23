@@ -10,6 +10,8 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@pakshi/commerce-runtime": "workspace:*",
+    "@repo/commerce-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",

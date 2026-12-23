@@ -87,6 +87,71 @@ it.effect("a guest cannot read or overwrite another cart by knowing its ID and r
   }),
 );
 
+it.effect("a blank optional field keeps the applied gift card until the buyer removes it", () =>
+  Effect.gen(function* () {
+    const { site, staff } = yield* setup();
+    yield* saved(staff.issueGiftCard(gift));
+    const revision = yield* saved(site.saveCart({ ...cart, giftCardCode: gift.code }));
+    const changed = yield* saved(
+      site.saveCart({
+        ...cart,
+        revision,
+        idempotencyKey: "no-discount",
+        discountCode: undefined,
+        giftCardCode: undefined,
+      }),
+    );
+    expect(yield* ready(site.prepare(owner))).toMatchObject({ amount: 200, giftCard: 300 });
+    yield* saved(
+      site.saveCart({ ...cart, revision: changed, idempotencyKey: "clear", giftCardCode: null }),
+    );
+    expect(yield* ready(site.prepare(owner))).toMatchObject({ amount: 500, giftCard: 0 });
+  }),
+);
+
+it.effect("moving a guest cart carries the card and address once and closes the old quote", () =>
+  Effect.gen(function* () {
+    const { staff, site, accept } = yield* setup();
+    yield* saved(staff.issueGiftCard(gift));
+    yield* saved(staff.saveShipping(shipping));
+    const delivery = { methodId: shipping.id, address };
+    const revision = yield* saved(site.saveCart({ ...cart, delivery, giftCardCode: gift.code }));
+    const quote = yield* ready(site.prepare(owner));
+    const account = { buyer: "user:casey", cartId: cart.cartId };
+    const claim = { ...account, guest: cart.buyer, revision };
+    const moved = yield* saved(site.claimCart(claim));
+    expect(yield* ready(site.prepare(account))).toMatchObject({
+      amount: 450,
+      giftCard: 300,
+      delivery: { address },
+    });
+    expect(yield* site.cart(owner)).toMatchObject({ lines: [], hasGiftCard: false });
+    expect(yield* site.cart(owner)).not.toHaveProperty("delivery");
+    expect(yield* accept({ buyer: cart.buyer, quoteId: quote.id })).toEqual({ status: "changed" });
+    expect(yield* site.claimCart({ ...claim, buyer: "user:kim" })).toEqual({ status: "conflict" });
+    const edit = { ...cart, ...account, lines: [], revision: moved, idempotencyKey: "clear" };
+    const updated = yield* saved(site.saveCart(edit));
+    expect(yield* saved(site.claimCart(claim))).toBe(moved);
+    expect(yield* site.cart(account)).toMatchObject({ revision: updated, lines: [] });
+  }),
+);
+
+it.effect("a guest who has already started paying keeps the original purchase", () =>
+  Effect.gen(function* () {
+    const { site, accept } = yield* setup();
+    const revision = yield* saved(site.saveCart(cart));
+    const quote = yield* ready(site.prepare(owner));
+    const purchase = { buyer: owner.buyer, quoteId: quote.id };
+    expect((yield* accept(purchase)).status).toBe("accepted");
+    const account = { buyer: "user:casey", cartId: cart.cartId };
+    expect(yield* site.claimCart({ ...account, guest: cart.buyer, revision })).toEqual({
+      status: "conflict",
+    });
+    expect(yield* site.cart(account)).toBeNull();
+    expect(yield* site.cart(owner)).toMatchObject({ acceptedQuoteId: quote.id });
+  }),
+);
+
 it.effect("a lost cart reply cannot overwrite a later edit or replay with different lines", () =>
   Effect.gen(function* () {
     const { site } = yield* setup();

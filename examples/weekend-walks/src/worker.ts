@@ -6,13 +6,20 @@ import { createClient, type RuntimeBinding, type StaffInvocation } from "pakshi/
 import { z } from "zod";
 
 import config from "../pakshi.config";
+import { recording } from "./audio.server";
 import { bookingRequest, decideBooking } from "./bookings.server";
 import { photoPath } from "./photo";
 import { previewDraft } from "./preview";
 
 declare module "@tanstack/react-start" {
   interface Register {
-    server: { requestContext: { site: Client<typeof config> } };
+    server: {
+      requestContext: {
+        site: Client<typeof config>;
+        /** Reads what the visitor started before they signed in. */
+        guestSite: Client<typeof config>;
+      };
+    };
   }
 }
 
@@ -20,6 +27,9 @@ interface Bindings {
   PAKSHI_BUILD_ID?: string;
   PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
 }
+
+// A guest follows an order from the browser that placed it, long after they close it.
+const guestLifetime = 365 * 24 * 60 * 60;
 
 const photoAddress = z.tuple([z.uuidv4(), z.enum(["small", "large"])]);
 
@@ -96,10 +106,13 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       guest,
       cookie: request.headers.get("Cookie") ?? undefined,
     });
+    if (url.pathname.startsWith("/api/audio/")) return recording(request, site.access);
     if (url.pathname === "/api/bookings") return bookingRequest(request, site);
     if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (!["/api/guest", "/api/group-enquiry", "/api/group-enquiry/upload"].includes(url.pathname)) {
-      return start.fetch(request, { context: { site } });
+      return start.fetch(request, {
+        context: { site, guestSite: createClient(config, env.PAKSHI, { guest }) },
+      });
     }
     if (request.method !== "POST") return new Response(null, { status: 405 });
     const origin = request.headers.get("Origin");
@@ -110,7 +123,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       const credential = await env.PAKSHI.guest(guest);
       headers.set(
         "Set-Cookie",
-        `${cookie}=${credential}; Path=/; Secure; HttpOnly; SameSite=Strict`,
+        `${cookie}=${credential}; Path=/; Max-Age=${guestLifetime}; Secure; HttpOnly; SameSite=Strict`,
       );
       return new Response(null, { status: 204, headers });
     }

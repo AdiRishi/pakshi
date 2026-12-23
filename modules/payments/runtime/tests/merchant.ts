@@ -36,10 +36,10 @@ export const audio = {
 export class Merchant implements PaymentProvider {
   readonly provider = "simulated";
   readonly merchant: string;
-  readonly capabilities = [
+  readonly capabilities: PaymentProvider["capabilities"] = [
     { currency: "GBP", presentation: "hosted" },
     { currency: "GBP", presentation: "embedded" },
-  ] as const;
+  ];
   readonly sessions = new Map<string, { request: PaymentRequest; current: PaymentSession }>();
   readonly notices = new Map<string, PaymentNotice>();
   loseReply = false;
@@ -50,7 +50,7 @@ export class Merchant implements PaymentProvider {
     this.merchant = merchant;
   }
 
-  async start(request: PaymentRequest) {
+  async start(request: PaymentRequest): Promise<PaymentSession> {
     const id = crypto.randomUUID();
     const { checkoutId, amount, currency } = request;
     const current: PaymentSession = {

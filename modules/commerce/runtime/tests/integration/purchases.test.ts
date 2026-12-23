@@ -36,6 +36,37 @@ const attempt = Effect.fnUntraced(function* (buyer: string, quantity = 1, code?:
   return { buyer, quoteId: quote.id };
 });
 
+it.effect("only the buyer can review a quote before claiming stock", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    const claim = yield* attempt(owner.buyer);
+    expect(yield* shop.review({ ...claim, buyer: other.buyer })).toBeNull();
+    expect(yield* shop.review(claim)).toMatchObject({
+      state: null,
+      terms: { id: claim.quoteId, amount: 500 },
+    });
+    expect(yield* shop.accepted(claim)).toBeNull();
+    expect((yield* shop.staff.overview()).stock).toMatchObject([{ available: 5, held: 0 }]);
+  }),
+);
+
+it.effect("an interrupted checkout reservation rolls back the cart, stock and gift holds", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    yield* saved(shop.staff.issueGiftCard(gift));
+    const claim = yield* attempt(owner.buyer, 2, gift.code);
+    const unavailable = env.DB.prepare(
+      "INSERT INTO unavailable_checkouts SELECT 1 WHERE changes() = 1",
+    );
+    expect(yield* Effect.exit(shop.accept(claim, unavailable))).toMatchObject({ _tag: "Failure" });
+    expect(yield* shop.accepted(claim)).toBeNull();
+    const result = yield* shop.staff.overview();
+    expect(result.stock).toMatchObject([{ onHand: 5, held: 0 }]);
+    expect(result.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
+    expect((yield* shop.accept(claim)).status).toBe("accepted");
+  }),
+);
+
 it.effect("only one of two quotes for the same cart can claim the purchase", () =>
   Effect.gen(function* () {
     const shop = yield* setup();

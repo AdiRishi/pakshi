@@ -77,6 +77,7 @@ it.effect("the whole library opens at the first millisecond and closes at the en
         renews: true,
         startsAt: january,
         endsAt: february,
+        paidThrough: february,
       },
     ]);
     expect(yield* subscriptions.list("visitor")).toEqual([]);
@@ -91,6 +92,7 @@ it.effect("the whole library opens at the first millisecond and closes at the en
     expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({
       status: "expired",
       renews: false,
+      paidThrough: null,
     });
     expect(yield* restarted.read.resources("listener")).toEqual(new Set());
   }),
@@ -105,6 +107,7 @@ it.effect("a renewal arriving before the first period never hides current access
     expect(yield* subscriptions.get("pass-1")).toMatchObject({
       status: "active",
       endsAt: february,
+      paidThrough: march,
     });
 
     yield* TestClock.setTime(february);
@@ -259,6 +262,36 @@ it.effect("a period cannot move to another agreement, customer or billing window
     yield* TestClock.setTime(february);
     expect(yield* read.resources("other")).toEqual(new Set());
     expect(yield* read.resources("listener")).toEqual(new Set());
+  }),
+);
+
+it.effect("a late payment grants the resources agreed before the plan was withdrawn", () =>
+  Effect.gen(function* () {
+    const { pass } = yield* setup;
+    yield* TestClock.setTime(january);
+    const { subscriptions, read } = yield* open({});
+    yield* subscriptions.fulfil({ ...pass, resources: ["headland", "beach"] });
+    expect(yield* read.resources("listener")).toEqual(new Set(["headland", "beach"]));
+  }),
+);
+
+it.effect("renewals follow the last prepaid period of an eligible agreement", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass, renewal } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.fulfil(pass);
+    yield* subscriptions.fulfil(renewal);
+    expect(yield* subscriptions.renewalStart(renewal)).toBe(march);
+    expect(yield* subscriptions.renewalStart({ ...renewal, customerId: "other" })).toBeNull();
+    expect(yield* subscriptions.renewalStart({ ...renewal, plan: "other" })).toBeNull();
+    yield* subscriptions.refund(renewal);
+    expect(yield* subscriptions.renewalStart(renewal)).toBe(february);
+    yield* subscriptions.cancelAtPeriodEnd(pass.checkoutId);
+    expect(yield* subscriptions.get(pass.checkoutId)).toMatchObject({
+      paidThrough: february,
+      renews: false,
+    });
+    expect(yield* subscriptions.renewalStart(renewal)).toBeNull();
   }),
 );
 

@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { routeContent } from "./content.ts";
 import { routeMedia } from "./media.ts";
 import { routeRecords } from "./records.ts";
+import { routeShop, type ShopServices } from "./shop.ts";
 
 export interface StaffBindings {
   readonly CONFIG: RuntimeConfig;
@@ -30,7 +31,7 @@ export interface StaffBindings {
   readonly STAFF_ORIGIN?: string;
 }
 
-interface StaffServices {
+export interface StaffServices extends ShopServices {
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
@@ -150,22 +151,16 @@ function mutation(changed: boolean) {
 
 const route = Effect.fnUntraced(function* (
   request: Request,
-  {
-    initialize,
-    forms,
-    content,
-    media,
-    records,
-    notifications,
-    testCodes,
-    handleSchema,
-  }: StaffServices,
+  services: StaffServices,
   env: StaffBindings,
   actor: StaffActor | "operator",
   invoke?: InvokeStaff,
 ) {
+  const { initialize, forms, content, media, records, notifications, testCodes, handleSchema } =
+    services;
   const { method } = request;
   const { pathname, searchParams } = new URL(request.url);
+  const [, resource, id, action, extra] = pathname.split("/");
   const body = Effect.promise(() => request.text());
   if (pathname.startsWith("/schema/") && method === "POST" && actor === "operator")
     return yield* Effect.promise(() => handleSchema(request));
@@ -194,10 +189,16 @@ const route = Effect.fnUntraced(function* (
     return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET") return Response.json(moduleNames(env.CONFIG));
-  if (pathname === "/records" || pathname.startsWith("/records/")) {
+  if (
+    resource === "records" ||
+    resource === "commerce" ||
+    resource === "orders" ||
+    resource === "payments"
+  ) {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
       return new Response("Forbidden", { status: 403 });
     }
+    if (resource !== "records") return yield* routeShop(request, services);
     if (!records || !env.CONFIG.data) return notFound();
     const site = env.SITE;
     return yield* routeRecords({
@@ -246,7 +247,6 @@ const route = Effect.fnUntraced(function* (
     }
   }
 
-  const [, resource, id, action, extra] = pathname.split("/");
   if (!id || extra !== undefined) return notFound();
   if (resource === "inbox" && action === undefined && method === "PATCH") {
     const receipt = yield* decodeId(id);
