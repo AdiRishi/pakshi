@@ -83,22 +83,25 @@ export interface AccessRequest {
   scope: ProjectScope;
 }
 
+export function rolesFor(scope: ProjectScope) {
+  return Object.entries(roleScopes)
+    .filter(([, scopes]) => scopes.includes(scope))
+    .map(([role]) => role);
+}
+
 export async function permission({ actor, project, scope }: AccessRequest) {
   const credential = "credential" in actor ? await tokenHash(actor.credential) : null;
   const account = "credential" in actor ? null : actor.account;
-  const roles = Object.entries(roleScopes)
-    .filter(([, scopes]) => scopes.includes(scope))
-    .map(([role]) => role);
   const now = Date.now();
   return {
     sql: `SELECT * FROM (
-      SELECT a.account, a.role, c.id AS credential, c.scopes
+      SELECT a.account, a.role, c.id AS credential, c.scopes, c.expires_at AS credential_expiry
       FROM cloud_access a LEFT JOIN cloud_credential c
         ON c.project = a.project AND c.account = a.account AND c.token_hash = ?
       WHERE a.project = ? AND (a.account = ? OR
         (c.expires_at > ? AND ? IN (SELECT value FROM json_each(c.scopes))))
       UNION ALL
-      SELECT NULL, 'author', NULL, NULL FROM cloud_project
+      SELECT NULL, 'author', NULL, NULL, NULL FROM cloud_project
       WHERE project = ? AND author_hash = ? AND expires_at > ?
     ) WHERE role IN (SELECT value FROM json_each(?))`,
     args: [
@@ -110,7 +113,7 @@ export async function permission({ actor, project, scope }: AccessRequest) {
       project,
       credential,
       now,
-      JSON.stringify(roles),
+      JSON.stringify(rolesFor(scope)),
     ],
   };
 }
@@ -162,6 +165,15 @@ export interface Destination {
   organization: string;
 }
 
+export async function requireDestination(db: D1Database, { account, organization }: Destination) {
+  const member = await db
+    .prepare(`SELECT 1 WHERE ${mayCreate}`)
+    .bind(organization, account)
+    .first();
+  if (!member)
+    throw new RegistryError(403, `Missing project creation permission for ${organization}.`);
+}
+
 export async function assignProject(
   db: D1Database,
   write: D1PreparedStatement,
@@ -179,11 +191,6 @@ export async function assignProject(
   ]);
   const row = change?.results[0];
   if (row) return projectRecord(row);
-  const member = await db
-    .prepare(`SELECT 1 WHERE ${mayCreate}`)
-    .bind(organization, account)
-    .first();
-  if (!member)
-    throw new RegistryError(403, `Missing project creation permission for ${organization}.`);
+  await requireDestination(db, destination);
   throw conflict();
 }
