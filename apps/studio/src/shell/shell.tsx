@@ -11,11 +11,17 @@ import { useSession } from "../session.ts";
 import { storeSections } from "../store/sections.ts";
 import { AccountMenu } from "./account-menu.tsx";
 import { areasFor } from "./areas.ts";
+import { MoreAreas } from "./more-areas.tsx";
+import { RecordsLabel } from "./records-label.tsx";
+
+/** A phone fits this many areas beside the account with their names still readable. */
+const maxTabs = 6;
 
 export function Shell() {
   const { t } = useTranslation();
   const session = useSession();
   const allowed = areasFor(session);
+  const tabs = allowed.length > maxTabs ? allowed.slice(0, maxTabs - 1) : allowed;
 
   return (
     <div className="flex h-dvh flex-col lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
@@ -72,7 +78,7 @@ export function Shell() {
         aria-label={t("shell.nav")}
         className="on-river grid auto-cols-[minmax(0,auto)] grid-flow-col pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {allowed.map(({ to, label, icon: Icon }) => (
+        {tabs.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
             to={to}
@@ -89,6 +95,7 @@ export function Shell() {
             )}
           </Link>
         ))}
+        {tabs.length < allowed.length && <MoreAreas areas={allowed.slice(tabs.length)} />}
         <AccountMenu placement="tabs" />
       </nav>
     </div>
@@ -133,15 +140,6 @@ function Collections() {
       ))}
     </ul>
   );
-}
-
-/** A site with one collection sees its name in place of the area's. */
-function RecordsLabel() {
-  const { t } = useTranslation();
-  const { data: collections, isPending } = useQuery(recordCollectionsQuery);
-  if (isPending) return <span className="opacity-0">{t("shell.records")}</span>;
-  const [only, another] = collections ?? [];
-  return only && !another ? only.label : t("shell.records");
 }
 
 function RecordCollections() {
