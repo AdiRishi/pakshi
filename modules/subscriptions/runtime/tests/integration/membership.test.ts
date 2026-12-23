@@ -1,0 +1,285 @@
+import { expect, it } from "@effect/vitest";
+import { makeAccess } from "@pakshi/access-runtime";
+import { makeCustomers } from "@pakshi/customers-runtime";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as TestClock from "effect/testing/TestClock";
+
+import { makeSubscriptions } from "../../src/index.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+    }
+  }
+}
+
+const january = 1_735_689_600_000;
+const february = 1_738_368_000_000;
+const march = 1_740_787_200_000;
+
+type Plans = Readonly<Record<string, readonly string[]>>;
+
+function library(plans: Plans = { library: ["harbour-loop", "headland"] }) {
+  const db = env.DB;
+  const customers = makeCustomers(db);
+  const access = makeAccess({ db, customers });
+  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships, plans });
+  return { customers, subscriptions, access };
+}
+
+const open = Effect.fnUntraced(function* (plans?: Plans) {
+  const { customers, subscriptions, access } = library(plans);
+  yield* customers.initialize();
+  yield* access.initialize();
+  yield* subscriptions.initialize();
+  return { customers, subscriptions, read: access.read, purchases: access.purchases };
+});
+
+const januaryPass = {
+  checkoutId: "pass-1",
+  plan: "library",
+  startsAt: january,
+  endsAt: february,
+};
+
+const setup = Effect.gen(function* () {
+  const services = yield* open();
+  const customerId = yield* services.customers.resolve("listener");
+  const pass = { ...januaryPass, customerId };
+  const renewal = {
+    ...pass,
+    agreementId: "pass-1",
+    checkoutId: "renewal-1",
+    startsAt: february,
+    endsAt: march,
+  };
+  return { ...services, pass, renewal };
+});
+
+it.effect("the whole library opens at the first millisecond and closes at the end", () =>
+  Effect.gen(function* () {
+    const { subscriptions, read, pass } = yield* setup;
+    yield* TestClock.setTime(january - 1);
+    yield* subscriptions.fulfil(pass);
+    expect(yield* subscriptions.get("pass-1")).toMatchObject({ status: "scheduled" });
+    expect(yield* read.resources("listener")).toEqual(new Set());
+
+    yield* TestClock.setTime(january);
+    expect(yield* subscriptions.list("listener")).toEqual([
+      {
+        agreementId: "pass-1",
+        customerId: pass.customerId,
+        plan: "library",
+        status: "active",
+        renews: true,
+        startsAt: january,
+        endsAt: february,
+      },
+    ]);
+    expect(yield* subscriptions.list("visitor")).toEqual([]);
+    expect(yield* read.hasMany("listener", ["harbour-loop", "headland", "hills"])).toEqual(
+      new Set(["harbour-loop", "headland"]),
+    );
+
+    yield* TestClock.setTime(february - 1);
+    expect(yield* read.has("listener", "headland")).toBe(true);
+    yield* TestClock.setTime(february);
+    const restarted = yield* open();
+    expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({
+      status: "expired",
+      renews: false,
+    });
+    expect(yield* restarted.read.resources("listener")).toEqual(new Set());
+  }),
+);
+
+it.effect("a renewal arriving before the first period never hides current access", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass, renewal } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.fulfil(renewal);
+    yield* subscriptions.fulfil(pass);
+    expect(yield* subscriptions.get("pass-1")).toMatchObject({
+      status: "active",
+      endsAt: february,
+    });
+
+    yield* TestClock.setTime(february);
+    const restarted = yield* open();
+    yield* restarted.subscriptions.fulfil(pass);
+    expect(yield* restarted.subscriptions.list("listener")).toMatchObject([
+      { agreementId: "pass-1", status: "active", startsAt: february, endsAt: march },
+    ]);
+    expect(yield* restarted.read.has("listener", "headland")).toBe(true);
+  }),
+);
+
+it.effect("stopping renewals leaves the paid period intact and prevents a later extension", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass, renewal } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.fulfil(pass);
+    expect(yield* subscriptions.cancelAtPeriodEnd("pass-1")).toBe(true);
+    const restarted = yield* open();
+    expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({
+      status: "active",
+      renews: false,
+    });
+    expect(yield* restarted.read.has("listener", "headland")).toBe(true);
+    yield* TestClock.setTime(february);
+    expect(yield* Effect.isFailure(restarted.subscriptions.fulfil(renewal))).toBe(true);
+    expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({ status: "expired" });
+    expect(yield* restarted.read.has("listener", "headland")).toBe(false);
+  }),
+);
+
+it.effect("cancellation withdraws current and prepaid periods without revoking a purchase", () =>
+  Effect.gen(function* () {
+    const { subscriptions, read, purchases, pass, renewal } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* purchases.fulfil({
+      checkoutId: "audio-1",
+      customerId: pass.customerId,
+      resource: "harbour-loop",
+    });
+    yield* subscriptions.fulfil(pass);
+    yield* subscriptions.fulfil(renewal);
+    expect(yield* subscriptions.cancel("missing")).toBe(false);
+    expect(yield* subscriptions.cancel("pass-1")).toBe(true);
+    yield* subscriptions.fulfil(pass);
+    expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop"]));
+    yield* TestClock.setTime(february);
+    yield* subscriptions.fulfil(renewal);
+    expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop"]));
+  }),
+);
+
+it.effect("cancelling one agreement leaves another pass on the same plan active", () =>
+  Effect.gen(function* () {
+    const { subscriptions, read, pass } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.fulfil(pass);
+    yield* subscriptions.fulfil({ ...pass, checkoutId: "pass-2" });
+    yield* subscriptions.cancel("pass-1");
+    expect(yield* subscriptions.list("listener")).toMatchObject([
+      { agreementId: "pass-1", status: "cancelled", renews: false },
+      { agreementId: "pass-2", status: "active" },
+    ]);
+    expect(yield* read.has("listener", "headland")).toBe(true);
+  }),
+);
+
+it.effect("a refund arriving before the paid event cannot be undone by a replay", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.refund(pass);
+    const restarted = yield* open();
+    yield* restarted.subscriptions.fulfil(pass);
+    yield* restarted.subscriptions.refund(pass);
+    expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({
+      status: "refunded",
+      renews: false,
+    });
+    expect(yield* restarted.read.resources("listener")).toEqual(new Set());
+  }),
+);
+
+it.effect("refunding a renewal preserves the current period and a separate purchase", () =>
+  Effect.gen(function* () {
+    const { subscriptions, purchases, read, pass, renewal } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* purchases.fulfil({
+      checkoutId: "audio-1",
+      customerId: pass.customerId,
+      resource: "harbour-loop",
+    });
+    yield* subscriptions.fulfil(pass);
+    yield* subscriptions.fulfil(renewal);
+    yield* Effect.all([subscriptions.refund(renewal), subscriptions.fulfil(renewal)], {
+      concurrency: 2,
+    });
+    expect(yield* read.has("listener", "headland")).toBe(true);
+    yield* TestClock.setTime(february);
+    expect(yield* subscriptions.get("pass-1")).toMatchObject({ status: "refunded" });
+    expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop"]));
+  }),
+);
+
+it.effect("changing or removing a plan cannot change a paid period on replay", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass } = yield* setup;
+    yield* TestClock.setTime(january);
+    yield* subscriptions.fulfil(pass);
+    const edited = yield* open({ library: ["hills"] });
+    yield* edited.subscriptions.fulfil(pass);
+    expect(yield* edited.read.resources("listener")).toEqual(new Set(["harbour-loop", "headland"]));
+
+    const removed = yield* open({});
+    yield* removed.subscriptions.refund(pass);
+    yield* removed.subscriptions.fulfil(pass);
+    expect(yield* removed.read.resources("listener")).toEqual(new Set());
+    expect(yield* removed.subscriptions.get("pass-1")).toMatchObject({ status: "refunded" });
+  }),
+);
+
+it.effect("a period cannot move to another agreement, customer or billing window", () =>
+  Effect.gen(function* () {
+    const { subscriptions, customers, pass, renewal, read } = yield* setup;
+    yield* TestClock.setTime(january);
+    const other = yield* customers.resolve("other");
+    yield* subscriptions.fulfil(pass);
+
+    const transfer = { ...pass, agreementId: "different" };
+    expect(yield* Effect.isFailure(subscriptions.fulfil(transfer))).toBe(true);
+    expect(yield* subscriptions.get("different")).toBeNull();
+    expect(yield* Effect.isFailure(subscriptions.fulfil({ ...renewal, customerId: other }))).toBe(
+      true,
+    );
+    expect(yield* Effect.isFailure(subscriptions.refund({ ...pass, endsAt: march }))).toBe(true);
+    expect(yield* read.has("listener", "headland")).toBe(true);
+    yield* TestClock.setTime(february);
+    expect(yield* read.resources("other")).toEqual(new Set());
+    expect(yield* read.resources("listener")).toEqual(new Set());
+  }),
+);
+
+it.effect("unknown plans and invalid timestamps cannot consume a checkout", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass, read } = yield* setup;
+    yield* TestClock.setTime(january);
+    for (const invalid of [
+      { ...pass, plan: "constructor" },
+      { ...pass, endsAt: january },
+      { ...pass, startsAt: january + 0.5 },
+      { ...pass, endsAt: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      expect(yield* Effect.isFailure(subscriptions.fulfil(invalid))).toBe(true);
+    }
+    expect(yield* subscriptions.get("pass-1")).toBeNull();
+    yield* subscriptions.fulfil(pass);
+    expect(yield* read.has("listener", "harbour-loop")).toBe(true);
+  }),
+);
+
+it.effect("a failed grant rolls back the period so another Worker can fulfil it", () =>
+  Effect.gen(function* () {
+    const { customers, subscriptions } = library();
+    yield* customers.initialize();
+    yield* subscriptions.initialize();
+    yield* TestClock.setTime(january);
+    const period = { ...januaryPass, customerId: yield* customers.resolve("listener") };
+    expect(Exit.isFailure(yield* Effect.exit(subscriptions.fulfil(period)))).toBe(true);
+    expect(yield* subscriptions.get("pass-1")).toBeNull();
+
+    const restarted = yield* open();
+    yield* restarted.subscriptions.fulfil(period);
+    expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({ status: "active" });
+    expect(yield* restarted.read.resources("listener")).toEqual(
+      new Set(["harbour-loop", "headland"]),
+    );
+  }),
+);
