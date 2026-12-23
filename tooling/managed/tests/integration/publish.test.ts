@@ -44,6 +44,7 @@ interface Cloud {
     | "reject"
     | "lose-reply"
     | "site-unavailable"
+    | "replace-after-upload"
     | "replace-before-activation"
     | "replace-before-success"
     | "change-settings";
@@ -201,7 +202,9 @@ function operator(t: TestContext) {
       cloud.bindings = metadata.parse(JSON.parse(z.string().parse(body.get("metadata")))).bindings;
       cloud.deployment = randomUUID();
       if (cloud.fault === "lose-reply") throw new Error("Lost reply");
-      return success({ deployment_id: cloud.deployment });
+      const deployment = cloud.deployment;
+      if (cloud.fault === "replace-after-upload") cloud.deployment = randomUUID();
+      return success({ deployment_id: deployment });
     }
     if (path === runtime)
       return cloud.deployment
@@ -474,11 +477,22 @@ await test("a saved site cannot treat a missing or changed provider fingerprint 
 });
 
 await test("a missing script on a routed project cannot silently provision a new Runtime", async (t) => {
-  const { save, publish, cloud, current } = operator(t);
+  const { save, publish, cloud, current, ledger } = operator(t);
   const first = save("map");
   await publish(first.file);
+  renameSync(ledger, ledger + ".backup");
   cloud.deployment = "";
   await assert.rejects(publish(save("grid").file), /Runtime deployment/);
   assert.equal(current.route?.buildId, first.id);
   assert.equal(cloud.deployment, "");
+});
+
+await test("a replacement between upload and readback cannot become the approved Runtime", async (t) => {
+  const { save, publish, cloud, current } = operator(t);
+  const first = save("map");
+  cloud.fault = "replace-after-upload";
+  await assert.rejects(publish(first.file), /Runtime deployment/u);
+  delete cloud.fault;
+  await assert.rejects(publish(first.file), /Runtime deployment/u);
+  assert.equal(current.route, null);
 });
