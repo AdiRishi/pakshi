@@ -42,6 +42,16 @@ const forms = {
 const build = sealBuild({
   config: {
     auth: { id: "auth" },
+    data: {
+      id: "data",
+      collections: {
+        bookings: {
+          label: "Bookings",
+          fields: { places: "integer", requestedDates: "dates" },
+          managed: { confirmedDate: "date" },
+        },
+      },
+    },
     media: { id: "media" },
     forms: { ...forms, notify: "events@example.com" },
   },
@@ -72,6 +82,8 @@ CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
 INSERT INTO site_user VALUES ('visitor','camille@example.com');
 CREATE TABLE site_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
 INSERT INTO site_factor VALUES('visitor','encrypted-state');
+CREATE TABLE records_626f6f6b696e6773(id TEXT PRIMARY KEY, owner TEXT, version TEXT, places INTEGER, requestedDates TEXT, confirmedDate TEXT) STRICT;
+INSERT INTO records_626f6f6b696e6773 VALUES('walk-1','visitor','v1',3,'["2027-01-03"]','2027-01-03');
 ${previousForms}
 ${retention}
 INSERT INTO forms_retention VALUES('walk',90);
@@ -108,6 +120,7 @@ function backup(directory: string, sql = dump, missing?: string) {
         new Set([
           "site_user",
           "site_factor",
+          "records_626f6f6b696e6773",
           "forms_revisions",
           "forms_drafts",
           "forms_submissions",
@@ -144,6 +157,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(report.counts.media_assets, 2);
   assert.equal(report.counts.forms_retention, 1);
   assert.equal(report.counts.forms_tombstones, 1);
+  assert.equal(report.counts.records_626f6f6b696e6773, 1);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, build.id);
   assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
@@ -152,6 +166,10 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(statSync(archive).mode & 0o777, 0o700);
   assert.equal(statSync(file).mode & 0o777, 0o400);
   using db = new DatabaseSync(file, { readOnly: true });
+  assert.equal(
+    db.prepare("SELECT places FROM records_626f6f6b696e6773 WHERE owner='visitor'").get()?.places,
+    3,
+  );
   assert.equal(db.prepare("SELECT days FROM forms_retention WHERE form='walk'").get()?.days, 90);
   assert.deepEqual(
     { ...db.prepare("SELECT * FROM forms_tombstones WHERE receipt='erased'").get() },
@@ -383,6 +401,7 @@ await test("the export cannot attach databases, inject triggers or include crede
   for (const extra of [
     `ATTACH DATABASE '${join(temp.path, "outside.db")}' AS other;`,
     "CREATE TABLE guests(id TEXT PRIMARY KEY);",
+    "CREATE TABLE records_6162(id TEXT PRIMARY KEY);",
     "CREATE TRIGGER erase AFTER INSERT ON forms_inbox BEGIN DELETE FROM forms_submissions; END;",
   ]) {
     await assert.rejects(backup(join(temp.path, "archive"), dump + extra), /unsupported SQL/);

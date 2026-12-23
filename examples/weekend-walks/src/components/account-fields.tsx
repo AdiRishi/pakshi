@@ -73,14 +73,11 @@ export function TextButton({ pending, onClick, className = "", ...props }: TextB
   );
 }
 
+export const quietButtonClass =
+  "border-ink hover:bg-ink rounded-lg border-2 px-4 py-2.5 font-bold hover:text-white";
+
 export function QuietButton({ className = "", ...props }: ComponentProps<"button">) {
-  return (
-    <button
-      {...props}
-      type="button"
-      className={`border-ink hover:bg-ink rounded-lg border-2 px-4 py-2.5 font-bold hover:text-white ${className}`}
-    />
-  );
+  return <button {...props} type="button" className={`${quietButtonClass} ${className}`} />;
 }
 
 interface FieldProps extends ComponentProps<"input"> {

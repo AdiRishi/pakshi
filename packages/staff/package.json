@@ -22,6 +22,7 @@
     "@repo/media-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/permissions": "workspace:*",
+    "@repo/records": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }

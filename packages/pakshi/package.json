@@ -20,6 +20,7 @@
   "devDependencies": {
     "@repo/fields": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/records": "workspace:*",
     "@repo/sdk-client": "workspace:*",
     "@repo/site-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",

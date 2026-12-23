@@ -48,10 +48,34 @@ export function formatDay(key: string, locale: Locale, options: Intl.DateTimeFor
   );
 }
 
+function keyOf(day: Date) {
+  return day.toISOString().slice(0, 10);
+}
+
+/** Counts from Monday, which is 0. */
+export function weekdayOf(key: string) {
+  return (calendarDay(key).getUTCDay() + 6) % 7;
+}
+
+export function addDays(key: string, days: number) {
+  const day = calendarDay(key);
+  day.setUTCDate(day.getUTCDate() + days);
+  return keyOf(day);
+}
+
+/** Moves to the same day of another month, or to its last day when it's shorter. */
+export function addMonths(key: string, months: number) {
+  const day = calendarDay(key);
+  const date = day.getUTCDate();
+  day.setUTCMonth(day.getUTCMonth() + months);
+  if (day.getUTCDate() !== date) day.setUTCDate(0);
+  return keyOf(day);
+}
+
 /** Weeks of a YYYY-MM month from Monday to Sunday, with null outside the month. */
 export function weeksOf(month: string) {
   const first = calendarDay(`${month}-01`);
-  const lead = (first.getUTCDay() + 6) % 7;
+  const lead = weekdayOf(`${month}-01`);
   const length = new Date(
     Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
   ).getUTCDate();

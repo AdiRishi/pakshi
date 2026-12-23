@@ -2,18 +2,20 @@ import { AuthConfig } from "@repo/auth-contract";
 import { ContentConfig, hasMediaFields, validateConfig } from "@repo/content-contract";
 import { FormsConfig, initialQuestions, validateQuestions } from "@repo/forms-contract";
 import { MediaConfig } from "@repo/media-contract";
+import { DataConfig } from "@repo/records";
 import * as Schema from "effect/Schema";
 
 export const SiteConfig = Schema.Struct({
   modules: Schema.Record(
     Schema.NonEmptyString,
-    Schema.Union([AuthConfig, FormsConfig, ContentConfig, MediaConfig]),
+    Schema.Union([AuthConfig, FormsConfig, ContentConfig, MediaConfig, DataConfig]),
   ).check(Schema.isMinProperties(1)),
 });
 export type SiteConfig = typeof SiteConfig.Type;
 
 export const RuntimeConfig = Schema.Struct({
   auth: Schema.optionalKey(AuthConfig),
+  data: Schema.optionalKey(DataConfig),
   forms: Schema.optionalKey(FormsConfig),
   content: Schema.optionalKey(ContentConfig),
   media: Schema.optionalKey(MediaConfig),
@@ -21,6 +23,13 @@ export const RuntimeConfig = Schema.Struct({
 export type RuntimeConfig = typeof RuntimeConfig.Type;
 
 export function validateModules(config: RuntimeConfig) {
+  if (config.data && !config.auth) throw new Error("Private records require Auth.");
+  for (const [name, definition] of Object.entries(config.data?.collections ?? {})) {
+    for (const key of Object.keys(definition.fields)) {
+      if (Object.hasOwn(definition.managed, key))
+        throw new Error(`${name}.${key} cannot be both visitor and staff managed.`);
+    }
+  }
   if (config.content) {
     validateConfig(config.content);
     if (!config.media) {

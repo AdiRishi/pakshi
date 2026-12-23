@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, type Page } from "@playwright/test";
+import * as Schema from "effect/Schema";
 
 import {
   answers,
@@ -242,4 +243,88 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /English/ }).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
+});
+
+test("only the requesting visitor sees the date that wins a concurrent confirmation", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  const url = new URL("/api/bookings", run.site);
+  const visitor = page.request;
+  const headers = { Origin: url.origin };
+  expect((await visitor.get(url.href)).status()).toBe(401);
+  const contact = "party@example.com";
+  await page.goto(new URL("/en/request-a-date", run.site).href);
+  await page.getByLabel("Your email").fill(contact);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  const input = page.getByLabel("Your six-digit code", { exact: true });
+  await expect(input).toBeVisible();
+  const { messages } = Schema.decodeUnknownSync(
+    Schema.Struct({
+      messages: Schema.Array(Schema.Struct({ email: Schema.String, code: Schema.String })),
+    }),
+  )(await (await run.staff.get("/test-auth-inbox")).json());
+  const message = messages.find((item) => item.email === contact);
+  if (!message) throw new Error("Missing test message");
+  await input.fill(message.code);
+  await input.press("Enter");
+  await page.getByLabel("How many people are coming?").fill("5");
+  await page.getByRole("button", { name: "Next month" }).click();
+  const days = page.getByRole("grid").getByRole("button");
+  await days.nth(1).click();
+  await days.nth(4).click();
+  const sending = page.waitForRequest(
+    (request) => request.url() === url.href && request.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Send request" }).click();
+  await page.getByRole("link", { name: "See my bookings" }).click();
+  await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toBeVisible();
+  const proposal = Schema.decodeUnknownSync(
+    Schema.Struct({
+      key: Schema.String,
+      places: Schema.Int,
+      requestedDates: Schema.Tuple([Schema.String, Schema.String]),
+    }),
+  )((await sending).postDataJSON());
+  await expect(await visitor.post(url.href, { headers, data: proposal })).toBeOK();
+  const dates = proposal.requestedDates;
+  const path = new URL("records/bookings", run.staffURL);
+  expect((await visitor.get(path.href + "?locale=en")).status()).toBe(401);
+  const listing = await owner.request.get(path.href + "?locale=en");
+  expect(listing.status()).toBe(200);
+  const { items } = Schema.decodeUnknownSync(
+    Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({ id: Schema.String, version: Schema.String, title: Schema.String }),
+      ),
+    }),
+  )(await listing.json());
+  expect(items).toMatchObject([{ title: contact }]);
+  const entry = items[0];
+  if (!entry) throw new Error("Missing request");
+  const confirm = (value: string) =>
+    owner.request.post(path.href, {
+      headers: { Origin: path.origin },
+      data: { id: entry.id, version: entry.version, value },
+    });
+  expect((await confirm("2099-05-18")).status()).toBe(400);
+  await owner.getByRole("link", { name: "Bookings", exact: true }).first().click();
+  const actions = owner.getByRole("button", { name: /^Confirm /u });
+  await expect(actions).toHaveCount(2);
+  const first = owner.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url() === path.href,
+  );
+  await actions.first().click();
+  const decisions = await Promise.all([first, confirm(dates[1])]);
+  expect(decisions.map((result) => result.status()).sort((a, b) => a - b)).toEqual([204, 409]);
+  const confirmedDate = dates[decisions.findIndex((result) => result.status() === 204)];
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /^Confirmed for /u })).toBeVisible();
+  expect(await (await visitor.get(url.href)).json()).toMatchObject({
+    items: [{ places: 5, requestedDates: dates, confirmedDate }],
+  });
 });

@@ -15,7 +15,7 @@ const account = "https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaa
 const endpoint = `${account}/d1/database/7103231a-77db-462f-854f-483a23390fa5/export`;
 const signed = "https://exports.r2.cloudflarestorage.com/site.sql?X-Amz-Signature=private";
 const key = "media/261cb5f5-14b0-4f78-ba85-21e204368274/original";
-const tables = ["content_entries", "content_live_6162"];
+const tables = ["content_entries", "content_live_6162", "records_626f6f6b696e6773"];
 
 const exportBody = z.object({
   current_bookmark: z.string().optional(),
@@ -72,6 +72,8 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     [],
     ["media_assets", "guest_sessions"],
     ["credentials"],
+    ["records_bookings"],
+    ["records_616"],
     ["forms_webhook_deliveries", "test_webhook_deliveries"],
   ]) {
     await assert.rejects(source.exportDatabase(selected), /only application tables/);

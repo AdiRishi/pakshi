@@ -4,7 +4,9 @@ import {
   activeDeployment,
   cloudflare,
   publishRuntime,
+  stageRuntime,
   stageSite,
+  stageSiteTarget,
   syncAuthOrigin,
   verifySiteBinding,
   verifyRuntimeStorage,
@@ -76,6 +78,83 @@ function success(result: Schema.Json, status = 200) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+const standaloneRuntime = {
+  name: "walks-runtime",
+  owner,
+  project: "walks",
+  databaseId: "database",
+  source: "export default {}",
+  runId: "test",
+  staffToken: "staff-secret",
+  siteAuthSecret: "a".repeat(64),
+  mode: "simulated",
+  siteOrigin: "https://walks.example.org",
+  staffOrigin: "https://studio.example.org",
+  config: { auth: { id: "auth" } },
+} as const;
+
+test("private records reuse the reserved Site Worker after a lost response and refuse another owner", async () => {
+  const runtime = {
+    ...standaloneRuntime,
+    config: {
+      ...standaloneRuntime.config,
+      data: {
+        id: "data",
+        collections: {
+          bookings: {
+            label: "Bookings",
+            fields: { places: "integer", requestedDates: "dates" },
+            managed: { confirmedDate: "date" },
+          },
+        },
+      },
+    },
+  } as const;
+  let site: Schema.Json | undefined;
+  let metadata = "";
+  api(async (request, path, body) => {
+    if (path === "/workers/walks")
+      return site ? success(site) : Response.json({ success: false, errors: [] }, { status: 404 });
+    if (path === "/workers" && request.method === "POST" && !site) {
+      site = Schema.decodeUnknownSync(Schema.Json)(await request.json());
+      throw new Error("Lost create response");
+    }
+    if (path === "/scripts/walks/versions" && site) return success({ id: "private-target" });
+    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
+    if (path === "/scripts/walks-runtime/versions" && site) {
+      metadata = readMetadata(body?.get("metadata"));
+      return success({ id: "staged" });
+    }
+    return new Response(null, { status: 403 });
+  });
+  await expect(stageSiteTarget(auth, runtime.project, owner)).rejects.toMatchObject({ status: 0 });
+  expect(site).toMatchObject({
+    name: "walks",
+    tags: [owner],
+    subdomain: { enabled: false, previews_enabled: false },
+  });
+  await expect(stageSiteTarget(auth, runtime.project, "other")).rejects.toThrow(
+    /Worker walks does not belong/,
+  );
+  await expect(stageSiteTarget(auth, runtime.project, owner)).resolves.toBe("private-target");
+  await expect(stageRuntime(auth, runtime)).resolves.toBe("staged");
+  expect(JSON.parse(metadata)).toMatchObject({
+    bindings: expect.arrayContaining([{ name: "SITE", type: "service", service: "walks" }]),
+  });
+});
+
+test("a standalone Runtime without private records needs no Site Worker binding", async () => {
+  let metadata = "";
+  api((_request, path, body) => {
+    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
+    if (path !== "/scripts/walks-runtime/versions") return new Response(null, { status: 403 });
+    metadata = readMetadata(body?.get("metadata"));
+    return success({ id: "staged" });
+  });
+  await stageRuntime(auth, standaloneRuntime);
+  expect(metadata).not.toContain('"SITE"');
+});
 
 test("staging preserves both browser releases and gives the site only the private Runtime entrypoint", async () => {
   const read = Schema.decodeUnknownSync(

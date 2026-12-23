@@ -250,12 +250,24 @@ export async function publishRuntime(
   await uploadWorker(auth, { ...runtime, bindings: runtimeBindings(runtime) });
 }
 
+// Cloudflare resolves both sides of a service binding against deployed versions.
+export async function stageSiteTarget(auth: CloudflareAuth, name: string, owner: string) {
+  await ensureWorker(auth, name, owner);
+  const unavailable = "export default { fetch() { return new Response(null, {status: 503}) } }";
+  return stageVersion(auth, name, trustedBody(unavailable, []));
+}
+
 export async function stageRuntime(
   auth: CloudflareAuth,
   runtime: Runtime & { owner: string; staffOrigin: string; project: string },
 ) {
+  const bindings = runtimeBindings(runtime);
+  if (runtime.config.data) {
+    await ensureWorker(auth, runtime.project, runtime.owner);
+    bindings.push({ name: "SITE", type: "service", service: runtime.project });
+  }
   const body = trustedBody(runtime.source, [
-    ...runtimeBindings(runtime),
+    ...bindings,
     { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },
     { name: "STAFF_ORIGIN", type: "plain_text", text: runtime.staffOrigin },
     { name: "STAFF_SECRET", type: "secret_text", text: randomBytes(32).toString("hex") },

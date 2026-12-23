@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@repo/module-plan": "workspace:*",
+    "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",
     "zod": "catalog:"
   },

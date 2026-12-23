@@ -114,6 +114,22 @@ const docs = Command.make("docs", {}, () =>
         );
         continue;
       }
+      if (module.id === "data") {
+        for (const [id, collection] of Object.entries(module.collections)) {
+          const client = `${operation}[${JSON.stringify(id)}]`;
+          yield* Console.log(
+            [
+              `Private records · ${collection.label}`,
+              `  const page = await ${client}.list()`,
+              `  const result = await ${client}.create({ key, values })`,
+              `  Visitor fields: ${Object.keys(collection.fields).join(", ")}`,
+              `  Staff action fields: ${Object.keys(collection.managed).join(", ")}`,
+              "  The visitor session determines ownership. Reuse the original key for retries.",
+            ].join("\n"),
+          );
+        }
+        continue;
+      }
       if (module.id === "content") {
         yield* Console.log(
           `Content · ${module.locales.join(", ")} (default ${module.defaultLocale})`,
