@@ -397,49 +397,40 @@ importers:
 
   apps/cloud-api:
     dependencies:
-      '@repo/cloud-builds':
-        specifier: workspace:*
-        version: link:../../cloud/builds
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../../cloud/contract
-      '@repo/cloud-operations':
-        specifier: workspace:*
-        version: link:../../cloud/operations
-      '@repo/cloud-staff':
-        specifier: workspace:*
-        version: link:../../cloud/staff
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
-      '@repo/previews':
+      '@repo/release-format':
         specifier: workspace:*
-        version: link:../../cloud/previews
-      '@repo/projects':
-        specifier: workspace:*
-        version: link:../../cloud/projects
-      '@repo/releases':
-        specifier: workspace:*
-        version: link:../../cloud/releases
-      '@repo/source':
-        specifier: workspace:*
-        version: link:../../cloud/source
-      '@repo/transfers':
-        specifier: workspace:*
-        version: link:../../cloud/transfers
-      '@repo/usage':
-        specifier: workspace:*
-        version: link:../../cloud/usage
+        version: link:../../packages/release-format
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/cloud-client':
+        specifier: workspace:*
+        version: link:../../cloud/client
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   apps/cloud-builder:
     dependencies:
@@ -584,22 +575,28 @@ importers:
 
   apps/dispatch:
     dependencies:
-      '@repo/hostnames':
+      '@repo/domains':
         specifier: workspace:*
-        version: link:../../packages/hostnames
-      '@repo/limits':
-        specifier: workspace:*
-        version: link:../../cloud/limits
+        version: link:../../cloud/domains
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   apps/docs:
     devDependencies:
@@ -614,10 +611,6 @@ importers:
         version: 7.1.2
 
   apps/outbound:
-    dependencies:
-      '@repo/limits':
-        specifier: workspace:*
-        version: link:../../cloud/limits
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -631,22 +624,31 @@ importers:
 
   apps/sdk-gateway:
     dependencies:
-      '@repo/bindings':
+      '@repo/domains':
         specifier: workspace:*
-        version: link:../../packages/bindings
-      '@repo/protocol':
+        version: link:../../cloud/domains
+      '@repo/forms-contract':
         specifier: workspace:*
-        version: link:../../packages/protocol
+        version: link:../../modules/forms/contract
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   apps/studio:
     dependencies:
@@ -765,6 +767,12 @@ importers:
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../domains
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../../packages/release-format
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -775,15 +783,12 @@ importers:
 
   cloud/contract:
     dependencies:
-      '@repo/protocol':
+      '@repo/domains':
         specifier: workspace:*
-        version: link:../../packages/protocol
-      '@repo/release-format':
-        specifier: workspace:*
-        version: link:../../packages/release-format
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
+        version: link:../domains
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -794,19 +799,16 @@ importers:
 
   cloud/domains:
     dependencies:
-      '@repo/cloud-store':
-        specifier: workspace:*
-        version: link:../store
-      '@repo/hostnames':
-        specifier: workspace:*
-        version: link:../../packages/hostnames
-      '@repo/projects':
-        specifier: workspace:*
-        version: link:../projects
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3202,6 +3204,61 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
+  tooling/managed:
+    dependencies:
+      '@repo/cloud-client':
+        specifier: workspace:*
+        version: link:../../cloud/client
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
+      '@repo/provision':
+        specifier: workspace:*
+        version: link:../../packages/provision
+      '@repo/publish-worker':
+        specifier: workspace:*
+        version: link:../../packages/publish-worker
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../../packages/release-format
+      '@repo/site-build':
+        specifier: workspace:*
+        version: link:../../packages/site-build
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
+    devDependencies:
+      '@repo/cloud-api':
+        specifier: workspace:*
+        version: link:../../apps/cloud-api
+      '@repo/dispatch':
+        specifier: workspace:*
+        version: link:../../apps/dispatch
+      '@repo/outbound':
+        specifier: workspace:*
+        version: link:../../apps/outbound
+      '@repo/runtime-worker':
+        specifier: workspace:*
+        version: link:../../packages/runtime-worker
+      '@repo/sdk-gateway':
+        specifier: workspace:*
+        version: link:../../apps/sdk-gateway
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
