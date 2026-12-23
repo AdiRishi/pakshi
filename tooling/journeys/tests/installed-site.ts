@@ -14,9 +14,11 @@ const run = promisify(execFile);
 
 export async function generate(directory: string) {
   const preview = await installPreview(directory);
-  return async (name: string) => {
+  return async (name: string, example?: string) => {
     const cwd = join(directory, name);
-    await run(preview.create, [name, "--no-install"], { cwd: directory });
+    const args = [name, "--no-install"];
+    if (example) args.push("--example", example);
+    await run(preview.create, args, { cwd: directory });
     await preview.install(cwd);
     return cwd;
   };
@@ -38,7 +40,7 @@ export const test = base.extend<{}, Sites>({
   ],
   weekendWalks: [
     async ({ createSite }, use) => {
-      const cwd = await createSite("weekend-walks");
+      const cwd = await createSite("weekend-walks", "weekend-walks");
       await run("pnpm", ["check"], { cwd });
       await use(cwd);
     },
@@ -46,7 +48,7 @@ export const test = base.extend<{}, Sites>({
   ],
   quietWalks: [
     async ({ createSite }, use) => {
-      const cwd = await createSite("quiet-walks");
+      const cwd = await createSite("quiet-walks", "weekend-walks");
       const config = join(cwd, "pakshi.config.ts");
       const source = await readFile(config, "utf8");
       await writeFile(config, source.replace(/notify:\s*"duty",?/u, ""));

@@ -66,6 +66,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="usage" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="examples">
+      <Tree.Folder name="starter" openable={false} />
       <Tree.Folder name="weekend-walks" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="infra" openable={false} />
@@ -222,7 +223,8 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `apps/cloud-jobs` | `@repo/cloud-jobs` | Coordinate release workflows, scheduled work, queue delivery and recovery. |
 | `apps/workflow-host` | `@repo/workflow-host` | Load the pinned site workflow and supply its scoped SDK on each run. |
 | `infra` | `@repo/cloud-infra` | Alchemy stack for shared namespaces, queues, routes and the control plane. |
-| `examples/weekend-walks` | `@repo/weekend-walks` | [Reference site](/product) with an editable calendar, group bookings, and paid audio walks. Uses only public imports. |
+| `examples/starter` | `@repo/starter` | Default site with a single page and an editable list of services. |
+| `examples/weekend-walks` | `@repo/weekend-walks` | [Reference site](/product) with an editable calendar and group bookings. Uses only public imports. |
 
 ## Site SDK and build tools
 
