@@ -3,13 +3,19 @@ import { expect, it } from "vitest";
 import { contactOf, summarize } from "../../src/inbox/summary.ts";
 
 it("addresses the reply to the contact even when billing appears first", () => {
-  expect(contactOf({ billingEmail: "payments@example.com", email: "lee@example.com" })).toBe(
-    "lee@example.com",
-  );
+  expect(
+    contactOf({ billingEmail: "payments@example.com", email: "sales&support@example.com" }),
+  ).toBe("sales&support@example.com");
+});
+
+it("never substitutes the billing address for an invalid contact", () => {
+  expect(contactOf({ email: "no address", billingEmail: "billing@example.com" })).toBeUndefined();
 });
 
 it("omits the reply shortcut when two addresses have no designated contact", () => {
-  expect(contactOf({ parent: "sam@example.com", teacher: "lee@example.com" })).toBeUndefined();
+  expect(
+    contactOf({ parent: "sam@example.com", teacher: "sales&support@example.com" }),
+  ).toBeUndefined();
 });
 
 it("keeps a past text answer readable when a question now accepts numbers", () => {

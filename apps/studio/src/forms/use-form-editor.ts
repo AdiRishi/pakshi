@@ -64,19 +64,16 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
     else setConflict(latest);
   }
 
-  async function store(version: number): Promise<number | undefined> {
+  async function store(version: number) {
     const result = await api.saveDraft(form.id, { version, questions });
-    if (result.status === "saved") {
-      adopt(result.draft);
-      return result.draft.version;
-    }
-    await resolveConflict();
-    return undefined;
+    if (result.status === "saved") adopt(result.draft);
+    else await resolveConflict();
+    return result;
   }
 
   const save = useMutation({
     mutationFn: store,
-    onSuccess: (version) => version !== undefined && toasts.add({ title: t("forms.saved") }),
+    onSuccess: (result) => result.status === "saved" && toasts.add({ title: t("forms.saved") }),
     onError: (error) =>
       toasts.add({
         type: "error",
@@ -87,8 +84,12 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
 
   const publish = useMutation({
     mutationFn: async () => {
-      const version = dirty ? await store(base.version) : base.version;
-      if (version === undefined) return;
+      let version = base.version;
+      if (dirty) {
+        const saved = await store(version);
+        if (saved.status === "conflict") return saved;
+        version = saved.draft.version;
+      }
       const result = await api.publish(form.id, version);
       if (result.status === "invalid") {
         setRejections(new Map(Object.entries(result.errors)));
@@ -102,13 +103,13 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
       return result;
     },
     onSuccess: (result) => {
-      if (result?.status === "published") {
+      if (result.status === "published") {
         client.setQueryData(formsQuery.queryKey, (forms) =>
           forms?.map((item) => (item.id === form.id ? { ...item, ...result.form } : item)),
         );
         toasts.add({ title: t("forms.published", { revision: result.form.revision }) });
       }
-      if (result?.status === "conflict") {
+      if (result.status === "conflict") {
         toasts.add({ type: "error", title: t("forms.superseded") });
       }
     },

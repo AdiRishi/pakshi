@@ -3,8 +3,10 @@ import type { FormSummary, InboxItem } from "@pakshi/staff";
 import { formatAnswer, isEmail } from "../format.ts";
 
 export function contactOf(answers: InboxItem["answers"]) {
-  const contact = String(answers.email ?? "");
-  if (isEmail(contact)) return contact;
+  if (Object.hasOwn(answers, "email")) {
+    const contact = String(answers.email).trim();
+    return isEmail(contact) ? contact : undefined;
+  }
   const candidates = new Set(Object.values(answers).map(String).filter(isEmail));
   if (candidates.size === 1) return candidates.values().next().value;
 }

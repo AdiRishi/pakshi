@@ -20,7 +20,7 @@ export function initials(name: string) {
 }
 
 export function isEmail(value: string) {
-  return regexes.email.test(value);
+  return regexes.html5Email.test(value);
 }
 
 export function formatAnswer(

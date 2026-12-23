@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { regexes } from "zod/mini";
 
 import { api, describeError, teamQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
@@ -10,7 +11,6 @@ import { useCopy } from "../components/copy-button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { TextField } from "../components/field.tsx";
 import { Alert } from "../components/states.tsx";
-import { isEmail } from "../format.ts";
 import { PermissionFields } from "./permission-fields.tsx";
 
 interface Issued {
@@ -40,6 +40,7 @@ function InviteForm({ onClose, onIssued }: InviteFormProps) {
   const [email, setEmail] = useState("");
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [submitted, setSubmitted] = useState(false);
+  const validEmail = email.trim().length <= 254 && regexes.email.test(email.trim());
   const invite = useMutation({
     mutationFn: (input: { email: string; permissions: Permission[] }) => api.invite(input),
     onSuccess: ({ token }, input) => {
@@ -54,7 +55,7 @@ function InviteForm({ onClose, onIssued }: InviteFormProps) {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (isEmail(email.trim()) && permissions.length) {
+    if (validEmail && permissions.length) {
       invite.mutate({ email: email.trim(), permissions });
     }
   }
@@ -74,7 +75,7 @@ function InviteForm({ onClose, onIssued }: InviteFormProps) {
         autoComplete="off"
         value={email}
         onChange={(event) => setEmail(event.target.value)}
-        error={submitted && !isEmail(email.trim()) ? t("team.emailInvalid") : undefined}
+        error={submitted && !validEmail ? t("team.emailInvalid") : undefined}
       />
       <PermissionFields
         value={permissions}

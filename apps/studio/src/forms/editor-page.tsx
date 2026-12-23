@@ -92,8 +92,8 @@ function Editor({ form, initial, siblings }: EditorProps) {
   async function publish() {
     const result = await editor.publish();
     setReviewing(false);
-    if (result?.status === "published") setChecked(false);
-    if (result?.status === "invalid") setChecked(true);
+    if (result.status === "published") setChecked(false);
+    if (result.status === "invalid") setChecked(true);
   }
 
   function add(control: Control) {
