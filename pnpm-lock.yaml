@@ -469,6 +469,9 @@ importers:
       '@repo/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../../packages/records
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
@@ -711,6 +714,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../../packages/records
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -2540,6 +2546,9 @@ importers:
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2559,6 +2568,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
@@ -2692,31 +2704,37 @@ importers:
 
   packages/records:
     dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../runtime
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../database
-      '@repo/fields':
-        specifier: workspace:*
-        version: link:../fields
-      '@repo/queries':
-        specifier: workspace:*
-        version: link:../queries
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/recovery:
     dependencies:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3120,6 +3138,9 @@ importers:
       '@repo/permissions':
         specifier: workspace:*
         version: link:../permissions
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -3161,6 +3182,9 @@ importers:
       '@repo/permissions':
         specifier: workspace:*
         version: link:../permissions
+      '@repo/records':
+        specifier: workspace:*
+        version: link:../records
       '@repo/runtime-rpc':
         specifier: workspace:*
         version: link:../runtime-rpc
