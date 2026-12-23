@@ -3,80 +3,47 @@ import {
   mediaReferences,
   type Collection,
   type Revision,
-  type Value,
   type Values,
 } from "@repo/content-contract";
 
-import { column, decodeValues, scalarFields, table } from "./schema.js";
-
-export function valuesFor(collection: Collection, data: Values, localized: boolean): Values {
-  return Object.fromEntries(
-    Object.entries(collection.fields).flatMap(([key, field]) => {
-      const value = Object.hasOwn(data, key) ? data[key] : undefined;
-      return Boolean(field.localized) === localized && value !== undefined ? [[key, value]] : [];
-    }),
-  );
-}
-
-function references(collection: Collection, data: Values) {
-  return Object.entries(collection.fields).flatMap(([key, field]) => {
-    const value = Object.hasOwn(data, key) ? data[key] : undefined;
-    if (field.type !== "reference" || value == null) return [];
-    const ids: readonly Value[] = Array.isArray(value) ? value : [value];
-    return ids.map((id, position) => ({
-      field: key,
-      collection: field.collection,
-      target: id,
-      position,
-      many: field.many,
-    }));
-  });
-}
-
-export async function missingReferences(db: D1Database, collection: Collection, data: Values) {
-  const refs = references(collection, data);
-  const errors = new Map<string, string>();
-  if (refs.length) {
-    const rows = await db
-      .prepare(`SELECT DISTINCT json_extract(r.value,'$.field') AS field
-      FROM json_each(?) r LEFT JOIN content_entries e
-      ON e.id=json_extract(r.value,'$.target') AND e.collection=json_extract(r.value,'$.collection')
-      WHERE e.id IS NULL`)
-      .bind(JSON.stringify(refs))
-      .all<{ field: string }>();
-    for (const row of rows.results) errors.set(row.field, "reference");
-  }
-  const assets = mediaReferences(collection.fields, data);
-  if (assets.size) {
-    const missing = await db
-      .prepare(`SELECT ref.key AS field FROM json_each(?) ref WHERE NOT EXISTS (
-        SELECT 1 FROM media_assets m WHERE m.id=ref.value AND m.status='ready'
-      )`)
-      .bind(JSON.stringify(Object.fromEntries(assets)))
-      .all<{ field: string }>();
-    for (const row of missing.results) errors.set(row.field, "media");
-  }
-  return Object.fromEntries(errors);
-}
+import type { DraftRow } from "./drafts.js";
+import { column, decodeValues, scalarFields, storedCollection, table } from "./schema.js";
+import { references, retainHidden, visibleValues } from "./values.js";
 
 interface Mutation {
   db: D1Database;
   collection: Collection;
   name: string;
   id: string;
-  previous: string | null;
+  previous: DraftRow | undefined;
   actor: string;
-  shared: string;
+  edit: { locale: string; action: "save" | "restore"; data: Values } | undefined;
 }
 
 // D1 does not roll a batch back when an UPDATE matches zero rows. Only a
 // successful compare-and-set installs the fresh version that gates all writes.
-export function changes({ db, collection, name, id, previous, actor, shared }: Mutation) {
+export function changes({ db, collection, name, id, previous, actor, edit }: Mutation) {
+  const { fields } = collection;
+  const draft = edit && {
+    locale: edit.locale,
+    action: edit.action,
+    shared: retainHidden(
+      fields,
+      decodeValues(previous?.shared ?? "{}"),
+      visibleValues(fields, edit.data, false),
+    ),
+    translated: retainHidden(
+      fields,
+      decodeValues(previous?.translation ?? "{}"),
+      visibleValues(fields, edit.data, true),
+    ),
+  };
+  const shared = draft ? JSON.stringify(draft.shared) : previous?.shared;
   const version = crypto.randomUUID();
   const now = Date.now();
   const guard = "EXISTS (SELECT 1 FROM content_entries WHERE version=?)";
   const statements: D1PreparedStatement[] = [
-    previous === null
+    previous === undefined
       ? db
           .prepare(
             "INSERT INTO content_entries (id,collection,shared,version,updated_at) VALUES (?,?,?,?,?)",
@@ -86,7 +53,7 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
           .prepare(
             "UPDATE content_entries SET version=?,shared=?,updated_at=? WHERE id=? AND version=?",
           )
-          .bind(version, shared, now, id, previous),
+          .bind(version, shared, now, id, previous.version),
   ];
 
   function record(locale: string, action: Revision["action"], data: Values) {
@@ -100,8 +67,8 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
     return revision;
   }
 
-  function edit(locale: string, data: Values, action: "save" | "restore") {
-    const translated = valuesFor(collection, data, true);
+  if (draft) {
+    const { locale, action, translated } = draft;
     statements.push(
       db
         .prepare(`INSERT INTO content_translations (id,locale,data)
@@ -109,11 +76,31 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
       ON CONFLICT(id,locale) DO UPDATE SET data=excluded.data`)
         .bind(id, locale, JSON.stringify(translated), version),
     );
-    record(locale, action, data);
+    record(locale, action, { ...draft.shared, ...translated });
   }
 
-  function schedule(locale: string, data: Values, due: number) {
-    const revision = record(locale, "schedule", data);
+  let storage: Collection | undefined;
+  async function projectionFor(data: Values) {
+    if (!storage && Object.keys(data).some((key) => !Object.hasOwn(fields, key)))
+      storage = await storedCollection(db, name, collection);
+    return storage ?? collection;
+  }
+
+  // Hidden draft values may be unreviewed. A new translation inherits only shared live values.
+  async function publication(data: Values) {
+    if (previous?.live) return retainHidden(fields, decodeValues(previous.live), data);
+    const peer = await db
+      .prepare(`SELECT data FROM ${table(name)} WHERE id=? AND withdrawn=0 LIMIT 1`)
+      .bind(id)
+      .first<string>("data");
+    if (!peer) return data;
+    const snapshot = decodeValues(peer);
+    const projection = await projectionFor(snapshot);
+    return retainHidden(fields, visibleValues(projection.fields, snapshot, false), data);
+  }
+
+  async function schedule(locale: string, data: Values, due: number) {
+    const revision = record(locale, "schedule", await publication(data));
     statements.push(
       db
         .prepare(`INSERT INTO content_schedule (id,locale,revision,due)
@@ -136,26 +123,25 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
     unschedule(locale);
   }
 
-  function project(locale: string, data: Values, action: "publish" | "withdraw") {
+  async function project(locale: string, data: Values, action: "publish" | "withdraw") {
+    const projection = await projectionFor(data);
     const revision = record(locale, action, data);
     const source = table(name);
     const withdrawn = action === "withdraw";
-    const fields = scalarFields(collection);
+    const scalars = scalarFields(projection);
     const names = [
-      "id",
       "locale",
       "revision",
       "data",
       "withdrawn",
-      ...fields.map(([key]) => column(key)),
+      ...scalars.map(([key]) => column(key)),
     ];
     const values = [
-      id,
       locale,
       revision,
       JSON.stringify(withdrawn ? {} : data),
       Number(withdrawn),
-      ...fields.map(([key, field]) => {
+      ...scalars.map(([key, field]) => {
         const value = Object.hasOwn(data, key) ? data[key] : undefined;
         if (withdrawn || value == null) return null;
         return field.type === "boolean" ? Number(value) : value;
@@ -167,7 +153,8 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
         .bind(id, locale, version),
       db
         .prepare(
-          `INSERT INTO ${source} (${names.join(",")}) SELECT ${names.map(() => "?").join(",")} WHERE ${guard}`,
+          `INSERT INTO ${source} (id,${names.join(",")})
+           SELECT id,${names.map(() => "?").join(",")} FROM content_entries WHERE version=?`,
         )
         .bind(...values, version),
       db
@@ -178,7 +165,7 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
         .bind(id, locale, version),
     );
     if (!withdrawn) {
-      const ids = new Set(mediaReferences(collection.fields, data).values());
+      const ids = new Set(mediaReferences(projection.fields, data).values());
       if (ids.size)
         statements.push(
           db
@@ -187,7 +174,7 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
             .bind(id, locale, JSON.stringify([...ids]), version),
         );
     }
-    const links = references(collection, data).filter((link) => link.many);
+    const links = references(projection, data).filter((link) => link.many);
     if (!withdrawn && links.length) {
       statements.push(
         db
@@ -200,12 +187,12 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
   }
 
   async function publish(locale: string, data: Values) {
-    project(locale, data, "publish");
+    await project(locale, await publication(data), "publish");
     unschedule(locale);
-    if (Object.values(collection.fields).every((field) => field.localized)) return;
+    if (Object.values(fields).every((field) => field.localized)) return;
     // A shared correction updates only the live fields of other locales. A
     // later scheduled snapshot must never roll back the corrected values.
-    const sharedFields = valuesFor(collection, data, false);
+    const sharedFields = visibleValues(fields, data, false);
     const current = JSON.stringify(sharedFields);
     const peers = await db
       .prepare(`SELECT locale,data,'live' AS source FROM ${table(name)}
@@ -217,16 +204,19 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
       .all<{ locale: string; data: string; source: "live" | "scheduled" }>();
     for (const peer of peers.results) {
       const snapshot = decodeValues(peer.data);
-      if (JSON.stringify(valuesFor(collection, snapshot, false)) === current) continue;
+      if (JSON.stringify(visibleValues(fields, snapshot, false)) === current) continue;
       if (peer.source === "scheduled") cancel(peer.locale, snapshot);
       else
-        project(
+        await project(
           peer.locale,
-          { ...sharedFields, ...valuesFor(collection, snapshot, true) },
+          retainHidden(fields, snapshot, {
+            ...sharedFields,
+            ...visibleValues(fields, snapshot, true),
+          }),
           "publish",
         );
     }
   }
 
-  return { statements, edit, project, cancel, schedule, unschedule, publish };
+  return { statements, project, cancel, schedule, unschedule, publish };
 }

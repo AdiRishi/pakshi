@@ -26,6 +26,7 @@
     "@repo/content-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/schema-plan": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",

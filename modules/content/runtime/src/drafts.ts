@@ -1,9 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Draft, DraftPage, DraftQuery, Revision } from "@repo/content-contract";
+import type { Draft, DraftPage, DraftQuery, Fields, Revision } from "@repo/content-contract";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { decodeValues, digest, table } from "./schema.js";
+import { visibleValues } from "./values.js";
 
 function versionOf(version: string, locale: string) {
   return digest(version + ":" + locale);
@@ -31,7 +32,12 @@ function selectDraft(collection: string) {
     WHERE e.collection=?2`;
 }
 
-export async function readDraft(collection: string, locale: string, row: DraftRow): Promise<Draft> {
+export async function readDraft(
+  collection: string,
+  fields: Fields,
+  locale: string,
+  row: DraftRow,
+): Promise<Draft> {
   const { id, live, revision, updatedAt, scheduledAt } = row;
   return {
     collection,
@@ -40,8 +46,14 @@ export async function readDraft(collection: string, locale: string, row: DraftRo
     updatedAt,
     scheduledAt,
     version: await versionOf(row.version, locale),
-    data: { ...decodeValues(row.shared), ...decodeValues(row.translation ?? "{}") },
-    live: live && revision ? { collection, id, locale, revision, data: decodeValues(live) } : null,
+    data: visibleValues(fields, {
+      ...decodeValues(row.shared),
+      ...decodeValues(row.translation ?? "{}"),
+    }),
+    live:
+      live && revision
+        ? { collection, id, locale, revision, data: visibleValues(fields, decodeValues(live)) }
+        : null,
   };
 }
 
@@ -64,7 +76,11 @@ export function draftQueries(db: D1Database) {
     return db.prepare(selectDraft(collection) + " AND e.id=?3").bind(locale, collection, id);
   }
 
-  async function drafts(collection: string, { locale, q, cursor }: DraftQuery): Promise<DraftPage> {
+  async function drafts(
+    collection: string,
+    fields: Fields,
+    { locale, q, cursor }: DraftQuery,
+  ): Promise<DraftPage> {
     const size = 25;
     const search = q?.trim() ?? "";
     const scope = await digest(
@@ -85,9 +101,12 @@ export function draftQueries(db: D1Database) {
     }
     if (search) {
       sql += ` AND (e.id=? OR EXISTS (
-        SELECT 1 FROM json_tree(e.shared) WHERE instr(lower(atom),lower(?))
-        UNION ALL SELECT 1 FROM json_tree(t.data) WHERE instr(lower(atom),lower(?))))`;
-      params.push(search, search, search);
+        SELECT 1 FROM json_each(e.shared) f, json_tree(json_quote(f.value)) v
+        WHERE f.key IN (SELECT value FROM json_each(?)) AND instr(lower(v.atom), lower(?))
+        UNION ALL SELECT 1 FROM json_each(t.data) f, json_tree(json_quote(f.value)) v
+        WHERE f.key IN (SELECT value FROM json_each(?)) AND instr(lower(v.atom), lower(?))))`;
+      const keys = JSON.stringify(Object.keys(fields));
+      params.push(search, keys, search, keys, search);
     }
     const page = await db
       .prepare(sql + " ORDER BY e.updated_at DESC,e.id DESC LIMIT ?")
@@ -96,7 +115,7 @@ export function draftQueries(db: D1Database) {
     const last = page.results[size - 1];
     return {
       items: await Promise.all(
-        page.results.slice(0, size).map((row) => readDraft(collection, locale, row)),
+        page.results.slice(0, size).map((row) => readDraft(collection, fields, locale, row)),
       ),
       nextCursor:
         page.results.length > size && last
@@ -105,14 +124,22 @@ export function draftQueries(db: D1Database) {
     };
   }
 
-  async function history(collection: string, id: string, locale: string): Promise<Revision[]> {
+  async function history(
+    collection: string,
+    fields: Fields,
+    id: string,
+    locale: string,
+  ): Promise<Revision[]> {
     const rows = await db
       .prepare(`SELECT r.revision AS id,r.locale,r.data,r.action,r.actor,r.created_at AS createdAt
       FROM content_revisions r JOIN content_entries e ON e.id=r.id
       WHERE e.collection=? AND r.id=? AND r.locale=? ORDER BY r.created_at DESC,r.rowid DESC`)
       .bind(collection, id, locale)
       .all<Omit<Revision, "data"> & { data: string }>();
-    return rows.results.map((row) => ({ ...row, data: decodeValues(row.data) }));
+    return rows.results.map((row) => ({
+      ...row,
+      data: visibleValues(fields, decodeValues(row.data)),
+    }));
   }
 
   return { drafts, history, select };

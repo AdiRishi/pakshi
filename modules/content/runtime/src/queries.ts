@@ -15,6 +15,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { column, decodeValues, digest, table } from "./schema.js";
+import { visibleValues } from "./values.js";
 
 const decodeQuery = Schema.decodeUnknownSync(Query, { onExcessProperty: "error" });
 const decodeCursor = Schema.decodeSync(
@@ -140,16 +141,6 @@ function after(order: Order[], keys: readonly Bound[], bind: Bind) {
   }, "0");
 }
 
-function entry(collection: string, row: Row): Entry {
-  return {
-    collection,
-    id: row.id,
-    locale: row.locale,
-    revision: row.revision,
-    data: decodeValues(row.data),
-  };
-}
-
 function ids(value: Value | undefined) {
   if (Predicate.isString(value)) return [value];
   return Array.isArray(value) ? value.filter(Predicate.isString) : [];
@@ -161,6 +152,16 @@ export function publicQueries(db: D1Database, config: ContentConfig) {
     if (!definition || !Object.hasOwn(config.collections, collection))
       throw new Error("Unknown content collection");
     return definition.fields;
+  }
+
+  function entry(collection: string, row: Row): Entry {
+    return {
+      collection,
+      id: row.id,
+      locale: row.locale,
+      revision: row.revision,
+      data: visibleValues(fieldsOf(collection), decodeValues(row.data)),
+    };
   }
 
   async function expand(

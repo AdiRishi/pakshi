@@ -23,6 +23,7 @@ import {
   type WriteResult,
 } from "@repo/records";
 import { ModuleCatalogue } from "@repo/runtime-rpc";
+import { initializeCollections } from "@repo/schema-plan";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -102,10 +103,19 @@ function assemble(env: Bindings) {
       yield* Effect.promise(() => signIn.auth.initialize());
       if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
     }
-    if (records) yield* Effect.promise(() => records.initialize());
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
-    if (content) yield* Effect.promise(() => content.initialize());
+    const plans = [records?.plan, content?.plan].filter((plan) => plan !== undefined);
+    if (plans.length) {
+      yield* Effect.tryPromise({
+        try: () => initializeCollections(env.DB, ...plans),
+        catch(error) {
+          if (error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema"))
+            return error;
+          throw error;
+        },
+      });
+    }
     for (const extension of extensions) if (extension.initialize) yield* extension.initialize;
     // A rejected configuration must not leave the first published revision behind.
     if (initialForms) yield* initialForms.seed;

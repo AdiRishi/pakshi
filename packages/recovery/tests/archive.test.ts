@@ -77,13 +77,24 @@ INSERT INTO forms_inbox VALUES('r',0,0);`;
 const retention = `CREATE TABLE forms_retention(form TEXT PRIMARY KEY, days INTEGER NOT NULL CHECK(days IN (30,90,365))) STRICT;
 CREATE TABLE forms_tombstones(form TEXT NOT NULL,key_hash TEXT NOT NULL,receipt TEXT PRIMARY KEY,
   owner TEXT NOT NULL,answers_mac TEXT NOT NULL,submitted_at INTEGER NOT NULL,UNIQUE(form,key_hash)) STRICT;`;
+const collectionFields = `CREATE TABLE collection_fields(
+  source TEXT NOT NULL,name TEXT NOT NULL,definition TEXT NOT NULL,required INTEGER NOT NULL,
+  PRIMARY KEY(source,name)) STRICT;`;
 const dump = `PRAGMA defer_foreign_keys=TRUE;
+${collectionFields}
+INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','places','integer',1);
+INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','requestedDates','dates',1);
+INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','confirmedDate','date',0);
+INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','estimate','integer',0);
 CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
 INSERT INTO site_user VALUES ('visitor','camille@example.com');
 CREATE TABLE site_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
 INSERT INTO site_factor VALUES('visitor','encrypted-state');
-CREATE TABLE records_626f6f6b696e6773(id TEXT PRIMARY KEY, owner TEXT, version TEXT, places INTEGER, requestedDates TEXT, confirmedDate TEXT) STRICT;
-INSERT INTO records_626f6f6b696e6773 VALUES('walk-1','visitor','v1',3,'["2027-01-03"]','2027-01-03');
+CREATE TABLE records_626f6f6b696e6773(
+  id TEXT PRIMARY KEY,owner TEXT NOT NULL,idempotency_key TEXT NOT NULL,version TEXT NOT NULL,created_at INTEGER NOT NULL,
+  field_706c61636573 INTEGER NOT NULL,field_7265717565737465644461746573 TEXT NOT NULL,
+  field_636f6e6669726d656444617465 TEXT,field_657374696d617465 INTEGER,UNIQUE(owner,idempotency_key)) STRICT;
+INSERT INTO records_626f6f6b696e6773 VALUES('walk-1','visitor','booking','v1',123,3,'["2027-01-03"]','2027-01-03',95);
 ${previousForms}
 ${retention}
 INSERT INTO forms_retention VALUES('walk',90);
@@ -121,6 +132,7 @@ function backup(directory: string, sql = dump, missing?: string) {
           "site_user",
           "site_factor",
           "records_626f6f6b696e6773",
+          "collection_fields",
           "forms_revisions",
           "forms_drafts",
           "forms_submissions",
@@ -148,7 +160,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   const directory = join(temp.path, "inspection");
   const report = await backup(archive);
   assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
-    format: 3,
+    format: 4,
   });
   assert.equal(report.bookmark, "d1-checkpoint");
   assert.deepEqual(report.identity, identity);
@@ -158,6 +170,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(report.counts.forms_retention, 1);
   assert.equal(report.counts.forms_tombstones, 1);
   assert.equal(report.counts.records_626f6f6b696e6773, 1);
+  assert.equal(report.counts.collection_fields, 4);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, build.id);
   assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
@@ -166,9 +179,14 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(statSync(archive).mode & 0o777, 0o700);
   assert.equal(statSync(file).mode & 0o777, 0o400);
   using db = new DatabaseSync(file, { readOnly: true });
+  const booking = db
+    .prepare(`SELECT field_706c61636573 AS places, field_657374696d617465 AS estimate
+    FROM records_626f6f6b696e6773 WHERE owner='visitor'`)
+    .get();
+  assert.deepEqual({ ...booking }, { places: 3, estimate: 95 });
   assert.equal(
-    db.prepare("SELECT places FROM records_626f6f6b696e6773 WHERE owner='visitor'").get()?.places,
-    3,
+    db.prepare("SELECT definition FROM collection_fields WHERE name='estimate'").get()?.definition,
+    "integer",
   );
   assert.equal(db.prepare("SELECT days FROM forms_retention WHERE form='walk'").get()?.days, 90);
   assert.deepEqual(
@@ -209,7 +227,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
 
 const formsOnly = sealBuild({ ...build, config: { forms } });
 
-function formsSource(db: DatabaseSync | undefined, exported: string) {
+function databaseSource(db: DatabaseSync | undefined, exported: string) {
   const target = { accountId: "account", databaseId: identity.databaseId, token: "operator" };
   return cloudflareSource(target, async (input, init) => {
     const request = new Request(input, init);
@@ -240,7 +258,7 @@ await test("a live Runtime with the previous Forms schema still produces a resto
   using db = new DatabaseSync(":memory:");
   db.exec(previousForms);
   const archive = join(temp.path, "archive");
-  const source = formsSource(db, previousForms);
+  const source = databaseSource(db, previousForms);
   const report = await createBackup({ directory: archive, identity, build: formsOnly, source });
   assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
     format: 2,
@@ -254,7 +272,7 @@ await test("a live Runtime with the previous Forms schema still produces a resto
 
 await test("a failed schema query cannot downgrade a Forms backup", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "failed-forms-"));
-  const source = formsSource(undefined, previousForms);
+  const source = databaseSource(undefined, previousForms);
   const directory = join(temp.path, "archive");
   await assert.rejects(
     createBackup({ directory, identity, build: formsOnly, source }),
@@ -266,7 +284,7 @@ await test("a failed schema query cannot downgrade a Forms backup", async () => 
 await test("an incomplete Forms schema or export cannot pass as a legacy backup", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "partial-forms-"));
   using db = new DatabaseSync(":memory:");
-  const source = formsSource(db, previousForms);
+  const source = databaseSource(db, previousForms);
   const backup = () =>
     createBackup({ directory: join(temp.path, "archive"), identity, build: formsOnly, source });
   await assert.rejects(backup(), /incomplete Forms schema/);
@@ -298,7 +316,7 @@ await test("webhook history survives recovery without an active queue or lease",
     directory: archive,
     identity,
     build: webhookBuild,
-    source: formsSource(db, exported),
+    source: databaseSource(db, exported),
   });
   assert.equal(report.counts.evidence_forms_webhook_deliveries, 1);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
@@ -333,7 +351,7 @@ await test("a webhook release requires both retention and delivery history", asy
       directory: join(temp.path, "archive"),
       identity,
       build: webhookBuild,
-      source: formsSource(db, exported),
+      source: databaseSource(db, exported),
     });
   await assert.rejects(backup(previousForms + webhookHistory), /retention schema/);
   db.exec(retention);
@@ -461,24 +479,20 @@ await test("recovery cannot write inside the archive through another path", asyn
   assert.equal(existsSync(join(archive, "nested")), false);
 });
 
-await test("content projections follow the release and schedules remain inert", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "content-"));
-  const archive = join(temp.path, "archive");
-  const directory = join(temp.path, "inspection");
-  const release = sealBuild({
-    ...build,
-    config: {
-      content: {
-        id: "content",
-        locales: ["en", "fr"],
-        defaultLocale: "en",
-        collections: {
-          walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
-        },
+const contentRelease = sealBuild({
+  ...build,
+  config: {
+    content: {
+      id: "content",
+      locales: ["en", "fr"],
+      defaultLocale: "en",
+      collections: {
+        walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
       },
     },
-  });
-  const sql = `CREATE TABLE content_environment(singleton INTEGER PRIMARY KEY,id TEXT) STRICT;
+  },
+});
+const previousContent = `CREATE TABLE content_environment(singleton INTEGER PRIMARY KEY,id TEXT) STRICT;
     INSERT INTO content_environment VALUES(1, 'environment');
     CREATE TABLE content_entries(id TEXT PRIMARY KEY,collection TEXT,shared TEXT,version TEXT,updated_at INTEGER) STRICT;
     INSERT INTO content_entries VALUES('1','walks','{}','v1',123);
@@ -491,12 +505,55 @@ await test("content projections follow the release and schedules remain inert", 
     CREATE TABLE content_links(collection TEXT,id TEXT,locale TEXT,field TEXT,position INTEGER,target TEXT) STRICT;
     CREATE TABLE content_live_77616c6b73(id TEXT,locale TEXT,revision TEXT,data TEXT,withdrawn INTEGER,f_7469746c65 TEXT) STRICT;
     INSERT INTO content_live_77616c6b73 VALUES('1','fr','v1','{"title":"Plage"}',0,'Plage');`;
+const contentMetadata = `${collectionFields}
+    INSERT INTO collection_fields VALUES('content_live_77616c6b73','title','{"required":false,"localized":true,"unique":false,"type":"text"}',0);`;
+
+await test("an installation without field definitions still produces a restorable format 3 archive", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-content-"));
+  using installed = new DatabaseSync(":memory:");
+  installed.exec(previousContent);
+  const previous = join(temp.path, "previous");
+  const legacy = await createBackup({
+    directory: previous,
+    identity,
+    build: contentRelease,
+    source: databaseSource(installed, previousContent),
+  });
+  assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(previous, "manifest.json"), "utf8")), {
+    format: 3,
+  });
+  assert.deepEqual(
+    await restoreBackup({ archive: previous, directory: join(temp.path, "legacy") }),
+    legacy,
+  );
+});
+
+await test("an export cannot omit installed collection metadata", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "partial-content-"));
+  using installed = new DatabaseSync(":memory:");
+  installed.exec(previousContent + contentMetadata);
+  await assert.rejects(
+    createBackup({
+      directory: join(temp.path, "archive"),
+      identity,
+      build: contentRelease,
+      source: databaseSource(installed, previousContent),
+    }),
+    /incomplete/,
+  );
+});
+
+await test("content projections follow the release and schedules remain inert", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "content-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
   const source: BackupSource = {
     databaseId: identity.databaseId,
     async exportDatabase(tables) {
+      assert.ok(tables.includes("collection_fields"));
       assert.ok(tables.includes("content_live_77616c6b73"));
       assert.ok(!tables.includes("content_previews"));
-      return { bookmark: "bookmark", sql: stream(sql) };
+      return { bookmark: "bookmark", sql: stream(previousContent + contentMetadata) };
     },
     async readObject() {
       throw new Error("No media configured");
@@ -506,12 +563,12 @@ await test("content projections follow the release and schedules remain inert", 
     createBackup({
       directory: archive,
       identity,
-      build: release,
+      build: contentRelease,
       source: { ...source, databaseId: "other" },
     }),
     /database differ/,
   );
-  await createBackup({ directory: archive, identity, build: release, source });
+  await createBackup({ directory: archive, identity, build: contentRelease, source });
   await restoreBackup({ archive, directory });
   using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
   assert.equal(
