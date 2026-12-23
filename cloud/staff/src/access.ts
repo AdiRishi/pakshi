@@ -119,9 +119,11 @@ export async function requireAccount(
   organization?: string,
 ) {
   const token = bearer(request, env);
-  if (!token) return browserAccount(request, env);
-  const session = await cliAccount(env.STAFF_DB, token);
+  const session = token
+    ? await cliAccount(env.STAFF_DB, token)
+    : await browserAccount(request, env);
   if (
+    session.kind === "cli" &&
     scope &&
     (!session.scopes.includes(scope) || (organization && session.organization !== organization))
   ) {
@@ -129,6 +131,13 @@ export async function requireAccount(
       403,
       `Missing ${scope} permission for ${organization ?? session.project ?? "this account"}.`,
     );
+  }
+  const target = organization ?? (session.kind === "cli" ? session.organization : null);
+  if (target && (scope === "organizations.manage" || scope === "projects.create")) {
+    const memberships = await createProjects(env.STAFF_DB).organizations(session.account);
+    const membership = memberships.find((entry) => entry.organization === target);
+    if (!membership || (scope === "organizations.manage" && membership.role !== "owner"))
+      throw new CloudError(403, `Missing ${scope} permission for ${target}.`);
   }
   return session;
 }

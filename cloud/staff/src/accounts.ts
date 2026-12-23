@@ -2,7 +2,9 @@ import {
   accountEmailSchema,
   loginApprovalSchema,
   loginRequestSchema,
+  organizationMemberSchema,
   pairingCodeSchema,
+  projectMemberSchema,
 } from "@repo/cloud-contract";
 import { token, tokenHash } from "@repo/projects/database";
 import { checkPassword } from "@repo/staff-directory";
@@ -132,4 +134,23 @@ export async function accountAuth(request: Request, env: CloudBindings, operator
     return new Response(null, { status: 204 });
   }
   return new Response("Not found", { status: 404 });
+}
+
+export async function organizationMembers(db: D1Database, organization: string) {
+  const result = await db
+    .prepare(`SELECT u.email, m.role FROM cloud_member m JOIN staff_user u ON u.id = m.account
+    WHERE m.organization = ? AND m.role <> 'guest' ORDER BY u.email`)
+    .bind(organization)
+    .all();
+  return organizationMemberSchema.array().parse(result.results);
+}
+
+export async function projectMembers(db: D1Database, project: string) {
+  const result = await db
+    .prepare(`SELECT u.email, a.role, nullif(m.role, 'guest') AS organizationRole
+    FROM cloud_access a JOIN cloud_member m USING (organization, account)
+    JOIN staff_user u ON u.id = a.account WHERE a.project = ? ORDER BY u.email`)
+    .bind(project)
+    .all();
+  return projectMemberSchema.array().parse(result.results);
 }

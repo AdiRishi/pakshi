@@ -209,3 +209,23 @@ export async function revokeLogin(db: D1Database, secret: string) {
     db.prepare("DELETE FROM cloud_cli_session WHERE token_hash = ?").bind(digest),
   ]);
 }
+
+export async function linkCreatedProject(
+  db: D1Database,
+  session: Awaited<ReturnType<typeof cliAccount>>,
+  project: string,
+) {
+  await db
+    .prepare(`UPDATE cloud_cli_session SET project = ?, scopes = ?
+      WHERE token_hash = ? AND project IS NULL AND EXISTS (
+        SELECT 1 FROM cloud_access a WHERE a.organization = cloud_cli_session.organization
+          AND a.account = cloud_cli_session.account AND a.project = ? AND a.role = 'admin'
+      )`)
+    .bind(
+      project,
+      JSON.stringify(session.scopes.filter((scope) => scope !== "projects.create")),
+      session.hash,
+      project,
+    )
+    .run();
+}

@@ -67,10 +67,24 @@ export const membershipInputSchema = z.strictObject({
   role: organizationRoleSchema.nullable(),
 });
 export const credentialInputSchema = z.strictObject({
-  scopes: z.array(credentialScopeSchema).min(1),
+  scopes: z
+    .array(credentialScopeSchema)
+    .min(1)
+    .max(credentialScopeSchema.options.length)
+    .refine((scopes) => new Set(scopes).size === scopes.length),
   expiresAt: z.int().positive(),
 });
 export const issuedCredentialSchema = credentialInputSchema.extend({
   id: z.uuid(),
   credential: z.string().regex(/^[0-9a-f]{64}$/u),
+});
+
+export const organizationMemberSchema = z.strictObject({
+  email: accountEmailSchema,
+  role: organizationRoleSchema,
+});
+export const projectMemberSchema = z.strictObject({
+  email: accountEmailSchema,
+  role: projectRoleSchema,
+  organizationRole: organizationRoleSchema.nullable(),
 });

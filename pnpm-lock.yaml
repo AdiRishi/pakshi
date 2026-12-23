@@ -475,6 +475,9 @@ importers:
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../../cloud/contract
+      '@repo/cloud-staff':
+        specifier: workspace:*
+        version: link:../../cloud/staff
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
@@ -484,6 +487,9 @@ importers:
       '@repo/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@repo/projects':
+        specifier: workspace:*
+        version: link:../../cloud/projects
       '@repo/records':
         specifier: workspace:*
         version: link:../../packages/records

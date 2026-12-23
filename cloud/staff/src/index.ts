@@ -1,5 +1,11 @@
 export { initializeCloud } from "./schema.ts";
-export { accountAuth, cloudInput, findAccount } from "./accounts.ts";
+export {
+  accountAuth,
+  cloudInput,
+  findAccount,
+  organizationMembers,
+  projectMembers,
+} from "./accounts.ts";
 export {
   authorizeProject,
   cliStaff,
@@ -9,4 +15,4 @@ export {
   requireAccount,
   type CloudBindings,
 } from "./access.ts";
-export { organizations } from "./login.ts";
+export { linkCreatedProject, organizations } from "./login.ts";
