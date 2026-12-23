@@ -1,0 +1,93 @@
+import type { CommerceOverview as Overview, Product } from "@pakshi/staff";
+import { useTranslation } from "react-i18next";
+
+import { api } from "../api.ts";
+import { Checkbox } from "../components/checkbox.tsx";
+import { controlClass, Field, TextField } from "../components/field.tsx";
+import { FormDialog } from "../components/form-dialog.tsx";
+import { maxName, newId } from "./catalogue.ts";
+import { useEdits, useSave, type Input } from "./data.ts";
+
+interface ProductDialogProps {
+  overview: Overview;
+  /** Missing for a new product. */
+  product: Product | undefined;
+  onClose: () => void;
+  onSaved?: (id: string) => void;
+}
+
+export function ProductDialog({ overview, product, onClose, onSaved }: ProductDialogProps) {
+  const { t } = useTranslation();
+  const save = useSave({
+    operation: "saveProduct",
+    send: (input: Input<"saveProduct">, idempotencyKey) =>
+      api.commerce.saveProduct({ ...input, idempotencyKey }),
+    done: t("store.product.saved"),
+    onSaved: ({ id }) => {
+      onClose();
+      onSaved?.(id);
+    },
+  });
+  const { fields, revision, edit, checked, check } = useEdits(
+    {
+      fields: {
+        title: product?.title ?? "",
+        description: product?.description ?? "",
+        active: product?.active ?? true,
+      },
+      revision: product?.revision ?? null,
+    },
+    save.conflicted,
+  );
+  const title = fields.title.trim();
+
+  function submit() {
+    check();
+    if (!title) return;
+    save.mutate({
+      ...fields,
+      title,
+      id: product?.id ?? newId(title, overview.products),
+      revision,
+    });
+  }
+
+  return (
+    <FormDialog
+      title={t(product ? "store.product.edit" : "store.product.add")}
+      action={t(product ? "store.save" : "store.product.create")}
+      pending={save.isPending}
+      problem={save.problem}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <TextField
+        label={t("store.product.title")}
+        value={fields.title}
+        maxLength={maxName}
+        autoComplete="off"
+        onChange={({ target }) => edit({ title: target.value })}
+        error={checked && !title ? t("store.product.titleRequired") : undefined}
+      />
+      <Field label={t("store.product.description")} tag={t("common.optional")}>
+        {(control) => (
+          <textarea
+            {...control}
+            dir="auto"
+            rows={4}
+            maxLength={8000}
+            value={fields.description}
+            onChange={({ target }) => edit({ description: target.value })}
+            className={`${controlClass} field-sizing-content h-auto max-h-64 min-h-24 py-2 lg:h-auto`}
+          />
+        )}
+      </Field>
+      <Checkbox
+        label={t("store.product.active")}
+        help={t("store.product.activeHelp")}
+        checked={fields.active}
+        onChange={(active) => edit({ active })}
+      />
+    </FormDialog>
+  );
+}

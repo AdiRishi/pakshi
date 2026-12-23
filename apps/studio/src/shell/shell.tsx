@@ -8,6 +8,7 @@ import mark from "../assets/pakshi.svg?inline";
 import { collectionLabel } from "../content/entries.ts";
 import { siteName } from "../format.ts";
 import { useSession } from "../session.ts";
+import { storeSections } from "../store/sections.ts";
 import { AccountMenu } from "./account-menu.tsx";
 import { areasFor } from "./areas.ts";
 
@@ -49,6 +50,7 @@ export function Shell() {
                 {label === "inbox" && <UnreadCount />}
               </Link>
               {label === "records" && <RecordCollections />}
+              {label === "store" && <StoreSections />}
               {label === "content" && <Collections />}
             </Fragment>
           ))}
@@ -95,6 +97,21 @@ export function Shell() {
 
 const collectionClass =
   "text-river-muted aria-[current=page]:bg-river-hover flex min-h-8 items-center rounded-lg py-1 pr-2.5 pl-9 transition-colors duration-150 hover:text-white aria-[current=page]:font-medium aria-[current=page]:text-white";
+
+function StoreSections() {
+  const { t } = useTranslation();
+  return (
+    <ul aria-label={t("shell.store")} className="mb-1.5 grid gap-0.5">
+      {storeSections.map(({ to, label }) => (
+        <li key={to}>
+          <Link to={to} className={collectionClass}>
+            <span className="truncate">{t(`store.sections.${label}`)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function Collections() {
   const { t } = useTranslation();

@@ -5,6 +5,7 @@ import {
   createRouter,
   lazyRouteComponent,
   Navigate,
+  Outlet,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -30,6 +31,18 @@ const FormEditorPage = lazyRouteComponent(
 const EntryPage = lazyRouteComponent(() => import("./content/entry-page.tsx"), "EntryPage");
 const LibraryPage = lazyRouteComponent(() => import("./images/library-page.tsx"), "LibraryPage");
 const ImageDialog = lazyRouteComponent(() => import("./images/image-dialog.tsx"), "ImageDialog");
+const ProductsPage = lazyRouteComponent(() => import("./store/products-page.tsx"), "ProductsPage");
+const ProductPage = lazyRouteComponent(() => import("./store/product-page.tsx"), "ProductPage");
+const StockPage = lazyRouteComponent(() => import("./store/stock-page.tsx"), "StockPage");
+const RegionsPage = lazyRouteComponent(() => import("./store/regions-page.tsx"), "RegionsPage");
+const DiscountsPage = lazyRouteComponent(
+  () => import("./store/discounts-page.tsx"),
+  "DiscountsPage",
+);
+const GiftCardsPage = lazyRouteComponent(
+  () => import("./store/gift-cards-page.tsx"),
+  "GiftCardsPage",
+);
 const TeamPage = lazyRouteComponent(() => import("./team/team-page.tsx"), "TeamPage");
 
 const rootRoute = createRootRoute({
@@ -63,6 +76,58 @@ const submissionRoute = createRoute({
   getParentRoute: () => inboxRoute,
   path: "$receipt",
   component: SubmissionPage,
+});
+
+const storeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/store",
+  component: () => (
+    <Allow area="store">
+      <Outlet />
+    </Allow>
+  ),
+});
+
+const storeHomeRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "/",
+  component: () => <Navigate to="/store/products" replace />,
+});
+
+const productsRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "products",
+  component: ProductsPage,
+});
+
+const productRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "products/$product",
+  component: ProductPage,
+});
+
+const stockRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "stock",
+  component: StockPage,
+});
+
+const regionsRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "regions",
+  component: RegionsPage,
+});
+
+const discountsRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "discounts",
+  component: DiscountsPage,
+});
+
+const giftCardsRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "gift-cards",
+  component: GiftCardsPage,
 });
 
 const formsRoute = createRoute({
@@ -165,6 +230,15 @@ const teamRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   homeRoute,
   inboxRoute.addChildren([submissionRoute]),
+  storeRoute.addChildren([
+    storeHomeRoute,
+    productsRoute,
+    productRoute,
+    stockRoute,
+    regionsRoute,
+    discountsRoute,
+    giftCardsRoute,
+  ]),
   recordsRoute.addChildren([recordCollectionRoute]),
   contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
   imagesRoute.addChildren([imageRoute]),
