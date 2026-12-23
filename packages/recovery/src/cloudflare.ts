@@ -1,6 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
 import type { BackupSource } from "./index.ts";
@@ -134,18 +133,9 @@ export function cloudflareSource(
       const query = databaseQuery({ accountId, token, databaseId }, send);
       const { names } = await query(
         z.object({ names: z.string() }),
-        "SELECT json_group_array(name) AS names FROM sqlite_schema WHERE type='table' AND name GLOB 'ext_*'",
+        "SELECT json_group_array(name) AS names FROM sqlite_schema WHERE type='table'",
       );
       return z.array(z.string()).parse(JSON.parse(names));
-    },
-    async hasCollectionFields() {
-      const query = databaseQuery({ accountId, token, databaseId }, send);
-      const { available } = await query(
-        z.object({ available: z.literal([0, 1]) }),
-        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?) AS available",
-        [schemaTable],
-      );
-      return available === 1;
     },
     async hasFormRetention() {
       const query = databaseQuery({ accountId, token, databaseId }, send);
