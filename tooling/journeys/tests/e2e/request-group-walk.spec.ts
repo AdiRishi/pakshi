@@ -1,70 +1,16 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+
 import {
-  Draft,
-  DraftResult,
-  Submission,
-  SubmissionDetail,
-  SubmitInput,
-} from "@repo/forms-contract";
-import * as Schema from "effect/Schema";
-
+  answers,
+  fillEnquiry,
+  inbox,
+  openEnquiry,
+  preference,
+  publishPreference,
+  readReceipt,
+  send,
+} from "../group-enquiry.ts";
 import { launch, test } from "../installed-site.ts";
-
-const answers = { email: "organiser@example.com", places: 5, preferredDate: "2032-05-14" };
-const preference = {
-  id: "timeOfDay",
-  control: "choice",
-  label: "When would you like to start?",
-  options: ["Morning", "Afternoon"],
-  required: true,
-};
-
-async function fillEnquiry(page: Page, site: string, email = answers.email) {
-  await page.goto(site);
-  await expect(page.getByRole("button", { name: "Send enquiry" })).toBeEnabled();
-  await page.getByLabel("Contact email").fill(email);
-  await page.getByLabel("How many places?").fill("5");
-  await page.getByLabel("Preferred date").fill("2032-05-14");
-}
-
-async function send(page: Page) {
-  const [request] = await Promise.all([
-    page.waitForRequest("**/api/group-enquiry", { timeout: 10_000 }),
-    page.getByRole("button", { name: "Send enquiry" }).click(),
-  ]);
-  return Schema.decodeUnknownSync(SubmitInput)(request.postDataJSON());
-}
-
-async function readReceipt(page: Page) {
-  await expect(page.getByRole("heading", { name: "Request received" })).toBeVisible();
-  await expect(page.locator("output")).toHaveText(/\S/u);
-  return page.locator("output").innerText();
-}
-
-async function inbox(staff: APIRequestContext) {
-  const response = await staff.get("/submissions");
-  return Schema.decodeUnknownSync(Schema.Array(Submission))(await response.json());
-}
-
-async function openEnquiry(staff: APIRequestContext, receipt: string) {
-  const response = await staff.get(`/submissions/${receipt}`);
-  return Schema.decodeUnknownSync(SubmissionDetail)(await response.json());
-}
-
-async function publishPreference(staff: APIRequestContext) {
-  const path = "/forms/group-enquiry/draft";
-  const response = await staff.get(path);
-  const draft = Schema.decodeUnknownSync(Draft)(await response.json());
-  const save = await staff.put(path, {
-    data: { version: draft.version, questions: [...draft.questions, preference] },
-  });
-  const saved = Schema.decodeUnknownSync(DraftResult)(await save.json());
-  if (saved.status !== "saved") throw new Error(`Couldn't save draft: ${saved.status}`);
-  const published = await staff.post("/forms/group-enquiry/publish", {
-    data: { version: saved.draft.version },
-  });
-  expect(await published.json()).toMatchObject({ status: "published" });
-}
 
 test("a lost reply survives a question change and failed email delivery", async ({
   weekendWalks,

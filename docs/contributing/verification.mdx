@@ -61,3 +61,11 @@ Run the [adapter tests](/capabilities/payments#test-every-adapter) with every pa
 Take a site that uses the previous version of the SDK and has a workflow in progress. Upgrade the Runtime first and then the site. Repeat with a second site in the opposite order.
 
 During a data migration, stop the job partway through and edit one of the records before resuming it. The edit, the running workflow, and all earlier bookings must survive. If the upgrade is incompatible, it must stop before it goes live.
+
+## Private Forms deployment results
+
+On 23 December 2026 we deployed the same two Weekend Walks builds to a standalone site, two private managed projects and one managed preview. Each environment used a distinct D1 database and a simulated email provider. The test submitted five enquiries per environment with matching keys and different answers. Staff published a time preference, then we changed the site heading and rolled it back. Pages held open across both switches retrieved their original assets, revalidated the server function and submitted successfully. Staff retrieved the five matching receipts in each environment.
+
+A first standalone rollout exposed a propagation delay. An HTTP success and a reachable Runtime could both come from the previous build. The publisher now checks the site build ID, Runtime identity and the bytes of browser scripts and styles before reporting success. These checks cannot rule out transient differences between regions.
+
+The managed test also retrieved the original source and verified that staff and another project's owner could not download it. See the [routing decision](/decisions#route-managed-sites-by-hostname) for the binding checks. These results apply to private Forms sites only. We have not verified production email delivery, custom domains, payment hooks, anonymous previews, or fleet costs.

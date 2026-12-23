@@ -72,7 +72,7 @@ A returned RPC object could share one request context across calls. Revisit that
 
 ## Route managed sites by hostname
 
-In Pakshi Cloud, the dispatcher works out the name of the Site Worker directly from the hostname. The preferred path needs no routing lookup and remains available during a control plane outage.
+The private host uses the [conditional R2 route](/operations/hosting#the-fallback-route-records-in-r2). The dispatcher looks up a hostname in R2 and calls an immutable Site Worker. A late upload cannot change the active route. We accepted the extra read because the Workers for Platforms upload alone cannot provide the conditional switch. The control API is outside the request path.
 
 We also considered these alternatives.
 
@@ -80,7 +80,7 @@ We also considered these alternatives.
 - **A short-lived cache** helps very little for quiet sites, because most visits find it empty.
 - **Hostname metadata** attached by Cloudflare needs an Enterprise plan.
 
-**What would change this.** A delayed upload that can undo a rollback requires [conditional release switching in R2](/operations/hosting#the-fallback-route-records-in-r2). If the deployed binding loses the Runtime identity, test a [connection scoped to each request](/operations/hosting#verify-the-runtime-connection). Either failure can occur independently.
+**Live results.** On 23 December 2026 the private host served the same two builds as standalone hosting. Two managed projects and a preview each received only their own enquiries. The binding inspection API omitted service properties, but the deployed gateway received them. Before switching the route, the control Worker checks a fresh response derived from a per-upload nonce and the Runtime identity. A missing identity, the other project's Runtime, a preview identity at the production gateway and a stale deployment number all failed activation. The private host still needs the broader [launch checks](/contributing/verification) before it opens to other teams.
 
 ## Save follow-up work in the database before queueing it
 
