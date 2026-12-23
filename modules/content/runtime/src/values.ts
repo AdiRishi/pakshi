@@ -7,13 +7,30 @@ import {
   type Value,
   type Values,
 } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
+
+export function requireField(fields: Fields, name: string) {
+  const field = fields[name];
+  if (!field || !Object.hasOwn(fields, name)) throw new Error("Unknown content field");
+  return field;
+}
+
+export function storedValues(fields: Fields, data: Values): Values {
+  return Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [
+      storageKey(name, requireField(fields, name)),
+      value,
+    ]),
+  );
+}
 
 export function visibleValues(fields: Fields, data: Values, localized?: boolean): Values {
   return Object.fromEntries(
-    Object.entries(fields).flatMap(([key, field]) => {
+    Object.entries(fields).flatMap(([name, field]) => {
       if (localized !== undefined && Boolean(field.localized) !== localized) return [];
+      const key = storageKey(name, field);
       const value = Object.hasOwn(data, key) ? data[key] : undefined;
-      return value !== undefined ? [[key, value]] : [];
+      return value !== undefined ? [[name, value]] : [];
     }),
   );
 }

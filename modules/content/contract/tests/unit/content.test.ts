@@ -27,6 +27,21 @@ it("rejects a field that would be overwritten when expanding an entry reference"
   expect(() => validateConfig(config)).toThrow(/relatedIds/u);
 });
 
+it("requires distinct, valid storage keys on top-level fields", () => {
+  const meetingPoint = { type: "text" } as const;
+  const startLocation = { ...meetingPoint, key: "meetingPoint" };
+  for (const fields of [
+    { meetingPoint, startLocation },
+    { startLocation, destination: { ...meetingPoint, key: "MeetingPoint" } },
+    { startLocation: { ...meetingPoint, key: "start.location" } },
+    { startLocation: { ...meetingPoint, key: "constructor" } },
+    { route: { type: "group", fields: { startLocation } } },
+    { route: { type: "blocks", blocks: { stop: { startLocation } } } },
+  ] satisfies Fields[]) {
+    expect(() => validateConfig(walks(fields))).toThrow(/walks\./u);
+  }
+});
+
 it("rejects two locale identifiers that name the same translation", () => {
   expect(() =>
     validateConfig({ ...walks({ title: { type: "text" } }), locales: ["en", "fr-FR", "fr-fr"] }),

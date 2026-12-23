@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Draft, DraftPage, DraftQuery, Fields, Revision } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -7,8 +8,12 @@ import { decodeValues, digest, table } from "./schema.js";
 import { visibleValues } from "./values.js";
 
 export function versionOf(version: string, locale: string, fields: Fields) {
-  // The schema plan fixes each key's meaning. Labels and order can still change.
-  return digest(JSON.stringify([version, locale, Object.keys(fields).sort()]));
+  // Preserve existing review tokens unless the name or its storage identity changes.
+  const names = Object.entries(fields).map(([name, field]) => {
+    const key = storageKey(name, field);
+    return key === name ? name : name + ":" + key;
+  });
+  return digest(JSON.stringify([version, locale, names.sort()]));
 }
 
 export interface DraftRow {
@@ -107,7 +112,9 @@ export function draftQueries(db: D1Database) {
         WHERE f.key IN (SELECT value FROM json_each(?)) AND instr(lower(v.atom), lower(?))
         UNION ALL SELECT 1 FROM json_each(t.data) f, json_tree(json_quote(f.value)) v
         WHERE f.key IN (SELECT value FROM json_each(?)) AND instr(lower(v.atom), lower(?))))`;
-      const keys = JSON.stringify(Object.keys(fields));
+      const keys = JSON.stringify(
+        Object.entries(fields).map(([name, field]) => storageKey(name, field)),
+      );
       params.push(search, keys, search, keys, search);
     }
     const page = await db

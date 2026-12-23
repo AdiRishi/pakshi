@@ -55,6 +55,53 @@ async function publish(collection: string, data: Values) {
   return saved(await content.publish(collection, decision(draft), actor));
 }
 
+it("keeps the same single and ordered references under each build's field names", async () => {
+  const lee = await publish("leaders", { name: "Lee" });
+  const kim = await publish("leaders", { name: "Kim" });
+  const walk = await publish("walks", { leader: lee.id, guides: [kim.id, lee.id] });
+  const renamed = makeContent(env.DB, {
+    ...config,
+    collections: {
+      leaders: {
+        publishing: true,
+        fields: { displayName: { type: "text", key: "name", localized: true } },
+      },
+      walks: {
+        publishing: true,
+        fields: {
+          host: { type: "reference", collection: "leaders", key: "leader" },
+          helpers: { type: "reference", collection: "leaders", many: true, key: "guides" },
+        },
+        indexes: [["host"]],
+      },
+    },
+  });
+  await renamed.initialize();
+  const page = await renamed.list("walks", {
+    where: { host: lee.id, helpers: kim.id },
+    include: { host: true, helpers: true },
+  });
+  expect(page.items).toMatchObject([
+    {
+      id: walk.id,
+      data: {
+        hostId: lee.id,
+        host: { data: { displayName: "Lee" } },
+        helpersIds: [kim.id, lee.id],
+        helpers: [{ data: { displayName: "Kim" } }, { data: { displayName: "Lee" } }],
+      },
+    },
+  ]);
+  const draft = await renamed.draft("walks", walk.id, "en");
+  assert(draft);
+  const edited = saved(
+    await renamed.save("walks", { ...draft, data: { host: kim.id, helpers: [lee.id] } }, actor),
+  );
+  saved(await renamed.publish("walks", edited, actor));
+  const previous = await content.list("walks", { where: { leader: kim.id, guides: lee.id } });
+  expect(previous.items[0]?.data).toEqual({ leaderId: kim.id, guidesIds: [lee.id] });
+});
+
 it("resolves the visible translation before searching and respects an explicit withdrawal", async () => {
   const { id } = await publish("walks", { title: "The harbour" });
   const draft = await content.draft("walks", id, "fr");

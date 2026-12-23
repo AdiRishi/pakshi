@@ -11,11 +11,12 @@ import {
   type Value,
   type Values,
 } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { column, decodeValues, digest, table } from "./schema.js";
-import { visibleValues } from "./values.js";
+import { requireField, visibleValues } from "./values.js";
 
 const decodeQuery = Schema.decodeUnknownSync(Query, { onExcessProperty: "error" });
 const decodeCursor = Schema.decodeSync(
@@ -50,12 +51,6 @@ function visible(collection: string, locales: readonly string[]) {
   return `(SELECT * FROM ${source} live WHERE live.withdrawn = 0 AND ${selected})`;
 }
 
-function requireField(fields: Fields, name: string) {
-  const field = fields[name];
-  if (!field || !Object.hasOwn(fields, name)) throw new Error("Unknown content field");
-  return field;
-}
-
 function scalar(field: Field, value: string | number | boolean) {
   switch (field.type) {
     case "number":
@@ -86,7 +81,8 @@ function filters(
     const field = requireField(fields, name);
     const value = where[name];
     if (value === undefined) throw new Error("Undefined content filter");
-    const col = "p." + column(name);
+    const key = storageKey(name, field);
+    const col = "p." + column(key);
     if (field.type === "reference") {
       if (!Predicate.isString(value)) throw new Error("Expected a referenced entry ID");
       const id = bind(value);
@@ -96,7 +92,7 @@ function filters(
         field.many
           ? `EXISTS (SELECT 1 FROM content_links l
         WHERE l.collection = ${bind(collection)} AND l.id = p.id AND l.locale = p.locale
-          AND l.field = ${bind(name)} AND l.target = ${id})`
+          AND l.field = ${bind(key)} AND l.target = ${id})`
           : `${col} = ${id}`,
       );
     } else if (Predicate.isObject(value)) {
@@ -113,10 +109,10 @@ function filters(
 
 function ordering(fields: Fields, orderBy: Query["orderBy"]) {
   const order: Order[] = [];
-  for (const [key, direction] of Object.entries(orderBy ?? {})) {
-    const field = requireField(fields, key);
+  for (const [name, direction] of Object.entries(orderBy ?? {})) {
+    const field = requireField(fields, name);
     if (field.type === "reference" || !isScalar(field)) throw new Error("Unsupported sort field");
-    order.push({ name: column(key), direction });
+    order.push({ name: column(storageKey(name, field)), direction });
   }
   order.push({ name: "id", direction: "asc" });
   return order;

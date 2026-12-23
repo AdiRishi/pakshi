@@ -91,7 +91,7 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
   let storage: Collection | undefined;
   async function projectionFor(data: Values) {
     if (!storage && Object.keys(data).some((key) => !Object.hasOwn(fields, key)))
-      storage = await storedCollection(db, name, collection);
+      storage = await storedCollection(db, name);
     return storage ?? collection;
   }
 
