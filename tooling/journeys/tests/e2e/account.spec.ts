@@ -103,7 +103,10 @@ test("retrying a booking in a stale tab cannot book for the next visitor", async
   await expect(account.getByText("You haven't requested a date yet.")).toBeVisible();
 
   await page.unroute("**/__pakshi/auth/session");
+  await page.route("**/__pakshi/auth/verify-code", (route) => route.abort(), { times: 1 });
   await signInVisitor(page, run.staff, first);
+  await expect(page.getByText(/couldn't check the code/u)).toBeVisible();
+  await page.getByLabel("Your six-digit code", { exact: true }).press("Enter");
   await retry.click();
   await page.getByRole("link", { name: "See my bookings" }).click();
   await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toHaveCount(1);
