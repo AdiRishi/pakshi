@@ -19,165 +19,184 @@ Use this reference to find a home for a change. It describes the planned reposit
 
 For import and distribution rules, see [where a change belongs](/contributing/workspaces). In the inventory, `@repo/` denotes a private workspace. Other names describe intended distributions and imply no registry availability. The current specification lives in `docs/`. The proposed documentation application would serve versioned product guides.
 
-<details>
-<summary>View the proposed folder tree</summary>
+## Browse the proposed folders
 
-```text
-pakshi/
-├── apps/
-│   ├── cli/
-│   ├── cloud-api/
-│   ├── cloud-builder/
-│   ├── cloud-jobs/
-│   ├── cloud-publisher/
-│   ├── console/
-│   ├── create-pakshi/
-│   ├── dispatch/
-│   ├── docs/
-│   ├── outbound/
-│   ├── sdk-gateway/
-│   ├── studio/
-│   └── workflow-host/
-├── cloud/
-│   ├── builds/
-│   ├── catalogue/
-│   ├── client/
-│   ├── contract/
-│   ├── domains/
-│   ├── limits/
-│   ├── operations/
-│   ├── previews/
-│   ├── projects/
-│   ├── recovery/
-│   ├── releases/
-│   ├── source/
-│   ├── staff/
-│   ├── store/
-│   ├── telemetry/
-│   ├── transfers/
-│   └── usage/
-├── examples/
-│   └── abhyas/
-├── infra/
-├── modules/
-│   ├── access/
-│   │   ├── contract/
-│   │   ├── runtime/
-│   │   ├── service/
-│   │   └── site/
-│   ├── auth/
-│   │   ├── contract/
-│   │   ├── runtime/
-│   │   └── site/
-│   ├── commerce/
-│   │   ├── carts/
-│   │   ├── catalogue/
-│   │   ├── contract/
-│   │   ├── fulfilment/
-│   │   ├── inventory/
-│   │   ├── runtime/
-│   │   └── site/
-│   ├── content/
-│   │   ├── contract/
-│   │   ├── runtime/
-│   │   └── site/
-│   ├── customers/
-│   │   ├── runtime/
-│   │   └── service/
-│   ├── email/
-│   │   ├── runtime/
-│   │   └── service/
-│   ├── forms/
-│   │   ├── contract/
-│   │   ├── runtime/
-│   │   └── site/
-│   ├── media/
-│   │   ├── contract/
-│   │   ├── runtime/
-│   │   └── site/
-│   ├── orders/
-│   │   ├── contract/
-│   │   ├── runtime/
-│   │   └── site/
-│   ├── payments/
-│   │   ├── checkout/
-│   │   ├── contract/
-│   │   ├── quotes/
-│   │   ├── runtime/
-│   │   ├── service/
-│   │   └── site/
-│   └── subscriptions/
-│       ├── contract/
-│       ├── runtime/
-│       └── site/
-├── packages/
-│   ├── agent-guides/
-│   ├── bindings/
-│   ├── cli-session/
-│   ├── contract-generator/
-│   ├── d1/
-│   ├── database/
-│   ├── deploy/
-│   ├── deployment-plan/
-│   ├── diagnostics/
-│   ├── editing/
-│   ├── fields/
-│   ├── hostnames/
-│   ├── jobs/
-│   ├── local-dev/
-│   ├── migrations/
-│   ├── module-plan/
-│   ├── pakshi/
-│   ├── permissions/
-│   ├── postgres/
-│   ├── protocol/
-│   ├── provision/
-│   ├── publish-worker/
-│   ├── queries/
-│   ├── records/
-│   ├── release-format/
-│   ├── runtime/
-│   ├── runtime-assembly/
-│   ├── runtime-context/
-│   ├── runtime-packages/
-│   ├── runtime-rpc/
-│   ├── runtime-worker/
-│   ├── scheduler/
-│   ├── schema-plan/
-│   ├── sdk-client/
-│   ├── sign-in/
-│   ├── site-build/
-│   ├── site-callbacks/
-│   ├── site-config/
-│   ├── staff/
-│   ├── staff-api/
-│   ├── standalone/
-│   ├── standalone-staff/
-│   ├── ui/
-│   ├── vite/
-│   └── workflow-protocol/
-├── providers/
-│   ├── email/
-│   ├── mips/
-│   ├── r2/
-│   ├── razorpay/
-│   ├── stripe/
-│   ├── test-inbox/
-│   └── test-payments/
-├── studio/
-│   ├── commerce/
-│   ├── content/
-│   ├── inbox/
-│   ├── records/
-│   └── shell/
-└── tooling/
-    ├── journeys/
-    ├── package-checks/
-    ├── testing/
-    └── typescript-config/
-```
+Expand a directory to locate its workspaces. The tables below describe their responsibilities.
 
-</details>
+<Tree>
+  <Tree.Folder name="pakshi" defaultOpen>
+    <Tree.Folder name="apps">
+      <Tree.Folder name="cli" openable={false} />
+      <Tree.Folder name="cloud-api" openable={false} />
+      <Tree.Folder name="cloud-builder" openable={false} />
+      <Tree.Folder name="cloud-jobs" openable={false} />
+      <Tree.Folder name="cloud-publisher" openable={false} />
+      <Tree.Folder name="console" openable={false} />
+      <Tree.Folder name="create-pakshi" openable={false} />
+      <Tree.Folder name="dispatch" openable={false} />
+      <Tree.Folder name="docs" openable={false} />
+      <Tree.Folder name="outbound" openable={false} />
+      <Tree.Folder name="sdk-gateway" openable={false} />
+      <Tree.Folder name="studio" openable={false} />
+      <Tree.Folder name="workflow-host" openable={false} />
+    </Tree.Folder>
+    <Tree.Folder name="cloud">
+      <Tree.Folder name="builds" openable={false} />
+      <Tree.Folder name="catalogue" openable={false} />
+      <Tree.Folder name="client" openable={false} />
+      <Tree.Folder name="contract" openable={false} />
+      <Tree.Folder name="domains" openable={false} />
+      <Tree.Folder name="limits" openable={false} />
+      <Tree.Folder name="operations" openable={false} />
+      <Tree.Folder name="previews" openable={false} />
+      <Tree.Folder name="projects" openable={false} />
+      <Tree.Folder name="recovery" openable={false} />
+      <Tree.Folder name="releases" openable={false} />
+      <Tree.Folder name="source" openable={false} />
+      <Tree.Folder name="staff" openable={false} />
+      <Tree.Folder name="store" openable={false} />
+      <Tree.Folder name="telemetry" openable={false} />
+      <Tree.Folder name="transfers" openable={false} />
+      <Tree.Folder name="usage" openable={false} />
+    </Tree.Folder>
+    <Tree.Folder name="examples">
+      <Tree.Folder name="abhyas" openable={false} />
+    </Tree.Folder>
+    <Tree.Folder name="infra" openable={false} />
+    <Tree.Folder name="modules">
+      <Tree.Folder name="access">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="auth">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="commerce">
+        <Tree.Folder name="carts" openable={false} />
+        <Tree.Folder name="catalogue" openable={false} />
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="fulfilment" openable={false} />
+        <Tree.Folder name="inventory" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="content">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="customers">
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="email">
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="forms">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="media">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="orders">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="payments">
+        <Tree.Folder name="checkout" openable={false} />
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="quotes" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="subscriptions">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+    </Tree.Folder>
+    <Tree.Folder name="packages">
+      <Tree.Folder name="agent-guides" openable={false} />
+      <Tree.Folder name="bindings" openable={false} />
+      <Tree.Folder name="cli-session" openable={false} />
+      <Tree.Folder name="contract-generator" openable={false} />
+      <Tree.Folder name="d1" openable={false} />
+      <Tree.Folder name="database" openable={false} />
+      <Tree.Folder name="deploy" openable={false} />
+      <Tree.Folder name="deployment-plan" openable={false} />
+      <Tree.Folder name="diagnostics" openable={false} />
+      <Tree.Folder name="editing" openable={false} />
+      <Tree.Folder name="fields" openable={false} />
+      <Tree.Folder name="hostnames" openable={false} />
+      <Tree.Folder name="jobs" openable={false} />
+      <Tree.Folder name="local-dev" openable={false} />
+      <Tree.Folder name="migrations" openable={false} />
+      <Tree.Folder name="module-plan" openable={false} />
+      <Tree.Folder name="pakshi" openable={false} />
+      <Tree.Folder name="permissions" openable={false} />
+      <Tree.Folder name="postgres" openable={false} />
+      <Tree.Folder name="protocol" openable={false} />
+      <Tree.Folder name="provision" openable={false} />
+      <Tree.Folder name="publish-worker" openable={false} />
+      <Tree.Folder name="queries" openable={false} />
+      <Tree.Folder name="records" openable={false} />
+      <Tree.Folder name="release-format" openable={false} />
+      <Tree.Folder name="runtime" openable={false} />
+      <Tree.Folder name="runtime-assembly" openable={false} />
+      <Tree.Folder name="runtime-context" openable={false} />
+      <Tree.Folder name="runtime-packages" openable={false} />
+      <Tree.Folder name="runtime-rpc" openable={false} />
+      <Tree.Folder name="runtime-worker" openable={false} />
+      <Tree.Folder name="scheduler" openable={false} />
+      <Tree.Folder name="schema-plan" openable={false} />
+      <Tree.Folder name="sdk-client" openable={false} />
+      <Tree.Folder name="sign-in" openable={false} />
+      <Tree.Folder name="site-build" openable={false} />
+      <Tree.Folder name="site-callbacks" openable={false} />
+      <Tree.Folder name="site-config" openable={false} />
+      <Tree.Folder name="staff" openable={false} />
+      <Tree.Folder name="staff-api" openable={false} />
+      <Tree.Folder name="standalone" openable={false} />
+      <Tree.Folder name="standalone-staff" openable={false} />
+      <Tree.Folder name="ui" openable={false} />
+      <Tree.Folder name="vite" openable={false} />
+      <Tree.Folder name="workflow-protocol" openable={false} />
+    </Tree.Folder>
+    <Tree.Folder name="providers">
+      <Tree.Folder name="email" openable={false} />
+      <Tree.Folder name="mips" openable={false} />
+      <Tree.Folder name="r2" openable={false} />
+      <Tree.Folder name="razorpay" openable={false} />
+      <Tree.Folder name="stripe" openable={false} />
+      <Tree.Folder name="test-inbox" openable={false} />
+      <Tree.Folder name="test-payments" openable={false} />
+    </Tree.Folder>
+    <Tree.Folder name="studio">
+      <Tree.Folder name="commerce" openable={false} />
+      <Tree.Folder name="content" openable={false} />
+      <Tree.Folder name="inbox" openable={false} />
+      <Tree.Folder name="records" openable={false} />
+      <Tree.Folder name="shell" openable={false} />
+    </Tree.Folder>
+    <Tree.Folder name="tooling">
+      <Tree.Folder name="journeys" openable={false} />
+      <Tree.Folder name="package-checks" openable={false} />
+      <Tree.Folder name="testing" openable={false} />
+      <Tree.Folder name="typescript-config" openable={false} />
+    </Tree.Folder>
+  </Tree.Folder>
+</Tree>
 
 ## Applications
 

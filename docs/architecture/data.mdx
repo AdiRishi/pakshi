@@ -7,7 +7,7 @@ A course has a title, an instructor, and a series of sections. A booking refers 
 
 ## Declare the record once
 
-```ts
+```ts title="Course collection"
 const courses = collection({
 	publishing: true,
 	fields: {
@@ -31,7 +31,7 @@ The default is one D1 database per environment. An operator can choose Postgres 
 
 ## Query visible records
 
-```ts
+```ts title="Upcoming courses by instructor"
 const page = await site.content.courses.list({
 	where: { instructor: instructorId, startsAt: { gte: asOf } },
 	orderBy: { startsAt: "asc" },
@@ -50,7 +50,7 @@ The two indexes answer different questions. The first orders courses for one ins
 
 A booking coordinator can confirm a date only if the request is still pending and includes that date. The application checks its own rules in a server function using a verified staff identity. The Runtime protects the final write.
 
-```ts
+```ts title="Confirm the reviewed booking" {2}
 return site.data.bookings.update(booking.id, {
 	ifVersion: reviewedVersion,
 	changes: { status: "confirmed", confirmedDate: date },
@@ -65,10 +65,18 @@ Publication, confirmation, and deletion apply only to the reviewed version. Neve
 
 ## Protect the last seat
 
-A version check on a booking cannot protect capacity shared by all bookings. The owner of availability must make capacity part of its write condition. Use an atomic increment or decrement for a counter. A retry of a bare decrement can take a second seat, so a reservation also needs a stable request identity and receipt.
+A version check on a booking cannot protect capacity shared by all bookings. The owner of availability must make capacity part of its write condition.
 
-On D1, use a conditional statement or an atomic batch of known writes. A predicate that matches zero rows does not abort a batch. Guard the whole outcome so the booking and capacity change succeed together. A failure must leave the last seat available or assigned exactly once.
+| What must hold | Write strategy |
+| --- | --- |
+| Staff confirm the booking they reviewed. | Check the booking version in the update. |
+| Concurrent adjustments to a counter add up. | Increment or decrement the stored value atomically. |
+| Retrying a reservation cannot take a second seat. | Bind a stable request ID to the reservation and its receipt. Commit the booking and capacity change together. |
 
-The SDK makes no promise of arbitrary transactions across site code. If a feature needs serial coordination beyond these operations, it can own the relevant state inside a SQLite-backed Durable Object. A lock around independent D1 writes cannot roll back partial work.
+<Callout type="warning" title="An update can succeed without changing a row">
+  On D1, a condition that matches zero rows does not abort a batch. Guard the whole reservation so a failed capacity check cannot leave a booking behind.
+</Callout>
+
+The Runtime can use a conditional statement or an atomic batch of known writes. The SDK makes no promise of arbitrary transactions across site code. If a feature needs serial coordination beyond these operations, it can own the relevant state inside a SQLite-backed Durable Object. A lock around independent D1 writes cannot roll back partial work.
 
 For changes to an existing declaration, see [schema changes and upgrades](/architecture/migrations).

@@ -19,9 +19,19 @@ During development, apply compatible additions only to the local database. Retai
 
 At release time, compare the final schema with the deployed schema. A field added and removed entirely during development needs no production migration. Carry forward explicit transformations since the deployed revision. Rehearse both a clean install and the upgrade with representative data, including writes from old code.
 
-Field names alone cannot establish a rename. When identity is ambiguous, the release check should give the site author a decision they can resolve in source.
+The site author renames `instructor`. The source change alone cannot tell the planner whether `teacher` should inherit the old values.
 
-```text
+<Diff
+  lang="ts"
+  old={`instructor: text(),
+`}
+  new={`teacher: text(),
+`}
+/>
+
+The same release adds an optional summary. That addition can proceed without a mapping. The rename affects existing records, so the release check must show the consequences and pause.
+
+```text title="Release check"
 Courses, 312 records
   summary      New optional field
   instructor   Removed field with 286 stored values
@@ -46,7 +56,11 @@ A migration can succeed on today's rows and still break tomorrow's write. For ex
 
 ## Protect references during a rebuild
 
-A D1 table rebuild can trigger `ON DELETE CASCADE` when the old table is dropped, even with foreign key checks deferred. Recreating the same parent ID will not restore the child rows. Review the affected relationships before rebuilding a table and check that dependent records survive. Across independent owners, store stable IDs and handle deletion explicitly.
+<Callout type="warning" title="Dropping a table can delete related records">
+  A D1 table rebuild can trigger `ON DELETE CASCADE` when the old table is dropped, even with foreign key checks deferred. Recreating the same parent ID will not restore the child rows.
+</Callout>
+
+Review the affected relationships before rebuilding a table and check that dependent records survive. Across independent owners, store stable IDs and handle deletion explicitly.
 
 ## Apply and resume
 

@@ -27,7 +27,7 @@ Media owns uploads and immutable object keys. The host supplies object storage t
 
 ## Publish a specific revision
 
-```ts
+```ts title="Staff client"
 await staff.content.courses.publish(courseId, {
 	ifVersion: reviewedVersion,
 })

@@ -19,7 +19,7 @@ For example, a webhook receiver can verify a signed event, enqueue it and acknow
 
 Consider a site function that creates a study plan when a purchase clears.
 
-```ts
+```ts title="Site handler for checkout.paid" {3}
 export default on("checkout.paid", async ({ checkout, site }) => {
 	if (checkout.offer !== "guided-course") return
 	await site.data.plans.createIfAbsent(checkout.id, {
@@ -29,11 +29,42 @@ export default on("checkout.paid", async ({ checkout, site }) => {
 })
 ```
 
-The Runtime records a delivery for the registered handler in the environment's database. The record identifies the business operation, handler, event version, and attempt state. This is the transactional outbox. The queue only needs to tell a trusted consumer which environment has work waiting.
+The Runtime saves the payment and delivery `D` together in the environment's database. The delivery records the business operation, handler, event version, and attempt state. This is the transactional outbox. The queue only needs to tell a trusted consumer which environment has work waiting.
 
-The consumer asks that Runtime to claim due deliveries for a limited time. Each site handler runs with a fresh SDK context in the correct Site Worker. It has no browser session. A successful reply completes the delivery. A lost reply leaves it eligible for another attempt after the claim expires.
+The consumer asks the Runtime to claim due deliveries for a limited time. The handler runs in the Site Worker with a fresh SDK context and no browser session. Here the first attempt saves the study plan, but the reply never arrives.
 
-**Delivery can repeat.** Reuse the delivery identity across attempts. Use a business key for a result that must exist once. In the example, replacing an existing plan on retry would erase completed lessons. An external effect needs its own idempotency or reconciliation strategy.
+```mermaid
+---
+config:
+  sequence:
+    width: 96
+    height: 38
+    actorMargin: 30
+    diagramMarginX: 8
+    messageMargin: 20
+    mirrorActors: false
+---
+sequenceDiagram
+    accTitle: A delivery survives a lost reply
+    accDescr: The Runtime saves the payment and pending delivery D before notifying the queue. When the first reply is lost, a second attempt finds the existing plan and completes the same delivery.
+    participant Q as Queue
+    participant R as Runtime
+    participant S as Site handler
+    Note over R: Save payment + D
+    R-)Q: Work waiting
+    Q->>R: Run due work
+    Note over R: Claim D
+    R->>S: Deliver D
+    S->>R: Save if absent
+    S--xR: Reply lost
+    Note over R: Claim expires
+    R->>S: Retry D
+    S->>R: Save if absent
+    S-->>R: Success
+    Note over R: Complete D
+```
+
+**Only a successful reply completes the delivery.** When the claim expires, the Runtime can retry `D`. The handler uses the checkout ID to preserve the existing plan. Replacing it would erase completed lessons. An external effect needs its own idempotency or reconciliation strategy.
 
 ### Recovery and fairness
 

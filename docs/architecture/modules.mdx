@@ -7,7 +7,7 @@ Enabling Forms lets a site collect submissions. It need not install a mail servi
 
 ## A site declares capabilities
 
-```ts
+```ts pakshi.config.ts {8}
 import { defineSite } from "pakshi"
 import { forms } from "@pakshi/forms"
 import { groupEnquiry } from "./src/forms/group-enquiry"
@@ -42,7 +42,7 @@ The contract drives validation and the public declarations. Use Effect v4 schema
 
 ### Infer the site-specific client
 
-```ts
+```ts title="Infer the site client"
 import type { Client } from "pakshi"
 import type config from "./pakshi.config"
 

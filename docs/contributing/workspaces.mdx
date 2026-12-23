@@ -33,23 +33,32 @@ Applications are build or deployment targets. Shared behaviour belongs in a libr
 
 Keep a small package flat. Group operations by subject as the package grows. Keep a decision with the code responsible for enforcing it. For example, Subscriptions owns the date a membership ends. Access owns the combined effect of all grants.
 
-```text
-modules/subscriptions/
-├── contract/
-├── site/
-└── runtime/
-    ├── migrations/
-    ├── src/
-    │   ├── index.ts
-    │   └── membership/
-    │       ├── active-period.ts
-    │       └── reconcile-access.ts
-    ├── tests/
-    │   ├── tsconfig.json
-    │   ├── unit/membership/active-period.test.ts
-    │   └── integration/membership/reconcile-access.test.ts
-    └── tsconfig.json
-```
+<Tree>
+  <Tree.Folder name="modules/subscriptions" defaultOpen>
+    <Tree.Folder name="contract" openable={false} />
+    <Tree.Folder name="site" openable={false} />
+    <Tree.Folder name="runtime" defaultOpen>
+      <Tree.Folder name="migrations" openable={false} />
+      <Tree.Folder name="src" defaultOpen>
+        <Tree.File name="index.ts" />
+        <Tree.Folder name="membership" defaultOpen>
+          <Tree.File name="active-period.ts" />
+          <Tree.File name="reconcile-access.ts" />
+        </Tree.Folder>
+      </Tree.Folder>
+      <Tree.Folder name="tests" defaultOpen>
+        <Tree.File name="tsconfig.json" />
+        <Tree.Folder name="unit/membership" defaultOpen>
+          <Tree.File name="active-period.test.ts" />
+        </Tree.Folder>
+        <Tree.Folder name="integration/membership" defaultOpen>
+          <Tree.File name="reconcile-access.test.ts" />
+        </Tree.Folder>
+      </Tree.Folder>
+      <Tree.File name="tsconfig.json" />
+    </Tree.Folder>
+  </Tree.Folder>
+</Tree>
 
 Name files in kebab case and operations in camel case. Reserve `index.ts` for intended exports. Use direct imports inside a package and declared package exports between packages. A new file can stay next to its caller until it has a distinct responsibility.
 

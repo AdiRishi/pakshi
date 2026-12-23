@@ -15,7 +15,7 @@ The site owns the form's presentation and any customer-specific rules. Forms own
 
 The site defines which controls it can render and which fields its logic requires. The [module configuration](/architecture/modules#a-site-declares-capabilities) registers this definition under `group-enquiry`.
 
-```ts
+```ts src/forms/group-enquiry.ts
 import { defineForm } from "@pakshi/forms"
 
 export const groupEnquiry = defineForm({
@@ -37,7 +37,7 @@ Staff can save a draft, relabel questions, and add choices through the staff API
 
 On the first request, the site reads the published questions. The response includes the stable field IDs, controls, labels, choices, constraints, and revision. It excludes drafts and delivery settings.
 
-```ts
+```ts title="Read the published form"
 const form = await site.forms.get("group-enquiry")
 if (!form) return showUnavailable()
 return renderQuestions(form.questions, form.revision)
@@ -45,7 +45,7 @@ return renderQuestions(form.questions, form.revision)
 
 On submission, pass the revision that the visitor saw. Send answers keyed by field ID, including answers to questions added by staff. Never fetch a new revision to put on old answers.
 
-```ts
+```ts title="Submit the answers" {2-3}
 const result = await site.forms.submit("group-enquiry", {
 	revision: displayedRevision,
 	idempotencyKey: submissionKey,
@@ -70,15 +70,26 @@ The service binding identifies the environment. The site cannot pass a database,
 
 ## Decide what to accept
 
-Establish the [caller or guest credential](/system#how-a-request-carries-its-caller) and generate a key before the first write. Keep that key across a double-click, a timeout, and a retry of unchanged answers. Once the Runtime verifies the caller, resolve the request in this order.
+Establish the [caller or guest credential](/system#how-a-request-carries-its-caller) and generate a key before the first write. Keep that key across a double-click, a timeout, and a retry of unchanged answers.
 
-1. Look up the key within this environment and form. If the caller cannot prove ownership of an existing attempt, return `forbidden` without its details. An exact retry returns the original receipt, even if staff have since changed the form. A reused key with different input is a conflict.
-2. For a new attempt, check the displayed revision against the current published definition. If it changed, return the new questions. Keep compatible answers in the form for the visitor to review. A revised submission is a new attempt.
-3. Validate answers on the server. Return field errors without creating a submission. At commit, guard the revision and claim the key atomically so two simultaneous requests cannot both create a receipt.
+The Runtime verifies the caller and looks up the key within this environment and form. **Check for a retry before checking the form revision.** Staff may have published a new question after the first attempt succeeded.
+
+| First matching condition | Result | New submission |
+| --- | --- | --- |
+| Known key, ownership unproven | `forbidden` without submission details | No |
+| Known key, same caller and input | `accepted` with the original receipt | No |
+| Known key, same caller but different input | `conflict` | No |
+| New key, displayed revision out of date | `changed` with the new questions | No |
+| New key, invalid answers | `invalid` with field errors | No |
+| New key, all checks pass | `accepted` with a new receipt | Yes |
+
+If the form changed, preserve compatible answers for the visitor to review. A revised submission is a new attempt.
 
 ## Commit the result
 
-Store the answers and the form revision needed to interpret them. If notifications are enabled, record the delivery obligation in the same commit. A failed commit leaves neither an accepted enquiry nor a pending email. Return the receipt after commit. It identifies the submission without granting permission to read its contents.
+Validate the answers on the server. Guard the revision and claim the key atomically so simultaneous requests cannot both create a receipt. Store the answers and the form revision needed to interpret them. If notifications are enabled, record the delivery obligation in the same commit.
+
+A failed commit leaves neither an accepted enquiry nor a pending email. Return the receipt after commit. It identifies the submission without granting permission to read its contents.
 
 The authorised staff API lists submissions and opens one by its receipt. The public form operation exposes neither capability. The inbox must show the original answers after a field is relabelled or a site release is rolled back.
 
