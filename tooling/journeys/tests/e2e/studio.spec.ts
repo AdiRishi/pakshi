@@ -1,22 +1,16 @@
 import { readFile } from "node:fs/promises";
 
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { answers, fillEnquiry, readReceipt, send } from "../group-enquiry.ts";
 import { launch, test } from "../installed-site.ts";
 
-test("a site owner can archive and restore a guest enquiry in Studio", async ({
-  weekendWalks,
-  browser,
-  page,
-}) => {
-  const email = "owner@example.com";
-  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
-  const { site, staffURL, inviteFile } = run;
+const email = "owner@example.com";
+
+async function acceptInvitation(owner: Page, inviteFile: string | undefined) {
   if (!inviteFile) throw new Error("Missing Studio invitation");
   const invitation = (await readFile(inviteFile, "utf8")).trim();
   const password = crypto.randomUUID();
-  await using owner = await browser.newPage();
   await owner.goto(invitation).catch(() => {
     throw new Error("Could not open the Studio invitation.");
   });
@@ -25,6 +19,18 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await owner.getByLabel("Choose a password").fill(password);
   await owner.getByRole("button", { name: "Create account" }).click();
   await expect(owner.getByText("No requests yet")).toBeVisible();
+  return password;
+}
+
+test("a site owner can archive and restore a guest enquiry in Studio", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  const { site, staffURL, inviteFile } = run;
+  await using owner = await browser.newPage();
+  const password = await acceptInvitation(owner, inviteFile);
 
   await fillEnquiry(page, site);
   await send(page);
@@ -61,4 +67,29 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await owner.getByRole("button", { name: "Sign in" }).click();
   await enquiry.click();
   await expect(reference).toBeVisible();
+});
+
+test("previewing a new walk preserves its identity and shared fields when starting a translation", async ({
+  weekendWalks,
+  page,
+  context,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await page.getByRole("link", { name: "Walks", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Ferry walk");
+  await page.getByLabel("Web address", { exact: true }).fill("ferry-walk");
+  const opened = context.waitForEvent("page");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = await opened;
+  await expect(preview.getByRole("heading", { name: "Ferry walk" })).toBeVisible();
+  await preview.close();
+  await page.getByRole("link", { name: /French/ }).click();
+  await expect(page.getByLabel("Web address", { exact: true })).toHaveValue("ferry-walk");
+  await page.getByLabel("Title", { exact: true }).fill("Le bac");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /English/ }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
 });

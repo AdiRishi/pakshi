@@ -5,6 +5,7 @@ import {
   compareDrafts,
   describeTextChange,
   mergeDrafts,
+  settleConflict,
   stateOf,
   titleOf,
 } from "../../../src/content/entries.ts";
@@ -71,6 +72,23 @@ describe("two people editing one entry", () => {
       title: "Harbour Walk",
       meetingPoint: "Tower",
     });
+  });
+});
+
+describe("a save that finds a newer version", () => {
+  const onlyMyTranslation = [{ name: "title", changedBy: "me" }] as const;
+
+  it("carries on by itself when a colleague worked on another language", () => {
+    expect(settleConflict(fields, onlyMyTranslation, false)).toBe("retry");
+  });
+
+  it("asks before replacing a shared field that every language uses", () => {
+    expect(settleConflict(fields, [{ name: "slug", changedBy: "me" }], false)).toBe("ask");
+  });
+
+  it("never publishes without a new review, even when the drafts are identical", () => {
+    expect(settleConflict(fields, [], true)).toBe("review");
+    expect(settleConflict(fields, onlyMyTranslation, true)).toBe("ask");
   });
 });
 

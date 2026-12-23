@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { api, describeError } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 import { entryQuery, historyQuery, rememberDraft } from "./data.ts";
-import { compareDrafts, mergeDrafts, type Difference } from "./entries.ts";
+import { compareDrafts, mergeDrafts, settleConflict, type Difference } from "./entries.ts";
 import {
   decode,
   encode,
@@ -130,11 +130,11 @@ export function useEntryEditor({
     );
   }
 
-  /**
-   * `settle` allows a save to carry on after a conflict that nobody needs to resolve. A publication
-   * can't: a colleague may have withdrawn the entry without changing a word of it.
-   */
-  async function store(target: ContentDraft | undefined, mine: Inputs, settle: boolean) {
+  async function store(
+    target: ContentDraft | undefined,
+    mine: Inputs,
+    { publishing = false, retried = false } = {},
+  ): Promise<Change> {
     const change = await api.content.save(collection, {
       ...(target && { id: target.id, version: target.version }),
       locale,
@@ -149,20 +149,21 @@ export function useEntryEditor({
     if (change.status !== "conflict" || !target) return change;
 
     const latest = await readLatest(target);
-    if (!latest) return { status: "missing" } satisfies Change;
+    if (!latest) return { status: "missing" };
     const theirs = decode(fields, latest.data);
-    if (sameInputs(theirs, mine)) {
-      advance(latest);
-      return settle ? ({ status: "saved", draft: latest } satisfies Change) : change;
+    const differences = compareDrafts(decode(fields, target.data), mine, theirs);
+    switch (settleConflict(fields, differences, publishing)) {
+      case "adopt":
+        advance(latest);
+        return { status: "saved", draft: latest };
+      case "review":
+        advance(latest);
+        return change;
+      case "retry":
+        if (!retried && (await untouchedSince(target))) {
+          return store(latest, mine, { retried: true });
+        }
     }
-    const original = decode(fields, target.data);
-    const differences = compareDrafts(original, mine, theirs);
-    // Translators often work side by side. Saving another language moves this entry's version
-    // without touching anything on this screen.
-    const separate = differences.every(
-      ({ name, changedBy }) => changedBy === "me" && fields[name]?.localized,
-    );
-    if (separate && settle && (await untouchedSince(target))) return store(latest, mine, false);
     setConflict({ latest, theirs, differences });
     return change;
   }
@@ -190,12 +191,12 @@ export function useEntryEditor({
         if (!conflict) throw new Error("There is no conflict to resolve.");
         const merged = mergeDrafts(inputs, conflict.theirs, step.keepMine);
         setInputs(merged);
-        return store(conflict.latest, merged, true);
+        return store(conflict.latest, merged);
       }
       let target = base.draft;
       const ships = step.kind === "publish" || step.kind === "schedule";
       if (step.kind === "save" || !target || (ships && dirty)) {
-        const saved = await store(target, inputs, !ships);
+        const saved = await store(target, inputs, { publishing: ships });
         if (saved.status !== "saved") return saved;
         target = saved.draft;
       }
@@ -244,7 +245,7 @@ export function useEntryEditor({
     mutationFn: async (tab: PreviewTab) => {
       let target = base.draft;
       if (!target || dirty) {
-        const saved = await store(target, inputs, true);
+        const saved = await store(target, inputs);
         if (saved.status !== "saved") {
           tab.close();
           return;

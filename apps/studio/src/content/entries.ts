@@ -60,6 +60,24 @@ export function compareDrafts(base: Inputs, mine: Inputs, theirs: Inputs): Diffe
   });
 }
 
+/**
+ * Decides what a save does when someone else saved first. Translators often work side by side, and
+ * saving another language moves an entry's version without touching this one, so a plain save may
+ * retry. A publication never carries on by itself, because a colleague can withdraw an entry
+ * without changing a word of it.
+ */
+export function settleConflict(
+  fields: Fields,
+  differences: readonly Difference[],
+  publishing: boolean,
+) {
+  if (!differences.length) return publishing ? "review" : "adopt";
+  const separate = differences.every(
+    ({ name, changedBy }) => changedBy === "me" && fields[name]?.localized,
+  );
+  return separate && !publishing ? "retry" : "ask";
+}
+
 export function mergeDrafts(mine: Inputs, theirs: Inputs, keepMine: ReadonlySet<string>): Inputs {
   return Object.fromEntries(
     Object.entries(theirs).map(([name, input]) => [
