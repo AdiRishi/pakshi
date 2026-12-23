@@ -1607,12 +1607,15 @@ importers:
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/database':
+      '@repo/fulfilment':
         specifier: workspace:*
-        version: link:../../../packages/database
+        version: link:../fulfilment
       '@repo/product-catalogue':
         specifier: workspace:*
         version: link:../catalogue
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1661,9 +1664,6 @@ importers:
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*

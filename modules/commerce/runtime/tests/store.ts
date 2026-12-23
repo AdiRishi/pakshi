@@ -92,3 +92,61 @@ export const setup = Effect.fnUntraced(function* () {
     methodRevision,
   };
 });
+
+export const owner = { buyer: "guest:session-1", cartId: "weekend" };
+export const map = { variantId: variant.id, quantity: 1 };
+export const audio = { variantId: "audio", quantity: 1 };
+export const cart = {
+  ...owner,
+  ...create("save-cart"),
+  ...uk,
+  lines: [map],
+  delivery: { methodId: collection.id },
+};
+export const address = {
+  name: "Alex",
+  line1: "17 Orchard Road",
+  city: "London",
+  postalCode: "E1 2AB",
+  country: "GB",
+};
+export const shipping = {
+  ...collection,
+  ...create("postage"),
+  id: "postage",
+  label: "First class",
+  kind: "shipping",
+  amount: 250,
+} satisfies Commerce.SaveShipping;
+
+export const withAudio = Effect.fnUntraced(function* (
+  staff: ReturnType<typeof Commerce.makeCommerce>["staff"],
+) {
+  yield* saved(
+    staff.saveProduct({ ...product, ...create("walk"), id: "walk", title: "Harbour Loop" }),
+  );
+  yield* saved(
+    staff.saveVariant({
+      ...variant,
+      ...create("audio"),
+      id: audio.variantId,
+      productId: "walk",
+      title: "Audio",
+      fulfilment: { kind: "access", resource: "harbour-loop" },
+    }),
+  );
+  yield* saved(
+    staff.savePrice({
+      ...price,
+      ...create("price-audio"),
+      variantId: audio.variantId,
+      amount: 800,
+    }),
+  );
+});
+
+export const ready = Effect.fnUntraced(function* (action: Effect.Effect<Commerce.PrepareResult>) {
+  const result = yield* action;
+  if (result.status !== "ready") throw new Error(JSON.stringify(result));
+  return result.quote;
+});
