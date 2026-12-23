@@ -21,6 +21,7 @@ import {
   type StaffOrder,
   type StaffPayment,
   type StaffPage,
+  type WorkflowDetail,
 } from "@pakshi/staff";
 
 export async function previewChoices(staff: StaffClient, form: FormSummary) {
@@ -158,4 +159,15 @@ export async function invalidShopRequests({ commerce, orders, payments }: StaffC
     // @ts-expect-error Only Payments can verify an amount as refunded.
     refunded: 100,
   });
+}
+
+export async function approveOldest({ workflows }: StaffClient, before?: string) {
+  const { runs } = await workflows.list({ state: "open", ...(before && { before }) });
+  const oldest = runs.at(-1);
+  if (!oldest) return;
+  const run: WorkflowDetail = await workflows.get(oldest.id);
+  if (run.signals.some(({ type }) => type === "staff-decision")) return run.output;
+  // @ts-expect-error A signal needs an event type.
+  await workflows.signal(run.id, { payload: { approved: true } });
+  return workflows.signal(run.id, { type: "staff-decision", payload: { approved: true } });
 }

@@ -28,6 +28,9 @@ export interface WorkflowStart {
 }
 
 export interface WorkflowReport extends WorkflowRun {
+  readonly key: string;
+  /** Null for a run saved before the Runtime recorded start times. */
+  readonly startedAt: number | null;
   readonly status: "pending" | WorkflowStatus;
   readonly output?: Json;
   readonly issue:
@@ -37,6 +40,37 @@ export interface WorkflowReport extends WorkflowRun {
     | "sdk_unavailable"
     | "binding_unavailable"
     | null;
+}
+
+export interface WorkflowField {
+  readonly name: string;
+  readonly kind: "text" | "number" | "boolean";
+}
+
+export interface WorkflowDetail extends WorkflowReport {
+  readonly signals: readonly { readonly type: string; readonly delivered: boolean }[];
+  /** Signals sent to any run of this workflow, with the fields of an earlier payload. */
+  readonly knownSignals: readonly {
+    readonly type: string;
+    /** Null unless the payload was an object of plain values. */
+    readonly fields: readonly WorkflowField[] | null;
+  }[];
+}
+
+export interface WorkflowQuery {
+  readonly state?: "open" | "ended";
+  readonly before?: string;
+}
+
+export interface WorkflowList {
+  /** The workflows of the active release, with the fields of an earlier input. */
+  readonly workflows: readonly {
+    readonly name: string;
+    /** Null before the first start, or unless that input was an object of plain values. */
+    readonly fields: readonly WorkflowField[] | null;
+  }[];
+  /** Up to 50 runs, newest first. */
+  readonly runs: readonly WorkflowReport[];
 }
 
 export class InvalidWorkflow extends Error {}
@@ -53,6 +87,25 @@ const startSchema = z.strictObject({
   key: z.string().min(1).max(512),
   input: z.json(),
 });
+const querySchema = z.strictObject({
+  state: z.enum(["open", "ended"]).optional(),
+  before: z.uuidv4().optional(),
+});
+const plainFields = z.record(
+  z.string(),
+  z.union([
+    z.string().transform(() => "text" as const),
+    z.number().transform(() => "number" as const),
+    z.boolean().transform(() => "boolean" as const),
+  ]),
+);
+
+/** Describes a saved value without revealing its contents. */
+function describeFields(json: string): WorkflowField[] | null {
+  const { data } = plainFields.safeParse(JSON.parse(json));
+  return data ? Object.entries(data).map(([name, kind]) => ({ name, kind })) : null;
+}
+
 const signalSchema = z.strictObject({
   type: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,99}$/u),
   payload: z.json(),
@@ -71,16 +124,21 @@ function encode(value: Json) {
 
 const open = `status NOT IN ('${[...terminalStatuses].join("', '")}')`;
 const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sdk = ? AND ${open}`;
-const columns = "environment, id, name, revision, sdk, status, issue";
+const columns =
+  "environment, id, name, business_key AS key, revision, sdk, status, issue, started_at AS startedAt";
 
 export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
   environmentSchema.parse(environment);
 
   async function initialize() {
-    const deployment = db.prepare(
-      "SELECT 1 FROM pragma_table_info('workflow_catalogue') WHERE name = 'deployment'",
-    );
-    const schema = await db.batch([
+    const added = [
+      { table: "workflow_catalogue", column: "deployment", type: "INTEGER NOT NULL DEFAULT 0" },
+      { table: "workflow_runs", column: "started_at", type: "INTEGER" },
+    ].map(({ table, column, type }) => ({
+      present: db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").bind(table, column),
+      add: db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`),
+    }));
+    await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_catalogue (
         environment TEXT PRIMARY KEY, active TEXT NOT NULL, deployment INTEGER NOT NULL DEFAULT 0
       ) STRICT`),
@@ -88,7 +146,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
         revision TEXT NOT NULL, sdk TEXT NOT NULL, input TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending', issue TEXT, checked_at INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)
+        started_at INTEGER, PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)
       ) STRICT`),
       db.prepare(`CREATE INDEX IF NOT EXISTS workflow_recovery
         ON workflow_runs (environment, checked_at) WHERE ${open}`),
@@ -102,18 +160,14 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (environment, run_id, type),
         FOREIGN KEY (environment, run_id) REFERENCES workflow_runs (environment, id)
       ) STRICT`),
-      deployment,
     ]);
-    if (!schema.at(-1)?.results.length) {
+    for (const { present, add } of added) {
+      if (await present.first()) continue;
       try {
-        await db
-          .prepare(
-            "ALTER TABLE workflow_catalogue ADD COLUMN deployment INTEGER NOT NULL DEFAULT 0",
-          )
-          .run();
+        await add.run();
       } catch (error) {
         // Two initializers can both observe the old schema.
-        if (!(await deployment.first())) throw error;
+        if (!(await present.first())) throw error;
       }
     }
   }
@@ -251,12 +305,12 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     const value = encode(input);
     const [, found] = await db.batch<WorkflowReport & { input: string }>([
       db
-        .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input)
-        SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5
+        .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input, started_at)
+        SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5, ?7
         FROM workflow_catalogue, json_each(active) pin
         WHERE environment = ?1 AND pin.value ->> 'name' = ?3 AND (?6 IS NULL OR deployment = ?6)
         ON CONFLICT (environment, name, business_key) DO NOTHING`)
-        .bind(environment, crypto.randomUUID(), name, key, value, deployment ?? null),
+        .bind(environment, crypto.randomUUID(), name, key, value, deployment ?? null, Date.now()),
       db
         .prepare(`SELECT ${columns}, input FROM workflow_runs
         WHERE environment = ? AND name = ? AND business_key = ?`)
@@ -294,10 +348,69 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     return report && refresh(report, "recover");
   }
 
-  async function inspect(id: string) {
+  // A completed run shows that the site accepted its fields, so it is the better example.
+  async function list(query: WorkflowQuery = {}): Promise<WorkflowList> {
+    const { state, before } = querySchema.parse(query);
+    const { active } = await selection();
+    const [runs, inputs] = await Promise.all([
+      db
+        .prepare(`SELECT ${columns} FROM workflow_runs
+        WHERE environment = ?1 AND (?2 IS NULL OR (${open}) = ?2)
+          AND (?3 IS NULL OR rowid < (SELECT rowid FROM workflow_runs
+            WHERE environment = ?1 AND id = ?3))
+        ORDER BY rowid DESC LIMIT 50`)
+        .bind(environment, state ? Number(state === "open") : null, before ?? null)
+        .all<WorkflowReport>(),
+      db
+        .prepare(`SELECT name, input FROM (
+          SELECT name, input, row_number() OVER (PARTITION BY name
+            ORDER BY status = 'complete' DESC, rowid DESC) AS choice
+          FROM workflow_runs WHERE environment = ?1
+            AND name IN (SELECT value FROM json_each(?2))) WHERE choice = 1`)
+        .bind(environment, JSON.stringify(active.map(({ name }) => name)))
+        .all<{ name: string; input: string }>(),
+    ]);
+    const latest = new Map(inputs.results.map(({ name, input }) => [name, input]));
+    return {
+      workflows: active.map(({ name }) => {
+        const input = latest.get(name);
+        return { name, fields: input === undefined ? null : describeFields(input) };
+      }),
+      runs: runs.results,
+    };
+  }
+
+  async function signalHistory({ id, name }: WorkflowReport) {
+    const [sent, known] = await Promise.all([
+      db
+        .prepare(`SELECT type, sent FROM workflow_signals
+        WHERE environment = ? AND run_id = ? ORDER BY rowid`)
+        .bind(environment, id)
+        .all<{ type: string; sent: number }>(),
+      db
+        .prepare(`SELECT type, payload FROM (
+          SELECT s.type, s.payload, s.rowid AS position, row_number() OVER (PARTITION BY s.type
+            ORDER BY r.status = 'complete' DESC, s.rowid DESC) AS choice
+          FROM workflow_signals s JOIN workflow_runs r
+            ON r.environment = s.environment AND r.id = s.run_id
+          WHERE s.environment = ?1 AND r.name = ?2)
+        WHERE choice = 1 ORDER BY position DESC LIMIT 20`)
+        .bind(environment, name)
+        .all<{ type: string; payload: string }>(),
+    ]);
+    return {
+      signals: sent.results.map((entry) => ({ type: entry.type, delivered: entry.sent === 1 })),
+      knownSignals: known.results.map(({ type, payload }) => ({
+        type,
+        fields: describeFields(payload),
+      })),
+    };
+  }
+
+  async function inspect(id: string): Promise<WorkflowDetail | null> {
     const report = await read(id);
     if (!report) return null;
-    const latest = await refresh(report, "inspect");
+    const latest = { ...(await refresh(report, "inspect")), ...(await signalHistory(report)) };
     if (latest.status !== "complete") return latest;
     const saved = await db
       .prepare("SELECT output FROM workflow_outputs WHERE environment = ? AND run_id = ?")
@@ -352,6 +465,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     selection,
     start,
     signal,
+    list,
     inspect,
     recover,
     workflowInput,

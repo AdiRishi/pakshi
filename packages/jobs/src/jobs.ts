@@ -29,12 +29,20 @@ export interface JobEvent extends Subscriber {
 export type DeliveryInfo = Subscriber & {
   readonly deliveryId: string;
   readonly attempts: number;
+  /** Null for a delivery saved before the Runtime recorded this time. */
+  readonly createdAt: number | null;
+  /** Staff started this run of a schedule by hand. */
+  readonly manual: boolean;
 } & (
     | { readonly status: "pending"; readonly dueAt: number; readonly error: string | null }
     | { readonly status: "paused"; readonly dueAt: null; readonly error: string | null }
     | { readonly status: "failed"; readonly dueAt: null; readonly error: string }
     | { readonly status: "sent"; readonly dueAt: null; readonly error: null }
   );
+
+type DeliveryRow<Info> = Info extends DeliveryInfo
+  ? Omit<Info, "manual"> & { readonly manual: number }
+  : never;
 
 export interface DeliveryQuery {
   readonly status?: DeliveryInfo["status"];
@@ -88,8 +96,8 @@ export function makeJobs({
   ) =>
     db
       .prepare(`INSERT INTO job_deliveries
-        (delivery_id, environment_id, event_key, handler, version, payload)
-        SELECT hex(randomblob(16)), ?, ?, ?, ?, ? WHERE ${guard.where}
+        (delivery_id, environment_id, event_key, handler, version, payload, created_at)
+        SELECT hex(randomblob(16)), ?, ?, ?, ?, ?, unixepoch() * 1000 WHERE ${guard.where}
         ON CONFLICT(environment_id, event_key) DO NOTHING`)
       .bind(
         environmentId,
@@ -103,14 +111,13 @@ export function makeJobs({
   const scheduler = makeScheduler({ db, environmentId, revision, preview, prepare: insert });
 
   const initialize = () =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        db.batch([
-          db.prepare(`CREATE TABLE IF NOT EXISTS job_deployments (
+    Effect.promise(async () => {
+      await db.batch([
+        db.prepare(`CREATE TABLE IF NOT EXISTS job_deployments (
             environment_id TEXT PRIMARY KEY,
             deployment INTEGER NOT NULL
           ) STRICT`),
-          db.prepare(`CREATE TABLE IF NOT EXISTS job_config (
+        db.prepare(`CREATE TABLE IF NOT EXISTS job_config (
             environment_id TEXT NOT NULL,
             revision TEXT NOT NULL,
             preview INTEGER NOT NULL,
@@ -118,7 +125,7 @@ export function makeJobs({
             version INTEGER NOT NULL,
             PRIMARY KEY (environment_id, handler, version)
           ) STRICT`),
-          db.prepare(`CREATE TABLE IF NOT EXISTS job_deliveries (
+        db.prepare(`CREATE TABLE IF NOT EXISTS job_deliveries (
             delivery_id TEXT PRIMARY KEY,
             environment_id TEXT NOT NULL,
             event_key TEXT NOT NULL,
@@ -131,11 +138,12 @@ export function makeJobs({
             due_at INTEGER NOT NULL DEFAULT 0,
             lease TEXT,
             error TEXT,
+            created_at INTEGER,
             UNIQUE (environment_id, event_key)
           ) STRICT`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS job_due ON job_deliveries(environment_id, due_at)
+        db.prepare(`CREATE INDEX IF NOT EXISTS job_due ON job_deliveries(environment_id, due_at)
             WHERE status = 'pending'`),
-          db.prepare(`CREATE TABLE IF NOT EXISTS job_retries (
+        db.prepare(`CREATE TABLE IF NOT EXISTS job_retries (
             delivery_id TEXT NOT NULL,
             attempts INTEGER NOT NULL,
             error TEXT NOT NULL,
@@ -143,10 +151,35 @@ export function makeJobs({
             retried_at INTEGER NOT NULL,
             PRIMARY KEY (delivery_id, attempts)
           ) STRICT`),
-          ...scheduler.initialize(),
-        ]),
-      ),
-    );
+        ...scheduler.initialize(),
+      ]);
+      const created = db.prepare(
+        "SELECT 1 FROM pragma_table_info('job_deliveries') WHERE name = 'created_at'",
+      );
+      if (await created.first()) return;
+      try {
+        await db.prepare("ALTER TABLE job_deliveries ADD COLUMN created_at INTEGER").run();
+      } catch (error) {
+        // Two initializers can both observe the old schema.
+        if (!(await created.first())) throw error;
+      }
+    });
+
+  /** Whether staff have anything to see: a configured handler or a saved delivery. */
+  const reportable = () =>
+    Effect.promise(async () => {
+      // An upgraded Runtime can receive a sign-in before it creates its tables.
+      const initialized = await db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'job_config'")
+        .first();
+      if (!initialized) return false;
+      const found = await db
+        .prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM job_config WHERE environment_id = ?1)
+          OR EXISTS (SELECT 1 FROM job_deliveries WHERE environment_id = ?1)`)
+        .bind(environmentId)
+        .first();
+      return found !== null;
+    });
 
   const configure = Effect.fnUntraced(function* (deployment?: number) {
     const guard: SqlCondition =
@@ -259,20 +292,21 @@ export function makeJobs({
         .prepare(`WITH deliveries AS (
           SELECT rowid AS position, delivery_id AS deliveryId, handler, version,
             previous_attempts + attempts AS attempts, error, due_at,
+            created_at AS createdAt, event_key ->> 0 = 'manual' AS manual,
             CASE WHEN status = 'pending' AND NOT EXISTS (
               SELECT 1 FROM job_config c WHERE ${compatible}
             ) THEN 'paused' ELSE status END AS status
           FROM job_deliveries WHERE environment_id = ?1
         )
-        SELECT deliveryId, handler, version, attempts, status, error,
+        SELECT deliveryId, handler, version, attempts, status, error, createdAt, manual,
           CASE WHEN status = 'pending' THEN due_at END AS dueAt
         FROM deliveries WHERE (?2 IS NULL OR status = ?2) AND
           (?3 IS NULL OR position < (SELECT rowid FROM job_deliveries
             WHERE environment_id = ?1 AND delivery_id = ?3))
         ORDER BY position DESC LIMIT 100`)
         .bind(environmentId, options.status ?? null, options.before ?? null)
-        .all<DeliveryInfo>();
-      return rows.results;
+        .all<DeliveryRow<DeliveryInfo>>();
+      return rows.results.map((row): DeliveryInfo => ({ ...row, manual: row.manual === 1 }));
     });
 
   const report = (options: DeliveryQuery): Effect.Effect<JobsReport> =>
@@ -319,6 +353,7 @@ export function makeJobs({
     trigger: scheduler.trigger,
     drain,
     list,
+    reportable,
     report,
     retry,
   };

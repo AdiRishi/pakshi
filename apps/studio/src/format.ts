@@ -119,8 +119,12 @@ export function fromLocalInput(text: string) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-export function timeZoneName(locale: string) {
-  const parts = new Intl.DateTimeFormat(locale, { timeZoneName: "longGeneric" }).formatToParts();
+/** Names the reader's own time zone unless another one is given. */
+export function timeZoneName(locale: string, timeZone?: string) {
+  const parts = new Intl.DateTimeFormat(locale, {
+    timeZoneName: "longGeneric",
+    timeZone,
+  }).formatToParts();
   return parts.find(({ type }) => type === "timeZoneName")?.value ?? "UTC";
 }
 

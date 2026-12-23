@@ -262,6 +262,13 @@ await test(
     assert.deepEqual(await start("early"), early);
     const late = await start("late");
     assert.notEqual(early.revision, late.revision);
+    const listed = z
+      .object({ runs: z.array(z.object({ key: z.string(), revision: z.string() })) })
+      .parse(await (await staff("workflows?state=open")).json());
+    assert.deepEqual(listed.runs, [
+      { key: "late", revision: late.revision },
+      { key: "early", revision: early.revision },
+    ]);
     for (const [run, bookingId, hours] of [
       [early, "early", 48],
       [late, "late", 24],

@@ -111,6 +111,19 @@ it("limits starts and decisions to authorised staff and release selection to the
   const { id } = reportId.parse(await report.json());
   const path = "workflows/" + id;
   expect((await runtime.fetch(staff(path, undefined, reader))).status).toBe(403);
+  expect((await runtime.fetch(staff("workflows", undefined, reader))).status).toBe(403);
+  expect((await runtime.fetch(staff("workflows", undefined, {}))).status).toBe(401);
+  expect((await runtime.fetch(staff("workflows?state=all", undefined, member))).status).toBe(400);
+  const list = await runtime.fetch(staff("workflows?state=open", undefined, member));
+  expect(await list.json()).toMatchObject({
+    workflows: [{ name: "booking", fields: [{ name: "bookingId", kind: "text" }] }],
+    runs: [{ id, key: "walk-5", status: "waiting" }],
+  });
+  expect(await (await runtime.fetch(staff("modules"))).json()).toContain("workflows:list");
+  const undeployed = { Authorization: operator.Authorization };
+  expect(await (await runtime.fetch(staff("modules", undefined, undeployed))).json()).toEqual([
+    "booking",
+  ]);
   expect((await runtime.fetch(staff(path + "/signals", signal, reader))).status).toBe(403);
   expect((await runtime.fetch(staff(path + "/signals", signal, member))).status).toBe(200);
   expect(await (await runtime.fetch(staff(path, undefined, member))).json()).toMatchObject({

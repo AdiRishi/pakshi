@@ -9,7 +9,7 @@ import { permitsModule } from "@repo/permissions";
 import { ModuleGrants } from "@repo/permissions/schema";
 import type { makeRecords } from "@repo/records";
 import type { InvokeStaff, StaffActor } from "@repo/records/types";
-import { authorize, isOperatorLink } from "@repo/staff-directory";
+import { authorize, isOperatorLink, issuesSession } from "@repo/staff-directory";
 import type { makeTestInbox } from "@repo/test-inbox";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -34,13 +34,19 @@ export interface StaffBindings {
   readonly WORKFLOW_ENVIRONMENT?: string;
 }
 
-function enabledModules(env: StaffBindings, request: Request) {
+/** Names with a colon are capabilities of this Runtime. A module name can't contain one. */
+async function enabledModules(
+  env: StaffBindings,
+  request: Request,
+  { jobs }: Pick<StaffServices, "jobs">,
+) {
   const names = moduleNames(env.CONFIG);
   if (
     env.WORKFLOW_ENVIRONMENT &&
     (env.STAFF_PROJECT || request.headers.has("X-Pakshi-Workflow-Deployment"))
   )
-    names.push("workflows");
+    names.push("workflows", "workflows:list");
+  if (await Effect.runPromise(jobs().reportable())) names.push("jobs:report");
   return names;
 }
 
@@ -127,6 +133,7 @@ const unauthorized = () =>
 async function authenticate(
   request: Request,
   env: StaffBindings,
+  services: () => StaffServices,
 ): Promise<Response | StaffActor | "operator"> {
   const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
   if (!token?.trim()) return unauthorized();
@@ -140,7 +147,9 @@ async function authenticate(
       secret,
       project,
       trusted,
-      modules: enabledModules(env, request),
+      modules: issuesSession(request, new URL(request.url).pathname)
+        ? await enabledModules(env, request, services())
+        : [],
     });
     return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
@@ -228,7 +237,7 @@ const route = Effect.fnUntraced(function* (
     return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET")
-    return Response.json(enabledModules(env, request));
+    return Response.json(yield* Effect.promise(() => enabledModules(env, request, services)));
   if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
     return yield* routeJobs(request, services.jobs(), actor === "operator" ? actor : actor.id);
   if (
@@ -340,7 +349,7 @@ export async function handleStaff(
   services: () => StaffServices,
   invoke?: InvokeStaff,
 ) {
-  const access = await authenticate(request, env);
+  const access = await authenticate(request, env, services);
   const response =
     access instanceof Response
       ? access

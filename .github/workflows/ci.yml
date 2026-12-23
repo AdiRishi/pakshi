@@ -29,7 +29,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm --filter @repo/journeys exec playwright install --with-deps chromium --only-shell
-      - run: pnpm test
+      # Turbo's default of ten starves the Worker tests on a small runner until they time out.
+      - run: pnpm test --concurrency=4
       - run: pnpm build
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
