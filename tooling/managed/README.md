@@ -34,6 +34,8 @@ pnpm exec turbo run compile --filter=@repo/managed...
 pnpm --filter @repo/managed operator "$STATE" setup
 ```
 
+Setup creates a separate R2 bucket for draft preview tickets. The dispatcher checks expiry on every preview request. R2 removes abandoned tickets under `draft-previews/` after one day. This rule leaves the build bucket untouched.
+
 Setup generates credentials in `$STATE/credentials`. A grant change takes effect when you run setup again. A reader can list and retrieve builds, a builder can also upload, and a publisher can request publication through the operator. Activation requires the host's separate credential. Staff can use the staff API. The owner has all project permissions. The host operator controls the account and can act as any of these identities. Give other clients only their own token.
 
 ## Publish a reviewed build
@@ -46,7 +48,7 @@ pnpm --filter @repo/managed operator "$STATE" publish walks "$PREVIOUS_BUILD_ID"
 pnpm --filter @repo/managed operator "$STATE" pull walks "$BUILD_ID" "$NEW_DIRECTORY"
 ```
 
-The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. Only the first deployment creates the Runtime. Keep the Forms configuration and provider settings fixed for site releases.
+The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. Only the first deployment creates the Runtime. Keep the module configuration and provider settings fixed for site releases.
 
 The site requires a private access credential. Use the returned `accessFile` value in the `X-Pakshi-Access` header on a POST to `/__pakshi/access` to start a browser session. The dispatcher removes that credential before calling the site. The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both.
 
@@ -54,7 +56,7 @@ The operator retains previous scripts and builds. Budget for Workers, Workers fo
 
 ## Invite the first Studio owner
 
-Use a new project for Studio. Running setup updates the control Worker, but existing projects keep their original Runtime. A Runtime deployed before Studio lacks the inbox and form management endpoints.
+Use a fresh project for builds in format 2. Running setup updates the control Worker. Existing projects keep their original Runtime, which cannot add modules during a site release.
 
 Run this command as the configured project owner.
 

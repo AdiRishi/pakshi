@@ -165,7 +165,7 @@ export function makeContent(db: D1Database, config: ContentConfig) {
     return issued.meta.changes ? { token, expiresAt } : null;
   }
 
-  async function preview(token: string) {
+  async function preview(token: string, fallback = false) {
     const grant = await db
       .prepare(
         "DELETE FROM content_previews WHERE digest=? AND expires_at>? RETURNING id,locale,version",
@@ -180,10 +180,17 @@ export function makeContent(db: D1Database, config: ContentConfig) {
       .bind(grant.locale, grant.id, grant.version)
       .first<{ collection: string; shared: string; data: string | null }>();
     if (!record || !collections.has(record.collection)) return null;
-    return previewEntry(record.collection, grant.id, grant.locale, grant.version, {
-      ...decodeValues(record.shared),
-      ...decodeValues(record.data ?? "{}"),
-    });
+    return previewEntry(
+      record.collection,
+      grant.id,
+      grant.locale,
+      grant.version,
+      {
+        ...decodeValues(record.shared),
+        ...decodeValues(record.data ?? "{}"),
+      },
+      fallback,
+    );
   }
 
   return {

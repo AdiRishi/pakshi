@@ -95,6 +95,7 @@ async function main() {
       namespace: namespace.runtimes,
       databaseId,
       config: build.config,
+      siteOrigin: "https://" + hostname,
       staffToken: secret("runtime-" + project),
       runId,
       mode,

@@ -17,6 +17,7 @@
     "test": "check-package"
   },
   "devDependencies": {
+    "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/permissions": "workspace:*",

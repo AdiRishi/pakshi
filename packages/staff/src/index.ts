@@ -1,5 +1,26 @@
+import type * as Content from "@repo/content-contract/site";
 import type * as Forms from "@repo/forms-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
+
+export type {
+  ContentConfig,
+  Field,
+  Fields,
+  Collection,
+  Value,
+  Values,
+  Entry,
+  Change,
+  Revision,
+  DraftQuery,
+  DraftPage,
+  PreviewGrant,
+  Draft as ContentDraft,
+  Write as ContentWrite,
+  Decision,
+  Schedule,
+  Restore,
+} from "@repo/content-contract/site";
 
 export {
   permissions,
@@ -31,7 +52,9 @@ type StaffInput =
   | Pick<Invite, "permissions">
   | Draft
   | Pick<Draft, "version">
-  | Forms.InboxChange;
+  | Forms.InboxChange
+  | Content.Write
+  | Content.Decision;
 
 export class StaffError extends Error {
   readonly status: number;
@@ -45,6 +68,17 @@ export class StaffError extends Error {
 function segment(id: string) {
   if (!id || id === "." || id === "..") throw new Error("Invalid resource identifier");
   return encodeURIComponent(id);
+}
+
+function contentPath(collection: string, id?: string) {
+  const path = "content/" + segment(collection);
+  return id === undefined ? path : path + "/" + segment(id);
+}
+
+function search(query: InboxQuery | Content.DraftQuery) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+  return params;
 }
 
 export function createStaffClient(base: URL) {
@@ -65,7 +99,65 @@ export function createStaffClient(base: URL) {
     return (await send(path, method, body)).json();
   }
 
+  function decide<T = Content.Change>(
+    collection: string,
+    action: string,
+    { id, locale, version }: Content.Decision,
+    extra?: Pick<Content.Schedule, "at"> | Pick<Content.Restore, "revision">,
+  ) {
+    return request<T>(contentPath(collection, id) + "/" + action, "POST", {
+      id,
+      locale,
+      version,
+      ...extra,
+    });
+  }
+
   return {
+    content: {
+      config() {
+        return request<Content.ContentConfig | null>("content");
+      },
+      drafts(collection: string, query: Content.DraftQuery) {
+        return request<Content.DraftPage>(contentPath(collection) + "?" + search(query));
+      },
+      draft(collection: string, id: string, locale: string) {
+        return request<Content.Draft | null>(
+          contentPath(collection, id) + "?" + search({ locale }),
+        );
+      },
+      history(collection: string, id: string, locale: string) {
+        return request<Content.Revision[]>(
+          contentPath(collection, id) + "/history?" + search({ locale }),
+        );
+      },
+      save(collection: string, { id, locale, version, data }: Content.Write) {
+        return request<Content.Change>(contentPath(collection), "POST", {
+          ...(id !== undefined && { id }),
+          ...(version !== undefined && { version }),
+          locale,
+          data,
+        });
+      },
+      publish(collection: string, input: Content.Decision) {
+        return decide(collection, "publish", input);
+      },
+      withdraw(collection: string, input: Content.Decision) {
+        return decide(collection, "withdraw", input);
+      },
+      schedule(collection: string, input: Content.Schedule) {
+        return decide(collection, "schedule", input, { at: input.at });
+      },
+      cancel(collection: string, input: Content.Decision) {
+        return decide(collection, "cancel", input);
+      },
+      restore(collection: string, input: Content.Restore) {
+        return decide(collection, "restore", input, { revision: input.revision });
+      },
+      preview(collection: string, input: Content.Decision) {
+        return decide<Content.PreviewGrant>(collection, "preview", input);
+      },
+    },
     async session() {
       try {
         return await request<Session>("session");
@@ -99,9 +191,7 @@ export function createStaffClient(base: URL) {
       await send("team/" + segment(id), "PUT", { permissions });
     },
     inbox(query: InboxQuery = {}) {
-      const params = new URLSearchParams();
-      for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
-      return request<InboxPage>("inbox?" + params);
+      return request<InboxPage>("inbox?" + search(query));
     },
     open(receipt: string) {
       return request<SubmissionDetail>("submissions/" + segment(receipt));

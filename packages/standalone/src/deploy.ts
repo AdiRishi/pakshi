@@ -43,7 +43,7 @@ interface Rollback extends Target {
 }
 
 export async function deploy(options: Publish, host = cloudflareHost) {
-  checkEmail({ ...options, notify: options.build.config.notify });
+  checkEmail({ ...options, notify: options.build.config.forms?.notify });
   return release(options, host);
 }
 
@@ -164,6 +164,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     const trusted = {
       project: name,
       staffOrigin: new URL(staff).origin,
+      siteOrigin: new URL(site).origin,
       mode: options.mode,
       name: runtimeName,
       source: options.runtimeSource,
@@ -189,14 +190,14 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (!runtime.id) {
     await host.configureWorker(auth, {
       name: runtimeName,
-      schedules: build.config.notify ? ["* * * * *"] : [],
+      schedules: build.config.forms?.notify || build.config.content ? ["* * * * *"] : [],
     });
     ledger.save({ runtime: { ...runtime, id: deployedRuntime.id } });
   }
   const { runId } = runtime;
   const headers = { authorization: `Bearer ${staffToken}` };
   await probe(host.fetch, new URL("/initialize", staff), { headers, method: "POST" }, runId);
-  await probe(host.fetch, new URL("/submissions", staff), { headers });
+  await probe(host.fetch, new URL("/modules", staff), { headers });
   let live: Deployment;
   const retry = current?.unconfirmed && current.buildId === build.id;
   if (retry) {

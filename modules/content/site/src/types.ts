@@ -123,5 +123,5 @@ export type Preview<C extends Options> = {
 export type ContentClient<C extends Options> = {
   readonly [N in Name<C>]: Reader<C, N>;
 } & {
-  preview(token: string): Promise<Preview<C> | null>;
+  preview(token: string, options?: { fallback?: boolean }): Promise<Preview<C> | null>;
 };

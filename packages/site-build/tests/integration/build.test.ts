@@ -129,3 +129,48 @@ it("rejects duplicate questions before the first deployment can pin an invalid R
   );
   await expect(captureBuild()).rejects.toThrow("Question IDs must be unique");
 });
+
+const calendar = {
+  id: "content",
+  locales: ["en", "fr"],
+  defaultLocale: "en",
+  collections: {
+    walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
+  },
+};
+
+it("keeps a content-only build independent of its SDK alias and local changes", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    `export default { modules: { calendar: { ...${JSON.stringify(calendar)}, client() {} } } };`,
+  );
+  await captureBuild();
+  await writeFile("pakshi.config.ts", config);
+  const preview = await loadPreview();
+  expect(preview.runtime).toEqual({ content: calendar });
+});
+
+it("packages both modules under their permanent IDs", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    config.replace("forms: {", `calendar: ${JSON.stringify(calendar)}, requests: {`),
+  );
+  const build = decodeBuild(encodeBuild(await captureBuild()));
+  expect(build.config.content).toEqual(calendar);
+  expect(build.config.forms?.definitions.enquiry?.required).toEqual({ email: "text" });
+});
+
+it("rejects duplicate module IDs instead of overwriting one SDK alias with another", async () => {
+  const content = JSON.stringify(calendar);
+  await writeFile(
+    "pakshi.config.ts",
+    `export default { modules: { calendar: ${content}, listings: ${content} } };`,
+  );
+  await expect(captureBuild()).rejects.toThrow("Enable the content module only once.");
+});
+
+it("rejects a content manifest whose default language cannot be served", async () => {
+  const content = JSON.stringify({ ...calendar, defaultLocale: "de" });
+  await writeFile("pakshi.config.ts", `export default { modules: { calendar: ${content} } };`);
+  await expect(captureBuild()).rejects.toThrow(Error);
+});

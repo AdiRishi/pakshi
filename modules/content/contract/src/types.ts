@@ -72,7 +72,7 @@ export interface Page {
 export interface ContentApi {
   contentList(collection: string, query: Query): Promise<Page>;
   contentGet(collection: string, id: string, query: Query): Promise<Entry | null>;
-  contentPreview(token: string): Promise<Entry | null>;
+  contentPreview(token: string, fallback?: boolean): Promise<Entry | null>;
 }
 
 export interface Decision {

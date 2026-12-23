@@ -3,6 +3,8 @@ export const permissions = [
   "inbox.manage",
   "forms.edit",
   "forms.publish",
+  "content.edit",
+  "content.publish",
   "team.manage",
 ] as const;
 
@@ -18,6 +20,7 @@ export interface Member {
 
 export interface Session extends Member {
   project: string;
+  modules: string[];
 }
 
 export interface Invitation {
@@ -28,6 +31,10 @@ export interface Invitation {
 }
 
 const moduleOperations: [RegExp, Permission[]][] = [
+  [/^GET \/content(?:\/[^/]+(?:\/[^/]+(?:\/history)?)?)?$/, ["content.edit", "content.publish"]],
+  [/^POST \/content\/[^/]+(?:\/[^/]+\/restore)?$/, ["content.edit"]],
+  [/^POST \/content\/[^/]+\/[^/]+\/preview$/, ["content.edit", "content.publish"]],
+  [/^POST \/content\/[^/]+\/[^/]+\/(?:publish|withdraw|schedule|cancel)$/, ["content.publish"]],
   [/^GET \/(?:inbox|submissions|submissions\/[^/]+)$/, ["inbox.read"]],
   [/^PATCH \/inbox\/[^/]+$/, ["inbox.manage"]],
   [/^POST \/submissions\/[^/]+\/retry$/, ["inbox.manage"]],

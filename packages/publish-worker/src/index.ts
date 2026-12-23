@@ -89,6 +89,7 @@ interface Runtime {
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
+  siteOrigin: string;
   mode: "production" | "simulated";
   email?: EmailRoute;
 }
@@ -96,10 +97,11 @@ interface Runtime {
 function runtimeBindings(runtime: Runtime) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
-  const email = checkEmail({ ...runtime, notify: config.notify });
+  const email = checkEmail({ ...runtime, notify: config.forms?.notify });
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
-    { name: "CONFIG", type: "json", json: config },
+    { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
+    { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },

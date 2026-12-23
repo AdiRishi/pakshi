@@ -2,7 +2,7 @@ import type { Invitation, Permission, Session } from "@repo/permissions";
 import { env } from "cloudflare:workers";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
-import { authorize, initializeStaff } from "../../src/index.ts";
+import { authorize, canPublish, initializeStaff } from "../../src/index.ts";
 
 declare global {
   namespace Cloudflare {
@@ -15,6 +15,7 @@ declare global {
 const origin = "https://studio.example.com";
 const project = "production:walks";
 const preview = "preview:walks";
+const modules = ["forms", "content"];
 const secret = crypto.randomUUID();
 const email = "ada@example.com";
 const password = "walking on the beach";
@@ -29,7 +30,7 @@ function browser(cookie = "", target = project) {
       for (const [key, value] of new Headers(overrides)) headers.set(key, value);
     }
     const request = new Request(origin + path, { method, headers, body: body ?? null });
-    return authorize(request, { db: env.DB, project: target, secret, trusted: false });
+    return authorize(request, { db: env.DB, project: target, secret, modules, trusted: false });
   };
 }
 
@@ -38,7 +39,13 @@ async function bootstrap(target = project, address = email) {
     method: "POST",
     body: JSON.stringify({ email: address }),
   });
-  const result = await authorize(request, { db: env.DB, project: target, secret, trusted: true });
+  const result = await authorize(request, {
+    db: env.DB,
+    project: target,
+    secret,
+    modules,
+    trusted: true,
+  });
   assert(result instanceof Response);
   return result;
 }
@@ -88,7 +95,7 @@ it("replaces a lost bootstrap link, then locks bootstrap permanently when the ow
   const token = await tokenOf(await bootstrap());
   expect(await accept(lost)).toMatchObject({ status: 410 });
   const { session, send } = await signedIn(await accept(token));
-  expect(session).toMatchObject({ owner: true, name: "Ada", email, project });
+  expect(session).toMatchObject({ owner: true, name: "Ada", email, project, modules });
   await initializeStaff(env.DB);
   expect(await bootstrap()).toMatchObject({ status: 409 });
   expect(await accept(token)).toMatchObject({ status: 410 });
@@ -126,7 +133,7 @@ it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer c
     headers: { cookie, "Content-Type": "application/json" },
   });
   expect(
-    await authorize(missingOrigin, { project, secret, db: env.DB, trusted: false }),
+    await authorize(missingOrigin, { project, secret, modules, db: env.DB, trusted: false }),
   ).toMatchObject({ status: 403 });
   expect(
     await send("DELETE", "/session", undefined, { origin: "https://site.example.com" }),
@@ -176,6 +183,29 @@ it("applies grant changes and removal to an active session before the next opera
   expect(await send("DELETE", path)).toMatchObject({ status: 204 });
   expect(await sam.send("GET", "/session")).toMatchObject({ status: 401 });
   expect(await sam.send("GET", "/forms")).toMatchObject({ status: 401 });
+});
+
+it("separates editing and publishing and revokes the authority behind a scheduled release", async () => {
+  const { send } = await owner();
+  const token = await tokenOf(await invite(send, "lou@example.com", ["content.publish"]));
+  const lou = await signedIn(await accept(token, "Lou"));
+  const actor = lou.session.id;
+  const entry = "/content/walks/harbour";
+  expect(await lou.send("GET", entry + "?locale=fr")).toEqual(lou.session);
+  expect(await lou.send("POST", "/content/walks")).toMatchObject({ status: 403 });
+  expect(await lou.send("POST", entry + "/restore")).toMatchObject({ status: 403 });
+  expect(await lou.send("POST", entry + "/schedule")).toEqual(lou.session);
+  expect(await canPublish(env.DB, project, actor)).toBe(true);
+  expect(await canPublish(env.DB, preview, actor)).toBe(false);
+
+  const change = JSON.stringify({ permissions: ["content.edit"] });
+  expect(await send("PUT", "/team/" + actor, change)).toMatchObject({ status: 204 });
+  expect(await canPublish(env.DB, project, actor)).toBe(false);
+  expect(await lou.send("POST", entry + "/preview")).toMatchObject({ id: actor });
+  expect(await lou.send("POST", entry + "/restore")).toMatchObject({ id: actor });
+  expect(await lou.send("POST", entry + "/publish")).toMatchObject({ status: 403 });
+  expect(await lou.send("POST", entry + "/withdraw")).toMatchObject({ status: 403 });
+  expect(await lou.send("POST", entry + "/cancel")).toMatchObject({ status: 403 });
 });
 
 it("limits a team manager to delegated permissions and protects the owner, self and superiors", async () => {

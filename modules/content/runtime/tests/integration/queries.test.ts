@@ -124,7 +124,7 @@ it("hides a withdrawn reference in filters, IDs and included entries without los
   );
 });
 
-it("limits a draft preview to published references in the selected language", async () => {
+it("applies the site’s fallback policy to public references in a draft preview", async () => {
   const lee = await publish("leaders", { name: "Lee" });
   const walk = saved(
     await content.save(
@@ -140,6 +140,10 @@ it("limits a draft preview to published references in the selected language", as
   assert(grant);
   const preview = await content.preview(grant.token);
   expect(preview?.data).toEqual({ title: "Les falaises", leaderId: null, guidesIds: [] });
+  const translated = await content.issuePreview("walks", decision(walk));
+  assert(translated);
+  const fallback = await content.preview(translated.token, true);
+  expect(fallback?.data).toEqual({ title: "Les falaises", leaderId: lee.id, guidesIds: [lee.id] });
 });
 
 it("pages by the requested fields and entry ID across ties and missing values", async () => {

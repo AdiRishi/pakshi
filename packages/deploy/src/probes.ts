@@ -38,7 +38,7 @@ export async function probe(
     if (!response) continue;
     if (await matches(response, bytes).catch(() => false)) return;
     if (response.status === 400 && url.pathname === "/initialize")
-      throw new Error("The Runtime rejected the Forms configuration.");
+      throw new Error("The Runtime rejected the module configuration.");
   }
   throw new Error(`Could not confirm the deployment at ${url.href}.`);
 }

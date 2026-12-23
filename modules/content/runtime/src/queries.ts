@@ -223,13 +223,16 @@ export function publicQueries(db: D1Database, config: ContentConfig) {
     });
   }
 
+  function selectLocales(locale: string, fallback = false) {
+    return fallback && locale !== config.defaultLocale ? [locale, config.defaultLocale] : [locale];
+  }
+
   async function read(collection: string, input: Query, id?: string): Promise<Page> {
     const fields = fieldsOf(collection);
     const query = decodeQuery(input);
     const locale = query.locale ?? config.defaultLocale;
     if (!config.locales.includes(locale)) throw new Error("Unknown content locale");
-    const locales =
-      query.fallback && locale !== config.defaultLocale ? [locale, config.defaultLocale] : [locale];
+    const locales = selectLocales(locale, query.fallback);
     const params: Bound[] = [...locales];
     const bind: Bind = (value) => "?" + params.push(value);
     const order = ordering(fields, query.orderBy);
@@ -284,11 +287,12 @@ export function publicQueries(db: D1Database, config: ContentConfig) {
       locale: string,
       revision: string,
       data: Values,
+      fallback: boolean,
     ) => {
       const [record] = await expand(
         collection,
         [{ collection, id, locale, revision, data }],
-        [locale],
+        selectLocales(locale, fallback),
         undefined,
       );
       if (!record) throw new Error("Preview unavailable");

@@ -1,7 +1,7 @@
 import { controlConfigSchema, type ControlConfig, type Project } from "@repo/cloud-contract";
-import { runtimeName } from "@repo/domains";
+import { previewKey, runtimeName } from "@repo/domains";
 import { permissions, permitsModule, type Session } from "@repo/permissions";
-import { authorize, initializeStaff } from "@repo/staff-directory";
+import { authorize, canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
@@ -10,7 +10,7 @@ import { activate, get, list, release, upload, type SiteNamespace } from "./rele
 interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
-    drain(): Promise<void>;
+    drain(canPublish: (actor: string) => Promise<boolean>): Promise<void>;
   };
 }
 
@@ -18,6 +18,7 @@ interface Bindings {
   CONTROL: ControlConfig;
   ACTIVATION_TOKEN: string;
   RELEASES: R2Bucket;
+  DRAFT_PREVIEWS: R2Bucket;
   PRODUCTION_SITES: SiteNamespace;
   PREVIEW_SITES: SiteNamespace;
   STAFF_TOKENS: string;
@@ -44,7 +45,12 @@ function runtime(env: Bindings, target: Project) {
   return namespace.get(runtimeName(target));
 }
 
-async function proxyStaff(request: Request, env: Bindings, target: Project, session?: Session) {
+async function proxyStaff(
+  request: Request,
+  env: Bindings,
+  target: Project,
+  session?: Pick<Session, "id" | "permissions">,
+) {
   const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
   const token = tokens[target.project];
   if (!Object.hasOwn(tokens, target.project)) throw new Error("Missing Runtime staff credential.");
@@ -57,7 +63,10 @@ async function proxyStaff(request: Request, env: Bindings, target: Project, sess
     headers.set("X-Pakshi-Staff", session.id);
     headers.set("X-Pakshi-Permissions", JSON.stringify(session.permissions));
   }
-  return runtime(env, target).fetch(
+  const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
+  const route = preview ? (await release(env.RELEASES, target)).route : null;
+  if (preview && !route) return notFound();
+  const result = await runtime(env, target).fetch(
     new Request(url, {
       method: request.method,
       body: request.body,
@@ -65,6 +74,22 @@ async function proxyStaff(request: Request, env: Bindings, target: Project, sess
       redirect: "manual",
     }),
   );
+  if (!route || !result.ok) return result;
+  const grant = z
+    .object({
+      token: z.string().min(1),
+      expiresAt: z.int().positive(),
+      url: z.literal("https://" + route.hostname + "/__pakshi/preview"),
+    })
+    .parse(await result.json());
+  await env.DRAFT_PREVIEWS.put(previewKey(route, grant.token), String(grant.expiresAt));
+  return Response.json(grant);
+}
+
+async function enabledModules(env: Bindings, target: Project) {
+  const result = await proxyStaff(new Request("https://staff/modules"), env, target);
+  if (!result.ok) throw new Error("Could not load project modules");
+  return z.array(z.string()).parse(await result.json());
 }
 
 async function staff(
@@ -72,11 +97,12 @@ async function staff(
   env: Bindings,
   target: Project,
   path: string,
+  actor: string | undefined,
   role: Project["grants"][number]["role"] | "owner" | undefined,
 ) {
   const url = new URL(request.url);
   if (url.origin !== env.STAFF_ORIGIN) return forbidden();
-  const studio = serveStudio(request);
+  const studio = serveStudio(request, "https://" + target.hostname);
   if (studio) return studio;
 
   url.pathname = path;
@@ -93,17 +119,24 @@ async function staff(
     if (role !== "owner") return forbidden();
     if (method !== "POST") return notFound();
     await initializeStaff(env.STAFF_DB);
-  } else if (role) {
+  } else if (actor && role) {
     if (role !== "owner" && role !== "staff") return forbidden();
     const testInbox = path === "/test-inbox" && (method === "GET" || method === "PUT");
     if (!testInbox && !permitsModule(scoped, permissions)) return forbidden();
-    return proxyStaff(scoped, env, target);
+    const operator = path.startsWith("/content/")
+      ? { id: "operator:" + actor, permissions: [...permissions] }
+      : undefined;
+    return proxyStaff(scoped, env, target, operator);
   }
+  const session =
+    (path === "/session" && (method === "GET" || method === "POST")) ||
+    (path === "/invitations/accept" && method === "POST");
   const result = await authorize(scoped, {
     db: env.STAFF_DB,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
     project: `${target.environment}:${target.project}`,
     trusted: bootstrap,
+    modules: session ? await enabledModules(env, target) : [],
   });
   if (result instanceof Response) return result;
   return proxyStaff(scoped, env, target, result);
@@ -134,7 +167,7 @@ async function handle(request: Request, env: Bindings) {
     return new Response("Preview expired", { status: 410 });
   }
   if (operation === "staff") {
-    return staff(request, env, target, "/" + rest.join("/"), role);
+    return staff(request, env, target, "/" + rest.join("/"), actor, role);
   }
   if (!actor || !role || role === "staff") return forbidden();
   const publish = role === "owner" || role === "publisher";
@@ -169,7 +202,19 @@ async function handle(request: Request, env: Bindings) {
 
 async function deliver(env: Bindings, target: Project) {
   if (!expired(target) && (await release(env.RELEASES, target)).route) {
-    await runtime(env, target).drain();
+    await runtime(env, target).drain(async (actor) => {
+      if (actor.startsWith("operator:")) {
+        const id = actor.slice("operator:".length);
+        return (
+          id === target.owner ||
+          target.grants.some((grant) => grant.operator === id && grant.role === "staff")
+        );
+      }
+      return (
+        actor !== "operator" &&
+        canPublish(env.STAFF_DB, `${target.environment}:${target.project}`, actor)
+      );
+    });
   }
 }
 

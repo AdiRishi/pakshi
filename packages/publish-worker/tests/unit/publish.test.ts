@@ -19,13 +19,15 @@ const gateway = {
 };
 const service = { name: "PAKSHI", type: "service", service: gateway.service, props: gateway.props };
 
+const forms = {
+  id: "forms",
+  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+} as const;
+
 function build(chunk: string) {
   const source = (path: string) => ({ path, bytes: Buffer.from("private") });
   return sealBuild({
-    config: {
-      id: "forms",
-      definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
-    },
+    config: { forms },
     mainModule: "server.mjs",
     modules: [{ path: "server.mjs", bytes: Buffer.from("export default {}") }],
     assets: [{ path: `assets/walk-${chunk}.js`, bytes: Buffer.from(chunk) }],
@@ -158,13 +160,15 @@ test("a private Runtime gets host secrets and can send only to the approved addr
     runId: "test",
     staffToken: "staff-secret",
     mode: "production",
-    config: { ...build("BOypkAGK").config, notify: "staff" },
+    siteOrigin: "https://walks.example.org",
+    config: { forms: { ...forms, notify: "staff" } },
     email: { from: "bot@example.org", to: "walks@example.org", destination: "staff" },
   });
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
       { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
       { name: "DB", type: "d1", id: "database" },
+      { name: "SITE_ORIGIN", type: "plain_text", text: "https://walks.example.org" },
       { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
     ]),
   });

@@ -672,6 +672,9 @@ importers:
 
   apps/sdk-gateway:
     dependencies:
+      '@repo/content-contract':
+        specifier: workspace:*
+        version: link:../../modules/content/contract
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
@@ -2311,9 +2314,9 @@ importers:
 
   packages/local-dev:
     dependencies:
-      '@repo/forms-contract':
+      '@repo/module-plan':
         specifier: workspace:*
-        version: link:../../modules/forms/contract
+        version: link:../module-plan
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
@@ -2361,9 +2364,15 @@ importers:
 
   packages/module-plan:
     dependencies:
-      '@repo/site-config':
+      '@repo/content-contract':
         specifier: workspace:*
-        version: link:../site-config
+        version: link:../../modules/content/contract
+      '@repo/forms-contract':
+        specifier: workspace:*
+        version: link:../../modules/forms/contract
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2526,9 +2535,9 @@ importers:
 
   packages/release-format:
     dependencies:
-      '@repo/forms-contract':
+      '@repo/module-plan':
         specifier: workspace:*
-        version: link:../../modules/forms/contract
+        version: link:../module-plan
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2659,6 +2668,9 @@ importers:
 
   packages/runtime-worker:
     dependencies:
+      '@pakshi/content-runtime':
+        specifier: workspace:*
+        version: link:../../modules/content/runtime
       '@pakshi/email-runtime':
         specifier: workspace:*
         version: link:../../modules/email/runtime
@@ -2668,6 +2680,9 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/content-contract':
+        specifier: workspace:*
+        version: link:../../modules/content/contract
       '@repo/diagnostics':
         specifier: workspace:*
         version: link:../diagnostics
@@ -2849,9 +2864,9 @@ importers:
 
   packages/site-config:
     dependencies:
-      '@repo/forms-contract':
+      '@repo/module-plan':
         specifier: workspace:*
-        version: link:../../modules/forms/contract
+        version: link:../module-plan
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2871,6 +2886,9 @@ importers:
 
   packages/staff:
     devDependencies:
+      '@repo/content-contract':
+        specifier: workspace:*
+        version: link:../../modules/content/contract
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
@@ -2891,18 +2909,27 @@ importers:
 
   packages/staff-api:
     dependencies:
+      '@pakshi/content-runtime':
+        specifier: workspace:*
+        version: link:../../modules/content/runtime
       '@pakshi/email-runtime':
         specifier: workspace:*
         version: link:../../modules/email/runtime
       '@pakshi/forms-runtime':
         specifier: workspace:*
         version: link:../../modules/forms/runtime
+      '@repo/content-contract':
+        specifier: workspace:*
+        version: link:../../modules/content/contract
       '@repo/diagnostics':
         specifier: workspace:*
         version: link:../diagnostics
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/permissions':
         specifier: workspace:*
         version: link:../permissions

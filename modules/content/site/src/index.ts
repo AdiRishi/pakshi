@@ -56,8 +56,8 @@ export function content(options: Options) {
       const readers = Object.keys(collections).map((name) => [name, reader(name)] as const);
       return {
         ...Object.fromEntries(readers),
-        async preview(token: string) {
-          const entry = await binding.contentPreview(token);
+        async preview(token: string, options?: { fallback?: boolean }) {
+          const entry = await binding.contentPreview(token, options?.fallback);
           return entry && decodeEntry(collections, entry);
         },
       };

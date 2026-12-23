@@ -1,3 +1,4 @@
+import type { ContentApi } from "@repo/content-contract";
 import { gatewayPropsSchema, readinessProof, type Target } from "@repo/domains";
 import type { SiteApi } from "@repo/forms-contract";
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -5,11 +6,11 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 interface Bindings {
   ENVIRONMENT: Target["environment"];
   RUNTIMES: {
-    get(name: string): SiteApi & { ready(): Promise<string> };
+    get(name: string): SiteApi & ContentApi & { ready(): Promise<string> };
   };
 }
 
-export default class Gateway extends WorkerEntrypoint<Bindings> implements SiteApi {
+export default class Gateway extends WorkerEntrypoint<Bindings> implements SiteApi, ContentApi {
   #connection() {
     const props = gatewayPropsSchema.safeParse(this.ctx.props);
     if (!props.success || props.data.environment !== this.env.ENVIRONMENT) {
@@ -38,5 +39,17 @@ export default class Gateway extends WorkerEntrypoint<Bindings> implements SiteA
 
   submit(...args: Parameters<SiteApi["submit"]>) {
     return this.#connection().runtime.submit(...args);
+  }
+
+  contentList(...args: Parameters<ContentApi["contentList"]>) {
+    return this.#connection().runtime.contentList(...args);
+  }
+
+  contentGet(...args: Parameters<ContentApi["contentGet"]>) {
+    return this.#connection().runtime.contentGet(...args);
+  }
+
+  contentPreview(...args: Parameters<ContentApi["contentPreview"]>) {
+    return this.#connection().runtime.contentPreview(...args);
   }
 }

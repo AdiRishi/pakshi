@@ -13,6 +13,7 @@ interface StaffContext {
   readonly project: string;
   readonly secret: string;
   readonly trusted: boolean;
+  readonly modules: readonly string[];
 }
 
 const email = Schema.Trim.check(Schema.isMaxLength(254), Schema.isPattern(regexes.email));
@@ -48,10 +49,10 @@ function sameOrigin(request: Request, origin: string) {
   return source === origin;
 }
 
-async function route(request: Request, { db, project, secret, trusted }: StaffContext) {
+async function route(request: Request, { db, project, secret, trusted, modules }: StaffContext) {
   const { method, headers } = request;
   const { pathname, origin } = new URL(request.url);
-  const staff = directory(db, project);
+  const staff = directory(db, project, modules);
   if (trusted && method === "POST" && pathname === "/bootstrap") {
     const body = await input(request, Bootstrap);
     return body ? issued(await staff.bootstrap(body.email.toLowerCase())) : error(400);

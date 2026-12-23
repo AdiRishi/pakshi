@@ -7,6 +7,7 @@ import {
   sourceDirectories,
   sourcePath,
   type BuildFile,
+  type ReleaseBuild,
 } from "@repo/release-format";
 import { loadSiteConfig } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -76,16 +77,20 @@ function readOutput() {
 export async function captureBuild() {
   const output = readOutput();
   const source = collect(".", "source");
-  const { forms } = await loadSiteConfig("build");
-  const build = sealBuild({ ...output, source, config: forms });
+  const { runtime } = await loadSiteConfig("build");
+  const build = sealBuild({ ...output, source, config: runtime });
   await saveBuild(build);
   return build;
 }
 
-export async function loadPreview() {
+export async function loadPreview(): Promise<{
+  id: string;
+  runtime: ReleaseBuild["config"];
+  dependencies: string[];
+}> {
   const { id, config, source } = await loadBuild();
   if (sealBuild({ ...readOutput(), source, config }).id !== id) {
     throw new Error("The preview files have changed. Run pnpm build before starting a preview.");
   }
-  return { id, forms: config, dependencies: [] };
+  return { id, runtime: config, dependencies: [] };
 }
