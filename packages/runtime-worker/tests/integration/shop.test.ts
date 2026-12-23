@@ -1,3 +1,4 @@
+import { waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
@@ -77,7 +78,7 @@ async function pay(runtime: Runtime, url: string) {
 }
 
 it("delivers the purchase to the original listener after sign-out without a return visit", async () => {
-  const { runtime, site, login, auth } = await shop();
+  const { runtime, site, login, auth, context } = await shop();
   const cookie = await login("camille@example.com");
   const listener = await site.authUser(cookie);
   assert(listener);
@@ -90,7 +91,7 @@ it("delivers the purchase to the original listener after sign-out without a retu
   expect(await site.shop("start", input, second)).toEqual({ status: "forbidden" });
   expect(await site.shop("status", purchase.checkoutId, second)).toBeNull();
   await pay(runtime, purchase.action.url);
-  await runtime.drain();
+  await waitOnExecutionContext(context);
   expect(await site.shop("resources", ["harbour"], second)).toEqual([]);
   const phone = { cookie: await login("camille@example.com") };
   expect(await site.shop("resources", ["harbour", "marsh"], phone)).toEqual(["harbour"]);

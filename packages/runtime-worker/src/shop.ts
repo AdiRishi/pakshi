@@ -48,7 +48,12 @@ export function store(env: ShopBindings) {
       payments: checkout,
     },
     initialize: Effect.andThen(Effect.promise(test.initialize), checkout.initialize()),
-    fetch: (request: Request) => test.fetch(request, notify),
+    fetch: (request: Request, context: ExecutionContext) =>
+      test.fetch(request, async (event) => {
+        const accepted = await notify(event);
+        if (accepted) context.waitUntil(Effect.runPromise(checkout.drain()));
+        return accepted;
+      }),
     drain: Effect.andThen(
       Effect.promise(() => test.drain(notify)),
       checkout.drain(),
@@ -68,6 +73,9 @@ const decodeConfirm = Schema.decodeUnknownOption(Confirm, strict);
 const identifier = Schema.is(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
 const resources = Schema.is(Schema.NullOr(Schema.Array(Schema.NonEmptyString)));
 const denied = { status: "forbidden" } as const;
+const needsDelivery = Schema.is(
+  Schema.Struct({ status: Schema.Literal("paid"), fulfilment: Schema.Literal("pending") }),
+);
 
 export async function visitShop<K extends keyof Shop>(
   env: ShopBindings,
@@ -75,6 +83,7 @@ export async function visitShop<K extends keyof Shop>(
   input: Shop[K]["input"],
   visitor: Visitor,
   user: SiteUser | null,
+  context: ExecutionContext,
 ): Promise<Shop[K]["result"]> {
   const shop = store(env);
   if (!shop) throw new Error("Payments are disabled.");
@@ -184,5 +193,7 @@ export async function visitShop<K extends keyof Shop>(
     },
   };
   if (!Object.hasOwn(methods, operation)) throw new Error("Unknown shop operation.");
-  return methods[operation](input);
+  const result = await methods[operation](input);
+  if (needsDelivery(result)) context.waitUntil(Effect.runPromise(checkout.drain()));
+  return result;
 }

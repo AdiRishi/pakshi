@@ -199,7 +199,7 @@ export class SiteApi
     const user =
       visitor.cookie && operation !== "catalogue" ? await this.authUser(visitor.cookie) : null;
     try {
-      return await visitShop(this.env, operation, input, visitor, user);
+      return await visitShop(this.env, operation, input, visitor, user, this.ctx);
     } catch {
       throw new Error("The Runtime could not complete the shop request.");
     }
@@ -459,7 +459,7 @@ export default class Runtime extends SiteApi {
       }
       if (this.env.PAYMENT_URL && request.url.startsWith(this.env.PAYMENT_URL + "test-payments/")) {
         const shop = store(this.env);
-        if (shop) return await shop.fetch(request);
+        if (shop) return await shop.fetch(request, this.ctx);
       }
       return await this.#staff(request);
     } catch (error) {

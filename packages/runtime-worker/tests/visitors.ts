@@ -40,5 +40,5 @@ export async function startWithVisitors(
     assert(cookie);
     return cookie;
   }
-  return { runtime, site, login, auth };
+  return { runtime, site, login, auth, context };
 }
