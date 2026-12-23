@@ -118,7 +118,7 @@ On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. Weekend Walks keeps its own list of coordinators, keyed by the staff ID that Pakshi provides. An editor who can publish a walk may have no authority to confirm bookings. The [restriction on editing a booking status directly](/decisions#what-still-needs-designing) still needs a design.
+Pakshi does not know about a site's own roles. The Weekend Walks starter uses the `records.manage` grant for coordinators. A site can also restrict an action to specific staff IDs. An editor who can publish a walk may have no authority to confirm bookings. The [restriction on editing a booking status directly](/decisions#what-still-needs-designing) still needs a design.
 
 ### Custom staff screens and actions
 
@@ -130,7 +130,7 @@ When a coordinator [chooses Friday on the booking calendar](/group-walks#confirm
 
 1. The Runtime checks the staff member's session and permissions.
 2. It calls the site's action over a private connection, and passes the action being performed and a staff ID that is only meaningful on this site. It must not pass the person's Pakshi Cloud account ID.
-3. Inside the action, `site.auth.requireStaff()` returns that verified identity. If the call did not come through the Runtime, it stops the action.
+3. The Site Worker receives the verified identity as `input.actor` in the private `staffAction` call. A browser cannot invoke that method. The Runtime validates the proposed changes and checks the reviewed version before saving.
 
 The Site Worker never receives the staff session or any credentials belonging to the host. If the action then calls a protected operation in the Runtime, the Runtime checks permission again.
 
