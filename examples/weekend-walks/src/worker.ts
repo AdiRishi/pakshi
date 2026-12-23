@@ -1,0 +1,62 @@
+import start from "@tanstack/react-start/server-entry";
+import type { Client } from "pakshi";
+import { createClient, type RuntimeBinding } from "pakshi/server";
+import { z } from "zod";
+
+import config from "../pakshi.config";
+
+declare module "@tanstack/react-start" {
+  interface Register {
+    server: { requestContext: { site: Client<typeof config> } };
+  }
+}
+
+interface Bindings {
+  PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
+}
+
+const enquiry = z.object({
+  revision: z.int().positive(),
+  idempotencyKey: z.string().min(1),
+  answers: z
+    .object({ email: z.string(), places: z.number() })
+    .catchall(z.union([z.string(), z.number()])),
+});
+
+export default {
+  async fetch(request: Request, env: Bindings) {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/ready" && request.method === "GET") {
+      return env.PAKSHI.fetch("https://runtime/ready");
+    }
+
+    const guest = request.headers
+      .get("Cookie")
+      ?.match(/(?:^|;\s*)__Host-pakshi-guest=([^;]+)/)?.[1];
+    const site = createClient(config, env.PAKSHI, guest);
+    if (url.pathname !== "/api/guest" && url.pathname !== "/api/group-enquiry") {
+      return start.fetch(request, { context: { site } });
+    }
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return new Response(null, { status: 403 });
+
+    const headers = new Headers({ "Cache-Control": "no-store" });
+    if (url.pathname === "/api/guest") {
+      const credential = await env.PAKSHI.guest(guest);
+      headers.set(
+        "Set-Cookie",
+        `__Host-pakshi-guest=${credential}; Path=/; Secure; HttpOnly; SameSite=Strict`,
+      );
+      return new Response(null, { status: 204, headers });
+    }
+    if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
+      return new Response(null, { status: 415 });
+    }
+    const input = enquiry.safeParse(await request.json().catch(() => null));
+    if (!input.success) return new Response(null, { status: 400 });
+
+    const result = await site.forms.submit("group-enquiry", input.data);
+    return Response.json(result, { headers });
+  },
+};

@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "@fontsource-variable/dm-sans/index.css";
+
+@theme {
+  --color-ink: #102d46;
+  --color-ocean: #1357b0;
+  --font-sans: "DM Sans Variable", sans-serif;
+}
+
+@layer base {
+  body {
+    color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  h2 {
+    font-size: clamp(1.875rem, 4vw, 2.625rem);
+    font-weight: 750;
+    line-height: 1.1;
+    letter-spacing: -0.055em;
+  }
+
+  input,
+  select {
+    width: 100%;
+    min-width: 0;
+    min-height: 3.25rem;
+    padding: 0.75rem;
+    background-color: white;
+    border: 1px solid #8397a6;
+    border-radius: 0.5rem;
+  }
+
+  [aria-invalid="true"] {
+    border-color: var(--color-red-800);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ocean);
+    outline-offset: 3px;
+  }
+}
+
+.harbour {
+  background: #c6eff1 url("/harbour.svg") center calc(6.5rem - 35vw) / 100% auto no-repeat;
+  padding: 1.5rem;
+  min-height: calc(7rem + 51vw);
+}
+
+.harbour h1 {
+  font-size: clamp(2.35rem, 10vw, 4rem);
+}
+
+@media (width >= 64rem) {
+  .harbour {
+    background-position: center max(-1vw, 100%);
+    min-height: 44vw;
+    padding: 4vw;
+  }
+
+  .harbour h1 {
+    font-size: min(6.3vw, 7rem);
+  }
+}

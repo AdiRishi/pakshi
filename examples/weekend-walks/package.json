@@ -4,29 +4,26 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc"
+    "build": "cf build"
   },
   "dependencies": {
-    "@pakshi/access": "workspace:*",
-    "@pakshi/auth": "workspace:*",
-    "@pakshi/content": "workspace:*",
+    "@fontsource-variable/dm-sans": "catalog:",
     "@pakshi/forms": "workspace:*",
-    "@pakshi/media": "workspace:*",
-    "@pakshi/payments": "workspace:*",
-    "@pakshi/subscriptions": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@pakshi/vite": "workspace:*",
-    "@repo/typescript-config": "workspace:*",
+    "@cloudflare/vite-plugin": "catalog:",
     "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "cf": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"

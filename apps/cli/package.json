@@ -13,23 +13,21 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "build-package",
+    "build": "build-package && node scripts/build-runtime.ts",
     "test": "check-package"
   },
   "dependencies": {
-    "@pakshi/staff": "workspace:*"
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:",
+    "miniflare": "catalog:"
   },
   "devDependencies": {
-    "@repo/agent-guides": "workspace:*",
-    "@repo/cli-session": "workspace:*",
-    "@repo/cloud-client": "workspace:*",
-    "@repo/diagnostics": "workspace:*",
     "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/site-build": "workspace:*",
-    "@repo/standalone": "workspace:*",
+    "@repo/runtime-worker": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "typescript": "catalog:"
   }
 }

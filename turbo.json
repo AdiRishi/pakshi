@@ -39,7 +39,12 @@
       "env": ["CI"]
     },
     "@repo/journeys#test": {
-      "dependsOn": ["compile"],
+      "dependsOn": [
+        "@pakshi/cli#build",
+        "create-pakshi#build",
+        "@pakshi/forms#compile",
+        "pakshi#compile"
+      ],
       "passThroughEnv": ["CI"],
       "cache": false
     },
@@ -53,6 +58,30 @@
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
+    },
+    "create-pakshi#build": {
+      "dependsOn": ["^compile"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/LICENSE",
+        "$TURBO_ROOT$/examples/weekend-walks/**",
+        "!$TURBO_ROOT$/examples/weekend-walks/src/routeTree.gen.ts",
+        "$TURBO_ROOT$/apps/cli/package.json",
+        "$TURBO_ROOT$/modules/forms/site/package.json",
+        "$TURBO_ROOT$/packages/pakshi/package.json",
+        "$TURBO_ROOT$/package.json"
+      ],
+      "outputs": ["dist/**"],
+      "outputLogs": "errors-only"
+    },
+    "@repo/weekend-walks#build": {
+      "dependsOn": ["^compile"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts", "$TURBO_ROOT$/LICENSE"],
+      "outputs": [".cloudflare/types/**", ".cloudflare/output/**", "src/routeTree.gen.ts"],
+      "outputLogs": "errors-only"
+    },
+    "@repo/weekend-walks#typecheck": {
+      "dependsOn": ["build"]
     }
   }
 }
