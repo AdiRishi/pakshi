@@ -27,6 +27,8 @@ const FormEditorPage = lazyRouteComponent(
   "FormEditorPage",
 );
 const EntryPage = lazyRouteComponent(() => import("./content/entry-page.tsx"), "EntryPage");
+const LibraryPage = lazyRouteComponent(() => import("./images/library-page.tsx"), "LibraryPage");
+const ImageDialog = lazyRouteComponent(() => import("./images/image-dialog.tsx"), "ImageDialog");
 const TeamPage = lazyRouteComponent(() => import("./team/team-page.tsx"), "TeamPage");
 
 const rootRoute = createRootRoute({
@@ -113,6 +115,27 @@ const entryRoute = createRoute({
   component: EntryPage,
 });
 
+const imagesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/images",
+  validateSearch: z.object({
+    q: z.catch(z.optional(z.string()), undefined),
+    folder: z.catch(z.optional(z.string()), undefined),
+    archived: z.catch(z.optional(z.boolean()), undefined),
+  }),
+  component: () => (
+    <Allow area="images">
+      <LibraryPage />
+    </Allow>
+  ),
+});
+
+const imageRoute = createRoute({
+  getParentRoute: () => imagesRoute,
+  path: "$image",
+  component: ImageDialog,
+});
+
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
@@ -127,6 +150,7 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   inboxRoute.addChildren([submissionRoute]),
   contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
+  imagesRoute.addChildren([imageRoute]),
   formsRoute,
   formRoute,
   teamRoute,

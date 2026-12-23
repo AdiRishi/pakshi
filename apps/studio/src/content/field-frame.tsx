@@ -2,6 +2,7 @@ import { Copy } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Thumbnail } from "../images/photo.tsx";
 import { capitalize, useLanguageName } from "./data.ts";
 import { copyInput, isBlank, type Input } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
@@ -65,12 +66,14 @@ export function SourceText({
   const { source, readOnly } = useScope();
   const languageName = useLanguageName();
   const text = usePlainText()(original);
-  if (!source || !text) return null;
+  const image = original.type === "media" && original.value;
+  if (!source || !(text || image)) return null;
   const language = languageName(source.locale);
   return (
     <div className="bg-mist flex items-start gap-3 rounded-lg py-2 pr-2 pl-3">
       <div className="min-w-0 flex-1">
         <span className="text-muted text-xs">{capitalize(language)}</span>
+        {image && <Thumbnail id={image} className="mt-1 size-16" />}
         <p
           lang={source.locale}
           dir="auto"

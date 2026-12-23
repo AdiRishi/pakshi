@@ -7,11 +7,13 @@ interface DialogProps {
   onClose: () => void;
   title: string;
   description?: ReactNode;
-  /** Requires an explicit choice, so pressing outside the dialog does nothing. */
-  modal?: "alert";
-  size?: "medium" | "large";
+  /** Either one ignores a press outside the dialog, which would lose a choice or typed text. */
+  modal?: "alert" | "form";
+  size?: keyof typeof sizes;
   children: ReactNode;
 }
+
+const sizes = { medium: "sm:max-w-lg", large: "sm:max-w-2xl", wide: "sm:max-w-5xl" };
 
 export function Dialog({
   open,
@@ -25,19 +27,23 @@ export function Dialog({
   return (
     <BaseDialog.Root
       open={open}
-      disablePointerDismissal={modal === "alert"}
+      disablePointerDismissal={modal !== undefined}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="bg-river/50 fixed inset-0 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <BaseDialog.Backdrop
+          // Without this, a dialog opened from another one has nothing to set it apart.
+          forceRender
+          className="bg-river/50 fixed inset-0 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0"
+        />
         <BaseDialog.Viewport className="fixed inset-0 grid overflow-y-auto overscroll-contain sm:place-items-center sm:p-6">
           <BaseDialog.Popup
             role={modal === "alert" ? "alertdialog" : "dialog"}
             className={clsx(
               "shadow-pop mt-auto w-full max-w-full rounded-t-2xl bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition duration-200 ease-out data-ending-style:translate-y-3 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0 sm:mt-0 sm:rounded-2xl",
-              size === "large" ? "sm:max-w-2xl" : "sm:max-w-lg",
+              sizes[size],
             )}
           >
             <BaseDialog.Title className="text-lg">{title}</BaseDialog.Title>

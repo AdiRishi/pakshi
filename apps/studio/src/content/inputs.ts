@@ -143,8 +143,6 @@ function encodeInput(input: Input): Value | undefined {
         type: block.type,
         data: block.known ? encode(block.data) : block.data,
       }));
-    case "media":
-      return input.value.trim();
     default:
       return input.value;
   }
@@ -177,10 +175,20 @@ export function blankInputs(fields: Fields) {
   return decode(fields, {});
 }
 
-export type Problem = "required" | "number" | "invalid" | "unique" | "reference" | "other";
+export type Problem =
+  | "required"
+  | "number"
+  | "invalid"
+  | "unique"
+  | "reference"
+  | "media"
+  | "other";
 export type Problems = ReadonlyMap<string, Problem>;
 
-const Rejection = z.catch(z.enum(["required", "invalid", "unique", "reference", "other"]), "other");
+const Rejection = z.catch(
+  z.enum(["required", "invalid", "unique", "reference", "media", "other"]),
+  "other",
+);
 
 export function readRejections(errors: Readonly<Record<string, string>>): Problems {
   return new Map(Object.entries(errors).map(([path, code]) => [path, Rejection.parse(code)]));
@@ -212,6 +220,22 @@ export function findProblems(inputs: Inputs, goingLive: boolean) {
 
   visit(inputs, "");
   return problems;
+}
+
+/** Every image in a value, including those inside its groups and blocks. */
+export function imagesIn(input: Input): string[] {
+  switch (input.type) {
+    case "media":
+      return input.value ? [input.value] : [];
+    case "group":
+      return Object.values(input.value).flatMap(imagesIn);
+    case "blocks":
+      return input.value.flatMap((block) =>
+        block.known ? Object.values(block.data).flatMap(imagesIn) : [],
+      );
+    default:
+      return [];
+  }
 }
 
 /** Whether a problem sits at this path or anywhere inside it. */

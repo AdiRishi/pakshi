@@ -10,6 +10,7 @@ import { BlocksField } from "./blocks-field.tsx";
 import { fieldLabel } from "./entries.ts";
 import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
 import type { Input, Inputs } from "./inputs.ts";
+import { MediaField } from "./media-field.tsx";
 import { ReferenceField } from "./reference-field.tsx";
 import { useScope, type Amend } from "./scope.ts";
 
@@ -127,20 +128,9 @@ function InputField({ name, path, input, onChange }: InputFieldProps) {
       );
     case "media":
       return (
-        <Field label={label} tag={tag} error={error} help={t("content.mediaHelp")}>
-          {(control) => (
-            <input
-              {...control}
-              readOnly={readOnly}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={input.value}
-              onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
-              className={textClass}
-            />
-          )}
-        </Field>
+        <Cluster label={label} tag={tag} path={path}>
+          {() => <MediaField label={label} input={input} onChange={onChange} />}
+        </Cluster>
       );
     case "richText":
       return (

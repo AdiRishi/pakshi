@@ -65,13 +65,13 @@ export function Shell() {
 
       <nav
         aria-label={t("shell.nav")}
-        className="on-river grid auto-cols-fr grid-flow-col pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="on-river grid auto-cols-auto grid-flow-col pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {allowed.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
             to={to}
-            className="text-river-muted relative grid justify-items-center gap-1 px-1 py-2 text-xs aria-[current=page]:text-white"
+            className="text-river-muted relative grid justify-items-center gap-1 px-0.5 py-2 text-xs aria-[current=page]:text-white max-[22.5rem]:text-[0.6875rem]"
           >
             <Icon aria-hidden className="size-5" />
             {t(`shell.${label}`)}

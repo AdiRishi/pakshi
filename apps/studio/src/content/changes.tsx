@@ -1,10 +1,12 @@
-import { useQueries } from "@tanstack/react-query";
-import { Globe } from "lucide-react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { ArrowRight, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { imageQuery } from "../images/data.ts";
+import { Thumbnail } from "../images/photo.tsx";
 import { entryQuery, useConfig } from "./data.ts";
 import { changedFields, describeTextChange, fieldLabel, titleOf } from "./entries.ts";
-import type { Input, InputOf, Inputs } from "./inputs.ts";
+import { imagesIn, type Input, type InputOf, type Inputs } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
 
 interface FieldChangesProps {
@@ -43,11 +45,54 @@ export function FieldChanges({ from, to, locale }: FieldChangesProps) {
 }
 
 export function ValueChange({ from, to, locale }: { from: Input; to: Input; locale: string }) {
-  const plainText = usePlainText();
+  if (from.type === "media" && to.type === "media") return <ImageChange from={from} to={to} />;
   if (from.type === "reference" && to.type === "reference") {
     return <ReferenceChange from={from} to={to} locale={locale} />;
   }
+  return <OtherChange from={from} to={to} />;
+}
+
+function OtherChange({ from, to }: { from: Input; to: Input }) {
+  const { t } = useTranslation();
+  const ids = [...new Set([...imagesIn(from), ...imagesIn(to)])];
+  const names = useQueries({
+    queries: ids.map(imageQuery),
+    combine: (results) => new Map(results.map(({ data }, index) => [ids[index], data?.name])),
+  });
+  const plainText = usePlainText((id) => names.get(id) ?? t("content.image"));
   return <TextChange from={plainText(from)} to={plainText(to)} />;
+}
+
+function ImageChange({ from, to }: { from: InputOf<"media">; to: InputOf<"media"> }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {from.value && (
+        <del className="no-underline opacity-60">
+          <span className="sr-only">{t("content.removedText")} </span>
+          <ChangedImage id={from.value} />
+        </del>
+      )}
+      {from.value && to.value && <ArrowRight aria-hidden className="text-muted size-4" />}
+      {to.value && (
+        <ins className="no-underline">
+          <span className="sr-only">{t("content.addedText")} </span>
+          <ChangedImage id={to.value} />
+        </ins>
+      )}
+    </div>
+  );
+}
+
+function ChangedImage({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const { data: image } = useQuery(imageQuery(id));
+  return (
+    <span title={image?.name}>
+      <Thumbnail id={id} className="size-16" />
+      <span className="sr-only">{image?.name ?? t("content.image")}</span>
+    </span>
+  );
 }
 
 function ReferenceChange({
