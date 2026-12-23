@@ -70,9 +70,12 @@ const decodeExport = Schema.decodeUnknownEffect(
   }),
   { onExcessProperty: "error" },
 );
-const decodeRetention = Schema.decodeEffect(Schema.fromJsonString(Retention), {
-  onExcessProperty: "error",
-});
+const decodeRetention = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ ...Retention.fields, previous: Retention.fields.days })),
+  {
+    onExcessProperty: "error",
+  },
+);
 const decodeChange = Schema.decodeEffect(Schema.fromJsonString(InboxChange), {
   onExcessProperty: "error",
 });
@@ -223,8 +226,10 @@ const route = Effect.fnUntraced(function* (
     const name = yield* decodeId(id);
     if (action === "retention" && method === "GET") return result(yield* forms.retention(name));
     if (action === "retention" && method === "PUT") {
-      const { days } = yield* decodeRetention(yield* body);
-      return mutation(yield* forms.setRetention(name, days));
+      const { days, previous } = yield* decodeRetention(yield* body);
+      const saved = yield* forms.setRetention(name, days, previous);
+      if (saved === false) return new Response(null, { status: 409 });
+      return mutation(saved === true);
     }
     if (action === "draft" && method === "GET") return result(yield* forms.draft(name));
     if (action === "draft" && method === "PUT") {

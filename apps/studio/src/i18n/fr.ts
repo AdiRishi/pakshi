@@ -196,6 +196,7 @@ export const fr: typeof en = {
       save: "Enregistrer",
       saved: "Durée de conservation mise à jour",
       failed: "La durée de conservation n'a pas été modifiée",
+      conflict: "La durée de conservation a changé. Vérifiez-la avant de réessayer.",
       confirmTitle: "Supprimer les demandes de plus de {{period}} ?",
       confirmHelp:
         "Ce choix s'applique à {{form}}, y compris aux demandes que vous avez déjà reçues. Leurs réponses et leurs fichiers joints seront supprimés définitivement.",

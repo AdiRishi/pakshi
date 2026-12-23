@@ -1,4 +1,4 @@
-import type { FormSummary, RetentionDays } from "@pakshi/staff";
+import { StaffError, type FormSummary, type RetentionDays } from "@pakshi/staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
@@ -14,16 +14,20 @@ import { toasts } from "../components/toasts.tsx";
 import { displayName } from "../format.ts";
 import { useSession } from "../session.ts";
 import { Consequences } from "./consequences.tsx";
-import { useInbox } from "./inbox-data.ts";
 import { periods, shortens } from "./retention.ts";
 
-export function KeepRequests({ forms }: { forms: readonly FormSummary[] }) {
+export function KeepRequests({
+  forms,
+  selected,
+}: {
+  forms: readonly FormSummary[];
+  selected: string | undefined;
+}) {
   const { t } = useTranslation();
   const session = useSession();
-  const { filters } = useInbox();
   const [open, setOpen] = useState(false);
   const supported = forms.filter(({ operations }) => operations?.includes("retention"));
-  const initial = supported.find(({ id }) => id === filters.form) ?? supported[0];
+  const initial = supported.find(({ id }) => id === selected) ?? supported[0];
   if (!initial || !can(session, "inbox.delete")) return null;
   return (
     <>
@@ -53,28 +57,36 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
   const period = periods.find((item) => item.days === days);
 
   const save = useMutation({
-    mutationFn: (next: RetentionDays) => api.setRetention(form, next),
-    onSuccess: (_result, next) => {
+    mutationFn: ({ next, previous }: { next: RetentionDays; previous: RetentionDays }) =>
+      api.setRetention(form, next, previous),
+    onSuccess: (_result, { next }) => {
       client.setQueryData(retentionQuery(form).queryKey, { days: next });
       toasts.add({ title: t("inbox.keep.saved"), description: displayName(form) });
       onClose();
     },
-    onError: (error) =>
+    onError: (error) => {
+      const conflict = error instanceof StaffError && error.status === 409;
+      if (conflict) {
+        setConfirming(false);
+        setChosen(undefined);
+        void retention.refetch();
+      }
       toasts.add({
         type: "error",
         title: t("inbox.keep.failed"),
-        description: describeError(t, error),
-      }),
+        description: conflict ? t("inbox.keep.conflict") : describeError(t, error),
+      });
+    },
   });
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (current === undefined || days === undefined) return;
     if (shortens(current, days)) setConfirming(true);
-    else save.mutate(days);
+    else save.mutate({ next: days, previous: current });
   }
 
-  if (confirming && period && period.days !== null) {
+  if (confirming && period && period.days !== null && current !== undefined) {
     return (
       <Dialog
         open
@@ -91,7 +103,7 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
           <Button
             variant="danger"
             pending={save.isPending}
-            onClick={() => save.mutate(period.days)}
+            onClick={() => save.mutate({ next: period.days, previous: current })}
           >
             {t("inbox.keep.confirm")}
           </Button>

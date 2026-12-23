@@ -469,7 +469,7 @@ it.effect("expiry revokes downloads and cancels pending mail before the R2 sweep
     const submit = forms.submit("trip", submission(id), "guest");
     const saved = yield* submit;
     if (saved.status !== "accepted") throw new Error(saved.status);
-    yield* forms.setRetention("trip", 30);
+    yield* forms.setRetention("trip", 30, null);
     yield* TestClock.adjust("30 days");
     expect(yield* forms.expire()).toBe(1);
     expect(yield* forms.download(saved.receipt, "photo")).toBeNull();

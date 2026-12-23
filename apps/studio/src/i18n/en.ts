@@ -192,6 +192,7 @@ export const en = {
       save: "Save",
       saved: "Retention period updated",
       failed: "The retention period wasn't changed",
+      conflict: "Someone changed the retention period. Review it before saving again.",
       confirmTitle: "Delete requests older than {{period}}?",
       confirmHelp:
         "This applies to {{form}}, including requests you already have. Their answers and attached files are deleted permanently.",

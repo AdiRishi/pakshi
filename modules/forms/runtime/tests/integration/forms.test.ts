@@ -672,14 +672,14 @@ it.effect("retention applies to existing submissions independently of drafts and
     if (saved.status !== "accepted") throw new Error(saved.status);
     const staff = makeForms({ db: env.DB, options, replaySecret: crypto.randomUUID() });
     expect(yield* staff.retention("missing")).toBeNull();
-    expect(yield* staff.setRetention("missing", 30)).toBe(false);
+    expect(yield* staff.setRetention("missing", 30, null)).toBeNull();
     expect(yield* staff.retention(name)).toEqual({ days: null });
     yield* TestClock.adjust("90 days");
     expect(yield* staff.expire()).toBe(0);
-    expect(yield* staff.setRetention(name, 365)).toBe(true);
+    expect(yield* staff.setRetention(name, 365, null)).toBe(true);
     expect(yield* staff.expire()).toBe(0);
     expect(yield* staff.draft(name)).toEqual(reviewed);
-    expect(yield* staff.setRetention(name, 90)).toBe(true);
+    expect(yield* staff.setRetention(name, 90, 365)).toBe(true);
     expect((yield* forms.publish(name, reviewed))?.status).toBe("published");
     yield* staff.initialize();
     expect(yield* staff.retention(name)).toEqual({ days: 90 });
@@ -687,6 +687,18 @@ it.effect("retention applies to existing submissions independently of drafts and
     expect(yield* staff.open(saved.receipt)).toBeNull();
     expect(yield* staff.submit(name, input, "visitor")).toEqual(saved);
   }),
+);
+
+it.effect(
+  "a stale policy change cannot restart deletion after another coordinator stopped it",
+  () =>
+    Effect.gen(function* () {
+      const { forms } = yield* setup;
+      yield* forms.setRetention(name, 30, null);
+      yield* forms.setRetention(name, null, 30);
+      expect(yield* forms.setRetention(name, 90, 30)).toBe(false);
+      expect(yield* forms.retention(name)).toEqual({ days: null });
+    }),
 );
 
 it.effect("each tick expires at most 25 due receipts and keeps the other form untouched", () =>
@@ -697,7 +709,7 @@ it.effect("each tick expires at most 25 due receipts and keeps the other form un
       replaySecret: crypto.randomUUID(),
     });
     yield* forms.initialize();
-    yield* forms.setRetention(name, 30);
+    yield* forms.setRetention(name, 30, null);
     yield* forms.submit("waitlist", input, "visitor");
     for (let i = 0; i < 26; i++) {
       yield* forms.submit(name, { ...input, idempotencyKey: String(i) }, "visitor");
@@ -718,7 +730,7 @@ it.effect("disabling retention before the expiry commit preserves the submission
     const { forms } = yield* setup;
     const saved = yield* forms.submit(name, input, "visitor");
     if (saved.status !== "accepted") throw new Error(saved.status);
-    yield* forms.setRetention(name, 30);
+    yield* forms.setRetention(name, 30, null);
     yield* TestClock.adjust("31 days");
     const run = Effect.runPromiseWith(yield* Effect.context());
     const scheduler = makeForms({
@@ -727,7 +739,7 @@ it.effect("disabling retention before the expiry commit preserves the submission
       db: {
         prepare: (query) => env.DB.prepare(query),
         async batch(statements) {
-          await run(forms.setRetention(name, null));
+          await run(forms.setRetention(name, null, 30));
           return env.DB.batch(statements);
         },
       },

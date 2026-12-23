@@ -8,8 +8,7 @@ interface SearchBoxProps {
   onChange: (value: string) => void;
 }
 
-export function SearchBox({ label, value, onChange }: SearchBoxProps) {
-  const { t } = useTranslation();
+export function useSearchInput(value: string, onChange: SearchBoxProps["onChange"]) {
   const [text, setText] = useState(value);
   const [sent, setSent] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -33,6 +32,16 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
     return () => clearTimeout(timer);
   }, [text, value]);
 
+  return { value: text, onChange: setText };
+}
+
+export function SearchBox({ label, value, onChange }: SearchBoxProps) {
+  const input = useSearchInput(value, onChange);
+  return <SearchInput label={label} {...input} />;
+}
+
+export function SearchInput({ label, value: text, onChange: setText }: SearchBoxProps) {
+  const { t } = useTranslation();
   return (
     <div className="relative">
       <Search

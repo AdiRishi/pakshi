@@ -17,10 +17,15 @@ const inboxKey = ["inbox"];
 
 export const desktop = matchMedia("(min-width: 64rem)");
 
-export function useInbox() {
+export function useInboxFilters() {
   const search = inboxRoute.useSearch();
   const { q, form, status } = search;
   const filters = { ...(q && { q }), ...(form && { form }), ...(status && { status }) };
+  return { search, filters };
+}
+
+export function useInbox() {
+  const { search, filters } = useInboxFilters();
   const query = useInfiniteQuery({
     queryKey: [...inboxKey, search],
     queryFn: ({ pageParam }) => api.inbox({ ...filters, ...(pageParam && { cursor: pageParam }) }),
@@ -35,7 +40,7 @@ export function useInbox() {
     .filter(
       ({ archived }) => search.status === "all" || archived === (search.status === "archived"),
     );
-  return { ...query, items, search, filters };
+  return { ...query, items, search };
 }
 
 /** Opens the request next to one that leaves the list. Small screens return to the list. */

@@ -85,7 +85,7 @@ type StaffInput =
   | Draft
   | Pick<Draft, "version">
   | Forms.InboxChange
-  | Forms.Retention
+  | (Forms.Retention & { previous: RetentionDays })
   | Content.Write
   | Content.Decision
   | Media.MediaUpdate
@@ -293,8 +293,8 @@ export function createStaffClient(base: URL) {
     retention(form: string) {
       return request<Editable<Forms.Retention>>("forms/" + segment(form) + "/retention");
     },
-    async setRetention(form: string, days: RetentionDays) {
-      await send("forms/" + segment(form) + "/retention", "PUT", { days });
+    async setRetention(form: string, days: RetentionDays, previous: RetentionDays) {
+      await send("forms/" + segment(form) + "/retention", "PUT", { days, previous });
     },
     draft(id: string) {
       return request<Draft>("forms/" + segment(id) + "/draft");

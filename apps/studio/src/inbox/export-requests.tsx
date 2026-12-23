@@ -1,4 +1,4 @@
-import type { FormSummary } from "@pakshi/staff";
+import type { FormSummary, InboxQuery } from "@pakshi/staff";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,11 +9,14 @@ import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { Field } from "../components/field.tsx";
 import { Select } from "../components/select.tsx";
 import { displayName } from "../format.ts";
-import { useInbox } from "./inbox-data.ts";
 
-export function ExportRequests({ forms }: { forms: readonly FormSummary[] }) {
+interface ExportProps {
+  forms: readonly FormSummary[];
+  filters: Omit<InboxQuery, "cursor">;
+}
+
+export function ExportRequests({ forms, filters }: ExportProps) {
   const { t } = useTranslation();
-  const { filters } = useInbox();
   const [choosing, setChoosing] = useState(false);
   const exportable = forms.filter(({ operations }) => operations?.includes("export"));
   const form = filters.form ?? (forms.length === 1 ? forms[0]?.id : undefined);
@@ -41,21 +44,24 @@ export function ExportRequests({ forms }: { forms: readonly FormSummary[] }) {
         <Download aria-hidden />
       </IconButton>
       {choosing && (
-        <ExportDialog forms={exportable} initial={first.id} onClose={() => setChoosing(false)} />
+        <ExportDialog
+          filters={filters}
+          forms={exportable}
+          initial={first.id}
+          onClose={() => setChoosing(false)}
+        />
       )}
     </>
   );
 }
 
-interface ExportDialogProps {
-  forms: readonly FormSummary[];
+interface ExportDialogProps extends ExportProps {
   initial: string;
   onClose: () => void;
 }
 
-function ExportDialog({ forms, initial, onClose }: ExportDialogProps) {
+function ExportDialog({ forms, filters, initial, onClose }: ExportDialogProps) {
   const { t } = useTranslation();
-  const { filters } = useInbox();
   const [form, setForm] = useState(initial);
   const { q, status = "active" } = filters;
   return (

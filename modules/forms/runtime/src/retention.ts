@@ -57,17 +57,23 @@ export function makeRetention(
     return { days };
   });
 
-  const setRetention = Effect.fnUntraced(function* (form: string, days: Days | null) {
-    if (!definitions.has(form)) return false;
+  const setRetention = Effect.fnUntraced(function* (
+    form: string,
+    days: Days | null,
+    previous: Days | null,
+  ) {
+    if (!definitions.has(form)) return null;
+    if (days === null && previous === null) return (yield* retention(form))?.days === null;
     const statement =
       days === null
-        ? db.prepare("DELETE FROM forms_retention WHERE form = ?").bind(form)
+        ? db.prepare("DELETE FROM forms_retention WHERE form = ? AND days = ?").bind(form, previous)
         : db
-            .prepare(`INSERT INTO forms_retention (form, days) VALUES (?, ?)
+            .prepare(`INSERT INTO forms_retention (form, days)
+              SELECT ?1, ?2 WHERE (SELECT days FROM forms_retention WHERE form = ?1) IS ?3
               ON CONFLICT (form) DO UPDATE SET days = excluded.days`)
-            .bind(form, days);
-    yield* Effect.promise(() => statement.run());
-    return true;
+            .bind(form, days, previous);
+    const result = yield* Effect.promise(() => statement.run());
+    return result.meta.changes === 1;
   });
 
   async function purge(rows: Candidate[], now: number | null) {

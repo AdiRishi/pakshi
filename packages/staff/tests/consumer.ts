@@ -52,7 +52,7 @@ export function exportUnread(staff: StaffClient, form: string, q: string): strin
 
 export async function updateRetention(staff: StaffClient, form: string, days: RetentionDays) {
   const current = await staff.retention(form);
-  if (current.days !== days) await staff.setRetention(form, days);
+  if (current.days !== days) await staff.setRetention(form, days, current.days);
 }
 
 export function deleteSubmission(staff: StaffClient, receipt: string): Promise<void> {
