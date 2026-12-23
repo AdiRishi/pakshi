@@ -1,16 +1,14 @@
 ---
 title: "System architecture"
-description: "Every site runs as two Workers. One runs the code the team wrote. The other holds the data and credentials."
+description: "The Site Worker runs the team's application. The Runtime runs Pakshi modules and controls access to each environment's data and credentials."
 sidebar:
   label: "System architecture"
   order: 2
 ---
 
-This page explains the main parts of a running site, what each part is trusted with, and what changes between hosting the site yourself and using Pakshi Cloud. The later pages all build on it.
+A course page can accept an enquiry without permission to list the inbox. The Site Worker calls `site.forms.submit` through the server SDK. Forms saves the answers and returns a receipt. Reading the inbox requires a separate request to the staff API with a staff session.
 
-Every site has a **Site Worker** and a **Runtime**. The Site Worker runs the application that the team's agent wrote. The Runtime is Pakshi's own code, and it holds the database, the uploaded files, and the payment credentials. The site asks the Runtime for things through the SDK.
-
-We keep them apart because the site's code can be anything. An agent may install any package or call any outside service, and we want that freedom. If the same Worker also held the database connection and the payment keys, a single mistake or a bad dependency could expose them. With two Workers, Cloudflare enforces the separation and we don't have to trust the site's code to respect it.
+Each environment has its own pair of Workers. Only the Runtime receives the database binding and managed provider credentials. A package installed by the site author can use the site's SDK operations, but it cannot query the database directly or read the merchant's keys.
 
 ## What runs where
 
@@ -38,29 +36,27 @@ flowchart TB
   provider[Payment provider] -->|Webhook| runtime
 ```
 
-The shaded area shows the Runtime and the resources that only it can reach. The dashed arrow shows the Runtime calling back into the site, for example to tell it that a payment has cleared.
+The dashed arrow represents a call from the Runtime to site code. A hook requests a decision during an operation. An event reports a completed change.
 
-**The Site Worker** is a complete application backend. It can call external services, calculate an assessment score, or apply its own booking rules. It reads and writes the site's data through an SDK client that only works in server code. We trust it with everything its own site can do, and with nothing else.
+**The Site Worker** is a complete application backend. It can call external services, calculate an assessment score, or apply its own booking rules. It reads and writes the site's data through an SDK client that only works in server code. The application decides which visitors may read or change its custom records.
 
-**The Runtime** contains the modules that the site has enabled, such as Forms or Payments. Each module looks after its own tables, its own migrations, and its own failure handling. The Runtime also works out which environment a call belongs to and who is making it. It never gives the site a database connection or a way to run raw SQL.
+**The Runtime** contains the modules that the site has enabled, such as Forms or Payments. Each module owns its tables, migrations, and failure handling. The Runtime verifies the caller on each request. It never gives the site a database connection or a way to run raw SQL.
 
 **Staff clients** call the staff API, which is separate from the SDK. Studio is one such client, and a team can build its own. Every admin operation, including inviting staff, publishing content, and retrying a failed email, must be available through this API. A site must therefore keep working if a team never installs Studio.
 
 **Payment providers** send webhooks to an address that belongs to the host, and the Runtime verifies them. The site never handles a webhook for a payment that Pakshi manages.
 
-## Decide who can make the promise
+## Who enforces each rule
 
-When you add a feature, first ask which part of the system is able to guarantee the result. That tells you where the code belongs.
+Abhyas requires coordinators to choose a date the visitor proposed. Another business might let staff suggest a different date. The site implements that policy in ordinary TypeScript.
 
-- The site can promise that a coordinator may only confirm a date the customer suggested. That is a business rule, and it belongs in site code.
-- Only the Forms module can promise that a submission was saved, because only it writes to the submissions table.
-- Only the Payments module can say that a charge cleared, because only it verifies messages from the provider. A site that sets its own booking to `paid` has not established that anyone paid.
+Two rules apply to every site. Only Forms can issue a receipt for a saved submission. Only Payments can verify that a charge cleared. Changing a booking's status to `paid` in site code cannot establish that anyone paid.
 
-The same reasoning applies between modules. A site that sells one recording should not need to install a shopping cart. A site that only wants sign-in should not need customer records. Each module therefore declares just the capabilities it depends on, and no module writes to another module's tables.
+The [modules a site needs](/architecture/modules#which-modules-a-site-needs) depend on the operations it enables. A site that sells one recording should not need to install a shopping cart. A site that only wants sign-in should not need customer records. Each module therefore declares just the capabilities it depends on, and no module writes to another module's tables.
 
 ## How a request identifies its caller
 
-The Runtime needs to answer two questions about every call. The first is which environment the call belongs to, such as production or a preview. The host settles that when it connects the two Workers, and nothing in the request can change it. The second is who is acting, and the answer depends on the kind of caller.
+The host connects each Site Worker to one environment when it deploys the site. The SDK cannot change that destination. Within the environment, the Runtime verifies the caller using the credentials for that operation.
 
 In the code examples, `site` is the SDK client from `pakshi/server` for the current request. It carries that visitor's credentials, so site code must never store it or reuse it for another visitor.
 
@@ -68,7 +64,7 @@ In the code examples, `site` is the SDK client from `pakshi/server` for the curr
 
 **Signed-in visitors.** The Site Worker passes sign-in requests to the Runtime's Auth module, which creates a session and returns a cookie through the site. On later calls, the SDK sends that cookie to the Runtime, and Auth checks it. The Runtime never accepts a user ID supplied by site code as proof of identity.
 
-**Guests who submit a form or start a checkout.** A guest has no session, but we still need to recognise them if they retry. The starter therefore asks the Runtime for a guest credential in a separate request before the first write. It stores the credential in a secure, HTTP-only cookie for that exact hostname. The order matters. If the credential came back with the first submission and that reply was lost, the guest would have no way to prove that the submission was theirs. The response that carries the credential must never be cached, because every guest would then share one identity. The credential only identifies the guest for retries. It gives no access to records, and it works on sites that have not installed Auth.
+**Guests who submit a form or start a checkout.** A site can accept guest submissions without installing Auth. Before the first write, the starter requests a guest credential from the Runtime in a separate request. The site sets a secure, HTTP-only cookie for that exact hostname. If the credential came back with the first submission and that reply was lost, the guest would have no way to prove that the submission was theirs. The response that carries the credential must never be cached, because every guest would then share one identity. The credential proves continuity across retries. It grants no access to records.
 
 If a guest loses the credential, the Runtime cannot tell whether a retry comes from the same person. It must then refuse the retry and leave the original submission or purchase as it was. It must not treat the retry as a new one, because that could create a duplicate or charge someone twice.
 
@@ -80,10 +76,10 @@ Site code can still misuse the access it has, for example by showing one custome
 
 ## What changes between hosts
 
-The **host** is whoever deploys and operates the two Workers for a site. There are two kinds.
+The host deploys and operates the Workers for each environment.
 
 - **Standalone** hosting means that the team runs the site in its own Cloudflare account and deploys it with the Pakshi CLI.
-- **Managed** hosting means that Pakshi Cloud runs the site for the team, using [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). That is Cloudflare's product for running Workers on behalf of customers.
+- **Managed** hosting means that Pakshi Cloud deploys the site using [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). Its control plane manages organizations, projects, and deployments. Operators use Console to manage hosting. Staff use Studio to work with site data on either host.
 
 | Responsibility | Standalone | Managed |
 | --- | --- | --- |
@@ -101,8 +97,8 @@ Moving a live site from one host to the other is a separate job, because its rec
 
 Three terms describe what a deployment changes and what it leaves alone.
 
-- A **project** is the site's source and settings.
+- A **project** groups the site's source, settings, environments, and release history.
 - An **environment** is one running copy of the project, such as production or a preview. It has its own database, files, credentials, and pending work.
-- A **release** is the version of the code that an environment is currently running.
+- A **release** pairs a site build with the Runtime version serving that environment.
 
-Publishing replaces the release and leaves the environment in place. A new release must not delete a form submission, undo a correction made by an editor, or redirect a payment callback to a different project. [Build, publish, and roll back](/operations/releases) explains how. When the data itself has been damaged, [diagnostics and recovery](/operations/recovery) applies instead.
+Publishing replaces the release and leaves the environment in place. A new release must not delete a form submission, undo a correction made by an editor, or redirect a payment webhook to a different project. [Build, publish, and roll back](/operations/releases) explains how. When the data itself has been damaged, [diagnostics and recovery](/operations/recovery) applies instead.

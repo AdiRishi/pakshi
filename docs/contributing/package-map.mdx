@@ -1,25 +1,27 @@
 ---
 title: "Workspace map"
-description: "A lookup table of the packages we expect to need in the finished product, and what each one is responsible for."
+sidebar:
+  label: "Appendix: workspace map"
+description: "A reference for locating responsibilities in the proposed repository. Each row describes a possible package in the finished system."
 ---
 
-This page lists the packages we expect the finished repository to contain. Use it to look up where a piece of code should go, or which package owns a responsibility.
+Start with [one enquiry](/roadmap#stage-1-deliver-one-form-submission). Create a workspace when its first caller needs it. The [dependency rules](/contributing/workspaces) apply even if the implementation combines several rows or splits one package across several directories.
 
-Almost none of these packages exist yet. The list is a starting point, and you can merge or split packages when the code gives you a reason to. Create a package only when something needs it.
+For feature dependencies, see [which modules a site needs](/architecture/modules#which-modules-a-site-needs). The tree below groups source directories, including internal packages that site authors never install.
 
 ## Start with the change
 
 | Task | Start here | Then look at |
 | --- | --- | --- |
-| Add a required form field | `modules/forms/contract` | `modules/forms/site` for inference and `modules/forms/runtime` for validation |
-| Add an email service | `modules/email/service` | A provider under `providers/` and host assembly |
+| Add support for a new form control | `modules/forms/contract` | `modules/forms/site` for inference and `modules/forms/runtime` for validation |
+| Add an email service | `modules/email/service` | An adapter under `providers/` and `packages/runtime-assembly` |
 | Fix an unpublished reference appearing in search | `modules/content/runtime` | Visibility in `packages/queries` |
 | Resume an interrupted payment | `modules/payments/runtime` | Provider reconciliation, then the responsible fulfilment module |
 | Add a staff action | The owning module's contract | `packages/staff-api` and the corresponding Studio view |
 | Preserve a relationship during a rename | `packages/schema-plan` | `packages/migrations` and the selected database adapter |
 | Fix an older build replacing a rollback | `cloud/releases` | `packages/deploy` and `packages/publish-worker` |
 
-Package names that start with `@repo/` are private. The other names are for packages we intend to publish, but none of them are on npm yet. [Where code belongs](/contributing/workspaces) explains the difference and the rules for imports.
+Package names that start with `@repo/` are private. Other names indicate proposed public distributions. [Where code belongs](/contributing/workspaces) explains the difference and the rules for imports.
 
 This specification lives in `docs/`. The `apps/docs` package listed below is a separate application that will serve guides for people building sites.
 
@@ -244,7 +246,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | Directory | Package | Owns |
 | --- | --- | --- |
 | `packages/runtime` | `@pakshi/runtime` | Public module authoring API, dependency declarations and operation registration. |
-| `packages/runtime-context` | `@repo/runtime-context` | Effect services for the current environment, principal, invocation and delivery. |
+| `packages/runtime-context` | `@repo/runtime-context` | Effect services for the current environment, caller, invocation and delivery. |
 | `packages/runtime-worker` | `@repo/runtime-worker` | Worker entrypoints and lifetime of the assembled Effect layers. |
 | `packages/runtime-rpc` | `@repo/runtime-rpc` | Validate wire inputs, select exposed handlers and encode results and safe errors. |
 | `packages/site-callbacks` | `@repo/site-callbacks` | Invoke the site's hooks, actions and subscribers with the correct caller and release. |
@@ -259,7 +261,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/schema-plan` | `@repo/schema-plan` | Compare stable collection identities and produce an environment-independent change plan. |
 | `packages/migrations` | `@repo/migrations` | Migration ledger, compatibility checks, backfills and checkpoints for isolated transforms. |
 | `packages/queries` | `@repo/queries` | Typed filters, relationships, stable cursors and index suggestions. |
-| `packages/records` | `@repo/records` | Collection reads, validated writes, revision conflicts and atomic operations. |
+| `packages/records` | `@repo/records` | Collection reads, validated writes, version conflicts and atomic operations. |
 | `packages/editing` | `@repo/editing` | Form state and conservative conflict resolution for staff and custom editors. |
 
 ## Accounts, content and communication
@@ -270,7 +272,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/standalone-staff` | `@repo/standalone-staff` | Staff bootstrap and local role lookup without Pakshi Cloud. |
 | `modules/auth/contract` | `@repo/auth-contract` | User IDs, authentication operations and session outcomes. |
 | `modules/auth/site` | `@pakshi/auth` | Registration, sign-in and typed current-user helpers. |
-| `modules/auth/runtime` | `@pakshi/auth-runtime` | Customer-site identity directory, session verification and account lifecycle. |
+| `modules/auth/runtime` | `@pakshi/auth-runtime` | Site user accounts, session verification and account lifecycle. |
 | `modules/forms/contract` | `@repo/forms-contract` | Form schemas, submission receipts, staff operations and field compatibility. |
 | `modules/forms/site` | `@pakshi/forms` | Form definitions, typed submissions and optional notification settings. |
 | `modules/forms/runtime` | `@pakshi/forms-runtime` | Validate submissions, deduplicate retries, expose the staff inbox and request notifications. |
@@ -295,16 +297,16 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `modules/payments/service` | `@pakshi/payment-service` | One-off charges, recurring billing, provider verification and capability contracts. |
 | `modules/payments/contract` | `@repo/payments-contract` | Offers, money, typed checkout requirements, results and events. |
 | `modules/payments/site` | `@pakshi/payments` | Checkout configuration, offer inference and dynamic cart preparation. |
-| `modules/payments/runtime` | `@pakshi/payments-runtime` | Own payment attempts, verified transitions, callbacks and reconciliation. |
+| `modules/payments/runtime` | `@pakshi/payments-runtime` | Own payment attempts, verified transitions, webhooks and reconciliation. |
 | `modules/payments/checkout` | `@repo/checkout` | Resolve an offer, validate the recipient, retain the quote and coordinate fulfilment. |
 | `modules/payments/quotes` | `@repo/quotes` | Price arithmetic, rounding, discount proposals and quote expiry. |
-| `providers/test-payments` | `@repo/test-payments` | Simulate checkout, delayed callbacks and provider failures without charging anyone. |
-| `providers/razorpay` | `@pakshi/provider-razorpay` | Candidate Indian payment adapter with explicit merchant capabilities. |
-| `providers/mips` | `@pakshi/provider-mips` | Candidate Mauritian payment adapter. Confirm account and payment-method support before enabling. |
-| `providers/stripe` | `@pakshi/provider-stripe` | Candidate payment adapter for supported merchants. |
+| `providers/test-payments` | `@repo/test-payments` | Simulate checkout, delayed webhooks and provider failures without charging anyone. |
+| `providers/razorpay` | `@pakshi/provider-razorpay` | Proposed Razorpay adapter. Check the connected merchant account's capabilities. |
+| `providers/mips` | `@pakshi/provider-mips` | Proposed mIPS adapter. Confirm account and payment-method support before enabling. |
+| `providers/stripe` | `@pakshi/provider-stripe` | Proposed Stripe adapter for supported merchants. |
 | `modules/access/service` | `@pakshi/access-service` | Read access and issue grants through separate, scoped Effect services. |
 | `modules/access/contract` | `@repo/access-contract` | Resource keys and access-check responses. |
-| `modules/access/site` | `@pakshi/access` | Typed resource checks for a signed-in learner. |
+| `modules/access/site` | `@pakshi/access` | Typed resource checks for the current customer. |
 | `modules/access/runtime` | `@pakshi/access-runtime` | Store independent sources of access. Revoking one preserves the others. |
 | `modules/subscriptions/contract` | `@repo/subscriptions-contract` | Subscription status, agreement lifecycle and recurring offer definitions. |
 | `modules/subscriptions/site` | `@pakshi/subscriptions` | Plan definitions, subscriber requirements and typed current membership. |
@@ -316,7 +318,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `modules/commerce/site` | `@pakshi/commerce` | A storefront configuration for sites that need carts and orders. |
 | `modules/commerce/catalogue` | `@repo/product-catalogue` | Products, variants and price lists. |
 | `modules/commerce/inventory` | `@repo/inventory` | Stock reservations, release and oversell protection. |
-| `modules/commerce/carts` | `@repo/carts` | Basket lines, quantity changes and snapshots for checkout. |
+| `modules/commerce/carts` | `@repo/carts` | Cart items, quantity changes and snapshots for checkout. |
 | `modules/commerce/fulfilment` | `@repo/fulfilment` | Physical delivery state and integration with selected shipping services. |
 | `modules/commerce/runtime` | `@pakshi/commerce-runtime` | Assemble storefront operations and contribute cart checkout requirements. |
 
@@ -329,7 +331,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/runtime-packages` | `@repo/runtime-packages` | Resolve and lock approved standalone implementations and compatible upgrades. |
 | `packages/runtime-assembly` | `@repo/runtime-assembly` | Assemble the Worker using only the selected modules and adapters. |
 | `packages/bindings` | `@repo/bindings` | Typed binding names, Worker entrypoints and per-environment connection requirements. |
-| `packages/deployment-plan` | `@repo/deployment-plan` | Compare a candidate with the active environment, check compatibility and plan recovery. |
+| `packages/deployment-plan` | `@repo/deployment-plan` | Compare a proposed release with the current release, check compatibility and plan recovery. |
 | `packages/provision` | `@repo/provision` | Apply the Alchemy environment stack and preserve durable resources. |
 | `packages/publish-worker` | `@repo/publish-worker` | Upload checked bytes and assets, set bindings and reconcile ambiguous responses. |
 | `packages/deploy` | `@repo/deploy` | Execute the ordered plan, migrate, activate and roll back a compatible release. |

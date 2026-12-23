@@ -3,9 +3,7 @@ title: "Records and concurrent writes"
 description: "How a site defines its data, how the Runtime stores and queries it, and how writes stay safe when several people edit at once."
 ---
 
-A site author defines the site's data in TypeScript as collections, such as courses or bookings. This page specifies how the Runtime turns those definitions into tables, how site code queries them, and how the Runtime protects records that several people may change at the same time.
-
-Two examples run through this page. A course is published content with drafts that the public must not see. A booking is a private record, and the site decides who can read it.
+Abhyas publishes courses and keeps bookings private. A course can have a draft that the public must never see. A booking has no draft, but the site must decide which users can see it. Both start as TypeScript collection definitions.
 
 ## Define a collection
 
@@ -32,7 +30,7 @@ This one definition produces the SDK types, the validation in the Runtime, the d
 Each environment has its own D1 database by default, and an operator can choose Postgres instead. [Design decisions](/decisions#use-d1-with-one-database-for-each-environment) explains why.
 
 - **Each collection gets its own table.** Simple fields and single references each get a column, which lets the database index them and enforce references. A field that refers to many records uses a join table.
-- **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. If the path is passed as a parameter, SQLite ignores the index and scans the whole table.
+- **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. Binding the path as a parameter prevented local D1 from using that expression index.
 - **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a course is withdrawn, for example, its existing bookings and their agreed prices must remain.
 
 We use Drizzle to build queries. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
@@ -50,7 +48,7 @@ const page = await site.content.courses.list({
 
 Published collections are read through `site.content`, which only ever returns published revisions. Ordinary collections, such as bookings, use `site.data`. For those, the site's own code must check who is allowed to see each record.
 
-The query API has to follow these rules.
+The query API must protect visibility and preserve the ordering of results.
 
 - **Reject a filter whose value is `undefined`.** If a site passes `instructor: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one instructor's courses silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all courses.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
@@ -69,30 +67,43 @@ The two indexes in the example serve different pages. The first lists courses fo
 
 ## Save against the version the person saw
 
-Suppose two coordinators open the same booking. The first confirms a date. The second still has the old page open and confirms a different one. The second save must not quietly replace the first.
+Two coordinators open the same booking. The first confirms a date. The second still has the old page open and confirms a different one. The second save must not quietly replace the first.
 
 Every record therefore has a version that changes each time it is saved. The caller sends back the version it originally read.
 
-```ts title="Confirm the reviewed booking" {2}
-return site.data.bookings.update(booking.id, {
+In a [staff action](/capabilities/identity#custom-staff-screens-and-actions), Abhyas checks who can confirm a booking and which dates are valid. The Runtime enforces the version check in the write, so a change after the initial read still causes a conflict.
+
+```ts src/actions/confirm-booking.ts {11}
+const actor = await site.auth.requireStaff()
+if (!canConfirmBookings(actor)) return { status: "forbidden" }
+
+const booking = await site.data.bookings.get(id)
+if (!booking) return { status: "missing" }
+if (booking.version !== reviewedVersion) return { status: "conflict" }
+if (booking.status !== "pending") return { status: "conflict" }
+if (!booking.requestedDates.includes(date)) return { status: "invalid" }
+
+return site.data.bookings.update(id, {
 	ifVersion: reviewedVersion,
 	changes: { status: "confirmed", confirmedDate: date },
 })
 ```
 
-The Runtime checks the version and saves the change in a single database statement. If the version no longer matches, it changes nothing and reports a conflict, or reports that the record is missing. A retry must never bring a deleted record back.
+The Runtime checks `ifVersion` and saves the change in one database statement. If the version no longer matches, it changes nothing and reports a conflict, or reports that the record is missing. A retry must never bring a deleted record back.
 
 For this to work, everything that writes to the record has to change its version, including background jobs and migrations. Site code should treat the version as an opaque value. Internally it identifies the environment, the record, the revision, and the [recovery generation](/operations/recovery#restore-a-database). The last of those prevents a version from before a database restore from matching afterwards.
 
 Site code must keep the version that the person actually saw. If it fetched a new version just before saving, the check would always pass and would protect nothing.
 
+The staff record browser must respect the same restriction on changing `status`. How a site marks a field as [writable only through an action](/decisions#what-still-needs-designing) remains open.
+
 ### When a form may merge changes
 
-Refusing every conflict would be annoying for ordinary edits. If one person fixes a title while another changes the price, both changes should survive. A form helper can merge them under these rules.
+If one editor fixes a title while another changes the price, both edits can survive. The form helper may merge fields the site treats as independent. It must reject versions from a different recovery generation before attempting a merge.
 
 1. Compare the original values, the submitted values, and the current values. Ignore any field that the person did not change, or that already has the submitted value.
-2. If exactly one other save has happened, and it changed different fields, apply the remaining changes to the new version.
-3. In every other case, show the person all three values and let them decide.
+2. If nothing remains, report that the values are already saved. If exactly one intervening save changed only unrelated fields, retry the remaining changes once against the new version.
+3. For overlapping edits, multiple intervening saves, or a second conflict, preserve the entire proposed edit and show all three values for review.
 
 The limit of one save protects deliberate reversals. Suppose someone raises a price from 2,000 to 2,500, and a colleague then changes it back to 2,000. Now the first person's browser retries its save. The current price is the same as the original, so the retry looks harmless, but it would undo the colleague's correction. Two saves have happened since the form was opened, so the form asks instead.
 
@@ -105,14 +116,16 @@ Checking a booking's version protects that booking. It does not stop two differe
 | What must be true | How to write it |
 | --- | --- |
 | Staff confirm the booking that they reviewed. | Check the booking's version in the update. |
-| Several changes to a counter all count. | Add to or subtract from the stored value in one statement. |
+| Concurrent increments must preserve every change. | Add to or subtract from the stored value in one statement. |
 | A retry must not take a second seat. | Give the reservation an idempotency key. Save the key, the booking, and the reduced seat count in the same batch. |
 
 <Callout type="warning" title="On D1, an update that matches no rows still succeeds">
   D1 runs a batch atomically, but it only rolls back if a statement fails. An update whose condition matches nothing counts as a success, so the rest of the batch still runs. A booking could then be saved even though no seat was available. Make every write in the batch depend on the seat check, and test the case where the check fails.
 </Callout>
 
-The batch in the last row has to be written inside a module in the Runtime. Site code can change one record at a time, or add to a counter in one step, but it cannot yet save a booking and a seat count together. A site that sells a fixed number of seats therefore needs a module that owns both.
+A counter increment counts each call separately. The SDK must never retry an increment automatically after a lost reply.
+
+A Runtime module must implement the reservation batch. Site code can change one record at a time, or add to a counter in one step, but it cannot yet save a booking and a seat count together. A site that sells a fixed number of seats therefore needs a module that owns both.
 
 The SDK does not offer general transactions to site code. D1 cannot hold a transaction open while TypeScript makes a decision, and we don't want to imply that it can.
 

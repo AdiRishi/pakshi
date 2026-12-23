@@ -1,12 +1,10 @@
 ---
 title: "Glossary"
-description: "What each term in this specification means, including host, environment, release, and delivery."
+description: "The people, software, and records involved in building a site with Pakshi, running it, and changing it after launch."
 sidebar:
   label: "Glossary"
   order: 5
 ---
-
-Each term below has one meaning throughout the specification. When you write code or documentation, use these words and avoid synonyms.
 
 ## People
 
@@ -18,7 +16,8 @@ Each term below has one meaning throughout the specification. When you write cod
 | **Visitor** | Anyone using the public site. |
 | **Guest** | A visitor who submits a form or buys something without signing in. |
 | **User** | Someone with a sign-in account on a particular site. |
-| **Customer** | A business record of someone who buys from the site. A customer can exist without a user account. |
+| **Customer** | A site's business record for a person or organization. A customer can exist without a user account. |
+| **Buyer** | The person or organization making a purchase. |
 | **Recipient** | The person who receives what was bought. This can differ from the person who paid. |
 | **Operator** | Someone on the site's team with permission to deploy and maintain it. On managed hosting, this is usually a project admin. Pakshi's own support staff have no access by default. |
 
@@ -26,14 +25,18 @@ Each term below has one meaning throughout the specification. When you write cod
 
 | Term | Meaning |
 | --- | --- |
+| **Site** | The application a team builds with Pakshi, including its server code. |
+| **Starter** | The application and project instructions that `create-pakshi` generates for a new site. |
 | **Site Worker** | The Cloudflare Worker that runs the site author's code, including its server logic. |
-| **Runtime** | The Worker that runs Pakshi's own code for one environment. It holds the database and the provider credentials. |
+| **Runtime** | The Worker that runs Pakshi's own code for one environment. It has access to the database and credentials for the providers Pakshi manages. |
 | **SDK** | The typed client that site code uses to call the Runtime. |
 | **Staff API** | The authenticated API for admin operations. It is separate from the SDK. Studio, the CLI, and custom admin apps all use it. |
 | **Studio** | Pakshi's optional admin app. |
 | **Host** | Whoever deploys and operates a site's two Workers. The host is either the team, for a standalone site, or Pakshi Cloud. |
 | **Standalone** | Hosted in the team's own Cloudflare account. |
 | **Managed** | Hosted by Pakshi Cloud. |
+| **Pakshi Cloud** | The optional managed host for Pakshi sites. |
+| **Console** | The Pakshi Cloud web app for managing organizations, projects, and hosting. Staff use Studio for day-to-day work on a site. |
 | **Control plane** | The part of Pakshi Cloud that manages accounts, projects, and deployments. Requests from visitors do not go through it. |
 | **Dispatcher** | The shared Worker in Pakshi Cloud that sends each visitor to the right Site Worker. |
 | **SDK gateway** | The private Worker in Pakshi Cloud that connects each Site Worker to its own Runtime. |
@@ -47,8 +50,19 @@ Each term below has one meaning throughout the specification. When you write cod
 | **Provider** | An outside service that a module relies on, such as Razorpay for payments. |
 | **Adapter** | The trusted code that connects a module to one provider. |
 | **Collection** | A type of record that the site author defines in TypeScript, such as courses or bookings. |
+| **Staff action** | An operation a site author implements for staff. The Runtime verifies the staff member before invoking the site code. |
 | **Hook** | A function in site code that the Runtime calls while an operation is in progress, in order to get an answer. |
 | **Event** | A message from the Runtime to site code, saying that something has already happened. |
+
+## Purchases
+
+| Term | Meaning |
+| --- | --- |
+| **Offer** | A way to buy a product or service. Its fulfilment rules determine what the site must supply at checkout. |
+| **Quote** | The terms a buyer can accept for a particular purchase until the quote expires. |
+| **Checkout** | The part of Payments that coordinates a purchase. A checkout ID identifies one attempt, even if the buyer never pays. |
+| **Payment** | A transfer of funds that the provider reports and Payments verifies. |
+| **Grant** | One reason a customer has access to a resource, such as a purchase or an active membership. |
 
 ## Projects and releases
 
@@ -56,9 +70,9 @@ Each term below has one meaning throughout the specification. When you write cod
 | --- | --- |
 | **Account** | One person's sign-in for Pakshi Cloud. |
 | **Organization** | The owner of a set of projects in Pakshi Cloud. Every account starts with a personal one. |
-| **Project** | The source and settings for one site. |
+| **Project** | The source and settings for one site, together with its environments and release history. |
 | **Environment** | One running copy of a project, such as production or a preview, with its own data and credentials. |
-| **Preview** | A temporary environment that uses test data and simulated services. |
+| **Preview** | A temporary environment for reviewing a build with test data and simulated services. A draft preview renders unpublished content for authorised staff. |
 | **Build** | The compiled output of one version of the source. A build never changes after it is created. |
 | **Release** | The build that an environment is running, together with the Runtime it was deployed with. |
 | **Deployment number** | A counter for each environment. It goes up every time the environment switches release, including for a rollback. |
@@ -69,8 +83,8 @@ Each term below has one meaning throughout the specification. When you write cod
 | --- | --- |
 | **Version** | A value that changes every time a record is saved. A writer sends back the version it read, and the write fails if the record has changed since. |
 | **Revision** | One saved state of something staff can edit, such as a draft, a published course, or a form. |
-| **Idempotency key** | A value created once for each deliberate action and sent again with every retry. It lets the Runtime recognise the retry and return the first result. |
+| **Idempotency key** | A value created once for each deliberate action and sent again with every retry. It lets the Runtime recognise an earlier attempt even if the outcome is still unknown. |
 | **Receipt** | The Forms module's confirmation that a submission was saved. |
-| **Delivery** | One piece of follow-up work, such as an email or a call to an event handler, saved in the database until it succeeds. |
+| **Delivery** | One piece of follow-up work, such as an email or a call to an event handler, recorded in the database with its outcome and retry history. |
 | **Outbox** | The table of pending deliveries. The Runtime writes a delivery in the same commit as the change that caused it. |
 | **Recovery generation** | A value that changes when an environment's database is restored. It makes record versions, approvals, and queued writes from before the restore invalid. Idempotency keys and checkout IDs stay valid. |

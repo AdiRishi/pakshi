@@ -1,17 +1,29 @@
 ---
 title: "Modules and the site SDK"
-description: "How a site enables a feature, how a module is built, how the SDK gets its types, and how the host connects everything."
+description: "Module contracts determine the site's SDK, the services a deployment needs, and which operations the Runtime exposes to each caller."
 ---
 
-A module is a feature that a site can enable as a unit, such as Forms, Content, or Payments. This page specifies how a site enables one, what a module must contain, and how the two are connected when the site is deployed.
+Abhyas can collect enquiries with Forms alone. If the site author enables email notifications, Forms also needs Email and the host must supply a provider. The inbox must still work when that provider is unavailable.
 
-Three parties each make one kind of decision.
+## Which modules a site needs
 
-- **The site author** chooses which modules to enable and how to configure them.
-- **The module** defines its operations and what each one guarantees.
-- **The host** supplies the services that the module needs, such as a database or an email provider.
+The site author selects modules in code. Each module declares the capabilities its operations require. The host checks those requirements against the target environment. Dependencies can vary even between two offers on the same site.
 
-For example, a site can enable Forms on its own and collect submissions. If the author also asks for a notification email, the site now needs an email provider. The author says that they want the email. The host has to supply the provider.
+| Module | Owns | Dependencies |
+| --- | --- | --- |
+| [Forms](/capabilities/forms) | Questions, submissions, receipts, and the staff inbox | Notifications require Email. |
+| Email | Destinations and email delivery | The host supplies a test inbox or an email provider. |
+| [Content](/capabilities/content) | Drafts and publication for collections that opt in | Entries with uploaded files use Media. |
+| Media | Uploaded files, access, and retention | The host supplies object storage. |
+| [Auth](/capabilities/identity) | Site sign-in and sessions | Sign-in works independently of commerce. |
+| Customers | Business records and their links to verified users | A customer can exist without a login. Linking a user requires a verified identity. |
+| [Payments](/capabilities/payments) | Checkout, quotes, payment attempts, and verification | The offer determines the fulfilment modules and provider capabilities required. |
+| Access | Grants and access checks | A purchase or a membership can supply a grant for the same customer. |
+| Orders | The order and the agreed terms for physical goods | A guest order needs no site login. |
+| Subscriptions | Billing agreements and paid periods | Renewals require recurring billing through Payments. Plans that grant access use Access. |
+| [Commerce](/capabilities/checkout#sell-a-cart) | Catalogue, prices, stock, carts, and shipping | A storefront uses Payments for checkout and Orders for physical goods. |
+
+A site can sell a recording with Payments and Access without installing Commerce. Abhyas also uses Auth and Customers to identify the learner. A subscription site needs recurring billing even if it has no cart.
 
 ## A site enables modules in its configuration
 
@@ -46,15 +58,15 @@ A module that serves both the site and the Runtime has three parts. They live si
 | `modules/forms/site` | The `forms()` function, its options, and the generated SDK types | The site author |
 | `modules/forms/runtime` | The code that saves submissions, lists the inbox, and queues notifications | The Runtime |
 
-A module that other modules call, such as Payments, has a fourth part named `service`. It defines the operations that those modules can use.
+A module that publishes a service contract for other modules, such as Payments, adds a `service` package. It defines the operations that those modules can use.
 
-The contract is the single definition of each operation. It drives the validation in the Runtime and the types in the SDK, so the two cannot drift apart. We write contracts with Effect v4 schemas, and generate plain TypeScript declarations from them when we release the package.
+The Runtime validator and public SDK types must agree on each operation. Start with Effect v4 schemas and generate plain TypeScript declarations when releasing a module. If a real contract needs recursive blocks, branded IDs, typed errors, or hooks the generator cannot represent, compare native TypeScript declarations checked against the schemas before extending the generator. [Design decisions](/decisions#use-effect-inside-pakshi-and-plain-typescript-outside) explains which constraints apply to both approaches.
 
-Site authors must never need to know about Effect. They see ordinary values and methods that return Promises. The generated types must also describe what the author actually receives. A date travels between Workers as text, for example, but the SDK accepts and returns a `Date`.
+The public SDK exposes ordinary values and methods that return Promises. Installing it must not install Effect. The generated types must also describe what the author actually receives. A date travels between Workers as text, for example, but the SDK accepts and returns a `Date`.
 
 ### Keep the kinds of operation separate
 
-A module can offer operations to the site, to staff, and to other modules. Declare these separately, and expose each one only where it belongs. The site can submit a form, but it must have no method for reading the staff inbox. Neither the site nor staff get a method for marking an email as sent, because only the Runtime knows that.
+A module can offer operations to the site, to staff, and to other modules. Declare these separately, and expose each one only where it belongs. Site code can submit a form. Only the staff API exposes the inbox. Neither the site nor staff get a method for marking an email as sent, because only the Runtime knows that.
 
 ## How the SDK gets its types
 
@@ -82,7 +94,7 @@ Types only help while the code is being written. The Runtime must still check ev
 ### Return results the caller can act on
 
 - **For a read,** return the value, or `null` if the record does not exist.
-- **For an operation with several possible outcomes,** return an object with a `status` field. TypeScript then makes the author deal with each case. Submitting a form can return `accepted` with a receipt, or `changed` with the new questions.
+- **For an operation with several possible outcomes,** return an object with a `status` field. A discriminated union lets the author narrow the result by status and check for unhandled cases. Submitting a form can return `accepted` with a receipt, or `changed` with the new questions.
 - **For an unexpected failure,** such as a lost connection, reject the Promise. The operation may still have succeeded. If it takes an idempotency key, retry with the same key. If it is an [update that checks a version](/architecture/data#save-against-the-version-the-person-saw), read the record again first, because a conflict may only mean that the first attempt worked.
 
 Some helpers, such as `requireUser()`, stop the current action if the visitor is not signed in. Errors from Effect must never reach site code.
@@ -101,7 +113,7 @@ Modules call each other through declared operations. When a membership ends, Sub
 
 ## Offer operations that work on lists
 
-A page showing twenty courses should need one query for the courses and one call to check which of them the visitor can watch. If the SDK only offered a check for a single course, an agent would naturally write a loop. Every call in that loop counts towards Cloudflare's limit of [32 Worker invocations for each request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits), so the page could fail.
+A page showing twenty courses should need one query for the courses and one call to check which of them the visitor can watch. Checking access once per course would require twenty SDK calls. Every call in that loop counts towards Cloudflare's limit of [32 Worker invocations for each request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits), so the page could fail.
 
 Provide a list version of any operation that a page might repeat. During local development, detect repeated calls and suggest the list version by name. Report the number of calls that you observed separately from the estimated number of Worker invocations, because managed hosting adds extra ones.
 
