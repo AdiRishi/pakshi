@@ -9,10 +9,11 @@ import { Button, IconButton } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { SortableList, SortableRow } from "../components/sortable.tsx";
 import { toasts } from "../components/toasts.tsx";
+import { Thumbnail } from "../images/photo.tsx";
 import { fieldLabel } from "./entries.ts";
 import { useProblem } from "./field-frame.tsx";
 import { FieldList } from "./fields.tsx";
-import { blankInputs, hasProblem, type Block, type InputOf } from "./inputs.ts";
+import { blankInputs, hasProblem, imagesIn, type Block, type InputOf } from "./inputs.ts";
 import { usePlainText } from "./plain-text.ts";
 import { useScope, type Amend } from "./scope.ts";
 
@@ -171,6 +172,7 @@ function BlockRow({
         .map(plainText)
         .find(Boolean)
     : t("content.unknownBlock");
+  const [image] = block.known ? Object.values(block.data).flatMap(imagesIn) : [];
 
   return (
     <SortableRow
@@ -180,6 +182,7 @@ function BlockRow({
       summary={
         <span className="flex min-w-0 flex-1 items-baseline gap-3">
           <span className="shrink-0 font-medium">{label}</span>
+          {image && !expanded && <Thumbnail id={image} className="size-6 self-center rounded-sm" />}
           <span
             lang={block.known ? locale : undefined}
             className={clsx("text-muted min-w-0 flex-1 truncate", expanded && "invisible")}

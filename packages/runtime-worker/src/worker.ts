@@ -1,7 +1,8 @@
 import { makeContent } from "@pakshi/content-runtime";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms } from "@pakshi/forms-runtime";
-import type { Query, ContentApi, Entry, Page } from "@repo/content-contract";
+import { makeMedia } from "@pakshi/media-runtime";
+import type { ContentApi, Entry, Page, Query } from "@repo/content-contract";
 import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
 import {
   type PublishedForm,
@@ -9,6 +10,7 @@ import {
   SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
+import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
 import { handleStaff, type StaffBindings } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -24,6 +26,7 @@ import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
 interface Bindings extends StaffBindings {
   readonly RUN_ID: string;
   readonly STAFF_ORIGIN?: string;
+  readonly MEDIA?: R2Bucket;
   readonly MODE?: string;
   readonly EMAIL?: SendEmail;
   readonly EMAIL_FROM?: string;
@@ -50,9 +53,16 @@ function notifications(env: Bindings) {
   return { inbox: undefined, email: makeEmail(env.DB, cloudflareEmail(env.EMAIL, route)) };
 }
 
+function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
+  if (!CONFIG.media) return;
+  if (!MEDIA) throw new Error("Media requires a private storage binding.");
+  return makeMedia(DB, MEDIA);
+}
+
 function assemble(env: Bindings) {
   const delivery = notifications(env);
-  const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content);
+  const media = mediaService(env);
+  const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content, media);
   const forms =
     env.CONFIG.forms &&
     makeForms({
@@ -68,10 +78,11 @@ function assemble(env: Bindings) {
       yield* delivery.email.initialize();
     }
     if (forms) yield* forms.initialize();
+    if (media) yield* Effect.promise(() => media.initialize());
     if (content) yield* Effect.promise(() => content.initialize());
     return env.RUN_ID;
   });
-  return { forms, content, notifications: delivery, initialize };
+  return { forms, content, media, notifications: delivery, initialize };
 }
 
 async function runSite<A>(operation: Effect.Effect<A>) {
@@ -94,13 +105,33 @@ async function readContent<A>(
 ) {
   if (!env.CONFIG.content) throw new Error("Content is disabled.");
   try {
-    return await read(makeContent(env.DB, env.CONFIG.content));
+    return await read(makeContent(env.DB, env.CONFIG.content, mediaService(env)));
   } catch {
     throw new Error("The Runtime could not complete the content request.");
   }
 }
 
-export class SiteApi extends WorkerEntrypoint<Bindings> implements SiteContract, ContentApi {
+const isMediaId = Schema.is(MediaId);
+const isMediaIds = Schema.is(MediaIds);
+const isMediaSize = Schema.is(MediaSize);
+
+export class SiteApi
+  extends WorkerEntrypoint<Bindings>
+  implements SiteContract, ContentApi, MediaApi
+{
+  async mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]> {
+    if (!isMediaIds(ids)) throw new Error("Invalid media IDs.");
+    const media = mediaService(this.env);
+    if (!media) return [];
+    return media.getMany(ids);
+  }
+
+  async mediaRead(id: string, size: MediaSize): Promise<Response> {
+    const media = mediaService(this.env);
+    if (!media || !isMediaId(id) || !isMediaSize(size)) return new Response(null, { status: 404 });
+    return media.read(id, size);
+  }
+
   contentList(collection: string, query: Query): Promise<Page> {
     return readContent(this.env, (content) => content.list(collection, query));
   }
@@ -187,12 +218,13 @@ export default class Runtime extends SiteApi {
   }
 
   async drain(authorize?: (actor: string) => Promise<boolean>) {
-    const { content, notifications: delivery } = assemble(this.env);
+    const { content, media, notifications: delivery } = assemble(this.env);
     const { DB, STAFF_PROJECT: project } = this.env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     await Promise.all([
       delivery && Effect.runPromise(delivery.email.drain()),
       content && check && content.drain(check),
+      media?.drain(),
     ]);
   }
 }

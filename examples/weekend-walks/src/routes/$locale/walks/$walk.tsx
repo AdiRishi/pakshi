@@ -16,7 +16,7 @@ export const Route = createFileRoute("/$locale/walks/$walk")({
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
-    const { walk, translations, origin } = loaderData;
+    const { walk, translations, photo, origin } = loaderData;
     const { title, summary, startsAt, meetingPoint } = walk.data;
     const url = (to: string) => `${origin}/${to}/walks/${encodeURIComponent(walkAddress(walk))}`;
     // An untranslated walk is the same page as its original.
@@ -36,6 +36,12 @@ export const Route = createFileRoute("/$locale/walks/$walk")({
         { property: "og:description", content: description },
         { property: "og:type", content: "article" },
         { property: "og:url", content: canonical },
+        ...(photo
+          ? [
+              { property: "og:image", content: origin + photo.src },
+              { property: "og:image:alt", content: photo.alt },
+            ]
+          : []),
         {
           "script:ld+json": {
             "@context": "https://schema.org",
@@ -45,6 +51,7 @@ export const Route = createFileRoute("/$locale/walks/$walk")({
             startDate: startsAt.toISOString(),
             inLanguage: walk.locale,
             url: canonical,
+            ...(photo && { image: origin + photo.src }),
             location: { "@type": "Place", name: meetingPoint, address: meetingPoint },
             organizer: { "@type": "Organization", name: "Weekend Walks", url: origin },
           },
@@ -68,7 +75,7 @@ export const Route = createFileRoute("/$locale/walks/$walk")({
 });
 
 function WalkPage() {
-  const { locale, walk, translations, setOff } = Route.useLoaderData();
+  const { locale, walk, translations, photo, setOff } = Route.useLoaderData();
   return (
     <>
       <SiteHeader locale={locale}>
@@ -97,6 +104,7 @@ function WalkPage() {
         <WalkView
           walk={walk.data}
           leader={walk.data.leader}
+          photo={photo}
           locale={locale}
           contentLocale={walk.locale}
           setOff={setOff}

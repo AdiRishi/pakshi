@@ -28,6 +28,22 @@ function gateway(props: { project: string; environment: string; runtime: string;
           async contentPreview() {
             return null;
           },
+          async mediaGetMany(ids) {
+            return ids.map((id) => ({
+              id,
+              alt: name,
+              width: 320,
+              height: 180,
+              variants: [{ size: "small", width: 320, height: 180, type: "image/webp" }],
+            }));
+          },
+          async mediaRead(id, size) {
+            if (name !== "runtime-preview-walks" || id !== "harbour" || size !== "small")
+              return new Response(null, { status: 404 });
+            return new Response(Uint8Array.of(0, 42, 255), {
+              headers: { "Content-Type": "image/webp", "Cache-Control": "private, no-store" },
+            });
+          },
           async guest() {
             return "guest";
           },
@@ -95,4 +111,23 @@ it("resolves content against the bound project and environment", async () => {
   await expect(async () =>
     gateway({ ...preview, project: "other" }).contentPreview("grant"),
   ).rejects.toThrow("Invalid Runtime identity");
+});
+
+it("keeps media metadata and image bytes scoped to the same project", async () => {
+  const api = gateway(preview);
+  expect(await api.mediaGetMany(["harbour"])).toMatchObject([
+    { id: "harbour", alt: "runtime-preview-walks" },
+  ]);
+  const small = await api.mediaRead("harbour", "small");
+  expect(small.headers.get("Content-Type")).toBe("image/webp");
+  expect(small.headers.get("Cache-Control")).toContain("no-store");
+  expect(await small.bytes()).toEqual(Uint8Array.of(0, 42, 255));
+  expect((await api.mediaRead("harbour", "large")).status).toBe(404);
+  const other = gateway({ ...preview, project: "other" });
+  await expect(async () => other.mediaGetMany(["harbour"])).rejects.toThrow(
+    "Invalid Runtime identity",
+  );
+  await expect(async () => other.mediaRead("harbour", "small")).rejects.toThrow(
+    "Invalid Runtime identity",
+  );
 });

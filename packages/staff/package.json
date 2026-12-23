@@ -19,6 +19,7 @@
   "devDependencies": {
     "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
+    "@repo/media-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/typescript-config": "workspace:*",

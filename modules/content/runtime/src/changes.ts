@@ -1,5 +1,11 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import type { Collection, Revision, Value, Values } from "@repo/content-contract";
+import {
+  mediaReferences,
+  type Collection,
+  type Revision,
+  type Value,
+  type Values,
+} from "@repo/content-contract";
 
 import { column, decodeValues, scalarFields, table } from "./schema.js";
 
@@ -29,15 +35,28 @@ function references(collection: Collection, data: Values) {
 
 export async function missingReferences(db: D1Database, collection: Collection, data: Values) {
   const refs = references(collection, data);
-  if (!refs.length) return [];
-  const rows = await db
-    .prepare(`SELECT DISTINCT json_extract(r.value,'$.field') AS field
-    FROM json_each(?) r LEFT JOIN content_entries e
-    ON e.id=json_extract(r.value,'$.target') AND e.collection=json_extract(r.value,'$.collection')
-    WHERE e.id IS NULL`)
-    .bind(JSON.stringify(refs))
-    .all<{ field: string }>();
-  return rows.results.map((row) => row.field);
+  const errors = new Map<string, string>();
+  if (refs.length) {
+    const rows = await db
+      .prepare(`SELECT DISTINCT json_extract(r.value,'$.field') AS field
+      FROM json_each(?) r LEFT JOIN content_entries e
+      ON e.id=json_extract(r.value,'$.target') AND e.collection=json_extract(r.value,'$.collection')
+      WHERE e.id IS NULL`)
+      .bind(JSON.stringify(refs))
+      .all<{ field: string }>();
+    for (const row of rows.results) errors.set(row.field, "reference");
+  }
+  const assets = mediaReferences(collection.fields, data);
+  if (assets.size) {
+    const missing = await db
+      .prepare(`SELECT ref.key AS field FROM json_each(?) ref WHERE NOT EXISTS (
+        SELECT 1 FROM media_assets m WHERE m.id=ref.value AND m.status='ready'
+      )`)
+      .bind(JSON.stringify(Object.fromEntries(assets)))
+      .all<{ field: string }>();
+    for (const row of missing.results) errors.set(row.field, "media");
+  }
+  return Object.fromEntries(errors);
 }
 
 interface Mutation {
@@ -154,7 +173,20 @@ export function changes({ db, collection, name, id, previous, actor, shared }: M
       db
         .prepare(`DELETE FROM content_links WHERE collection=? AND id=? AND locale=? AND ${guard}`)
         .bind(name, id, locale, version),
+      db
+        .prepare(`DELETE FROM content_media WHERE id=? AND locale=? AND ${guard}`)
+        .bind(id, locale, version),
     );
+    if (!withdrawn) {
+      const ids = new Set(mediaReferences(collection.fields, data).values());
+      if (ids.size)
+        statements.push(
+          db
+            .prepare(`INSERT INTO content_media(asset,id,locale)
+            SELECT value,?,? FROM json_each(?) WHERE ${guard}`)
+            .bind(id, locale, JSON.stringify([...ids]), version),
+        );
+    }
     const links = references(collection, data).filter((link) => link.many);
     if (!withdrawn && links.length) {
       statements.push(

@@ -1,4 +1,4 @@
-import { permitsModule, permitsTeam, type Session } from "@repo/permissions";
+import { mediaUploadType, permitsModule, permitsTeam, type Session } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import { makeSignIn } from "@repo/sign-in";
 import * as Option from "effect/Option";
@@ -61,6 +61,7 @@ async function route(request: Request, { db, project, secret, trusted, modules }
   if (!sameOrigin(request, origin)) return error(403);
   if (
     method !== "GET" &&
+    !mediaUploadType(request) &&
     headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
   ) {
     return error(415);

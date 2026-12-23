@@ -86,6 +86,7 @@ interface Runtime {
   name: string;
   source: string;
   databaseId: string;
+  mediaBucketName?: string | undefined;
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
@@ -106,6 +107,10 @@ function runtimeBindings(runtime: Runtime) {
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },
   ];
+  if (config.media) {
+    if (!runtime.mediaBucketName) throw new Error("Media requires a private R2 bucket.");
+    bindings.push({ name: "MEDIA", type: "r2_bucket", bucket_name: runtime.mediaBucketName });
+  }
   if (email && email !== "simulated") {
     bindings.push(
       { name: "EMAIL", type: "send_email", destination_address: email.to },

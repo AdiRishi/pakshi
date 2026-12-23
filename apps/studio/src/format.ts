@@ -98,3 +98,12 @@ export function timeZoneName(locale: string) {
   const parts = new Intl.DateTimeFormat(locale, { timeZoneName: "longGeneric" }).formatToParts();
   return parts.find(({ type }) => type === "timeZoneName")?.value ?? "UTC";
 }
+
+export function formatBytes(bytes: number, locale: string) {
+  const large = bytes >= 1_000_000;
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: large ? "megabyte" : "kilobyte",
+    maximumFractionDigits: large ? 1 : 0,
+  }).format(Math.max(1_000, bytes) / (large ? 1_000_000 : 1_000));
+}

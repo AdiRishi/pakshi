@@ -38,13 +38,16 @@ export function createControl(
     const endpoint = new URL(`/projects/${projectSchema.parse(project)}${path}`, base);
     const headers = new Headers(init?.headers);
     headers.set("Authorization", `Bearer ${token}`);
-    const response = await send(
-      new Request(endpoint, {
-        ...init,
-        headers,
-        redirect: "manual",
-      }),
-    );
+    const operation = new Request(endpoint, { ...init, headers, redirect: "manual" });
+    let response = await send(operation);
+    // A new workers.dev address can return 1104 on one edge after setup succeeded on another.
+    if (operation.method === "GET") {
+      for (let delay = 250; delay <= 4_000 && response.status >= 500; delay *= 2) {
+        await response.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        response = await send(new Request(operation));
+      }
+    }
     if (!response.ok) throw new ControlError(response.status, await response.text());
     return response;
   }

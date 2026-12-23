@@ -1,0 +1,280 @@
+import { StaffError, type MediaAsset } from "@pakshi/staff";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { Archive, ArchiveRestore, Download } from "lucide-react";
+import { useState, type SubmitEvent } from "react";
+import { useTranslation } from "react-i18next";
+
+import { api, can, describeError } from "../api.ts";
+import { Button, buttonClass } from "../components/button.tsx";
+import { Dialog, DialogActions } from "../components/dialog.tsx";
+import { controlClass, Field } from "../components/field.tsx";
+import { LeaveGuard } from "../components/leave-guard.tsx";
+import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { toasts } from "../components/toasts.tsx";
+import { formatBytes } from "../format.ts";
+import { useLocale } from "../i18n/index.ts";
+import { useSession } from "../session.ts";
+import { imageQuery, refreshImages, rememberImage } from "./data.ts";
+import { FolderField } from "./folder-field.tsx";
+import { cleanFolder, folderLabel } from "./folders.ts";
+import { Photo } from "./photo.tsx";
+
+export function ImageDialog() {
+  const { t } = useTranslation();
+  const { image: id } = useParams({ from: "/images/$image" });
+  const image = useQuery(imageQuery(id));
+  const navigate = useNavigate({ from: "/images/$image" });
+
+  function close(ignoreBlocker = false) {
+    navigate({ to: "/images", search: (previous) => previous, ignoreBlocker }).catch(reportError);
+  }
+
+  return (
+    <Dialog
+      open
+      size={image.data ? "wide" : "medium"}
+      onClose={() => close()}
+      title={image.data?.name ?? t("images.details")}
+    >
+      {image.data ? (
+        <Details key={id} asset={image.data} onClose={close} />
+      ) : (
+        <>
+          <div className="-mx-5 lg:-mx-8">
+            {image.isPending && <Loading rows={3} />}
+            {image.isError && <LoadFailed error={image.error} retry={() => image.refetch()} />}
+            {image.data === null && (
+              <Empty title={t("images.missing")} help={t("images.missingHelp")} />
+            )}
+          </div>
+          <DialogActions>
+            <Button onClick={() => close()}>{t("common.close")}</Button>
+          </DialogActions>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+type Text = Pick<MediaAsset, "alt" | "folder">;
+
+interface DetailsProps {
+  asset: MediaAsset;
+  onClose: (ignoreBlocker?: boolean) => void;
+}
+
+function Details({ asset, onClose }: DetailsProps) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const canManage = can(useSession(), "media.manage");
+  const [base, setBase] = useState(asset);
+  const [edits, setEdits] = useState<Partial<Text>>({});
+  /** What a colleague changed since these details were opened. */
+  const [theirs, setTheirs] = useState<Partial<Text>>();
+
+  const alt = edits.alt ?? base.alt;
+  const folder = edits.folder ?? base.folder;
+  const text: Text = { alt: alt.trim(), folder: cleanFolder(folder) };
+  const dirty = text.alt !== base.alt || text.folder !== base.folder;
+  // A newer version replaces the text on screen only while there is nothing here to lose.
+  if (asset.version !== base.version && !dirty) {
+    setBase(asset);
+    setEdits({});
+  }
+
+  async function accept(next: MediaAsset) {
+    rememberImage(client, next);
+    await refreshImages(client);
+  }
+
+  const restore = useMutation({
+    mutationFn: ({ id, version, alt, folder }: MediaAsset) =>
+      api.media.update(id, { version, alt, folder, archived: false }),
+    onSuccess: (restored) => {
+      toasts.add({ title: t("images.restored") });
+      return accept(restored);
+    },
+    onError: fail,
+  });
+
+  const update = useMutation({
+    mutationFn: (archived: boolean) =>
+      api.media.update(base.id, { ...text, version: base.version, archived }),
+    onSuccess: (saved) => {
+      if (saved.archived && !base.archived) {
+        const toast = toasts.add({
+          title: t("images.archivedToast"),
+          actionProps: {
+            children: t("common.undo"),
+            onClick: () => {
+              restore.mutate(saved);
+              toasts.close(toast);
+            },
+          },
+        });
+      } else {
+        toasts.add({
+          title: t(saved.archived === base.archived ? "images.saved" : "images.restored"),
+        });
+      }
+      onClose(true);
+      return accept(saved);
+    },
+    onError: async (error) => {
+      if (error instanceof StaffError && error.status === 409) await compare();
+      else fail(error);
+    },
+  });
+
+  function fail(error: Error) {
+    toasts.add({
+      type: "error",
+      title: t("images.saveFailed"),
+      description: describeError(t, error),
+    });
+  }
+
+  /** Keeps what was typed here and shows the colleague's text beside it. */
+  async function compare() {
+    const latest = await client.query({ ...imageQuery(base.id), staleTime: 0 });
+    if (!latest) return;
+    setTheirs({
+      ...(latest.alt !== base.alt && { alt: latest.alt }),
+      ...(latest.folder !== base.folder && { folder: latest.folder }),
+    });
+    setBase(latest);
+  }
+
+  function noteFor(name: keyof Text) {
+    const value = theirs?.[name];
+    if (value === undefined || edits[name] === undefined) return undefined;
+    return value ? t("images.theirs", { value }) : t("images.theirsBlank");
+  }
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    update.mutate(base.archived);
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-4 grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-[minmax(0,1fr)_19rem]"
+    >
+      <div className="bg-mist grid min-h-48 place-items-center overflow-hidden rounded-lg md:min-h-96">
+        <Photo
+          image={base}
+          alt={base.alt}
+          sizes="(min-width: 48rem) 40rem, 100vw"
+          className="h-auto max-h-[40dvh] w-auto max-w-full object-contain md:max-h-[68dvh]"
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-5">
+        {theirs && <Alert>{t("images.superseded")}</Alert>}
+        {base.archived && (
+          <p className="bg-mist rounded-lg px-3.5 py-2.5 text-pretty">{t("images.archivedHelp")}</p>
+        )}
+        {canManage ? (
+          <>
+            <Field label={t("images.alt")} help={noteFor("alt") ?? t("images.altHelp")}>
+              {(control) => (
+                <textarea
+                  {...control}
+                  dir="auto"
+                  rows={3}
+                  maxLength={2000}
+                  value={alt}
+                  onChange={({ target }) => setEdits({ ...edits, alt: target.value })}
+                  className={`${controlClass} field-sizing-content h-auto max-h-48 min-h-20 py-2 lg:h-auto`}
+                />
+              )}
+            </Field>
+            <FolderField
+              value={folder}
+              note={noteFor("folder")}
+              onChange={(next) => setEdits({ ...edits, folder: next })}
+            />
+          </>
+        ) : (
+          <dl className="grid gap-4">
+            <Fact label={t("images.alt")}>{base.alt || t("images.noAlt")}</Fact>
+            <Fact label={t("images.folder")}>
+              {base.folder ? folderLabel(base.folder) : t("images.noFolder")}
+            </Fact>
+          </dl>
+        )}
+        <File asset={base} />
+        <div className="mt-auto">
+          <DialogActions>
+            {canManage && (
+              <div className="grid sm:mr-auto">
+                <Button
+                  variant="quiet"
+                  disabled={update.isPending}
+                  icon={base.archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />}
+                  onClick={() => update.mutate(!base.archived)}
+                >
+                  {t(base.archived ? "images.restore" : "images.archive")}
+                </Button>
+              </div>
+            )}
+            <Button onClick={() => onClose()}>{t("common.close")}</Button>
+            {canManage && (
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!dirty}
+                pending={update.isPending && update.variables === base.archived}
+              >
+                {t("images.save")}
+              </Button>
+            )}
+          </DialogActions>
+        </div>
+      </div>
+      <LeaveGuard dirty={dirty} help={t("images.leaveHelp")} />
+    </form>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: string }) {
+  return (
+    <div>
+      <dt className="text-muted">{label}</dt>
+      <dd className="mt-0.5 wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
+/** Describes the file as it was uploaded, which only staff can download. */
+function File({ asset }: { asset: MediaAsset }) {
+  const { t } = useTranslation();
+  const locale = useLocale();
+  const { id, width, height, bytes, type, createdAt } = asset;
+  const size = (pixels: number) => pixels.toLocaleString(locale);
+  return (
+    <div className="border-line text-muted flex items-center gap-3 border-t pt-4">
+      <div className="min-w-0 flex-1 tabular-nums">
+        <p>{t("images.dimensions", { width: size(width), height: size(height) })}</p>
+        <p>
+          {type.replace("image/", "").toUpperCase()}, {formatBytes(bytes, locale)}
+        </p>
+        <p>
+          {t("images.added", {
+            date: new Date(createdAt).toLocaleDateString(locale, { dateStyle: "medium" }),
+          })}
+        </p>
+      </div>
+      <a
+        href={api.media.url(id, "original")}
+        download
+        aria-label={t("images.download")}
+        title={t("images.download")}
+        className={buttonClass({ variant: "quiet", iconOnly: true })}
+      >
+        <Download aria-hidden />
+      </a>
+    </div>
+  );
+}

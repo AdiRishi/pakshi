@@ -44,7 +44,7 @@ try {
   );
   await writeFile(join(cwd, "index.ts"), imports.join("\n"));
 
-  execFileSync("pnpm", ["install", "--ignore-scripts", "--offline", "--silent"], {
+  execFileSync("pnpm", ["install", "--ignore-scripts", "--prefer-offline", "--silent"], {
     cwd,
     stdio: "inherit",
   });

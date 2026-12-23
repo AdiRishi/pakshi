@@ -84,6 +84,8 @@ export async function published(site: Client<typeof config>) {
   walk.data.leader.data.name.toUpperCase();
   // @ts-expect-error The referenced leader may be unpublished.
   walk.data.leaderId.toLowerCase();
+  // @ts-expect-error Public reads never provide private preview images.
+  walk.previewImages?.["key"]?.src.startsWith("data:");
   return walk.data.leaderId?.toUpperCase();
 }
 
@@ -92,7 +94,11 @@ export async function preview(site: Client<typeof config>, token: string) {
   if (draft?.collection === "walks") {
     // @ts-expect-error A draft can omit a field required on the live site.
     draft.data.title.toUpperCase();
-    return draft.data.title?.toUpperCase();
+    const image = draft.data.details?.image;
+    return {
+      title: draft.data.title?.toUpperCase(),
+      preview: image && draft.previewImages?.[image]?.src,
+    };
   }
   return draft?.data.name;
 }

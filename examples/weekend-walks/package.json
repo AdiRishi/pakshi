@@ -10,6 +10,7 @@
     "@fontsource-variable/dm-sans": "catalog:",
     "@pakshi/content": "workspace:*",
     "@pakshi/forms": "workspace:*",
+    "@pakshi/media": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",

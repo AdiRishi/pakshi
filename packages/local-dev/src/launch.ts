@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { RuntimeConfig } from "@repo/module-plan";
+import { hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -49,6 +49,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
             },
             env: {
               DB: { type: "d1", id: "site" },
+              ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
               MODE: { type: "text", value: "simulated" },
               CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
               ...(siteOrigin && { SITE_ORIGIN: { type: "text", value: siteOrigin } }),
@@ -158,7 +159,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   }
 
   async function deliver() {
-    if (!current.forms?.notify && !current.content) return;
+    if (!hasScheduledWork(current)) return;
     const worker = await runtime.getWorker();
     await worker.scheduled();
   }

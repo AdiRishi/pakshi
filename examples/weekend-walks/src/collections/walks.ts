@@ -1,4 +1,4 @@
-import { blocks, collection, datetime, number, reference, text } from "@pakshi/content";
+import { blocks, collection, datetime, media, number, reference, text } from "@pakshi/content";
 
 export const walks = collection({
   publishing: true,
@@ -9,6 +9,8 @@ export const walks = collection({
     meetingPoint: text({ label: "Meeting point", required: true, localized: true }),
     slug: text({ label: "Web address", unique: true }),
     summary: text({ label: "Summary", localized: true, multiline: true }),
+    photo: media({ label: "Photo" }),
+    photoAlt: text({ label: "Photo description", localized: true }),
     distanceKm: number({ label: "Distance in kilometres" }),
     leader: reference("leaders", { label: "Walk leader" }),
     body: blocks(

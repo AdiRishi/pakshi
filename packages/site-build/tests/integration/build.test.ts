@@ -174,3 +174,25 @@ it("rejects a content manifest whose default language cannot be served", async (
   await writeFile("pakshi.config.ts", `export default { modules: { calendar: ${content} } };`);
   await expect(captureBuild()).rejects.toThrow(Error);
 });
+
+it("requires Media when a content block embeds a photo in a group", async () => {
+  const fields = {
+    body: {
+      type: "blocks",
+      blocks: { stop: { location: { type: "group", fields: { photo: { type: "media" } } } } },
+    },
+  };
+  const content = JSON.stringify({
+    ...calendar,
+    collections: { walks: { publishing: true, fields } },
+  });
+  await writeFile("pakshi.config.ts", `export default { modules: { events: ${content} } };`);
+  await expect(captureBuild()).rejects.toThrow("Enable Media");
+  await writeFile(
+    "pakshi.config.ts",
+    `export default { modules: { events: ${content}, gallery: { id: "media" } } };`,
+  );
+  const build = decodeBuild(encodeBuild(await captureBuild()));
+  expect(build.config.media).toEqual({ id: "media" });
+  expect(build.config.content?.collections.walks?.fields).toEqual(fields);
+});

@@ -3,6 +3,7 @@ import { getRequestUrl } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import { locales } from "./locale";
+import { publishedPhoto } from "./photo";
 
 const locale = z.enum(locales);
 
@@ -37,15 +38,20 @@ export const getWalk = createServerFn()
     const bySlug = await walks.list({ ...query, where: { slug: address }, limit: 1 });
     const walk = bySlug.items[0] ?? (await walks.get(address, query));
     if (!walk) return null;
-    const translations = await Promise.all(
-      locales.map(async (other) => {
-        const entry = await walks.get(walk.id, { locale: other, fallback: true });
-        return entry && { locale: other, translated: entry.locale === other };
-      }),
-    );
+    const { photo: photoId, photoAlt } = walk.data;
+    const [translations, [photo]] = await Promise.all([
+      Promise.all(
+        locales.map(async (other) => {
+          const entry = await walks.get(walk.id, { locale: other, fallback: true });
+          return entry && { locale: other, translated: entry.locale === other };
+        }),
+      ),
+      photoId ? context.site.media.getMany([photoId]) : [],
+    ]);
     return {
       walk,
       translations: translations.filter((translation) => translation !== null),
+      photo: photo && publishedPhoto(photo, photoAlt),
       setOff: walk.data.startsAt < new Date(),
       origin: getRequestUrl().origin,
     };

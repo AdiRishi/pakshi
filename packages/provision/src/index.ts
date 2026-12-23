@@ -68,7 +68,7 @@ export function cloudflareToken(accountId: string) {
 
 function deploy<A>(
   target: Target,
-  stage: "control" | "environment",
+  stage: "control" | "environment" | "media",
   resources: Effect.Effect<A, never, Cloudflare.Providers>,
 ) {
   const stack = Alchemy.Stack(
@@ -114,6 +114,17 @@ export function provisionDatabase(target: Target) {
     Effect.gen(function* () {
       const database = yield* Cloudflare.D1.Database("db");
       return { databaseId: database.databaseId, databaseName: database.databaseName };
+    }),
+  );
+}
+
+export function provisionMedia(target: Target) {
+  return deploy(
+    target,
+    "media",
+    Effect.gen(function* () {
+      const bucket = yield* Cloudflare.R2.Bucket("assets", { publicAccess: false });
+      return bucket.bucketName;
     }),
   );
 }

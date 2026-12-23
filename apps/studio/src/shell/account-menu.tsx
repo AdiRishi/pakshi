@@ -43,7 +43,7 @@ export function AccountMenu({ placement }: { placement: "sidebar" | "tabs" }) {
         ) : (
           <button
             type="button"
-            className="text-river-muted grid justify-items-center gap-1 px-1 py-2 text-xs data-popup-open:text-white"
+            className="text-river-muted grid justify-items-center gap-1 px-0.5 py-2 text-xs data-popup-open:text-white max-[22.5rem]:text-[0.6875rem]"
           >
             <CircleUserRound aria-hidden className="size-5" />
             {t("shell.account")}

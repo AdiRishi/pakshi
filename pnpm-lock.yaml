@@ -285,6 +285,9 @@ catalogs:
     i18next:
       specifier: 27.2.16
       version: 27.2.16
+    image-size:
+      specifier: 2.4.0
+      version: 2.4.0
     lucide-react:
       specifier: 1.95.0
       version: 1.95.0
@@ -693,6 +696,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -1132,6 +1138,9 @@ importers:
       '@pakshi/forms':
         specifier: workspace:*
         version: link:../../modules/forms/site
+      '@pakshi/media':
+        specifier: workspace:*
+        version: link:../../modules/media/site
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1548,9 +1557,15 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../media/runtime
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -1785,44 +1800,53 @@ importers:
 
   modules/media/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@repo/contract-generator':
-        specifier: workspace:*
-        version: link:../../../packages/contract-generator
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
 
   modules/media/runtime:
     dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../../packages/runtime
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      image-size:
+        specifier: 'catalog:'
+        version: 2.4.0
     devDependencies:
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../../packages/database
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
 
@@ -1841,6 +1865,9 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -2397,6 +2424,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2704,6 +2734,9 @@ importers:
       '@pakshi/forms-runtime':
         specifier: workspace:*
         version: link:../../modules/forms/runtime
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../modules/media/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
@@ -2722,6 +2755,9 @@ importers:
       '@repo/jobs':
         specifier: workspace:*
         version: link:../jobs
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       '@repo/migrations':
         specifier: workspace:*
         version: link:../migrations
@@ -2919,6 +2955,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -2945,6 +2984,9 @@ importers:
       '@pakshi/forms-runtime':
         specifier: workspace:*
         version: link:../../modules/forms/runtime
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../modules/media/runtime
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -2954,6 +2996,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3025,6 +3070,9 @@ importers:
       '@repo/email-provider':
         specifier: workspace:*
         version: link:../../providers/email
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
@@ -8143,6 +8191,11 @@ packages:
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
     engines: {node: '>=0.10.0'}
+
+  image-size@2.4.0:
+    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   immediate@3.0.6:
     resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
@@ -14418,6 +14471,8 @@ snapshots:
   iconv-lite@0.7.3:
     dependencies:
       safer-buffer: 2.1.2
+
+  image-size@2.4.0: {}
 
   immediate@3.0.6: {}
 

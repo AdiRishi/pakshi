@@ -1,7 +1,15 @@
 import type { Fields, Values } from "@pakshi/staff";
 import { describe, expect, it } from "vitest";
 
-import { decode, encode, findProblems, sameInputs } from "../../../src/content/inputs.ts";
+import {
+  decode,
+  encode,
+  findProblems,
+  imageFields,
+  imagesIn,
+  readRejections,
+  sameInputs,
+} from "../../../src/content/inputs.ts";
 
 const fields = {
   title: { type: "text", localized: true, required: true },
@@ -92,6 +100,41 @@ describe("finding problems", () => {
   it("stops a draft with text in a number field, which would otherwise be lost", () => {
     expect([...findProblems(edited("distance", "about 8"), false)]).toEqual([
       ["distance", "number"],
+    ]);
+  });
+});
+
+describe("images in an entry", () => {
+  const illustrated = {
+    photo: { type: "media" },
+    cover: { type: "group", fields: { image: { type: "media", required: true } } },
+    body: { type: "blocks", blocks: { photo: { image: { type: "media", required: true } } } },
+  } satisfies Fields;
+
+  it("finds the ones inside groups and blocks, so a review can name them", () => {
+    const inputs = decode(illustrated, {
+      photo: "harbour",
+      cover: { image: "ferry" },
+      body: [{ type: "photo", data: { image: "pier" } }],
+    });
+    expect(Object.values(inputs).flatMap(imagesIn)).toEqual(["harbour", "ferry", "pier"]);
+  });
+
+  it("keeps the second picture in place when the first is cleared", () => {
+    const fields = {
+      cover: { type: "group", fields: { front: { type: "media" }, back: { type: "media" } } },
+    } satisfies Fields;
+    const pictures = (cover: Values) => imageFields(decode(fields, { cover }).cover!);
+    const before = pictures({ front: "ferry", back: "pier" });
+    const after = pictures({ back: "pier" });
+    expect([...before].filter(([path, id]) => after.get(path) !== id).map(([, id]) => id)).toEqual([
+      "ferry",
+    ]);
+  });
+
+  it("explains that a chosen image has gone", () => {
+    expect([...readRejections({ "body.0.data.image": "media" })]).toEqual([
+      ["body.0.data.image", "media"],
     ]);
   });
 });

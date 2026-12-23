@@ -36,6 +36,10 @@ In the generated project, `pnpm exec pakshi docs` shows the installed form contr
 
 Compare the [English draft in Studio](docs/screenshots/studio-walk.png) with the [published French page](docs/screenshots/translated-walk.png). Studio accepts times in your local time zone. The example calendar shows UK time. The [publication guide](docs/capabilities/content.mdx) covers scheduling, history and preview access.
 
+## Add an image
+
+Open **Images** in Studio and upload a photo. Open the [image details](docs/screenshots/studio-image.png) to edit its folder and alt text. Choose it on a walk, set the translated photo description and preview the draft. Publish the walk to make its resized photo available to visitors. Archiving alone keeps published images visible. See the [image library guide](docs/capabilities/media.mdx) for access rules and file limits.
+
 ## Test a failed notification
 
 Set `staff` and `headerFile` from the launcher's JSON output. Make the local email provider unavailable, then submit another enquiry through the site.
@@ -57,7 +61,7 @@ The next delivery pass adds the notification to the test inbox. No email leaves 
 
 ## Deploy to your own Cloudflare account
 
-In the generated site, use an Alchemy profile or API token with Workers and D1 access. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. Studio runs on the Runtime address. Use the owner link as you did locally.
+In the generated site, use an Alchemy profile or API token with Workers, D1 and R2 access. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. Studio runs on the Runtime address. Use the owner link as you did locally.
 
 ```sh
 pnpm build
