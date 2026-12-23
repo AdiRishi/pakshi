@@ -206,7 +206,7 @@ function operator(t: TestContext) {
     if (path === runtime)
       return cloud.deployment
         ? success({ script: { deployment_id: cloud.deployment } })
-        : missing();
+        : success({ dispatch_namespace: "production-runtimes", script: null });
     if (path === runtime + "/settings")
       return cloud.deployment
         ? success({
@@ -451,4 +451,14 @@ await test("a saved site cannot treat a missing or changed provider fingerprint 
   await assert.rejects(publish(first.id), /provider settings/u);
   cloud.bindings = cloud.bindings.filter((binding) => binding !== fingerprint);
   await assert.rejects(publish(first.id), /provider settings/u);
+});
+
+await test("a missing script on a routed project cannot silently provision a new Runtime", async (t) => {
+  const { save, publish, cloud, current } = operator(t);
+  const first = save("map");
+  await publish(first.file);
+  cloud.deployment = "";
+  await assert.rejects(publish(save("grid").file), /Runtime deployment/);
+  assert.equal(current.route?.buildId, first.id);
+  assert.equal(cloud.deployment, "");
 });

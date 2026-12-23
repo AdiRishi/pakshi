@@ -395,7 +395,7 @@ const hasBindings = Schema.is(
   }),
 );
 const hasDeployment = Schema.is(
-  Schema.Struct({ script: Schema.Struct({ deployment_id: Schema.NonEmptyString }) }),
+  Schema.Struct({ script: Schema.NullOr(Schema.Struct({ deployment_id: Schema.NonEmptyString })) }),
 );
 
 type RuntimeStorage = WorkerTarget &
@@ -429,7 +429,9 @@ export async function verifyRuntimeStorage(
 ) {
   await readRuntimeBindings(auth, target);
   if ("versionId" in target) return target.versionId;
-  return managedDeployment(auth, target);
+  const deployment = await managedDeployment(auth, target);
+  if (!deployment) throw new Error("The managed Runtime deployment is missing.");
+  return deployment;
 }
 
 export async function managedDeployment(
@@ -438,7 +440,7 @@ export async function managedDeployment(
 ) {
   const metadata = await cloudflare(auth, script(target));
   if (!hasDeployment(metadata)) throw new Error("Cannot identify the managed Runtime deployment.");
-  return metadata.script.deployment_id;
+  return metadata.script?.deployment_id ?? null;
 }
 
 export async function verifyManagedProviders(

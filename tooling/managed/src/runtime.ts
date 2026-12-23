@@ -91,7 +91,8 @@ export async function prepareRuntime({
       return;
     throw error;
   });
-  if (saved?.deployment && saved.deployment !== deployment) throw new Error(replaced);
+  if ((!deployment && routed) || (saved?.deployment && saved.deployment !== deployment))
+    throw new Error(replaced);
   if (confirm !== undefined && deployment !== confirm)
     throw new Error("Confirm only the exact deployment of the existing Runtime.");
 
@@ -148,7 +149,10 @@ export async function prepareRuntime({
         db.prepare("DELETE FROM runtimes WHERE run_id = ?").run(runId);
       throw error;
     }
-    return checkInstallation(await managedDeployment(auth, target), false);
+    const installed = await managedDeployment(auth, target);
+    if (!installed)
+      throw new Error("Cannot confirm the new managed Runtime deployment. Retry publish.");
+    return checkInstallation(installed, false);
   }
 
   return { install };
