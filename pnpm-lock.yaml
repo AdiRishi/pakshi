@@ -696,6 +696,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -2415,6 +2418,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2722,6 +2728,9 @@ importers:
       '@pakshi/forms-runtime':
         specifier: workspace:*
         version: link:../../modules/forms/runtime
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../modules/media/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
@@ -2740,6 +2749,9 @@ importers:
       '@repo/jobs':
         specifier: workspace:*
         version: link:../jobs
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       '@repo/migrations':
         specifier: workspace:*
         version: link:../migrations
@@ -2937,6 +2949,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -2963,6 +2978,9 @@ importers:
       '@pakshi/forms-runtime':
         specifier: workspace:*
         version: link:../../modules/forms/runtime
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../modules/media/runtime
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -2972,6 +2990,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../modules/media/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3043,6 +3064,9 @@ importers:
       '@repo/email-provider':
         specifier: workspace:*
         version: link:../../providers/email
+      '@repo/module-plan':
+        specifier: workspace:*
+        version: link:../module-plan
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision

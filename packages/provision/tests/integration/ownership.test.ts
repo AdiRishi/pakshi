@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { cloudflareToken, provisionDatabase } from "../../src/index.ts";
+import { cloudflareToken, provisionDatabase, provisionMedia } from "../../src/index.ts";
 
 const accountId = "12345678901234567890123456789012";
 const name = "weekend-walks";
@@ -42,6 +42,28 @@ await test("a matching D1 name does not establish ownership", async (t) => {
   t.mock.method(globalThis, "fetch", occupied);
   await assert.rejects(
     provisionDatabase({ name, accountId, stateDirectory: state.path }),
+    /Refusing to adopt/u,
+  );
+});
+
+await test("an existing R2 bucket cannot become another site's media library", async (t) => {
+  using state = mkdtempDisposableSync(join(tmpdir(), "pakshi-"));
+  const occupied: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.protocol === "data:") return new Response();
+    assert.ok(url.pathname.startsWith(`/client/v4/accounts/${accountId}/r2/buckets/`));
+    assert.equal(request.method, "GET");
+    return Response.json({
+      success: true,
+      errors: [],
+      messages: [],
+      result: { name: url.pathname.split("/").at(-1), jurisdiction: "default", location: "APAC" },
+    });
+  };
+  t.mock.method(globalThis, "fetch", occupied);
+  await assert.rejects(
+    provisionMedia({ name, accountId, stateDirectory: state.path }),
     /Refusing to adopt/u,
   );
 });

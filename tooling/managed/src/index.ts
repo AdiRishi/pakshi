@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createControl } from "@repo/cloud-client";
 import { checkCompatibility, inviteOwner, probe, verifyAssets } from "@repo/deploy";
 import { readinessProof, digestSchema, runtimeName, siteName } from "@repo/domains";
-import { provisionDatabase } from "@repo/provision";
+import { provisionDatabase, provisionMedia } from "@repo/provision";
 import { publishRuntime, stageSite, verifySiteBinding } from "@repo/publish-worker";
 import { decodeBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
@@ -84,11 +84,12 @@ async function main() {
   const namespace = resources[environment];
   const runId = runtime + "-" + host.host;
   if (!previous) {
-    const { databaseId } = await provisionDatabase({
+    const environmentTarget = {
       accountId: auth.accountId,
       stateDirectory,
       name: host.host + "-" + runtime,
-    });
+    };
+    const { databaseId } = await provisionDatabase(environmentTarget);
     const {
       PAKSHI_EMAIL_FROM: from,
       PAKSHI_EMAIL_TO: to,
@@ -99,6 +100,7 @@ async function main() {
       source: await bundle("packages/runtime-worker/src/index.ts"),
       namespace: namespace.runtimes,
       databaseId,
+      mediaBucketName: build.config.media ? await provisionMedia(environmentTarget) : undefined,
       config: build.config,
       siteOrigin: "https://" + hostname,
       staffToken: secret("runtime-" + project),

@@ -96,7 +96,28 @@ function namespace(environment: string, pending = new Set<string>()) {
       return {
         async fetch(request: Request) {
           const path = new URL(request.url).pathname;
-          if (path === "/modules") return Response.json(["forms", "content"]);
+          if (path === "/modules") return Response.json(["forms", "content", "media"]);
+          if (path === "/media" && request.method === "POST") {
+            const form = await request.formData();
+            const original = form.get("original");
+            if (!(original instanceof File)) return new Response(null, { status: 400 });
+            return Response.json({
+              original: original.name,
+              bytes: [...(await original.bytes())],
+              alt: form.get("alt"),
+              cookie: request.headers.get("Cookie"),
+              permissions: request.headers.get("X-Pakshi-Permissions"),
+            });
+          }
+          if (path === "/media/harbour/small") {
+            return new Response(Uint8Array.of(0, 42, 255), {
+              headers: {
+                "Content-Type": "image/png",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+              },
+            });
+          }
           if (path === "/content/walks/one/preview")
             return Response.json({
               token: crypto.randomUUID(),
@@ -357,7 +378,7 @@ it("uses current project grants and sends only verified staff details to the Run
     await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
     "Lee",
   );
-  expect(admin.session.modules).toEqual(["forms", "content"]);
+  expect(admin.session.modules).toEqual(["forms", "content", "media"]);
   const reader = await accept(
     await post("invitations", admin.headers, {
       email: "reader@example.com",
@@ -581,4 +602,53 @@ it("checks the current publisher grant across the scheduler RPC boundary", async
   expect(
     await publish({ ...config, projects: config.projects.map((p) => ({ ...p, grants: [] })) }),
   ).toEqual([admin.session.id]);
+});
+
+it("forwards uploads only with current media access and the original multipart boundary", async () => {
+  const owner = await accept(
+    await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
+    "Lee",
+  );
+  const editor = await accept(
+    await post("invitations", owner.headers, {
+      email: "editor@example.com",
+      permissions: ["content.edit"],
+    }),
+    "Guide",
+  );
+  const body = new FormData();
+  const image = new File([Uint8Array.of(0, 42, 255)], "harbour.png", { type: "image/png" });
+  body.set("original", image);
+  body.set("small", image);
+  body.set("folder", "Walks");
+  body.set("alt", "Île aux Aigrettes");
+  const upload = (headers: HeadersInit) =>
+    send(new Request(staffBase + "media", { method: "POST", headers, body }));
+  expect(
+    (await upload({ ...editor.headers, "X-Pakshi-Permissions": '["media.manage"]' })).status,
+  ).toBe(403);
+  expect((await upload({ ...owner.headers, Origin: "https://walks.example.com" })).status).toBe(
+    403,
+  );
+  const malformed = new Request(staffBase + "media", {
+    method: "POST",
+    headers: { Authorization: "Bearer lee", "Content-Type": "multipart/form-data" },
+    body: "missing-raster-part",
+  });
+  expect((await send(malformed)).status).toBe(415);
+  const result = await upload({ ...owner.headers, "X-Pakshi-Permissions": '["inbox.read"]' });
+  expect(await result.json()).toEqual({
+    original: "harbour.png",
+    bytes: [0, 42, 255],
+    alt: "Île aux Aigrettes",
+    cookie: null,
+    permissions: JSON.stringify(owner.session.permissions),
+  });
+  const file = new Request(staffBase + "media/harbour/small", { headers: editor.headers });
+  const photo = await send(file);
+  expect(photo.headers.get("Content-Type")).toBe("image/png");
+  expect(photo.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(photo.headers.get("Cache-Control")).toContain("no-store");
+  expect(await photo.bytes()).toEqual(Uint8Array.of(0, 42, 255));
+  expect((await send(new Request(file.url))).status).toBe(401);
 });

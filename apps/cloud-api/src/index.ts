@@ -1,6 +1,6 @@
 import { controlConfigSchema, type ControlConfig, type Project } from "@repo/cloud-contract";
 import { previewKey, runtimeName } from "@repo/domains";
-import { permissions, permitsModule, type Session } from "@repo/permissions";
+import { mediaUploadType, permissions, permitsModule, type Session } from "@repo/permissions";
 import { authorize, canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
@@ -59,6 +59,11 @@ async function proxyStaff(
   url.pathname = pathname;
   url.search = search;
   const headers = new Headers({ Authorization: `Bearer ${token}` });
+  if (request.method === "POST" && pathname === "/media") {
+    const type = mediaUploadType(request);
+    if (!type) return new Response("Expected a multipart upload", { status: 415 });
+    headers.set("Content-Type", type);
+  }
   if (session) {
     headers.set("X-Pakshi-Staff", session.id);
     headers.set("X-Pakshi-Permissions", JSON.stringify(session.permissions));

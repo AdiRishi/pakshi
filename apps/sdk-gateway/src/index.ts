@@ -1,16 +1,20 @@
 import type { ContentApi } from "@repo/content-contract";
 import { gatewayPropsSchema, readinessProof, type Target } from "@repo/domains";
 import type { SiteApi } from "@repo/forms-contract";
+import type { MediaApi } from "@repo/media-contract/site";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 interface Bindings {
   ENVIRONMENT: Target["environment"];
   RUNTIMES: {
-    get(name: string): SiteApi & ContentApi & { ready(): Promise<string> };
+    get(name: string): SiteApi & ContentApi & MediaApi & { ready(): Promise<string> };
   };
 }
 
-export default class Gateway extends WorkerEntrypoint<Bindings> implements SiteApi, ContentApi {
+export default class Gateway
+  extends WorkerEntrypoint<Bindings>
+  implements SiteApi, ContentApi, MediaApi
+{
   #connection() {
     const props = gatewayPropsSchema.safeParse(this.ctx.props);
     if (!props.success || props.data.environment !== this.env.ENVIRONMENT) {
@@ -51,5 +55,13 @@ export default class Gateway extends WorkerEntrypoint<Bindings> implements SiteA
 
   contentPreview(...args: Parameters<ContentApi["contentPreview"]>) {
     return this.#connection().runtime.contentPreview(...args);
+  }
+
+  mediaGetMany(...args: Parameters<MediaApi["mediaGetMany"]>) {
+    return this.#connection().runtime.mediaGetMany(...args);
+  }
+
+  mediaRead(...args: Parameters<MediaApi["mediaRead"]>) {
+    return this.#connection().runtime.mediaRead(...args);
   }
 }

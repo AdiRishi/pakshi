@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { checkCompatibility, probe, verifyAssets } from "@repo/deploy";
 import { checkEmail, type EmailRoute } from "@repo/email-provider";
-import { cloudflareToken, provisionDatabase } from "@repo/provision";
+import { hasScheduledWork } from "@repo/module-plan";
+import { cloudflareToken, provisionDatabase, provisionMedia } from "@repo/provision";
 import {
   activeDeployment,
   activateWorker,
@@ -22,6 +23,7 @@ import { openLedger, type Deployment, type Target } from "./ledger.ts";
 const cloudflareHost = {
   cloudflareToken,
   provisionDatabase,
+  provisionMedia,
   activeDeployment,
   activateWorker,
   cloudflare,
@@ -170,6 +172,9 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       source: options.runtimeSource,
       owner,
       databaseId: database.databaseId,
+      mediaBucketName: build.config.media
+        ? await host.provisionMedia({ accountId, name, stateDirectory })
+        : undefined,
       config: build.config,
       staffToken,
       runId,
@@ -190,7 +195,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (!runtime.id) {
     await host.configureWorker(auth, {
       name: runtimeName,
-      schedules: build.config.forms?.notify || build.config.content ? ["* * * * *"] : [],
+      schedules: hasScheduledWork(build.config) ? ["* * * * *"] : [],
     });
     ledger.save({ runtime: { ...runtime, id: deployedRuntime.id } });
   }

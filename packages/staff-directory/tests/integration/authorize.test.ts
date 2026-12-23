@@ -15,7 +15,7 @@ declare global {
 const origin = "https://studio.example.com";
 const project = "production:walks";
 const preview = "preview:walks";
-const modules = ["forms", "content"];
+const modules = ["forms", "content", "media"];
 const secret = crypto.randomUUID();
 const email = "ada@example.com";
 const password = "walking on the beach";
@@ -148,6 +148,20 @@ it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer c
     await send("GET", "/inbox", undefined, { Authorization: "Bearer untrusted" }),
   ).toMatchObject({ status: 401 });
   expect(await send("GET", "/inbox")).toMatchObject({ owner: true });
+});
+
+it("accepts multipart only on the same-origin media upload route", async () => {
+  const { send, session } = await owner();
+  const multipart = { "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary0001" };
+  expect(await send("POST", "/media", undefined, multipart)).toEqual(session);
+  expect(
+    await send("POST", "/media", undefined, { ...multipart, origin: "https://site.example.com" }),
+  ).toMatchObject({ status: 403 });
+  expect(
+    await send("POST", "/media", undefined, { ...multipart, "Sec-Fetch-Site": "same-site" }),
+  ).toMatchObject({ status: 403 });
+  expect(await send("PUT", "/media/photo", undefined, multipart)).toMatchObject({ status: 415 });
+  expect(await send("POST", "/invitations", undefined, multipart)).toMatchObject({ status: 415 });
 });
 
 it("expires unused links after 48 hours and lets a manager cancel an invitation sooner", async () => {
