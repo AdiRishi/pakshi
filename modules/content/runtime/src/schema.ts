@@ -103,6 +103,18 @@ async function checkLegacy(
     const unique = triggers.some((trigger) => trigger.name === `${source}_check_${column(key)}`);
     if (unique !== Boolean(field.unique))
       throw new IncompatibleSchema(`content.${name}.${key}`, "cannot change its uniqueness rule");
+    if (unique) {
+      const { results } = await db
+        .prepare("SELECT name FROM pragma_index_info(?) ORDER BY seqno")
+        .bind(`${source}_unique_${column(key)}`)
+        .all<{ name: string }>();
+      const expected = field.localized ? ["locale", column(key)] : [column(key)];
+      if (results.map((row) => row.name).join() !== expected.join())
+        throw new IncompatibleSchema(
+          `content.${name}.${key}`,
+          "cannot change the scope of uniqueness",
+        );
+    }
   }
   const snapshots = legacyRows<{ kind: string; data: string }>(
     db,

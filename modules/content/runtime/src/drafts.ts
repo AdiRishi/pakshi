@@ -32,6 +32,10 @@ function selectDraft(collection: string) {
     WHERE e.collection=?2`;
 }
 
+export function draftValues(row: DraftRow) {
+  return { ...decodeValues(row.shared), ...decodeValues(row.translation ?? "{}") };
+}
+
 export async function readDraft(
   collection: string,
   fields: Fields,
@@ -46,10 +50,7 @@ export async function readDraft(
     updatedAt,
     scheduledAt,
     version: await versionOf(row.version, locale),
-    data: visibleValues(fields, {
-      ...decodeValues(row.shared),
-      ...decodeValues(row.translation ?? "{}"),
-    }),
+    data: visibleValues(fields, draftValues(row)),
     live:
       live && revision
         ? { collection, id, locale, revision, data: visibleValues(fields, decodeValues(live)) }

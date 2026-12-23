@@ -222,3 +222,72 @@ it("a new translation inherits only the live value of a hidden shared field", as
   expect(restored?.data).toEqual({ title: "Quai", distance: 9 });
   expect(restored?.live?.data).toEqual({ title: "Quai", distance: 5 });
 });
+
+it("keeps a French schedule when an English edit reorders an unchanged group", async () => {
+  const name = { type: "text" } as const;
+  const length = { type: "number" } as const;
+  const original = open({ title, route: { type: "group", fields: { name, length } } });
+  await original.initialize();
+  const route = { name: "Shore", length: 6 };
+  const first = await saved(
+    original.save("walks", { locale: "fr", data: { title: "Quai", route } }, actor),
+  );
+  const at = Date.now() + 600_000;
+  await saved(original.schedule("walks", { ...first, at }, actor));
+  const reordered = open({ title, route: { type: "group", fields: { length, name } } });
+  await reordered.initialize();
+  const english = await reordered.draft("walks", first.id, "en");
+  assert(english);
+  const edited = await saved(
+    reordered.save(
+      "walks",
+      {
+        ...english,
+        data: { title: "Pier", route: { length: 6, name: "Shore" } },
+      },
+      actor,
+    ),
+  );
+  await saved(reordered.publish("walks", edited, actor));
+  expect((await original.draft("walks", first.id, "fr"))?.scheduledAt).toBe(at);
+});
+
+it("preserves the locale scope of a legacy unique field before the first slug is used", async () => {
+  const slug = { type: "text", unique: true, localized: true } as const;
+  const original = open({ title, slug });
+  await original.initialize();
+  await env.DB.prepare("DROP TABLE collection_fields").run();
+  await expect(open({ title, slug: { ...slug, localized: false } }).initialize()).rejects.toThrow(
+    /walks\.slug/u,
+  );
+  await original.initialize();
+});
+
+it("restoring a cancellation or withdrawal recovers hidden draft values", async () => {
+  const full = open({
+    title,
+    length: { type: "number" },
+    notes: { type: "text", localized: true },
+  });
+  await full.initialize();
+  const data = { title: "Pier", length: 6, notes: "Low tide" };
+  const first = await saved(full.save("walks", { locale: "en", data }, actor));
+  const live = await saved(full.publish("walks", first, actor));
+  await saved(full.schedule("walks", { ...live, at: Date.now() + 600_000 }, actor));
+  const limited = open({ title });
+  await limited.initialize();
+  const current = await limited.draft("walks", first.id, "en");
+  assert(current);
+  const canceled = await saved(limited.cancel("walks", current, actor));
+  await saved(limited.withdraw("walks", canceled, actor));
+  await full.initialize();
+  const history = await full.history("walks", first.id, "en");
+  for (const action of ["cancel", "withdraw"]) {
+    const revision = history.find((item) => item.action === action);
+    assert(revision);
+    const draft = await full.draft("walks", first.id, "en");
+    assert(draft);
+    const restored = await saved(full.restore("walks", { ...draft, revision: revision.id }, actor));
+    expect(restored.data).toEqual(data);
+  }
+});

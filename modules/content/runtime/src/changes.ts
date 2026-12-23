@@ -5,6 +5,7 @@ import {
   type Revision,
   type Values,
 } from "@repo/content-contract";
+import * as Equal from "effect/Equal";
 
 import type { DraftRow } from "./drafts.js";
 import { column, decodeValues, scalarFields, storedCollection, table } from "./schema.js";
@@ -193,7 +194,6 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
     // A shared correction updates only the live fields of other locales. A
     // later scheduled snapshot must never roll back the corrected values.
     const sharedFields = visibleValues(fields, data, false);
-    const current = JSON.stringify(sharedFields);
     const peers = await db
       .prepare(`SELECT locale,data,'live' AS source FROM ${table(name)}
        WHERE id=?1 AND locale<>?2 AND withdrawn=0
@@ -204,7 +204,7 @@ export function changes({ db, collection, name, id, previous, actor, edit }: Mut
       .all<{ locale: string; data: string; source: "live" | "scheduled" }>();
     for (const peer of peers.results) {
       const snapshot = decodeValues(peer.data);
-      if (JSON.stringify(visibleValues(fields, snapshot, false)) === current) continue;
+      if (Equal.equals(visibleValues(fields, snapshot, false), sharedFields)) continue;
       if (peer.source === "scheduled") cancel(peer.locale, snapshot);
       else
         await project(

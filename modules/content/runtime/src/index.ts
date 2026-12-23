@@ -16,7 +16,7 @@ import {
 import { initializeCollections } from "@repo/schema-plan";
 
 import { changes } from "./changes.js";
-import { draftQueries, readDraft, type DraftRow } from "./drafts.js";
+import { draftQueries, draftValues, readDraft, type DraftRow } from "./drafts.js";
 import { publicQueries } from "./queries.js";
 import { column, decodeValues, digest, planSchema } from "./schema.js";
 import { missingReferences, visibleValues } from "./values.js";
@@ -68,6 +68,7 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
 
     let data: Values = current?.draft.data ?? {};
     if (action === "save") data = input.data;
+    if ((action === "cancel" || action === "withdraw") && current) data = draftValues(current.row);
     if (operation.action === "due") data = visibleValues(collection.fields, operation.data);
     if (action === "restore") {
       const revision = await db
