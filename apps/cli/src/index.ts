@@ -137,9 +137,14 @@ const docs = Command.make("docs", {}, () =>
           [
             `Forms · ${form}`,
             `  const form = await ${operation}.get(${id})`,
-            `  await ${operation}.submit(${id}, { revision, idempotencyKey, answers })`,
+            `  await ${operation}.submit(${id}, { revision, idempotencyKey, answers${definition.locales ? ", locale" : ""} })`,
             `  Required answers: ${JSON.stringify(definition.required)}`,
             `  Supported controls: ${definition.controls.join(", ")}`,
+            ...(definition.locales ? [`  Languages: ${definition.locales.join(", ")}`] : []),
+            ...(definition.features?.length
+              ? [`  Features: ${definition.features.join(", ")}`]
+              : []),
+            "  Use projectForm(form.questions, answers, locale) to show steps and omit hidden answers.",
             "  Use the displayed revision. Retry a lost reply with the original guest cookie, key and answers.",
             "  Handle accepted, changed, invalid, conflict and forbidden. Only accepted includes a receipt.",
           ].join("\n"),

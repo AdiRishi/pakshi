@@ -1,9 +1,10 @@
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 
 import { refusal, requestCode, verifyCode } from "../auth";
 import type { Locale } from "../locale";
 import { type Messages, messages } from "../messages";
 import { Button } from "./button";
+import { Stop } from "./stop";
 
 type ProblemMessage = keyof Messages["signInProblems"];
 
@@ -70,14 +71,6 @@ function Field({ id, label, hint, problem, takesFocus, t, ...input }: FieldProps
   );
 }
 
-function Stop({ state, children }: { state: "here" | "ahead" | "passed"; children: ReactNode }) {
-  return (
-    <li data-stop={state} aria-current={state === "here" ? "step" : undefined}>
-      {children}
-    </li>
-  );
-}
-
 interface SignInProps {
   locale: Locale;
   onVerified: () => void;
@@ -128,7 +121,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
 
   if (step !== "code") {
     return (
-      <ol className="route sign-in">
+      <ol className="route trail sign-in">
         <Stop state="here">
           <form
             method="post"
@@ -168,7 +161,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
   }
 
   return (
-    <ol className="route sign-in">
+    <ol className="route trail sign-in">
       <Stop state="passed">
         <p className="text-lg font-bold">{email}</p>
         <button
