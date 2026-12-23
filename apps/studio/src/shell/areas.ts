@@ -5,6 +5,7 @@ import {
   Inbox,
   LibraryBig,
   ListChecks,
+  Package,
   Store,
   Users,
   type LucideIcon,
@@ -13,17 +14,24 @@ import {
 import { can } from "../api.ts";
 
 export interface Area {
-  to: "/inbox" | "/store" | "/records" | "/content" | "/images" | "/forms" | "/team";
-  label: "inbox" | "store" | "records" | "content" | "images" | "forms" | "team";
+  to: "/inbox" | "/orders" | "/store" | "/records" | "/content" | "/images" | "/forms" | "/team";
+  label: "inbox" | "orders" | "store" | "records" | "content" | "images" | "forms" | "team";
   icon: LucideIcon;
   /** The module that a site must enable to have this area. */
-  module?: "forms" | "commerce" | "data" | "content" | "media";
+  module?: "forms" | "orders" | "commerce" | "data" | "content" | "media";
   /** Holding any one of these permissions makes the area useful. */
   any: Permission[];
 }
 
 const areas: readonly Area[] = [
   { to: "/inbox", label: "inbox", icon: Inbox, module: "forms", any: ["inbox.read"] },
+  {
+    to: "/orders",
+    label: "orders",
+    icon: Package,
+    module: "orders",
+    any: ["orders.read", "orders.manage"],
+  },
   { to: "/store", label: "store", icon: Store, module: "commerce", any: ["commerce.manage"] },
   {
     to: "/records",

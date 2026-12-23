@@ -19,6 +19,9 @@ import { ContentPage } from "./content/content-page.tsx";
 import { FormsPage } from "./forms/forms-page.tsx";
 import { InboxPage } from "./inbox/inbox-page.tsx";
 import { SubmissionPage } from "./inbox/submission.tsx";
+import { OrderDetailPage } from "./orders/order-page.tsx";
+import { OrdersPage } from "./orders/orders-page.tsx";
+import { statuses } from "./orders/workflow.ts";
 import { RecordsPage } from "./records/records-page.tsx";
 import { useSession } from "./session.ts";
 import { areasFor, type Area } from "./shell/areas.ts";
@@ -76,6 +79,26 @@ const submissionRoute = createRoute({
   getParentRoute: () => inboxRoute,
   path: "$receipt",
   component: SubmissionPage,
+});
+
+const ordersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orders",
+  validateSearch: z.object({
+    q: z.catch(z.optional(z.string()), undefined),
+    status: z.catch(z.optional(z.enum(statuses)), undefined),
+  }),
+  component: () => (
+    <Allow area="orders">
+      <OrdersPage />
+    </Allow>
+  ),
+});
+
+const orderRoute = createRoute({
+  getParentRoute: () => ordersRoute,
+  path: "$order",
+  component: OrderDetailPage,
 });
 
 const storeRoute = createRoute({
@@ -230,6 +253,7 @@ const teamRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   homeRoute,
   inboxRoute.addChildren([submissionRoute]),
+  ordersRoute.addChildren([orderRoute]),
   storeRoute.addChildren([
     storeHomeRoute,
     productsRoute,
