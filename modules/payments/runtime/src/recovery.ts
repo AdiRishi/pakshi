@@ -3,9 +3,10 @@ import type { PaymentSession } from "@pakshi/payment-service";
 import { Amount, Attempt, type PurchaseKey } from "@repo/checkout";
 import { Schema } from "effect";
 
-import type { Checkout } from "./checkouts.js";
+import type { Checkout, Paid } from "./checkouts.js";
 
 export type Attempts = Pick<R2Bucket, "get" | "put">;
+export const creditReceipt = (checkoutId: string) => "credit:" + checkoutId;
 const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const ArchivedAttempt = Schema.Struct({
   ...Attempt.fields,
@@ -88,13 +89,13 @@ export async function claimedCart(bucket: Attempts, buyer: string, cart: CartRev
   return (await read(bucket, "payments/carts/" + (await cartKey(buyer, cart)))) !== null;
 }
 
-export async function cartEvidence(bucket: Attempts, attempt: Attempt | Checkout) {
+async function original(bucket: Attempts, attempt: Attempt | Checkout) {
   const saved = await byId(bucket, attempt.checkoutId);
   if (!saved || !sameAttempt(saved.attempt, attempt)) return null;
   if ("status" in attempt && attempt.status === "paid") {
     const { checkoutId, sessionId, paymentId, terms } = attempt;
     if (terms.amount === 0) {
-      if (paymentId !== "credit:" + checkoutId || sessionId !== paymentId) return null;
+      if (paymentId !== creditReceipt(checkoutId) || sessionId !== paymentId) return null;
     } else if (
       sessionId !== saved.sessionId ||
       paymentId !== (await read(bucket, "payments/charges/" + checkoutId))
@@ -102,7 +103,12 @@ export async function cartEvidence(bucket: Attempts, attempt: Attempt | Checkout
       return null;
     }
   }
-  const { cart } = saved.attempt;
+  return saved;
+}
+
+export async function cartEvidence(bucket: Attempts, attempt: Attempt | Checkout) {
+  const saved = await original(bucket, attempt);
+  const cart = saved?.attempt.cart;
   if (!cart) return null;
   const body = await read(bucket, "payments/carts/" + cart.key);
   return body && (await digest(body)) === cart.digest ? body : null;
@@ -168,11 +174,37 @@ const encodeReservations = Schema.encodeSync(reservations);
 
 export const Refund = Schema.Struct({
   ...Reservation.fields,
+  amount: Schema.Natural,
   refundId: Schema.NullOr(Schema.NonEmptyString),
   status: Schema.Literals(["pending", "succeeded", "failed"]),
 });
 export type Refund = typeof Refund.Type;
 const decodeOutcome = Schema.decodeUnknownSync(Schema.Literals(["succeeded", "failed"]));
+
+const reversal = Schema.fromJsonString(
+  Schema.Struct({
+    ...Refund.fields,
+    amount: Schema.Literal(0),
+    refundId: Schema.NonEmptyString,
+    status: Schema.Literal("succeeded"),
+  }),
+);
+const encodeReversal = Schema.encodeSync(reversal);
+const decodeReversal = Schema.decodeUnknownSync(reversal);
+
+export async function reverseCredit(bucket: Attempts, payment: Paid, refund: Refund) {
+  if (!(await cartEvidence(bucket, payment))) return null;
+  const { checkoutId } = payment;
+  const saved = {
+    ...refund,
+    amount: 0,
+    refundId: creditReceipt(checkoutId),
+    status: "succeeded",
+  } as const;
+  return (await bind(bucket, "payments/reversals/" + checkoutId, encodeReversal(saved)))
+    ? saved
+    : null;
+}
 
 async function receipt(bucket: Attempts, reservation: typeof Reservation.Type): Promise<Refund> {
   const { reference } = reservation;
@@ -181,18 +213,21 @@ async function receipt(bucket: Attempts, reservation: typeof Reservation.Type): 
   return { ...reservation, refundId, status: outcome ? decodeOutcome(outcome) : "pending" };
 }
 
-export async function refunds(bucket: Attempts, checkoutId: string) {
+export async function refunds(bucket: Attempts, { checkoutId, terms }: Attempt) {
+  if (terms.amount === 0) {
+    const json = await read(bucket, "payments/reversals/" + checkoutId);
+    if (json === null) return [];
+    const saved = decodeReversal(json);
+    if (saved.refundId !== creditReceipt(checkoutId)) throw new Error("Wrong credit reversal.");
+    return [saved];
+  }
   const json = await read(bucket, "payments/refunds/" + checkoutId);
   return json ? Promise.all(decodeReservations(json).map((item) => receipt(bucket, item))) : [];
 }
 
-export async function reserveRefund(
-  bucket: Attempts,
-  payment: Attempt & { paymentId: string },
-  refund: Refund,
-) {
-  const { checkoutId, paymentId, terms } = payment;
-  if ((await read(bucket, "payments/charges/" + checkoutId)) !== paymentId) return null;
+export async function reserveRefund(bucket: Attempts, payment: Paid, refund: Refund) {
+  const { checkoutId, terms } = payment;
+  if (!(await original(bucket, payment))) return null;
   const path = "payments/refunds/" + checkoutId;
   for (;;) {
     const index = await bucket.get(path);

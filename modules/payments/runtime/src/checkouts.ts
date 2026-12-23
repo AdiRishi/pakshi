@@ -99,7 +99,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   function reservation(attempt: Attempt, source?: Recovery.Snapshot | "hold") {
     const { checkoutId, buyer, idempotencyKey, provider, merchant, terms, createdAt } = attempt;
     const restored = source === "hold" ? null : source;
-    const receipt = restored && terms.amount === 0 ? "credit:" + checkoutId : null;
+    const receipt = restored && terms.amount === 0 ? Recovery.creditReceipt(checkoutId) : null;
     const renewal = !source && terms.fulfilment.kind === "pass" && terms.fulfilment.agreementId;
     const guard = source === "hold" ? "changes() = 1" : renewal ? availablePeriod : "true";
     const status = receipt ? "paid" : restored ? "pending" : "creating";
@@ -158,7 +158,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   }
 
   async function begin(row: Checkout) {
-    const receipt = row.terms.amount === 0 ? "credit:" + row.checkoutId : null;
+    const receipt = row.terms.amount === 0 ? Recovery.creditReceipt(row.checkoutId) : null;
     const result = await db
       .prepare(`UPDATE payments_checkouts SET status = ?1, session_id = ?2, payment_id = ?2
       WHERE checkout_id = ?3 AND status = 'creating' AND lease = ?4`)

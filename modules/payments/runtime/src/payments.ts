@@ -143,7 +143,7 @@ export function paymentRuntime({
     }
     const saved = yield* tryExternal(() => Recovery.remember(attempts, row, verified));
     if (!saved) return null;
-    if (verified.status === "paid") yield* Effect.promise(() => refunds.restore(row.checkoutId));
+    if (verified.status === "paid") yield* Effect.promise(() => refunds.restore(row));
     if (!(yield* Effect.promise(() => checkouts.accept(row, verified)))) return null;
     if (verified.status === "expired" && carts) yield* carts.release(row);
     return verified;
@@ -154,6 +154,7 @@ export function paymentRuntime({
     source: "start" | "status" | "drain",
   ): Effect.fn.Return<CheckoutStatus> {
     const { checkoutId } = row;
+    if (row.status === "paid") yield* Effect.promise(() => refunds.restore(row));
     const adapter = account(row);
     let session: PaymentSession | null = null;
     if (row.status === "pending" || (row.status === "creating" && source !== "status")) {
@@ -247,7 +248,6 @@ export function paymentRuntime({
 
   const recover = Effect.fnUntraced(function* (scope: PurchaseKey) {
     const row = yield* Effect.promise(() => checkouts.byKey(scope));
-    if (row?.status === "paid") yield* Effect.promise(() => refunds.restore(row.checkoutId));
     return row && (yield* refresh(row, "status"));
   });
 
@@ -272,6 +272,7 @@ export function paymentRuntime({
     for (let i = 0; i < 10; i++) {
       const row = yield* Effect.promise(() => checkouts.claimPaid(now));
       if (!row) break;
+      yield* Effect.promise(() => refunds.restore(row));
       const delivered =
         (!carts || (yield* carts.prepare(row))) &&
         (yield* Effect.isSuccess(fulfil(purchase(row, row.paymentId))));

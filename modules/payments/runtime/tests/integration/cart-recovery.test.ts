@@ -3,21 +3,10 @@ import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
-import { makeCheckout, type CheckoutOptions, type CheckoutPaid } from "../../src/checkout.ts";
+import { makeCheckout, type CheckoutPaid } from "../../src/checkout.ts";
 import { basket, giftCardCode, mixedCart, orderFor, stockShop } from "../basket.ts";
 import { Merchant } from "../merchant.ts";
-import { buyer, ready, storefront } from "../storefront.ts";
-
-const backup = Effect.fnUntraced(function* (options: CheckoutOptions) {
-  const [dump] = yield* Effect.promise(() =>
-    env.DB.prepare("PRAGMA miniflare_d1_export(?,?,?);").bind(0, 0).raw<string[]>(),
-  );
-  if (!dump) throw new Error("Missing D1 export");
-  yield* Effect.promise(() => env.RESTORED.batch(dump.map((sql) => env.RESTORED.prepare(sql))));
-  const restored = makeCheckout({ ...options, db: env.RESTORED });
-  yield* restored.initialize();
-  return restored;
-});
+import { backup, buyer, ready, storefront } from "../storefront.ts";
 
 it.effect("gift credit cannot settle until the accepted cart survives outside D1", () =>
   Effect.gen(function* () {

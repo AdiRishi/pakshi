@@ -56,7 +56,6 @@ const decode = Schema.decodeUnknownSync(
   Schema.NullOr(
     Schema.Struct({
       ...Recovery.Refund.fields,
-      amount: Schema.Natural,
       checkoutId: Schema.NonEmptyString,
       lease: Schema.NullOr(Schema.String),
     }),
@@ -94,8 +93,10 @@ async function reconcile(
   attempts: Recovery.Attempts,
   row: Paid,
   refund: Recovery.Refund,
-  adapter: NonNullable<PaymentProvider["refunds"]>,
+  adapter: PaymentProvider["refunds"],
 ) {
+  if (row.terms.amount === 0) return Recovery.reverseCredit(attempts, row, refund);
+  if (!adapter) return null;
   const original = await Recovery.reserveRefund(attempts, row, refund);
   if (!original || original.status !== "pending") return original;
   if (refund.refundId && refund.refundId !== original.refundId) return null;
@@ -120,6 +121,14 @@ async function reconcile(
   return { ...original, refundId: id, status: current.status };
 }
 
+export function verifiedTotal(db: Database, checkoutId: string) {
+  return db
+    .prepare(`SELECT sum(amount) AS refunded FROM payments_refunds
+    WHERE checkout_id = ? AND status = 'succeeded'`)
+    .bind(checkoutId)
+    .first<number>("refunded");
+}
+
 export function makeRefunds(
   { db, attempts, onRefund }: Options,
   findCheckout: (checkoutId: string) => Promise<Checkout | null>,
@@ -127,16 +136,11 @@ export function makeRefunds(
   prepare?: (row: Paid) => Effect.Effect<boolean>,
 ) {
   async function total(checkoutId: string) {
-    const row = await db
-      .prepare(`SELECT coalesce(sum(amount), 0) AS refunded
-      FROM payments_refunds WHERE checkout_id = ? AND status = 'succeeded'`)
-      .bind(checkoutId)
-      .first<number>("refunded");
-    return row ?? 0;
+    return (await verifiedTotal(db, checkoutId)) ?? 0;
   }
 
-  async function restore(checkoutId: string) {
-    const saved = await Recovery.refunds(attempts, checkoutId);
+  async function restore(row: Attempt) {
+    const saved = await Recovery.refunds(attempts, row);
     if (!saved.length) return;
     await db
       .prepare(`INSERT INTO payments_refunds
@@ -150,7 +154,7 @@ export function makeRefunds(
       WHERE payments_refunds.status = 'pending' AND payments_refunds.reference = excluded.reference
         AND (excluded.status != 'pending' OR
           (payments_refunds.refund_id IS NULL AND excluded.refund_id IS NOT NULL))`)
-      .bind(checkoutId, JSON.stringify(saved))
+      .bind(row.checkoutId, JSON.stringify(saved))
       .run();
   }
 
@@ -178,12 +182,10 @@ export function makeRefunds(
     );
     if (!claimed) return;
     const adapter = account(row)?.refunds;
-    const result =
-      adapter &&
-      (yield* Effect.orElseSucceed(
-        Effect.tryPromise(() => reconcile(attempts, row, claimed, adapter)),
-        () => null,
-      ));
+    const result = yield* Effect.orElseSucceed(
+      Effect.tryPromise(() => reconcile(attempts, row, claimed, adapter)),
+      () => null,
+    );
     const status = result?.status ?? "pending";
     yield* Effect.promise(() =>
       db
@@ -207,22 +209,26 @@ export function makeRefunds(
     const row = yield* Effect.promise(() => findCheckout(checkoutId));
     if (row?.status !== "paid") return { status: "unpaid" };
     const now = yield* Clock.currentTimeMillis;
+    if (row.terms.amount === 0 && amount !== 0) return { status: "excess" };
+    if (row.terms.amount !== 0 && amount === 0) return { status: "invalid" };
+    yield* Effect.promise(() => restore(row));
     if (row.terms.amount === 0) {
-      if (amount !== 0) return { status: "excess" };
       // A zero-due sale has one local reversal and no merchant transaction.
       yield* Effect.promise(() =>
         db
           .prepare(`INSERT INTO payments_refunds
-          (checkout_id, idempotency_key, amount, reference, created_at, status, refund_id)
-          VALUES (?, ?, 0, ?, ?, 'succeeded', ?) ON CONFLICT DO NOTHING`)
-          .bind(checkoutId, idempotencyKey, crypto.randomUUID(), now, "credit:" + checkoutId)
+          (checkout_id, idempotency_key, amount, reference, created_at, refund_id)
+          VALUES (?, ?, 0, ?, ?, ?) ON CONFLICT DO NOTHING`)
+          .bind(
+            checkoutId,
+            idempotencyKey,
+            crypto.randomUUID(),
+            now,
+            Recovery.creditReceipt(checkoutId),
+          )
           .run(),
       );
-    } else {
-      if (amount === 0) return { status: "invalid" };
-      yield* Effect.promise(() => restore(row.checkoutId));
-    }
-    if (amount > 0 && account(row)?.refunds) {
+    } else if (account(row)?.refunds) {
       const reference = crypto.randomUUID();
       yield* Effect.promise(() =>
         db

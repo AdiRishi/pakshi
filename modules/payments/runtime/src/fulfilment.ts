@@ -8,6 +8,7 @@ import { Array, Effect } from "effect";
 
 import { paidEvents, type CheckoutPaid, type EnqueuePaid } from "./paid-events.js";
 import type { PaidCheckout, PaymentsOptions, RefundedCheckout } from "./payments.js";
+import { verifiedTotal } from "./refunds.js";
 
 export interface FulfilmentOptions extends Pick<CommerceOptions, "discounts"> {
   readonly db: D1Database;
@@ -107,8 +108,16 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
     const resources = quote.lines.flatMap(({ fulfilment }) =>
       fulfilment.kind === "access" ? [fulfilment.resource] : [],
     );
-    if (recipientId && (!refund || full) && Array.isArrayNonEmpty(resources))
-      yield* access.purchases[grant]({ checkoutId, customerId: recipientId, resources });
+    if (recipientId && (!refund || full) && Array.isArrayNonEmpty(resources)) {
+      // A zero total is a reversal only when a verified refund actually exists.
+      const reversed =
+        full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId))) === amount;
+      yield* access.purchases[reversed ? "refund" : "fulfil"]({
+        checkoutId,
+        customerId: recipientId,
+        resources,
+      });
+    }
     if (full && quote.giftCard > 0) {
       const result = yield* commerce.refundGift({
         quoteId,
