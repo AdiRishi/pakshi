@@ -120,6 +120,7 @@ export const OrderPage = Schema.Struct({
     Schema.Struct({
       ...summary,
       title: name,
+      giftCard: OrderTerms.fields.giftCard,
       delivery: Schema.Literals(["collection", "shipping"]),
       stockPending: Schema.Boolean,
     }),

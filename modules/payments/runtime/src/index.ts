@@ -11,3 +11,4 @@ export {
   type RefundInput,
   type RefundResult,
 } from "./payments.js";
+export { PaymentList } from "./staff.js";

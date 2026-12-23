@@ -138,6 +138,7 @@ export async function page(
     .prepare(`SELECT ${summary}, ${stockPending},
     (SELECT json_extract(value, '$.title') FROM json_each(o.terms, '$.lines')
       WHERE json_extract(value, '$.kind') = 'physical' LIMIT 1) AS title,
+    json_extract(o.terms, '$.giftCard') AS giftCard,
     json_extract(o.terms, '$.delivery.kind') AS delivery
     FROM orders o ${where} ORDER BY o.created_at DESC, o.order_id DESC LIMIT ?`)
     .bind(...values, limit + 1)

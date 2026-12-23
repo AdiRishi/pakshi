@@ -21,6 +21,7 @@ import { Clock, Effect, Option } from "effect";
 import * as Checkouts from "./checkouts.js";
 import * as Recovery from "./recovery.js";
 import * as Refunds from "./refunds.js";
+import { staffPayments } from "./staff.js";
 
 export type {
   CheckoutInput,
@@ -78,7 +79,11 @@ export function paymentRuntime({
   fulfil,
   onRefund,
   onExpired,
-}: PaymentsOptions & { onExpired?: (attempt: Attempt) => Effect.Effect<void> }) {
+  review,
+}: PaymentsOptions & {
+  onExpired?: (attempt: Attempt) => Effect.Effect<void>;
+  review?: Parameters<typeof staffPayments>[1];
+}) {
   const checkouts = Checkouts.makeCheckouts(db, attempts);
   const providers = [provider, ...previousProviders];
   const account = (key: Account) =>
@@ -261,7 +266,16 @@ export function paymentRuntime({
   });
 
   return {
-    payments: { initialize, start, status, webhook, drain, recover, refund: refunds.refund },
+    payments: {
+      initialize,
+      start,
+      status,
+      webhook,
+      drain,
+      recover,
+      refund: refunds.refund,
+      staff: staffPayments(db, review),
+    },
     checkouts,
     attempt,
     resume: (row: Checkouts.Checkout) => refresh(row, "start"),

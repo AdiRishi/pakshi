@@ -55,7 +55,7 @@ export type Confirmation =
 export interface Checkout
   extends
     CheckoutModules,
-    Pick<Payments, "initialize" | "status" | "webhook" | "drain" | "refund"> {
+    Pick<Payments, "initialize" | "status" | "webhook" | "drain" | "refund" | "staff"> {
   start(input: StartCheckout): Effect.Effect<CheckoutResult>;
   confirm(input: ConfirmQuote): Effect.Effect<Confirmation>;
   recover(
@@ -93,6 +93,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     ...options,
     fulfil,
     onRefund,
+    review: commerce.review,
     onExpired: ({ buyer, terms: { fulfilment } }) =>
       fulfilment.kind === "order" && !fulfilment.collection
         ? Effect.asVoid(commerce.release({ buyer, quoteId: fulfilment.reference }))
@@ -254,5 +255,6 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     recover: (input) => payments.recover("quoteId" in input ? quoteKey(input) : directKey(input)),
     webhook: payments.webhook,
     refund: payments.refund,
+    staff: payments.staff,
   };
 }
