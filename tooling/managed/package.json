@@ -4,14 +4,17 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/**/*.test.ts",
     "operator": "node src/index.ts"
   },
   "dependencies": {
     "@repo/cloud-client": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/domains": "workspace:*",
+    "@repo/hostnames": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",
+    "@repo/recovery-kit": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/site-build": "workspace:*",
     "esbuild": "catalog:",

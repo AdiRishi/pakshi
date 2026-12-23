@@ -318,6 +318,9 @@ catalogs:
     tailwindcss:
       specifier: 4.3.5
       version: 4.3.5
+    tldts:
+      specifier: 7.6.10
+      version: 7.6.10
     tsdown:
       specifier: 0.23.11
       version: 0.23.11
@@ -907,10 +910,16 @@ importers:
 
   cloud/domains:
     dependencies:
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../../packages/hostnames
       zod:
         specifier: 'catalog:'
         version: 4.6.6
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -2333,13 +2342,26 @@ importers:
         version: 7.1.2
 
   packages/hostnames:
+    dependencies:
+      tldts:
+        specifier: 'catalog:'
+        version: 7.6.10
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/jobs:
     dependencies:
@@ -2586,6 +2608,25 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
+  packages/recovery:
+    dependencies:
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../release-format
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3070,6 +3111,9 @@ importers:
       '@repo/email-provider':
         specifier: workspace:*
         version: link:../../providers/email
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../hostnames
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3079,6 +3123,9 @@ importers:
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../publish-worker
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../recovery
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3454,12 +3501,18 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../../packages/hostnames
       '@repo/provision':
         specifier: workspace:*
         version: link:../../packages/provision
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../../packages/publish-worker
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
@@ -9496,6 +9549,13 @@ packages:
 
   tinyps@0.5.2:
     resolution: {integrity: sha512-sYhvdbpuo2rGE7u/jPUMiZz4H2LCaOodUtRD9ot4DLNFQbr884g9zozoJnxLI+1r4hXqWkmdHUl8Yig2Rllxxw==}
+
+  tldts-core@7.6.10:
+    resolution: {integrity: sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==}
+
+  tldts@7.6.10:
+    resolution: {integrity: sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==}
+    hasBin: true
 
   toidentifier@1.0.1:
     resolution: {integrity: sha512-o5sSPKEkg/DIQNmH43V0/uerLrpzVedkUh8tGNvaeXpfpuwjKenlSox/2O/BTlZUtEe+JG7s5YhEz608PlAHRA==}
@@ -16011,6 +16071,12 @@ snapshots:
   tinypool@2.2.0: {}
 
   tinyps@0.5.2: {}
+
+  tldts-core@7.6.10: {}
+
+  tldts@7.6.10:
+    dependencies:
+      tldts-core: 7.6.10
 
   toidentifier@1.0.1: {}
 

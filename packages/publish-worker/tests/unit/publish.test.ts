@@ -4,6 +4,7 @@ import {
   publishRuntime,
   stageSite,
   verifySiteBinding,
+  verifyRuntimeStorage,
 } from "@repo/publish-worker";
 import { sealBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
@@ -227,4 +228,36 @@ test("recovery reads the active deployment, even when the same version was deplo
     id: "rollback",
     versionId: "site-version",
   });
+});
+
+test("an operator cannot back up another project's storage after a Runtime binding changes", async () => {
+  const config = { forms, media: { id: "media" } } as const;
+  const runtime = {
+    name: "walks",
+    namespace: "runtimes",
+    runId: "walks-installation",
+    config,
+    databaseId: "walks-d1",
+    bucketName: "walks-images",
+  };
+  const database = { name: "DB", type: "d1", id: "walks-d1" };
+  const media = { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-images" };
+  api((_request, path) =>
+    path.endsWith("/settings")
+      ? success({
+          bindings: [
+            database,
+            media,
+            { name: "RUN_ID", type: "plain_text", text: "walks-installation" },
+            { name: "CONFIG", type: "json", json: config },
+          ],
+        })
+      : success({ script: { deployment_id: "live" } }),
+  );
+  expect(await verifyRuntimeStorage(auth, runtime)).toBe("live");
+  media.bucket_name = "repairs-images";
+  await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
+  media.bucket_name = "walks-images";
+  database.id = "repairs-d1";
+  await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
 });

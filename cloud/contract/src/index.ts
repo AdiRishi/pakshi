@@ -1,5 +1,6 @@
 import {
   digestSchema,
+  domainClaimSchema,
   hostnameSchema,
   operatorSchema,
   routeSchema,
@@ -54,6 +55,13 @@ export const controlConfigSchema = z
   }, "Projects, hostnames and credentials must be unique. Check all owners and grants.");
 
 export type ControlConfig = z.infer<typeof controlConfigSchema>;
+
+export const domainStatusSchema = z.union([
+  domainClaimSchema.extend({ state: z.literal("active") }),
+  z.strictObject({ state: z.literal("detached"), generation: z.uuid() }),
+  z.null(),
+]);
+export type DomainStatus = z.infer<typeof domainStatusSchema>;
 
 export const currentSchema = z.object({
   owner: operatorSchema,

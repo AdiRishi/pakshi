@@ -11,6 +11,14 @@ export default workerTests({
       modules: true,
       script: `export default {
         async fetch(request) {
+          if (new URL(request.url).pathname === "/api/guest") {
+            return Response.json({
+              url: request.url,
+              cookie: request.headers.get("Cookie"),
+              authorization: request.headers.get("Authorization"),
+              token: request.headers.get("X-Pakshi-Access"),
+            }, { headers: { "Set-Cookie": "__Host-guest=walker; Secure; HttpOnly; Path=/" } });
+          }
           return Response.json({
             site: "${name}",
             cookie: request.headers.get("Cookie"),

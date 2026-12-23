@@ -1,0 +1,43 @@
+---
+title: "Connect a standalone domain"
+description: "Attach a subdomain to a standalone Site Worker, check its certificate, and disconnect it without changing the deployed build."
+---
+
+Use these commands for a [standalone deployment](/operations/hosting#standalone-hosting). For a managed project, ask the host operator to [verify the hostname](/operations/hosting#connect-a-custom-domain).
+
+## Choose an unused hostname
+
+Choose a subdomain such as `walks.example.com` in an active Cloudflare zone in the Site Worker's account. The CLI accepts one custom hostname per site. It rejects root domains, wildcard names, and conflicts with existing DNS records or Worker routes.
+
+Run the commands in the directory where you deployed the site. Use the same Cloudflare credentials, account ID, and Site Worker name. Set `ZONE_ID` to the ID of the zone that contains your hostname. The token must allow the CLI to manage Worker domains and read the Worker, zone, DNS records, and Worker routes.
+
+## Attach and check the certificate
+
+Replace `walks.example.com` with your hostname.
+
+```sh
+pnpm exec pakshi domain attach walks.example.com \
+  --name "$SITE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --zone-id "$ZONE_ID"
+```
+
+If the command reports `pending`, wait for Cloudflare to issue the certificate. Check again with this command.
+
+```sh
+pnpm exec pakshi domain status walks.example.com \
+  --name "$SITE" --account-id "$CLOUDFLARE_ACCOUNT_ID"
+```
+
+When the status is `active`, open the site over HTTPS. Keep the original `workers.dev` address for deployment checks and draft previews. Keep using the separate staff address for Studio and the staff API.
+
+Back up the private `.pakshi/deployments` directory. The CLI uses the saved deployment and domain IDs to check ownership. If the command loses its connection, check the status before retrying. If Cloudflare has a binding but the CLI has no saved ID, inspect the binding in Cloudflare. The CLI refuses to take over an existing binding.
+
+## Disconnect or change a hostname
+
+Disconnect the current hostname before you attach a different one.
+
+```sh
+pnpm exec pakshi domain detach walks.example.com \
+  --name "$SITE" --account-id "$CLOUDFLARE_ACCOUNT_ID"
+```
+
+The command removes the recorded domain binding. The deployed build, database, media, and `workers.dev` address remain available.

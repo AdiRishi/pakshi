@@ -4,6 +4,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AuthProvidersLive } from "alchemy/Auth/Registry";
+import { makeLocalState } from "alchemy/State";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Data from "effect/Data";
@@ -66,6 +67,33 @@ export function cloudflareToken(accountId: string) {
   );
 }
 
+function context(target: Target) {
+  return {
+    dotAlchemy: resolve(target.stateDirectory, "alchemy", parseAccountId(target.accountId)),
+    adopt: false,
+    dev: false,
+  };
+}
+
+export function installedStorage(target: Target, media: boolean) {
+  const stack = parseName(target.name);
+  return Effect.gen(function* () {
+    const state = yield* makeLocalState();
+    const { databaseId } = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({ databaseId: Schema.NonEmptyString }),
+    )(yield* state.getOutput({ stack, stage: "environment" }));
+    if (!media) return { databaseId };
+    const bucketName = yield* Schema.decodeUnknownEffect(Schema.NonEmptyString)(
+      yield* state.getOutput({ stack, stage: "media" }),
+    );
+    return { databaseId, bucketName };
+  }).pipe(
+    Effect.provideService(Alchemy.AlchemyContext, context(target)),
+    Effect.provide(PlatformServices),
+    Effect.runPromise,
+  );
+}
+
 function deploy<A>(
   target: Target,
   stage: "control" | "environment" | "media",
@@ -96,11 +124,7 @@ function deploy<A>(
     return yield* Alchemist.apply(plan);
   }).pipe(
     Effect.provide(Alchemist.layer()),
-    Effect.provideService(Alchemy.AlchemyContext, {
-      dotAlchemy: resolve(target.stateDirectory, "alchemy", target.accountId),
-      adopt: false,
-      dev: false,
-    }),
+    Effect.provideService(Alchemy.AlchemyContext, context(target)),
     Effect.provideService(MinimumLogLevel, "Warning"),
     Effect.scoped,
     Effect.runPromise,

@@ -1,0 +1,150 @@
+import { setTimeout as delay } from "node:timers/promises";
+
+import { z } from "zod";
+
+import type { BackupSource } from "./index.ts";
+import { isBackupTable } from "./snapshot.ts";
+
+export interface DatabaseTarget {
+  readonly accountId: string;
+  readonly token: string;
+  readonly databaseId: string;
+}
+
+interface CloudflareTarget extends DatabaseTarget {
+  readonly bucketName?: string;
+}
+
+const snapshot = z.object({
+  at_bookmark: z.string().min(1),
+  success: z.literal(true).optional(),
+});
+
+const progress = z.object({
+  success: z.literal(true),
+  result: z.discriminatedUnion("status", [
+    snapshot.extend({ status: z.literal("active") }),
+    snapshot.extend({
+      status: z.literal("complete"),
+      result: z.object({ signed_url: z.url({ protocol: /^https$/ }) }),
+    }),
+  ]),
+});
+
+const mediaKey = z.tuple([z.literal("media"), z.uuidv4(), z.enum(["original", "small", "large"])]);
+
+function failure(operation: string, signal: AbortSignal) {
+  return new Error(signal.aborted ? `${operation} timed out.` : `${operation} failed.`);
+}
+
+function accountUrl(accountId: string) {
+  if (!/^[\w-]+$/u.test(accountId)) throw new Error("Invalid Cloudflare account ID.");
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId}`;
+}
+
+async function request(
+  send: typeof fetch,
+  operation: string,
+  url: string,
+  signal: AbortSignal,
+  init: RequestInit,
+) {
+  let response: Response;
+  try {
+    response = await send(url, { ...init, signal, redirect: "error" });
+  } catch {
+    throw failure(operation, signal);
+  }
+  if (response.status !== 200 && !(operation === "D1 export" && response.status === 202)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`${operation} returned HTTP ${response.status}.`);
+  }
+  return response;
+}
+
+export function databaseRequest(
+  target: DatabaseTarget,
+  action: "query" | "export",
+  body: string,
+  signal: AbortSignal,
+  send: typeof fetch,
+) {
+  if (!/^[\w-]+$/u.test(target.databaseId)) throw new Error("Invalid D1 database ID.");
+  const url = `${accountUrl(target.accountId)}/d1/database/${target.databaseId}/${action}`;
+  return request(send, `D1 ${action}`, url, signal, {
+    method: "POST",
+    headers: { authorization: `Bearer ${target.token}`, "content-type": "application/json" },
+    body,
+  });
+}
+
+export function cloudflareSource(
+  { accountId, token, databaseId, bucketName }: CloudflareTarget,
+  send: typeof fetch = fetch,
+): BackupSource {
+  async function download(operation: string, url: string, init: RequestInit) {
+    const signal = AbortSignal.timeout(15 * 60_000);
+    const response = await request(send, operation, url, signal, init);
+    if (!response.body) throw failure(operation, signal);
+    const reader = response.body.getReader();
+    // Network errors can include the signed URL even after the headers arrive.
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const chunk = await reader.read();
+          if (chunk.done) controller.close();
+          else controller.enqueue(chunk.value);
+        } catch {
+          controller.error(failure(operation, signal));
+        }
+      },
+      cancel: () => reader.cancel().catch(() => undefined),
+    });
+  }
+
+  return {
+    databaseId,
+    async exportDatabase(tables) {
+      // D1 interprets an empty filter as an export of the entire database.
+      const selected = [...tables];
+      if (!selected.length || !selected.every(isBackupTable)) {
+        throw new Error("Select only application tables for a D1 backup.");
+      }
+      const signal = AbortSignal.timeout(5 * 60_000);
+      let bookmark: string | undefined;
+      while (!signal.aborted) {
+        const response = await databaseRequest(
+          { accountId, token, databaseId },
+          "export",
+          JSON.stringify({
+            output_format: "polling",
+            dump_options: { tables: selected },
+            current_bookmark: bookmark,
+          }),
+          signal,
+          send,
+        );
+        const parsed = progress.safeParse(await response.json().catch(() => null));
+        if (!parsed.success) throw failure("D1 export", signal);
+        const result = parsed.data.result;
+        if (bookmark && bookmark !== result.at_bookmark) {
+          throw new Error("D1 changed the backup bookmark during export.");
+        }
+        bookmark = result.at_bookmark;
+        if (result.status === "complete") {
+          const sql = await download("D1 download", result.result.signed_url, {});
+          return { bookmark, sql };
+        }
+        await delay(500);
+      }
+      throw failure("D1 export", signal);
+    },
+    async readObject(key) {
+      if (!bucketName || !/^[a-z0-9-]+$/u.test(bucketName))
+        throw new Error("A media backup requires a valid R2 bucket.");
+      if (!mediaKey.safeParse(key.split("/")).success) throw new Error("Invalid media key.");
+      const url = `${accountUrl(accountId)}/r2/buckets/${bucketName}/objects/${key}`;
+      return download("R2 media download", url, { headers: { authorization: `Bearer ${token}` } });
+    },
+  };
+}
