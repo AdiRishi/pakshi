@@ -319,6 +319,36 @@ it.each([-1, 1])(
   },
 );
 
+it.each(["with", "without"])(
+  "upgrades a scheduled translation %s a field registry before adding a shared field",
+  async (registry) => {
+    const original = open({ title });
+    await original.initialize();
+    const french = await saved(
+      original.save("walks", { locale: "fr", data: { title: "Quai" } }, actor),
+    );
+    const at = Date.now() + 60_000;
+    await saved(original.schedule("walks", { ...french, at }, actor));
+    await env.DB.prepare("ALTER TABLE content_schedule DROP COLUMN reviewed").run();
+    if (registry === "without") await env.DB.prepare("DROP TABLE collection_fields").run();
+    await original.initialize();
+    const next = open({ title, distance: { type: "number" } });
+    await next.initialize();
+    const english = await next.draft("walks", french.id, "en");
+    assert(english);
+    const edit = await saved(
+      next.save("walks", { ...english, data: { title: "Pier", distance: 8 } }, actor),
+    );
+    await saved(next.publish("walks", edit, actor));
+    vi.setSystemTime(at);
+    await next.drain(async () => true);
+    expect((await next.get("walks", french.id, { locale: "fr" }))?.data).toEqual({
+      title: "Quai",
+      distance: 8,
+    });
+  },
+);
+
 it("restoring a cancellation or withdrawal recovers hidden draft values", async () => {
   const full = open({
     title,

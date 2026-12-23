@@ -13,6 +13,7 @@ import {
   IncompatibleSchema,
   legacyRows,
   planCollections,
+  schemaTable,
   storedFields,
   type CollectionTable,
   type StorageField,
@@ -47,8 +48,10 @@ export async function storedCollection(
 }
 
 // SQLite identifiers are case insensitive, even when quoted.
+const livePrefix = "content_live_";
+
 export function table(collection: string) {
-  return "content_live_" + new TextEncoder().encode(collection).toHex();
+  return livePrefix + new TextEncoder().encode(collection).toHex();
 }
 
 export function column(field: string) {
@@ -257,6 +260,17 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
       "SELECT count(*) FROM pragma_table_info('content_schedule') HAVING sum(name='reviewed')=0",
     )
     .first();
+  // Use the installed fields before adding new ones. Older databases without a
+  // field registry get their first definitions in the projection batch below.
+  const backfill = legacySchedule
+    ? [
+        db.prepare(`UPDATE content_schedule SET reviewed=(
+    SELECT json_group_array(name) FROM ${schemaTable} WHERE source=(
+      SELECT '${livePrefix}' || lower(hex(collection)) FROM content_entries WHERE id=content_schedule.id
+    ) HAVING count(*)>0
+  ) WHERE reviewed IS NULL`),
+      ]
+    : [];
   if (legacySchedule) statements.push("ALTER TABLE content_schedule ADD COLUMN reviewed TEXT");
   const projections = await planCollections(
     db,
@@ -266,8 +280,10 @@ export async function planSchema(db: D1Database, config: ContentConfig) {
   );
   return [
     ...statements.map((statement) => db.prepare(statement)),
+    ...backfill,
     ...mediaReferenceSchema(db),
     ...projections,
+    ...backfill,
   ];
 }
 
