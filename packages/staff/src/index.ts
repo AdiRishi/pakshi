@@ -282,6 +282,10 @@ export function createStaffClient(base: URL) {
     inbox(query: InboxQuery = {}) {
       return request<InboxPage>("inbox?" + search(query));
     },
+    async unreadCount() {
+      const { unread } = await request<Pick<InboxPage, "unread">>("inbox/unread");
+      return unread;
+    },
     exportUrl(query: Omit<InboxQuery, "cursor"> & { form: string }) {
       const params = search(query);
       params.delete("cursor");

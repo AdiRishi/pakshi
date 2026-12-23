@@ -42,6 +42,12 @@ const deliveries = `
     ('other', 'sent', 'staff@example.org', NULL),
     ('processing', 'pending', 'staff@example.org', NULL);
 `;
+const webhooks = `
+  CREATE TABLE forms_webhook_deliveries(receipt TEXT UNIQUE, status TEXT, destination TEXT, error TEXT);
+  INSERT INTO forms_webhook_deliveries VALUES
+    ('${reference}', 'failed', 'private-crm', 'private response'),
+    ('other', 'pending', 'private-crm', NULL);
+`;
 
 function d1(db: DatabaseSync): typeof fetch {
   db.exec("PRAGMA query_only=ON");
@@ -62,7 +68,7 @@ function d1(db: DatabaseSync): typeof fetch {
   };
 }
 
-await test("inspection counts outstanding work and separates submission acceptance from delivery failure", async () => {
+await test("inspection still reports email failures on databases that predate webhooks and erasure", async () => {
   using db = new DatabaseSync(":memory:");
   db.exec(
     submissions +
@@ -89,9 +95,47 @@ await test("inspection counts outstanding work and separates submission acceptan
     submissions: 2,
     pendingEmails: 1,
     failedEmails: 1,
+    pendingWebhooks: null,
+    failedWebhooks: null,
     dueSchedules: 2,
     staleUploads: 2,
-    receipt: { submission: "accepted", delivery: "failed" },
+    receipt: { submission: "accepted", delivery: "failed", webhook: "unknown" },
+  });
+});
+
+await test("a webhook failure is visible even when the form sends no email", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(submissions + webhooks);
+  const build = release({ forms: { ...forms, webhook: "private-crm" } });
+  assert.deepEqual(await inspectDeployment({ ...target, build, reference, send: d1(db) }), {
+    submissions: 2,
+    pendingEmails: null,
+    failedEmails: null,
+    pendingWebhooks: 1,
+    failedWebhooks: 1,
+    dueSchedules: null,
+    staleUploads: null,
+    receipt: { submission: "accepted", delivery: "unknown", webhook: "failed" },
+  });
+});
+
+await test("an erased receipt confirms past acceptance without exposing retry fingerprints", async () => {
+  using db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY);
+    CREATE TABLE forms_tombstones(receipt TEXT PRIMARY KEY, owner TEXT, key_hash TEXT, answers_mac TEXT);
+    INSERT INTO forms_tombstones VALUES ('${reference}', 'guest-secret', 'key-hash', 'answers-mac');
+  `);
+  const build = release({ forms });
+  assert.deepEqual(await inspectDeployment({ ...target, build, reference, send: d1(db) }), {
+    submissions: 0,
+    pendingEmails: null,
+    failedEmails: null,
+    pendingWebhooks: null,
+    failedWebhooks: null,
+    dueSchedules: null,
+    staleUploads: null,
+    receipt: { submission: "erased", delivery: "unknown", webhook: "unknown" },
   });
 });
 
@@ -103,23 +147,30 @@ await test("absent modules and unknown receipts remain distinguishable from empt
     submissions: 0,
     pendingEmails: null,
     failedEmails: null,
+    pendingWebhooks: null,
+    failedWebhooks: null,
     dueSchedules: null,
     staleUploads: null,
-    receipt: { submission: "unknown", delivery: "unknown" },
+    receipt: { submission: "unknown", delivery: "unknown", webhook: "unknown" },
   });
   assert.equal((await inspectDeployment(options)).receipt, null);
 });
 
-await test("disabling new notifications preserves evidence of prior deliveries", async () => {
+await test("disabling both channels preserves their independent delivery histories", async () => {
   using db = new DatabaseSync(":memory:");
-  db.exec(submissions + deliveries);
+  db.exec(
+    submissions + deliveries + webhooks + "UPDATE forms_webhook_deliveries SET status='sent'",
+  );
   const report = await inspectDeployment({
     ...target,
     build: release({ forms }),
     reference,
     send: d1(db),
   });
-  assert.equal(report.receipt?.delivery, "failed");
+  assert.deepEqual(report.receipt, { submission: "accepted", delivery: "failed", webhook: "sent" });
+  assert.equal(report.failedEmails, 1);
+  assert.equal(report.failedWebhooks, 0);
+  assert.equal(report.pendingWebhooks, 0);
 });
 
 await test("a media-only release reports only uploads eligible for cleanup", async () => {
@@ -136,6 +187,8 @@ await test("a media-only release reports only uploads eligible for cleanup", asy
     submissions: null,
     pendingEmails: null,
     failedEmails: null,
+    pendingWebhooks: null,
+    failedWebhooks: null,
     dueSchedules: null,
     staleUploads: 1,
     receipt: null,
@@ -156,11 +209,16 @@ await test("invalid references and target IDs cannot change the diagnostic query
 });
 
 await test("provider failures and unrecognized delivery states cannot disclose private details", async () => {
-  using db = new DatabaseSync(":memory:");
-  db.exec(submissions + deliveries + "UPDATE email_deliveries SET status='private error'");
   const options = { ...target, build: release({ forms }), reference };
   const error = { message: "D1 could not provide deployment diagnostics." };
-  await assert.rejects(inspectDeployment({ ...options, send: d1(db) }), error);
+  for (const history of [
+    deliveries + "UPDATE email_deliveries SET status='private error'",
+    webhooks + "UPDATE forms_webhook_deliveries SET status='private response'",
+  ]) {
+    using db = new DatabaseSync(":memory:");
+    db.exec(submissions + history);
+    await assert.rejects(inspectDeployment({ ...options, send: d1(db) }), error);
+  }
   await assert.rejects(
     inspectDeployment({
       ...options,
