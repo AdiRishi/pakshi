@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { validateValues, type ContentConfig, type Value } from "@repo/content-contract";
+import { storageKey } from "@repo/fields";
 import { runBackfillBatch, type Backfill, type BackfillChange } from "@repo/migrations";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -72,22 +73,29 @@ export async function backfillReferences(
     throw new Error(`Unknown collection ${name} for backfill ${job.id}.`);
   const input = collection.fields[source];
   const field = collection.fields[reference];
-  if (!Object.hasOwn(collection.fields, source) || input?.localized || source === reference)
+  if (
+    !input ||
+    !Object.hasOwn(collection.fields, source) ||
+    input.localized ||
+    source === reference
+  )
     throw new Error(`Backfill ${job.id} needs a separate shared source field.`);
   if (field?.type !== "reference" || field.localized || field.many || field.required)
     throw new Error(`Backfill ${job.id} needs an optional single shared reference.`);
   const target = field.collection;
-  const key = config.collections[target]?.fields[match];
-  if (key?.type !== "text" || key.localized)
+  const lookupField = config.collections[target]?.fields[match];
+  if (lookupField?.type !== "text" || lookupField.localized)
     throw new Error(`Backfill ${job.id} needs a shared text field on ${target}.`);
 
   const locale = config.defaultLocale;
-  const scope = [name, source, reference, target, match, locale];
+  const referenceKey = storageKey(reference, field);
+  const matchKey = storageKey(match, lookupField);
+  const scope = [name, storageKey(source, input), referenceKey, target, matchKey, locale];
   return runBackfillBatch(db, job, scope, async ({ revision, after, limit }) => {
     const { results: rows } = await db
       .prepare(`${selectDraft(name)}
         AND e.id>?3 AND json_extract(e.shared,?4) IS NULL ORDER BY e.id LIMIT ?5`)
-      .bind(locale, name, after, "$." + reference, limit)
+      .bind(locale, name, after, "$." + referenceKey, limit)
       .all<DraftRow>();
     if (!rows.length) return [];
     const drafts = await Promise.all(
@@ -111,7 +119,7 @@ export async function backfillReferences(
       return { previous, draft, value };
     });
 
-    const targets = await findTargets(db, target, match, response.value);
+    const targets = await findTargets(db, target, matchKey, response.value);
     const edits: BackfillChange[] = [];
     for (const { previous, value, draft } of resolved) {
       const { id } = previous;
@@ -142,7 +150,7 @@ export async function backfillReferences(
         previous,
         actor: "migration:" + job.id,
         edit: { locale, action: "save", data },
-        match: { collection: target, field: match, value: result.value, id: result.id },
+        match: { collection: target, field: matchKey, value: result.value, id: result.id },
       });
       edits.push({ kind: "save", id, statements });
     }
