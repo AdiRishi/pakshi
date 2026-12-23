@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { expect } from "@playwright/test";
 import { pack } from "@repo/package-checks/pack";
 
+import { authenticatedResponse } from "../http.ts";
 import { launch, test } from "../installed-site.ts";
 
 const run = promisify(execFile);
@@ -175,9 +176,10 @@ test("removing a local workflow stops new starts but preserves the waiting run",
   const start = (key: string) => ({ data: { name: "terms", key, input: { bookingId: key } } });
   const run: { id: string } = await (await app.staff.post("/workflows", start("first"))).json();
   await unlink(entry);
-  await expect
-    .poll(async () => (await app.staff.get("/workflow-catalogue")).json(), { timeout: 15_000 })
-    .toMatchObject({ active: [], required: [{ name: "terms" }] });
+  await expect(async () => {
+    const catalogue = await authenticatedResponse(app.staff.get("/workflow-catalogue"));
+    expect(await catalogue.json()).toMatchObject({ active: [], required: [{ name: "terms" }] });
+  }).toPass({ timeout: 15_000 });
   const rejected = await app.staff.post("/workflows", {
     ...start("second"),
     failOnStatusCode: false,
