@@ -108,6 +108,61 @@ const docs = Command.make("docs", {}, () =>
         yield* Console.log(authGuide(operation));
         continue;
       }
+      if (module.id === "payments") {
+        const offers = Object.entries(module.offers).map(([offer, { fulfilment }]) => {
+          const role =
+            fulfilment.kind === "access"
+              ? ", recipient: user"
+              : fulfilment.kind === "pass"
+                ? ", subscriber: user"
+                : "";
+          return `  await ${operation}.start({ offer: ${JSON.stringify(offer)}, idempotencyKey${role} })`;
+        });
+        yield* Console.log(
+          [
+            "Checkout",
+            ...offers,
+            ...(runtime.commerce
+              ? [
+                  `  const plan = await ${operation}.prepare({ cartId })`,
+                  `  After the buyer accepts a ready quote, call ${operation}.confirm({ quoteId: plan.quote.id }).`,
+                ]
+              : []),
+            "  Use the current signed-in visitor for personal access. Send the guest credential for guest orders.",
+            "  Keep the purchase key across retries. Only ready includes a payment action.",
+            `  On return to ${module.returnPath}, check await ${operation}.status(checkoutId).`,
+            "  Only a verified paid checkout with fulfilled delivery completes the purchase.",
+          ].join("\n"),
+        );
+        continue;
+      }
+      if (module.id === "commerce") {
+        yield* Console.log(`Store
+  const catalogue = await ${operation}.catalogue({ market, currency })
+  const cart = await ${operation}.cart({ cartId })
+  Use ${operation}.saveCart with all lines, the last revision and a fresh key for each edit.`);
+        continue;
+      }
+      if (module.id === "orders") {
+        yield* Console.log(`Orders
+  const order = await ${operation}.byCheckout({ checkoutId })
+  Handle private links on ${module.path} with ${operation}.get({ orderId, token }).
+  Clear the fragment after reading the order and token. Keep them out of logs.`);
+        continue;
+      }
+      if (module.id === "access") {
+        yield* Console.log(`Access
+  Check await ${operation}.has(resource) before returning private files.
+  Use ${operation}.hasMany(resources) for a list. Disable shared caching.`);
+        continue;
+      }
+      if (module.id === "subscriptions") {
+        yield* Console.log(`Memberships
+  const passes = await ${operation}.list()
+  Each renewal needs a new payment. Pass the original agreementId when renewing.
+  To stop renewals, use ${operation}.cancelAtPeriodEnd(agreementId).`);
+        continue;
+      }
       if (module.id === "media") {
         yield* Console.log(
           [
