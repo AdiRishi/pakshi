@@ -308,8 +308,7 @@ it("keeps organization membership management separate from project administratio
   ]);
   expect((await send(grants, management)).status).toBe(403);
   expect((await update("member")).status).toBe(204);
-  expect((await send(grants, other)).status).toBe(403);
-  expect(await (await send("/cloud/projects", other)).json()).toEqual([]);
+  expect((await send(grants, other)).status).toBe(401);
 });
 
 it("uses an existing Studio account and revokes its CLI sessions when the password is reset", async () => {

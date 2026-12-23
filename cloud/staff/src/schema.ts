@@ -1,6 +1,17 @@
 import { initializeProjects } from "@repo/projects";
 import { initializeStaff } from "@repo/staff-directory";
 
+function revokeProjectStaff(trigger: string, event: string) {
+  return `CREATE TRIGGER IF NOT EXISTS ${trigger} AFTER ${event} ON cloud_grant
+    WHEN NOT EXISTS (SELECT 1 FROM cloud_access
+      WHERE project = OLD.project AND account = OLD.account AND role IN ('staff', 'admin')) BEGIN
+    DELETE FROM staff_member WHERE user_id = OLD.account
+      AND project IN ('production:' || OLD.project, 'preview:' || OLD.project);
+    DELETE FROM staff_invitation WHERE email = (SELECT email FROM staff_user WHERE id = OLD.account)
+      AND project IN ('production:' || OLD.project, 'preview:' || OLD.project);
+  END`;
+}
+
 export async function initializeCloud(db: D1Database) {
   await initializeStaff(db);
   await initializeProjects(db);
@@ -48,6 +59,25 @@ export async function initializeCloud(db: D1Database) {
     `CREATE TRIGGER IF NOT EXISTS cloud_revoke_project_session AFTER DELETE ON cloud_grant
       WHEN NOT EXISTS (SELECT 1 FROM cloud_access WHERE project = OLD.project AND account = OLD.account) BEGIN
       DELETE FROM cloud_cli_session WHERE project = OLD.project AND account = OLD.account;
+    END`,
+    revokeProjectStaff("cloud_removed_project_staff", "DELETE"),
+    revokeProjectStaff("cloud_changed_project_staff", "UPDATE OF role"),
+    `CREATE TRIGGER IF NOT EXISTS cloud_changed_member AFTER UPDATE OF role ON cloud_member
+      WHEN NEW.role <> OLD.role BEGIN
+      DELETE FROM cloud_cli_session WHERE account = OLD.account AND project IN (
+        SELECT project FROM cloud_project WHERE organization = OLD.organization
+        EXCEPT SELECT project FROM cloud_access WHERE account = OLD.account);
+      DELETE FROM staff_member WHERE user_id = OLD.account
+        AND substr(project, instr(project, ':') + 1) IN (
+          SELECT project FROM cloud_project WHERE organization = OLD.organization
+          EXCEPT SELECT project FROM cloud_access
+            WHERE account = OLD.account AND role IN ('staff', 'admin'));
+      DELETE FROM staff_invitation
+        WHERE email = (SELECT email FROM staff_user WHERE id = OLD.account)
+        AND substr(project, instr(project, ':') + 1) IN (
+          SELECT project FROM cloud_project WHERE organization = OLD.organization
+          EXCEPT SELECT project FROM cloud_access
+            WHERE account = OLD.account AND role IN ('staff', 'admin'));
     END`,
     `CREATE TRIGGER IF NOT EXISTS cloud_revoke_staff AFTER DELETE ON cloud_member BEGIN
       DELETE FROM staff_member WHERE user_id = OLD.account AND substr(project, instr(project, ':') + 1)

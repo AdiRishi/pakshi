@@ -1,4 +1,5 @@
 import { createProjects } from "@repo/projects";
+import { directory } from "@repo/staff-directory";
 import { env } from "cloudflare:workers";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
@@ -72,6 +73,16 @@ async function join(address = email) {
   const [personal] = await organizations(env.DB, account);
   assert(personal);
   return { account, organization: personal.organization, headers };
+}
+
+async function joinStudio(account: string, address: string) {
+  const staff = directory(env.DB, "production:" + project, []);
+  const issued = await staff.bootstrap(address);
+  assert(issued);
+  const invitation = await staff.invitation(issued.token);
+  assert(invitation);
+  assert(await staff.redeem(invitation.id, account));
+  return staff;
 }
 
 async function start(readOnly = false, target?: string) {
@@ -256,4 +267,42 @@ it("keeps an owner's approved permissions when a redundant project grant is remo
   await expect(
     authorizeProject(current(bearer(token)), bindings, project, "manage"),
   ).resolves.toMatchObject({ role: "admin", scopes: ["manage"] });
+});
+
+it("requires a new Studio invitation after an outside developer loses staff access", async () => {
+  const { organization, account } = await join();
+  const jo = await join("jo@example.com");
+  let { revision } = await projects.create({ organization, account, project });
+  const grant = async (role: "staff" | "reader" | null) => {
+    ({ revision } = await projects.grant({
+      account,
+      project,
+      member: jo.account,
+      revision,
+      role,
+    }));
+  };
+  for (const removed of ["reader", null] as const) {
+    await grant("staff");
+    const staff = await joinStudio(jo.account, "jo@example.com");
+    await grant(removed);
+    await grant("staff");
+    expect(await staff.session(jo.account)).toBeNull();
+  }
+});
+
+it("requires new approvals after an administrator is demoted and promoted again", async () => {
+  const { organization, account } = await join();
+  const jo = await join("jo@example.com");
+  await projects.create({ organization, account, project });
+  const member = { account, organization, member: jo.account };
+  await projects.setMember({ ...member, role: "admin" });
+  const staff = await joinStudio(jo.account, "jo@example.com");
+  const { code, token } = await start(false, project);
+  const approval = JSON.stringify({ code, project, organization, scopes: ["publish"] });
+  assert((await api("approve", jo.headers, approval)).ok);
+  await projects.setMember({ ...member, role: "member" });
+  await projects.setMember({ ...member, role: "admin" });
+  expect(await staff.session(jo.account)).toBeNull();
+  expect((await api("scopes", bearer(token))).status).toBe(401);
 });
