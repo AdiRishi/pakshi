@@ -1,4 +1,5 @@
-import type { Change } from "@repo/content-contract";
+import type { Change, ContentConfig } from "@repo/content-contract";
+import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
@@ -17,11 +18,11 @@ const expanded = {
   walks: { ...walks, fields: { title, distance: { type: "number" } } },
 } as const;
 
-async function launch() {
+async function launch(installed: ContentConfig = content) {
   const bindings = {
     DB: env.DB,
     RUN_ID: "walking-club",
-    CONFIG: { content },
+    CONFIG: { content: installed },
     SITE_ORIGIN: "https://walks.example",
     STAFF_PROJECT: "walks",
     STAFF_ORIGIN: "https://staff.example",
@@ -30,7 +31,7 @@ async function launch() {
     MODE: "simulated",
   };
   const runtime = new Runtime(createExecutionContext(), bindings);
-  function staff(path: string, input?: object, token = bindings.STAFF_TOKEN) {
+  function staff(path: string, input?: JsonObject, token = bindings.STAFF_TOKEN) {
     return runtime.fetch(
       new Request(new URL(path, bindings.STAFF_ORIGIN), {
         headers: { authorization: "Bearer " + token },
@@ -107,4 +108,17 @@ it("rejects unknown rollback targets and incompatible fields before exposing a r
     /not been prepared/u,
   );
   expect(await (await staff("/content")).json()).toEqual(content);
+});
+
+it("recognizes the original build when its installation binding reordered field keys", async () => {
+  const detail = { type: "text" } as const;
+  const { staff, client } = await launch({
+    ...content,
+    collections: { walks: { ...walks, fields: { detail, title } } },
+  });
+  const config = { content: { walks: { ...walks, fields: { title, detail } } } };
+  const original = await staff("/schema/prepare?existing=1", config);
+  expect(original.status).toBe(200);
+  const id = await original.text();
+  expect((await client(id).contentList("walks", {})).items).toEqual([]);
 });

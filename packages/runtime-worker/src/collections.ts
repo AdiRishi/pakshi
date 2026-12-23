@@ -7,14 +7,14 @@ import {
 } from "@repo/module-plan";
 import { makeRecords } from "@repo/records";
 import { prepareCollectionChanges } from "@repo/schema-plan";
-import * as Predicate from "effect/Predicate";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import type { AuthBindings } from "./auth.ts";
 
-export function incompatibleSchema(error: unknown) {
-  return error instanceof Error && Predicate.isTagged(error, "IncompatibleSchema");
-}
+export const incompatibleSchema = Schema.is(
+  Schema.TaggedStruct("IncompatibleSchema", { message: Schema.String }),
+);
 
 export function privateRecords({
   DB,
@@ -37,7 +37,8 @@ export async function planInstallation(
 ) {
   const plans = [records?.plan, content?.plan].filter((plan) => plan !== undefined);
   if (!plans.length) return;
-  const revision = env.STAFF_PROJECT !== "local" && (await collectionRevision(env.CONFIG));
+  const revision =
+    (env.STAFF_PROJECT !== "local" || !!env.STAFF_ORIGIN) && (await collectionRevision(env.CONFIG));
   if (revision) {
     const db = env.DB;
     plans.push(async () => [
@@ -70,8 +71,10 @@ async function prepareCollections(env: AuthBindings, request: Request) {
       (await env.DB.prepare("SELECT 1 FROM collection_revisions WHERE id=?")
         .bind(revision.id)
         .first());
-    if (!existing) return new Response("Unknown collection revision.", { status: 409 });
-    return new Response(revision.id);
+    if (existing) return new Response(revision.id);
+    // Cloudflare can reorder object keys in the original CONFIG binding.
+    if (!Equal.equals(config, env.CONFIG))
+      return new Response("Unknown collection revision.", { status: 409 });
   }
   const next = { ...env, CONFIG: config };
   const records = privateRecords(next);
