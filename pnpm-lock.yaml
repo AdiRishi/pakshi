@@ -1327,16 +1327,10 @@ importers:
 
   modules/auth/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@repo/contract-generator':
-        specifier: workspace:*
-        version: link:../../../packages/contract-generator
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -1383,6 +1377,9 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -2440,6 +2437,9 @@ importers:
 
   packages/module-plan:
     dependencies:
+      '@repo/auth-contract':
+        specifier: workspace:*
+        version: link:../../modules/auth/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract

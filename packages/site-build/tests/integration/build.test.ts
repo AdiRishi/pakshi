@@ -150,6 +150,15 @@ it("keeps a content-only build independent of its SDK alias and local changes", 
   expect(preview.runtime).toEqual({ content: calendar });
 });
 
+it("packages Auth on its own under its permanent ID", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    'export default { modules: { members: { id: "auth", client() {} } } };',
+  );
+  const build = decodeBuild(encodeBuild(await captureBuild()));
+  expect(build.config).toEqual({ auth: { id: "auth" } });
+});
+
 it("packages both modules under their permanent IDs", async () => {
   await writeFile(
     "pakshi.config.ts",
