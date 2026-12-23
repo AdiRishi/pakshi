@@ -6,6 +6,7 @@ packages:
   - modules/*/*
   - packages/*
   - providers/*
+  - scripts
   - studio/*
   - tooling/*
 
@@ -50,6 +51,7 @@ catalog:
   typescript: 7.1.2
   vite: 8.4.4
   vitest: 5.1.2
+  yaml: 2.9.1
 
 allowBuilds:
   "@tailwindcss/oxide": true

@@ -2,46 +2,41 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "stream",
   "agentGuidance": false,
-  "globalDependencies": [".node-version", "pnpm-workspace.yaml", "LICENSE", "patches/*.patch"],
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml", "patches/*.patch"],
+  "globalEnv": ["NODE_ENV", "TZ"],
+  "remoteCache": {
+    "apiUrl": "https://turbo-cache.adishwar-rishi.com",
+    "teamId": "team_pakshi",
+    "signature": true
+  },
   "tasks": {
     "transit": {
-      "dependsOn": ["^transit"]
+      "dependsOn": ["^transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts"]
     },
     "build": {
       "dependsOn": ["^build", "transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts", "$TURBO_ROOT$/LICENSE"],
       "outputs": ["dist/**"],
       "outputLogs": "errors-only"
+    },
+    "//#lint:repo": {
+      "inputs": ["$TURBO_DEFAULT$", "!.repos/**"]
+    },
+    "@repo/package-checks#check:boundaries": {
+      "cache": false
     },
     "typecheck": {
       "dependsOn": ["^build", "transit"],
       "outputLogs": "errors-only"
     },
-    "dev": {
-      "cache": false,
-      "persistent": true,
-      "dependsOn": ["^build"],
-      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
-    },
-    "//#docs:build": {
-      "inputs": ["docs/**", "blume.config.ts", "package.json", "pnpm-lock.yaml"],
-      "outputs": ["dist/**"]
-    },
-    "//#docs:validate": {
-      "inputs": ["docs/**", "blume.config.ts", "package.json", "pnpm-lock.yaml"]
-    },
-    "//#typecheck:config": {
-      "inputs": [
-        "tsconfig.json",
-        "blume.config.ts",
-        "docs/**/meta.ts",
-        "tooling/typescript-config/**",
-        "package.json",
-        "pnpm-lock.yaml",
-        "scripts/**/*.ts"
-      ]
+    "test": {
+      "dependsOn": ["^build", "transit"],
+      "env": ["CI"]
     },
     "test:unit": {
-      "dependsOn": ["^build", "transit"]
+      "dependsOn": ["^build", "transit"],
+      "env": ["CI"]
     },
     "test:integration": {
       "dependsOn": ["^build", "transit"],
@@ -51,13 +46,31 @@
       "dependsOn": ["^build", "transit"],
       "cache": false
     },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "@repo/cloud-infra#dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
+    },
+    "@repo/cloud-infra#dev:destroy": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
+    },
+    "@repo/cloud-infra#plan": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
+    },
     "@repo/cloud-infra#deploy": {
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
     }
-  },
-  "remoteCache": {
-    "signature": true
   }
 }
