@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { hasFormFiles, hasScheduledWork, type RuntimeConfig } from "@repo/module-plan";
-import { siteAuthSecret } from "@repo/provision/site-secret";
+import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import { loadPreview } from "@repo/site-build";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import * as Schema from "effect/Schema";
@@ -31,6 +31,7 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
   const authorization = `Bearer ${token}`;
 
   function options(config: RuntimeConfig): MiniflareOptions {
+    const { siteAuthSecret, formReplaySecret } = runtimeSecrets(config, storage);
     return {
       host: "127.0.0.1",
       port: 0,
@@ -55,11 +56,9 @@ export async function launch({ runtimeSource, fresh, built }: LaunchOptions) {
               MODE: { type: "text", value: "simulated" },
               CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
               SITE_ORIGIN: { type: "text", value: siteOrigin },
-              ...(config.auth && {
-                SITE_AUTH_SECRET: {
-                  type: "text",
-                  value: siteAuthSecret(resolve(storage, "site-auth.secret")),
-                },
+              ...(siteAuthSecret && { SITE_AUTH_SECRET: { type: "text", value: siteAuthSecret } }),
+              ...(formReplaySecret && {
+                FORM_REPLAY_SECRET: { type: "text", value: formReplaySecret },
               }),
               RUN_ID: { type: "text", value: runId },
               STAFF_PROJECT: { type: "text", value: "local" },

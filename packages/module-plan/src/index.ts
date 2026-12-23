@@ -55,5 +55,5 @@ export function hasFormFiles(config: RuntimeConfig) {
 }
 
 export function hasScheduledWork(config: RuntimeConfig) {
-  return Boolean(config.forms?.notify || config.content || config.media || hasFormFiles(config));
+  return Boolean(config.forms || config.content || config.media);
 }
