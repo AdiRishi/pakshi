@@ -32,7 +32,7 @@ export async function runOperator(argv: string[]) {
     !["setup", "publish", "pull", "invite-owner", "domain", "inspect", "backup"].includes(action)
   )
     throw new Error(
-      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id>] | pull <project> <build-id> <directory> | invite-owner <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
+      "Usage: operator <state-directory> setup | publish <project> <file-or-build-id> [--confirm-existing-runtime <deployment-id> | --confirm-not-sent <attempt-id>] | pull <project> <build-id> <directory> | invite-owner <project> <email> | inspect <project> [receipt] | backup <project> <directory> | domain <project> <attach|verify|status|detach> <hostname> [options]",
     );
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
   lockOperator(lock);
@@ -161,8 +161,13 @@ export async function runOperator(argv: string[]) {
     return;
   }
   const [, flag, confirm] = args;
-  if (args.length !== 1 && (args.length !== 3 || flag !== "--confirm-existing-runtime" || !confirm))
-    throw new Error("Expected a build and optional --confirm-existing-runtime <deployment-id>.");
+  if (
+    args.length !== 1 &&
+    (args.length !== 3 ||
+      (flag !== "--confirm-existing-runtime" && flag !== "--confirm-not-sent") ||
+      !confirm)
+  )
+    throw new Error("Expected a build and one optional Runtime confirmation.");
   if (confirm && (role !== "owner" || actor !== owner))
     throw new Error("Only the project owner can confirm an existing Runtime.");
   const stored = digestSchema.safeParse(selection);
@@ -177,7 +182,8 @@ export async function runOperator(argv: string[]) {
     storage: environmentTarget,
     credentials: host.credentials,
     routed: route !== null,
-    confirm,
+    confirm: flag === "--confirm-existing-runtime" ? confirm : undefined,
+    notSent: flag === "--confirm-not-sent" ? confirm : undefined,
     runtime: {
       name: runtime,
       namespace: namespace.runtimes,

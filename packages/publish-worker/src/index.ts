@@ -81,10 +81,11 @@ export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) 
     worker.bindings,
     worker.namespace === undefined ? worker.owner : undefined,
   );
-  await cloudflare(auth, script(worker), { method: "PUT", body });
+  const receipt = await cloudflare(auth, script(worker), { method: "PUT", body });
   if (worker.namespace === undefined) {
     await configureWorker(auth, { ...worker, workersDev: worker.workersDev ?? false });
   }
+  return receipt;
 }
 
 export interface WebhookSettings {
@@ -275,7 +276,9 @@ export async function publishRuntime(
     type: "plain_text",
     text: runtimeFingerprint({ ...providers, staffToken: runtime.staffToken }),
   });
-  await uploadWorker(auth, { ...runtime, bindings });
+  const receipt = await uploadWorker(auth, { ...runtime, bindings });
+  if (!hasUpload(receipt)) throw new Error("Cannot confirm the uploaded Runtime deployment.");
+  return receipt.deployment_id;
 }
 
 // Cloudflare resolves both sides of a service binding against deployed versions.
@@ -394,9 +397,9 @@ const hasBindings = Schema.is(
     ),
   }),
 );
-const hasDeployment = Schema.is(
-  Schema.Struct({ script: Schema.NullOr(Schema.Struct({ deployment_id: Schema.NonEmptyString })) }),
-);
+const upload = Schema.Struct({ deployment_id: Schema.NonEmptyString });
+const hasUpload = Schema.is(upload);
+const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
 
 type RuntimeStorage = WorkerTarget &
   Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config">;

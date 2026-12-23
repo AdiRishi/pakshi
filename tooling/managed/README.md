@@ -68,11 +68,19 @@ The operator retains previous scripts and builds. Budget for Workers, Workers fo
 
 ### Recover an interrupted release
 
-Keep `operator.sqlite` with the installation's credentials and Alchemy state. The operator records a keyed fingerprint of the effective provider settings and the Runtime deployment ID. New Runtimes also carry the fingerprint. If the first upload loses its reply, repeat the command with the original settings. The operator checks for the installed Runtime before it uploads again.
+Keep `operator.sqlite` with the installation's credentials and Alchemy state. The operator records a keyed fingerprint of the effective provider settings and the Runtime deployment ID. New Runtimes also carry the fingerprint. If the first upload loses its reply, repeat the command with the original settings. The operator looks for the installed Runtime before doing anything else.
+
+A missing script after a timeout does not prove the upload failed. Wait for the original request to finish. If a trace confirms that the request never left the publisher, the project owner can use the specific attempt ID reported by the operator.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE" --confirm-not-sent "$ATTEMPT_ID"
+```
+
+The confirmation applies to one attempt. If its result is uncertain, leave the deployment blocked until Cloudflare can confirm the outcome.
 
 If a release reports changed provider settings, restore the original values and mode. Changing a URL or signing key under the same destination name cannot update the installed Runtime. If someone replaced the Runtime, investigate the deployment before retrying. Do not delete the operator state to bypass a mismatch.
 
-Older Runtimes have no fingerprint. The operator checks the installed mode, storage, module configuration, site origin, and email restrictions. For an older Runtime with real providers, only the project owner can confirm the hidden values. Verify every original setting against the records for that deployment, including the exact endpoint and key. If you cannot verify them, leave the live release in place.
+A restored operator database or a lost upload reply can leave an installed Runtime without a locally verified deployment ID. The operator checks the installed mode, storage, module configuration, site origin and email restrictions. Only the project owner can confirm the deployment when it uses real providers. A matching fingerprint alone cannot establish the values of hidden bindings. Verify every original setting against the records for that deployment, including the exact endpoint and key. If you cannot verify them, leave the live release in place.
 
 After verification, use the Runtime deployment ID from the operator's message. You can publish the current build ID to record the settings without switching releases.
 

@@ -251,7 +251,7 @@ test("a private Runtime gets host secrets and can send only to the approved addr
     if (path !== "/dispatch/namespaces/live-runtimes/scripts/walks")
       return new Response(null, { status: 403 });
     metadata = readMetadata(body?.get("metadata"));
-    return success({});
+    return success({ deployment_id: "deployed" });
   });
   await publishRuntime(auth, {
     name: "walks",
@@ -301,7 +301,7 @@ test("only a production Runtime with webhooks enabled receives the private endpo
   let metadata = "";
   api((_request, _path, body) => {
     metadata = readMetadata(body?.get("metadata"));
-    return success({});
+    return success({ deployment_id: "deployed" });
   });
   await publishRuntime(auth, { ...formsRuntime, webhook });
   expect(JSON.parse(metadata)).toMatchObject({
@@ -391,7 +391,7 @@ test("only file-enabled Runtimes receive a dedicated private attachment bucket",
   let metadata = "";
   api((_request, _path, body) => {
     metadata = readMetadata(body?.get("metadata"));
-    return success({});
+    return success({ deployment_id: "deployed" });
   });
   await expect(publishRuntime(auth, runtime)).rejects.toThrow(/separate private R2/);
   await expect(
@@ -425,7 +425,7 @@ test("Auth restricts the production sender and gives simulated Runtimes no mail 
   let metadata = "";
   api((_request, _path, body) => {
     metadata = readMetadata(body?.get("metadata"));
-    return success({});
+    return success({ deployment_id: "deployed" });
   });
   await publishRuntime(auth, { ...runtime, mode: "production" });
   expect(JSON.parse(metadata)).toMatchObject({

@@ -201,7 +201,7 @@ function operator(t: TestContext) {
       cloud.bindings = metadata.parse(JSON.parse(z.string().parse(body.get("metadata")))).bindings;
       cloud.deployment = randomUUID();
       if (cloud.fault === "lose-reply") throw new Error("Lost reply");
-      return success({});
+      return success({ deployment_id: cloud.deployment });
     }
     if (path === runtime)
       return cloud.deployment
@@ -337,12 +337,13 @@ await test("a lost Runtime upload reply can resume with only its original settin
   process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/new";
   await assert.rejects(publish(first.file), /provider settings/u);
   process.env.PAKSHI_WEBHOOK_URL = providers.PAKSHI_WEBHOOK_URL;
-  await publish(first.file);
+  await assert.rejects(publish(first.file), /--confirm-existing-runtime/u);
+  await publish(first.file, "--confirm-existing-runtime", deployment);
   assert.equal(cloud.deployment, deployment);
   assert.equal(current.route?.buildId, first.id);
 });
 
-await test("an interrupted upload with no installed Runtime can retry the original settings", async (t) => {
+await test("an unresolved upload stays blocked until the owner confirms the exact unsent attempt", async (t) => {
   const { save, publish, cloud, current } = operator(t);
   const first = save("map");
   cloud.fault = "offline";
@@ -351,8 +352,20 @@ await test("an interrupted upload with no installed Runtime can retry the origin
   process.env.PAKSHI_EMAIL_FROM = "changed@example.org";
   await assert.rejects(publish(first.file), /provider settings/u);
   process.env.PAKSHI_EMAIL_FROM = providers.PAKSHI_EMAIL_FROM;
-  await publish(first.file);
+  const flag = "--confirm-not-sent";
+  let attempt = "";
+  await assert.rejects(publish(first.file), (error: Error) => {
+    attempt = /--confirm-not-sent ([a-f0-9-]+)/u.exec(error.message)?.[1] ?? "";
+    return !!attempt;
+  });
+  assert.equal(cloud.deployment, "");
+  await assert.rejects(publish(first.file, flag, "wrong"), /pending upload/u);
+  current.role = "publisher";
+  await assert.rejects(publish(first.file, flag, attempt), /project owner/u);
+  current.role = "owner";
+  await publish(first.file, flag, attempt);
   assert.equal(current.route?.buildId, first.id);
+  await assert.rejects(publish(first.file, flag, attempt), /pending upload/u);
 });
 
 await test("a rejected first upload permits corrected settings and keeps provider errors private", async (t) => {
@@ -405,7 +418,14 @@ await test("the installed fingerprint detects webhook drift even when the operat
   process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/wrong";
   await assert.rejects(publish(first.id), /provider settings/u);
   process.env.PAKSHI_WEBHOOK_URL = providers.PAKSHI_WEBHOOK_URL;
-  await publish(first.id);
+  cloud.deployment = randomUUID();
+  await assert.rejects(publish(first.id), /--confirm-existing-runtime/u);
+  await assert.rejects(
+    publish(first.id, "--confirm-existing-runtime", deployed),
+    /exact deployment/u,
+  );
+  cloud.deployment = deployed;
+  await publish(first.id, "--confirm-existing-runtime", deployed);
   assert.equal(cloud.deployment, deployed);
 });
 

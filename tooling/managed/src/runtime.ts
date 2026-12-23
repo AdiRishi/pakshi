@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
@@ -13,6 +14,7 @@ import {
   type CloudflareAuth,
 } from "@repo/publish-worker";
 import { deploymentRuntime } from "@repo/runtime-assembly";
+import { z } from "zod";
 
 import { bundle } from "./host.ts";
 
@@ -23,6 +25,7 @@ interface Installation {
   credentials: string;
   routed: boolean;
   confirm: string | undefined;
+  notSent: string | undefined;
   runtime: Pick<
     Parameters<typeof publishRuntime>[1],
     "name" | "namespace" | "runId" | "staffToken" | "config" | "siteOrigin" | "mode"
@@ -41,6 +44,7 @@ export async function prepareRuntime({
   credentials,
   routed,
   confirm,
+  notSent,
   runtime,
 }: Installation) {
   const { name, namespace, runId, staffToken, config } = runtime;
@@ -63,20 +67,21 @@ export async function prepareRuntime({
   const fingerprint = runtimeFingerprint({ ...providers, staffToken });
   db.exec(`CREATE TABLE IF NOT EXISTS runtimes (
     run_id TEXT PRIMARY KEY, account TEXT NOT NULL, namespace TEXT NOT NULL,
-    fingerprint TEXT NOT NULL, deployment TEXT, legacy INTEGER NOT NULL
+    fingerprint TEXT NOT NULL, deployment TEXT, legacy INTEGER NOT NULL, pending TEXT
   ) STRICT`);
   const saved = db.prepare("SELECT * FROM runtimes WHERE run_id = ?").get(runId);
   if (saved && (saved.account !== auth.accountId || saved.namespace !== namespace))
     throw new Error(replaced);
   if (saved && saved.fingerprint !== fingerprint) throw new Error(changed);
   function record(id: string | null, legacy: boolean) {
-    db.prepare("INSERT OR REPLACE INTO runtimes VALUES (?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT OR REPLACE INTO runtimes VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       runId,
       auth.accountId,
       namespace,
       fingerprint,
       id,
       Number(legacy),
+      id ? null : randomUUID(),
     );
   }
   const target = { name, namespace };
@@ -96,25 +101,34 @@ export async function prepareRuntime({
   if (confirm !== undefined && deployment !== confirm)
     throw new Error("Confirm only the exact deployment of the existing Runtime.");
 
+  if (notSent && (deployment || saved?.pending !== notSent))
+    throw new Error("The confirmation must match the pending upload.");
+  if (!deployment && saved && !notSent)
+    throw new Error(
+      `The Runtime upload is unresolved. Only if the request never left the host, repeat publish with --confirm-not-sent ${z.uuidv4().parse(saved.pending)}.`,
+    );
+
   async function checkInstallation(id: string, allowLegacy: boolean) {
     const expected = { ...runtime, ...providers, ...(await installedStorage(storage, config)) };
     const installed = await verifyManagedProviders(auth, expected);
-    if (confirm && installed !== undefined)
-      throw new Error("Only a Runtime without a provider fingerprint needs confirmation.");
-    if (installed !== fingerprint) {
-      if (installed !== undefined || !allowLegacy) throw new Error(changed);
-      if (!saved && (providers.email || providers.authEmailFrom || providers.webhook) && !confirm) {
-        throw new Error(
-          `This Runtime predates provider checks. As the owner, verify the original settings and repeat publish with --confirm-existing-runtime ${id}.`,
-        );
-      }
+    if (installed !== fingerprint && (installed !== undefined || !allowLegacy))
+      throw new Error(changed);
+    if (
+      deployment &&
+      !saved?.deployment &&
+      !confirm &&
+      (providers.email || providers.authEmailFrom || providers.webhook)
+    ) {
+      throw new Error(
+        `Verify the original provider settings as the owner and repeat publish with --confirm-existing-runtime ${id}.`,
+      );
     }
     async function verifyDeployment() {
       if ((await managedDeployment(auth, target)) !== id) throw new Error(replaced);
     }
     if (!saved?.deployment) {
       await verifyDeployment();
-      record(id, installed === undefined);
+      if (deployment) record(id, installed === undefined);
     }
     return async function verify() {
       if ((await verifyManagedProviders(auth, expected)) !== installed) throw new Error(changed);
@@ -141,17 +155,16 @@ export async function prepareRuntime({
       ...runtimeSecrets(config, credentials, name),
     };
     // A timed-out upload can still complete after a retry.
-    if (!saved) record(null, false);
+    record(null, false);
+    let installed: string;
     try {
-      await publishRuntime(auth, options);
+      installed = await publishRuntime(auth, options);
     } catch (error) {
-      if (!saved && error instanceof CloudflareError && error.rejected)
+      if (error instanceof CloudflareError && error.rejected)
         db.prepare("DELETE FROM runtimes WHERE run_id = ?").run(runId);
       throw error;
     }
-    const installed = await managedDeployment(auth, target);
-    if (!installed)
-      throw new Error("Cannot confirm the new managed Runtime deployment. Retry publish.");
+    record(installed, false);
     return checkInstallation(installed, false);
   }
 
