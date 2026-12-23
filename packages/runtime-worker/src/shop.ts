@@ -2,7 +2,8 @@ import type { PaymentWebhook, RefundInput } from "@pakshi/payments-runtime";
 import { makeCheckout, type CheckoutOptions } from "@pakshi/payments-runtime/checkout";
 import type { SiteUser } from "@repo/auth-contract/site";
 import { Prepare } from "@repo/commerce-contract";
-import { Confirm, Recovery, Start } from "@repo/payments-contract";
+import { reportAccess } from "@repo/diagnostics";
+import { AccessProblem, Confirm, Recovery, Start } from "@repo/payments-contract";
 import type { Shop, Visitor } from "@repo/payments-contract/api";
 import { checkoutPaid } from "@repo/site-callbacks";
 import { makeTestPayments } from "@repo/test-payments";
@@ -96,6 +97,7 @@ const decodeStart = Schema.decodeUnknownOption(Start, strict);
 const decodeRecovery = Schema.decodeUnknownOption(Recovery, strict);
 const decodePrepare = Schema.decodeUnknownOption(Prepare, strict);
 const decodeConfirm = Schema.decodeUnknownOption(Confirm, strict);
+const decodeProblem = Schema.decodeUnknownOption(AccessProblem, strict);
 const identifier = Schema.is(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
 const resources = Schema.is(Schema.NullOr(Schema.Array(Schema.NonEmptyString)));
 const denied = { status: "forbidden" } as const;
@@ -207,6 +209,12 @@ export async function visitShop<K extends keyof Shop>(
         ? access.read.hasMany(user.id, requested)
         : access.read.resources(user.id);
       return [...(await Effect.runPromise(result))];
+    },
+    async reportProblem(request) {
+      if (!config.access || !user) return denied;
+      const problem = decodeProblem(request);
+      if (Option.isNone(problem)) return { status: "invalid" };
+      return Effect.runPromise(reportAccess(env.DB, access.read, user.id, problem.value));
     },
     async subscriptions() {
       if (!config.subscriptions || !user) return [];

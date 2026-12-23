@@ -4,6 +4,7 @@ import { makeForms } from "@pakshi/forms-runtime";
 import { makeMedia } from "@pakshi/media-runtime";
 import type { AuthApi, SiteUser } from "@repo/auth-contract/site";
 import type { ContentApi, Entry, Page, Query } from "@repo/content-contract";
+import { expireReports, initializeReports } from "@repo/diagnostics";
 import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
 import {
   type PublishedForm,
@@ -152,6 +153,7 @@ function assemble(
       if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
     }
     if (shop) yield* shop.initialize;
+    if (env.CONFIG.access) yield* initializeReports(env.DB);
     const initialForms = forms && (yield* forms.prepareInitialization());
     if (media) yield* Effect.promise(() => media.initialize());
     const plan = yield* collectionChange(() => planInstallation(env, records, content));
@@ -603,6 +605,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     await Promise.all([
       shop && Effect.runPromise(shop.drain),
       jobs && Effect.runPromise(jobs.recover(selected?.release?.deployment)),
+      this.env.CONFIG.access && Effect.runPromise(expireReports(DB)),
       delivery && Effect.runPromise(delivery.email.drain()),
       forms &&
         Effect.runPromise(
