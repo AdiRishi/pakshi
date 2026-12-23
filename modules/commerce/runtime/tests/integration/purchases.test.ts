@@ -117,17 +117,60 @@ it.effect("two buyers spending the same gift card can hold only one balance and 
   }),
 );
 
+const addRolls = Effect.fnUntraced(function* (staff: ReturnType<typeof makeCommerce>["staff"]) {
+  yield* saved(
+    staff.saveVariant({ ...variant, ...create("rolled"), id: "rolled", title: "Rolled" }),
+  );
+  yield* saved(staff.savePrice({ ...price, ...create("roll-price"), variantId: "rolled" }));
+  return yield* saved(
+    staff.adjustStock({ ...stock, ...create("rolls"), variantId: "rolled", delta: 1 }),
+  );
+});
+
+it.effect("a mixed sale and a partial return preserve the quantity of each physical variant", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    yield* addRolls(shop.staff);
+    const roll = { variantId: "rolled", quantity: 1 };
+    yield* saved(shop.site.saveCart({ ...cart, lines: [{ ...map, quantity: 3 }, roll] }));
+    const quote = yield* ready(shop.site.prepare(owner));
+    const claim = { buyer: owner.buyer, quoteId: quote.id };
+    expect((yield* shop.accept(claim)).status).toBe("accepted");
+    expect((yield* shop.staff.overview()).stock).toMatchObject([
+      { variantId: "folded", held: 3, available: 2 },
+      { variantId: "rolled", held: 1, available: 0 },
+    ]);
+    yield* saved(
+      shop.staff.saveVariant({
+        ...variant,
+        revision: shop.variantRevision,
+        idempotencyKey: "change-after-acceptance",
+        fulfilment: { kind: "access", resource: "digital-map" },
+      }),
+    );
+    expect(
+      yield* shop.settle({ ...claim, amount: 2000, currency: "GBP", checkoutId: "sale" }),
+    ).toEqual(quote);
+    yield* saved(
+      shop.restock({
+        quoteId: quote.id,
+        idempotencyKey: "return-both",
+        reason: "return",
+        lines: [map, roll],
+      }),
+    );
+    expect((yield* shop.staff.overview()).stock).toMatchObject([
+      { variantId: "folded", onHand: 3, held: 0 },
+      { variantId: "rolled", onHand: 1, held: 0 },
+    ]);
+  }),
+);
+
 it.effect("a shortage on the last line prevents all other holds in the batch", () =>
   Effect.gen(function* () {
     const { staff, site, accept } = yield* setup();
     yield* saved(staff.issueGiftCard(gift));
-    yield* saved(
-      staff.saveVariant({ ...variant, ...create("rolled"), id: "rolled", title: "Rolled" }),
-    );
-    yield* saved(staff.savePrice({ ...price, ...create("roll-price"), variantId: "rolled" }));
-    const revision = yield* saved(
-      staff.adjustStock({ ...stock, ...create("rolls"), variantId: "rolled", delta: 1 }),
-    );
+    const revision = yield* addRolls(staff);
     yield* saved(
       site.saveCart({
         ...cart,
