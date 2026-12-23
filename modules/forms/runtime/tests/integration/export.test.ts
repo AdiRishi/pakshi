@@ -27,6 +27,7 @@ const definition: FormDefinition = {
 const setup = Effect.gen(function* () {
   const forms = makeForms({
     db: env.DB,
+    replaySecret: crypto.randomUUID(),
     options: { id: "forms", definitions: { trip: definition, other: definition } },
   });
   yield* forms.initialize();
@@ -130,11 +131,8 @@ it.effect(
         if (chunk.done) break;
         csv += decoder.decode(chunk.value, { stream: true });
         if (!deleted && csv.includes(answers.receipt)) {
-          yield* Effect.promise(() =>
-            env.DB.prepare("DELETE FROM forms_submissions WHERE receipt IN (?, ?)")
-              .bind(nextCursor, expired)
-              .run(),
-          );
+          yield* forms.remove(nextCursor);
+          yield* forms.remove(expired);
           deleted = true;
         }
       }
