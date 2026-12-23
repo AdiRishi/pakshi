@@ -1,0 +1,298 @@
+import type { Json, ModuleBinding, ModuleRequest } from "@repo/protocol";
+import { z } from "zod";
+
+import {
+  environmentSchema,
+  MissingWorkflowBinding,
+  terminalStatuses,
+  revisionSchema,
+  workflowRunSchema,
+  type WorkflowHost,
+  type WorkflowRevision,
+  type WorkflowRun,
+  type WorkflowSignal,
+  type WorkflowStatus,
+} from "./protocol.ts";
+
+interface Options {
+  readonly db: D1Database;
+  readonly environment: string;
+  readonly host: WorkflowHost;
+  readonly sdks: ReadonlyMap<string, ModuleBinding>;
+}
+
+interface Start {
+  readonly name: string;
+  readonly key: string;
+  readonly input: Json;
+}
+
+export interface WorkflowReport extends WorkflowRun {
+  readonly status: "pending" | WorkflowStatus;
+  readonly issue:
+    | "host_unavailable"
+    | "signal_pending"
+    | "sdk_unavailable"
+    | "binding_unavailable"
+    | null;
+}
+
+export class WorkflowConflict extends Error {}
+export class WorkflowInUse extends Error {}
+export class WorkflowUnavailable extends Error {
+  constructor() {
+    super("The workflow run is unavailable in this environment.");
+  }
+}
+
+const startSchema = z.strictObject({
+  name: revisionSchema.shape.name,
+  key: z.string().min(1).max(512),
+  input: z.json(),
+});
+const signalSchema = z.strictObject({
+  type: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,99}$/u),
+  payload: z.json(),
+});
+
+function encode(value: Json) {
+  const text = JSON.stringify(value, (_key, item: Json) =>
+    item instanceof Object && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item,
+  );
+  if (new TextEncoder().encode(text).length > 1024 * 1024)
+    throw new Error("Workflow data exceeds the 1 MiB event limit.");
+  return text;
+}
+
+const open = `status NOT IN ('${[...terminalStatuses].join("', '")}')`;
+const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sdk = ? AND ${open}`;
+const columns = "environment, id, name, revision, sdk, status, issue";
+
+export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
+  environmentSchema.parse(environment);
+
+  async function initialize() {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS workflow_catalogue (
+        environment TEXT PRIMARY KEY, active TEXT NOT NULL
+      ) STRICT`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS workflow_runs (
+        environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
+        revision TEXT NOT NULL, sdk TEXT NOT NULL, input TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending', issue TEXT, checked_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)
+      ) STRICT`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS workflow_recovery
+        ON workflow_runs (environment, checked_at) WHERE ${open}`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS workflow_signals (
+        environment TEXT NOT NULL, run_id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL,
+        sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (environment, run_id, type),
+        FOREIGN KEY (environment, run_id) REFERENCES workflow_runs (environment, id)
+      ) STRICT`),
+    ]);
+  }
+
+  async function activate(
+    active: readonly WorkflowRevision[],
+    retained: readonly WorkflowRevision[] = [],
+  ) {
+    if (new Set(active.map((r) => r.name)).size !== active.length) {
+      throw new Error("Select one active revision per workflow.");
+    }
+    const supported = z.array(revisionSchema).parse([...active, ...retained]);
+    for (const pin of supported) {
+      if (!sdks.has(pin.sdk)) throw new Error(`Unsupported workflow SDK: ${pin.sdk}.`);
+    }
+
+    // A concurrent start must either pin the new revision or block retirement of the old one.
+    const result = await db
+      .prepare(`INSERT INTO workflow_catalogue (environment, active)
+      SELECT ?1, ?2 WHERE NOT EXISTS (
+        SELECT 1 FROM workflow_runs r WHERE r.environment = ?1 AND ${open} AND NOT EXISTS (
+          SELECT 1 FROM json_each(?3) pin
+          WHERE pin.value ->> 'name' = r.name AND pin.value ->> 'revision' = r.revision
+            AND pin.value ->> 'sdk' = r.sdk
+        )
+      ) ON CONFLICT (environment) DO UPDATE SET active = excluded.active`)
+      .bind(environment, JSON.stringify(active), JSON.stringify(supported))
+      .run();
+    if (!result.meta.changes)
+      throw new WorkflowInUse("Keep the code and SDK of each open workflow.");
+  }
+
+  async function requiredRevisions() {
+    const { results } = await db
+      .prepare(`SELECT DISTINCT name, revision, sdk FROM workflow_runs
+        WHERE environment = ? AND ${open} ORDER BY name, revision, sdk`)
+      .bind(environment)
+      .all<WorkflowRevision>();
+    return results;
+  }
+
+  function read(id: string) {
+    return db
+      .prepare(`SELECT ${columns} FROM workflow_runs WHERE environment = ? AND id = ?`)
+      .bind(environment, id)
+      .first<WorkflowReport>();
+  }
+
+  async function pendingSignals(
+    run: WorkflowRun,
+    mode: "recover" | "inspect",
+  ): Promise<WorkflowReport["issue"]> {
+    const limit = mode === "recover" ? 10 : 0;
+    const pending = await db
+      .prepare(`SELECT type, payload FROM workflow_signals
+        WHERE environment = ? AND run_id = ? AND sent = 0 ORDER BY rowid LIMIT ?`)
+      .bind(environment, run.id, limit + 1)
+      .all<{ type: string; payload: string }>();
+    for (const { type, payload } of pending.results.slice(0, limit)) {
+      try {
+        await host.send(run, { type, payload: JSON.parse(payload) });
+      } catch {
+        return "signal_pending";
+      }
+      await db
+        .prepare(`UPDATE workflow_signals SET sent = 1
+          WHERE environment = ? AND run_id = ? AND type = ?`)
+        .bind(environment, run.id, type)
+        .run();
+    }
+    return pending.results.length > limit ? "signal_pending" : null;
+  }
+
+  async function refresh(report: WorkflowReport, mode: "recover" | "inspect") {
+    if (terminalStatuses.has(report.status) || (mode === "inspect" && report.status === "pending"))
+      return report;
+    const { id, name, revision, sdk } = report;
+    const run = { environment, id, name, revision, sdk };
+    let status = report.status;
+    let issue: WorkflowReport["issue"] = null;
+    if (!sdks.has(sdk)) {
+      issue = "sdk_unavailable";
+    } else {
+      try {
+        if (status === "pending") {
+          await host.create(run);
+          status = "queued";
+        }
+        status = await host.status(run);
+      } catch (error) {
+        issue =
+          error instanceof MissingWorkflowBinding ? "binding_unavailable" : "host_unavailable";
+      }
+      if (!issue && !terminalStatuses.has(status)) issue = await pendingSignals(run, mode);
+    }
+    const updated = await db
+      .prepare(`UPDATE workflow_runs SET
+      status = CASE WHEN ?1 = 'pending' THEN status ELSE ?1 END, issue = ?2, checked_at = coalesce(?3, checked_at)
+      WHERE environment = ?4 AND id = ?5 AND ${open} RETURNING ${columns}`)
+      .bind(status, issue, mode === "recover" ? Date.now() : null, environment, id)
+      .first<WorkflowReport>();
+    const saved = updated ?? (await read(id));
+    if (!saved) throw new WorkflowUnavailable();
+    return saved;
+  }
+
+  async function start(request: Start) {
+    const { name, key, input } = startSchema.parse(request);
+    const value = encode(input);
+    const [, found] = await db.batch<WorkflowReport & { input: string }>([
+      db
+        .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input)
+        SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5
+        FROM workflow_catalogue, json_each(active) pin
+        WHERE environment = ?1 AND pin.value ->> 'name' = ?3
+        ON CONFLICT (environment, name, business_key) DO NOTHING`)
+        .bind(environment, crypto.randomUUID(), name, key, value),
+      db
+        .prepare(`SELECT ${columns}, input FROM workflow_runs
+        WHERE environment = ? AND name = ? AND business_key = ?`)
+        .bind(environment, name, key),
+    ]);
+    const existing = found?.results[0];
+    if (!existing) throw new Error("Unknown workflow.");
+    const { input: saved, ...report } = existing;
+    if (saved !== value) throw new WorkflowConflict("The workflow key has a different input.");
+    return refresh(report, "recover");
+  }
+
+  async function signal(id: string, event: WorkflowSignal) {
+    const { type, payload } = signalSchema.parse(event);
+    const value = encode(payload);
+    const [, found] = await db.batch<{ payload: string }>([
+      db
+        .prepare(`INSERT INTO workflow_signals (environment, run_id, type, payload)
+        SELECT ?1, ?2, ?3, ?4 FROM workflow_runs WHERE environment = ?1 AND id = ?2 AND ${open}
+        ON CONFLICT (environment, run_id, type) DO NOTHING`)
+        .bind(environment, id, type, value),
+      db
+        .prepare(`SELECT payload FROM workflow_signals
+        WHERE environment = ? AND run_id = ? AND type = ?`)
+        .bind(environment, id, type),
+    ]);
+    const stored = found?.results[0];
+    if (stored && stored.payload !== value)
+      throw new WorkflowConflict("The signal already has a different payload.");
+    const report = await read(id);
+    return report && refresh(report, "recover");
+  }
+
+  async function inspect(id: string) {
+    const report = await read(id);
+    return report && refresh(report, "inspect");
+  }
+
+  async function recover(limit = 10) {
+    const { results } = await db
+      .prepare(`SELECT ${columns} FROM workflow_runs
+      WHERE environment = ? AND ${open} ORDER BY checked_at, rowid LIMIT ?`)
+      .bind(environment, z.int().min(1).max(100).parse(limit))
+      .all<WorkflowReport>();
+    for (const report of results) await refresh(report, "recover");
+  }
+
+  function authorize(run: WorkflowRun) {
+    const pin = workflowRunSchema.parse(run);
+    const sdk = sdks.get(pin.sdk);
+    if (!sdk || pin.environment !== environment) throw new WorkflowUnavailable();
+    return { sdk, params: [environment, pin.id, pin.name, pin.revision, pin.sdk] };
+  }
+
+  async function workflowInput(run: WorkflowRun): Promise<Json> {
+    const { params } = authorize(run);
+    // Execution itself confirms creation even if the create response never arrives.
+    const accepted = await db
+      .prepare(`UPDATE workflow_runs SET status = 'running'
+      WHERE ${matches} RETURNING input`)
+      .bind(...params)
+      .first<{ input: string }>();
+    if (!accepted) throw new WorkflowUnavailable();
+    return z.json().parse(JSON.parse(accepted.input));
+  }
+
+  async function workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
+    const { sdk, params } = authorize(run);
+    const accepted = await db
+      .prepare(`SELECT 1 FROM workflow_runs WHERE ${matches}`)
+      .bind(...params)
+      .first();
+    if (!accepted) throw new WorkflowUnavailable();
+    const { name, version, method, input } = request;
+    return sdk.invoke({ name, version, method, input });
+  }
+
+  return {
+    initialize,
+    activate,
+    requiredRevisions,
+    start,
+    signal,
+    inspect,
+    recover,
+    workflowInput,
+    workflowInvoke,
+  };
+}

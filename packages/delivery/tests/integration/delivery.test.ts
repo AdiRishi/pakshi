@@ -84,6 +84,44 @@ it.effect("a webhook retry after a lost reply uses the same delivery ID", () =>
   }),
 );
 
+it.effect("an expired lease cannot acknowledge a webhook during backoff", () =>
+  Effect.gen(function* () {
+    const webhook = yield* queue({ send: () => TestClock.adjust("30 seconds") });
+    yield* webhook.drain();
+    expect(yield* webhook.status(message.receipt)).toMatchObject({
+      status: "pending",
+      attempts: 1,
+    });
+
+    yield* TestClock.adjust("30 seconds");
+    const restarted = makeDelivery(env.DB, "webhook", { send: () => Effect.void });
+    yield* restarted.drain();
+    expect(yield* restarted.status(message.receipt)).toMatchObject({ status: "sent", attempts: 2 });
+  }),
+);
+
+it.effect("a slow worker with a lagging clock cannot overwrite the new claimant's reply", () =>
+  Effect.gen(function* () {
+    const replacement = makeDelivery(env.DB, "webhook", {
+      send: () => Effect.fail("Unavailable"),
+    });
+    const first = yield* queue({
+      send: () =>
+        Effect.gen(function* () {
+          yield* TestClock.adjust("1 minute");
+          yield* replacement.drain();
+          yield* TestClock.setTime(1_000);
+        }),
+    });
+    yield* first.drain();
+    expect(yield* first.status(message.receipt)).toEqual({
+      status: "pending",
+      attempts: 2,
+      error: "Unavailable",
+    });
+  }),
+);
+
 it.effect("webhooks back off for hours and preserve the delivery ID on a staff retry", () =>
   Effect.gen(function* () {
     const deliveries = new Set<string>();

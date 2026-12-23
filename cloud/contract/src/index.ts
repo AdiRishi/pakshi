@@ -8,7 +8,10 @@ import {
 } from "@repo/domains";
 import { z } from "zod";
 
-const releaseRole = z.enum(["reader", "builder", "publisher"]);
+import { releaseRole } from "./registry.ts";
+
+export * from "./registry.ts";
+
 const grant = z.strictObject({
   operator: operatorSchema,
   role: releaseRole.or(z.literal("staff")),

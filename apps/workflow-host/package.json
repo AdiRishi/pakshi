@@ -3,17 +3,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "build": "tsc",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@repo/bindings": "workspace:*",
-    "@repo/limits": "workspace:*",
-    "@repo/workflow-protocol": "workspace:*"
+    "@cloudflare/dynamic-workflows": "catalog:",
+    "@repo/domains": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/sdk-client": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "miniflare": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }
