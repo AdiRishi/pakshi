@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { checkCompatibility, probe, verifyAssets } from "@repo/deploy";
+import { checkCompatibility, issuePasswordReset, probe, verifyAssets } from "@repo/deploy";
 import type { EmailRoute } from "@repo/email-provider";
 import { hasScheduledWork } from "@repo/module-plan";
 import { cloudflareToken, provisionDatabase, provisionBuckets } from "@repo/provision";
@@ -65,6 +65,41 @@ const parseDatabase = Schema.decodeUnknownSync(
   Schema.Struct({ uuid: Schema.NonEmptyString, name: Schema.NonEmptyString }),
 );
 
+function addresses(name: string, subdomain: string) {
+  if (!/^[a-z0-9-]+$/u.test(subdomain)) throw new Error("Invalid workers.dev subdomain.");
+  const runtimeName = `${name}-runtime`;
+  return {
+    runtimeName,
+    site: `https://${name}.${subdomain}.workers.dev/`,
+    staff: `https://${runtimeName}.${subdomain}.workers.dev/`,
+  };
+}
+
+export async function resetStaffPassword(
+  target: Target & { email: string },
+  host = cloudflareHost,
+) {
+  using resources = new DisposableStack();
+  const ledger = openLedger(resources, target, "existing");
+  const { owner, runtime, accountId, name } = ledger.state;
+  if (!runtime?.id) throw new Error("Confirm the standalone Runtime before resetting a password.");
+  const auth = { accountId, token: await host.cloudflareToken(accountId) };
+  const { staff, runtimeName } = addresses(name, await host.getSubdomain(auth));
+  verifyDeployment(runtimeName, await host.activeDeployment(auth, runtimeName, owner), {
+    id: runtime.id,
+    versionId: runtime.versionId,
+  });
+  return await issuePasswordReset(
+    {
+      staff,
+      email: target.email,
+      directory: ledger.stateDirectory,
+      authorization: "Bearer " + ledger.staffToken,
+    },
+    host.fetch,
+  );
+}
+
 async function release(options: Publish | Rollback, host: typeof cloudflareHost) {
   using resources = new DisposableStack();
   const ledger = openLedger(resources, options);
@@ -77,11 +112,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     );
   }
   const auth = { accountId, token: await host.cloudflareToken(accountId) };
-  const runtimeName = `${name}-runtime`;
-  const subdomain = await host.getSubdomain(auth);
-  if (!/^[a-z0-9-]+$/u.test(subdomain)) throw new Error("Invalid workers.dev subdomain.");
-  const site = `https://${name}.${subdomain}.workers.dev/`;
-  const staff = `https://${runtimeName}.${subdomain}.workers.dev/`;
+  const { runtimeName, site, staff } = addresses(name, await host.getSubdomain(auth));
 
   async function verify(worker: string, expected?: Deployment) {
     verifyDeployment(worker, await host.activeDeployment(auth, worker, owner), expected);

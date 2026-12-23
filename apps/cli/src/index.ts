@@ -12,7 +12,7 @@ import * as Effect from "effect/Effect";
 
 import { version } from "../package.json";
 import { domain } from "./domain.js";
-import { backup, inspect, restore } from "./recovery.js";
+import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
@@ -30,6 +30,10 @@ const dev = Command.make(
   "dev",
   {
     owner,
+    resetPassword: Flag.String("reset-password").pipe(
+      Flag.optional,
+      Flag.withDescription("Save a private reset link for this local Studio member's email"),
+    ),
     fresh: Flag.Boolean("fresh").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Start with empty local storage and remove it on exit"),
@@ -44,7 +48,7 @@ const dev = Command.make(
       Effect.gen(function* () {
         const { site, staff, headerFile, buildId, runId, modules } = yield* localSite(options);
         const access = yield* Effect.tryPromise(() =>
-          studioAccess(staff, headerFile, options.owner),
+          studioAccess(staff, headerFile, options.owner, options.resetPassword),
         );
         yield* Console.log(`Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}`);
         const [endpoint, description] = modules.includes("forms")
@@ -63,6 +67,8 @@ const dev = Command.make(
           );
         if (access.inviteFile)
           yield* Console.log(`Open the private invitation in ${access.inviteFile}`);
+        if (access.resetFile)
+          yield* Console.log(`Open the private password reset link in ${access.resetFile}`);
         yield* Console.log(JSON.stringify({ site, staff, headerFile, runId, buildId, ...access }));
         return yield* Effect.never;
       }),
@@ -184,6 +190,7 @@ Command.make("pakshi").pipe(
     publish,
     rollback,
     reconcile,
+    resetPassword,
     domain,
     inspect,
     backup,

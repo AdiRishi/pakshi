@@ -6,6 +6,16 @@ import { target } from "./release.js";
 
 const directory = Argument.String("directory");
 
+export const resetPassword = Command.make(
+  "reset-password",
+  { ...target, email: Argument.String("email") },
+  (input) =>
+    Effect.tryPromise(async () => {
+      const { resetStaffPassword } = await import("@repo/standalone");
+      console.log(JSON.stringify(await resetStaffPassword(input)));
+    }),
+).pipe(Command.withDescription("Save a private reset link for an existing Studio member"));
+
 export const backup = Command.make("backup", { ...target, directory }, ({ directory, ...site }) =>
   Effect.tryPromise(async () => {
     const { readStandalone } = await import("@repo/standalone");

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { inviteOwner } from "@repo/deploy";
+import { inviteOwner, issuePasswordReset } from "@repo/deploy";
 import { Flag } from "effect/cli";
 import * as Option from "effect/Option";
 
@@ -15,12 +15,22 @@ export const owner = Flag.String("owner").pipe(
 export async function studioAccess(
   staff: string,
   headerFile: string,
-  email: Option.Option<string>,
+  invite: Option.Option<string>,
+  reset: Option.Option<string> = Option.none(),
 ) {
-  if (Option.isNone(email))
-    return { studio: new URL("studio/", staff).href, inviteFile: undefined };
+  const access = {
+    studio: new URL("studio/", staff).href,
+    inviteFile: undefined,
+    resetFile: undefined,
+  };
+  if (Option.isSome(invite) && Option.isSome(reset))
+    throw new Error("Choose either --owner or --reset-password.");
+  const email = Option.isSome(reset) ? reset : invite;
+  if (Option.isNone(email)) return access;
   const authorization = (await readFile(headerFile, "utf8"))
     .replace(/^Authorization:\s*/iu, "")
     .trim();
-  return inviteOwner({ staff, authorization, email: email.value, directory: dirname(headerFile) });
+  const target = { staff, authorization, directory: dirname(headerFile), email: email.value };
+  const link = Option.isSome(reset) ? await issuePasswordReset(target) : await inviteOwner(target);
+  return { ...access, ...link };
 }
