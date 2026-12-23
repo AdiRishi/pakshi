@@ -3117,20 +3117,25 @@ importers:
         version: 7.1.2
 
   tooling/journeys:
-    dependencies:
-      '@repo/testing':
-        specifier: workspace:*
-        version: link:../testing
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1
+      '@repo/forms-contract':
+        specifier: workspace:*
+        version: link:../../modules/forms/contract
+      '@repo/package-checks':
+        specifier: workspace:*
+        version: link:../package-checks
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
