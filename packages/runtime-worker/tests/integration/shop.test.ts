@@ -123,6 +123,24 @@ it("issues a guest order once and keeps the receipt private across checkout retr
   const other = { guest: await site.guest() };
   expect(await site.shop("byCheckout", query, other)).toBeNull();
   expect(await site.shop("order", { orderId: order.orderId }, other)).toBeNull();
+
+  const link = await runtime.fetch(
+    new Request("https://staff/orders/issue-link", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer private",
+        "X-Pakshi-Staff": "coordinator",
+        "X-Pakshi-Permissions": JSON.stringify(["orders.manage"]),
+      },
+      body: JSON.stringify({ orderId: order.orderId }),
+    }),
+  );
+  assert.equal(link.status, 200);
+  const page = new URL((await link.json<{ url: string }>()).url);
+  expect(page.origin + page.pathname).toBe("https://walks.example/order");
+  const token = new URLSearchParams(page.hash.slice(1)).get("token");
+  assert(token);
+  expect(await site.shop("order", { orderId: order.orderId, token }, other)).toEqual(order);
 });
 
 it("only lets the subscriber close renewals and retains their paid period", async () => {

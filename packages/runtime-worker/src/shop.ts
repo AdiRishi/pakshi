@@ -45,6 +45,7 @@ export function store(env: ShopBindings) {
     staff: {
       commerce: config.commerce && checkout.commerce,
       orders: config.orders && checkout.orders,
+      orderUrl: config.orders && new URL(config.orders.path, siteOrigin).href,
       payments: checkout,
     },
     initialize: Effect.andThen(Effect.promise(test.initialize), checkout.initialize()),

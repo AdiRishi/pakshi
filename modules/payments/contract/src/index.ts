@@ -14,7 +14,10 @@ export const PaymentsConfig = Schema.Struct({
   returnPath: path,
 });
 
-export const OrdersConfig = Schema.Struct({ id: Schema.Literal("orders"), path });
+export const OrdersConfig = Schema.Struct({
+  id: Schema.Literal("orders"),
+  path: path.check(Schema.isPattern(/^[^?]+$/u)),
+});
 export const CommerceConfig = Schema.Struct({ id: Schema.Literal("commerce") });
 export const AccessConfig = Schema.Struct({ id: Schema.Literal("access") });
 export const SubscriptionsConfig = Schema.Struct({ id: Schema.Literal("subscriptions") });
