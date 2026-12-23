@@ -85,7 +85,7 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
 
   async function route(request: Request, operator: boolean) {
     const { method } = request;
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     if (operator) {
       if (pathname === "/workflow-catalogue" && method === "GET")
         return Response.json({
@@ -114,6 +114,8 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
           : undefined;
       return result(await runs.start(await request.json(), deployment));
     }
+    if (pathname === "/workflows" && method === "GET")
+      return Response.json(await runs.list(Object.fromEntries(searchParams)));
     const [, resource, id, action, extra] = pathname.split("/");
     if (resource !== "workflows" || !id || extra !== undefined) return notFound();
     if (method === "GET" && !action) return result(await runs.inspect(id));

@@ -18,6 +18,7 @@ Use the site's staff URL. Sign in with `workflows.manage` or use the private ope
 | Method and path               | Request body                                                     | Result                                                              |
 | ----------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `POST workflows`              | `{"name":"booking","key":"bay-1","input":{"bookingId":"bay-1"}}` | A durable run ID, its revision, SDK, status and issue               |
+| `GET workflows`               | None                                                             | The active workflows and the latest 50 runs, newest first           |
 | `GET workflows/<id>`          | None                                                             | The current report, including the JSON output after completion      |
 | `POST workflows/<id>/signals` | `{"type":"staff-decision","payload":{"approved":true}}`          | The report after the Runtime saves the signal and attempts delivery |
 

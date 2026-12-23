@@ -3763,12 +3763,18 @@ importers:
       '@repo/permissions':
         specifier: workspace:*
         version: link:../permissions
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/records':
         specifier: workspace:*
         version: link:../records
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

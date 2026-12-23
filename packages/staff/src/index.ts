@@ -7,9 +7,27 @@ import type * as Media from "@repo/media-contract/site";
 import type * as Orders from "@repo/orders-contract/site";
 import type { Invitation, Member, Permission, Session } from "@repo/permissions";
 import type { RecordAction, StaffPage } from "@repo/records/types";
+import type { WorkflowSignal } from "@repo/workflow-protocol";
+import type {
+  WorkflowDetail,
+  WorkflowList,
+  WorkflowQuery,
+  WorkflowReport,
+  WorkflowStart,
+} from "@repo/workflow-protocol/runtime";
 
 export type { RecordAction, StaffPage } from "@repo/records/types";
 export type { DeliveryInfo, DeliveryQuery, JobsReport } from "@repo/jobs";
+export type { Json } from "@repo/protocol";
+export type {
+  WorkflowDetail,
+  WorkflowField,
+  WorkflowList,
+  WorkflowQuery,
+  WorkflowReport,
+  WorkflowStart,
+} from "@repo/workflow-protocol/runtime";
+export type { WorkflowSignal } from "@repo/workflow-protocol";
 
 export type {
   Overview as CommerceOverview,
@@ -250,6 +268,8 @@ type StaffInput =
   | RefundInput
   | RecordAction
   | { readonly name: string; readonly key: string }
+  | WorkflowStart
+  | WorkflowSignal
   | FormData;
 
 export class StaffError extends Error {
@@ -278,7 +298,9 @@ function editorPath(path: string, fields: readonly string[]) {
   return path + "?" + params;
 }
 
-function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery | DeliveryQuery) {
+function search(
+  query: InboxQuery | Content.DraftQuery | Media.MediaQuery | DeliveryQuery | WorkflowQuery,
+) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && (value !== "" || key === "folder")) params.set(key, String(value));
@@ -395,6 +417,25 @@ export function createStaffClient(base: URL) {
       },
       retry(deliveryId: string) {
         return request<{ retried: boolean }>("jobs/" + segment(deliveryId) + "/retry", "POST");
+      },
+    },
+    workflows: {
+      list(query: WorkflowQuery = {}) {
+        return request<WorkflowList>("workflows?" + search(query));
+      },
+      /** Repeat a lost start with the same key and input. */
+      start({ name, key, input }: WorkflowStart) {
+        return request<WorkflowReport>("workflows", "POST", { name, key, input });
+      },
+      get(id: string) {
+        return request<WorkflowDetail>("workflows/" + segment(id));
+      },
+      /** A run accepts one payload for each event type. */
+      signal(id: string, { type, payload }: WorkflowSignal) {
+        return request<WorkflowReport>("workflows/" + segment(id) + "/signals", "POST", {
+          type,
+          payload,
+        });
       },
     },
     recordCollections() {

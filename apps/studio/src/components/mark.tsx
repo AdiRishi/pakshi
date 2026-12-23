@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 const tones = {
   good: "bg-mint-ink",
   attention: "bg-beak ring-2 ring-beak-wash",
+  bad: "bg-danger ring-2 ring-danger-wash",
   off: "ring-[1.5px] ring-control ring-inset",
 };
 

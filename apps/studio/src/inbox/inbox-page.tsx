@@ -3,11 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import clsx from "clsx";
 import { MailWarning, WebhookOff } from "lucide-react";
-import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formsQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
+import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchInput, useSearchInput } from "../components/search-box.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Select } from "../components/select.tsx";
@@ -123,7 +123,7 @@ function Requests({ selected }: { selected: string | undefined }) {
   const days = Map.groupBy(items, (item) => formatDay(item.submittedAt, t, locale));
   return (
     <div
-      data-requests
+      data-rows
       className={clsx(
         "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 transition-opacity",
         inbox.isPlaceholderData && "opacity-60",
@@ -163,13 +163,6 @@ function Requests({ selected }: { selected: string | undefined }) {
   );
 }
 
-function moveFocus(event: KeyboardEvent<HTMLAnchorElement>) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  event.preventDefault();
-  const links = [...(event.currentTarget.closest("[data-requests]")?.querySelectorAll("a") ?? [])];
-  links[links.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
-}
-
 interface RequestProps {
   item: InboxItem;
   form: FormSummary | undefined;
@@ -187,7 +180,7 @@ function Request({ item, form, selected }: RequestProps) {
       to="/inbox/$receipt"
       params={{ receipt: item.receipt }}
       search={search}
-      onKeyDown={moveFocus}
+      onKeyDown={moveRowFocus}
       aria-current={selected ? "true" : undefined}
       className={clsx(
         "block scroll-my-12 rounded-lg px-2 py-2.5 transition-colors duration-150 lg:px-3",

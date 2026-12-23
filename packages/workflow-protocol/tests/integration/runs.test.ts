@@ -226,3 +226,83 @@ it("keeps the selected implementation when opening an unnumbered catalogue", asy
   await expect(runs.activate([original])).rejects.toThrow(WorkflowInUse);
   expect(await runs.start({ ...booking, key: "later" })).toMatchObject(updated);
 });
+
+it("lists open and ended runs newest first with the names of earlier fields but none of their values", async () => {
+  const host = new Engine();
+  const runs = await open(host);
+  const closing = { ...original, name: "closing", revision: "c".repeat(64) };
+  await runs.activate([original, closing]);
+  expect(await runs.list()).toEqual({
+    workflows: [
+      { name: "booking", fields: null },
+      { name: "closing", fields: null },
+    ],
+    runs: [],
+  });
+  const input = { guest: "Robin Cooper", places: 4, paid: false };
+  const first = await runs.start({ name: "booking", key: "bay-1", input });
+  const second = await runs.start({ name: "booking", key: "bay-2", input });
+  await runs.start({ name: "closing", key: "spring", input: { dates: ["2026-03-21"] } });
+  const decision = { type: "staff-decision", payload: { approved: true, note: "Robin called" } };
+  await runs.signal(second.id, decision);
+  host.statusAtHost = "complete";
+  await runs.inspect(first.id);
+
+  const report = await runs.list();
+  expect(report.runs.map(({ key }) => key)).toEqual(["spring", "bay-2", "bay-1"]);
+  expect(report.workflows).toEqual([
+    {
+      name: "booking",
+      fields: [
+        { name: "guest", kind: "text" },
+        { name: "paid", kind: "boolean" },
+        { name: "places", kind: "number" },
+      ],
+    },
+    { name: "closing", fields: null },
+  ]);
+  expect(report.runs[2]).toMatchObject({ status: "complete", startedAt: expect.any(Number) });
+  expect((await runs.list({ state: "ended" })).runs.map(({ key }) => key)).toEqual(["bay-1"]);
+  expect((await runs.list({ state: "open", before: second.id })).runs).toEqual([]);
+  expect((await runs.list({ before: second.id })).runs.map(({ key }) => key)).toEqual(["bay-1"]);
+  const detail = await runs.inspect(second.id);
+  expect(detail).toMatchObject({
+    signals: [{ type: "staff-decision", delivered: true }],
+    knownSignals: [
+      {
+        type: "staff-decision",
+        fields: [
+          { name: "approved", kind: "boolean" },
+          { name: "note", kind: "text" },
+        ],
+      },
+    ],
+  });
+  expect(await runs.inspect(first.id)).toMatchObject({ signals: [] });
+  expect(JSON.stringify([report, detail])).not.toContain("Robin");
+  host.statusAtHost = "errored";
+  await runs.start({ name: "booking", key: "mistake", input: {} });
+  expect((await runs.list()).workflows).toEqual(report.workflows);
+  const other = await open(host, "preview-trails");
+  expect(await other.list()).toEqual({ workflows: [], runs: [] });
+  expect((await other.list({ before: first.id })).runs).toEqual([]);
+});
+
+it("keeps runs saved before start times were recorded", async () => {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE workflow_runs (
+      environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
+      revision TEXT NOT NULL, sdk TEXT NOT NULL, input TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending', issue TEXT, checked_at INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)) STRICT`),
+    env.DB.prepare(`INSERT INTO workflow_runs
+      (environment, id, name, business_key, revision, sdk, input, status)
+      VALUES ('production-trails', ?, 'booking', 'bay-1', ?, 'modules-v2', '{}', 'complete')`).bind(
+      crypto.randomUUID(),
+      original.revision,
+    ),
+  ]);
+  const runs = await open(new Engine());
+  await runs.initialize();
+  expect((await runs.list()).runs).toMatchObject([{ key: "bay-1", startedAt: null }]);
+});

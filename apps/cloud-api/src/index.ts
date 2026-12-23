@@ -14,7 +14,13 @@ import { mediaUploadType, moduleGrants, type ModulePermission } from "@repo/perm
 import type { InvokeStaff } from "@repo/records/types";
 import { dispatchSite } from "@repo/site-callbacks/dispatch";
 import type { InvokeJob, JobRelease } from "@repo/site-callbacks/types";
-import { authorize, canPublish, initializeStaff, isOperatorLink } from "@repo/staff-directory";
+import {
+  authorize,
+  canPublish,
+  initializeStaff,
+  isOperatorLink,
+  issuesSession,
+} from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
@@ -296,16 +302,13 @@ async function staff(
       permissions: role === "owner" ? ownerOperatorGrants : staffOperatorGrants,
     });
   }
-  const session =
-    (path === "/session" && (method === "GET" || method === "POST")) ||
-    (path === "/invitations/accept" && method === "POST");
   const result = await authorize(scoped, {
     db: env.STAFF_DB,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
     project: `${target.environment}:${target.project}`,
     trusted: issueLink,
     hasAccess: projectAccess(env, target),
-    modules: session ? await enabledModules(env, target) : [],
+    modules: issuesSession(request, path) ? await enabledModules(env, target) : [],
   });
   if (result instanceof Response) return result;
   return proxyStaff(scoped, env, target, result);
