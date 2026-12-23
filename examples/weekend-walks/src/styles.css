@@ -217,6 +217,7 @@
     width: 1.25rem;
     height: 1.25rem;
     min-height: 0;
+    padding: 0;
     margin-top: 0.125rem;
     accent-color: var(--color-ink);
   }
@@ -264,6 +265,114 @@
     background: var(--color-ocean);
   }
 
+  /* Each stop is its own play button, and the path below it shows how far the recording has got. */
+  .listening li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    gap: 1.25rem;
+    padding-bottom: 3.5rem;
+  }
+
+  .listening li:last-child {
+    padding-bottom: 0;
+  }
+
+  .listening li:not(:last-child)::before,
+  .listening li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 3.5rem;
+    bottom: 0;
+    left: 1.625rem;
+    width: 0.25rem;
+  }
+
+  .listening li:not(:last-child)::before {
+    background: repeating-linear-gradient(var(--color-ink) 0 0.375rem, transparent 0 0.75rem);
+    opacity: 0.45;
+  }
+
+  .listening li:not(:last-child)::after {
+    background: var(--color-ink);
+    transform: scaleY(var(--path));
+    transform-origin: top;
+  }
+
+  .listening-stop {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    background: var(--color-sun);
+    border: 0.1875rem solid var(--color-ink);
+    border-radius: 50%;
+  }
+
+  .listening-stop:hover,
+  .listening-stop[data-active] {
+    color: white;
+    background: var(--color-ink);
+  }
+
+  .listening-stop[data-locked] {
+    color: var(--color-ink);
+    background: white;
+    border-style: dashed;
+  }
+
+  .seek {
+    min-height: 1.5rem;
+    padding: 0;
+    accent-color: var(--color-ink);
+    border: 0;
+  }
+
+  .check {
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    min-height: 0;
+    accent-color: var(--color-ink);
+    cursor: pointer;
+  }
+
+  .codes summary {
+    padding-block: 0.25rem;
+    cursor: pointer;
+  }
+
+  .stop-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    font-size: 1.125rem;
+  }
+
+  .stop-names li {
+    flex-basis: 100%;
+  }
+
+  @media (width >= 40rem) {
+    .stop-names li {
+      display: flex;
+      flex-basis: auto;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    .stop-names li:not(:last-child)::after {
+      content: "";
+      width: 2.25rem;
+      height: 0.1875rem;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--color-ink) 0 0.375rem,
+        transparent 0 0.75rem
+      );
+    }
+  }
+
   .late {
     animation: appear 0.2s 0.5s both;
   }
@@ -291,6 +400,14 @@
   background: #c6eff1 url("/harbour.svg") center calc(6.5rem - 35vw) / 100% auto no-repeat;
   padding: 1.5rem;
   min-height: calc(7rem + 51vw);
+}
+
+/* The links take two rows here, which pushes the title down. */
+@media (width < 40rem) {
+  .harbour {
+    min-height: calc(9rem + 51vw);
+    background-position-y: calc(8.5rem - 35vw);
+  }
 }
 
 .harbour h1 {

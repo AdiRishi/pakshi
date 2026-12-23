@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { accountMessages } from "../../account-messages";
 import { SecuritySettings, SignedIn } from "../../components/account";
+import { MyAudioWalks } from "../../components/my-audio-walks";
 import { MyBookings } from "../../components/my-bookings";
 import { VisitorPage } from "../../components/visitor-page";
 import { isLocale } from "../../locale";
@@ -38,6 +39,7 @@ function Account() {
             </div>
           </div>
           <MyBookings visitor={visitor} locale={locale} onSessionEnded={onSessionEnded} />
+          <MyAudioWalks visitor={visitor} locale={locale} onSessionEnded={onSessionEnded} />
           <SecuritySettings visitor={visitor} locale={locale} onSignedOut={onSessionEnded} />
         </>
       )}
