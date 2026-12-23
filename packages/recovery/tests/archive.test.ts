@@ -651,10 +651,10 @@ await test("a backup includes the active module's public data tables only", asyn
           bookmark: "seats",
           sql: stream(`CREATE TABLE ${table}(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
-              reference TEXT NOT NULL CHECK (length(reference)>0),
-              created_at TEXT DEFAULT CURRENT_TIMESTAMP
+              reference TEXT NOT NULL CHECK (length(trim(reference))>0 AND lower(reference) LIKE 'booking-%'),
+              created_at TEXT DEFAULT (datetime('now')), timestamp TEXT DEFAULT CURRENT_TIMESTAMP
             ) STRICT;
-            INSERT INTO ${table} VALUES (17, 'booking-17', '2026-01-01 12:00:00');`),
+            INSERT INTO ${table} VALUES (17, 'booking-17', '2026-01-01 12:00:00', '2026-01-01 12:00:00');`),
         };
       },
       async readObject() {

@@ -106,16 +106,14 @@ export async function importSnapshot(
   using db = new DatabaseSync(path, { enableForeignKeyConstraints: false });
   db.exec("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; BEGIN");
   const permits = (table: string | null) => table !== null && tables.includes(table);
-  const functions = new Set([
-    "replace",
-    "char",
-    "length",
-    "current_timestamp",
-    "current_date",
-    "current_time",
-    "json_valid",
-    "unixepoch",
-  ]);
+  // SQLITE_INNOCUOUS is the SQLite flag for functions allowed in an untrusted schema.
+  const innocuous = 0x200000;
+  const functions = new Set(
+    db
+      .prepare("SELECT name FROM pragma_function_list WHERE builtin=1 AND flags & ?")
+      .all(innocuous)
+      .map(({ name }) => name),
+  );
   db.setAuthorizer((action, name, arg, database, source) => {
     if (source || (database && database !== "main")) return sqlite.SQLITE_DENY;
     switch (action) {
