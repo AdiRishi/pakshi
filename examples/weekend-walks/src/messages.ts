@@ -22,6 +22,37 @@ const en = {
   seeCalendar: "See the walk calendar",
   unavailable: "The calendar didn't load",
   retry: "Try again",
+  account: "Account",
+  yourAccount: "Your account",
+  checkingAccount: "Checking whether you're signed in…",
+  accountUnavailable: "We couldn't load your account. Check your connection and try again.",
+  scriptNeeded: "Enable JavaScript to sign in.",
+  signIn: "Sign in",
+  signInIntro: "We'll email you a code, so there's no password to remember.",
+  email: "Your email",
+  sendCode: "Email me a code",
+  sending: "Sending…",
+  codeAhead: "Then enter your code",
+  code: "Your six-digit code",
+  codeHint: "Look for our email. The code works for 5 minutes.",
+  signingIn: "Signing in…",
+  changeEmail: "Use a different email",
+  sendNewCode: "Send a new code",
+  newCodeSent: "We sent another email. Use the code in the newest one.",
+  signedInAs: "Signed in as",
+  signOut: "Sign out",
+  signingOut: "Signing out…",
+  signOutFailed: "We couldn't sign you out. Check your connection and try again.",
+  signInProblems: {
+    emailInvalid: "Enter a full email address, such as name@example.com.",
+    codeIncomplete: "Enter all six digits.",
+    codeInvalid: "That code is wrong or has expired. Enter it again, or send a new one.",
+    throttled: "Too many attempts. Wait a few minutes, then try again.",
+    sendFailed: "We couldn't send the code. Check your connection and try again.",
+    signInFailed: "We couldn't check the code. Check your connection and try again.",
+    cookiesBlocked:
+      "Your browser didn't keep you signed in. Allow cookies for this site, then send a new code.",
+  },
   draft: "Draft preview",
   draftHint: "Visitors can't see this version until someone publishes it.",
   previewWithoutPhoto: "The photo can't be shown in this preview.",
@@ -33,7 +64,9 @@ const en = {
   noName: "No name yet",
 };
 
-const fr: typeof en = {
+export type Messages = typeof en;
+
+const fr: Messages = {
   language: "Français",
   calendar: "Calendrier des balades",
   calendarIntro:
@@ -56,6 +89,40 @@ const fr: typeof en = {
   seeCalendar: "Voir le calendrier des balades",
   unavailable: "Le calendrier ne s'est pas chargé",
   retry: "Réessayer",
+  account: "Compte",
+  yourAccount: "Votre compte",
+  checkingAccount: "Vérification de votre connexion…",
+  accountUnavailable:
+    "Votre compte n'a pas pu être chargé. Vérifiez votre connexion internet et réessayez.",
+  scriptNeeded: "Activez JavaScript pour vous connecter.",
+  signIn: "Se connecter",
+  signInIntro: "Nous envoyons un code à votre adresse, sans mot de passe à retenir.",
+  email: "Votre adresse e-mail",
+  sendCode: "Recevoir un code",
+  sending: "Envoi…",
+  codeAhead: "Saisissez ensuite votre code",
+  code: "Votre code à six chiffres",
+  codeHint: "Consultez votre messagerie. Le code est valable 5 minutes.",
+  signingIn: "Connexion…",
+  changeEmail: "Utiliser une autre adresse",
+  sendNewCode: "Envoyer un nouveau code",
+  newCodeSent: "Nous avons envoyé un autre e-mail. Utilisez le code du plus récent.",
+  signedInAs: "Session ouverte avec l'adresse",
+  signOut: "Se déconnecter",
+  signingOut: "Déconnexion…",
+  signOutFailed: "La déconnexion a échoué. Vérifiez votre connexion internet et réessayez.",
+  signInProblems: {
+    emailInvalid: "Saisissez une adresse e-mail complète, par exemple nom@example.com.",
+    codeIncomplete: "Saisissez les six chiffres.",
+    codeInvalid:
+      "Ce code est incorrect ou a expiré. Saisissez-le à nouveau ou demandez-en un autre.",
+    throttled: "Trop de tentatives. Patientez quelques minutes, puis réessayez.",
+    sendFailed: "Le code n'a pas pu être envoyé. Vérifiez votre connexion internet et réessayez.",
+    signInFailed:
+      "Le code n'a pas pu être vérifié. Vérifiez votre connexion internet et réessayez.",
+    cookiesBlocked:
+      "Votre navigateur n'a pas conservé la connexion. Autorisez les cookies pour ce site, puis demandez un nouveau code.",
+  },
   draft: "Aperçu du brouillon",
   draftHint: "Les visiteurs ne voient pas cette version tant qu'elle n'est pas publiée.",
   previewWithoutPhoto: "La photo ne peut pas s'afficher dans cet aperçu.",
@@ -67,4 +134,4 @@ const fr: typeof en = {
   noName: "Pas encore de nom",
 };
 
-export const messages: Record<Locale, typeof en> = { en, fr };
+export const messages: Record<Locale, Messages> = { en, fr };

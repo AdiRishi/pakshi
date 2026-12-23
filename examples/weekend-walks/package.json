@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "catalog:",
+    "@pakshi/auth": "workspace:*",
     "@pakshi/content": "workspace:*",
     "@pakshi/forms": "workspace:*",
     "@pakshi/media": "workspace:*",

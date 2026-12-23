@@ -1,3 +1,4 @@
+import { auth } from "@pakshi/auth";
 import { content } from "@pakshi/content";
 import { forms } from "@pakshi/forms";
 import { media } from "@pakshi/media";
@@ -10,6 +11,7 @@ import { defaultLocale, locales } from "./src/locale.ts";
 
 export default defineSite({
   modules: {
+    auth: auth(),
     content: content({ locales, defaultLocale, collections: { walks, leaders } }),
     forms: forms({
       definitions: { "group-enquiry": groupEnquiry },

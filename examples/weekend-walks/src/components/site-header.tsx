@@ -8,12 +8,12 @@ import { Brand } from "./brand";
 export function SiteHeader({ locale, children }: { locale: Locale; children?: ReactNode }) {
   const t = messages[locale];
   return (
-    <div className="bg-foam">
+    <header className="bg-foam">
       <div className="page flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-6">
         <Link to="/$locale/walks" params={{ locale }}>
           <Brand />
         </Link>
-        <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 font-medium">
+        <nav className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 font-medium sm:flex sm:flex-wrap">
           <Link
             to="/$locale/walks"
             params={{ locale }}
@@ -25,9 +25,12 @@ export function SiteHeader({ locale, children }: { locale: Locale; children?: Re
           <Link to="/" hrefLang="en" className="link">
             {t.privateWalks}
           </Link>
+          <Link to="/$locale/account" params={{ locale }} className="link">
+            {t.account}
+          </Link>
           {children}
         </nav>
       </div>
-    </div>
+    </header>
   );
 }
