@@ -130,3 +130,11 @@ This costs an extra read for visitors whose location has no cached record. The d
 - The host waits for every cached copy to expire before reassigning a hostname.
 
 R2 controls which release receives traffic. Every release still needs a [verified connection to its Runtime](#verify-the-runtime-connection).
+
+### Upgrade one private project
+
+The project owner runs `pnpm --filter @repo/managed operator "$STATE" upgrade-runtime walks` in the trusted host checkout. The control Worker requires the host activation credential too. The operator checks the live build in R2 and installs the new Runtime against the existing database, buckets, and credentials.
+
+The operator gives both Workers fresh names for each attempt. It uploads the sealed site again with a binding to the new Runtime. The gateway's readiness proof includes the Runtime attempt because both scripts share the same run ID. One conditional route write switches the site, staff requests, and scheduled work together. A late upload can finish under an abandoned name without changing the route.
+
+Publishing an earlier site build keeps the selected Runtime. The old Site Worker still has its original binding, so [compatible migrations](/architecture/migrations#upgrade-pakshi-itself) must allow requests already in progress to finish.

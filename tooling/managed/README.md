@@ -42,7 +42,7 @@ Setup generates credentials in `$STATE/credentials`. A grant change takes effect
 
 Build the site in its own directory, without deployment credentials, using `pnpm build`. Transfer the file `.pakshi/builds/<build-id>` to the operator. Use a trusted channel and check the selected ID. The file contains source as well as executable code. Keep secrets out of source and public files.
 
-For a project in `"mode": "production"`, supply the same provider settings on every publish, including retries and rollbacks. Load them into the operator process from private storage. Keep them out of the build, command line, and logs.
+For a project in `"mode": "production"`, supply the same provider settings on every publish, rollback, Runtime upgrade, and retry. Load them into the operator process from private storage. Keep them out of the build, command line, and logs.
 
 | Enabled capability | Settings                                                                                                                                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -58,7 +58,7 @@ pnpm --filter @repo/managed operator "$STATE" publish walks "$PREVIOUS_BUILD_ID"
 pnpm --filter @repo/managed operator "$STATE" pull walks "$BUILD_ID" "$NEW_DIRECTORY"
 ```
 
-The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. Only the first deployment creates the Runtime. Keep the module configuration and provider settings fixed for site releases.
+The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. The first publish installs the Runtime. Later site releases and rollbacks use the active Runtime. Keep the module configuration and provider settings fixed for site releases.
 
 When a build enables Media, the first deployment creates a private R2 bucket for that project and environment. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A site release or rollback retains the bucket and its files.
 
@@ -70,7 +70,7 @@ The operator retains previous scripts and builds. Budget for Workers, Workers fo
 
 Keep `operator.sqlite` with the installation's credentials and Alchemy state. The operator records a keyed fingerprint of the effective provider settings and the Runtime deployment ID. New Runtimes also carry the fingerprint. If the first upload loses its reply, repeat the command with the original settings. The operator looks for the installed Runtime before doing anything else.
 
-A missing script after a timeout does not prove the upload failed. Wait for the original request to finish. If a trace confirms that the request never left the publisher, the project owner can use the specific attempt ID reported by the operator.
+For the first Runtime installation, a missing script after a timeout does not prove the upload failed. Wait for the original request to finish. If a trace confirms that the request never left the publisher, the project owner can use the specific attempt ID reported by the operator.
 
 ```sh
 pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE" --confirm-not-sent "$ATTEMPT_ID"
@@ -89,6 +89,22 @@ pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_ID" --confir
 ```
 
 This one-time confirmation cannot override a saved fingerprint or a different deployment. Older simulated projects need no confirmation.
+
+## Upgrade a project's Runtime
+
+Use the trusted Pakshi checkout that contains the new Runtime. Compile the operator dependencies and run `setup` as described in [Set up the host](#set-up-the-host). This updates the control Worker, dispatcher, and gateways so they understand both old and new bindings.
+
+Use the configured project owner and the original state directory. The control Worker also checks the host activation credential. Restore the project's provider settings and any approved modules in `$STATE/modules.json`. Check that the new module migrations work with the running release.
+
+```sh
+pnpm --filter @repo/managed operator "$STATE" upgrade-runtime walks
+```
+
+The operator retrieves the live build from R2 and checks its ID, checksums, and `modules-v2` SDK contract. It assembles the Runtime from trusted code and initializes a new script against the existing database and buckets. It reuses the project's credentials and run ID.
+
+The operator uploads the same sealed Site Worker with a binding to the new Runtime. After the binding and readiness checks pass, one conditional R2 write switches both Workers. Check the output for the same `buildId`, a new `runtime`, and a higher `deployment`. Staff requests and scheduled work follow the new route.
+
+If the upgrade stops, repeat the command with the same checkout and settings. Before a switch, a retry uses fresh script names so a late upload cannot replace either active Worker. If the switch succeeded but its reply was lost, the operator verifies that deployment again. A site rollback keeps the upgraded Runtime and the data.
 
 ## Invite the first Studio owner
 
