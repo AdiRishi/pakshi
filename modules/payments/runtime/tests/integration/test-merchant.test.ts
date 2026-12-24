@@ -133,3 +133,18 @@ it.effect("a live site has no test payment page", () =>
     expect((yield* checkout.visit(decide(url, "pay"))).status).toBe(404);
   }),
 );
+
+it.effect(
+  "the buyer returns to the site if their payment can't be saved, and it counts later",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, checkoutId, url } = yield* opened();
+      yield* Effect.promise(() => env.DB.exec("ALTER TABLE jobs_saved RENAME TO jobs_away"));
+      const reply = yield* checkout.visit(decide(url, "pay"));
+      expect(reply.status).toBe(303);
+      yield* Effect.promise(() => env.DB.exec("ALTER TABLE jobs_away RENAME TO jobs_saved"));
+      yield* TestClock.adjust("1 minute");
+      yield* checkout.drain();
+      expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({ status: "paid" });
+    }),
+);

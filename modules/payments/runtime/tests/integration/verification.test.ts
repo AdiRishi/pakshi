@@ -142,3 +142,21 @@ it.effect("the same payment ID on two merchant accounts identifies separate char
     expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
   }),
 );
+
+it.effect("a notice that arrives while the merchant is down is refused, and its repeat pays", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.start(recording));
+    merchant.pay(checkoutId);
+    const notice = merchant.notice(checkoutId);
+    merchant.unavailable = true;
+    expect(yield* checkout.webhook(notice)).toBe(false);
+    merchant.unavailable = false;
+    expect(yield* checkout.webhook(notice)).toBe(true);
+    yield* checkout.work();
+    expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({
+      status: "paid",
+      fulfilment: "fulfilled",
+    });
+  }),
+);

@@ -167,7 +167,13 @@ export function openTestMerchant({ db, run }: Database["Service"], address: stri
         .where(and(mine, eq(testSessions.status, "open")))
         .returning(),
     );
-    if (changed) yield* settled({ checkoutId: changed.checkoutId, sessionId: changed.id });
+    // If this fails, the checkout's next check finds the payment, as it does for a lost notice.
+    if (changed)
+      yield* settled({ checkoutId: changed.checkoutId, sessionId: changed.id }).pipe(
+        Effect.catch(({ message }) =>
+          Effect.sync(() => console.error(`The test payment will be found later. ${message}`)),
+        ),
+      );
     return new Response(null, {
       status: 303,
       headers: { ...privateHeaders, location: row.returnUrl },
