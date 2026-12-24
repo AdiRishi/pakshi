@@ -83,4 +83,32 @@ test("an owner runs a job and sees a decision through after lost replies", async
   // The next run offers the fields that the first one used.
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(dialog.getByLabel("Booking ID", { exact: true })).toHaveValue("");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  // Emails that failed, one for each language, keep their text and addresses until staff act.
+  await callStaff(run.staff, "email/setTestInbox", { available: false });
+  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await calendar.getByRole("button", { name: "Run now" }).click();
+  await confirm.getByRole("button", { name: "Run now" }).click();
+  const failed = page.getByRole("listitem").filter({ hasText: "The test inbox is unavailable." });
+  await expect
+    .poll(async () => (await callStaff(run.staff, "jobs/list", {})).failures)
+    .toMatchObject([{ status: "retrying" }, { status: "retrying" }]);
+  // A local reload empties the queue, so the job fails for good.
+  await writeFile(config, (await readFile(config, "utf8")) + "\n");
+  const dismiss = failed.getByRole("button", { name: /^Dismiss/ });
+  await expect(async () => {
+    await page.reload();
+    await expect(dismiss).toHaveCount(2, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await dismiss.first().click();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(dismiss).toHaveCount(2);
+  for (const left of [1, 0]) {
+    await dismiss.first().click();
+    await confirm.getByRole("button", { name: "Dismiss" }).click();
+    await expect(dismiss).toHaveCount(left);
+  }
+  await expect(page.getByText("Failed job deleted").first()).toBeVisible();
+  await expect(page.getByText("No problems")).toBeVisible();
 });

@@ -1306,6 +1306,8 @@ export const fr: typeof en = {
       done: "Dossier supprimé",
       referenced:
         "Un dossier de la collection {{collection}} renvoie encore à celui-ci. Modifiez-le ou supprimez-le d'abord.",
+      referencedElsewhere:
+        "Un dossier que cette version du site n'affiche pas renvoie encore à celui-ci. Demandez de l'aide à la personne qui gère le site.",
     },
     problem: {
       required: "Remplissez ce champ.",
@@ -1360,6 +1362,13 @@ export const fr: typeof en = {
       alreadyRetried: "Cette tâche a changé avant votre nouvel essai",
       alreadyRetriedHelp: "La liste affiche maintenant son état actuel.",
       retryFailed: "Le nouvel essai n'a pas abouti",
+      dismiss: "Écarter",
+      dismissName: "Écarter {{job}}",
+      dismissTitle: "Écarter {{job}} ?",
+      dismissHelp:
+        "Studio supprime cette tâche en échec et ses données, comme le texte d'un e-mail non envoyé. Vous ne pourrez plus la relancer.",
+      dismissed: "Tâche en échec supprimée",
+      alreadyDismissed: "Cette tâche a changé avant que vous ne l'écartiez",
       attempts: "Essais",
       name: "Module et tâche",
       id: "Identifiant de la tâche",

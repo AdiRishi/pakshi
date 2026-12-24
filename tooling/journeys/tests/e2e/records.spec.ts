@@ -157,15 +157,22 @@ test("staff choose a published entry and never overwrite a change they have not 
 
   const deleting = owner.getByRole("alertdialog", { name: "Delete Saturday?" });
   const confirm = deleting.getByRole("button", { name: "Delete permanently" });
+  const askToDelete = editing.getByRole("button", { name: "Delete record" });
   async function openDelete() {
     await rota.getByRole("button", { name: "Edit Saturday" }).click();
-    await editing.getByRole("button", { name: "Delete record" }).click();
+    await askToDelete.click();
   }
-  await openDelete();
+  await rota.getByRole("button", { name: "Edit Saturday" }).click();
+  await editing.getByLabel("Notes").fill("Half written");
+  await askToDelete.click();
   await changeElsewhere(owner, site.staffURL, "Back on");
   await confirm.click();
   await expect(deleting.getByRole("alert")).toContainText("Someone else changed this record");
   await deleting.getByRole("button", { name: "Cancel" }).click();
+  // Changing your mind must not lose what you were writing.
+  await expect(editing.getByLabel("Notes")).toHaveValue("Half written");
+  await expect(askToDelete).toBeFocused();
+  await editing.getByRole("button", { name: "Cancel" }).click();
   await openDelete();
   await confirm.click();
   await expect(deleting.getByRole("alert")).toContainText(
@@ -174,6 +181,7 @@ test("staff choose a published entry and never overwrite a change they have not 
 
   // A list stays on screen when the connection drops, and says why it can't go on.
   await deleting.getByRole("button", { name: "Cancel" }).click();
+  await editing.getByRole("button", { name: "Cancel" }).click();
   await owner.getByRole("link", { name: "Shifts", exact: true }).click();
   await expect(owner.getByRole("rowheader")).toHaveCount(25);
   await owner.context().setOffline(true);

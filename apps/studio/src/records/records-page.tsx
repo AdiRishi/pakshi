@@ -15,7 +15,6 @@ import { useWide } from "../components/use-wide.ts";
 import { fieldLabel } from "../content/entries.ts";
 import { ActionDialog } from "./action-dialog.tsx";
 import { findCollection, type Collections } from "./data.ts";
-import { DeleteDialog } from "./delete-dialog.tsx";
 import { EditDialog } from "./edit-dialog.tsx";
 import { recordsQuery } from "./queries.ts";
 import { RecordCards } from "./record-cards.tsx";
@@ -157,17 +156,15 @@ function Records({ label, collection, collections }: RecordsProps) {
       </header>
       {list()}
       <LoadMore query={records} label={t("records.more")} className="px-5 pt-3 lg:px-8" />
-      {adding && <EditDialog collection={collection} onClose={() => setAdding(false)} />}
-      {opened?.kind === "edit" && (
+      {adding && (
         <EditDialog
           collection={collection}
-          opened={opened}
-          onClose={close}
-          onDelete={() => setOpened({ ...opened, kind: "delete" })}
+          collections={collections}
+          onClose={() => setAdding(false)}
         />
       )}
-      {opened?.kind === "delete" && (
-        <DeleteDialog
+      {opened?.kind === "edit" && (
+        <EditDialog
           collection={collection}
           collections={collections}
           opened={opened}

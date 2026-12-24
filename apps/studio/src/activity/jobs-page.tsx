@@ -15,6 +15,7 @@ import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { jobsKey, jobsQuery } from "./data.ts";
 import { jobLabel } from "./details.ts";
+import { DismissJob } from "./dismiss-job.tsx";
 import { Schedules } from "./schedules.tsx";
 import { SectionPicker } from "./section-picker.tsx";
 import { Fact, Technical } from "./technical.tsx";
@@ -118,14 +119,17 @@ function Failure({ failure }: { failure: JobFailure }) {
           <p className="mt-1.5 wrap-anywhere">{error}</p>
         </div>
         {status === "failed" && can(session, "jobs.manage") && (
-          <Button
-            icon={<RotateCw aria-hidden />}
-            aria-label={t("activity.jobs.retryName", { job })}
-            pending={retry.isPending}
-            onClick={() => retry.mutate()}
-          >
-            {t("activity.jobs.retry")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <DismissJob failure={failure} job={job} />
+            <Button
+              icon={<RotateCw aria-hidden />}
+              aria-label={t("activity.jobs.retryName", { job })}
+              pending={retry.isPending}
+              onClick={() => retry.mutate()}
+            >
+              {t("activity.jobs.retry")}
+            </Button>
+          </div>
         )}
       </div>
       <Technical>
