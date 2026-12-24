@@ -98,7 +98,10 @@ export type Guard<F extends Fields> = {
 type Refused<Status extends string> = { readonly status: Status };
 export type Invalid = {
   readonly status: "invalid";
-  /** `required`, `invalid` or `reference`, by field. */
+  /**
+   * `required`, `invalid`, `reference`, or the limit that the value breaks: `min`, `max`,
+   * `minLength` or `maxLength`. By field.
+   */
   readonly errors: Readonly<Record<string, string>>;
 };
 export type Duplicate = {
@@ -159,7 +162,10 @@ export interface RecordsClient<F extends Fields> {
     id: string,
     change: Guard<F> & { readonly changes: Changes<F> },
   ): Promise<Changed<RecordOf<F>>>;
-  /** Adds to stored numbers in one step, so concurrent calls all count. */
+  /**
+   * Adds to stored numbers in one step, so concurrent calls all count. It is `invalid` if a sum
+   * would pass the field's `min` or `max`.
+   */
   increment(
     id: string,
     change: Guard<F> & { readonly by: Increments<F> },

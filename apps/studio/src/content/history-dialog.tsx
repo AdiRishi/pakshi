@@ -13,6 +13,7 @@ import { useSession } from "../session.ts";
 import { FieldChanges } from "./changes.tsx";
 import { historyQuery } from "./data.ts";
 import { fieldLabel } from "./entries.ts";
+import { useProblemText } from "./field-frame.tsx";
 import { decode, readRejections, sameInputs } from "./inputs.ts";
 import type { EntryEditor } from "./use-entry-editor.ts";
 
@@ -99,6 +100,7 @@ function Version({
   const clock = useClock();
   const session = useSession();
   const actorName = useActorName();
+  const explain = useProblemText();
   const { id, action, actor, createdAt, data, problems } = revision;
   const inputs = decode(fields, data);
   const current = sameInputs(inputs, editor.inputs);
@@ -125,10 +127,12 @@ function Version({
               <p className="text-pretty">{t("content.history.unfit")}</p>
               <ul className="mt-1 list-disc pl-5">
                 {[...readRejections(problems)].map(([path, problem]) => {
-                  const [name = path] = path.split(".");
+                  const [name = path, ...inside] = path.split(".");
+                  const field = fields[name];
                   return (
                     <li key={path}>
-                      {fieldLabel(name, fields[name])}: {t(`content.problem.${problem}`)}
+                      {fieldLabel(name, field)}:{" "}
+                      {explain("content", problem, inside.length ? undefined : field)}
                     </li>
                   );
                 })}

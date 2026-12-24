@@ -1,3 +1,4 @@
+export { brokenLimit, limitsOf } from "./limits.ts";
 export {
   checkFields,
   checkGroups,
@@ -10,7 +11,7 @@ export {
 } from "./names.ts";
 export { Field, FieldGroups, Fields, Filters, Label, label, OrderBy, When } from "./schema.ts";
 export { readableName, titleField } from "./title.ts";
-export type { ListItem, Problem, Problems, Value, Values } from "./types.ts";
+export type { Limits, ListItem, Problem, Problems, Value, Values } from "./types.ts";
 export type { Block } from "./values.ts";
 export { matches } from "./when.ts";
 export {

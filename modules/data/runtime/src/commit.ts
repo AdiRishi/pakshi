@@ -1,8 +1,8 @@
 import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import { filterBy, indexRules, insertIf, insertLinks } from "@repo/collections";
 import type { CommitResult, Operation } from "@repo/data-contract";
-import { validateValues, withDefaults, type Fields, type Values } from "@repo/fields";
-import { and, eq, exists, notExists, sql, type SQL } from "drizzle-orm";
+import { limitsOf, validateValues, withDefaults, type Fields, type Values } from "@repo/fields";
+import { and, eq, exists, gt, lt, not, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -67,7 +67,14 @@ const findUnpublished = Effect.fnUntraced(function* (
 type Refusal = Pick<typeof refusals.$inferSelect, "operation" | "reason" | "field">;
 
 /** A record that is gone also fails its other checks, so report the first reason that applies. */
-const precedence: readonly Refusal["reason"][] = ["missing", "conflict", "unmet", "reference"];
+const precedence: readonly Refusal["reason"][] = [
+  "missing",
+  "conflict",
+  "unmet",
+  "reference",
+  "min",
+  "max",
+];
 
 /** A repeated key means the whole commit already happened, whatever else has changed since. */
 function mostSpecific(found: readonly Refusal[]) {
@@ -240,6 +247,17 @@ export const commit = Effect.fnUntraced(function* (
         );
     }
 
+    const added = new Map<string, SQL>();
+    for (const [name, amount] of input.type === "update" ? Object.entries(input.by ?? {}) : []) {
+      const { column, field, fallback = 0 } = target.columns.get(name) ?? {};
+      if (!column || !field) continue;
+      const total = sql`coalesce(${column}, ${fallback}) + ${amount}`;
+      added.set(name, total);
+      const { min, max } = limitsOf(field);
+      if (min !== undefined) refuse("min", not(unless(lt(total, min))), name);
+      if (max !== undefined) refuse("max", not(unless(gt(total, max))), name);
+    }
+
     if (input.type === "check") continue;
     if (input.type === "delete") {
       writes.push(db.delete(table).where(and(eq(table.id, input.id), allowed)));
@@ -251,10 +269,6 @@ export const commit = Effect.fnUntraced(function* (
       const row = { ...values, ...stored, id: record, createdAt: savedAt, createKey };
       writes.push(insertIf(db, table, row, allowed).returning());
     } else {
-      const added = Object.entries(input.by ?? {}).flatMap(([name, amount]) => {
-        const { column, fallback = 0 } = target.columns.get(name) ?? {};
-        return column ? [[name, sql`coalesce(${column}, ${fallback}) + ${amount}`] as const] : [];
-      });
       const changed = Object.entries(values).filter(([name]) => target.columns.has(name));
       writes.push(
         db
@@ -295,13 +309,13 @@ export const commit = Effect.fnUntraced(function* (
   const refusal = mostSpecific(found);
   if (refusal) {
     const { operation, reason } = refusal;
-    if (reason === "reference")
+    if (reason === "reference" || reason === "min" || reason === "max")
       return {
         status: "invalid",
         operation,
         errors: Object.fromEntries(
-          found.flatMap(({ operation: other, field }) =>
-            other === operation && field ? [[field, "reference"]] : [],
+          found.flatMap(({ operation: other, reason, field }) =>
+            other === operation && field ? [[field, reason]] : [],
           ),
         ),
       };

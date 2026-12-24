@@ -1618,4 +1618,14 @@ export const fr: typeof en = {
     removeHelp: "Cette personne perd immédiatement l'accès à Studio.",
     removed: "{{name}} ne fait plus partie de l'équipe",
   },
+  limit: {
+    min: "Indiquez {{limit}} ou plus.",
+    max: "Indiquez {{limit}} ou moins.",
+    minTime: "Choisissez le {{limit}} ou une date ultérieure.",
+    maxTime: "Choisissez le {{limit}} ou une date antérieure.",
+    minLength_one: "Écrivez au moins {{count}} caractère.",
+    minLength_other: "Écrivez au moins {{count}} caractères.",
+    maxLength_one: "Raccourcissez ce texte à {{count}} caractère.",
+    maxLength_other: "Raccourcissez ce texte à {{count}} caractères.",
+  },
 };

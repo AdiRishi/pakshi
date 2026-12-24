@@ -1,5 +1,6 @@
+import { brokenLimit, limitsOf } from "./limits.ts";
 import type { Field, Fields } from "./types.ts";
-import { defaultOf, validateValues } from "./values.ts";
+import { defaultOf, isScalarValue, validateValues } from "./values.ts";
 
 export function storageKey(name: string, field: Field) {
   return field.key ?? name;
@@ -72,6 +73,15 @@ export function hasMediaFields(fields: Fields): boolean {
   });
 }
 
+function checkLimits(field: Field, key: string) {
+  const { min, max, minLength = 0, maxLength = Infinity } = limitsOf(field);
+  for (const [name, value] of Object.entries({ min, max }))
+    if (value !== undefined && !isScalarValue(field, value))
+      throw new Error(`The ${name} of ${key} is not a value that the field accepts.`);
+  if (minLength > maxLength || (min !== undefined && brokenLimit(field, min)))
+    throw new Error(`No value fits ${key}, because its lowest limit is above its highest.`);
+}
+
 interface Checks {
   readonly collections: readonly string[];
   /** Whether a field inside a group or a block can have a storage key. */
@@ -99,6 +109,7 @@ export function checkFields(fields: Fields, path: string, checks: Checks, nested
     if (nested && field.internal) throw new Error(`Make the parent of ${key} internal instead.`);
     if (field.unique && (nested || !isScalar(field)))
       throw new Error(`Only top-level scalar fields can be unique. Check ${key}.`);
+    checkLimits(field, key);
     const preset = defaultOf(field);
     if (preset !== undefined) {
       if (nested) throw new Error(`Only top-level fields can have a default. Check ${key}.`);

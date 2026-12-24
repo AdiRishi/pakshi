@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { brokenLimit } from "./limits.ts";
 import { richTextProblem } from "./rich-text.ts";
 import type { Field, Fields, ListItem, Value, Values } from "./types.ts";
 
@@ -82,6 +83,10 @@ export function withDefaults(fields: Fields, values: Values): Values {
 export function validateValues(fields: Fields, data: Values, complete: boolean) {
   const errors = new Map<string, string>();
 
+  function checkLimits(field: Field, value: Value, path: string) {
+    const broken = brokenLimit(field, value);
+    if (broken) errors.set(path, broken);
+  }
   function visit(fields: Fields, values: Values, prefix: string) {
     for (const key of Object.keys(values)) {
       if (!Object.hasOwn(fields, key)) errors.set(prefix + key, "invalid");
@@ -98,6 +103,7 @@ export function validateValues(fields: Fields, data: Values, complete: boolean) 
         case "text":
           if (!Predicate.isString(value)) errors.set(path, "invalid");
           else if (required && !value.trim()) errors.set(path, "required");
+          else checkLimits(field, value, path);
           break;
         case "integer":
         case "number":
@@ -108,6 +114,7 @@ export function validateValues(fields: Fields, data: Values, complete: boolean) 
         case "money":
         case "media":
           if (!isScalarValue(field, value)) errors.set(path, "invalid");
+          else checkLimits(field, value, path);
           break;
         case "list":
           if (!Array.isArray(value)) errors.set(path, "invalid");

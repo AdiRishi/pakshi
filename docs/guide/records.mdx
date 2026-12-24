@@ -172,7 +172,9 @@ Run `pnpm check`, then `pnpm dev`. Add a talk in Studio, open `/talks` and sign 
 
 ## Fields and calls
 
-**Fields:** `text`, `integer`, `number`, `boolean`, `date`, `datetime`, `money`, `select([...])`, `reference("collection")` and `list(...)`. Each takes `label`, `required`, `unique` and `default`. With `readOnly: true`, only your code can change the field.
+**Fields:** `text`, `integer`, `number`, `boolean`, `date`, `datetime`, `money`, `select([...])`, `reference("collection")` and `list(...)`. Each takes `label`, `required` and `unique`, and `description` for a sentence of help in Studio's form. All except `reference` and `list` take a `default`. With `readOnly: true`, only your code can change the field.
+
+**Limits:** `min` and `max` for numbers, money and dates, and `minLength` and `maxLength` for text, as in `places: integer({ min: 1, max: 8 })`. A write outside them is `invalid`, also from your own code.
 
 | Call on `site.data.talks` | Result |
 | --- | --- |

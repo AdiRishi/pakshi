@@ -113,7 +113,10 @@ type Reviewed<C extends Options> = InLanguage<C> & { readonly version: string };
 type Saved<D> = { readonly status: "saved"; readonly draft: D };
 type Invalid = {
   readonly status: "invalid";
-  /** `required`, `invalid`, `reference`, `media` or `unique`, by field. */
+  /**
+   * `required`, `invalid`, `reference`, `media`, `unique`, or the limit that the value breaks:
+   * `min`, `max`, `minLength` or `maxLength`. By field.
+   */
   readonly errors: Readonly<Record<string, string>>;
 };
 export type DraftChange<C extends Options, N extends Name<C>> =

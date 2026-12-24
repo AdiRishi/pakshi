@@ -159,3 +159,22 @@ it("refuses to drop a collection that holds records", async () => {
   );
   await open(patients({ name }));
 });
+
+it("refuses a limit that stored records break, until they have changed", async () => {
+  const before = await open(patients({ name }));
+  await before.save(patient({ name: "Asha Rao" }, "asha"));
+  const short = patients({ name: { ...name, maxLength: 5 } });
+  await expect(open(short)).rejects.toThrow(
+    "patients.name no longer accepts every stored value. Records affected: 1.",
+  );
+  await before.save({
+    type: "update",
+    collection: "patients",
+    id: "asha",
+    changes: { name: "Asha" },
+  });
+  const after = await open(short);
+  expect(await after.commit(patient({ name: "Benjamin" }))).toMatchObject({
+    errors: { name: "maxLength" },
+  });
+});

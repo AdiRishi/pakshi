@@ -1581,4 +1581,14 @@ export const en = {
     removeHelp: "They lose access to Studio immediately.",
     removed: "{{name}} was removed",
   },
+  limit: {
+    min: "Enter {{limit}} or more.",
+    max: "Enter {{limit}} or less.",
+    minTime: "Choose {{limit}} or later.",
+    maxTime: "Choose {{limit}} or earlier.",
+    minLength_one: "Write at least {{count}} character.",
+    minLength_other: "Write at least {{count}} characters.",
+    maxLength_one: "Shorten this to {{count}} character.",
+    maxLength_other: "Shorten this to {{count}} characters.",
+  },
 };
