@@ -140,7 +140,9 @@ const stillReferenced = Effect.fnUntraced(function* (
       }
     }
   }
-  return yield* error;
+  // A collection or a field that only another release has can still hold the reference.
+  const operation = operations.findIndex(({ type }) => type === "delete");
+  return operation < 0 ? yield* error : ({ status: "referenced", operation } as const);
 });
 
 /**

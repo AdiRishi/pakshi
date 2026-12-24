@@ -121,8 +121,8 @@ export type CommitResult =
       /** Other records still point at the one to delete. */
       readonly status: "referenced";
       readonly operation: number;
-      /** A collection with such a record. */
-      readonly by: string;
+      /** A collection with such a record. Missing if only another release has that collection. */
+      readonly by?: string;
     }
   | {
       readonly status: "duplicate";

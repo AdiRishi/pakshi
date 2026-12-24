@@ -252,3 +252,31 @@ it("deletes the version staff saw, unless another record still refers to it", as
   expect(await remove(edited?.version)).toEqual({ status: "saved", record: null });
   expect(await remove(edited?.version)).toEqual({ status: "missing", operation: 0 });
 });
+
+it("refuses to delete a record that a collection of another release still refers to", async () => {
+  const members = { fields: { name: { type: "text", required: true } } } as const;
+  const visits = {
+    fields: { member: { type: "reference", collection: "members" } },
+  } as const;
+  const newer = await open({ members, visits });
+  const asha = await newer.save({
+    type: "create",
+    collection: "members",
+    id: "asha",
+    values: { name: "Asha" },
+  });
+  await newer.save({
+    type: "create",
+    collection: "visits",
+    id: "first",
+    values: { member: "asha" },
+  });
+  const rolledBack = await open({ members }, { hides: true });
+  expect(
+    await rolledBack.staff("delete", {
+      collection: "members",
+      id: "asha",
+      version: asha?.version ?? "",
+    }),
+  ).toEqual({ status: "referenced", operation: 0 });
+});
