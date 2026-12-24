@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import {
   accepted,
   cart,
+  commerce,
   contact,
   create,
   gift,
@@ -81,6 +82,65 @@ it.effect("the shop shows products, variants and categories in the order staff g
         ["map", [], ["folded"]],
       ],
     });
+  }),
+);
+
+it.effect(
+  "visitors see a product's images while it is shown in the store, and staff can't delete them",
+  () =>
+    Effect.gen(function* () {
+      const shop = yield* setup(commerce({}, { library: true }));
+      const { site, staff, upload, shows, deleteImage, productRevision } = shop;
+      const front = yield* upload("The folded map");
+      const back = yield* upload("Its key");
+      expect(yield* shows(front.id)).toBe(false);
+      const edit = { ...product, revision: productRevision, images: [back.id, front.id] };
+      const lost = [...edit.images, crypto.randomUUID()];
+      expect(yield* staff.saveProduct({ ...edit, idempotencyKey: "lost", images: lost })).toEqual({
+        status: "invalid",
+      });
+      const revision = yield* saved(staff.saveProduct({ ...edit, idempotencyKey: "images" }));
+      expect((yield* site.catalogue(uk))?.products).toMatchObject([
+        { images: [{ id: back.id, alt: "Its key" }, { id: front.id }] },
+      ]);
+      expect(yield* shows(front.id)).toBe(true);
+
+      const hidden = yield* saved(
+        staff.saveProduct({ ...edit, idempotencyKey: "hide", revision, active: false }),
+      );
+      expect(yield* shows(front.id)).toBe(false);
+      expect(yield* deleteImage(front)).toMatchObject({
+        status: "used",
+        by: [{ title: "Harbour map", open: "/store/products/map" }],
+      });
+
+      const bare = { ...edit, images: [], revision: hidden, idempotencyKey: "bare" };
+      yield* saved(staff.saveProduct(bare));
+      expect(yield* deleteImage(front)).toEqual({ status: "deleted" });
+      expect(yield* staff.saveProduct({ ...edit, idempotencyKey: "images" })).toEqual({
+        status: "saved",
+        revision,
+      });
+    }),
+);
+
+it.effect("a shop without the library sells as before, and finds its images again later", () =>
+  Effect.gen(function* () {
+    const full = yield* setup(commerce({}, { library: true }));
+    const images = [(yield* full.upload("The folded map")).id];
+    const edit = { ...product, idempotencyKey: "images", images };
+    const revision = yield* saved(
+      full.staff.saveProduct({ ...edit, revision: full.productRevision }),
+    );
+
+    const { site, staff } = commerce();
+    expect((yield* site.catalogue(uk))?.products).toMatchObject([{ id: "map", images: [] }]);
+    const retitled = { ...edit, revision, idempotencyKey: "retitle", title: "Harbour trail" };
+    expect(yield* staff.saveProduct(retitled)).toEqual({ status: "invalid" });
+    yield* saved(staff.saveProduct({ ...retitled, idempotencyKey: "retitle-2", images: [] }));
+    expect((yield* full.staff.overview()).products).toMatchObject([
+      { title: "Harbour trail", images },
+    ]);
   }),
 );
 

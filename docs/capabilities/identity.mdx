@@ -273,7 +273,7 @@ On Pakshi Cloud, Studio belongs to an admin of the project. When that person sto
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. Editing records needs `data.manage`, and deleting one needs `data.delete` as well. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further.
+Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. If one gives another as well, the page says so. Editing records needs `data.manage`, and deleting one needs `data.delete` as well. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further.
 
 ### Custom staff screens and actions
 

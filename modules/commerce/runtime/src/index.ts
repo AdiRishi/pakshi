@@ -1,5 +1,6 @@
 import { Openings, Purchases } from "@pakshi/access-service";
 import { Customers } from "@pakshi/customer-service";
+import { Media } from "@pakshi/media-service";
 import { Orders } from "@pakshi/order-service";
 import { Payments, QuoteSource } from "@pakshi/payment-service";
 import {
@@ -53,6 +54,7 @@ import { soldAccess } from "./access.js";
 import { cartOperations } from "./carts.js";
 import { catalogue } from "./catalogue.js";
 import { exported, exportShop } from "./export.js";
+import { mediaUses } from "./images.js";
 import { priceListPages } from "./price-list-pages.js";
 import type { Belongs } from "./price-lists.js";
 import type { DiscountFor } from "./pricing.js";
@@ -109,6 +111,7 @@ export default defineModule({
         en: "Edit products, stock, prices, taxes, shipping, discounts and gift cards.",
         fr: "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",
       },
+      includes: ["media.browse"],
     },
   },
   layer: () =>
@@ -154,7 +157,9 @@ export default defineModule({
         : Effect.succeed(null);
     };
     const { cart, saveCart, claimCart, prepare, forget } = cartOperations(database, discountFor);
-    const staff = staffOperations(database, yield* Payments);
+    const media = Option.getOrUndefined(yield* Effect.serviceOption(Media));
+    media?.uses(mediaUses(database));
+    const staff = staffOperations(database, yield* Payments, media);
 
     const download = (file: (typeof exported)[keyof typeof exported]) =>
       staffRequest({
@@ -203,7 +208,7 @@ export default defineModule({
             const customer = Effect.flatMap(signedIn, (user) =>
               user && customers ? customers.lookup(user.id) : Effect.succeed(null),
             );
-            return yield* catalogue(database, query.value, belongs(customer));
+            return yield* catalogue(database, media, query.value, belongs(customer));
           }),
         ),
         cart: operation(

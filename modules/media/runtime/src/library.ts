@@ -174,7 +174,9 @@ export const openLibrary = Effect.gen(function* () {
       db
         .select()
         .from(assets)
-        .where(and(ready, sql`${assets.id} IN ${valuesOf(ids)}`, condition)),
+        // The plus keeps SQLite off the indexes that start with the status, which nearly every file
+        // shares. It would read the whole library to find one image.
+        .where(and(sql`+${ready}`, sql`${assets.id} IN ${valuesOf(ids)}`, condition)),
     );
     const found = new Map(rows.map((row) => [row.id, row]));
     return [...new Set(ids)].flatMap((id) => found.get(id) ?? []);
@@ -365,6 +367,8 @@ export const openLibrary = Effect.gen(function* () {
     getMany,
     getManyPrivate: (ids: readonly string[]) =>
       Effect.map(select(ids, eq(assets.private, true)), (rows) => rows.map(view)),
+    views: (ids: readonly string[]) =>
+      Effect.map(select(ids, eq(assets.private, false)), (rows) => rows.map(view)),
     missing,
     present,
     preview,

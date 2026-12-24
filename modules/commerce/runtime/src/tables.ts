@@ -25,6 +25,12 @@ export const productCategories = sqliteTable("commerce_product_categories", {
   categoryId: text("category_id").notNull(),
 });
 
+export const productImages = sqliteTable("commerce_product_images", {
+  productId: text("product_id").notNull(),
+  position,
+  imageId: text("image_id").notNull(),
+});
+
 export const variants = sqliteTable("commerce_variants", {
   id: text("id").primaryKey(),
   productId: text("product_id").notNull(),
@@ -202,6 +208,12 @@ export const migrations = [
     PRIMARY KEY(product_id,category_id)
   ) STRICT`,
     `CREATE INDEX commerce_category_products ON commerce_product_categories(category_id)`,
+    `CREATE TABLE commerce_product_images (
+    product_id TEXT NOT NULL REFERENCES commerce_products(id),
+    position INTEGER NOT NULL, image_id TEXT NOT NULL,
+    PRIMARY KEY(product_id,position)
+  ) STRICT`,
+    `CREATE INDEX commerce_image_products ON commerce_product_images(image_id)`,
     `CREATE TABLE commerce_variants (
     id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
     title TEXT NOT NULL, sku TEXT, sku_key TEXT UNIQUE, position INTEGER NOT NULL,

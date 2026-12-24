@@ -21,7 +21,8 @@ interface ImagePickerProps {
   title: string;
   /** What the image is for. */
   field: string;
-  chosen: string;
+  /** The IDs of those that the field has already. */
+  chosen: readonly string[];
   /** Types as in HTML, such as `audio/*`. */
   accept: readonly string[];
   /** Whether the field takes files that only the site's code hands out. */
@@ -109,12 +110,12 @@ export function ImagePicker({
               {(asset) => (
                 <button
                   type="button"
-                  aria-pressed={asset.id === chosen}
+                  aria-pressed={chosen.includes(asset.id)}
                   onClick={() => pick(asset)}
                   onKeyDown={moveFocus}
                   className={tileClass}
                 >
-                  <Tile asset={asset} chosen={asset.id === chosen} />
+                  <Tile asset={asset} chosen={chosen.includes(asset.id)} />
                 </button>
               )}
             </Wall>

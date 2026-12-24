@@ -147,7 +147,7 @@ db.select({ names: sql<string | null>`${names}` }).from(submissions)
 
 Drizzle [fixed this](https://github.com/drizzle-team/drizzle-orm/issues/5734) in `1.0.0-rc.5`. Pakshi uses the stable `0.45` release, which still has the problem.
 
-A permission can include another module's permission. Content's `edit` permission sets `includes: ["media.browse"]`, so an editor can choose an image without access to the rest of the library. The Runtime ignores it on a site without Media.
+A permission can include another module's permission. Content's `edit` permission sets `includes: ["media.browse"]`, so an editor can choose an image. Studio shows what a permission includes to whoever gives it. Both ignore it on a site without Media.
 
 A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS address")`. Read every setting in `make` or `layer`, as the module starts. The CLI starts each release before it deploys, so it can only find a missing value there. A setting that an operation reads later fails in front of a visitor. For a module named `forms`, that is `PAKSHI_FORMS_CRM_URL` on the publisher. The deployment uploads every variable that starts with the prefix of one of the site's modules, and stops if a module cannot read what it needs. A simulated environment has no operator settings. Check that `Environment.mode` is `"live"` before you read one, and use a stand-in for the provider otherwise. Email keeps its messages in a test inbox, for example.
 
@@ -317,7 +317,7 @@ For each request, the Runtime then creates a new context that holds the caller a
 
 Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. Access supplies a writer restricted to membership grants. Expiring a pass leaves the customer's separate purchase of Harbour Loop intact.
 
-Media's `Media` service lets another module decide which files visitors can see. The module passes `uses` a `public` condition over its own tables, and Media adds it to every query that serves a public file. Content keeps a row for each file in a live translation and changes those rows in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. A file therefore stops being public [when its last page is withdrawn](/capabilities/media#who-can-see-a-file), even if Media is off at that moment.
+Media's `Media` service lets another module decide which files visitors can see. The module passes `uses` a `public` condition over its own tables, and Media adds it to every query that serves a public file. `find` names the places that use a file, and Media deletes nothing that has one. For a module's own answer to the site, `views` returns the same details as `site.media.getMany`. Content keeps a row for each file in a live translation and changes those rows in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. A file therefore stops being public [when its last page is withdrawn](/capabilities/media#who-can-see-a-file), even if Media is off at that moment.
 
 The condition has no effect on a private file. Media hands one out only to the site's own code, which has already decided who may have it.
 

@@ -1135,6 +1135,9 @@ export const en = {
       titleRequired: "Enter a name.",
       description: "Description",
       active: "Show in the store",
+      images: "Images",
+      imagesHelp: "The first one is the main image. Drag them to change the order.",
+      addImage: "Add image",
       activeHelp: "Each variant also needs a price before customers can buy it.",
       hidden: "Hidden from the store",
       saved: "Product saved",
@@ -1651,6 +1654,7 @@ export const en = {
     emailInvalid: "Enter a full email address, such as name@example.com.",
     access: "What they can do",
     accessRequired: "Choose at least one permission.",
+    includes: "Also gives: {{permissions}}.",
     notYours: "You can only give permissions you have.",
     create: "Create invitation link",
     exists:

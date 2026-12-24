@@ -81,7 +81,7 @@ call commerce/saveTax '{"market":"uk","currency":"GBP","country":"GB","mode":"in
 call commerce/saveShipping '{"id":"collect","market":"uk","currency":"GBP","kind":"collection","label":"Collect at 12 Example Lane","amount":0,"active":true,"revision":null,"idempotencyKey":"collect"}'
 call commerce/saveShipping '{"id":"post","market":"uk","currency":"GBP","kind":"shipping","label":"First class post","amount":395,"active":true,"revision":null,"idempotencyKey":"post"}'
 call commerce/saveCategory '{"id":"hanging","title":"Hanging","revision":null,"idempotencyKey":"hanging"}'
-call commerce/saveProduct '{"id":"kit","title":"Hanging kit","description":"Hooks, wire and a level.","categories":["hanging"],"active":true,"revision":null,"idempotencyKey":"kit"}'
+call commerce/saveProduct '{"id":"kit","title":"Hanging kit","description":"Hooks, wire and a level.","categories":["hanging"],"images":[],"active":true,"revision":null,"idempotencyKey":"kit"}'
 call commerce/saveVariant '{"id":"kit-small","productId":"kit","title":"Small","sku":"KIT-S","fulfilment":{"kind":"physical"},"taxClass":"standard","active":true,"revision":null,"idempotencyKey":"kit-small"}'
 call commerce/savePrice '{"variantId":"kit-small","market":"uk","currency":"GBP","amount":1200,"active":true,"revision":null,"idempotencyKey":"kit-price"}'
 call commerce/adjustStock '{"variantId":"kit-small","delta":3,"reason":"Delivery received","revision":null,"idempotencyKey":"kit-stock"}'
@@ -399,6 +399,7 @@ The live shop starts empty, so staff set it up in Studio before you link to it. 
 
 - **Other emails about an order:** `change` also says `packed`, `tracked` when staff add or correct a tracking number, `delivered`, `collected`, `cancelled`, `returned` and `refunded`. For goods to collect, `packed` means that they are ready. To confirm an order, use `checkout.paid`, as in [Selling](/guide/selling#if-your-case-differs).
 - **Categories:** `shop.categories` has those that staff made, and each product lists the IDs of its own. For one category, use `shop.products.filter(({ categories }) => categories.includes("hanging"))`.
+- **Photos of the products:** add `media: media()` from `@pakshi/media` to the modules, and the route from [Editable pages and photos](/guide/content) that serves them. Staff then choose images for each product. `images` on a product has them, with the main one first, so return `photoProps(images[0])` with the item if it has one, and show it as that guide does.
 - **Sales and prices for members:** staff add price lists in Studio. Show `variant.reduced?.from` beside the price. See [Lower a price for a time or a group](/capabilities/checkout#lower-a-price-for-a-time-or-a-group).
 - **Discount codes and gift cards:** staff make them in Studio. Pass `discountCode` or `giftCardCode` to `saveCart`.
 - **A lower price for ten or more:** `defineDiscount("kit-small", ({ quantity }) => quantity >= 10 ? { percentOff: 15, label: "Group rate" } : null)` in `defineSite`, beside your [jobs](/guide/jobs).
