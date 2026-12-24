@@ -137,7 +137,7 @@ export const cloud = Effect.gen(function* () {
   yield* Cloudflare.Queues.Consumer("Check", {
     queueId: checks.queueId,
     scriptName: background.workerName,
-    settings: { batchSize: 1, maxRetries: 0 },
+    settings: { batchSize: 100, maxWaitTimeMs: 1000, maxRetries: 0 },
   });
   yield* PrepareDatabase({ url: control.url, token: operatorToken, version: control.versionId });
   return {
