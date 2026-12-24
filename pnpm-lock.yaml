@@ -3483,18 +3483,9 @@ importers:
       '@pakshi/orders-runtime':
         specifier: workspace:*
         version: link:../../modules/orders/runtime
-      '@pakshi/payments':
-        specifier: workspace:*
-        version: link:../../modules/payments/site
       '@pakshi/payments-runtime':
         specifier: workspace:*
         version: link:../../modules/payments/runtime
-      '@pakshi/subscriptions-runtime':
-        specifier: workspace:*
-        version: link:../../modules/subscriptions/runtime
-      '@repo/access-contract':
-        specifier: workspace:*
-        version: link:../../modules/access/contract
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../../modules/auth/contract
@@ -3519,9 +3510,6 @@ importers:
       '@repo/studio-contract':
         specifier: workspace:*
         version: link:../studio-contract
-      '@repo/subscriptions-contract':
-        specifier: workspace:*
-        version: link:../../modules/subscriptions/contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing

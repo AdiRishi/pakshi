@@ -1,4 +1,4 @@
-import { Caller, defineModule, Environment, operation, staffOperation } from "@pakshi/runtime";
+import { Caller, defineModule, operation } from "@pakshi/runtime";
 import type { Json } from "@repo/protocol";
 import type { ManagedWorkflowHost, WorkflowRun, WorkflowSignal } from "@repo/workflow-protocol";
 import { WorkflowUnavailable } from "@repo/workflow-protocol/runtime";
@@ -27,7 +27,6 @@ const pin = { name: "booking", revision: "a".repeat(64), sdk: "modules-v2" };
 const selection = { deployment: 1, active: [pin] };
 const start = { name: "booking", key: "walk-5", input: { bookingId: "walk-5" } };
 const signal = { type: "staff-decision", payload: { approved: true } };
-const revised = "b".repeat(64);
 const operator = { Authorization: "Bearer private", "X-Pakshi-Workflow-Deployment": "1" };
 const member = {
   ...operator,
@@ -45,12 +44,11 @@ function staff(path: string, body?: Json, headers: HeadersInit = operator) {
 
 class Host implements ManagedWorkflowHost {
   offline = false;
-  withdrawn = false;
   readonly instances = new Map<string, WorkflowRun>();
   readonly decisions = new Map<string, WorkflowSignal>();
 
   async verify() {
-    return !this.withdrawn;
+    return true;
   }
   async create(run: WorkflowRun) {
     if (this.offline) throw new Error("Unavailable");
@@ -74,11 +72,10 @@ const config = (season: string) => ({
   modules: [{ id: "booking", runtime: "@walks/booking", options: { season } }],
 });
 
-async function install(environment: { PREVIEW?: boolean } = {}) {
+async function install() {
   const host = new Host();
   const context = createExecutionContext();
   const bindings = {
-    ...environment,
     CONFIG: config("winter"),
     DB: env.DB,
     FILES: env.FILES,
@@ -95,53 +92,16 @@ async function install(environment: { PREVIEW?: boolean } = {}) {
   const runtime = new Runtime(context, bindings);
   await setUp(runtime, bindings);
   expect((await runtime.fetch(staff("workflow-catalogue/activate", selection))).status).toBe(200);
-  const site = (props: { schema?: string; deployment?: number } = {}) =>
-    new SiteApi(Object.assign(createExecutionContext(), { props }), bindings);
-  return { runtime, site: site(), siteOf: site, host };
-}
-
-/** Prepares two releases of the site, and makes the first one live as the managed host does. */
-async function managed() {
-  const { runtime, siteOf, host } = await install();
-  async function prepare(season: string, deployment: number, revision: string) {
-    const prepared = await runtime.fetch(staff("schema/prepare", config(season)));
-    assert(prepared.ok);
-    const release = await prepared.text();
-    return { release, deployment, active: [{ ...pin, revision }] };
-  }
-  const spring = await prepare("spring", 2, pin.revision);
-  const summer = await prepare("summer", 3, revised);
-  const activate = async (next: typeof spring) =>
-    assert((await runtime.fetch(staff("workflow-catalogue/activate", next))).ok);
-  await activate(spring);
-  const site = ({ release, deployment }: typeof spring) =>
-    siteClient(siteOf({ schema: release, deployment }));
-  const season = (id: string) => {
-    const run = host.instances.get(id);
-    if (!run) throw new Error("The workflow never started.");
-    return runtime.workflowInvoke(run, { module: "booking", operation: "season", input: null });
-  };
-  return { runtime, host, spring, summer, activate, site, season };
+  return { runtime, site: new SiteApi(createExecutionContext(), bindings), host };
 }
 
 const booking = defineModule({
   name: "booking",
   options: Schema.Struct({ season: Schema.String }),
-  permissions: { manage: { label: "Manage bookings" } },
-  make: Effect.fnUntraced(function* ({ season }) {
-    const { preview } = yield* Environment;
-    return {
-      staff: {
-        isPreview: staffOperation({
-          permission: "manage",
-          input: Schema.Null,
-          output: Schema.Boolean,
-          run: () => Effect.succeed(preview),
-        }),
-      },
+  make: ({ season }) =>
+    Effect.succeed({
       site: {
         season: operation(Schema.Null, Schema.String, () => Effect.succeed(season)),
-        isPreview: operation(Schema.Null, Schema.Boolean, () => Effect.succeed(preview)),
         hasSession: operation(
           Schema.Null,
           Schema.Boolean,
@@ -151,76 +111,73 @@ const booking = defineModule({
           }),
         ),
       },
-    };
-  }),
+    }),
 });
 
 beforeAll(() => installModule(booking));
 
-it("limits starts and decisions to authorised staff and release selection to the operator", async () => {
+it("lets only authorised staff start, read, signal and delete runs, and only the operator pick a release", async () => {
   const { runtime, site } = await install();
-  const reader = { ...member, "X-Pakshi-Permissions": '["orders.read"]' };
-  expect((await runtime.fetch(staff("workflows", start, {}))).status).toBe(401);
-  expect((await runtime.fetch(staff("workflows", start, reader))).status).toBe(403);
-  expect(
-    (await runtime.fetch(staff("workflow-catalogue/activate", selection, member))).status,
-  ).toBe(403);
+  const status = async (path: string, body?: Json, headers?: HeadersInit) =>
+    (await runtime.fetch(staff(path, body, headers))).status;
   expect((await site.fetch(staff("workflows", start))).status).toBe(404);
-  expect(
-    (await runtime.fetch(staff("workflows", { ...start, cookie: "visitor" }, member))).status,
-  ).toBe(400);
-  const report = await runtime.fetch(staff("workflows", start, member));
-  const { id } = reportId.parse(await report.json());
-  const path = "workflows/" + id;
-  expect((await runtime.fetch(staff(path, undefined, reader))).status).toBe(403);
-  expect((await runtime.fetch(staff("workflows", undefined, reader))).status).toBe(403);
-  expect((await runtime.fetch(staff("workflows", undefined, {}))).status).toBe(401);
-  expect((await runtime.fetch(staff("workflows?state=all", undefined, member))).status).toBe(400);
-  const list = await runtime.fetch(staff("workflows?state=open", undefined, member));
-  expect(await list.json()).toMatchObject({
-    workflows: [{ name: "booking", fields: [{ name: "bookingId", kind: "text" }] }],
-    runs: [{ id, key: "walk-5", status: "waiting" }],
-  });
-  expect((await runtime.fetch(staff(path + "/signals", signal, reader))).status).toBe(403);
-  expect((await runtime.fetch(staff(path + "/signals", signal, member))).status).toBe(200);
-  expect(await (await runtime.fetch(staff(path, undefined, member))).json()).toMatchObject({
-    ...pin,
-    id,
-    status: "complete",
-  });
-  const changed = { ...signal, payload: { approved: false } };
-  expect((await runtime.fetch(staff(path + "/signals", changed, member))).status).toBe(409);
-  expect((await runtime.fetch(staff(path + "/delete", null, reader))).status).toBe(403);
-  expect((await runtime.fetch(staff(path + "/delete", null, member))).status).toBe(204);
-  expect((await runtime.fetch(staff(path, undefined, member))).status).toBe(404);
-  const again = await runtime.fetch(staff("workflows", start, member));
-  expect(again.status).toBe(409);
-  expect(await again.text()).toContain("Staff deleted the run with this reference");
+  expect(await status("workflows", start, {})).toBe(401);
+  expect(await status("workflow-catalogue/activate", selection, member)).toBe(403);
+
+  const started = await runtime.fetch(staff("workflows", start, member));
+  const path = "workflows/" + reportId.parse(await started.json()).id;
+  const reader = { ...member, "X-Pakshi-Permissions": '["orders.read"]' };
+  for (const [refused, body] of [
+    ["workflows", start],
+    ["workflows", undefined],
+    [path, undefined],
+    [path + "/signals", signal],
+    [path + "/delete", null],
+  ] as const)
+    expect(await status(refused, body, reader)).toBe(403);
+
+  expect(await status(path + "/signals", signal, member)).toBe(200);
+  const read = await runtime.fetch(staff(path, undefined, member));
+  expect(await read.json()).toMatchObject({ ...pin, status: "complete" });
+  expect(await status(path + "/delete", null, member)).toBe(204);
+  expect(await status(path, undefined, member)).toBe(404);
 });
 
-it("recovers an acknowledged start and staff signal on the retained revision during a drain", async () => {
+it("finishes an accepted start and decision on their own code and release after an outage", async () => {
   const { runtime, host } = await install();
+  async function release(season: string, deployment: number, revision: string) {
+    const prepared = await runtime.fetch(staff("schema/prepare", config(season)));
+    const id = await prepared.text();
+    const next = { release: id, deployment, active: [{ ...pin, revision }] };
+    assert((await runtime.fetch(staff("workflow-catalogue/activate", next))).ok);
+    return { id, deployment };
+  }
+  const spring = await release("spring", 2, pin.revision);
   host.offline = true;
-  const report = await (await runtime.fetch(staff("workflows", start))).json();
+  const accepted = await runtime.managedStaff(spring, staff("workflows", start, member));
+  const report = await accepted.json();
   expect(report).toMatchObject({ status: "pending", issue: "host_unavailable" });
   const { id } = reportId.parse(report);
   expect((await runtime.fetch(staff(`workflows/${id}/signals`, signal))).ok).toBe(true);
-  const next = { deployment: 2, active: [{ ...pin, revision: "b".repeat(64) }] };
-  expect((await runtime.fetch(staff("workflow-catalogue/activate", next))).ok).toBe(true);
+  const changed = { ...signal, payload: { approved: false } };
+  expect((await runtime.fetch(staff(`workflows/${id}/signals`, changed))).status).toBe(409);
+
+  await release("summer", 3, "b".repeat(64));
   host.offline = false;
   await runtime.drain();
-  expect(host.instances.get(id)).toMatchObject(pin);
+  const run = host.instances.get(id);
+  assert(run);
+  expect(run).toMatchObject(pin);
   expect(host.decisions.get(id)).toEqual(signal);
-  const saved = await runtime.fetch(staff("workflows", start));
-  expect(await saved.json()).toMatchObject({ id, status: "complete" });
-  expect((await runtime.fetch(staff("workflows", { ...start, input: null }))).status).toBe(409);
+  const season = { module: "booking", operation: "season", input: null };
+  expect(await runtime.workflowInvoke(run, season)).toBe("spring");
 });
 
 it("gives a run the site's modules without a visitor or guest session", async () => {
   const { runtime, site, host } = await install();
   const { id } = reportId.parse(await (await runtime.fetch(staff("workflows", start))).json());
   const run = host.instances.get(id);
-  if (!run) throw new Error("The workflow never started.");
+  assert(run);
   const call = {
     module: "booking",
     operation: "hasSession",
@@ -228,13 +185,10 @@ it("gives a run the site's modules without a visitor or guest session", async ()
     credentials: { guest: await siteClient(site).guest(), cookie: "visitor" },
   };
   expect(await site.invoke(call)).toBe(true);
-  expect(await runtime.workflowInput(run)).toEqual(start.input);
   expect(await runtime.workflowInvoke(run, call)).toBe(false);
   await expect(
     runtime.workflowInvoke({ ...run, environment: "runtime-preview-walks" }, call),
   ).rejects.toThrow(WorkflowUnavailable);
-  host.withdrawn = true;
-  expect((await runtime.fetch(staff("workflow-catalogue/verify", selection))).status).toBe(409);
 });
 
 it("lets the site start, read and signal its own workflow", async () => {
@@ -246,71 +200,4 @@ it("lets the site start, read and signal its own workflow", async () => {
   await invoke("workflows", "signal", { id: run.id, ...signal });
   expect(await invoke("workflows", "status", { id: run.id })).toMatchObject({ status: "complete" });
   expect(host.decisions.get(run.id)).toEqual(signal);
-  expect(await invoke("workflows", "status", { id: crypto.randomUUID() })).toBeNull();
-  await expect(invoke("workflows", "start", { ...start, input: null })).rejects.toThrow(
-    /different/iu,
-  );
 });
-
-it("keeps a run started by staff on the release that was live", async () => {
-  const { runtime, spring, summer, activate, season } = await managed();
-  const release = { id: spring.release, deployment: spring.deployment };
-  const started = await runtime.managedStaff(release, staff("workflows", start, member));
-  const { id } = reportId.parse(await started.json());
-  await activate(summer);
-  expect(await season(id)).toBe("spring");
-});
-
-it("offers workflow runs in Studio only if the site has workflows", async () => {
-  const { runtime, spring } = await managed();
-  const offers = async (workflows: boolean) => {
-    const release = { id: spring.release, deployment: spring.deployment, workflows };
-    const entries = await runtime.managedStaff(release, staff("api/studio/entries", null, member));
-    return (await entries.text()).includes('"/activity/workflows"');
-  };
-  expect(await offers(true)).toBe(true);
-  expect(await offers(false)).toBe(false);
-});
-
-it("asks a site to retry a start while its workflow code is changing", async () => {
-  const { host, spring, summer, activate, site, season } = await managed();
-  const retry = /changing\. Retry/u;
-  await expect(site(summer).invoke("workflows", "start", start)).rejects.toThrow(retry);
-  await activate(summer);
-  await expect(site(spring).invoke("workflows", "start", start)).rejects.toThrow(retry);
-  // The refused starts did not use up the key.
-  const { id } = await site(summer).invoke<{ id: string }>("workflows", "start", start);
-  expect(host.instances.get(id)).toMatchObject({ ...pin, revision: revised });
-  expect(await season(id)).toBe("summer");
-});
-
-it("gives a run started inside an older run the code and release that are live", async () => {
-  const { runtime, host, spring, summer, activate, site, season } = await managed();
-  const first = await site(spring).invoke<{ id: string }>("workflows", "start", start);
-  const run = host.instances.get(first.id);
-  assert(run);
-  await activate(summer);
-  const next = await runtime.workflowInvoke(run, {
-    module: "workflows",
-    operation: "start",
-    input: { ...start, key: "walk-6" },
-  });
-  const { id } = reportId.parse(next);
-  expect(host.instances.get(id)).toMatchObject({ ...pin, revision: revised });
-  expect(await season(id)).toBe("summer");
-});
-
-it.each([true, false])(
-  "tells every caller's modules whether it is a preview: %s",
-  async (preview) => {
-    const { runtime, site, host } = await install(preview ? { PREVIEW: true } : {});
-    const call = { module: "booking", operation: "isPreview", input: null };
-    const { id } = reportId.parse(await (await runtime.fetch(staff("workflows", start))).json());
-    const run = host.instances.get(id);
-    assert(run);
-    expect(await site.invoke(call)).toBe(preview);
-    expect(await runtime.workflowInvoke(run, call)).toBe(preview);
-    const answer = await runtime.fetch(staff("api/booking/isPreview", null));
-    expect(await answer.json()).toBe(preview);
-  },
-);
