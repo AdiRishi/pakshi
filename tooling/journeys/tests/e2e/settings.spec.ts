@@ -52,6 +52,16 @@ export async function text({ settings }: Pick<Client<typeof config>, "settings">
 }
 `;
 
+/** Saves the settings again while Vite replaces its server, when Cloudflare's plugin is not watching. */
+const savesWhileClosing = `{
+  name: "saves-while-closing",
+  async closeServer() {
+    if (!existsSync("next.vars")) return;
+    renameSync("next.vars", ".dev.vars");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  },
+}`;
+
 test("a clinic's own provider key works in server code and never leaves it", async ({
   createSite,
   page,
@@ -142,9 +152,9 @@ test("a clinic's own provider key works in server code and never leaves it", asy
     stderr: expect.stringMatching(/Set PAKSHI_SITE_SMS_KEY[\s\S]*\.dev\.vars/u),
   });
 
-  const values = (key: string) =>
+  const values = (key: string, file = ".dev.vars") =>
     writeFile(
-      join(cwd, ".dev.vars"),
+      join(cwd, file),
       `PAKSHI_SITE_SMS_KEY=${key}\nPAKSHI_SITE_SMS_URL=${sms.url}\nPAKSHI_SITE_SMS_ON=true\n`,
     );
   const key = "clinic-key-3f9a";
@@ -180,13 +190,23 @@ test("a clinic's own provider key works in server code and never leaves it", asy
     expect(found).toEqual([]);
   }
 
+  await edit("vite.config.ts", (source) =>
+    source
+      .replace(/^/u, 'import { existsSync, renameSync } from "node:fs";\n')
+      .replace("plugins: [", `plugins: [${savesWhileClosing},`),
+  );
   await using live = await launch(cwd);
+  const usesKey = (used: string) =>
+    expect(async () => {
+      await live.staff.post("api/jobs/run", job());
+      expect(sms.texts).toContain(received("job", used));
+      expect(sms.texts).toContain(received("workflow", used));
+    }).toPass({ timeout: 20_000 });
   for (const rotated of ["clinic-key-77c2", "clinic-key-80d1", "clinic-key-91e4"]) {
     await values(rotated);
-    await expect(async () => {
-      await live.staff.post("api/jobs/run", job());
-      expect(sms.texts).toContain(received("job", rotated));
-      expect(sms.texts).toContain(received("workflow", rotated));
-    }).toPass({ timeout: 20_000 });
+    await usesKey(rotated);
   }
+  await values("clinic-key-c5d8", "next.vars");
+  await values("clinic-key-b1a6");
+  await usesKey("clinic-key-c5d8");
 });

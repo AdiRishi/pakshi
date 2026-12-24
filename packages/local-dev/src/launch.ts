@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
@@ -198,6 +198,12 @@ export async function launch({
     }).catch((error) => console.error("Cannot reload pakshi.config.ts", error));
   }
 
+  const readWorkerFiles = () =>
+    [localSettingsFile, "cloudflare.config.ts"]
+      .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""))
+      .join("\0");
+  let workerFiles = "";
+
   const listen = { host: "localhost", port: 0 };
   const server = built
     ? await vite.preview({ preview: listen })
@@ -206,10 +212,23 @@ export async function launch({
         plugins: [
           {
             name: "pakshi:site-config",
+            config: {
+              order: "pre",
+              handler() {
+                workerFiles = readWorkerFiles();
+              },
+            },
             configureServer: {
               order: "post",
               async handler(server) {
                 server.watcher.on("all", configChanged);
+                // While Vite replaces its server, Cloudflare's plugin misses a change to these files.
+                server.httpServer?.once("listening", () => {
+                  if (readWorkerFiles() === workerFiles) return;
+                  server
+                    .restart()
+                    .catch((error) => console.error("Cannot restart the site", error));
+                });
                 // Cloudflare restarts Vite when the Worker configuration changes.
                 await enqueue(async () => {
                   if (siteOrigin && needsSite(current.config)) await restart(current);
