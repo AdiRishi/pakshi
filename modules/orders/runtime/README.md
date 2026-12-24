@@ -42,6 +42,6 @@ Issue refunds through Payments. Only verified refund evidence changes `refunded`
 
 A full refund cancels a placed or packed order. After dispatch or collection, record physical returns separately. A partial refund leaves the fulfilment status unchanged.
 
-If the site tracks inventory, apply each `restoreStock` request once per `idempotencyKey`. For Commerce, pass `reference` as `quoteId`, plus `lines`, `reason`, and `idempotencyKey` to `restock`. Skip direct offers. Return an Effect failure until the inventory change succeeds. Run `drain()` periodically to retry pending work. Staff can see `stockPending` in both the list and the order.
+If the site tracks inventory, apply each `restoreStock` request once per `idempotencyKey`. For Commerce, pass `reference` as `quoteId`, plus `lines`, `reason`, and `idempotencyKey` to `restock`. Orders never asks for goods whose `stockedBy` is `null`. A request made while the host has no `restoreStock` waits until it does. Return an Effect failure until the inventory change succeeds. Run `drain()` periodically to retry pending work. Staff can see `stockPending` in both the list and the order.
 
 Back up `orders`, `orders_actions`, and `orders_refunds`. Exclude `orders_links` and invalidate old links after a restore. Follow the [host recovery procedure](../../../docs/operations/recovery.mdx#operator-procedure). Reconcile shipments, returns, and stock movements before resuming work. Replaying a payment can recreate a missing order but cannot reconstruct a handover.

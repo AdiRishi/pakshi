@@ -43,7 +43,7 @@ export const map: Orders.PaidOrder = {
     tax: 100,
     taxMode: "inclusive",
     giftCard: 0,
-    stockedBy: "commerce",
+    stockedBy: null,
   },
 };
 

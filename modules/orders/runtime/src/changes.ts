@@ -56,9 +56,8 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
     }
   });
 
-  function request(order: StaffOrder, change: OrderChange) {
-    return restoreStock ? encodeRestore(restoration(order, change)) : null;
-  }
+  const request = (order: StaffOrder, change: OrderChange) =>
+    encodeRestore(restoration(order, change));
 
   const update = Effect.fnUntraced(function* (input: OrderChange): Effect.fn.Return<OrderUpdate> {
     const decoded = decodeChange(input);
@@ -128,7 +127,7 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
     ];
     // Dispatch may have won since the payment check. Decide whether goods are
     // still in hand in the same batch that records the verified total.
-    if (refunded === amount && restoreStock) {
+    if (refunded === amount) {
       writes.push(
         db
           .prepare(`INSERT INTO orders_actions (order_id, revision, restore)
