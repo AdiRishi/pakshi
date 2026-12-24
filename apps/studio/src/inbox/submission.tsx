@@ -351,7 +351,6 @@ function Marks({ submission: { receipt, read, archived } }: { submission: Submis
   const openNext = useOpenNext(receipt);
 
   function setArchived(next: boolean) {
-    mark.mutate({ receipt, change: { archived: next } });
     const toast = toasts.add({
       title: t(next ? "inbox.archivedToast" : "inbox.restoredToast"),
       actionProps: {
@@ -362,6 +361,8 @@ function Marks({ submission: { receipt, read, archived } }: { submission: Submis
         },
       },
     });
+    // Opening the next request unmounts this one, which drops a callback passed to `mutate`.
+    mark.mutateAsync({ receipt, change: { archived: next } }).catch(() => toasts.close(toast));
     if (search.status !== "all") openNext().catch(reportError);
   }
 

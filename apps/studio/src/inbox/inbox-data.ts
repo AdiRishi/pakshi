@@ -5,6 +5,7 @@ import {
   useMutation,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -65,28 +66,39 @@ interface Mark {
   change: Partial<Pick<InboxItem, "read" | "archived">>;
 }
 
+function applyMark(client: QueryClient, { receipt, change }: Mark) {
+  client.setQueriesData<InfiniteData<InboxPage>>(
+    { queryKey: inboxKey },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) =>
+            item.receipt === receipt ? { ...item, ...change } : item,
+          ),
+        })),
+      },
+  );
+  client.setQueryData(
+    submissionQuery(receipt).queryKey,
+    (detail) => detail && { ...detail, ...change },
+  );
+}
+
 export function useMark() {
   const { t } = useTranslation();
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ receipt, change }: Mark) => api.mark(receipt, change),
     onMutate: ({ receipt, change }) => {
-      client.setQueriesData<InfiniteData<InboxPage>>(
-        { queryKey: inboxKey },
-        (data) =>
-          data && {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              items: page.items.map((item) =>
-                item.receipt === receipt ? { ...item, ...change } : item,
-              ),
-            })),
-          },
-      );
-      client.setQueryData(
-        submissionQuery(receipt).queryKey,
-        (detail) => detail && { ...detail, ...change },
+      const detail = client.getQueryData(submissionQuery(receipt).queryKey);
+      applyMark(client, { receipt, change });
+      return (
+        detail && {
+          ...(change.read !== undefined && { read: detail.read }),
+          ...(change.archived !== undefined && { archived: detail.archived }),
+        }
       );
     },
     onSuccess: (_result, { change }) =>
@@ -94,7 +106,9 @@ export function useMark() {
         client.invalidateQueries({ queryKey: unreadQuery.queryKey }),
         change.archived !== undefined && client.invalidateQueries({ queryKey: inboxKey }),
       ]),
-    onError: (error, { receipt }) => {
+    onError: (error, { receipt }, previous) => {
+      // Offline, the refetch below waits for the connection.
+      if (previous) applyMark(client, { receipt, change: previous });
       toasts.add({
         type: "error",
         title: t("inbox.markFailed"),
