@@ -33,14 +33,16 @@ export async function deleteProject(
 
   report("Taking the site offline.");
   await control.closeProject(project, by);
-  // A deployment can't go live any more, but it can still upload something.
+  // A deployment can still upload something. It can also bring the site back, if it was switching to
+  // its first release at that moment.
   await settled();
+  await control.closeProject(project, by);
 
   async function detachDomains() {
-    for (const hostname of await host.hostnames.list()) {
-      await host.hostnames.detach(hostname);
-      report(`Detached ${hostname}. Delete its CNAME and TXT records.`);
-    }
+    const hostnames = await host.hostnames.list();
+    if (!hostnames.length) return;
+    report(`Detaching ${hostnames.join(", ")}. Delete the CNAME and TXT records of each.`);
+    for (const hostname of hostnames) await host.hostnames.detach(hostname);
   }
 
   /** Ends the workflow runs that would wake up later. The ones that have ended expire. */

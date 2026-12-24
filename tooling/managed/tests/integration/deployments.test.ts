@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test, type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { projectService } from "@repo/cloud-releases";
 import { bundle, email, forms, media, seal } from "@repo/cloudflare-account";
@@ -44,7 +45,8 @@ async function releaseService(context: TestContext, project: string, others: str
   return {
     ...cloud,
     ask,
-    destroy: () => ask("deletion", { method: "POST", body: JSON.stringify({ by: "operator" }) }),
+    destroy: () =>
+      ask("deletion", { method: "POST", body: JSON.stringify({ by: "operator", operator: true }) }),
     send: (command: Schema.JsonObject, build: Uint8Array = new Uint8Array()) =>
       ask("deployments", {
         method: "POST",
@@ -188,7 +190,34 @@ await test("a deletion that stops anywhere goes on, and leaves nothing of the pr
   }
   assert.deepEqual([calls, requests], [[], []]);
   assert.deepEqual(ended, [JSON.stringify([run])]);
+  // The upload of a deployment that began before can end only now.
+  const upload = { command: "deploy", simulated: true, settings: {} };
+  assert.deepEqual(await send(upload, encodeBuild(build)), [{ error: "walks is being deleted." }]);
   assert.deepEqual(left(), others);
   assert.equal((await visit("walks-2", "/")).status, 200);
   await assert.rejects(control.current("walks"), /walks was deleted/u);
+});
+
+await test("a first deployment that is switching can't bring a deleted site back", async (context) => {
+  const service = await releaseService(context, "walks");
+  const { send, destroy, visit, account, control } = service;
+  const answer = account.visit;
+  let deletion: ReturnType<typeof destroy> | undefined;
+  // The control Worker has let the switch in, and asks the new site whether it works.
+  account.visit = async (name, request) => {
+    if (!deletion && name.startsWith("walks-site-")) {
+      deletion = destroy();
+      while (await control.current("walks").catch(() => null)) await sleep(20);
+    }
+    return answer(name, request);
+  };
+  const seen: number[] = [];
+  service.interrupt(async (path, send) => {
+    if (path.endsWith("/domains")) seen.push((await visit("walks", "/")).status);
+    return send();
+  });
+  const build = encodeBuild(seal("calendar", { modules: [media] }));
+  await send({ command: "deploy", simulated: true, settings: {} }, build);
+  assert.deepEqual((await deletion)?.at(-1), { result: { project: "walks" } });
+  assert.deepEqual(seen, [404]);
 });

@@ -1,6 +1,6 @@
 {
   "extends": "@repo/typescript-config/node.json",
-  "include": [".", "../scripts", "../tests"],
+  "include": [".", "../scripts", "../tests/*.ts"],
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "declaration": false,

@@ -6,9 +6,9 @@
     ".": "./container/main.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p container",
+    "typecheck": "tsc --noEmit && tsc -p container && tsc -p tests/integration",
     "image": "node scripts/image.ts",
-    "test": "node --test tests/**/*.test.ts"
+    "test": "node --test tests/*.test.ts && vitest run"
   },
   "dependencies": {
     "@repo/cloud-client": "workspace:*",
@@ -23,12 +23,15 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@repo/cloudflare-account": "workspace:*",
     "@repo/recovery-kit": "workspace:*",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

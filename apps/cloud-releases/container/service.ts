@@ -69,7 +69,7 @@ function explain(error: Error) {
   return `The release service failed. If it happens again, give the operator of this Pakshi Cloud the ID ${id}.\n${outcome ?? "Run the command again."}`;
 }
 
-const deletionRequest = z.strictObject({ by: z.string() });
+const deletionRequest = z.strictObject({ by: z.string(), operator: z.boolean() });
 
 /** A backup's database can take 20 minutes. */
 const longest = 30 * 60_000;
@@ -125,6 +125,8 @@ export function releaseServer({ project, internalName, release, operations, dest
   async function deploy(body: AsyncIterable<Uint8Array>, send: Send) {
     const { command, build } = await readRequest(body);
     checkOpen();
+    // Its upload can end after the deletion has looked for deployments.
+    if (deletion) throw new InvalidRequest(`${project} is being deleted.`);
     const change = toChange(command, build);
     if (waiting++)
       send({ progress: `Another deployment of ${project} is running. Waiting for it.` });
@@ -194,9 +196,9 @@ export function releaseServer({ project, internalName, release, operations, dest
   async function serve(request: IncomingMessage, response: ServerResponse) {
     if (request.url === "/deployments") return follow(response, (send) => deploy(request, send));
     if (request.url === "/deletion") {
-      const { by } = await read(request, deletionRequest);
+      const { by, operator } = await read(request, deletionRequest);
       // The operator is the one who can do something about an error of the host.
-      const describe = by === "operator" ? String : undefined;
+      const describe = operator ? String : undefined;
       return follow(response, (send) => erase(by, send), describe);
     }
     const command = findCommand(request, operations);

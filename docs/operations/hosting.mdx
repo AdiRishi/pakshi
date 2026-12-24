@@ -194,8 +194,9 @@ What stays:
 
 - **The name.** Nobody can create a project with it again, not even you, because its secrets come from its name. Pakshi Cloud also keeps the organization, who deleted the project and when.
 - **The accounts** of everyone who worked on it.
-- **Cloudflare's copies.** It can restore a database for up to 30 days while that exists, and doesn't say what happens to those copies when it's deleted. Workflow runs that had ended expire within 30 days.
-- **Your DNS records.** The command names each custom domain. Delete its CNAME and TXT records.
+- **The data, for up to seven days.** For that long, Cloudflare can [bring back a deleted database](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/). Whoever runs this Pakshi Cloud could do that. The files are gone at once.
+- **Workflow runs that had ended.** Cloudflare deletes them within 30 days.
+- **Your DNS records.** The command names the custom domains before it detaches them. Delete the CNAME and TXT records of each at your DNS provider.
 
 ## Connect a provider
 

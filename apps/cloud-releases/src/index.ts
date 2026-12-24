@@ -93,7 +93,7 @@ export class ProjectReleases extends DurableObject<Bindings> {
       const { by } = await request.json<{ by: string }>();
       const answer = await this.erase(
         deletion ?? { by, controlUrl: origin, failures: 0, startedAt: null },
-        by,
+        by === "operator",
       );
       return (
         answer ??
@@ -142,8 +142,8 @@ export class ProjectReleases extends DurableObject<Bindings> {
     return ended;
   }
 
-  /** Starts to delete the project, or follows the deletion that runs. */
-  private async erase(deletion: Deletion, by: string) {
+  /** Starts to delete the project, or follows the deletion that runs. An operator sees each error. */
+  private async erase(deletion: Deletion, operator: boolean) {
     const running = this.container.running ? deletion.startedAt : null;
     const startedAt = running ?? Date.now();
     await this.ctx.storage.put("deletion", { ...deletion, startedAt } satisfies Deletion);
@@ -151,7 +151,7 @@ export class ProjectReleases extends DurableObject<Bindings> {
     if (!(await this.start(deletion.controlUrl))) return null;
     return this.service.fetch("http://container/deletion", {
       method: "POST",
-      body: JSON.stringify({ by }),
+      body: JSON.stringify({ by: deletion.by, operator }),
     });
   }
 
@@ -160,12 +160,13 @@ export class ProjectReleases extends DurableObject<Bindings> {
     const { container, ctx } = this;
     // If this throws, the next alarm is already set.
     await ctx.storage.setAlarm(Date.now() + 60_000);
-    if (deletion.startedAt === null) {
-      const answer = await this.erase(deletion, deletion.by);
+    const state = container.running ? await this.state().catch(() => null) : null;
+    // The service can also be running without knowing of the deletion, if the request got lost.
+    if (deletion.startedAt === null || state?.deletion === null) {
+      const answer = await this.erase(deletion, false);
       await answer?.body?.cancel();
       return;
     }
-    const state = container.running ? await this.state().catch(() => null) : null;
     if (state?.deletion === "done") {
       await container.destroy();
       await ctx.storage.deleteAll();

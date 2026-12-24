@@ -279,10 +279,12 @@ it("lets an admin delete a project for good, and tells nobody else how far that 
   assert(route);
   await control.closeProject(project, by);
   expect(await env.RELEASES.get(routeKey(project))).toBeNull();
-  await expect(control.switchTo(project, route)).rejects.toMatchObject({ status: 404 });
+  await expect(control.switchTo(project, route)).rejects.toMatchObject({ status: 409 });
   expect(await (await send("/cloud/projects", owner.headers)).json()).toEqual([]);
   expect((await send(base + "api/jobs/list", owner.headers, {})).ok).toBe(false);
-  expect((await destroy(other.headers)).status).toBe(403);
+  const stranger = { Authorization: "Bearer stranger" };
+  for (const actor of [other.headers, stranger])
+    expect((await destroy(actor)).status).toBe((await destroy(actor, "unknown")).status);
   expect((await destroy(cli)).ok).toBe(true);
   expect(received.length).toBe(2);
 

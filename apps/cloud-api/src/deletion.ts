@@ -18,19 +18,26 @@ interface Bindings extends CloudBindings {
   DEPLOYMENTS: Pick<Fetcher, "fetch">;
 }
 
-/** Names whoever may delete the project. Once it's deleted, only they can ask how far that is. */
+/**
+ * Names whoever may delete the project. Once it's deleted, only they can ask how far that is.
+ * Everybody else gets the same answer as before, so nobody learns that it existed.
+ */
 async function deleter(request: Request, env: Bindings, project: string, operator: boolean) {
   if (operator) {
     const known = env.STAFF_DB.prepare("SELECT 1 FROM cloud_project WHERE project = ?");
-    if (await known.bind(project).first()) return "operator";
-    throw new CloudError(404, `There is no project ${project}.`);
+    if (!(await known.bind(project).first()))
+      throw new CloudError(404, `There is no project ${project}.`);
+    return { by: "operator", finished: (await findDeleted(env.STAFF_DB, project))?.finished };
   }
-  const deleted = await findDeleted(env.STAFF_DB, project);
-  if (!deleted) return (await authorizeProject(request, env, project, "manage")).account;
-  const { account } = await requireAccount(request, env);
-  if (account !== deleted.by)
-    throw new CloudError(403, `Missing manage permission for ${project}.`);
-  return account;
+  try {
+    const { account } = await authorizeProject(request, env, project, "manage");
+    return { by: account, finished: false };
+  } catch (refusal) {
+    const deleted = await findDeleted(env.STAFF_DB, project);
+    const session = deleted && (await requireAccount(request, env).catch(() => null));
+    if (!session || session.account !== deleted.by) throw refusal;
+    return deleted;
+  }
 }
 
 /** Has the release service delete a project. It answers with each step, and goes on by itself. */
@@ -38,9 +45,8 @@ export async function requestDeletion(request: Request, env: Bindings, operator:
   const { pathname } = new URL(request.url);
   const [, project] = /^\/cloud\/projects\/([^/]+)\/deletion$/u.exec(pathname) ?? [];
   if (project === undefined || request.method !== "POST") return;
-  const by = await deleter(request, env, project, operator);
-  if ((await findDeleted(env.STAFF_DB, project))?.finished)
-    return new Response(JSON.stringify({ result: { project } }) + "\n");
+  const { by, finished } = await deleter(request, env, project, operator);
+  if (finished) return new Response(JSON.stringify({ result: { project } }) + "\n");
   return env.DEPLOYMENTS.fetch(`${env.STAFF_ORIGIN}/${project}/deletion`, {
     method: "POST",
     body: JSON.stringify({ by }),
@@ -87,5 +93,6 @@ export async function closing(
     await finishDeletion(STAFF_DB, project);
     return new Response(null, { status: 204 });
   }
-  return new Response(`${project} was deleted.`, { status: 404 });
+  // A deployment takes this as an answer, and doesn't ask again.
+  return new Response(`${project} was deleted.`, { status: 409 });
 }
