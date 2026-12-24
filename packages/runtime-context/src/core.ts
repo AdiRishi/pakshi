@@ -13,6 +13,8 @@ import {
   Secrets,
   Site,
   SiteError,
+  Staff,
+  StaffError,
   staffOperation,
   Users,
   type CoreServices,
@@ -43,6 +45,19 @@ const callSite = Effect.fnUntraced(function* (handler: string, input: Json) {
     catch: (error) =>
       new SiteError({ message: error instanceof Error ? error.message : String(error) }),
   });
+});
+
+const moduleStaff = (module: string): Staff["Service"] => ({
+  allows: Effect.fnUntraced(function* (member, permission) {
+    const { allows } = yield* Invocation;
+    if (!allows)
+      return yield* new StaffError({ message: "This host cannot check a member's access here." });
+    return yield* Effect.tryPromise({
+      try: () => allows(member, `${module}.${permission}`),
+      catch: (error) =>
+        new StaffError({ message: error instanceof Error ? error.message : String(error) }),
+    });
+  }),
 });
 
 /** Runs the site's own handlers for events and schedules, as background jobs. */
@@ -234,6 +249,7 @@ export function coreServices({
       Context.add(Files, moduleFiles(files, module)),
       Context.add(Limiter, moduleLimiter(limiter, environment.id, module)),
       Context.add(Secrets, moduleSecrets(secrets, module, environment.mode)),
+      Context.add(Staff, moduleStaff(module)),
       Context.add(Jobs, jobs.forModule(module)),
     );
 }
@@ -242,6 +258,8 @@ export function coreServices({
 export interface Arrival {
   readonly waitUntil: (work: Promise<unknown>) => void;
   readonly callSite: Invocation["Service"]["callSite"];
+  /** Only a host that keeps staff accounts can answer. */
+  readonly allows?: Invocation["Service"]["allows"];
   readonly credentials?: Credentials | undefined;
   readonly staff?: StaffMember | null;
 }
@@ -256,7 +274,7 @@ export const arrive = <A, E>(
   effect: Effect.Effect<A, E, InvocationServices>,
   database: Database["Service"],
   services: Context.Context<never>,
-  { waitUntil, callSite: call, credentials = {}, staff = null }: Arrival,
+  { waitUntil, callSite: call, allows = null, credentials = {}, staff = null }: Arrival,
 ): Effect.Effect<A, E> =>
   Effect.gen(function* () {
     const { cookie, guest, address } = credentials;
@@ -283,7 +301,7 @@ export const arrive = <A, E>(
     };
     return yield* effect.pipe(
       Effect.provideService(Caller, caller),
-      Effect.provideService(Invocation, { callSite: call, after }),
+      Effect.provideService(Invocation, { callSite: call, allows, after }),
       Effect.ensuring(Effect.sync(() => waitUntil(Effect.runPromise(finish)))),
     );
   });

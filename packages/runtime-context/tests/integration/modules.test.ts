@@ -7,6 +7,7 @@ import {
   InvalidRelease,
   Invocation,
   operation,
+  Staff,
   staffOperation,
   staffRequest,
   Users,
@@ -122,6 +123,39 @@ it("starts a module after the one it needs, whatever order the site lists them i
     ),
   ).toBe("Rye: Rain");
   expect(release.permissions).toContainEqual({ id: "walks.manage", label: "Manage walks" });
+});
+
+const guides = defineModule({
+  name: "guides",
+  options: Schema.Struct({}),
+  permissions: { publish: { label: "Publish guides", includes: ["walks.manage"] } },
+  make: Effect.fnUntraced(function* () {
+    const { allows } = yield* Staff;
+    return {
+      site: {
+        approved: operation(Schema.String, Schema.Boolean, (member) => allows(member, "publish")),
+      },
+    };
+  }),
+});
+
+it("asks the host whether a member still holds the module's own permission", async () => {
+  const release = await open([guides]);
+  const approved = (member: string, from: Parameters<typeof release.invoke>[1]) =>
+    Effect.runPromise(
+      release.invoke({ module: "guides", operation: "approved", input: member }, from),
+    );
+  const allows = async (member: string, permission: string) =>
+    member === "ada" && permission === "guides.publish";
+  expect(await approved("ada", { ...visit, allows })).toBe(true);
+  expect(await approved("lee", { ...visit, allows })).toBe(false);
+  await expect(approved("ada", visit)).rejects.toThrow("cannot check");
+});
+
+it("opens an operation to a permission of another module that includes it", async () => {
+  const release = await open([walks], [weather, { today: "Rain" }], [guides]);
+  const found = release.findStaffOperation("/api/walks/cancel");
+  expect(found?.permissions).toEqual(["walks.manage", "guides.publish"]);
 });
 
 class First extends Context.Service<First, object>()("first/First") {}

@@ -43,3 +43,4 @@ export {
 } from "./operation.js";
 export { Secrets } from "./secrets.js";
 export { Environment, Site, SiteError } from "./site.js";
+export { Staff, StaffError } from "./staff.js";

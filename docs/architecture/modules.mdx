@@ -130,6 +130,7 @@ Every module can use these services.
 | `Site` | Events and hooks in site code. |
 | `Secrets` | Settings that the operator keeps on the host. |
 | `Limiter` | Cloudflare's rate limiter, against spam and abuse. |
+| `Staff` | Whether a staff member still holds one of the module's permissions. A job asks before it finishes something that a member approved earlier. |
 | `Environment` | The environment's ID and origin, and whether it is simulated. |
 | `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
 

@@ -12,9 +12,10 @@ import type { Limiter } from "./limiter.js";
 import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
 import type { Secrets } from "./secrets.js";
 import type { Environment, Site } from "./site.js";
+import type { Staff } from "./staff.js";
 
 /** Available to every module. */
-export type CoreServices = Database | Files | Jobs | Limiter | Secrets | Site | Environment;
+export type CoreServices = Database | Files | Jobs | Limiter | Secrets | Site | Staff | Environment;
 
 /** Stops a release before it goes live. Name the setting or field and how to fix it. */
 export class InvalidRelease extends Schema.TaggedError<
@@ -52,6 +53,12 @@ type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Id
   Needs[number]
 >;
 
+interface PermissionOptions {
+  readonly label: string;
+  /** Permissions of other modules that this work needs, such as "media.browse". */
+  readonly includes?: readonly string[];
+}
+
 interface ModuleDefinition<
   Options,
   Needs extends readonly Context.Service.Any[],
@@ -66,7 +73,7 @@ interface ModuleDefinition<
   readonly needs?: Needs;
   /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
   readonly provides?: Offers;
-  readonly permissions?: Readonly<Record<Permission, { readonly label: string }>>;
+  readonly permissions?: Readonly<Record<Permission, PermissionOptions>>;
   /** The first entry is migration 1. Append new ones and never edit an installed one. */
   readonly migrations?: readonly (readonly [string, ...string[]])[];
   /**
@@ -116,7 +123,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly name: string;
   readonly needs: readonly string[];
   readonly provides: readonly string[];
-  readonly permissions: Readonly<Record<string, { readonly label: string }>>;
+  readonly permissions: Readonly<Record<string, PermissionOptions>>;
   readonly migrations: readonly (readonly [string, ...string[]])[];
   readonly requiredFiles: string | null;
   readonly configure: (
