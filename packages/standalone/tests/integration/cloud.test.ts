@@ -16,7 +16,16 @@ import * as Schema from "effect/Schema";
 import { cloudflareAccount } from "./cloudflare.ts";
 import { bundle, records, seal, target, vault, writeVault } from "./host.ts";
 
-const config = { modules: [records({ bookings: { fields: { guest: { type: "text" } } } })] };
+/** A definition of 20 kB, which is four times what one variable can hold. */
+const fields = Object.fromEntries(
+  Array.from({ length: 70 }, (_, number) => [
+    "question" + number,
+    { type: "text", label: `Question ${number} on the page where guests book a guided walk` },
+  ]),
+);
+const config = {
+  modules: [records({ bookings: { fields }, enquiries: { fields }, reviews: { fields } })],
+};
 const publish = (name: string, build: ReleaseBuild["config"] = config) =>
   deploy({ ...bundle, mode: "simulated", settings: {}, build: seal(name, build) });
 const page = async (path: string) => (await fetch("https://walks.team.workers.dev" + path)).text();

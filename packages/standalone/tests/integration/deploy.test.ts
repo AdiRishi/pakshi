@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import * as Schema from "effect/Schema";
 
-import { account, forms, members, seal } from "./host.ts";
+import { account, forms, members, records, seal } from "./host.ts";
 
 await test("another checkout deploys with only the account's credentials, and visitors stay signed in", async (context) => {
   const { publish, page, site, call, operate, staffApi } = await account(context);
@@ -39,6 +39,31 @@ await test("another checkout deploys with only the account's credentials, and vi
   assert.equal(readFileSync(second.headerFile, "utf8"), readFileSync(first.headerFile, "utf8"));
   assert.equal((await staffApi("/modules")).status, 200);
   assert.partialDeepStrictEqual(await call("auth/currentUser", { cookie }), { email });
+});
+
+const readEntries = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      entries: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ fields: Schema.optionalKey(Schema.JsonObject) })),
+      ),
+    }),
+  ),
+);
+
+await test("Studio follows the order of the code, also when only the order changed", async (context) => {
+  const { publish, operate } = await account(context);
+  const text = { type: "text" };
+  const visits = (fields: Record<string, typeof text>) =>
+    publish(seal("visits", { modules: [records({ visits: { fields } })] }));
+  const shown = async () => {
+    const [group] = readEntries(await (await operate("studio/entries")).json());
+    return Object.keys(group?.entries?.[0]?.fields ?? {});
+  };
+  await visits({ time: text, patient: text, email: text });
+  assert.deepEqual(await shown(), ["time", "patient", "email"]);
+  await visits({ patient: text, time: text, email: text });
+  assert.deepEqual(await shown(), ["patient", "time", "email"]);
 });
 
 await test("simultaneous deployments take turns", async (context) => {

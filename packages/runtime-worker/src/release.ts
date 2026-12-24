@@ -32,7 +32,8 @@ export interface Bindings extends WorkflowBindings {
   readonly MODE?: string;
   readonly STAFF_PROJECT?: string;
   readonly STAFF_ORIGIN?: string;
-  readonly CONFIG: RuntimeConfig;
+  /** The only release of a local site. A deployed one saves its releases in the database. */
+  readonly CONFIG?: RuntimeConfig;
   readonly FILES: R2Bucket;
   readonly JOBS: JobQueue;
   readonly LIMITER: RateLimit;
@@ -98,7 +99,7 @@ export const decodeConfig = Schema.decodeUnknownSync(Schema.fromJsonString(Runti
 });
 
 async function readConfig(env: Bindings, id: string | undefined) {
-  if (!id) return env.CONFIG;
+  if (!id) return env.CONFIG ?? {};
   const saved = await env.DB.prepare("SELECT config FROM runtime_releases WHERE id=?")
     .bind(id)
     .first<string>("config");
@@ -237,7 +238,7 @@ export function migrateInstalled({ DB }: Bindings) {
 export async function prepare(env: Bindings, config: RuntimeConfig, current?: OpenRelease) {
   if (current) await checkDropped(env.DB, config);
   const { id, definition } = await releaseId(config);
-  // A new Runtime answers with the release in its bindings, which has no tables to settle yet.
+  // A new site answers with an empty release, which has nothing to settle.
   const live = current && (await markRan(env.DB, current.id)) ? current : undefined;
   // An abandoned release can have left rules that the live one does not have.
   if (live) await settleNow(env, live);
@@ -254,7 +255,7 @@ export async function prepare(env: Bindings, config: RuntimeConfig, current?: Op
   // From here the minute check would remove what this release has added.
   if (live) await markSettled(env.DB, live.id);
   await env.DB.prepare(`INSERT INTO runtime_releases (id,config) VALUES (?,?)
-    ON CONFLICT (id) DO UPDATE SET settled=0`)
+    ON CONFLICT (id) DO UPDATE SET config=excluded.config, settled=0`)
     .bind(id, definition)
     .run();
   return { id, config, env, release };
@@ -273,6 +274,11 @@ export async function liveRelease(env: Bindings): Promise<OpenRelease | undefine
     current = active;
   }
   return open(env, { id: current?.release });
+}
+
+/** The release of the newest deployment, also while that waits to be confirmed. */
+export async function newestRelease(env: Bindings) {
+  return open(env, { id: (await currentDeployment(env.DB))?.release });
 }
 
 const transition = Schema.decodeUnknownOption(

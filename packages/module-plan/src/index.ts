@@ -83,9 +83,13 @@ function canonical(value: Schema.Json): Schema.Json {
 
 const encode = Schema.encodeSync(Schema.toCodecJson(RuntimeConfig));
 
-/** Identifies a release by its contents. Cloudflare can reorder the keys of a JSON binding. */
+/**
+ * Identifies a release by its contents, whatever the order of its keys. The definition keeps
+ * their order, because Studio shows fields and questions in it.
+ */
 export async function releaseId(config: RuntimeConfig) {
-  const definition = JSON.stringify(canonical(encode(config)));
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(definition));
-  return { id: new Uint8Array(digest).toHex(), definition };
+  const encoded = encode(config);
+  const contents = new TextEncoder().encode(JSON.stringify(canonical(encoded)));
+  const digest = await crypto.subtle.digest("SHA-256", contents);
+  return { id: new Uint8Array(digest).toHex(), definition: JSON.stringify(encoded) };
 }

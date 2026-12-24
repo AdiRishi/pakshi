@@ -43,7 +43,7 @@ const shopModules = {
 } as const satisfies Record<keyof Shop, string>;
 
 interface Installation {
-  readonly CONFIG: RuntimeConfig;
+  readonly CONFIG?: RuntimeConfig;
   readonly STAFF_TOKEN?: string | undefined;
   readonly STAFF_ORIGIN?: string | undefined;
 }

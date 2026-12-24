@@ -56,6 +56,21 @@ interface Domain {
   readonly service: string;
 }
 
+/** Cloudflare refuses a variable of more than 5.1 kB. */
+const fits = ({ bindings = [] }: typeof Metadata.Type) =>
+  bindings.every(({ text, json }) => Buffer.byteLength(text ?? JSON.stringify(json) ?? "") <= 5120);
+
+/** Cloudflare gives the keys of a JSON variable in its own order. */
+function sorted(value: Schema.Json): Schema.Json {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (!(value instanceof Object)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, item]) => [key, sorted(item)]),
+  );
+}
+
 const success = (result: Schema.Json) =>
   Response.json({ success: true, errors: [], messages: [], result });
 const page = (result: readonly Schema.Json[]) =>
@@ -232,9 +247,13 @@ export function cloudflareAccount(context: TestContext) {
   }
 
   async function readUpload(body: Body) {
-    const metadata = body instanceof FormData ? body.get("metadata") : null;
-    const text = metadata instanceof Blob ? await metadata.text() : metadata;
-    return Schema.decodeUnknownSync(Schema.fromJsonString(Metadata))(text);
+    const part = body instanceof FormData ? body.get("metadata") : null;
+    const text = part instanceof Blob ? await part.text() : part;
+    const metadata = Schema.decodeUnknownSync(Schema.fromJsonString(Metadata))(text);
+    const bindings = metadata.bindings?.map((binding) =>
+      binding.json === undefined ? binding : { ...binding, json: sorted(binding.json) },
+    );
+    return { ...metadata, ...(bindings && { bindings }) };
   }
   const live = ({ split }: Script) =>
     split.toSorted((a, b) => b.percentage - a.percentage)[0]?.version_id ?? "";
@@ -265,6 +284,7 @@ export function cloudflareAccount(context: TestContext) {
       const version = randomUUID();
       const versions = script?.versions ?? new Map<string, typeof Metadata.Type>();
       const metadata = await readUpload(body);
+      if (!fits(metadata)) return failure(400, 10_000);
       versions.set(version, metadata);
       const next = {
         links: link(metadata),
@@ -301,7 +321,9 @@ export function cloudflareAccount(context: TestContext) {
         );
       case "versions": {
         const version = randomUUID();
-        script.versions.set(version, await readUpload(body));
+        const metadata = await readUpload(body);
+        if (!fits(metadata)) return failure(400, 10_000);
+        script.versions.set(version, metadata);
         return success({ id: version, number: script.versions.size });
       }
       case "deployments":

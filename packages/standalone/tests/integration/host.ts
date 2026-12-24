@@ -136,7 +136,7 @@ export function records(
   collections: Record<
     string,
     {
-      fields: Record<string, { type: string; key?: string }>;
+      fields: Record<string, { type: string; key?: string; label?: string }>;
       unique?: readonly (readonly string[])[];
     }
   >,
