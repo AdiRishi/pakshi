@@ -71,7 +71,7 @@ export const en = {
     changed: "Password changed. Sign in with your new password.",
     inviteTitle: "Accept your invitation",
     inviteHelp: "Create your staff account for this site.",
-    inviteReturning: "Use the account you already have on this site.",
+    inviteReturning: "Use the account you already have.",
     kind: "Account",
     newAccount: "New account",
     existingAccount: "Existing account",
