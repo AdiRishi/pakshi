@@ -119,7 +119,7 @@ The buyer confirms, and the site calls `site.checkout.confirm({ quoteId: quote.i
 
 If a buyer has two tabs open and accepts a different quote in each, only the first acceptance for that cart purchase can succeed. The Runtime must record acceptance and claim the purchase atomically.
 
-Before opening a payment page, Checkout saves the accepted cart and quote in private storage that survives a [database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore). The same rule applies before Checkout spends gift credit on a zero balance. If that write fails, the purchase stays pending on the original quote.
+The database holds the only copy of the accepted quote. After a [database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore), an operator compares later payments with the provider.
 
 ## Fulfil the purchase
 

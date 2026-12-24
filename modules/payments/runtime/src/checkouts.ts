@@ -3,8 +3,6 @@ import type { PaymentSession } from "@pakshi/payment-service";
 import { Attempt, Terms, type PurchaseKey } from "@repo/checkout";
 import { Schema } from "effect";
 
-import * as Recovery from "./recovery.js";
-
 export type Database = Pick<D1Database, "prepare" | "batch">;
 export const leaseMillis = 30_000;
 const encodeTerms = Schema.encodeSync(Schema.fromJsonString(Terms));
@@ -75,7 +73,10 @@ const availablePeriod = `NOT EXISTS (
     )
 )`;
 
-export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
+/** Stands in for the provider's references when gift credit covers the whole sale. */
+export const creditReceipt = (checkoutId: string) => "credit:" + checkoutId;
+
+export function makeCheckouts(db: Database) {
   async function find(checkoutId: string) {
     return decodeRow(
       await db
@@ -86,7 +87,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
     );
   }
 
-  async function lookup({ buyer, idempotencyKey }: PurchaseKey) {
+  async function byKey({ buyer, idempotencyKey }: PurchaseKey) {
     return decodeRow(
       await db
         .prepare(`SELECT ${columns} FROM payments_checkouts
@@ -96,17 +97,14 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
     );
   }
 
-  function reservation(attempt: Attempt, source?: Recovery.Snapshot | "hold") {
+  function reservation(attempt: Attempt, accepted: "hold" | null = null) {
     const { checkoutId, buyer, idempotencyKey, provider, merchant, terms, createdAt } = attempt;
-    const restored = source === "hold" ? null : source;
-    const receipt = restored && terms.amount === 0 ? Recovery.creditReceipt(checkoutId) : null;
-    const renewal = !source && terms.fulfilment.kind === "pass" && terms.fulfilment.agreementId;
-    const guard = source === "hold" ? "changes() = 1" : renewal ? availablePeriod : "true";
-    const status = receipt ? "paid" : restored ? "pending" : "creating";
+    const renewal = terms.fulfilment.kind === "pass" && terms.fulfilment.agreementId;
+    const guard = accepted ? "changes() = 1" : renewal ? availablePeriod : "true";
     return db
       .prepare(`INSERT INTO payments_checkouts
-      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, due_at, status, session_id, payment_id)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
+      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, due_at, status)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'creating' WHERE ${guard}
       ON CONFLICT (buyer, idempotency_key) DO NOTHING`)
       .bind(
         checkoutId,
@@ -117,32 +115,13 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
         encodeTerms(terms),
         createdAt,
         // The buyer's request opens a new session. Recovery steps in only if that request dies.
-        status === "creating" ? createdAt + leaseMillis : 0,
-        status,
-        receipt ?? restored?.sessionId ?? null,
-        receipt,
+        createdAt + leaseMillis,
       );
   }
 
-  async function insert(attempt: Attempt, restored?: Recovery.Snapshot) {
-    await reservation(attempt, restored).run();
-    return lookup(attempt);
-  }
-
-  async function byKey(scope: PurchaseKey) {
-    const row = await lookup(scope);
-    if (row) return row;
-    const saved = await Recovery.byKey(attempts, scope);
-    return saved && insert(saved.attempt, saved);
-  }
-
-  async function byId(checkoutId: string, authorized: (attempt: Attempt) => boolean) {
-    const row = await find(checkoutId);
-    if (row) return authorized(row) ? row : null;
-    const saved = await Recovery.byId(attempts, checkoutId);
-    if (!saved || !authorized(saved.attempt)) return null;
-    const restored = await insert(saved.attempt, saved);
-    return restored?.checkoutId === checkoutId && authorized(restored) ? restored : null;
+  async function insert(attempt: Attempt) {
+    await reservation(attempt).run();
+    return byKey(attempt);
   }
 
   async function claim(checkoutId: string, now: number) {
@@ -158,7 +137,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   }
 
   async function begin(row: Checkout) {
-    const receipt = row.terms.amount === 0 ? Recovery.creditReceipt(row.checkoutId) : null;
+    const receipt = row.terms.amount === 0 ? creditReceipt(row.checkoutId) : null;
     const result = await db
       .prepare(`UPDATE payments_checkouts SET status = ?1, session_id = ?2, payment_id = ?2
       WHERE checkout_id = ?3 AND status = 'creating' AND lease = ?4`)
@@ -232,9 +211,7 @@ export function makeCheckouts(db: Database, attempts: Recovery.Attempts) {
   }
 
   return {
-    byId,
     byKey,
-    lookup,
     reservation,
     insert,
     claim,

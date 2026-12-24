@@ -24,7 +24,7 @@ The SDK exposes a browser action only when the checkout is ready. The adapter su
 
 The site creates an idempotency key when the buyer decides to purchase, and sends the same key after a double-click, a timeout, or a page reload. If the buyer deliberately buys the same thing again, that needs a new key. When a buyer accepts a quote, the quote itself identifies the attempt.
 
-1. **Save first.** The Runtime [verifies the buyer or guest](/system#how-a-request-identifies-its-caller) and claims the key in the database. In the same commit, it saves the checkout ID, the buyer, the recipient, the agreed terms, the presentation, and the merchant account. Before contacting the provider, the Runtime also preserves the attempt [outside the database that a restore can rewind](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
+1. **Save first.** The Runtime [verifies the buyer or guest](/system#how-a-request-identifies-its-caller) and claims the key in the database. In the same commit, it saves the checkout ID, the buyer, the recipient, the agreed terms, the presentation, and the merchant account.
 2. **Only one request contacts the provider.** If two requests arrive together, only the one that claimed the key goes ahead. Payments records the chosen endpoint and sends a stable reference derived from the checkout ID. It saves the provider's payment ID when available.
 3. **Check every retry.** The Runtime verifies the caller again. Knowing a key does not establish ownership. The Runtime rejects a reused key with different purchase details.
 

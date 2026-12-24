@@ -53,15 +53,15 @@ const strict = { onExcessProperty: "error" } as const;
 const getInput = Schema.decodeUnknownOption(Get, strict);
 const prepareInput = Schema.decodeUnknownOption(PrepareCart, strict);
 
-export const CartDetails = Schema.Struct({
+const CartDetails = Schema.Struct({
   market: Cart.fields.market,
   currency: Cart.fields.currency,
   lines: Cart.fields.lines,
   delivery: Cart.fields.delivery,
   discountCode: Cart.fields.discountCode,
 });
-export const details = Schema.fromJsonString(CartDetails);
-export const encodeDetails = Schema.encodeSync(details);
+const details = Schema.fromJsonString(CartDetails);
+const encodeDetails = Schema.encodeSync(details);
 const decodeCart = Schema.decodeUnknownSync(
   Schema.NullOr(
     Schema.Struct({
@@ -74,7 +74,7 @@ const decodeCart = Schema.decodeUnknownSync(
   ),
 );
 export const quoteTerms = Schema.fromJsonString(Quote);
-export const encodeTerms = Schema.encodeSync(quoteTerms);
+const encodeTerms = Schema.encodeSync(quoteTerms);
 const decodeQuote = Schema.decodeUnknownSync(
   Schema.NullOr(Schema.Struct({ terms: quoteTerms, customerId: DiscountInput.fields.customerId })),
 );

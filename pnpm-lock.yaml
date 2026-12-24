@@ -1209,9 +1209,6 @@ importers:
 
   cloud/store:
     dependencies:
-      '@repo/d1':
-        specifier: workspace:*
-        version: link:../../packages/d1
       '@repo/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -1601,9 +1598,6 @@ importers:
       '@repo/access-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/d1':
-        specifier: workspace:*
-        version: link:../../../packages/d1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2346,9 +2340,6 @@ importers:
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@repo/d1':
-        specifier: workspace:*
-        version: link:../../../packages/d1
       '@repo/orders-contract':
         specifier: workspace:*
         version: link:../contract
@@ -2490,9 +2481,6 @@ importers:
       '@repo/checkout':
         specifier: workspace:*
         version: link:../checkout
-      '@repo/d1':
-        specifier: workspace:*
-        version: link:../../../packages/d1
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2711,28 +2699,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  packages/d1:
-    dependencies:
-      '@effect/sql-d1':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../database
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3359,9 +3325,6 @@ importers:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
-      '@repo/d1':
-        specifier: workspace:*
-        version: link:../d1
       '@repo/email-provider':
         specifier: workspace:*
         version: link:../../providers/email

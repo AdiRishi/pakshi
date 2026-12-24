@@ -1,5 +1,4 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -97,27 +96,23 @@ it.effect("concurrent refund requests reserve the balance once until a pending r
   }),
 );
 
-it.effect(
-  "a lost refund reply reuses its original reference and creation time after a database restore",
-  () =>
-    Effect.gen(function* () {
-      const { merchant, config, request, payments, reversals } = yield* paid();
-      merchant.loseRefundReply = true;
-      expect(yield* payments.refund(request)).toEqual({ status: "pending", refunded: 0 });
-      const restored = makePayments({ ...config, db: env.RESTORED });
-      yield* restored.initialize();
-      yield* TestClock.adjust("1 hour");
-      expect(yield* restored.recover(audio)).toMatchObject({ status: "paid", refunded: 0 });
-      expect(yield* restored.refund({ ...request, idempotencyKey: "second" })).toEqual({
-        status: "excess",
-      });
-      yield* restored.drain();
-      expect(yield* restored.refund(request)).toEqual({ status: "succeeded", refunded: 800 });
-      expect(merchant.issued.size).toBe(1);
-      expect([...reversals.values()]).toMatchObject([
-        { checkoutId: request.checkoutId, refunded: 800 },
-      ]);
-    }),
+it.effect("a lost refund reply reuses its original reference and creation time", () =>
+  Effect.gen(function* () {
+    const { merchant, request, payments, reversals } = yield* paid();
+    merchant.loseRefundReply = true;
+    expect(yield* payments.refund(request)).toEqual({ status: "pending", refunded: 0 });
+    yield* TestClock.adjust("1 hour");
+    expect(yield* payments.recover(audio)).toMatchObject({ status: "paid", refunded: 0 });
+    expect(yield* payments.refund({ ...request, idempotencyKey: "second" })).toEqual({
+      status: "excess",
+    });
+    yield* payments.drain();
+    expect(yield* payments.refund(request)).toEqual({ status: "succeeded", refunded: 800 });
+    expect(merchant.issued.size).toBe(1);
+    expect([...reversals.values()]).toMatchObject([
+      { checkoutId: request.checkoutId, refunded: 800 },
+    ]);
+  }),
 );
 
 it.effect("no refund is final until a matching status read confirms the provider's result", () =>
@@ -165,28 +160,24 @@ it.effect(
     }),
 );
 
-it.effect(
-  "a full refund remains final across a restore and never spends the same money twice",
-  () =>
-    Effect.gen(function* () {
-      const { config, merchant, payments, request } = yield* paid();
-      const concurrent = yield* Effect.all(
-        Array.from({ length: 5 }, () => makePayments(config).refund(request)),
-        { concurrency: "unbounded" },
-      );
-      expect(concurrent.every(({ status }) => status === "pending" || status === "succeeded")).toBe(
-        true,
-      );
-      expect(yield* payments.refund(request)).toEqual({ status: "succeeded", refunded: 800 });
-      const restored = makePayments({ ...config, db: env.RESTORED });
-      yield* restored.initialize();
-      expect(yield* restored.recover(audio)).toMatchObject({ status: "paid", refunded: 800 });
-      expect(yield* restored.refund({ ...request, idempotencyKey: "another-refund" })).toEqual({
-        status: "excess",
-      });
-      expect(yield* restored.refund(request)).toEqual({ status: "succeeded", refunded: 800 });
-      expect(merchant.issued.size).toBe(1);
-    }),
+it.effect("concurrent full refunds spend the money once", () =>
+  Effect.gen(function* () {
+    const { config, merchant, payments, request } = yield* paid();
+    const concurrent = yield* Effect.all(
+      Array.from({ length: 5 }, () => makePayments(config).refund(request)),
+      { concurrency: "unbounded" },
+    );
+    expect(concurrent.every(({ status }) => status === "pending" || status === "succeeded")).toBe(
+      true,
+    );
+    expect(yield* payments.refund(request)).toEqual({ status: "succeeded", refunded: 800 });
+    expect(yield* payments.recover(audio)).toMatchObject({ status: "paid", refunded: 800 });
+    expect(yield* payments.refund({ ...request, idempotencyKey: "another-refund" })).toEqual({
+      status: "excess",
+    });
+    expect(yield* payments.refund(request)).toEqual({ status: "succeeded", refunded: 800 });
+    expect(merchant.issued.size).toBe(1);
+  }),
 );
 
 it.effect("a lost grant acknowledgement cannot hold up a verified refund", () =>

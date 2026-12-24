@@ -62,7 +62,7 @@ function localSource(db: Database): BackupSource {
       return { bookmark: "before-payment", sql: new Blob([dump.join("\n")]).stream() };
     },
     async readObject() {
-      assert.fail("A checkout backup must leave the private attempts bucket alone.");
+      assert.fail("A checkout backup has no objects.");
     },
   };
 }
@@ -110,17 +110,15 @@ export async function rehearsal(context: TestContext) {
           env: {
             DB: { type: "d1", id: "original" },
             RESTORED: { type: "d1", id: "restored" },
-            ATTEMPTS: { type: "r2", name: "attempts" },
           },
         },
       },
     ],
   });
   context.after(() => runtime.dispose());
-  const { DB, RESTORED, ATTEMPTS } = await runtime.getBindings<{
+  const { DB, RESTORED } = await runtime.getBindings<{
     DB: Database;
     RESTORED: Database;
-    ATTEMPTS: CheckoutOptions["attempts"];
   }>();
   const privateValue = crypto.randomUUID();
   await DB.batch([
@@ -142,7 +140,6 @@ export async function rehearsal(context: TestContext) {
   await merchant.initialize();
   const options = {
     db: DB,
-    attempts: ATTEMPTS,
     provider: merchant.provider,
     returnOrigin: siteOrigin,
     offers: {

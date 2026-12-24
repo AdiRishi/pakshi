@@ -27,7 +27,6 @@
     "@effect/vitest": "catalog:",
     "@pakshi/customers-runtime": "workspace:*",
     "@repo/access-contract": "workspace:*",
-    "@repo/d1": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

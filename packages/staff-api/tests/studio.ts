@@ -11,7 +11,6 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
-      ATTEMPTS: R2Bucket;
     }
   }
 }

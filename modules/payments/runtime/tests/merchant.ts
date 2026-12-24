@@ -15,8 +15,6 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
-      RESTORED: D1Database;
-      ATTEMPTS: R2Bucket;
     }
   }
 }
@@ -159,7 +157,6 @@ export const setup = Effect.fnUntraced(function* (options: FixtureOptions = {}) 
   const reversals = new Map<string, Payments.RefundedCheckout>();
   const config: Payments.PaymentsOptions = {
     db: env.DB,
-    attempts: env.ATTEMPTS,
     provider: merchant,
     fulfil: (checkout) =>
       Effect.sync(() => {

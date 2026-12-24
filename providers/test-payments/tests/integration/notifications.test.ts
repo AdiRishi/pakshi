@@ -28,7 +28,6 @@ async function shop(test: ReturnType<typeof makeTestPayments>) {
   const orders: PaidCheckout[] = [];
   const options = {
     db: env.DB,
-    attempts: env.ATTEMPTS,
     provider: test.provider,
     fulfil: (paid: PaidCheckout) =>
       Effect.sync(() => {
@@ -174,7 +173,7 @@ it("still returns the buyer to the Site if the webhook handler fails before acce
   });
 });
 
-it("reports cumulative refunds after restoring a lost reply from the private R2 history", async () => {
+it("reports cumulative refunds after a lost reply", async () => {
   const test = await setup({ settings: { refund: "lose-reply" } });
   const { payments, options, notify } = await shop(test);
   const sale = await Effect.runPromise(payments.start(order));
@@ -188,28 +187,23 @@ it("reports cumulative refunds after restoring a lost reply from the private R2 
   });
 
   const changes: RefundedCheckout[] = [];
-  const restored = makePayments({
+  const later = makePayments({
     ...options,
-    db: env.OTHER,
     provider: makeTestPayments(config).provider,
     onRefund: (refund) =>
       Effect.sync(() => {
         changes.push(refund);
       }),
   });
-  await Effect.runPromise(restored.initialize());
-  await Effect.runPromise(restored.recover(order));
-  await Effect.runPromise(restored.drain());
-  expect(await Effect.runPromise(restored.refund(partial))).toEqual({
+  expect(await Effect.runPromise(later.refund(partial))).toEqual({
     status: "succeeded",
     refunded: 300,
   });
+  await Effect.runPromise(later.drain());
   expect(
-    await Effect.runPromise(
-      restored.refund({ checkoutId, amount: 950, idempotencyKey: "balance" }),
-    ),
+    await Effect.runPromise(later.refund({ checkoutId, amount: 950, idempotencyKey: "balance" })),
   ).toEqual({ status: "succeeded", refunded: 1250 });
-  await Effect.runPromise(restored.drain());
+  await Effect.runPromise(later.drain());
   expect(changes).toMatchObject([
     { checkoutId, refunded: 300 },
     { checkoutId, refunded: 1250 },

@@ -10,7 +10,6 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/d1": "workspace:*",
     "@repo/database": "workspace:*"
   },
   "devDependencies": {

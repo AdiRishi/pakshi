@@ -9,7 +9,6 @@ declare global {
     interface Env {
       DB: D1Database;
       OTHER: D1Database;
-      ATTEMPTS: R2Bucket;
     }
   }
 }

@@ -5,7 +5,7 @@ export default workerTests({
     compatibilityDate: "2026-09-18",
     compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["DB"],
-    r2Buckets: ["MEDIA", "FORM_FILES", "PAYMENT_ATTEMPTS"],
+    r2Buckets: ["MEDIA", "FORM_FILES"],
     serviceBindings: { CALLBACK_SITE: "callback-site", CALLBACK_RELAY: "callback-relay" },
     workers: [
       {

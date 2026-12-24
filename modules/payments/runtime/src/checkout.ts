@@ -2,6 +2,7 @@ import type { AcceptResult } from "@pakshi/commerce-runtime";
 import type { PaymentPresentation } from "@pakshi/payment-service";
 import {
   Offer,
+  type Attempt,
   type CheckoutOffer,
   Terms,
   decodeInput,
@@ -12,13 +13,10 @@ import {
 } from "@repo/checkout";
 import { Clock, DateTime, Effect, Option, Schema } from "effect";
 
-import { cartRecovery, type CartInspection } from "./carts.js";
 import { fulfilment, type CheckoutModules, type FulfilmentOptions } from "./fulfilment.js";
 import { paymentRuntime, type Payments, type PaymentsOptions } from "./payments.js";
-import * as Recovery from "./recovery.js";
 
 export type { CheckoutPaid } from "./paid-events.js";
-export type { CartInspection } from "./carts.js";
 
 const name = Schema.NonEmptyString.check(Schema.isTrimmed());
 const label = name.check(Schema.isMaxLength(256));
@@ -29,7 +27,7 @@ const validLabel = Schema.is(label);
 const validPresentation = Schema.is(Terms.fields.presentation);
 
 export interface CheckoutOptions
-  extends Pick<PaymentsOptions, "attempts" | "provider" | "previousProviders">, FulfilmentOptions {
+  extends Pick<PaymentsOptions, "provider" | "previousProviders">, FulfilmentOptions {
   readonly offers: Readonly<Record<string, CheckoutOffer>>;
   readonly returnOrigin: string;
   readonly presentation?: PaymentPresentation;
@@ -64,7 +62,6 @@ export interface Checkout
   recover(
     input: PurchaseKey | Pick<ConfirmQuote, "buyer" | "quoteId">,
   ): Effect.Effect<CheckoutStatus | null>;
-  inspectCart(input: Pick<ConfirmQuote, "buyer" | "quoteId">): Effect.Effect<CartInspection | null>;
 }
 
 const directKey = ({ buyer, idempotencyKey }: PurchaseKey) => ({
@@ -93,13 +90,16 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const returnUrl = new URL(returnOrigin).href;
   const { customers, access, subscriptions, commerce, orders, events, fulfil, onRefund } =
     fulfilment(options);
-  const carts = cartRecovery({ commerce, customers, orders, access, attempts: options.attempts });
+  const release = ({ buyer, terms: { fulfilment } }: Attempt) =>
+    fulfilment.kind === "order" && !fulfilment.collection
+      ? Effect.asVoid(commerce.release({ buyer, quoteId: fulfilment.reference }))
+      : Effect.void;
   const { payments, checkouts, attempt, resume } = paymentRuntime({
     ...options,
-    carts,
     fulfil,
     onRefund,
     review: commerce.review,
+    release,
   });
 
   const initialize = Effect.fnUntraced(function* () {
@@ -217,16 +217,9 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
         },
       });
       if (!fresh) return { status: "unsupported" };
-      const reserved = yield* Effect.promise(() =>
-        Recovery.claimedCart(options.attempts, claim.buyer, quote),
-      );
-      if (!reserved) {
-        const accepted = yield* commerce.accept(claim, checkouts.reservation(fresh, "hold"));
-        if (accepted.status !== "accepted") return { status: "blocked", reason: accepted.status };
-      }
+      const accepted = yield* commerce.accept(claim, checkouts.reservation(fresh, "hold"));
+      if (accepted.status !== "accepted") return { status: "blocked", reason: accepted.status };
       row = yield* Effect.promise(() => checkouts.byKey(key));
-      if (!row && reserved) return { status: "blocked", reason: "conflict" };
-      if (!row && state === "held") row = yield* Effect.promise(() => checkouts.insert(fresh));
     }
     const order = row?.terms.fulfilment;
     if (
@@ -246,20 +239,9 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     yield* orders.drain();
     for (const hold of yield* commerce.dueHolds()) {
       const row = yield* Effect.promise(() => checkouts.byKey(quoteKey(hold)));
-      if (row?.status === "expired") yield* carts.release(row);
+      if (row?.status === "expired") yield* commerce.release(hold);
     }
     yield* events.drain();
-  });
-
-  const inspectCart = Effect.fnUntraced(function* (input: Pick<ConfirmQuote, "buyer" | "quoteId">) {
-    const key = quoteKey(input);
-    const row = yield* Effect.promise(() => checkouts.lookup(key));
-    if (row) return yield* carts.reconcile(row, "inspect");
-    const saved = yield* Effect.option(
-      Effect.tryPromise(() => Recovery.byKey(options.attempts, key)),
-    );
-    if (Option.isNone(saved)) return "evidence" as const;
-    return saved.value ? yield* carts.reconcile(saved.value.attempt, "inspect") : null;
   });
 
   return {
@@ -271,7 +253,6 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     initialize,
     start,
     confirm,
-    inspectCart,
     drain,
     status: payments.status,
     recover: (input) => payments.recover("quoteId" in input ? quoteKey(input) : directKey(input)),

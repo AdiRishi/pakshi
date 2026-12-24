@@ -5,6 +5,5 @@ export default workerTests({
     compatibilityDate: "2026-09-18",
     compatibilityFlags: ["nodejs_compat", "fetch_redirect_error"],
     d1Databases: ["DB"],
-    r2Buckets: ["ATTEMPTS"],
   },
 });
