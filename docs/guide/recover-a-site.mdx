@@ -108,6 +108,8 @@ Before it starts, it says which site the backup is from, whether the new one sen
 
 Jobs that waited at the time of the backup run again, and so does each schedule that was due since then. The command names them. Somebody can get an email twice. A site with more than 900 files takes longer, because Cloudflare limits how many it accepts in five minutes.
 
+**Files above 300 MB,** such as long videos, don't come back by themselves, because Cloudflare's API doesn't take them. The command lists each one, and the site works without them. Copy them into the bucket `marlow-dental-files` with [rclone](https://developers.cloudflare.com/r2/examples/rclone/), under the name that the command prints.
+
 If the command stops, read the message and run the same command again. It continues where it was. Until it has finished, `pakshi deploy` is refused. Afterwards, attach the [domain](/operations/domains) again if the site is new.
 
 ## Check what happened since

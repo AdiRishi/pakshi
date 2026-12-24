@@ -1,12 +1,12 @@
-import { chmodSync, mkdtempDisposableSync, writeFileSync, appendFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdtempDisposableSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { openRun } from "@repo/workflow-protocol";
 import { z } from "zod";
 
-import { requestLimit } from "./cloudflare.ts";
+import { largestFile, requestLimit } from "./cloudflare.ts";
 import { copyArchive } from "./index.ts";
 
 const tableRows = z.array(z.object({ name: z.string(), sql: z.string() }));
@@ -174,6 +174,7 @@ export async function openArchive(archive: string, environment: string) {
     chmodSync(database, 0o600);
     using db = new DatabaseSync(database, { enableForeignKeyConstraints: false });
     const woken = wake(db, environment);
+    const tooLarge = files.filter(({ path }) => statSync(path).size > largestFile);
     const sql = join(temporary.path, "database.sql");
     writeSql(db, sql);
     return {
@@ -182,9 +183,11 @@ export async function openArchive(archive: string, environment: string) {
       build,
       digest,
       isEmpty,
+      /** The files that somebody has to copy by hand, and where each is in the archive. */
+      tooLarge: tooLarge.map(({ key, path }) => ({ key, path: relative(directory, path) })),
       async load(store: LiveStore, progress: (line: string) => void) {
         const there = new Set((await store.listFiles()).map(({ key }) => key));
-        const missing = files.filter(({ key }) => !there.has(key));
+        const missing = files.filter((file) => !there.has(file.key) && !tooLarge.includes(file));
         const { requests, minutes } = requestLimit;
         if (missing.length)
           progress(

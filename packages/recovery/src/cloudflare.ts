@@ -74,6 +74,8 @@ class RefusedRequest extends Error {
  * leaves some of them to the deployment around a restore.
  */
 export const requestLimit = { requests: 900, minutes: 5 };
+/** Cloudflare's API takes no larger file, in bytes. */
+export const largestFile = 300_000_000;
 const sent: number[] = [];
 
 /** Sends a request that is safe to repeat. It stays below the limit and gets past a passing failure. */

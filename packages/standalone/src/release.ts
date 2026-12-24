@@ -71,7 +71,7 @@ export async function restoreSite(
 ) {
   const host = await openHost(target);
   using saved = await openArchive(archive, host.environment);
-  const { build, report, digest, deployment, jobs, runs, schedules } = saved;
+  const { build, report, digest, deployment, jobs, runs, schedules, tooLarge } = saved;
   const { createdAt, counts, objects, missing, identity } = report;
   // A test site stays one, also as a copy, and also if a second try leaves out the option.
   let test = simulated || report.mode === "simulated";
@@ -97,6 +97,12 @@ export async function restoreSite(
     ...(runs
       ? [
           `${plural(runs, "workflow run")} had not finished and can't go on. Start what is still needed again.`,
+        ]
+      : []),
+    ...(tooLarge.length
+      ? [
+          `Cloudflare's API takes no file above 300 MB. Copy these into the bucket ${target.name}-files yourself, as the guide explains:`,
+          ...tooLarge.map(({ key, path }) => `  ${path} in the backup, as ${key}`),
         ]
       : []),
     ...(missing.length ? [`The backup already lacked these files: ${missing.join(", ")}.`] : []),
