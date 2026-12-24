@@ -36,7 +36,7 @@ export function signedWebhooks(
       FROM test_payment_sessions WHERE merchant = ? AND id = ?
       AND status IN ('paid', 'cancelled', 'declined')`)
       .bind(merchant, body)
-      .first<PaymentNotice & { webhookKey: string }>();
+      .first<Extract<PaymentNotice, { sessionId: string }> & { webhookKey: string }>();
     if (!row) return null;
     const valid = await crypto.subtle.verify(
       "HMAC",

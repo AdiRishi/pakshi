@@ -248,7 +248,7 @@ it("rechecks even a repeated success callback against the merchant's current ord
   const body = JSON.stringify({ crypted_callback: "sample==" });
   const headers = new Headers({ "content-type": "application/json" });
   const notice = await provider.verify(body, headers);
-  if (!notice) throw new Error("Expected mIPS checkout pointer.");
+  if (!notice || !("sessionId" in notice)) throw new Error("Expected mIPS checkout pointer.");
   expect((await provider.read(purchase, notice.sessionId)).status).toBe("pending");
   routes.set(
     "/api/orders_management",

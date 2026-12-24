@@ -4,6 +4,7 @@ import type {
   PaymentRefund,
   PaymentRejection,
   PaymentRequest,
+  PaymentReversal,
   PaymentSession,
   RefundRequest,
 } from "@pakshi/payment-service";
@@ -111,9 +112,20 @@ export class Merchant implements PaymentProvider {
     session.current = { id, amount, currency, checkoutId, status: "paid", paymentId };
   }
 
+  async reversals(
+    _request: PaymentRequest,
+    _paymentId: string,
+  ): Promise<readonly PaymentReversal[]> {
+    return [];
+  }
+
   notice(checkoutId: string, sessionId = this.session(checkoutId).current.id) {
-    const body = " " + JSON.stringify({ checkoutId, sessionId, event: crypto.randomUUID() }) + "\n";
-    this.notices.set(body, { checkoutId, sessionId });
+    return this.announce({ checkoutId, sessionId });
+  }
+
+  protected announce(notice: PaymentNotice) {
+    const body = " " + JSON.stringify({ ...notice, event: crypto.randomUUID() }) + "\n";
+    this.notices.set(body, notice);
     return {
       provider: this.provider,
       merchant: this.merchant,
@@ -129,6 +141,8 @@ export class Merchant implements PaymentProvider {
 
 export class RefundingMerchant extends Merchant {
   readonly issued = new Map<string, { request: RefundRequest; result: PaymentRefund }>();
+  /** Refunds and disputes that started in the merchant's dashboard, by payment ID. */
+  readonly outside = new Map<string, PaymentReversal[]>();
   nextStatus: PaymentRefund["status"] | "rejected" = "succeeded";
   loseRefundReply = false;
   reported: Partial<PaymentRefund> = {};
@@ -138,7 +152,7 @@ export class RefundingMerchant extends Merchant {
       const previous = this.issued.get(request.reference);
       if (previous) {
         if (!Equal.equals(previous.request, request)) throw new Error("Different refund terms");
-        return previous.result;
+        return { ...previous.result, ...this.reported };
       }
       if (this.nextStatus === "rejected") return { status: this.nextStatus };
       const result: PaymentRefund = {
@@ -150,16 +164,33 @@ export class RefundingMerchant extends Merchant {
       };
       this.issued.set(request.reference, { request, result });
       if (this.loseRefundReply) throw new Error("Reply lost");
-      return result;
-    },
-    read: async (request: RefundRequest, refundId: string) => {
-      const item = this.issued.get(request.reference);
-      if (!item || item.result.id !== refundId || !Equal.equals(request, item.request)) {
-        throw new Error("Missing refund");
-      }
-      return { ...item.result, ...this.reported };
+      return { ...result, ...this.reported };
     },
   };
+
+  override async reversals(_request: PaymentRequest, paymentId: string) {
+    if (this.unavailable) throw new Error("The merchant is down");
+    const ours = Array.from(this.issued, ([reference, { result }]) => ({ reference, ...result }))
+      .filter((refund) => refund.paymentId === paymentId)
+      .map(({ id, reference, amount, status }): PaymentReversal => ({
+        id,
+        kind: "refund",
+        reference,
+        amount: this.reported.amount ?? amount,
+        status: this.reported.status ?? status,
+      }));
+    return [...ours, ...(this.outside.get(paymentId) ?? [])];
+  }
+
+  /** Records what staff or a bank did outside Pakshi, and returns the merchant's notice of it. */
+  reverse(checkoutId: string, reversal: Omit<PaymentReversal, "reference">) {
+    const { current } = this.session(checkoutId);
+    if (current.status !== "paid") throw new Error(current.status);
+    const { paymentId } = current;
+    const others = (this.outside.get(paymentId) ?? []).filter(({ id }) => id !== reversal.id);
+    this.outside.set(paymentId, [...others, { ...reversal, reference: null }]);
+    return this.announce({ paymentId });
+  }
 }
 
 type FixtureOptions = Partial<Pick<Payments.PaymentsOptions, "fulfil" | "onRefund">> & {

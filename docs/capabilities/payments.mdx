@@ -111,6 +111,22 @@ The Runtime acknowledges a verified webhook only after it has durably accepted t
 
 A successful acknowledgement can stop automatic retries. The same event can still arrive again through a duplicate delivery or a [manual resend](https://docs.stripe.com/webhooks#manual-retries). Reprocessing it must leave the original payment and fulfilment intact.
 
+## Refunds and disputes outside Pakshi
+
+Staff can refund a payment in the provider's dashboard, and a buyer's bank can dispute one. The provider reports both by webhook. The Runtime then reads every refund and dispute of that payment from the provider and records the ones it doesn't have. The same rules apply as for a refund in Studio. A full refund withdraws only this purchase's access, cancels an order that hasn't left, and returns the gift credit.
+
+| Dispute | What happens |
+| --- | --- |
+| Open | The customer keeps the purchase. Staff can't refund the disputed amount as well. Studio shows the payment as disputed. |
+| Won | Nothing changes, unless the dispute had already counted as lost. |
+| Lost | The disputed amount counts as refunded. |
+
+In rare cases, a bank [changes a lost dispute to won](https://docs.stripe.com/disputes/how-disputes-work). The amount then no longer counts as refunded, but a purchase that the loss reversed stays reversed. Studio tells staff, who can refund the customer or arrange a new purchase.
+
+An early inquiry from the bank takes no money, so Pakshi ignores it until it becomes a dispute. Stripe calls these warnings. Razorpay calls them the fraud and retrieval phases, and Pakshi records one of those only if the merchant loses. mIPS reports neither refunds nor disputes.
+
+A bank can send a confirmed refund back days later, for example when the account is closed. The refund then becomes `failed` and no longer counts as money returned. Studio shows it as declined, says that the bank sent the money back, and lets staff refund the payment again. If a full refund already reversed the purchase, it stays reversed. Pakshi doesn't grant the access again, reopen the order or take back the gift credit, because the customer is still owed the money.
+
 ## Test every adapter
 
 Before a site can use an adapter, it has to pass these cases for each kind of payment that it offers.
@@ -123,5 +139,8 @@ Before a site can use an adapter, it has to pass these cases for each kind of pa
 - The provider refuses the payment.
 - The bank rejects a delayed payment after the buyer has finished.
 - The buyer pays while the session is being closed.
+- Staff refund the payment in the provider's dashboard.
+- The buyer's bank opens a dispute, and the merchant wins or loses it.
+- The buyer's bank sends back a refund that the provider had confirmed.
 
 Run these cases with simulated providers and in each provider's own test environment. A simulation can only reproduce the behaviour its author anticipated.

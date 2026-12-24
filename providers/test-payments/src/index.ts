@@ -8,7 +8,7 @@ import {
 } from "@pakshi/payment-service";
 
 import { checkoutPage, decision, endpoints, privateHeaders, type Checkout } from "./checkout.ts";
-import { refundLedger, refundTable, type RefundOutcome } from "./refunds.ts";
+import { refundLedger, refundsOf, refundTable, type RefundOutcome } from "./refunds.ts";
 import { signedWebhooks, type Delivery, type Notify } from "./webhooks.ts";
 
 export interface TestPaymentsOptions {
@@ -123,6 +123,7 @@ export function makeTestPayments(options: TestPaymentsOptions) {
     ...account,
     capabilities,
     refunds: refundLedger(db, merchant, settings.refund),
+    reversals: (_request, paymentId) => refundsOf(db, merchant, paymentId),
     verify,
     find,
     async start(request) {

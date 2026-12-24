@@ -41,8 +41,7 @@ export interface PaymentsOptions extends Refunds.Options {
 /** `missing` means this database has no such checkout. `unreachable` means the merchant did not answer. */
 export type Reconciliation = CheckoutStatus | { readonly status: "missing" | "unreachable" };
 
-type Account = Pick<PaymentProvider, "provider" | "merchant">;
-export interface PaymentWebhook extends Account {
+export interface PaymentWebhook extends Checkouts.Account {
   readonly body: string;
   readonly headers: Parameters<PaymentProvider["verify"]>[1];
 }
@@ -88,7 +87,7 @@ export function paymentRuntime({
 }) {
   const checkouts = Checkouts.makeCheckouts(db);
   const providers = [provider, ...previousProviders];
-  const account = (key: Account) =>
+  const account = (key: Checkouts.Account) =>
     providers.find((item) => item.provider === key.provider && item.merchant === key.merchant);
   const refunds = Refunds.makeRefunds({ db, onRefund }, checkouts.find, account);
 
@@ -259,12 +258,20 @@ export function paymentRuntime({
   }: Pick<Attempt, "checkoutId">): Effect.fn.Return<Reconciliation> {
     const row = yield* Effect.promise(() => checkouts.find(checkoutId));
     if (!row) return { status: "missing" };
-    if (row.status === "paid") return yield* describe(row);
     const adapter = account(row);
     if (!adapter) return { status: "unreachable" };
+    if (row.status === "paid")
+      return (yield* refunds.sync(row, row.paymentId))
+        ? yield* describe(row)
+        : { status: "unreachable" };
     const found = yield* Effect.option(Effect.tryPromise(() => adapter.find(paymentRequest(row))));
     if (Option.isNone(found)) return { status: "unreachable" };
-    if (found.value) yield* record(row, found.value);
+    const session = found.value;
+    if (session?.status === "paid" && matches(row, session)) {
+      // Any drain can fulfil a paid checkout, so its refunds are saved first.
+      if (!(yield* refunds.sync(row, session.paymentId))) return { status: "unreachable" };
+    }
+    if (session) yield* record(row, session);
     const current = yield* Effect.promise(() => checkouts.find(checkoutId));
     return yield* describe(current ?? row);
   });
@@ -273,7 +280,11 @@ export function paymentRuntime({
     const adapter = account(event);
     if (!adapter) return false;
     const notice = yield* tryExternal(() => adapter.verify(event.body, event.headers));
-    if (!notice?.sessionId) return false;
+    if (!notice) return false;
+    if ("paymentId" in notice) {
+      const paid = yield* Effect.promise(() => checkouts.byPayment(adapter, notice.paymentId));
+      return paid?.status === "paid" ? yield* refunds.sync(paid, paid.paymentId) : false;
+    }
     const row = yield* Effect.promise(() => checkouts.find(notice.checkoutId));
     if (!row || account(row) !== adapter || (row.sessionId && row.sessionId !== notice.sessionId))
       return false;

@@ -151,6 +151,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
   expect(partial).toMatchObject({
     refunded: 200,
     status: "placed",
+    giftReturned: 0,
     balance: { attempts: [{ amount: 200 }] },
   });
   expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(true);
@@ -178,10 +179,9 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     stock: [{ onHand: 5 }],
   });
   expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(false);
-  expect((await api.orders.get({ orderId }))?.balance).toMatchObject({
-    full: true,
-    refunded: 1000,
-    nextKey: null,
+  expect(await api.orders.get({ orderId })).toMatchObject({
+    giftReturned: 300,
+    balance: { full: true, refunded: 1000, nextKey: null },
   });
 });
 

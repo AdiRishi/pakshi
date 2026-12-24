@@ -20,15 +20,16 @@ const acceptInput = Schema.decodeUnknownOption(Acceptance, { onExcessProperty: "
 const paymentInput = Schema.decodeUnknownOption(Payment);
 
 const quote = Schema.decodeUnknownSync(Schema.NullOr(Schema.Struct({ terms: quoteTerms })));
-const Review = Schema.Struct({
+const purchase = {
   terms: quoteTerms,
   state: Schema.NullOr(Schema.Literals(["held", "paid", "released"])),
   customerId: DiscountInput.fields.customerId,
-});
+};
+const Review = Schema.Struct({ ...purchase, giftReturned: Schema.Natural });
 const decodeReview = Schema.decodeUnknownSync(Schema.NullOr(Review));
 const result = Schema.decodeUnknownSync(
   Schema.Struct({
-    ...Review.fields,
+    ...purchase,
     revision: Quote.fields.revision,
     claimed: Schema.BooleanFromBit,
   }),
@@ -74,7 +75,10 @@ export function purchaseOperations(db: Database) {
     const { buyer, quoteId } = decoded.value;
     const row = yield* Effect.promise(() =>
       db
-        .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state FROM commerce_quotes q
+        .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state,
+          (SELECT coalesce(sum(delta),0) FROM commerce_gift_changes
+            WHERE quote_id=q.id AND kind='refund') AS giftReturned
+          FROM commerce_quotes q
           LEFT JOIN commerce_purchases p ON p.quote_id=q.id WHERE q.id=? AND q.buyer=?`)
         .bind(quoteId, buyer)
         .first(),

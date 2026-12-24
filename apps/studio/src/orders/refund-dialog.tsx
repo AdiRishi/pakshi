@@ -24,7 +24,7 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   const locale = useLocale();
   const client = useQueryClient();
   const { checkoutId, currency, balance } = sale;
-  const { refundable, giftCard } = saleTotals(sale);
+  const { refundable, giftCard, giftReturned } = saleTotals(sale);
   const [reviewedKey] = useState(balance?.nextKey);
   const [value, setValue] = useState(() => moneyInput(refundable, currency));
   const [checked, setChecked] = useState(false);
@@ -119,7 +119,7 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
           error={checked ? problem : undefined}
         />
       )}
-      {giftCard > 0 && (
+      {giftCard > giftReturned && (
         <p className="text-muted text-pretty">
           {t(full ? "orders.refund.giftCard" : "orders.refund.giftUnchanged", {
             amount: money(giftCard),

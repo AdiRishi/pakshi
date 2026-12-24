@@ -180,7 +180,9 @@ it.effect("a late payment for goods that have since sold can be refunded and nev
     });
     expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
 
-    const { balance } = (yield* checkout.staff.get({ checkoutId })) ?? {};
+    // The hold ended before the money came, so the card still has its credit.
+    const { giftCard, balance } = (yield* checkout.staff.get({ checkoutId })) ?? {};
+    expect(giftCard).toBe(0);
     if (!balance?.nextKey) throw new Error("Staff cannot refund");
     yield* checkout.refund({ checkoutId, idempotencyKey: balance.nextKey, amount: 2220 });
     yield* checkout.drain();

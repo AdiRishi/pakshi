@@ -97,6 +97,9 @@ await test("a later refund reverses the saved sale without reviving order links 
   ]) {
     assert.equal(report.counts[name], undefined);
   }
+  const final = { checkoutId, idempotencyKey: "remaining", amount: 900 };
+  assert.deepEqual(await run(checkout.refund(final)), { status: "succeeded", refunded: 1000 });
+
   const restored = await restore();
   assert.equal(await run(restored.customers.lookup("kim")), recipientId);
   assert.partialDeepStrictEqual(await run(restored.subscriptions.list("kim")), [
@@ -113,8 +116,10 @@ await test("a later refund reverses the saved sale without reviving order links 
     refunds: [{ refunded: 100 }],
   });
   assert.equal((await run(restored.orders.staff.update(pack))).status, "updated");
-  const final = { checkoutId, idempotencyKey: "remaining", amount: 900 };
-  assert.deepEqual(await run(restored.refund(final)), { status: "succeeded", refunded: 1000 });
+  assert.partialDeepStrictEqual(await run(restored.reconcile({ checkoutId })), {
+    status: "paid",
+    refunded: 1000,
+  });
   await run(restored.drain());
   assert.partialDeepStrictEqual(await run(restored.orders.staff.get({ orderId })), {
     status: "cancelled",

@@ -1,9 +1,10 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import type { PaymentSession } from "@pakshi/payment-service";
+import type { PaymentProvider, PaymentSession } from "@pakshi/payment-service";
 import { Attempt, Terms, type PurchaseKey } from "@repo/checkout";
 import { Schema } from "effect";
 
 export type Database = Pick<D1Database, "prepare" | "batch">;
+export type Account = Pick<PaymentProvider, "provider" | "merchant">;
 export const leaseMillis = 30_000;
 /** Stripe needs 30 minutes left on a new session. The rest covers a retry after a lost reply. */
 export const sessionMillis = 35 * 60_000;
@@ -91,6 +92,16 @@ export function makeCheckouts(db: Database) {
         .prepare(`SELECT ${columns} FROM payments_checkouts
       WHERE checkout_id = ?`)
         .bind(checkoutId)
+        .first(),
+    );
+  }
+
+  async function byPayment({ provider, merchant }: Account, paymentId: string) {
+    return decodeRow(
+      await db
+        .prepare(`SELECT ${columns} FROM payments_checkouts
+      WHERE provider = ? AND merchant = ? AND payment_id = ?`)
+        .bind(provider, merchant, paymentId)
         .first(),
     );
   }
@@ -234,6 +245,7 @@ export function makeCheckouts(db: Database) {
 
   return {
     byKey,
+    byPayment,
     reservation,
     insert,
     claim,

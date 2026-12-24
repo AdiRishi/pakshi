@@ -4,6 +4,7 @@ import {
   type PaymentRefund,
   type PaymentRejection,
   type PaymentRequest,
+  type PaymentReversal,
   type PaymentSession,
   type RefundRequest,
   supportsPayment,
@@ -55,6 +56,17 @@ function isOver(session: Stripe.Checkout.Session, intent: Stripe.PaymentIntent |
     session.status === "complete" &&
     (intent?.status === "requires_payment_method" || intent?.status === "canceled")
   );
+}
+
+const disputeOutcomes = new Map<string, PaymentRefund["status"]>([
+  ["lost", "succeeded"],
+  ["won", "failed"],
+  ["prevented", "failed"],
+]);
+
+function refundStatus({ status }: Stripe.Refund): PaymentRefund["status"] {
+  if (status === "succeeded") return status;
+  return status === "failed" || status === "canceled" ? "failed" : "pending";
 }
 
 function paymentIntentId(payment: Stripe.PaymentIntent | string | null) {
@@ -233,7 +245,6 @@ export function stripeProvider({
   ): Promise<PaymentRefund> {
     const refund = await stripe.refunds.retrieve(refundId);
     if (
-      !refundId ||
       refund.object !== "refund" ||
       refund.id !== refundId ||
       paymentIntentId(refund.payment_intent) !== payment.paymentId ||
@@ -244,19 +255,39 @@ export function stripeProvider({
     ) {
       throw new Error("Stripe refund mismatch.");
     }
-    const status =
-      refund.status === "succeeded"
-        ? "succeeded"
-        : refund.status === "failed" || refund.status === "canceled"
-          ? "failed"
-          : "pending";
     return {
       id: refund.id,
       paymentId: payment.paymentId,
       amount,
       currency: payment.currency,
-      status,
+      status: refundStatus(refund),
     };
+  }
+
+  function reversals({ currency }: PaymentRequest, paymentId: string) {
+    return forMerchant(async () => {
+      const found: PaymentReversal[] = [];
+      const add = (reversal: PaymentReversal, itsCurrency: string) => {
+        if (itsCurrency !== currency.toLowerCase()) throw new Error("Stripe reversal mismatch.");
+        found.push(reversal);
+      };
+      const query = { payment_intent: paymentId, limit: 100 };
+      for await (const refund of stripe.refunds.list(query)) {
+        const { id, amount, metadata } = refund;
+        const reference = metadata?.refund_reference ?? null;
+        add(
+          { id, kind: "refund", reference, amount, status: refundStatus(refund) },
+          refund.currency,
+        );
+      }
+      for await (const { id, amount, status, ...dispute } of stripe.disputes.list(query)) {
+        // A bank's early inquiry takes no money, and a refund can still settle it.
+        if (status.startsWith("warning_")) continue;
+        const outcome = disputeOutcomes.get(status) ?? "pending";
+        add({ id, kind: "dispute", reference: null, amount, status: outcome }, dispute.currency);
+      }
+      return found;
+    });
   }
 
   const provider: PaymentProvider = {
@@ -275,6 +306,7 @@ export function stripeProvider({
         return retrieve(request, sessionId);
       });
     },
+    reversals,
     async verify(body, headers) {
       const signature = headers.get("stripe-signature");
       if (!signature) return null;
@@ -310,6 +342,16 @@ export function stripeProvider({
             return null;
           }
           return { sessionId: session.id, checkoutId: session.client_reference_id };
+        }
+        case "charge.refunded":
+        case "refund.created":
+        case "refund.updated":
+        case "refund.failed":
+        case "charge.dispute.created":
+        case "charge.dispute.updated":
+        case "charge.dispute.closed": {
+          const paymentId = paymentIntentId(event.data.object.payment_intent);
+          return paymentId ? { paymentId } : null;
         }
         default:
           return null;
@@ -360,9 +402,6 @@ export function stripeProvider({
           );
           return "id" in refund ? readRefund(request, refund.id) : refund;
         });
-      },
-      read(request, refundId) {
-        return forMerchant(() => readRefund(request, refundId));
       },
     },
   };
