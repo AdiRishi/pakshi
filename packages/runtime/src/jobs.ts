@@ -59,10 +59,14 @@ export class Jobs extends Context.Service<
       key?: string,
     ) => Effect.Effect<Statement, JobError, Invocation>;
     /**
-     * Runs a job the queue gave up on again, under the same ID. `false` if none is waiting, as
-     * after staff have dismissed it or 30 days have passed. Send a new job then.
+     * Runs a job the queue gave up on again, under the same ID. That also works after staff have
+     * dismissed it or 30 days have passed. `false` if it is already running again.
      */
-    readonly retry: (id: string) => Effect.Effect<boolean, Error>;
+    readonly retry: <Payload>(
+      id: string,
+      job: Job<Payload>,
+      payload: Payload,
+    ) => Effect.Effect<boolean, Error>;
   }
 >()("runtime/Jobs") {}
 

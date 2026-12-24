@@ -167,7 +167,16 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
   }
 
   const forModule = (module: string): Jobs["Service"] => ({
-    retry: (id) => retry(id, module),
+    retry: Effect.fnUntraced(function* (id, { name, payload: codec }, payload) {
+      if (yield* retry(id, module)) return true;
+      const [running] = yield* run(
+        db.select({ id: failures.id }).from(failures).where(eq(failures.id, id)),
+      );
+      if (running) return false;
+      const value = yield* encode(name, codec, payload);
+      yield* enqueue(() => queue.send({ environment, id, module, name, payload: value }));
+      return true;
+    }),
     send: ({ name, payload: codec }, payload) =>
       Effect.flatMap(encode(name, codec, payload), (value) =>
         enqueue(() =>
@@ -245,7 +254,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
           UNION ALL SELECT NULL, 'saved', '', '', '' WHERE EXISTS (
             SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})
           UNION ALL SELECT NULL, 'failures', '', '', '' WHERE EXISTS (
-            SELECT 1 FROM jobs_failures WHERE failed_at <= ${expired})`,
+            SELECT 1 FROM jobs_failures WHERE failed_at <= ${expired} AND status = 'failed')`,
       ),
     );
     const found = (table: string) =>
@@ -280,7 +289,12 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       changes.push(
         db.delete(schedules).where(and(eq(schedules.module, module), eq(schedules.name, name))),
       );
-    if (found("failures")) changes.push(db.delete(failures).where(lte(failures.failedAt, expired)));
+    if (found("failures"))
+      changes.push(
+        db
+          .delete(failures)
+          .where(and(lte(failures.failedAt, expired), eq(failures.status, "failed"))),
+      );
     const [change, ...others] = changes;
     if (change) yield* batch([change, ...others]);
     if (started.length || found("saved"))
