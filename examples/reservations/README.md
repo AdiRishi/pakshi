@@ -16,7 +16,7 @@ In the Pakshi checkout, run the installed-site test.
 pnpm exec turbo run test --filter=@repo/journeys -- modules.spec.ts
 ```
 
-The test installs the host authoring package in a separate directory, outside the monorepo. The site receives the site client and the ID of the module. The trusted code stays on the host. After the test fills the seat, the Runtime rejects a changed migration 1. The test restores the approved code and restarts the site under a different SDK name. The second person waits, and the first reference still works. Staff then release the seat and the job gives it to the second person.
+The test installs the host authoring package in a separate directory, outside the monorepo. The site receives the site client and the ID of the module. The trusted code stays on the host. The first person gets the seat and the second one waits. Staff then release the seat in Studio and the job gives it to the second person.
 
 ## Use the module on another site
 
