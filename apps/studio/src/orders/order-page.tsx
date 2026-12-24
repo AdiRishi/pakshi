@@ -23,7 +23,6 @@ import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
 import { useSession } from "../session.ts";
-import { useOpens } from "../shell/entries.ts";
 import { ConfirmDialog, DispatchDialog, PackDialog, TrackDialog } from "./change-dialogs.tsx";
 import { Customer } from "./customer.tsx";
 import { orderQuery, useOrderSearch } from "./data.ts";
@@ -82,7 +81,6 @@ function Details({ order }: { order: Order }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const session = useSession();
-  const opens = useOpens();
   const [panel, setPanel] = useState<Panel>();
   const { orderId, number, status, terms, amount, currency, balance, createdAt } = order;
   const { delivery } = terms;
@@ -97,7 +95,7 @@ function Details({ order }: { order: Order }) {
     beforeHandover(status) &&
     (full || (balance && balance.pending > 0 && balance.pending + balance.refunded === amount));
   const canCancel = canManage && beforeHandover(status) && !cancelling;
-  const canRefund = balance?.nextKey && opens("/payments");
+  const canRefund = balance?.nextKey && can(session, "payments.refund");
   const next = canManage && !cancelling ? nextStep(status, delivery.kind) : undefined;
   const canReturn = canManage && returnable(order).length > 0;
 

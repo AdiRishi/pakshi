@@ -3,7 +3,7 @@ title: "Staff API"
 description: "Read and add records, press staff buttons and upload photos from the terminal"
 ---
 
-Use this when you want to see what the site saved, or fill a local site with sample data. It can do everything that Studio does. The examples continue [Bookings](/guide/bookings) and [Editable pages and photos](/guide/content).
+Use this when you want to see what the site saved, or fill a local site with sample data. It can do almost everything that Studio does. The examples continue [Bookings](/guide/bookings) and [Editable pages and photos](/guide/content).
 
 ## 1. Get access
 
@@ -18,6 +18,8 @@ call() { curl --silent --header "@$headerFile" --json "$2" "${staff}api/$1"; ech
 If your shell starts afresh for every command, put these lines before each one. The header allows everything, so never print it, copy it into code or send it to anyone.
 
 For a live site, `pakshi inspect` prints both, in any checkout with access to the Cloudflare account. [Change a live site](/guide/live-site) has the command. It saves the header in `.pakshi/deployments/`, which Git ignores. Everything you do on a live site is real, also the emails.
+
+A few calls answer that you have to sign in to Studio, such as giving someone access, refunding a payment or changing an order. Pakshi keeps who did these, and the header doesn't say who you are. Do them in Studio, or in a [test](/guide/testing), where `local.staff` is signed in as the owner.
 
 ## 2. See what there is
 

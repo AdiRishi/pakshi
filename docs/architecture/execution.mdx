@@ -112,7 +112,7 @@ export default defineSite({ collections, modules }, [
 | `order.changed` | Staff [change an order](/capabilities/checkout#tell-the-buyer-about-an-order), or the buyer gets money back. | `change`, which says what happened, and `order` as it was after that |
 | `visitor.deleted` | A visitor or staff [delete an account](/capabilities/identity#remove-the-sites-own-records). | `visitor.id`, and nothing else about the person |
 
-Every handler receives the whole `site` client that a page gets. It can read and write all of the site's records and start its workflows. It carries no visitor session. To report a failure, throw. Staff see the message, so keep a customer's details out of it.
+Every handler receives the whole `site` client that a page gets. It can read and write all of the site's records and start its workflows. It carries no visitor session. For a link in an email, `await site.url()` answers with the site's [main address](/operations/domains#choose-the-main-address). To report a failure, throw. Staff see the message, so keep a customer's details out of it.
 
 Add one method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. The Runtime calls it over a private connection. Do not route public requests to it. `pakshi build` refuses a site that declares handlers without it.
 

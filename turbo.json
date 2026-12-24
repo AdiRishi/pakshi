@@ -42,6 +42,10 @@
       "dependsOn": ["@repo/studio#build"],
       "outputs": ["dist/**"]
     },
+    "@repo/journeys#typecheck": {
+      "dependsOn": ["compile", "@pakshi/cli#build"],
+      "outputLogs": "errors-only"
+    },
     "@repo/journeys#test": {
       "dependsOn": ["preview-packages"],
       "passThroughEnv": ["CI"],

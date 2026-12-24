@@ -33,7 +33,7 @@ export function ShippingDialog({ region, method, onClose }: ShippingDialogProps)
       fields: {
         kind: method?.kind ?? "shipping",
         label: method?.label ?? "",
-        amount: method ? moneyInput(method.amount, currency) : "",
+        amount: moneyInput(method?.amount ?? 0, currency),
         freeAbove: method?.freeAbove === undefined ? "" : moneyInput(method.freeAbove, currency),
         active: method?.active ?? true,
       },

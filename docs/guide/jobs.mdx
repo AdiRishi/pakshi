@@ -60,6 +60,7 @@ export async function remind(site: Site, now: Date) {
       },
     },
   });
+  const list = new URL("/talks", await site.url());
   let failed = 0;
   for await (const talk of talks) {
     const time = talk.startsAt.toLocaleTimeString("en-GB", { timeZone, timeStyle: "short" });
@@ -71,7 +72,7 @@ export async function remind(site: Site, now: Date) {
         await site.email.send({
           to: email,
           subject: `Tomorrow: ${talk.title}`,
-          text: `See you tomorrow at ${time} for ${talk.title}.`,
+          text: `See you tomorrow at ${time} for ${talk.title}. All our talks: ${list}`,
         });
         const { status } = await site.data.signups.update(id, { changes: { reminded: true } });
         if (status !== "saved" && status !== "missing") failed++;
@@ -113,6 +114,8 @@ export async function tellEveryone(site: Site, talk: string, subject: string, te
   return { sent, failed };
 }
 ```
+
+A job has no request to take the address of the site from. `await site.url()` answers with the main address, such as `https://example.com`. It's the same one that your payments return to. On your computer, it's the local address.
 
 ## 3. Say when it runs
 

@@ -26,6 +26,8 @@ export function select<
     readonly default?: NoInfer<Choices>[number];
     /** What staff read for an option, as in `{ noShow: "Did not come" }`. */
     readonly optionLabels?: { readonly [Option in NoInfer<Choices>[number]]?: Label };
+    /** What staff read while nothing is chosen, such as "Everyone". */
+    readonly emptyLabel?: Label;
   },
 >(
   options: Choices,

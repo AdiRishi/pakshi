@@ -32,6 +32,16 @@ it("lets a member do what their permissions open and nothing else", async () => 
   });
 });
 
+it("lets a member who can only view payments look one up, but not refund it", async () => {
+  const { api, sell } = await shop(["payments.read"]);
+  const checkoutId = await sell();
+  expect((await api.payments("list", {})).items).toMatchObject([{ checkoutId, status: "paid" }]);
+  const idempotencyKey = (await api.payments("get", { checkoutId }))?.balance.nextKey ?? "";
+  await expect(
+    api.payments("refund", { checkoutId, amount: 200, idempotencyKey }),
+  ).rejects.toMatchObject({ status: 403 });
+});
+
 it("does not accept managed staff headers on a standalone deployment credential", async () => {
   const { operations, sell } = await shop([]);
   const checkoutId = await sell();

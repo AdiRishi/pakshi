@@ -307,7 +307,7 @@ A signed-in buyer can see their own orders with `site.orders.list()`, newest fir
 
 ## Give the bookkeeper the numbers
 
-**Payments** and **Orders** in Studio each have a download button. The CSV file holds everything that the search and the filter find, not only the rows on the screen.
+**Payments** and **Orders** in Studio each have a download button. The CSV file holds everything that the search and the filter find, not only the rows on the screen. For Payments, a bookkeeper needs the permission to view payments, which doesn't let them refund one.
 
 | File | One row for | Use it to |
 | --- | --- | --- |
@@ -357,7 +357,7 @@ A listener writes, "I paid for Harbour Loop, but it's still locked." Staff open 
 | --- | --- |
 | **Who can open what** | Everything that a person can open or could, and why: they bought it, a pass opens it, or staff gave it. Filter by part of the address. |
 | **Passes** | Every pass with its end, for a site with Subscriptions. |
-| **Problem reports** | What visitors sent with [`site.access.reportProblem`](/audio-walks#report-a-locked-walk). It shows whether they could open it then and can now, whether the purchase they named was paid and delivered, and whose account it was bought for. |
+| **Problem reports** | What visitors sent with [`site.access.reportProblem`](/audio-walks#report-a-locked-walk). Filter by the support reference that they send you. The list shows whether they could open it then and can now, whether the purchase they named was paid and delivered, and whose account it was bought for. |
 
 If the purchase was paid but not delivered, [staff try again in Payments](/capabilities/payments#find-a-sale-that-was-not-delivered). If it went to another account, the listener has to sign in with that one.
 

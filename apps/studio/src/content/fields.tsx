@@ -135,18 +135,24 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
         </Field>
       );
     }
-    case "select":
+    case "select": {
+      const { options, required, emptyLabel } = input.field;
+      const empty = emptyLabel ? readLabel(emptyLabel) : t("content.noOption");
+      // Without a match, React would show the first real choice for one that a release removed.
+      const value = options.includes(input.value) ? input.value : "";
       return (
         <Field label={label} tag={tag} help={help} error={error}>
           {(control) => (
             <Select
               {...control}
               disabled={readOnly}
-              value={input.value}
+              value={value}
               onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
             >
-              <option value="">{t("content.noOption")}</option>
-              {input.field.options.map((option) => (
+              <option value="" disabled={required} hidden={required}>
+                {required ? t("content.chooseOption") : empty}
+              </option>
+              {options.map((option) => (
                 <option key={option} value={option}>
                   {optionName(input.field, option)}
                 </option>
@@ -155,6 +161,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
           )}
         </Field>
       );
+    }
     case "money":
       return (
         <UnitField

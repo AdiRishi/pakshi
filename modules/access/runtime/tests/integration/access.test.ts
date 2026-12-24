@@ -216,6 +216,9 @@ it.effect("staff see what a visitor reported for 30 days, or until they have dea
         checkoutId,
       },
     ]);
+    // Staff paste what the visitor sent, or type a part of it.
+    expect(yield* staff.findReports(` ${denied.reference.toUpperCase()} `)).toHaveLength(1);
+    expect(yield* staff.findReports("pk_unknown")).toEqual([]);
     yield* TestClock.setTime(now + 30 * 24 * 60 * 60 * 1000 - 1);
     yield* runSchedule("access", "delete-expired-reports");
     expect(yield* staff.reports()).toHaveLength(1);

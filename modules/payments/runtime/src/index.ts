@@ -130,12 +130,20 @@ export default defineModule({
   migrations,
   unfinished,
   permissions: {
+    read: {
+      label: { en: "View payments", fr: "Consulter les paiements" },
+      help: {
+        en: "See what each buyer paid for and got back, with their name, email address and phone number, and download the list.",
+        fr: "Voir ce que chaque acheteur a payé et ce qui lui a été remboursé, avec son nom, son adresse e-mail et son téléphone, et télécharger la liste.",
+      },
+    },
     refund: {
       label: { en: "Refund payments", fr: "Rembourser les paiements" },
       help: {
-        en: "View payments with the buyer's name, email address and phone number, and issue full or partial refunds, including gift card reversals.",
-        fr: "Consulter les paiements avec le nom, l'adresse e-mail et le téléphone de l'acheteur, et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
+        en: "Issue full or partial refunds, including gift card reversals, deliver a sale again and settle a payment by hand.",
+        fr: "Effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux, relancer la remise d'une vente et régler un paiement à la main.",
       },
+      needs: "read",
     },
   },
   layer: () =>
@@ -292,7 +300,7 @@ export default defineModule({
         screen("/payments", {
           label: { en: "Payments", fr: "Paiements" },
           icon: "money",
-          permission: "refund",
+          permission: ["read", "refund"],
         }),
       ],
       health: staff.health,
@@ -405,7 +413,7 @@ export default defineModule({
       ],
       staffHttp: {
         export: staffRequest({
-          permission: "refund",
+          permission: ["read", "refund"],
           run: (request) =>
             Effect.flatMap(decodePaymentExport(request), (query) =>
               exportPayments(staff.paid, query),
@@ -414,13 +422,13 @@ export default defineModule({
       },
       staff: {
         list: staffOperation({
-          permission: "refund",
+          permission: ["read", "refund"],
           input: PaymentList,
           output: PaymentPage,
           run: staff.list,
         }),
         get: staffOperation({
-          permission: "refund",
+          permission: ["read", "refund"],
           input: Sale,
           output: Schema.NullOr(PaymentDetail),
           run: ({ checkoutId }) => staff.get(checkoutId, source),

@@ -3,13 +3,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
+import { api, can, describeError } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { Alert } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
+import { useSession } from "../session.ts";
 import { Notice } from "./delivery-problem.tsx";
 
 type Outcome = SettleInput["outcome"];
@@ -29,6 +30,7 @@ function settlement(checkoutId: string, item: UnansweredItem, outcome: Outcome):
 export function Unanswered({ payment }: { payment: StaffPayment }) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const canSettle = can(useSession(), "payments.refund");
   const { checkoutId, currency, unanswered } = payment;
   const [choice, setChoice] = useState<{ item: UnansweredItem; outcome: Outcome }>();
   const amountOf = (item: UnansweredItem) =>
@@ -39,15 +41,19 @@ export function Unanswered({ payment }: { payment: StaffPayment }) {
         <Notice
           key={item.kind === "payment" ? item.kind : item.reference}
           title={t(`payments.unanswered.${item.kind}`, { amount: amountOf(item) })}
-          help={t(`payments.unanswered.${item.kind}Help`)}
+          help={t(
+            canSettle ? `payments.unanswered.${item.kind}Help` : "payments.unanswered.noAccess",
+          )}
         >
-          <div className="flex flex-wrap gap-2">
-            {outcomes[item.kind].map((outcome) => (
-              <Button key={outcome} onClick={() => setChoice({ item, outcome })}>
-                {t(`payments.unanswered.${outcome}.action`)}
-              </Button>
-            ))}
-          </div>
+          {canSettle && (
+            <div className="flex flex-wrap gap-2">
+              {outcomes[item.kind].map((outcome) => (
+                <Button key={outcome} onClick={() => setChoice({ item, outcome })}>
+                  {t(`payments.unanswered.${outcome}.action`)}
+                </Button>
+              ))}
+            </div>
+          )}
         </Notice>
       ))}
       {choice && (
