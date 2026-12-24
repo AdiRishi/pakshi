@@ -62,13 +62,15 @@ Each percentage calculation rounds half up to a minor unit. Commerce rejects tot
 For the integrated service, use [Checkout](../../payments/runtime/checkout.md). Keep the following operations in the Runtime. Commerce never contacts a payment provider. Use `{ kind: "order", reference: quote.id }` as the checkout fulfilment reference.
 
 1. After buyer confirmation, call `accept({ buyer, quoteId, customerId?, recipientId? })` with the identities used during preparation. A quote lasts 15 minutes or until the gift card expires, whichever comes first. An active price can change without invalidating the agreed amount. A new cart, variant, tax, or delivery revision requires a fresh review.
-2. An `accepted` result claims that cart and holds all physical units and gift credit in one D1 batch. A retry by the buyer returns the accepted quote even after the review deadline. `accepted({ buyer, quoteId })` reads the saved terms for a held or paid purchase. Use the quote ID as a stable purchase key across checkout retries.
+2. An `accepted` result claims that cart and holds all physical units and gift credit in one D1 batch. A retry by the buyer returns the accepted quote even after the review deadline. `review({ buyer, quoteId })` reads the saved terms and whether the purchase is held, paid or released. Use the quote ID as a stable purchase key across checkout retries.
 3. Only after payment verification, call `settle({ buyer, quoteId, checkoutId, amount, currency })`. It returns the saved quote for a matching payment, including on retry. A mismatch returns `null`. Settlement converts the holds into a sale. A zero balance needs explicit confirmation by the host before settlement.
 4. Use the returned lines and delivery terms for fulfilment. Retry fulfilment against the same checkout ID. Later catalogue edits leave those terms intact.
 
 ### Expiry and reversals
 
-After 30 minutes, `dueHolds()` lists purchases to reconcile with the payment system. An unanswered request or a passed deadline can still leave a payable session. Keep the hold while the outcome is uncertain. Only after confirmed expiry, call `release({ buyer, quoteId })`. A release frees the held units and credit and changes the cart revision. An old tab cannot reclaim the cart.
+Commerce has no deadline of its own. Payments decides when a checkout is closed. `release({ buyer, quoteId }, now)` returns D1 statements. Run them in the same batch, straight after the write that closes the checkout. They free the held units and credit and move the cart to a new revision, so an old tab cannot reclaim it.
+
+Each cart revision sells once. If a verified payment arrives after a release, `settle` takes the goods and credit again when they are still available. It returns `null` when they are not. Pass `{ reclaim: false }` for a purchase that has already been refunded.
 
 `restock({ quoteId, lines, reason, idempotencyKey })` records physical units restored after a `return` or `refund`. The two reasons share the same sold quantity limit. `refundGift({ quoteId, amount, idempotencyKey })` restores at most the captured gift balance. These operations require a settled sale. They record inventory or credit changes independently of external refunds.
 

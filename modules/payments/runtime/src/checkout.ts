@@ -53,15 +53,20 @@ export type Confirmation =
       readonly reason: Exclude<AcceptResult["status"], "accepted">;
     };
 
+type CheckoutKey = PurchaseKey | Pick<ConfirmQuote, "buyer" | "quoteId">;
+
 export interface Checkout
   extends
     CheckoutModules,
-    Pick<Payments, "initialize" | "status" | "webhook" | "drain" | "refund" | "staff"> {
+    Pick<
+      Payments,
+      "initialize" | "status" | "webhook" | "drain" | "reconcile" | "refund" | "staff"
+    > {
   start(input: StartCheckout): Effect.Effect<CheckoutResult>;
   confirm(input: ConfirmQuote): Effect.Effect<Confirmation>;
-  recover(
-    input: PurchaseKey | Pick<ConfirmQuote, "buyer" | "quoteId">,
-  ): Effect.Effect<CheckoutStatus | null>;
+  recover(input: CheckoutKey): Effect.Effect<CheckoutStatus | null>;
+  /** Stop an unpaid checkout and free its basket. A payment that got there first still completes. */
+  cancel(input: CheckoutKey): Effect.Effect<CheckoutStatus | null>;
 }
 
 const directKey = ({ buyer, idempotencyKey }: PurchaseKey) => ({
@@ -72,6 +77,8 @@ const quoteKey = ({ buyer, quoteId }: ConfirmQuote) => ({
   buyer,
   idempotencyKey: "quote:" + quoteId,
 });
+
+const storedKey = (input: CheckoutKey) => ("quoteId" in input ? quoteKey(input) : directKey(input));
 
 function sameSelection(input: StartCheckout, terms: typeof Terms.Type) {
   const item = terms.fulfilment;
@@ -90,10 +97,10 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
   const returnUrl = new URL(returnOrigin).href;
   const { customers, access, subscriptions, commerce, orders, events, fulfil, onRefund } =
     fulfilment(options);
-  const release = ({ buyer, terms: { fulfilment } }: Attempt) =>
+  const release = ({ buyer, terms: { fulfilment } }: Attempt, now: number) =>
     fulfilment.kind === "order" && !fulfilment.collection
-      ? Effect.asVoid(commerce.release({ buyer, quoteId: fulfilment.reference }))
-      : Effect.void;
+      ? commerce.release({ buyer, quoteId: fulfilment.reference }, now)
+      : [];
   const { payments, checkouts, attempt, resume } = paymentRuntime({
     ...options,
     fulfil,
@@ -159,6 +166,7 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       return { status: "invalid" };
     const key = directKey(input);
     let row = yield* Effect.promise(() => checkouts.byKey(key));
+    let fresh: Attempt | null = null;
     if (!row) {
       const item = catalogue.get(input.offer);
       if (!validOffer(item)) return { status: "invalid" };
@@ -174,12 +182,13 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       };
       const decoded = decodeInput({ ...key, ...terms });
       if (Option.isNone(decoded) || !sameSelection(input, terms)) return { status: "invalid" };
-      const fresh = yield* attempt(decoded.value, createdAt);
-      if (!fresh) return { status: "unsupported" };
-      row = yield* Effect.promise(() => checkouts.insert(fresh));
+      const opened = yield* attempt(decoded.value, createdAt);
+      if (!opened) return { status: "unsupported" };
+      fresh = opened;
+      row = yield* Effect.promise(() => checkouts.insert(opened));
     }
     if (!row || !sameSelection(input, row.terms)) return { status: "conflict" };
-    return yield* resume(row);
+    return yield* resume(row, fresh);
   });
 
   const confirm = Effect.fnUntraced(function* (
@@ -191,17 +200,17 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       return { status: "invalid" };
     const key = quoteKey(input);
     let row = yield* Effect.promise(() => checkouts.byKey(key));
+    let fresh: Attempt | null = null;
     if (!row) {
       const review = yield* commerce.review(claim);
       if (!review) return { status: "blocked", reason: "missing" };
-      const { terms: quote, customerId, state } = review;
-      if (state === "paid") return { status: "blocked", reason: "unavailable" };
+      const { terms: quote, customerId } = review;
       if (
         customerId !== (claim.customerId ?? null) ||
         quote.recipientId !== (claim.recipientId ?? null)
       )
         return { status: "blocked", reason: "changed" };
-      const fresh = yield* attempt({
+      fresh = yield* attempt({
         ...key,
         offer: "cart",
         title: quote.lines[0].title,
@@ -231,16 +240,12 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
       (claim.recipientId !== undefined && claim.recipientId !== order.recipientId)
     )
       return { status: "conflict" };
-    return yield* resume(row);
+    return yield* resume(row, fresh);
   });
 
   const drain = Effect.fnUntraced(function* () {
     yield* payments.drain();
     yield* orders.drain();
-    for (const hold of yield* commerce.dueHolds()) {
-      const row = yield* Effect.promise(() => checkouts.byKey(quoteKey(hold)));
-      if (row?.status === "expired") yield* commerce.release(hold);
-    }
     yield* events.drain();
   });
 
@@ -255,7 +260,9 @@ export function makeCheckout(options: CheckoutOptions): Checkout {
     confirm,
     drain,
     status: payments.status,
-    recover: (input) => payments.recover("quoteId" in input ? quoteKey(input) : directKey(input)),
+    recover: (input) => payments.recover(storedKey(input)),
+    cancel: (input) => payments.cancel(storedKey(input)),
+    reconcile: payments.reconcile,
     webhook: payments.webhook,
     refund: payments.refund,
     staff: payments.staff,

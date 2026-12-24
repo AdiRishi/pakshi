@@ -5,7 +5,7 @@ export interface PaymentCapability {
   readonly presentation: PaymentPresentation;
 }
 
-/** Save these terms before contacting the merchant, including the original creation time in ms. */
+/** Save these terms before contacting the merchant. Times are in ms. */
 export interface PaymentRequest extends PaymentCapability {
   readonly checkoutId: string;
   readonly title: string;
@@ -13,6 +13,8 @@ export interface PaymentRequest extends PaymentCapability {
   readonly amount: number;
   readonly returnUrl: string;
   readonly createdAt: number;
+  /** Set this as the session's own deadline where the merchant supports one. */
+  readonly expiresAt: number;
 }
 
 /** Only the action of an open session can go to the buyer. */
@@ -42,6 +44,11 @@ export type PaymentSession = Pick<PaymentRequest, "checkoutId" | "amount" | "cur
     | { readonly status: "paid"; readonly paymentId: string }
   );
 
+/** The merchant refused, and nothing was created. */
+export interface PaymentRejection {
+  readonly status: "rejected";
+}
+
 export interface PaymentNotice {
   readonly checkoutId: string;
   readonly sessionId: string;
@@ -63,22 +70,26 @@ export interface PaymentRefund {
   readonly status: "pending" | "succeeded" | "failed";
 }
 
+/** Throw when the outcome is unknown, such as after a timeout. */
 export interface PaymentProvider {
   readonly provider: string;
   readonly merchant: string;
   readonly capabilities: readonly PaymentCapability[];
-  start(request: PaymentRequest): Promise<PaymentSession>;
-  /** Use the original request after a lost reply. A null result leaves the attempt pending. */
-  recover(request: PaymentRequest): Promise<PaymentSession | null>;
+  /** Repeating the original request must return the same session or nothing a buyer can pay. */
+  start(request: PaymentRequest): Promise<PaymentSession | PaymentRejection>;
+  /** Look up a session by its checkout ID without creating one. */
+  find(request: PaymentRequest): Promise<PaymentSession | null>;
   /** Reconcile against the merchant's current record and the original checkout terms. */
   read(request: PaymentRequest, sessionId: string): Promise<PaymentSession>;
+  /** Stop taking payment. The result is `paid` if the buyer was first, or `pending` if a charge is in flight. */
+  expire(request: PaymentRequest, sessionId: string): Promise<PaymentSession>;
   /** Pass the unmodified body. A notice identifies a session to read, never a settled payment. */
   verify(
     body: string,
     headers: { get(name: string): string | null },
   ): Promise<PaymentNotice | null>;
   readonly refunds?: {
-    start(request: RefundRequest): Promise<PaymentRefund>;
+    start(request: RefundRequest): Promise<PaymentRefund | PaymentRejection>;
     read(request: RefundRequest, refundId: string): Promise<PaymentRefund>;
   };
 }

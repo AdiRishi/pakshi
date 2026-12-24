@@ -291,7 +291,7 @@ function PaymentRow({ item, selected }: { item: PaymentSummary; selected: boolea
   const { t } = useTranslation();
   const search = usePaymentSearch();
   const { checkoutId, status } = item;
-  const Icon = status === "pending" ? CircleDashed : status === "expired" ? CircleX : CircleCheck;
+  const Icon = status === "pending" ? CircleDashed : status === "paid" ? CircleCheck : CircleX;
   return (
     <Link
       from="/payments"

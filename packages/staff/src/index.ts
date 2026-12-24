@@ -117,7 +117,7 @@ export interface PaymentSummary {
   readonly title: string;
   readonly amount: number;
   readonly currency: string;
-  readonly status: "pending" | "paid" | "expired";
+  readonly status: "pending" | "paid" | "expired" | "rejected";
   readonly fulfilled: boolean;
   readonly balance: RefundBalance;
 }
@@ -151,6 +151,20 @@ export interface RefundInput {
   readonly idempotencyKey: string;
   readonly amount: number;
 }
+
+/** What the payment provider says about a saved checkout. Use it after restoring the database. */
+export type Reconciliation =
+  | {
+      readonly checkoutId: string;
+      readonly status: "pending" | "expired" | "rejected";
+    }
+  | {
+      readonly checkoutId: string;
+      readonly status: "paid";
+      readonly fulfilment: "pending" | "fulfilled";
+      readonly refunded: number;
+    }
+  | { readonly status: "missing" | "unreachable" };
 
 export type RefundResult =
   | { readonly status: "invalid" | "unpaid" | "unsupported" | "conflict" | "excess" }
@@ -406,6 +420,9 @@ export function createStaffClient(base: URL) {
       },
       refund(input: RefundInput) {
         return request<RefundResult>("payments/refund", "POST", input);
+      },
+      reconcile(input: { readonly checkoutId: string }) {
+        return request<Reconciliation>("payments/reconcile", "POST", input);
       },
     },
     jobs: {

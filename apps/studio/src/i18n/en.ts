@@ -886,6 +886,7 @@ export const en = {
       pending: "Pending",
       paid: "Paid",
       expired: "Expired",
+      rejected: "Refused",
       refunding: "Refunds in progress",
       refunded: "Full or partial refunds",
       failed: "Declined refunds",
@@ -894,7 +895,9 @@ export const en = {
       pending:
         "Payment is unconfirmed. Wait for the payment provider before asking the customer to pay again.",
       expired: "Checkout ended without a payment.",
-      fulfilment: "Payment confirmed. The purchase is waiting for fulfilment.",
+      rejected: "The payment provider refused to open this checkout. Nothing was charged.",
+      fulfilment:
+        "Payment confirmed. The purchase is waiting for fulfilment. If it stays here, the goods may have sold out. Restock them or refund the payment.",
     },
   },
   store: {

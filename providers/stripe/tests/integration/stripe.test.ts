@@ -21,6 +21,7 @@ const purchase: PaymentRequest = {
   title: "Harbour Loop",
   presentation: "hosted",
   createdAt: Date.now(),
+  expiresAt: Date.now() + 2_100_000,
   amount: 750,
   currency: "GBP",
   returnUrl: "https://walks.example/checkout?purchase=audio",
@@ -59,6 +60,14 @@ const captured = {
 const sessionPath = "/v1/checkout/sessions/cs_test_walks";
 const intentPath = "/v1/payment_intents/pi_walks";
 
+function failure(status: number, type: string) {
+  return Response.json({ error: { type, message: "Stripe said no" } }, { status });
+}
+
+function list(...data: object[]) {
+  return Response.json({ object: "list", url: "/v1/checkout/sessions", has_more: false, data });
+}
+
 function testAccount() {
   const responses = new Map([
     ["/v1/account", Response.json({ object: "account", id: "acct_walks", charges_enabled: true })],
@@ -70,7 +79,7 @@ function testAccount() {
     const request = new Request(url, init);
     if (request.method === "POST") submitted.push(request);
     const response = responses.get(new URL(request.url).pathname);
-    return response?.clone() ?? new Response(null, { status: 404 });
+    return response?.clone() ?? failure(404, "invalid_request_error");
   });
   return { provider: stripeProvider(config), responses, submitted };
 }
@@ -93,6 +102,7 @@ it("opens a single hosted checkout for the saved amount and returns to the origi
   expect(request.headers.get("Idempotency-Key")).toBe("checkout_audio");
   expect(Object.fromEntries(new URLSearchParams(await request.text()))).toMatchObject({
     client_reference_id: "checkout_audio",
+    expires_at: String(Math.floor(purchase.expiresAt / 1000)),
     mode: "payment",
     ui_mode: "hosted_page",
     cancel_url: purchase.returnUrl,
@@ -116,7 +126,7 @@ it("recovers a settled payment after a lost reply even when Stripe replays the o
   );
   responses.set("/v1/checkout/sessions", Response.json(open));
   responses.set(sessionPath, Response.json(complete));
-  expect(await provider.recover(purchase)).toEqual({
+  expect(await provider.start(purchase)).toEqual({
     id: "cs_test_walks",
     checkoutId: "checkout_audio",
     amount: 750,
@@ -133,23 +143,46 @@ it("uses the same Stripe idempotency key when callers race", async () => {
   const { provider, responses, submitted } = testAccount();
   responses.set("/v1/checkout/sessions", Response.json(open));
   const sessions = await Promise.all([provider.start(purchase), provider.start(purchase)]);
-  expect(sessions.map((session) => session.id)).toEqual(["cs_test_walks", "cs_test_walks"]);
+  expect(sessions).toEqual([
+    expect.objectContaining({ id: "cs_test_walks" }),
+    expect.objectContaining({ id: "cs_test_walks" }),
+  ]);
   expect(new Set(submitted.map((request) => request.headers.get("Idempotency-Key")))).toEqual(
     new Set(["checkout_audio"]),
   );
 });
 
-it("reports expiry only when no charge is still processing", async () => {
+it("reports an expired session as over unless a charge got through", async () => {
   const { provider, responses } = testAccount();
   const expired = { ...open, status: "expired", url: null };
   responses.set(sessionPath, Response.json(expired));
   expect((await provider.read(purchase, open.id)).status).toBe("expired");
   responses.set(sessionPath, Response.json({ ...expired, payment_intent: "pi_walks" }));
-  responses.set(
-    intentPath,
-    Response.json({ ...captured, status: "processing", amount_received: 0 }),
-  );
+  for (const [status, outcome] of [
+    ["canceled", "expired"],
+    ["requires_payment_method", "expired"],
+    ["requires_action", "expired"],
+    ["processing", "pending"],
+  ]) {
+    responses.set(intentPath, Response.json({ ...captured, status, amount_received: 0 }));
+    expect((await provider.read(purchase, open.id)).status).toBe(outcome);
+  }
+  responses.set(intentPath, Response.json(captured));
   expect((await provider.read(purchase, open.id)).status).toBe("pending");
+});
+
+it("ends a completed checkout when the bank rejects a delayed payment", async () => {
+  const { provider, responses } = testAccount();
+  responses.set(sessionPath, Response.json({ ...complete, payment_status: "unpaid" }));
+  for (const [status, outcome] of [
+    ["processing", "pending"],
+    ["requires_action", "pending"],
+    ["requires_payment_method", "expired"],
+    ["canceled", "expired"],
+  ]) {
+    responses.set(intentPath, Response.json({ ...captured, status, amount_received: 0 }));
+    expect((await provider.read(purchase, open.id)).status).toBe(outcome);
+  }
 });
 
 it("keeps delayed settlement and partial capture pending without a second payment link", async () => {
@@ -274,9 +307,9 @@ it("only exposes the publishable key and Checkout client secret for embedded che
 
 it("does not issue a checkout when the account lacks that currency and presentation together", async () => {
   const { provider, submitted } = testAccount();
-  await expect(
-    provider.start({ ...purchase, currency: "EUR", presentation: "embedded" }),
-  ).rejects.toThrow(/Stripe checkout/u);
+  expect(await provider.start({ ...purchase, currency: "EUR", presentation: "embedded" })).toEqual({
+    status: "rejected",
+  });
   expect(submitted).toEqual([]);
 });
 
@@ -286,7 +319,7 @@ it("declines a new session for an account with charges disabled but still reads 
     "/v1/account",
     Response.json({ object: "account", id: "acct_walks", charges_enabled: false }),
   );
-  await expect(provider.start(purchase)).rejects.toThrow(/Stripe checkout/u);
+  expect(await provider.start(purchase)).toEqual({ status: "rejected" });
   expect(submitted).toEqual([]);
   responses.set(sessionPath, Response.json(complete));
   expect((await provider.read(purchase, open.id)).status).toBe("paid");
@@ -295,7 +328,6 @@ it("declines a new session for an account with charges disabled but still reads 
 it("never replays a create after Stripe can have forgotten its key", async () => {
   const { provider, submitted } = testAccount();
   const old = { ...purchase, createdAt: Date.now() - 86_400_000 };
-  expect(await provider.recover(old)).toBeNull();
   await expect(provider.start(old)).rejects.toThrow(/Stripe checkout/u);
   expect(submitted).toEqual([]);
 });
@@ -436,15 +468,78 @@ it("finds a lost refund by reference after Stripe's idempotency window without i
   expect(submitted).toEqual([]);
 });
 
-it("refuses to follow an API redirect carrying the merchant's checkout request", async () => {
+it("tells a refusal from an unanswered request, for checkouts and refunds alike", async () => {
+  const { provider, responses } = testAccount();
+  const { refunds } = provider;
+  if (!refunds) throw new Error("Missing Stripe refunds.");
+  for (const [status, type] of [
+    [400, "invalid_request_error"],
+    [402, "card_error"],
+  ] as const) {
+    responses.set("/v1/checkout/sessions", failure(status, type));
+    expect(await provider.start(purchase)).toEqual({ status: "rejected" });
+    responses.set("/v1/refunds", failure(status, type));
+    expect(await refunds.start(refund)).toEqual({ status: "rejected" });
+  }
+  for (const [status, type] of [
+    [400, "idempotency_error"],
+    [401, "authentication_error"],
+    [409, "idempotency_error"],
+    [429, "rate_limit_error"],
+    [500, "api_error"],
+  ] as const) {
+    responses.set("/v1/checkout/sessions", failure(status, type));
+    await expect(provider.start(purchase)).rejects.toThrow(/Stripe checkout/u);
+    responses.set("/v1/refunds", failure(status, type));
+    await expect(refunds.start(refund)).rejects.toThrow(/Stripe checkout/u);
+  }
+});
+
+it.each(["requires_payment_method", "requires_confirmation", "requires_action"])(
+  "keeps the payment link while the buyer is at %s",
+  async (status) => {
+    const { provider, responses } = testAccount();
+    responses.set(sessionPath, Response.json({ ...open, payment_intent: "pi_walks" }));
+    responses.set(intentPath, Response.json({ ...captured, status, amount_received: 0 }));
+    expect(await provider.read(purchase, open.id)).toMatchObject({
+      status: "open",
+      action: { kind: "hosted", url: open.url },
+    });
+  },
+);
+
+it("expires an open session, and reports the payment when the buyer was first", async () => {
+  const { provider, responses, submitted } = testAccount();
+  const expired = { ...open, status: "expired", url: null };
+  responses.set(sessionPath + "/expire", Response.json(expired));
+  responses.set(sessionPath, Response.json(expired));
+  expect((await provider.expire(purchase, open.id)).status).toBe("expired");
+  expect(submitted.map(({ url }) => new URL(url).pathname)).toEqual([sessionPath + "/expire"]);
+
+  responses.set(sessionPath + "/expire", failure(400, "invalid_request_error"));
+  responses.set(sessionPath, Response.json(complete));
+  expect(await provider.expire(purchase, open.id)).toMatchObject({
+    status: "paid",
+    paymentId: "pi_walks",
+  });
+  responses.set(sessionPath + "/expire", failure(500, "api_error"));
+  await expect(provider.expire(purchase, open.id)).rejects.toThrow(/Stripe checkout/u);
+});
+
+it("finds a session by checkout ID among the account's sessions without creating one", async () => {
   const { provider, responses, submitted } = testAccount();
   responses.set(
     "/v1/checkout/sessions",
-    Response.json(open, { status: 307, headers: { location: "https://other.example/forward" } }),
+    list({ ...open, id: "cs_test_other", client_reference_id: "other" }),
   );
-  await expect(provider.start(purchase)).rejects.toThrow(/Stripe checkout/u);
-  const [request] = submitted;
-  expect(request?.redirect).toBe("manual");
+  expect(await provider.find(purchase)).toBeNull();
+  responses.set(
+    "/v1/checkout/sessions",
+    list({ ...open, id: "cs_test_other", client_reference_id: "other" }, complete),
+  );
+  responses.set(sessionPath, Response.json(complete));
+  expect(await provider.find(purchase)).toMatchObject({ id: "cs_test_walks", status: "paid" });
+  expect(submitted).toEqual([]);
 });
 
 it("rejects stale Stripe signatures even for a genuine event body", async () => {

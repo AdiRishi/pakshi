@@ -29,16 +29,17 @@ export const tables = [
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS commerce_purchases (
     quote_id TEXT PRIMARY KEY REFERENCES commerce_quotes(id),
-    buyer TEXT NOT NULL, cart_id TEXT NOT NULL, checkout_id TEXT UNIQUE,
-    state TEXT NOT NULL CHECK(state IN ('held','paid','released')),
-    held_until INTEGER NOT NULL, transition TEXT UNIQUE NOT NULL,
+    buyer TEXT NOT NULL, cart_id TEXT NOT NULL, revision TEXT NOT NULL, checkout_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('held','paid','released')), transition TEXT UNIQUE NOT NULL,
     FOREIGN KEY(buyer,cart_id) REFERENCES commerce_carts(buyer,id),
+    UNIQUE(buyer,cart_id,revision),
     CHECK ((state='paid')=(checkout_id IS NOT NULL))
   ) STRICT`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS commerce_cart_claim
-    ON commerce_purchases(buyer,cart_id) WHERE state!='released'`,
-  `CREATE INDEX IF NOT EXISTS commerce_due_holds ON commerce_purchases(held_until,quote_id) WHERE state='held'`,
 ];
+
+/** Each cart revision sells once. Releasing a purchase moves the cart to a new revision. */
+export const cartClaimed = `EXISTS (SELECT 1 FROM commerce_purchases p WHERE p.buyer=c.buyer
+  AND p.cart_id=c.id AND p.revision=c.revision)`;
 
 export const buyer = Schema.NonEmptyString.check(Schema.isTrimmed());
 export const customers = {
@@ -84,7 +85,7 @@ async function read(db: Database, { buyer, cartId }: typeof Get.Type) {
     await db
       .prepare(`SELECT c.id AS cartId,c.revision,c.details,c.gift_hash AS giftHash,
     p.quote_id AS acceptedQuoteId FROM commerce_carts c LEFT JOIN commerce_purchases p
-    ON p.buyer=c.buyer AND p.cart_id=c.id AND p.state!='released'
+    ON p.buyer=c.buyer AND p.cart_id=c.id AND p.revision=c.revision
     WHERE c.buyer=? AND c.id=?`)
       .bind(buyer, cartId)
       .first(),
@@ -111,7 +112,7 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
       owner: buyer,
       input: data,
       condition: `(SELECT revision FROM commerce_carts WHERE buyer=? AND id=?) IS ?
-        AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE buyer=? AND cart_id=? AND state!='released')`,
+        AND NOT EXISTS (SELECT 1 FROM commerce_carts c WHERE c.buyer=? AND c.id=? AND ${cartClaimed})`,
       params: [buyer, cartId, data.revision, buyer, cartId],
       statements: (revision) => [
         db
@@ -138,11 +139,10 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
       operation: "claimCart",
       owner: buyer,
       input: { ...data, idempotencyKey: revision },
-      condition: `EXISTS (SELECT 1 FROM commerce_carts WHERE buyer=? AND id=? AND revision=?
-          AND json_array_length(details,'$.lines')>0)
-        AND NOT EXISTS (SELECT 1 FROM commerce_carts WHERE buyer=? AND id=?)
-        AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE buyer=? AND cart_id=? AND state!='released')`,
-      params: [guest, cartId, revision, buyer, cartId, guest, cartId],
+      condition: `EXISTS (SELECT 1 FROM commerce_carts c WHERE c.buyer=? AND c.id=? AND c.revision=?
+          AND json_array_length(c.details,'$.lines')>0 AND NOT ${cartClaimed})
+        AND NOT EXISTS (SELECT 1 FROM commerce_carts WHERE buyer=? AND id=?)`,
+      params: [guest, cartId, revision, buyer, cartId],
       statements: (next) => [
         db
           .prepare(`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash)
@@ -212,8 +212,8 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
     const inserted = yield* Effect.promise(() =>
       db
         .prepare(`INSERT INTO commerce_quotes(id,buyer,cart_id,idempotency_key,customer_id,terms,gift_card_id)
-        SELECT ?,buyer,id,?,?,?,? FROM commerce_carts WHERE buyer=? AND id=? AND revision=?
-        AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE buyer=? AND cart_id=? AND state!='released')
+        SELECT ?,c.buyer,c.id,?,?,?,? FROM commerce_carts c
+        WHERE c.buyer=? AND c.id=? AND c.revision=? AND NOT ${cartClaimed}
         ON CONFLICT DO NOTHING RETURNING id`)
         .bind(
           quote.id,
@@ -224,8 +224,6 @@ export function cartOperations(db: Database, hooks: ReadonlyMap<string, Discount
           buyer,
           cartId,
           cart.revision,
-          buyer,
-          cartId,
         )
         .first(),
     );

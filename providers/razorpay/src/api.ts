@@ -72,6 +72,21 @@ export const refund = Schema.Struct({
   status: Schema.NonEmptyString,
 });
 
+const failure = Schema.Struct({
+  error: Schema.Struct({ description: Schema.optionalKey(Schema.String) }),
+});
+// Razorpay's refund errors have no reason code. The operation can be our own earlier request.
+const busy = /operation is in progress/iu;
+
+/** Razorpay evaluated this request and declined it. Other errors leave the outcome unknown. */
+export class Refused extends Error {
+  readonly description: string;
+  constructor(description: string) {
+    super("Razorpay refused the request.");
+    this.description = description;
+  }
+}
+
 export function razorpayApi(keyId: string, keySecret: string) {
   const authorization = "Basic " + btoa(keyId + ":" + keySecret);
   return async function request<S extends Schema.ConstraintDecoder<unknown>>(
@@ -90,9 +105,14 @@ export function razorpayApi(keyId: string, keySecret: string) {
         redirect: "manual",
         signal: AbortSignal.timeout(8000),
       });
+      if (response.status === 400) {
+        const { description = "" } = Schema.decodeUnknownSync(failure)(await response.json()).error;
+        if (!busy.test(description)) throw new Refused(description);
+      }
       if (!response.ok) throw new Error("Razorpay request failed.");
       return Schema.decodeUnknownSync(schema)(await response.json());
-    } catch {
+    } catch (error) {
+      if (error instanceof Refused) throw error;
       throw new Error("Could not verify the Razorpay response.");
     }
   };

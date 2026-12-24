@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 
 import * as Commerce from "../src/index.ts";
 
@@ -75,6 +75,7 @@ export const saved = Effect.fnUntraced(function* (action: Effect.Effect<Commerce
 export const setup = Effect.fnUntraced(function* () {
   const shop = Commerce.makeCommerce({ db: env.DB });
   yield* shop.initialize();
+  yield* Effect.promise(() => env.DB.exec("CREATE TABLE closed_checkouts(id INTEGER PRIMARY KEY)"));
   const { staff } = shop;
   const productRevision = yield* saved(staff.saveProduct(product));
   const variantRevision = yield* saved(staff.saveVariant(variant));
@@ -149,4 +150,24 @@ export const ready = Effect.fnUntraced(function* (action: Effect.Effect<Commerce
   const result = yield* action;
   if (result.status !== "ready") throw new Error(JSON.stringify(result));
   return result.quote;
+});
+
+type Shop = ReturnType<typeof Commerce.makeCommerce>;
+type Claim = Parameters<Shop["release"]>[0];
+
+export const accepted = Effect.fnUntraced(function* (shop: Shop, claim: Claim) {
+  const purchase = yield* shop.review(claim);
+  return purchase?.state === "held" || purchase?.state === "paid" ? purchase.terms : null;
+});
+
+/** Closes a checkout and releases its holds in one batch, as Payments does. */
+export const release = Effect.fnUntraced(function* (shop: Shop, claim: Claim) {
+  const now = yield* Clock.currentTimeMillis;
+  yield* Effect.promise(() =>
+    env.DB.batch([
+      env.DB.prepare("INSERT INTO closed_checkouts DEFAULT VALUES"),
+      ...shop.release(claim, now),
+    ]),
+  );
+  return (yield* shop.review(claim))?.state === "released";
 });

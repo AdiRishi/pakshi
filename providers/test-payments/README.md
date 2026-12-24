@@ -25,7 +25,7 @@ const notify = (event: PaymentWebhook) => Effect.runPromise(payments.webhook(eve
 1. At startup, await `test.initialize()` and `Effect.runPromise(payments.initialize())`.
 2. Give Payments an absolute `returnUrl` on `siteOrigin`. Use `presentation: "hosted"`. Set `currencies` to limit the merchant to a subset of the Worker's supported currency codes.
 3. Route only `GET` and `POST` on `/projects/walks/staff/test-payments/<token>` to `test.fetch(request, notify)`. Omit `basePath` for `/test-payments/<token>` on a separate host. Preserve the public URL, method, origin header, content type, and body. Forward the response unchanged.
-4. On each scheduled run, await `test.drain(notify)`, then `Effect.runPromise(payments.drain())`. The provider completes delayed payments and retries unacknowledged notices. Payments can also read the merchant ledger after the buyer closes the page.
+4. On each scheduled run, await `test.drain(notify)`, then `Effect.runPromise(payments.drain())`. The provider completes delayed payments and retries unacknowledged notices. Payments can also read the merchant ledger after the buyer closes the page. It closes sessions that run out of time.
 
 Anyone with the link can confirm or cancel that test payment. Keep it out of logs and shared caches. The checkout route needs no staff credentials. Keep the provider, settings, webhook callback, and refunds private to the host.
 

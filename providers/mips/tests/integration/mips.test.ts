@@ -24,6 +24,7 @@ const purchase: PaymentRequest = {
   amount: 1999,
   currency: "MUR",
   createdAt: Date.now(),
+  expiresAt: Date.now() + 2_100_000,
   title: "Harbour Loop",
   returnUrl: "https://walks.example/thanks",
 };
@@ -106,12 +107,12 @@ it("reconciles a lost payment-zone reply by the original reference without openi
   routes.set("/api/load_payment_zone", new Response('{"answer":'));
   await expect(provider.start(purchase)).rejects.toThrow(/mIPS/u);
   requests.length = 0;
-  expect(await provider.recover(purchase)).toEqual({ ...terms, status: "pending" });
+  expect(await provider.find(purchase)).toEqual({ ...terms, status: "pending" });
   routes.set(
     "/api/orders_management",
     Response.json({ operation_status: "success", orders: [paid] }),
   );
-  expect(await provider.recover(purchase)).toEqual({
+  expect(await provider.find(purchase)).toEqual({
     ...terms,
     status: "paid",
     paymentId: reference,
@@ -128,18 +129,19 @@ it("uses an existing payment area only when the merchant supports lookup by link
     "/api/orders_management",
     Response.json({ operation_status: "success", orders: [{ ...waiting, order_link: zoneUrl }] }),
   );
-  expect(await provider.recover(purchase)).toEqual({
+  expect(await provider.find(purchase)).toEqual({
     ...terms,
     status: "open",
     action: { kind: "embedded", provider: "mips", url: zoneUrl },
   });
-  expect(await mipsProvider(sandbox).recover(purchase)).toEqual({ ...terms, status: "pending" });
+  expect(await mipsProvider(sandbox).find(purchase)).toEqual({ ...terms, status: "pending" });
 });
 
 it("keeps a missing or failed order pending until mIPS confirms closure", async () => {
   const { provider, routes } = testMerchant();
   routes.set("/api/orders_management", Response.json({ operation_status: "success", orders: [] }));
-  expect(await provider.recover(purchase)).toEqual({ ...terms, status: "pending" });
+  expect(await provider.find(purchase)).toBeNull();
+  expect(await provider.read(purchase, reference)).toEqual({ ...terms, status: "pending" });
   for (const order_status of ["fail", "waiting", "unknown"]) {
     routes.set(
       "/api/orders_management",
@@ -312,9 +314,8 @@ it("allows only the configured currencies, HTTPS mIPS origins and embedded prese
     { currency: "MUR", presentation: "embedded" },
     { currency: "EUR", presentation: "embedded" },
   ]);
-  await expect(provider.start({ ...purchase, presentation: "hosted" })).rejects.toThrow(/mIPS/u);
-  await expect(provider.start({ ...purchase, currency: "USD" })).rejects.toThrow(/mIPS/u);
-  await expect(provider.start({ ...purchase, amount: 99 })).rejects.toThrow(/mIPS/u);
+  for (const change of [{ presentation: "hosted" as const }, { currency: "USD" }, { amount: 99 }])
+    expect(await provider.start({ ...purchase, ...change })).toEqual({ status: "rejected" });
   await expect(provider.start({ ...purchase, checkoutId: "not-a-uuid" })).rejects.toThrow(/mIPS/u);
   expect(requests).toEqual([]);
 });
@@ -331,7 +332,7 @@ it.each([
       Response.json({ operation_status: "success", orders: [{ ...paid, id_order }] }),
     );
     routes.set("/api/decrypt_imn_data", Response.json({ ...notification, id_order }));
-    expect(await provider.recover({ ...purchase, checkoutId })).toEqual({
+    expect(await provider.find({ ...purchase, checkoutId })).toEqual({
       ...terms,
       id: id_order,
       checkoutId,
@@ -354,14 +355,14 @@ it("withholds a recovered order link outside the sandbox's payment origin", asyn
       orders: [{ ...waiting, order_link: "https://go2.mips.mu/pay" }],
     }),
   );
-  await expect(provider.recover(purchase)).rejects.toThrow(/mIPS/u);
+  await expect(provider.find(purchase)).rejects.toThrow(/mIPS/u);
 });
 
 it("keeps the original order reference when a retry races the first start", async () => {
   const { provider, requests } = testMerchant({ ...sandbox, useOrderLink: true });
   const [session, recovered] = await Promise.all([
     provider.start(purchase),
-    provider.recover(purchase),
+    provider.find(purchase),
   ]);
   expect(session).toMatchObject({ id: reference, status: "open" });
   expect(recovered).toEqual({ ...terms, status: "pending" });
@@ -369,5 +370,36 @@ it("keeps the original order reference when a retry races the first start", asyn
     expect(await request.json()).toMatchObject({
       order: { id_order: "7fjk7xlr24oir13djcy2f88wh", amount: 19.99, currency: "MUR" },
     });
+  }
+});
+
+it("reports a refused payment zone, unless a repeated start finds the original order", async () => {
+  const { provider, routes } = testMerchant();
+  routes.set(
+    "/api/load_payment_zone",
+    Response.json({ answer: { operation_status: "fail", operation_details: "refused" } }),
+  );
+  routes.set("/api/orders_management", Response.json({ operation_status: "success", orders: [] }));
+  expect(await provider.start(purchase)).toEqual({ status: "rejected" });
+  routes.set(
+    "/api/orders_management",
+    Response.json({ operation_status: "success", orders: [paid] }),
+  );
+  expect(await provider.start(purchase)).toMatchObject({ status: "paid" });
+});
+
+it("closes an unpaid order and leaves one with an unfamiliar status pending", async () => {
+  const { provider, routes } = testMerchant();
+  for (const [order_status, status] of [
+    ["waiting", "expired"],
+    ["fail", "expired"],
+    ["processing", "pending"],
+    ["success", "paid"],
+  ] as const) {
+    routes.set(
+      "/api/orders_management",
+      Response.json({ operation_status: "success", orders: [{ ...order, order_status }] }),
+    );
+    expect((await provider.expire(purchase, reference)).status).toBe(status);
   }
 });

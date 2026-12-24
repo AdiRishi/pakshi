@@ -66,6 +66,7 @@ export function store(
       orderUrl: config.orders && new URL(config.orders.path, siteOrigin).href,
       payments: {
         staff: checkout.staff,
+        reconcile: checkout.reconcile,
         refund: (input: RefundInput) =>
           Effect.tap(checkout.refund(input), (result) =>
             result.status === "succeeded" ? Effect.sync(deliver) : Effect.void,
@@ -159,6 +160,12 @@ export async function visitShop<K extends keyof Shop>(
       const input = decodeRecovery(selection);
       return buyer && Option.isSome(input)
         ? Effect.runPromise(checkout.recover({ ...input.value, buyer }))
+        : null;
+    },
+    async cancel(selection) {
+      const input = decodeRecovery(selection);
+      return buyer && Option.isSome(input)
+        ? Effect.runPromise(checkout.cancel({ ...input.value, buyer }))
         : null;
     },
     async catalogue(query) {

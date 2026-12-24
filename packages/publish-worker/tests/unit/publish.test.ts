@@ -98,12 +98,10 @@ const standaloneRuntime = {
   config: { auth: { id: "auth" } },
 } as const;
 
-test("checkout keeps recovery evidence in a private bucket separate from published media", async () => {
+test("a standalone Runtime that sells opens checkout on the staff address", async () => {
   const runtime = {
     ...standaloneRuntime,
-    mediaBucketName: "photos",
     config: {
-      media: { id: "media" },
       payments: {
         id: "payments",
         presentation: "hosted",
