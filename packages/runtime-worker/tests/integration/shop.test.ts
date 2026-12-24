@@ -219,8 +219,10 @@ it("requires both the guest and the signed-in buyer to move a basket", async () 
   const query = { cartId: cart.cartId };
   const claim = { ...query, revision: saved.revision };
   const cookie = await login("guest@example.com");
-  for (const visitor of [{ guest }, { cookie }, { guest: crypto.randomUUID(), cookie }])
+  for (const visitor of [{ guest }, { cookie }])
     expect(await site.shop("claimCart", claim, visitor)).toEqual({ status: "forbidden" });
+  const other = { guest: await site.guest(), cookie };
+  expect(await site.shop("claimCart", claim, other)).toEqual({ status: "conflict" });
   expect(await site.shop("cart", query, { cookie })).toBeNull();
   expect(await site.shop("claimCart", claim, { guest, cookie })).toMatchObject({ status: "saved" });
   expect(await site.shop("cart", query, { cookie })).toMatchObject({ lines: cart.lines });

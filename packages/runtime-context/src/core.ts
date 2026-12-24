@@ -25,8 +25,6 @@ import {
 import type { JobsRuntime } from "@repo/jobs";
 import type { Credentials, Json } from "@repo/protocol";
 import { SiteOptions } from "@repo/site-callbacks";
-import { eq } from "drizzle-orm";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -98,53 +96,35 @@ export const siteModule = defineModule({
     })),
 });
 
-const guests = sqliteTable("guests_credentials", { id: text("id").primaryKey() });
 const isCredential = Schema.is(Schema.String.check(Schema.isUUID(4)));
 
-/** Only a digest is stored, so a copy of the database holds no usable credential. */
-function guestId(credential: string) {
-  return Effect.promise(async () => {
+/**
+ * Nobody can guess another guest's credential, so it needs no record. Modules save only this digest
+ * of it, so a copy of the database holds no usable one.
+ */
+const identifyGuest = (credential: string | undefined) =>
+  Effect.promise(async () => {
+    if (!isCredential(credential)) return null;
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(credential));
     return new Uint8Array(digest).toHex();
   });
-}
 
-const identifyGuest = Effect.fnUntraced(function* (
-  { db, run }: Database["Service"],
-  credential: string | undefined,
-) {
-  if (!isCredential(credential)) return null;
-  const [found] = yield* run(
-    db
-      .select()
-      .from(guests)
-      .where(eq(guests.id, yield* guestId(credential))),
-  );
-  return found?.id ?? null;
-});
-
-/** Remembers a browser that has not signed in. */
+/** Recognises a browser that has not signed in. A visitor who only looks leaves nothing behind. */
 export const guestsModule = defineModule({
   name: "guests",
   options: Schema.Struct({}),
-  migrations: [["CREATE TABLE guests_credentials (id TEXT PRIMARY KEY) STRICT"]],
-  make: Effect.fnUntraced(function* () {
-    const database = yield* Database;
-    return {
+  migrations: [],
+  make: () =>
+    Effect.succeed({
       site: {
         issue: operation(
           Schema.Struct({ credential: Schema.NullOr(Schema.String) }),
           Schema.String,
-          Effect.fnUntraced(function* ({ credential }) {
-            if (credential && (yield* identifyGuest(database, credential))) return credential;
-            const issued = crypto.randomUUID();
-            yield* database.run(database.db.insert(guests).values({ id: yield* guestId(issued) }));
-            return issued;
-          }),
+          ({ credential }) =>
+            Effect.sync(() => (isCredential(credential) ? credential : crypto.randomUUID())),
         ),
       },
-    };
-  }),
+    }),
 });
 
 /** Lets the site's own code count what one visitor does, as modules can with `Limiter`. */
@@ -262,7 +242,6 @@ const logged = (work: Effect.Effect<void>) =>
 /** Supplies what belongs to this arrival alone, then finishes its follow-up work. */
 export const arrive = <A, E>(
   effect: Effect.Effect<A, E, InvocationServices>,
-  database: Database["Service"],
   services: Context.Context<never>,
   { waitUntil, callSite: call, allows = null, credentials = {}, staff = null }: Arrival,
 ): Effect.Effect<A, E> =>
@@ -284,7 +263,7 @@ export const arrive = <A, E>(
     const caller = {
       staff,
       address: address === undefined ? null : visitorNetwork(address),
-      guest: yield* Effect.cached(Effect.orDie(identifyGuest(database, guest))),
+      guest: yield* Effect.cached(identifyGuest(guest)),
       user: yield* Effect.cached(
         cookie && Option.isSome(users) ? users.value.current(cookie) : Effect.succeed(null),
       ),

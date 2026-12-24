@@ -167,8 +167,8 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     jobs.deliver(
       job,
       (message, attempt) =>
-        arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
-      (message, failure) => arrive(jobGaveUp(modules, message, failure), database, services, visit),
+        arrive(runJob(modules, message, { id: message.id, attempt }), services, visit),
+      (message, failure) => arrive(jobGaveUp(modules, message, failure), services, visit),
     );
 
   return {
@@ -187,12 +187,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
       effect: Effect.Effect<A, E, CoreServices | InvocationServices>,
       visit: Visit & { readonly staff?: StaffMember | null },
     ): Effect.Effect<A, E> =>
-      arrive(
-        Effect.provideContext(effect, Context.merge(services, core(module))),
-        database,
-        services,
-        visit,
-      ),
+      arrive(Effect.provideContext(effect, Context.merge(services, core(module))), services, visit),
     prepare: (release: PreparedRelease) => prepareModules(db, modules, release),
     /** The settings that no module has read. Modules read theirs when a release starts. */
     unread: (settings: readonly string[]) => settings.filter((name) => !asked.has(name)),
@@ -201,7 +196,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     /** Runs what is due and picks up any schedule this release adds, changes or removes. */
     tick: jobs.tick,
     invoke: (call: ModuleCall, visit: Visit): Effect.Effect<Json, Error> =>
-      arrive(invokeSite(modules, call), database, services, {
+      arrive(invokeSite(modules, call), services, {
         ...visit,
         credentials: call.credentials,
       }),
@@ -210,9 +205,9 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
       request: Request,
       visit: Visit & { readonly credentials?: Credentials | undefined },
     ): Effect.Effect<Response, Error> =>
-      arrive(requestSite(modules, module, request), database, services, visit),
+      arrive(requestSite(modules, module, request), services, visit),
     webhook: (request: Request, visit: Visit): Effect.Effect<Response, Error> =>
-      arrive(receiveWebhook(modules, request), database, services, {
+      arrive(receiveWebhook(modules, request), services, {
         ...visit,
         credentials: { address: request.headers.get("CF-Connecting-IP") ?? undefined },
       }),
@@ -222,7 +217,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     runStaff: <A>(
       effect: Effect.Effect<A, Error, InvocationServices>,
       visit: Visit & { readonly staff: StaffMember },
-    ): Effect.Effect<A, Error> => arrive(effect, database, services, visit),
+    ): Effect.Effect<A, Error> => arrive(effect, services, visit),
     /** Keeps a job until a release is live to run it. */
     hold: jobs.hold,
     /** `false` asks the queue to try again. */

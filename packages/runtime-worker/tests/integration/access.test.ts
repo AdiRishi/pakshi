@@ -104,15 +104,31 @@ it("shows a visitor's request and file only to staff who may read the inbox", as
   await expect(site.invoke("forms", "inbox", {})).rejects.toThrow("no forms.inbox operation");
 });
 
-it("accepts only a guest credential that it issued, also after a restart", async () => {
+/** How many rows the whole database holds. */
+async function countRows() {
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB '_cf*'",
+  ).all<{ name: string }>();
+  const counts = results.map(({ name }) => `(SELECT count(*) FROM "${name}")`);
+  return env.DB.prepare(`SELECT ${counts.join(" + ")} AS total`).first<number>("total");
+}
+
+it("recognises a guest again, and saves nothing for one who only looks", async () => {
   const { site } = await start();
-  const forged = crypto.randomUUID();
-  expect(await site.submit("enquiry", input, forged)).toEqual({ status: "forbidden" });
-  const guest = await site.guest(forged);
+  const before = await countRows();
+  const guest = await site.guest();
+  const other = await site.guest("kim");
+  expect(await site.guest(guest)).toBe(guest);
+  expect(new Set([guest, other, "kim"]).size).toBe(3);
+  expect(await countRows()).toBe(before);
+
+  for (const invalid of [undefined, "kim"])
+    expect(await site.submit("enquiry", input, invalid)).toEqual({ status: "forbidden" });
   const accepted = await site.submit("enquiry", input, guest);
   expect(accepted).toMatchObject({ status: "accepted" });
   const restarted = await start();
   expect(await restarted.site.submit("enquiry", input, guest)).toEqual(accepted);
+  expect(await restarted.site.submit("enquiry", input, other)).toEqual({ status: "forbidden" });
 });
 
 const standalone = {
