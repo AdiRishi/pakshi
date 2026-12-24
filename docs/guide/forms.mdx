@@ -51,37 +51,15 @@ export default defineSite({
 });
 ```
 
-## 2. Recognise the browser
-
-```diff title="src/worker.ts"
-   createClient,
-+  issueGuest,
-   runSiteCall,
-@@
--    server: { requestContext: { site: Client<typeof config> } };
-+    server: { requestContext: { site: Client<typeof config>; newGuest(): Promise<string> } };
-@@
--    const site = createClient(config, this.env, {
-+    const site = createClient(config, this.env, {
-+      // Tells Pakshi that a repeated message comes from the same browser.
-+      guest: /(?:^|; )guest=([^;]+)/u.exec(request.headers.get("Cookie") ?? "")?.[1],
-@@
--    return start.fetch(request, { context: { site } });
-+    return start.fetch(request, { context: { site, newGuest: () => issueGuest(PAKSHI) } });
-```
-
-## 3. Read and send on the server
+## 2. Read and send on the server
 
 ```ts title="src/contact.ts"
 import { createServerFn } from "@tanstack/react-start";
-import { getCookie, setCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 export const openContactForm = createServerFn().handler(async ({ context }) => {
-  if (!getCookie("guest")) {
-    const guest = await context.newGuest();
-    setCookie("guest", guest, { httpOnly: true, secure: true, sameSite: "strict", path: "/" });
-  }
+  // Tells Pakshi later that a repeated message comes from the same browser.
+  await context.remember();
   return context.site.forms.get("contact");
 });
 
@@ -103,7 +81,7 @@ export const sendMessage = createServerFn({ method: "POST" })
   });
 ```
 
-## 4. Show the form
+## 3. Show the form
 
 ```tsx title="src/routes/contact.tsx"
 import { projectForm } from "@pakshi/forms";

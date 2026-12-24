@@ -16,6 +16,7 @@ export default defineMeta({
     "forms",
     "selling",
     "shop",
+    "passes",
     "settings",
     "testing",
     "staff-api",
