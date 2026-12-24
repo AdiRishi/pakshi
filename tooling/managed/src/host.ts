@@ -5,7 +5,13 @@ import { fileURLToPath } from "node:url";
 
 import { controlConfigSchema, projectAccessSchema } from "@repo/cloud-client";
 import { projectSchema } from "@repo/domains";
-import { cloudflareToken, provisionControl, provisionDatabase } from "@repo/provision";
+import {
+  attachQueues,
+  cloudflareToken,
+  provisionControl,
+  provisionDatabase,
+  provisionQueues,
+} from "@repo/provision";
 import {
   activeDeployment,
   cloudflare,
@@ -180,7 +186,9 @@ export async function openHost(directory: string, action: string, client = provi
   const staff = Object.fromEntries(
     control.projects.map(({ project }) => [project, secret("runtime-" + project)]),
   );
+  const queueName = host + "-jobs";
   if (provisioned) {
+    await provisionQueues({ accountId, name: host, stateDirectory });
     const { databaseId } = await provisionDatabase({
       accountId,
       name: host + "-staff",
@@ -244,15 +252,18 @@ export async function openHost(directory: string, action: string, client = provi
         },
         { name: "STAFF_TOKENS", type: "secret_text", text: JSON.stringify(staff) },
         { name: "STAFF_DB", type: "d1", id: databaseId },
+        { name: "INSTALLATION", type: "plain_text", text: host },
         { name: "STAFF_ORIGIN", type: "plain_text", text: url },
         { name: "STAFF_SECRET", type: "secret_text", text: secret("staff-auth") },
         { name: "ACTIVATION_TOKEN", type: "secret_text", text: activationToken },
         { name: "CONTROL", type: "json", json: JSON.parse(JSON.stringify(control)) },
       ],
     });
+    await attachQueues({ accountId, name: host, stateDirectory }, api);
   }
   return {
     auth,
+    queueName,
     host,
     url,
     credentials,

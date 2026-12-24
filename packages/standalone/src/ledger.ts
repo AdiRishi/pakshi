@@ -18,7 +18,8 @@ export type Deployment = typeof deployment.Type;
 const rollback = Schema.optionalKey(Schema.Literal(true));
 const selection = {
   buildId: Schema.NonEmptyString,
-  schema: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u))),
+  /** The prepared release, which the Runtime saves under this ID. */
+  schema: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
   rollback,
 };
 const release = Schema.Struct({
@@ -26,23 +27,17 @@ const release = Schema.Struct({
   ...selection,
   unconfirmed: Schema.optionalKey(Schema.Literal(true)),
 });
-const runtimeFields = {
+const runtime = Schema.Struct({
   workflows: Schema.optionalKey(Schema.Literal(true)),
   siteAuth: Schema.optionalKey(Schema.Literal(true)),
   versionId: Schema.NonEmptyString,
   id: Schema.NullOr(Schema.NonEmptyString),
   runId: Schema.NonEmptyString,
   buildId: Schema.NonEmptyString,
-};
-const runtime = Schema.Union([
-  Schema.Struct({
-    ...runtimeFields,
-    major: Schema.Natural,
-    sdk: Schema.Literals(["legacy", "modules-v2"]),
-    providerFingerprint: Schema.NonEmptyString,
-  }),
-  Schema.Struct({ ...runtimeFields, fingerprint: Schema.NonEmptyString }),
-]);
+  major: Schema.Natural,
+  sdk: Schema.Literal("modules-v2"),
+  providerFingerprint: Schema.NonEmptyString,
+});
 export type Runtime = typeof runtime.Type;
 const ledger = Schema.Struct({
   accountId: Schema.NonEmptyString,

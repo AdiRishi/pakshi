@@ -63,7 +63,7 @@ function allowed(role: ProjectRole, owner: boolean, readOnly: boolean, staff: bo
 async function staffGrants(db: D1Database, project: string, account: string) {
   const members = await Promise.all(
     ["production", "preview"].map((environment) =>
-      directory(db, environment + ":" + project, []).session(account),
+      directory(db, environment + ":" + project).session(account),
     ),
   );
   return members.flatMap((member) =>

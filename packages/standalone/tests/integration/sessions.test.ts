@@ -4,9 +4,12 @@ import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
 import { access } from "@pakshi/access";
+import { auth } from "@pakshi/auth";
+import { checkout as payments } from "@pakshi/payments";
+import type { ModuleBinding } from "@repo/protocol";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
-import { simulatedWorker } from "@repo/runtime-assembly";
-import type { SiteApi } from "@repo/runtime-worker";
+import { assembleRuntime, simulatedWorker } from "@repo/runtime-assembly";
+import { connect } from "@repo/sdk-client";
 import { backfill, deploy, readStandalone, reconcile, rollback, upgrade } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig, type Response as WorkerResponse } from "miniflare";
@@ -60,16 +63,20 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
   const staff = new URL(release.staff).origin;
   const site = new URL(release.site).origin;
   const authorization = readFileSync(release.headerFile, "utf8").slice("Authorization: ".length);
-  const initial = simulatedWorker(source, options.build.config, {
-    runId: release.runId,
-    token: authorization.slice("Bearer ".length),
-    siteOrigin: site,
-    paymentUrl: staff + "/",
-    ...(config?.auth && {
-      siteAuthSecret: readFileSync(release.stateDirectory + "/site-auth.secret", "utf8"),
-    }),
-    staffSecret: randomUUID(),
-  });
+  const initial = simulatedWorker(
+    await assembleRuntime(source, options.build.config),
+    options.build.config,
+    {
+      runId: release.runId,
+      token: authorization.slice("Bearer ".length),
+      siteOrigin: site,
+      paymentUrl: staff + "/",
+      ...(config?.auth && {
+        siteAuthSecret: readFileSync(release.stateDirectory + "/site-auth.secret", "utf8"),
+      }),
+      staffSecret: randomUUID(),
+    },
+  );
   assert.ok(initial.env);
   const env = initial.env;
   env.STAFF_ORIGIN = { type: "text", value: staff };
@@ -139,6 +146,15 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
   };
 }
 
+const offers = {
+  audio: {
+    title: "Harbour Loop",
+    amount: 800,
+    currency: "GBP",
+    fulfilment: { kind: "access", resource: "harbour-loop" },
+  },
+} as const;
+
 async function audioShop(context: TestContext) {
   const { login, runtime, host, staff } = await installed(context, {
     auth: { id: "auth" },
@@ -147,17 +163,10 @@ async function audioShop(context: TestContext) {
       id: "payments",
       presentation: "hosted",
       returnPath: "/checkout",
-      offers: {
-        audio: {
-          title: "Harbour Loop",
-          amount: 800,
-          currency: "GBP",
-          fulfilment: { kind: "access", resource: "harbour-loop" },
-        },
-      },
+      offers,
     },
   });
-  const { PAKSHI } = await runtime.getBindings<{ PAKSHI: SiteApi }>("site");
+  const { PAKSHI } = await runtime.getBindings<{ PAKSHI: ModuleBinding }>("site");
   const db = await runtime.getD1Database("DB");
   const query = Schema.decodeUnknownSync(
     Schema.Struct({ sql: Schema.String, params: Schema.Array(Schema.String) }),
@@ -187,17 +196,19 @@ async function audioShop(context: TestContext) {
 await test("a support reference preserves the denied visit when the recipient's payment clears", async (context) => {
   const { login, runtime, staff, PAKSHI, inspect } = await audioShop(context);
   const { cookie } = await login("camille@example.com");
-  const recipient = await PAKSHI.authUser(cookie);
+  const recipient = await auth()
+    .client(connect(PAKSHI, "auth", { cookie }))
+    .currentUser();
   assert.ok(recipient);
-  const checkout = await PAKSHI.shop(
-    "start",
-    { offer: "audio", recipient: recipient.id, idempotencyKey: randomUUID() },
-    { cookie },
-  );
+  const checkout = await payments({ offers })
+    .client(connect(PAKSHI, "payments", { cookie }))
+    .start({ offer: "audio", recipient, idempotencyKey: randomUUID() });
   assert.ok(checkout.status === "ready" && checkout.action.kind === "hosted");
   const problem = { resource: "harbour-loop", checkoutId: checkout.checkoutId };
-  const recipientAccess = access().client(PAKSHI, { cookie });
-  const other = access().client(PAKSHI, { cookie: (await login("sam@example.com")).cookie });
+  const recipientAccess = access().client(connect(PAKSHI, "access", { cookie }));
+  const other = access().client(
+    connect(PAKSHI, "access", { cookie: (await login("sam@example.com")).cookie }),
+  );
   const first = await recipientAccess.reportProblem(problem);
   const second = await other.reportProblem(problem);
   assert.ok(first.status === "reported" && second.status === "reported");
@@ -245,7 +256,7 @@ await test("a support reference preserves the denied visit when the recipient's 
 await test("a report without a checkout records only the visit and expires before cleanup", async (context) => {
   const { login, PAKSHI, inspect } = await audioShop(context);
   const { cookie } = await login("sam@example.com");
-  const listener = access().client(PAKSHI, { cookie });
+  const listener = access().client(connect(PAKSHI, "access", { cookie }));
   const report = await listener.reportProblem({ resource: "harbour-loop" });
   assert.equal(report.status, "reported");
   const unknown = {
@@ -276,14 +287,14 @@ await test("a release needs the old storage keys to rename fields and can roll b
     locales: ["en"],
     collections: { walks },
   } as const;
-  const bookings = {
-    label: "Bookings",
-    fields: { guest: "text" },
-    managed: { leader: "text" },
-  } as const;
+  const data = (fields: Schema.JsonObject) => ({
+    id: "data",
+    runtime: "@pakshi/data-runtime",
+    options: { collections: { bookings: { fields } }, published: [] },
+  });
   const original = {
     auth: { id: "auth" },
-    data: { id: "data", collections: { bookings } },
+    modules: [data({ guest: { type: "text" }, leader: { type: "text" } })],
     content,
   } as const;
   const { host, runtime, staff, operator, release } = await installed(context, original);
@@ -296,6 +307,12 @@ await test("a release needs the old storage keys to rename fields and can roll b
     body: JSON.stringify({ locale: "en", data: { meetingPoint: "Clock tower" } }),
   });
   assert.ok(draft.ok);
+  const booking = await runtime.dispatchFetch(staff + "/api/data/create", {
+    ...operator,
+    method: "POST",
+    body: JSON.stringify({ collection: "bookings", values: { guest: "Mina", leader: "Ada" } }),
+  });
+  assert.partialDeepStrictEqual(await booking.json(), { status: "saved" });
   const renamed = {
     ...content,
     collections: {
@@ -320,16 +337,12 @@ await test("a release needs the old storage keys to rename fields and can roll b
   const next = {
     ...original,
     content: renamed,
-    data: {
-      id: "data",
-      collections: {
-        bookings: {
-          ...bookings,
-          fields: { visitor: { type: "text", key: "guest" } },
-          managed: { guide: { type: "text", key: "leader" } },
-        },
-      },
-    },
+    modules: [
+      data({
+        visitor: { type: "text", key: "guest" },
+        guide: { type: "text", key: "leader" },
+      }),
+    ],
   } as const;
   const published = await deploy(publish(save("renamed", next)), host);
   assert.equal(published.runtimeVersion, release.runtimeVersion);
@@ -337,12 +350,11 @@ await test("a release needs the old storage keys to rename fields and can roll b
   assert.partialDeepStrictEqual(await drafts(), {
     items: [{ data: { startLocation: "Clock tower" } }],
   });
-  const missingKey = { ...next.data.collections.bookings, managed: { guide: "text" } } as const;
   const different = save("different", {
     ...next,
-    data: { id: "data", collections: { bookings: missingKey } },
+    modules: [data({ visitor: { type: "text", key: "guest" }, guide: { type: "text" } })],
   });
-  await assert.rejects(deploy(publish(different), host), /bookings\.guide.*key: "leader"/u);
+  await assert.rejects(deploy(publish(different), host), /bookings\.leader.*key: "leader"/u);
   const restored = await rollback(target, host);
   assert.equal(restored.buildId, release.buildId);
   assert.deepEqual(await schema(), content);

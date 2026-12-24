@@ -28,7 +28,8 @@ export function runtimeName({ project, environment }: Target, attempt?: string) 
 const runtimeBinding = targetSchema.extend({
   runtime: z.string(),
   runtimeAttempt: z.uuidv4().optional(),
-  schema: digestSchema.optional(),
+  /** The prepared release this site was built for. */
+  schema: digestSchema,
 });
 
 function matchesRuntime(binding: z.infer<typeof runtimeBinding>) {
@@ -38,28 +39,23 @@ function matchesRuntime(binding: z.infer<typeof runtimeBinding>) {
 export const gatewayPropsSchema = runtimeBinding
   .extend({
     nonce: digestSchema,
-    discountSite: z
-      .string()
-      .regex(/^site-[a-f0-9]{12}-[a-z0-9]+-[a-f0-9]{32}$/u)
-      .optional(),
+    deployment: z.int().positive(),
+    /** The Site Worker itself, so the Runtime can call the code of the same release. */
+    site: z.string().regex(/^site-[a-f0-9]{12}-[a-z0-9]+-[a-f0-9]{32}$/u),
   })
   .strict()
-  .refine((binding) => !binding.discountSite || !!binding.schema, "Missing callback definitions")
   .refine(matchesRuntime, "Unexpected Runtime");
 
-export function readinessProof(
-  nonce: string,
-  runId: string,
-  runtimeAttempt?: string,
-  schema?: string,
-  discountSite?: string,
-) {
-  const identity = schema
-    ? [nonce, runId, runtimeAttempt, schema]
-    : runtimeAttempt === undefined
-      ? [nonce, runId]
-      : [nonce, runId, runtimeAttempt];
-  if (discountSite) identity.push(discountSite);
+interface Identity {
+  readonly nonce: string;
+  readonly runId: string;
+  readonly runtimeAttempt?: string | undefined;
+  readonly schema: string;
+  readonly site: string;
+}
+
+export function readinessProof({ nonce, runId, runtimeAttempt, schema, site }: Identity) {
+  const identity = [nonce, runId, runtimeAttempt ?? null, schema, site];
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 
@@ -89,8 +85,7 @@ export function routeKey(hostname: string) {
 const route = releaseSchema.extend({
   ...runtimeBinding.shape,
   previousBuildId: digestSchema.optional(),
-  installationBuild: digestSchema.optional(),
-  callbacks: z.literal(true).optional(),
+  installationBuild: digestSchema,
   workflows: z.array(revisionSchema).optional(),
   hostname: hostnameSchema,
   site: z.string(),

@@ -166,17 +166,15 @@ export async function createBackup(options: {
     const build = decodeBuild(data);
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
-    const { forms, content, data: records } = build.config;
+    const { forms, content, modules } = build.config;
     const moduleTables = await source.moduleTables?.();
     let format: Manifest["format"] =
       forms && moduleTables && !hasFormRetention(moduleTables) ? 2 : 3;
-    if (build.config.extensions && !moduleTables) throw new Error("Cannot list module tables.");
+    if (modules && !moduleTables) throw new Error("Cannot list module tables.");
     const checkout = moduleTables?.some((table) => checkoutTables.has(table));
-    const revisions =
-      moduleTables?.includes("collection_revisions") ||
-      moduleTables?.includes("collection_release");
+    const revisions = moduleTables?.includes("runtime_releases");
     const collections =
-      (content || records) && (revisions || !moduleTables || moduleTables.includes(schemaTable));
+      content && (revisions || !moduleTables || moduleTables.includes(schemaTable));
     if (checkout || collections) {
       if (format === 2) throw new Error("This backup requires a complete Forms schema.");
       format = checkout || revisions ? currentFormat : 4;

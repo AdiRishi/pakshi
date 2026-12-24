@@ -184,7 +184,7 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
   return {
     binding,
     save,
-    release: { buildId: route.installationBuild ?? route.buildId, runtime: route.runtime },
+    release: { buildId: route.installationBuild, runtime: route.runtime },
     routed: claim?.state === "active",
   };
 }

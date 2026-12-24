@@ -12,7 +12,7 @@ import { workflowBindingName, workflowInstanceId } from "@repo/workflow-protocol
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig } from "miniflare";
 
-import { cloud, publish, runtimeSource, save, target } from "./host.ts";
+import { cloud, publish, runtimeNamed, runtimeSource, save, target } from "./host.ts";
 
 function booking(hours: number) {
   const bundle = workflowBundle(
@@ -37,18 +37,21 @@ await test("binding changes keep the installed source, including across an upgra
   const { host, workflow, sources } = cloud(context);
   const initial = await deploy(publish(save("map")), host);
   const first = booking(48);
-  const before = await deploy({ ...first, runtimeSource: "new CLI" }, host);
+  const before = await deploy({ ...first, runtimeSource: runtimeNamed("new CLI") }, host);
   assert.equal(before.runId, initial.runId);
-  assert.equal(sources.get(before.runtimeVersion), "trusted");
+  assert.ok(sources.get(before.runtimeVersion)?.includes("trusted"));
   assert.equal(workflow.active[0]?.revision, first.revision);
   workflow.required = workflow.active;
   const changed = booking(24);
   const after = await deploy(changed, host);
   assert.equal(workflow.active[0]?.revision, changed.revision);
   assert.equal(workflow.deployment, after.deployment);
-  const upgraded = await upgrade({ ...changed, runtimeSource: "upgraded Runtime" }, host);
+  const upgraded = await upgrade(
+    { ...changed, runtimeSource: runtimeNamed("upgraded Runtime") },
+    host,
+  );
   const third = await deploy(booking(12), host);
-  assert.equal(sources.get(third.runtimeVersion), "upgraded Runtime");
+  assert.ok(sources.get(third.runtimeVersion)?.includes("upgraded Runtime"));
   assert.equal(third.runId, upgraded.runId);
   assert.ok(
     workflow.bindings.get(third.runtimeVersion)?.some((pin) => pin.revision === first.revision),

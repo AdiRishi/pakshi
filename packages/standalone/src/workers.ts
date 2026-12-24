@@ -72,7 +72,7 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     const { switching, releases, runtime } = ledger.state;
     if (!switching) return;
     const revision = switching.schema;
-    if (!runtime?.workflows && (!revision || releases.at(-1)?.schema === revision)) return;
+    if (!runtime?.workflows && releases.at(-1)?.schema === revision) return;
     const version = switching.versionId;
     const body = JSON.stringify({ version, revision, deployment: ledger.deployment + 1 });
     await probe(
@@ -85,7 +85,7 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
           : headers,
         body,
       },
-      revision ?? version,
+      revision,
     );
   }
 

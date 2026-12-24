@@ -18,7 +18,7 @@ const key = "media/261cb5f5-14b0-4f78-ba85-21e204368274/original";
 const tables = [
   "content_entries",
   "content_live_6162",
-  "records_626f6f6b696e6773",
+  "data_bookings",
   "payments_checkouts",
   "payments_refunds",
   "payments_paid_events",
@@ -78,10 +78,9 @@ await test("empty and non-application selections cannot initiate D1 exports", as
   const source = cloudflareSource(target, async () => complete());
   for (const selected of [
     [],
-    ["media_assets", "guest_sessions"],
+    ["media_assets", "staff_session"],
     ["credentials"],
-    ["records_bookings"],
-    ["records_616"],
+    ["content_live_616"],
     ["forms_webhook_deliveries", "test_webhook_deliveries"],
     ["orders", "orders_links"],
     ["payments_checkouts", "test_payment_sessions"],

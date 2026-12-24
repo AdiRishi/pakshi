@@ -6,7 +6,6 @@ import {
   type SessionScope,
 } from "@repo/cloud-contract";
 import type { Target } from "@repo/domains";
-import { permissions } from "@repo/permissions";
 import { createProjects, RegistryError } from "@repo/projects";
 import { missingScope, rolesFor, tokenHash } from "@repo/projects/database";
 import { makeSignIn } from "@repo/sign-in";
@@ -71,7 +70,7 @@ const staffSnapshot = z.array(
   z.object({
     id: z.string(),
     project: z.string(),
-    permissions: z.array(z.enum(permissions)),
+    permissions: z.array(z.string()),
   }),
 );
 
@@ -192,7 +191,7 @@ export async function cliStaff(request: Request, env: CloudBindings, target: Tar
   if (session.kind !== "cli") throw new CloudError(401, "Use a CLI session.");
   await accountAccess(env.STAFF_DB, session, target.project, "staff");
   const project = target.environment + ":" + target.project;
-  const member = await directory(env.STAFF_DB, project, []).session(session.account);
+  const member = await directory(env.STAFF_DB, project).session(session.account);
   const consent = session.staff.find(
     (grant) => grant.project === project && grant.id === member?.id,
   );
@@ -200,8 +199,8 @@ export async function cliStaff(request: Request, env: CloudBindings, target: Tar
   return {
     id: member.id,
     owner: member.owner,
-    permissions: member.permissions.filter((permission) =>
-      consent.permissions.includes(permission),
+    permissions: consent.permissions.filter((permission) =>
+      member.permissions.includes(permission),
     ),
   };
 }

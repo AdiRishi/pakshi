@@ -1,9 +1,10 @@
 import { createControl, type ControlConfig } from "@repo/cloud-client";
 import { siteName } from "@repo/domains";
-import { releaseRevision } from "@repo/module-plan";
+import type { JobMessage, QueuedJob } from "@repo/jobs";
+import { releaseId, type RuntimeConfig } from "@repo/module-plan";
 import type { Session } from "@repo/permissions";
 import { encodeBuild, sealBuild } from "@repo/release-format";
-import type { Callbacks, InvokeJob, JobInvocation, JobRelease } from "@repo/site-callbacks";
+import type { CallSite } from "@repo/site-callbacks/types";
 import {
   createExecutionContext,
   createScheduledController,
@@ -23,20 +24,24 @@ declare global {
       PREVIEW_WORKFLOW_CODE: R2Bucket;
       STAFF_DB: D1Database;
       SCHEDULED: {
-        deliver(invoke: InvokeJob, input: JobInvocation): Promise<void>;
+        deliver(site: CallSite, call: SiteCall): Promise<void>;
         publish(actors: string[], allowed: (actor: string) => Promise<boolean>): Promise<string[]>;
       };
     }
   }
 }
 
+type SiteCall = Parameters<CallSite>[0];
+
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-function build(version: string, callbacks?: Callbacks) {
+type SiteOptions = NonNullable<RuntimeConfig["site"]>;
+
+function build(version: string, site?: SiteOptions) {
   return sealBuild({
     mainModule: "index.js",
     config: {
-      ...(callbacks && { callbacks }),
+      ...(site && { site }),
       forms: {
         id: "forms",
         definitions: {
@@ -97,10 +102,21 @@ const config: ControlConfig = {
   ],
 };
 
+interface LiveRelease {
+  readonly id: string;
+  readonly deployment: number;
+  readonly site: CallSite;
+}
+
 function namespace(environment: string, pending = new Set<string>()) {
   return {
     get(name: string) {
       return {
+        async managedStaff({ id }: LiveRelease, request: Request) {
+          const scoped = new Request(request);
+          scoped.headers.set("X-Release", id);
+          return this.fetch(scoped);
+        },
         async fetch(request: Request) {
           const path = new URL(request.url).pathname;
           if (path.includes("/test-payments/"))
@@ -112,7 +128,8 @@ function namespace(environment: string, pending = new Set<string>()) {
               authorization: request.headers.get("Authorization"),
               body: await request.text(),
             });
-          if (path === "/modules") return Response.json(["forms", "content", "media"]);
+          if (path === "/modules")
+            return Response.json({ modules: ["forms", "content", "media"], permissions: [] });
           if (path === "/media" && request.method === "POST") {
             const form = await request.formData();
             const original = form.get("original");
@@ -145,22 +162,16 @@ function namespace(environment: string, pending = new Set<string>()) {
             environment,
             path,
             search: new URL(request.url).search,
-            ...(request.headers.has("X-Pakshi-Schema") && {
-              schema: request.headers.get("X-Pakshi-Schema"),
-            }),
+            release: request.headers.get("X-Release"),
             authorization: request.headers.get("Authorization"),
             cookie: request.headers.get("Cookie"),
             staff: request.headers.get("X-Pakshi-Staff"),
             permissions: request.headers.get("X-Pakshi-Permissions"),
           });
         },
-        async managedRecords() {
-          return new Response(null, { status: 404 });
+        async managedJob() {
+          return true;
         },
-        async managedJobs() {
-          return new Response(null, { status: 404 });
-        },
-        async activateJobs() {},
         async drain() {
           pending.delete(name);
         },
@@ -176,11 +187,8 @@ function sites(hostname: string, body: string, status = 200, pageStatus = 200) {
   return {
     get() {
       return {
-        async staffAction() {
-          return { status: "forbidden" } as const;
-        },
-        async job() {
-          throw new Error("Unexpected job");
+        async pakshi(): ReturnType<CallSite> {
+          throw new Error("Unexpected call");
         },
         async fetch(request: Request) {
           if (
@@ -202,6 +210,7 @@ function sites(hostname: string, body: string, status = 200, pageStatus = 200) {
 
 function bindings(settings: ControlConfig, pending?: Set<string>) {
   return {
+    INSTALLATION: "club",
     CONTROL: settings,
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
@@ -228,8 +237,10 @@ function client(id: string, settings = config) {
 }
 
 const owner = client("lee");
+const { id: schema } = await releaseId(first.config);
 const plan = {
   ...target,
+  schema,
   expectedReady: productionReady,
   attempt: crypto.randomUUID(),
   deployment: 0,
@@ -239,7 +250,7 @@ const plan = {
 it("requires approval from both the publisher and host to prepare collection changes", async () => {
   const prepare = (actor: string, token: string) =>
     send(
-      new Request("https://control/projects/walks/staff/schema/prepare?existing=1", {
+      new Request("https://control/projects/walks/staff/schema/prepare", {
         method: "POST",
         headers: { Authorization: "Bearer " + actor, "X-Pakshi-Activation": token },
       }),
@@ -250,7 +261,6 @@ it("requires approval from both the publisher and host to prepare collection cha
   const accepted = await prepare("pat", "host");
   expect(await accepted.json()).toMatchObject({
     path: "/schema/prepare",
-    search: "?existing=1",
     authorization: "Bearer runtime-credential",
   });
 });
@@ -269,32 +279,34 @@ it("keeps staff on the active build's collections across a failed release and a 
   };
   const original = calendar(false);
   const updated = calendar(true);
-  const oldSchema = await hash(JSON.stringify({ content: original.config.content?.collections }));
-  const schema = await hash(JSON.stringify({ content: updated.config.content?.collections }));
+  const { id: old } = await releaseId(original.config);
+  const { id: next } = await releaseId(updated.config);
   const staff = async () => {
     const result = await send(
       new Request("https://control/projects/walks/staff/content", {
-        headers: { Authorization: "Bearer sam", "X-Pakshi-Schema": "unsolicited" },
+        headers: { Authorization: "Bearer sam", "X-Release": "unsolicited" },
       }),
     );
     return result.json();
   };
   await owner.upload("walks", original);
   await owner.upload("walks", updated);
-  await owner.activate("walks", { ...plan, buildId: original.id }, "host");
-  const change = { ...plan, deployment: 1, buildId: updated.id, schema };
-  await expect(
-    owner.activate("walks", { ...change, schema: oldSchema }, "host"),
-  ).rejects.toMatchObject({ status: 409 });
-  expect(await staff()).not.toHaveProperty("schema");
+  await owner.activate("walks", { ...plan, buildId: original.id, schema: old }, "host");
+  const change = { ...plan, deployment: 1, buildId: updated.id, schema: next };
+  await expect(owner.activate("walks", { ...change, schema: old }, "host")).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await staff()).toMatchObject({ release: old });
   const route = await owner.activate("walks", change, "host");
   expect(route.installationBuild).toBe(original.id);
-  expect(await staff()).toMatchObject({ schema });
+  expect(await staff()).toMatchObject({ release: next });
   const rollback = { ...plan, deployment: 2, buildId: original.id };
-  await expect(owner.activate("walks", rollback, "host")).rejects.toMatchObject({ status: 409 });
-  expect(await staff()).toMatchObject({ schema });
-  await owner.activate("walks", { ...rollback, schema: oldSchema }, "host");
-  expect(await staff()).toMatchObject({ schema: oldSchema });
+  await expect(
+    owner.activate("walks", { ...rollback, schema: next }, "host"),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(await staff()).toMatchObject({ release: next });
+  await owner.activate("walks", { ...rollback, schema: old }, "host");
+  expect(await staff()).toMatchObject({ release: old });
 });
 
 it("routes a simulated payment to the active project without its Studio credentials", async () => {
@@ -572,7 +584,7 @@ it("cannot switch to a staged Runtime after a site release wins the route write"
           const staged = sites(target.hostname, productionReady).get();
           return {
             ...staged,
-            async fetch(probe) {
+            async fetch(probe: Request) {
               checking.resolve();
               await resume.promise;
               return staged.fetch(probe);
@@ -724,37 +736,6 @@ it("requires host approval and the project owner to issue a reset for a shared s
   expect((await inbox(reader.headers)).status).toBe(401);
   expect((await inbox(admin.headers)).status).toBe(200);
   expect(await (await post("session", browser, change)).json()).toEqual(reader.session);
-});
-
-it("returns only the unread count to a reader on a project with an earlier Runtime", async () => {
-  const { reader } = await inviteInboxReader();
-  const host = bindings(config);
-  const runtimes = host.PRODUCTION_RUNTIMES;
-  host.PRODUCTION_RUNTIMES = {
-    get(name) {
-      const runtime = runtimes.get(name);
-      return {
-        ...runtime,
-        async fetch(request) {
-          if (request.headers.get("X-Pakshi-Permissions") !== '["inbox.read"]')
-            return runtime.fetch(request);
-          const path = new URL(request.url).pathname;
-          if (path === "/inbox")
-            return Response.json({
-              unread: 1,
-              items: [{ answers: { email: "visitor@example.com" } }],
-            });
-          return new Response(null, { status: 403 });
-        },
-      };
-    },
-  };
-  const result = await control.fetch(
-    new Request(staffBase + "inbox/unread", { headers: reader.headers }),
-    host,
-  );
-  expect(result.status).toBe(200);
-  expect(await result.json()).toEqual({ unread: 1 });
 });
 
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
@@ -1166,94 +1147,55 @@ it("forwards uploads only with current media access and the original multipart b
   expect((await send(new Request(file.url))).status).toBe(401);
 });
 
-it("dispatches manual runs and scheduled deliveries through the live project's private Worker", async () => {
-  const callback = {
-    kind: "schedule",
-    version: 1,
-    name: "groups",
-    timezone: "Europe/London",
-    cron: "0 9 * * MON",
-  } as const;
-  const report = build("weekly-report", [callback]);
-  const revision = await releaseRevision(report.config);
-  const delivery = {
-    kind: "schedule",
-    name: "groups",
-    version: 1,
-    timezone: "Europe/London",
-    scheduledAt: "2026-03-30T08:00:00.000Z",
-    deliveryId: "report",
-    attempt: 1,
-    manual: true,
-  } satisfies JobInvocation;
+it("runs staff operations, schedules and queued jobs on the live release of the right project", async () => {
+  const report = build("weekly-report", {
+    handlers: [],
+    schedules: [{ name: "groups", timezone: "Europe/London", cron: "0 9 * * MON" }],
+  });
+  const { id: weekly } = await releaseId(report.config);
+  const call = { handler: "schedule:groups", input: null };
   const output: string[] = [];
-  const installed = new Map<string, JobRelease & { revision: string }>();
+  const drained: object[] = [];
   const services = bindings(config);
-  function connect(stage: "production" | "preview") {
-    const stageSites = stage === "production" ? services.PRODUCTION_SITES : services.PREVIEW_SITES;
-    const stageRuntimes =
-      stage === "production" ? services.PRODUCTION_RUNTIMES : services.PREVIEW_RUNTIMES;
-    return {
-      sites: {
-        get(name: string) {
-          return {
-            ...stageSites.get(),
-            async job(input: JobInvocation) {
-              if (input.kind === "schedule")
-                output.push(stage + "/" + name + "/" + (input.manual ? "manual" : "timer"));
-            },
-          };
-        },
+  const sitesOf = (stage: string, worker: ReturnType<typeof sites>) => ({
+    get: (name: string) => ({
+      ...worker.get(),
+      async pakshi({ handler }: SiteCall) {
+        output.push(`${stage} ${name} ${handler}`);
+        return null;
       },
-      runtimes: {
-        get(name: string) {
-          return {
-            ...stageRuntimes.get(name),
-            async activateJobs(revision: string, release: JobRelease) {
-              installed.set(name, { ...release, revision });
-            },
-            async managedJobs(request: Request, release: JobRelease, invoke: InvokeJob) {
-              if (request.method === "POST") await env.SCHEDULED.deliver(invoke, delivery);
-              return Response.json({
-                runtime: name,
-                release,
-                actor: request.headers.get("X-Pakshi-Staff"),
-                grants: request.headers.get("X-Pakshi-Permissions"),
-                schema: request.headers.get("X-Pakshi-Schema"),
-              });
-            },
-            async drain(
-              allowed: (actor: string) => Promise<boolean>,
-              schema: string | undefined,
-              release: JobRelease,
-              invoke: InvokeJob,
-            ) {
-              if (!release.preview && schema === revision.id && (await allowed("operator:lee")))
-                await env.SCHEDULED.deliver(invoke, { ...delivery, manual: false });
-            },
-          };
-        },
+    }),
+  });
+  const runtimesOf = (worker: ReturnType<typeof namespace>) => ({
+    get: (name: string) => ({
+      ...worker.get(name),
+      async managedJob({ site }: LiveRelease, { body }: QueuedJob) {
+        if (body.name === "schedule:broken") throw new Error("The Runtime is unavailable.");
+        await env.SCHEDULED.deliver(site, call);
+        return true;
       },
-    };
-  }
-  const production = connect("production");
-  const preview = connect("preview");
+      async drain(
+        _allowed: (actor: string) => Promise<boolean>,
+        { id, deployment, site }: LiveRelease,
+      ) {
+        drained.push({ name, id, deployment });
+        if (name === "runtime-production-walks") await env.SCHEDULED.deliver(site, call);
+      },
+    }),
+  });
   const host = {
     ...services,
-    PRODUCTION_SITES: production.sites,
-    PRODUCTION_RUNTIMES: production.runtimes,
-    PREVIEW_SITES: preview.sites,
-    PREVIEW_RUNTIMES: preview.runtimes,
+    PRODUCTION_SITES: sitesOf("production", services.PRODUCTION_SITES),
+    PRODUCTION_RUNTIMES: runtimesOf(services.PRODUCTION_RUNTIMES),
+    PREVIEW_SITES: sitesOf("preview", services.PREVIEW_SITES),
+    PREVIEW_RUNTIMES: runtimesOf(services.PREVIEW_RUNTIMES),
   };
   const route = (request: Request) => control.fetch(request, host);
   const live = createControl("https://control", "lee", route);
   const draft = createControl("https://control", "kim", route);
   await live.upload("walks", report);
   await draft.upload("other", report);
-  await expect(
-    live.activate("walks", { ...plan, buildId: report.id }, "host"),
-  ).rejects.toMatchObject({ status: 409 });
-  const activate = { ...plan, buildId: report.id, schema: revision.id };
+  const activate = { ...plan, buildId: report.id, schema: weekly };
   const deployed = await live.activate("walks", activate, "host");
   const staged = await draft.activate(
     "other",
@@ -1267,68 +1209,63 @@ it("dispatches manual runs and scheduled deliveries through the live project's p
     },
     "host",
   );
-  expect(installed.get(deployed.runtime)).toEqual({
-    deployment: 1,
-    preview: false,
-    revision: revision.id,
-  });
-  expect(installed.get(staged.runtime)).toEqual({
-    deployment: 1,
-    preview: true,
-    revision: revision.id,
-  });
-  function jobs(project: string, token: string, trigger = false) {
-    return route(
-      new Request(
-        "https://control/projects/" + project + "/staff/jobs" + (trigger ? "/trigger" : ""),
-        {
-          method: trigger ? "POST" : "GET",
-          headers: {
-            Authorization: "Bearer " + token,
-            "X-Pakshi-Staff": "lee",
-            "X-Pakshi-Schema": "invalid",
-            "X-Pakshi-Site": deployed.site,
-          },
-          body: trigger ? JSON.stringify({ name: "groups", key: "once" }) : null,
-        },
-      ),
+
+  async function run(project: string, token: string) {
+    const response = await route(
+      new Request(`https://control/projects/${project}/staff/api/jobs/run`, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "X-Pakshi-Staff": "lee" },
+        body: "{}",
+      }),
     );
+    return response.json();
   }
-  expect((await jobs("walks", "sam", true)).status).toBe(403);
-  expect(await (await jobs("walks", "sam")).json()).toMatchObject({
-    actor: "operator:sam",
-    grants: '["jobs.read"]',
+  expect(await run("walks", "sam")).toMatchObject({
+    release: weekly,
+    staff: "operator:sam",
+    permissions: expect.not.stringContaining("jobs.manage"),
   });
-  expect(await (await jobs("other", "kim", true)).json()).toEqual({
-    runtime: staged.runtime,
-    release: { deployment: 1, preview: true },
-    actor: "operator:kim",
-    grants: '["jobs.run"]',
-    schema: revision.id,
+  expect(await run("other", "kim")).toMatchObject({
+    name: staged.runtime,
+    staff: "operator:kim",
+    permissions: expect.stringContaining("jobs.manage"),
   });
+
   const context = createExecutionContext();
   control.scheduled(createScheduledController(), host, context);
   await waitOnExecutionContext(context);
-  expect(output).toEqual([
-    "preview/" + staged.site + "/manual",
-    "production/" + deployed.site + "/timer",
-  ]);
-  await live.upload("walks", first);
-  const disabled = await releaseRevision(first.config);
-  const rollback = await live.activate(
-    "walks",
-    {
-      ...plan,
-      deployment: 1,
-      attempt: crypto.randomUUID(),
-      schema: disabled.id,
-    },
-    "host",
-  );
-  expect(rollback.runtime).toBe(deployed.runtime);
-  expect(installed.get(deployed.runtime)).toEqual({
-    deployment: 2,
-    preview: false,
-    revision: disabled.id,
+  expect(output).toEqual([`production ${deployed.site} schedule:groups`]);
+  expect(drained).toHaveLength(2);
+  expect(drained).toContainEqual({ name: deployed.runtime, id: weekly, deployment: 1 });
+  expect(drained).toContainEqual({ name: staged.runtime, id: weekly, deployment: 1 });
+
+  const settled: string[] = [];
+  const message = (environment: string, name = "schedule:groups") => ({
+    id: environment,
+    timestamp: new Date(),
+    attempts: 1,
+    body: { environment, id: environment, module: "site", name, payload: null },
+    ack: () => void settled.push("ack " + environment),
+    retry: () => void settled.push("retry " + environment),
   });
+  const messages = [
+    message("runtime-production-walks-club", "schedule:broken"),
+    message("runtime-preview-other-club"),
+    message("runtime-preview-removed-club"),
+  ];
+  const batch: MessageBatch<JobMessage> = {
+    queue: "jobs",
+    messages,
+    metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+    ackAll() {},
+    retryAll() {},
+  };
+  await control.queue(batch, host);
+  expect(output.slice(1)).toEqual([`preview ${staged.site} schedule:groups`]);
+  // One job that cannot run leaves the others in the batch alone.
+  expect(settled.toSorted()).toEqual([
+    "ack runtime-preview-other-club",
+    "ack runtime-preview-removed-club",
+    "retry runtime-production-walks-club",
+  ]);
 });

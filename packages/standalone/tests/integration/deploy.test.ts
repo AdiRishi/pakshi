@@ -15,7 +15,7 @@ import {
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
-import { cloud, forms, legacyInstallation, publish, save, target } from "./host.ts";
+import { cloud, forms, publish, runtimeNamed, save, target } from "./host.ts";
 
 await test("writes the selected member's reset link only to a private file for the verified Runtime", async (context) => {
   const { host, active, resetToken } = cloud(context);
@@ -36,25 +36,9 @@ await test("writes the selected member's reset link only to a private file for t
   await assert.rejects(resetStaffPassword(selected, host), /Deployment changed/u);
 });
 
-function calendar() {
-  return save("calendar", {
-    auth: { id: "auth" },
-    data: {
-      id: "data",
-      collections: {
-        bookings: {
-          label: "Bookings",
-          fields: { places: "integer" },
-          managed: { confirmedDate: "date" },
-        },
-      },
-    },
-  });
-}
-
 await test("a lost Site binding activation still produces just one public release", async (context) => {
   const { host, active } = cloud(context);
-  const build = calendar();
+  const build = save("calendar");
   const activate = host.activateWorker;
   host.activateWorker = async (auth, worker) => {
     await activate(auth, worker);
@@ -72,7 +56,7 @@ await test("a lost Site binding activation still produces just one public releas
 await test("a newer CLI can publish new site code without changing the installed Runtime or mode", async (context) => {
   const { host } = cloud(context);
   const first = await deploy(publish(save("calendar")), host);
-  const options = { ...publish(save("map")), runtimeSource: "a newer Runtime" };
+  const options = { ...publish(save("map")), runtimeSource: runtimeNamed("a newer Runtime") };
   const next = await deploy(options, host);
   assert.equal(next.runtimeVersion, first.runtimeVersion);
   assert.notEqual(next.siteVersion, first.siteVersion);
@@ -102,28 +86,6 @@ await test("an interrupted first publish can resume without a reserved Site Work
   const live = await deploy(options, host);
   assert.equal(live.deployment, 1);
   assert.equal(live.runtimeVersion, installed.versionId);
-});
-
-await test("legacy provider settings require proof against the recorded Worker code before a new CLI can publish", async (context) => {
-  const { host, options, first, sources } = await legacyInstallation(context);
-  const newer = { ...options, runtimeSource: "newer" };
-  await assert.rejects(
-    deploy({ ...newer, authEmailFrom: "other@example.com" }, host),
-    /provider settings/u,
-  );
-  sources.set(first.runtimeVersion, "wrong source");
-  await assert.rejects(deploy(newer, host), /provider settings/u);
-  sources.set(first.runtimeVersion, "trusted");
-  const next = await deploy(newer, host);
-  assert.equal(next.runtimeVersion, first.runtimeVersion);
-  assert.equal(next.deployment, 2);
-  sources.clear();
-  const later = await deploy({ ...options, runtimeSource: "later" }, host);
-  assert.equal(later.runtimeVersion, first.runtimeVersion);
-  await assert.rejects(
-    deploy({ ...newer, authEmailFrom: "other@example.com" }, host),
-    /provider settings/u,
-  );
 });
 
 await test("a retry keeps its provisioned database and rollback uses the sealed build and current Runtime", async (context) => {
@@ -310,7 +272,7 @@ await test("an unsent rollback stays blocked until the operator confirms its exa
 for (const step of ["Site binding", "Runtime", "first public Site"]) {
   await test(`an unsent ${step} activation can be cleared without discarding the confirmed deployments`, async (context) => {
     const { host, active, builds } = cloud(context);
-    const options = publish(calendar());
+    const options = publish(save("calendar"));
     const activate = host.activateWorker;
     let version = "";
     host.activateWorker = async (auth, worker) => {
@@ -487,7 +449,7 @@ await test("a content-only site schedules publication and refuses an incompatibl
   const initial = await deploy(publish(first), host);
   assert.deepEqual(schedules, ["* * * * *"]);
   const changed = sealBuild({ ...first, config: { content: { ...content, defaultLocale: "fr" } } });
-  await assert.rejects(deploy(publish(changed), host), /different module configuration/u);
+  await assert.rejects(deploy(publish(changed), host), /needs different modules/u);
   assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
 });
 
@@ -496,7 +458,7 @@ await test("an incompatible Forms build leaves the live site and Runtime untouch
   const first = save("map");
   const initial = await deploy(publish(first), host);
   const changed = sealBuild({ ...first, config: { forms: { ...forms, notify: "team" } } });
-  await assert.rejects(deploy(publish(changed), host), /different module configuration/u);
+  await assert.rejects(deploy(publish(changed), host), /needs different modules/u);
   assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
   assert.equal(active.get(target.name + "-runtime")?.versionId, initial.runtimeVersion);
 });

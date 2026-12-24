@@ -1,6 +1,5 @@
 import { probe } from "@repo/deploy";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
-import { cloudflareSource, hasFormRetention } from "@repo/recovery-kit";
 import { loadBuild } from "@repo/site-build";
 
 import { openLedger } from "./ledger.ts";
@@ -27,9 +26,7 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   await workers.verifyDatabase();
   const { auth, runtimeName, staff, headers } = workers;
   await workers.verify(name, current);
-  const installed = await settings.verify(runtime, ledger.staffToken, () =>
-    host.readRuntimeSource(auth, runtimeName, runtime.versionId),
-  );
+  const installed = settings.verify(runtime, ledger.staffToken);
   if (installed.major !== options.runtimeMajor)
     throw new Error(
       `Cannot upgrade Pakshi major version ${installed.major} to ${options.runtimeMajor}.`,
@@ -38,13 +35,6 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
   let pending = ledger.state.upgrading;
   if (!pending) {
     await verifiedStorage(auth, ledger, build.config, host);
-    if (build.config.forms && installed.sdk === "legacy") {
-      const source = cloudflareSource({ ...auth, databaseId: database.databaseId }, host.fetch);
-      if (!hasFormRetention(await source.moduleTables()))
-        throw new Error(
-          "This installation predates Forms retention. Install the retention tables and replay secret with a compatible intermediate release before upgrading.",
-        );
-    }
     await probe(host.fetch, new URL("/modules", staff), { headers });
     const versionId = await host.stageRuntimeUpgrade(auth, {
       name: runtimeName,

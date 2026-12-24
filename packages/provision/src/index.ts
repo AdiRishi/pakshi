@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { deadLetterQueue } from "@repo/jobs";
 import { hasFormFiles, type RuntimeConfig } from "@repo/module-plan";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -108,7 +109,7 @@ export function installedStorage(target: Target, config: RuntimeConfig) {
 
 function deploy<A>(
   target: Target,
-  stage: "control" | "environment" | BucketStage,
+  stage: "control" | "environment" | "queues" | BucketStage,
   resources: Effect.Effect<A, never, Cloudflare.Providers>,
 ) {
   const stack = Alchemy.Stack(
@@ -171,6 +172,44 @@ export async function provisionBuckets(target: Target, config: RuntimeConfig) {
     ...(config.media && { mediaBucketName: await provision("media") }),
     ...(hasFormFiles(config) && { formFilesBucketName: await provision("form-files") }),
   };
+}
+
+const queues = Effect.fnUntraced(function* (queueName: string) {
+  const queue = yield* Cloudflare.Queues.Queue("jobs", { name: queueName });
+  const dead = yield* Cloudflare.Queues.Queue("dead-jobs", { name: deadLetterQueue(queueName) });
+  return { queueId: queue.queueId, deadLetterQueueId: dead.queueId };
+});
+
+/** Creates the queue for background jobs and the one that collects what never succeeded. */
+export function provisionQueues(target: Target) {
+  const queueName = target.name + "-jobs";
+  return deploy(target, "queues", Effect.as(queues(queueName), { queueName }));
+}
+
+/** Delivers jobs to a Worker that is already live. */
+export function attachQueues(target: Target, scriptName: string) {
+  const queueName = target.name + "-jobs";
+  return deploy(
+    target,
+    "queues",
+    Effect.gen(function* () {
+      const { queueId, deadLetterQueueId } = yield* queues(queueName);
+      yield* Cloudflare.Queues.Consumer("deliver", {
+        queueId,
+        scriptName,
+        deadLetterQueue: deadLetterQueue(queueName),
+        // A failing provider gets about 20 minutes to recover before staff see the job.
+        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: 10, retryDelay: 120 },
+      });
+      yield* Cloudflare.Queues.Consumer("bury", {
+        queueId: deadLetterQueueId,
+        scriptName,
+        // Cloudflare deletes what this cannot record, so keep trying for about 50 hours.
+        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: 100, retryDelay: 1800 },
+      });
+      return { queueName };
+    }),
+  );
 }
 
 const namespaces = Effect.fnUntraced(function* (stage: "production" | "preview") {

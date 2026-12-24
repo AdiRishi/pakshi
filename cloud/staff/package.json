@@ -13,7 +13,6 @@
   "dependencies": {
     "@repo/cloud-contract": "workspace:*",
     "@repo/domains": "workspace:*",
-    "@repo/permissions": "workspace:*",
     "@repo/projects": "workspace:*",
     "@repo/sign-in": "workspace:*",
     "@repo/staff-directory": "workspace:*",

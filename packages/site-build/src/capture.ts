@@ -80,8 +80,8 @@ function readOutput() {
 export async function captureBuild(projectFiles: readonly string[] = []) {
   const output = readOutput();
   const source = collect(".", "source");
-  const { runtime, dependencies } = await loadSiteConfig("build");
-  const { workflows, dependencies: inputs } = await buildWorkflows();
+  const { runtime, workflows: declared, dependencies } = await loadSiteConfig("build");
+  const { workflows, dependencies: inputs } = await buildWorkflows(declared);
   const captured = new Set(source.map((file) => file.path));
   const configs = captured.has("tsconfig.json")
     ? getExtendsChain("tsconfig.json").map((entry) => entry.path)
