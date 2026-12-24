@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
 import { workflowBundle, type ReleaseBuild } from "@repo/release-format";
-import { attachHostname, deploy, destroy, detachHostname } from "@repo/standalone";
+import { attachHostname, deploy, destroy, detachHostname, pull } from "@repo/standalone";
 
 import { cloudflareAccount } from "./cloudflare.ts";
 import { bundle, records, seal, target } from "./host.ts";
@@ -169,6 +170,15 @@ await test("a deployment and a deletion refuse a database that is not Pakshi's",
   await assert.rejects(publish("calendar"), /walks-deploy does not belong to Pakshi/u);
   await assert.rejects(destroy(target), /walks-deploy does not belong to Pakshi/u);
   assert.deepEqual(account.names(), ["walks-deploy"]);
+});
+
+await test("pull saves the live source in an empty folder, and nothing for an unknown site", async (context) => {
+  cloudflareAccount(context);
+  await assert.rejects(pull({ ...target, folder: "walks" }), /No live release of walks/u);
+  assert.equal(existsSync("walks"), false);
+  await publish("calendar");
+  await pull({ ...target, folder: "walks" });
+  assert.equal(readFileSync("walks/src/index.ts", "utf8"), "calendar");
 });
 
 await test("a deployment guesses nothing if Cloudflare does not say what visitors have", async (context) => {

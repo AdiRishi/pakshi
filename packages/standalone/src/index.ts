@@ -5,6 +5,7 @@ export {
   chooseMainHostname,
   destroy,
   detachHostname,
+  pull,
   readStandalone,
   readStatus,
   resetStaffPassword,

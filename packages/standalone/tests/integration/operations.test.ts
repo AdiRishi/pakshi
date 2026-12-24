@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -8,6 +8,7 @@ import {
   chooseMainHostname,
   destroy,
   detachHostname,
+  pull,
   readStatus,
   resetStaffPassword,
   rollback,
@@ -74,6 +75,24 @@ await test("a rollback after an interrupted deployment returns to the last confi
   );
   await rollback({ ...bundle, settings: {} }, open);
   assert.equal(await page(), "map");
+});
+
+await test("another developer gets the source that visitors see, also while a deployment is unfinished", async (context) => {
+  const { publish, open } = await account(context);
+  const live = await publish(seal("calendar", { modules: [forms()] }));
+  const lost = (step: "before the switch" | "after the switch") =>
+    assert.rejects(
+      publish(seal("map", { modules: [forms()] }), "simulated", interrupted(open, step)),
+      /Connection lost/u,
+    );
+  await lost("before the switch");
+  mkdirSync("empty");
+  assert.deepEqual(await pull({ ...target, folder: "empty" }, open), { buildId: live.buildId });
+  assert.equal(readFileSync("empty/src/index.ts", "utf8"), "calendar");
+  await assert.rejects(pull({ ...target, folder: "empty" }, open), /empty is not empty/u);
+  await lost("after the switch");
+  await pull({ ...target, folder: "work/walks" }, open);
+  assert.equal(readFileSync("work/walks/src/index.ts", "utf8"), "map");
 });
 
 await test("a site keeps several hostnames and one main address through deployments", async (context) => {

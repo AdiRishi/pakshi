@@ -40,7 +40,7 @@ import {
   settingsGuide,
   storeGuide,
 } from "./guides.js";
-import { backup, inspect, resetPassword, restore } from "./recovery.js";
+import { backup, inspect, pull, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, destroy, publish, rollback } from "./release.js";
 import { status } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
@@ -215,6 +215,7 @@ Command.make("pakshi").pipe(
     publish,
     rollback,
     destroy,
+    pull,
     resetPassword,
     domain,
     status,

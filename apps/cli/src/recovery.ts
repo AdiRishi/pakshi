@@ -16,6 +16,16 @@ export const resetPassword = Command.make(
     }),
 ).pipe(Command.withDescription("Save a private reset link for an existing Studio member"));
 
+export const pull = Command.make(
+  "pull",
+  { ...target, folder: Argument.String("folder") },
+  (input) =>
+    Effect.tryPromise(async () => {
+      const { pull } = await import("@repo/standalone");
+      console.log(JSON.stringify(await pull(input)));
+    }),
+).pipe(Command.withDescription("Save the source of the live site in a new or empty folder"));
+
 export const backup = Command.make("backup", { ...target, directory }, ({ directory, ...site }) =>
   Effect.tryPromise(async () => {
     const { printReport, readStandalone } = await import("@repo/standalone");

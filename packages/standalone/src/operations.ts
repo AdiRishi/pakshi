@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { issuePasswordReset } from "@repo/deploy";
 import { normalizeDomain } from "@repo/hostnames";
 import { readDeployment, type Operation } from "@repo/recovery-kit";
+import { restoreSource } from "@repo/site-build";
 import { HealthProblem } from "@repo/studio-contract";
 import type * as Studio from "@repo/studio-contract/site";
 import * as Effect from "effect/Effect";
@@ -17,7 +18,7 @@ import { cloudflareHost, type Host, type OpenHost } from "./host.ts";
 import { runtimeClient } from "./runtime.ts";
 import { openSession, run } from "./session.ts";
 import { saveStaffHeader } from "./staff.ts";
-import { runtimeName, type Target } from "./target.ts";
+import { checkTarget, runtimeName, type Target } from "./target.ts";
 
 const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openHost: OpenHost) {
   const session = yield* openSession({ accountId, name }, openHost, "existing");
@@ -109,6 +110,22 @@ export function readStandalone(
       );
     }),
   );
+}
+
+/**
+ * Saves the source of the release that visitors have. It asks Cloudflare and not the deployment
+ * record, so it also works while a deployment is unfinished.
+ */
+export async function pull(
+  { folder, ...target }: Target & { folder: string },
+  openHost: OpenHost = cloudflareHost,
+) {
+  checkTarget(target);
+  const host = await openHost(target);
+  const [buildId] = (await host.siteRelease())?.split(":") ?? [];
+  if (!buildId) throw new Error(`No live release of ${target.name}.`);
+  await restoreSource(await loadBuild(host, buildId), folder);
+  return { buildId };
 }
 
 /** Deletes the site with its data. Repeating an interrupted call finishes it. */
