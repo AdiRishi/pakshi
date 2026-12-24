@@ -43,7 +43,12 @@ export type PaymentSession = Pick<PaymentRequest, "checkoutId" | "amount" | "cur
         /** Set by `expire` if the merchant can't close the session. A payment can arrive until then. */
         readonly lateUntil?: number;
       }
-    | { readonly status: "paid"; readonly paymentId: string }
+    | {
+        readonly status: "paid";
+        readonly paymentId: string;
+        /** The merchant's own date for the payment in ms, if it gives one. */
+        readonly paidAt?: number;
+      }
   );
 
 /** The merchant refused, and nothing was created. */
@@ -74,6 +79,8 @@ export interface PaymentReversal {
   readonly amount: number;
   /** A lost dispute has `succeeded` and a won one has `failed`. */
   readonly status: PaymentRefund["status"];
+  /** The merchant's own date for a refund in ms, if it gives one. For a dispute, only the day it was lost. */
+  readonly returnedAt?: number;
 }
 
 export interface RefundRequest {

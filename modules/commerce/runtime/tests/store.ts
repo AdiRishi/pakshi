@@ -279,6 +279,10 @@ export function commerce(discounts: Discounts = {}) {
       stockChanges: staff("stockChanges"),
       giftChanges: staff("giftChanges"),
     },
+    download: (file: string) =>
+      Effect.flatMap(as(), (site) =>
+        site.download("commerce", file, { language: "en", timeZone: "UTC" }),
+      ),
     review,
     deleteOldBaskets: () =>
       Effect.flatMap(as(), (site) => site.runSchedule("commerce", "delete-old-baskets")),

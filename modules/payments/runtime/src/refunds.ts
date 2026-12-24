@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 
 import {
   creditReceipt,
+  dateOr,
   isPaid,
   leaseMillis,
   nextCheck,
@@ -20,7 +21,10 @@ import {
 import { CheckRefunds } from "./jobs.js";
 import { checkouts, refunds } from "./tables.js";
 
-type Refund = typeof refunds.$inferSelect;
+export type Refund = typeof refunds.$inferSelect;
+
+/** Stands for the provider's ID of a refund that staff settled, if the provider never gave one. */
+export const byHand = (reference: string) => "by-hand:" + reference;
 
 function requestFor(row: Paid, refund: Refund): RefundRequest {
   const { checkoutId, sessionId, paymentId, terms } = row;
@@ -62,6 +66,7 @@ export function openRefunds(
    * money that an earlier refund already returned, so the charge caps the total.
    */
   const recount = Effect.fnUntraced(function* (checkoutId: string) {
+    const now = yield* Clock.currentTimeMillis;
     const total = sql`(SELECT min(json_extract(c.terms, '$.quote.amount'), (
       SELECT sum(r.amount) FROM payments_refunds r
         WHERE r.checkout_id = c.checkout_id AND r.status = 'succeeded'))
@@ -70,9 +75,12 @@ export function openRefunds(
       db.run(sql`UPDATE ${checkouts} SET refunded = ${total}, refund_change = refund_change + 1,
           outstanding = 1
         WHERE checkout_id = ${checkoutId} AND refunded IS NOT ${total}`),
-      db.run(sql`UPDATE ${refunds} SET counted_in = (
+      db.run(sql`UPDATE ${refunds} SET counted_at = coalesce(counted_at, ${now}), counted_in = (
           SELECT refund_change FROM payments_checkouts WHERE checkout_id = ${checkoutId})
         WHERE checkout_id = ${checkoutId} AND status = 'succeeded' AND counted_in IS NULL`),
+      db.run(sql`UPDATE ${refunds} SET undone_at = ${now}
+        WHERE checkout_id = ${checkoutId} AND status = 'failed' AND counted_at IS NOT NULL
+          AND undone_at IS NULL`),
       yield* deliver(checkoutId),
     ] satisfies Statement[];
   });
@@ -104,13 +112,15 @@ export function openRefunds(
     const [first, ...others] = reversals.value;
     if (!first) return true;
     const now = yield* Clock.currentTimeMillis;
-    const save = ({ id, kind, reference, amount, status }: typeof first) =>
+    const save = ({ id, kind, reference, amount, status, returnedAt }: typeof first) =>
       db.run(sql`INSERT INTO ${refunds}
-        (reference, kind, checkout_id, idempotency_key, amount, created_at, refund_id, status)
+        (reference, kind, checkout_id, idempotency_key, amount, created_at, refund_id, status,
+          counted_at)
         SELECT coalesce((SELECT reference FROM payments_refunds
             WHERE checkout_id = ${checkoutId} AND (refund_id = ${id} OR reference = ${reference})),
             ${id}),
-          ${kind}, ${checkoutId}, ${"merchant:" + id}, ${amount}, ${now}, ${id}, ${status}
+          ${kind}, ${checkoutId}, ${"merchant:" + id}, ${amount}, ${now}, ${id}, ${status},
+          ${status === "succeeded" ? dateOr(now, returnedAt) : null}
         WHERE true
         ON CONFLICT (reference) DO UPDATE
         SET refund_id = excluded.refund_id, status = excluded.status,
@@ -151,7 +161,7 @@ export function openRefunds(
     // A slow request can lose its lease. The refund it made counts, even if a repeat was refused
     // or staff recorded something else.
     const refused = and(eq(refunds.status, "failed"), isNull(refunds.refundId));
-    const byHand = isNotNull(refunds.settledBy);
+    const settledByStaff = isNotNull(refunds.settledBy);
     yield* batch([
       db
         .update(refunds)
@@ -159,7 +169,7 @@ export function openRefunds(
         .where(
           and(
             eq(refunds.reference, refund.reference),
-            outcome.refundId ? or(open, refused, byHand) : open,
+            outcome.refundId ? or(open, refused, settledByStaff) : open,
           ),
         ),
       ...(yield* recount(row.checkoutId)),
@@ -281,7 +291,7 @@ export function openRefunds(
           settledAt,
           ...(outcome === "kept"
             ? { status: "failed" }
-            : { status: "succeeded", refundId: sql`coalesce(refund_id, 'by-hand:' || reference)` }),
+            : { status: "succeeded", refundId: sql`coalesce(refund_id, ${byHand(reference)})` }),
         })
         .where(mine)
         .returning({ reference: refunds.reference }),

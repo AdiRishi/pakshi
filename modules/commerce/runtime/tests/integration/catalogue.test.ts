@@ -166,3 +166,16 @@ it.effect(
       ]);
     }),
 );
+
+it.effect("the shop's files hold each variant with its stock and prices, and no gift code", () =>
+  Effect.gen(function* () {
+    const { staff, download } = yield* setup();
+    yield* saved(staff.issueGiftCard(gift));
+    expect((yield* download("products.export")).split("\r\n").slice(1, 2)).toEqual([
+      '"Harbour map","Folded",,"",true,5,0,5,"standard",5,"folded"',
+    ]);
+    const cards = yield* download("giftCards.export");
+    expect(cards).toContain('3,0,3,"GBP",true,,"card-1"');
+    expect(cards).not.toContain(gift.code);
+  }),
+);

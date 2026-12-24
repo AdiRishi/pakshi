@@ -82,6 +82,8 @@ The SDK exposes a browser action only when the checkout is ready. The adapter su
 
 [Offload CMS's regional payment adapters](https://github.com/AdiRishi/offload-cms/tree/6ca7ea9e73c116aa5f36748364b6b3996b042163/packages/payments) and [reconciliation job](https://github.com/AdiRishi/offload-cms/blob/6ca7ea9e73c116aa5f36748364b6b3996b042163/packages/payments/src/reconcile.ts) illustrate how to recover Razorpay and mIPS payments after the browser closes. Review the verification and recovery logic independently of the Payload order model.
 
+The adapter can also say when the buyer paid, as `paidAt` in a paid session, and when a refund was made, as `returnedAt` in a reversal. Both are in milliseconds since 1970, so multiply a date in seconds by 1,000. Studio and the [bookkeeper's file](/capabilities/checkout#give-the-bookkeeper-the-numbers) show these dates. Without one, or if it isn't a valid date, Payments uses the time when it heard of the payment or the refund. Leave `returnedAt` out for a dispute, unless the provider says on which day it was lost.
+
 ## Start a payment once
 
 The site creates an idempotency key when the buyer decides to purchase, and sends the same key after a double-click, a timeout, or a page reload. If the buyer deliberately buys the same thing again, that needs a new key. When a buyer accepts a quote, the quote itself identifies the attempt.

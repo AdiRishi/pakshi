@@ -23,6 +23,7 @@ export function DiscountsPage() {
   return (
     <StorePage
       section="discounts"
+      download="discounts"
       action={(overview) => {
         const first = mainRegion(overview);
         if (!first) return null;

@@ -6,6 +6,8 @@ import type * as Effect from "effect/Effect";
 export type { RefundBalance, RefundHistory } from "@repo/payments-contract";
 
 export interface Sale {
+  /** Whose dashboard shows the payment. Null if gift credit covered the sale. */
+  readonly account: { readonly provider: string; readonly merchant: string } | null;
   readonly balance: RefundHistory;
   /** Whether the buyer has what they paid for. A failed delivery waits for staff to try again. */
   readonly delivery: "pending" | "failed" | "done";

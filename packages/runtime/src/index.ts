@@ -4,7 +4,7 @@ export * as fields from "./fields.js";
 export { FileError, Files } from "./files.js";
 export { ImageError, Images } from "./images.js";
 export { csvFile, type Cell } from "./csv.js";
-export { exportRows, type ExportedList } from "./export.js";
+export { exportRows, inMainUnit, type ExportedList } from "./export.js";
 export { decodeInput, decodeQuery, InvalidInput } from "./input.js";
 export {
   Caller,

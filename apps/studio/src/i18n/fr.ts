@@ -1013,6 +1013,7 @@ export const fr: typeof en = {
     },
     closedBy:
       "{{name}} a clos cet achat le {{date}}, car le prestataire de paiement ne répondait pas.",
+    paidOn: "Payé le {{date}}",
     settledBy: "Réglé par {{name}} le {{date}}",
     unanswered: {
       payment: "Le prestataire ne répond plus au sujet de ce paiement depuis un jour",

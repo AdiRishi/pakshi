@@ -12,6 +12,7 @@ import {
   screen,
   Site,
   staffOperation,
+  staffRequest,
 } from "@pakshi/runtime";
 import {
   Order,
@@ -35,6 +36,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { openChanges } from "./changes.js";
+import { decodeOrderExport, exportOrders } from "./export.js";
 import { openPlacing } from "./placing.js";
 import { openRecords } from "./records.js";
 import { openRestock, Restock } from "./restock.js";
@@ -42,7 +44,7 @@ import { openStaff } from "./staff.js";
 import { migrations, privateMigrations } from "./tables.js";
 import { openVisitors } from "./visitors.js";
 
-const decodeQuery = Schema.decodeUnknownOption(OrderQuery);
+const decodeLookup = Schema.decodeUnknownOption(OrderQuery);
 const decodeCheckout = Schema.decodeUnknownOption(OrderByCheckout);
 
 export default defineModule({
@@ -91,8 +93,9 @@ export default defineModule({
     const visitors = openVisitors(database, records);
     const { restock, gaveUp, retry, resume } = openRestock(database, jobs, records, source);
     const save = openChanges(database, jobs, yield* Site);
+    const payments = yield* Payments;
     const staff = openStaff(database, save, records, {
-      payments: yield* Payments,
+      payments,
       source,
       linkAvailable: page !== null,
     });
@@ -119,7 +122,7 @@ export default defineModule({
           Schema.Json,
           Schema.NullOr(Order),
           Effect.fnUntraced(function* (input) {
-            const query = decodeQuery(input);
+            const query = decodeLookup(input);
             return Option.isNone(query) ? null : yield* visitors.get(query.value, yield* buyer);
           }),
         ),
@@ -156,6 +159,15 @@ export default defineModule({
           run: () => resume,
         },
       ],
+      staffHttp: {
+        export: staffRequest({
+          permission: ["read", "manage"],
+          run: (request) =>
+            Effect.flatMap(decodeOrderExport(request), (query) =>
+              exportOrders(records, payments, query),
+            ),
+        }),
+      },
       staff: {
         list: staffOperation({
           permission: ["read", "manage"],

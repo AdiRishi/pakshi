@@ -1733,6 +1733,9 @@ importers:
       '@repo/runtime-context':
         specifier: workspace:*
         version: link:../../../packages/runtime-context
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../../packages/studio-contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2495,6 +2498,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../../packages/studio-contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2659,6 +2665,9 @@ importers:
       '@repo/store-fixture':
         specifier: workspace:*
         version: link:../../../tooling/store-fixture
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../../packages/studio-contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing

@@ -265,6 +265,26 @@ The Runtime saves the event [in the same commit](/architecture/execution#choose-
 
 A signed-in buyer can see their own orders with `site.orders.list()`, newest first. In a browser where nobody has signed in, it returns the orders made in that browser. Signing in later doesn't move those to the account.
 
+## Give the bookkeeper the numbers
+
+**Payments** and **Orders** in Studio each have a download button. The CSV file holds everything that the search and the filter find, not only the rows on the screen.
+
+| File | One row for | Use it to |
+| --- | --- | --- |
+| **Payments** | Each time money moved: a payment, a refund or a lost dispute | Compare with the payments and refunds in the provider's dashboard. The file has no provider fees, so its total differs from what reaches the bank. It also has sales without an order, such as recordings and passes. |
+| **Orders** | Each order | See the order number, the buyer, the country, the items with their stock codes, and what the goods and the delivery cost. |
+
+Both have the currency, the tax, the provider and the provider's own reference. The payment ID is in both files, so one can be looked up in the other. Amounts are in pounds and not pence, and a refund is negative in the payments file. In the orders file, goods and delivery less the gift credit come to what the buyer paid.
+
+- **The files have one tax amount for each sale.** They don't split it by tax rate.
+- **The date of a payment is the provider's own,** as its dashboard shows it. mIPS gives none, so the file has the time when Pakshi heard of the payment. A sale that gift credit paid in full has the time of the purchase.
+- **A refund has a row of its own,** with the day it succeeded and not the day someone asked for it. A dispute has the day it was lost. If the bank sends a refund back later, or the shop wins the dispute after all, the file gets another row with that day and a positive amount. The rows of a quarter you have already closed stay as they are.
+- **An open dispute is not in the file.** Stripe holds the money back from the day the dispute opens, so its balance is lower than the file says until the dispute ends.
+- **Payments that nobody paid are not in the file,** and neither are refunds that are still open or that never succeeded.
+- **A long list needs Cloudflare's paid plan.** The free plan allows 50 database queries in one request, which is enough for about 4,000 orders.
+
+**Products**, **Stock**, **Gift cards** and **Discount codes** have a download button too. Their files always hold the whole list, whatever you searched for. No file contains the code of a gift card.
+
 ## Tax on each line
 
 A printed map is zero-rated in the UK and a recording is not, so one basket can need two rates. Each variant and offer names a tax class, such as `standard` or `zero`. Staff set the rate for every class in each region's tax rule, which also says whether prices include tax. Class names are lowercase, so one spelling connects a rate to the items that need it. A class without a rate blocks the quote. Offers use the `tax` option in the site's code instead.

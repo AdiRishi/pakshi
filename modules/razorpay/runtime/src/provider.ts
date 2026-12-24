@@ -35,6 +35,13 @@ function capturedPayment(terms: Terms, orderId: string, payment: typeof api.paym
   );
 }
 
+const settled = ({ id, created_at }: typeof api.payment.Type) =>
+  ({
+    status: "paid",
+    paymentId: id,
+    ...(created_at !== undefined && { paidAt: created_at * 1000 }),
+  }) as const;
+
 function refundStatus(status: string): PaymentRefund["status"] {
   if (status === "processed") return "succeeded";
   return status === "failed" ? "failed" : "pending";
@@ -101,7 +108,7 @@ export function razorpayProvider({
       const captured = items.filter((payment) => payment.captured);
       const [payment] = captured;
       if (payment && captured.length === 1 && capturedPayment(terms, id, payment)) {
-        return { ...terms, status: "paid", paymentId: payment.id };
+        return { ...terms, ...settled(payment) };
       }
     }
     return { ...terms, status: "pending" };
@@ -149,7 +156,7 @@ export function razorpayProvider({
     ) {
       const payment = await request("payments/" + entry.payment_id, api.payment);
       if (payment.id === entry.payment_id && capturedPayment(terms, link.order_id, payment)) {
-        return { ...terms, status: "paid", paymentId: payment.id };
+        return { ...terms, ...settled(payment) };
       }
     }
     return { ...terms, status: "pending" };
@@ -225,12 +232,13 @@ export function razorpayProvider({
     if ([...refunds, ...disputes].some((item) => item.currency !== currency))
       throw new Error("Razorpay reversal mismatch.");
     return [
-      ...refunds.map(({ id, receipt, amount, status }) => ({
+      ...refunds.map(({ id, receipt, amount, status, created_at }) => ({
         id,
         kind: "refund" as const,
         reference: receipt ?? null,
         amount,
         status: refundStatus(status),
+        ...(created_at !== undefined && { returnedAt: created_at * 1000 }),
       })),
       ...disputes.map(({ id, amount, status }) => ({
         id,

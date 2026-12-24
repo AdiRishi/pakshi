@@ -21,6 +21,7 @@ export function GiftCardsPage() {
   return (
     <StorePage
       section="giftCards"
+      download="giftCards"
       action={(overview) =>
         regionsOf(overview).length > 0 && (
           <>

@@ -57,6 +57,7 @@ const captured = {
   amount_received: 750,
   currency: "gbp",
   metadata: { checkout_id: "checkout_audio" },
+  latest_charge: { id: "ch_walks", object: "charge", created: 1_800_000_000 },
 };
 const sessionPath = "/v1/checkout/sessions/cs_test_walks";
 const intentPath = "/v1/payment_intents/pi_walks";
@@ -136,6 +137,7 @@ it("recovers a settled payment after a lost reply even when Stripe replays the o
     currency: "GBP",
     status: "paid",
     paymentId: "pi_walks",
+    paidAt: 1_800_000_000_000,
   });
   for (const request of submitted) {
     expect(request.headers.get("Idempotency-Key")).toBe("checkout_audio");
@@ -284,6 +286,7 @@ const pendingRefund = {
   currency: "gbp",
   status: "pending",
   metadata: { checkout_id: "checkout_audio", refund_reference: "walk-refund-1" },
+  created: 1_800_000_000,
 };
 
 it("retries a refund by its own reference and reconciles Stripe's current refund status", async () => {
@@ -429,8 +432,16 @@ it("lists every refund and dispute of a payment, whoever started it", async () =
         reference: "walk-refund-1",
         amount: 250,
         status: "succeeded",
+        returnedAt: 1_800_000_000_000,
       },
-      { id: "re_dashboard", kind: "refund", reference: null, amount: 250, status: "pending" },
+      {
+        id: "re_dashboard",
+        kind: "refund",
+        reference: null,
+        amount: 250,
+        status: "pending",
+        returnedAt: 1_800_000_000_000,
+      },
       { id: "dp_walks", kind: "dispute", reference: null, amount: 750, status: outcome },
     ]);
   }
