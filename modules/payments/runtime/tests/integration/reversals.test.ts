@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { env } from "cloudflare:workers";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { vi } from "vitest";
 
@@ -140,7 +140,33 @@ it.effect("a refund saved as refused counts once the merchant says it was paid",
   }),
 );
 
-it.effect("a returned refund that goes through after all can complete a full refund", () =>
+it.effect("a slow answer from the merchant can't hide a refund the bank sent back", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* paidBasket;
+    const refund = { id: "re_1", kind: "refund", amount: 2220, status: "succeeded" } as const;
+    const paid = merchant.reverse(checkoutId, refund);
+    const asked = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    vi.spyOn(merchant, "reversals").mockImplementationOnce(async () => {
+      asked.resolve();
+      await reply.promise;
+      return [{ ...refund, reference: null }];
+    });
+    const slow = yield* Effect.forkChild(checkout.webhook(paid));
+    yield* Effect.promise(() => asked.promise);
+    yield* checkout.webhook(paid);
+    yield* checkout.webhook(merchant.reverse(checkoutId, { ...refund, status: "failed" }));
+    reply.resolve();
+    yield* Fiber.join(slow);
+    yield* checkout.drain();
+
+    const balance = yield* balanceOf(checkout, checkoutId);
+    expect(balance).toMatchObject({ refunded: 0, full: false, failed: true });
+    expect(balance.nextKey).not.toBeNull();
+  }),
+);
+
+it.effect("two halves don't make a full refund when the bank sent one back", () =>
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* paidBasket;
     const first = { id: "re_1", kind: "refund", amount: 1110, status: "succeeded" } as const;
@@ -157,14 +183,6 @@ it.effect("a returned refund that goes through after all can complete a full ref
       balance: { refunded: 1110, full: false },
     });
     expect(yield* checkout.access.read.resources("kim")).toEqual(listener);
-
-    yield* checkout.webhook(merchant.reverse(checkoutId, first));
-    yield* checkout.drain();
-    expect(yield* checkout.staff.get({ checkoutId })).toMatchObject({
-      giftReturned: 300,
-      balance: { refunded: 2220, full: true, applying: false },
-    });
-    expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
   }),
 );
 

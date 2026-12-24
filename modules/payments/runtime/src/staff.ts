@@ -180,7 +180,7 @@ export function staffPayments(db: Database, review?: CheckoutModules["commerce"]
       kind: quote ? ("cart" as const) : fulfilment.kind,
       recipientId:
         fulfilment.kind === "order" ? (fulfilment.recipientId ?? null) : fulfilment.customerId,
-      giftCard: quote?.giftCard ?? 0,
+      giftCard: sale?.state === "released" ? 0 : (quote?.giftCard ?? 0),
       giftReturned: sale?.giftReturned ?? 0,
       hasGoods: quote ? quote.delivery !== null : fulfilment.kind === "order",
       hasAccess: quote
