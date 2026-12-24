@@ -50,5 +50,7 @@ export function openTestInbox({ db, run }: Database["Service"]) {
     rows.map(({ message }) => message),
   );
 
-  return { deliver, setAvailable, list };
+  const clear = Effect.asVoid(run(db.delete(messages)));
+
+  return { deliver, setAvailable, list, clear };
 }

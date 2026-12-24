@@ -392,6 +392,8 @@ type JobsModule = {
         { readonly failures: readonly JobFailure[]; readonly schedules: readonly JobSchedule[] }
       >;
       retry: Declares<{ readonly id: string }, { readonly retried: boolean }>;
+      /** Deletes a failed job and its data. */
+      dismiss: Declares<{ readonly id: string }, { readonly dismissed: boolean }>;
       run: Declares<
         { readonly module: string; readonly name: string; readonly id: string },
         { readonly started: boolean }

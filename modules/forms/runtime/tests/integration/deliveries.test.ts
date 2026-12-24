@@ -80,6 +80,37 @@ it("shows staff why a notification failed and sends it again when they ask", asy
   expect(await rows("SELECT * FROM jobs_failures")).toEqual([]);
 });
 
+it.each(["is still listed", "was dismissed"])(
+  "sends a notification again once, under the same ID, when its failed job %s",
+  async (state) => {
+    const site = await open({ definitions, notify: "duty" });
+    await site.setTestInbox(false);
+    const receipt = await site.accept("trip", input);
+    const sent = site.waiting();
+    await site.deliver();
+    if (state === "was dismissed") await rows("DELETE FROM jobs_failures");
+    await site.setTestInbox(true);
+    const resend = () => site.staff("resend", { receipt, channel: "notification" });
+    const answers = await Promise.all([resend(), resend()]);
+    expect(answers.filter(({ resent }) => resent)).toHaveLength(1);
+    expect(site.waiting()).toEqual(sent);
+    await site.deliver();
+    expect((await outcome(site, receipt)).notification).toMatchObject({ status: "sent" });
+    expect(await sentEmail()).toHaveLength(1);
+  },
+);
+
+it("doesn't send a notification twice when staff also run its job under Activity", async () => {
+  const site = await open({ definitions, notify: "duty" });
+  await site.setTestInbox(false);
+  const receipt = await site.accept("trip", input);
+  const [job = ""] = site.waiting();
+  await site.deliver();
+  expect(await site.retryJob(job)).toEqual({ retried: true });
+  await site.staff("resend", { receipt, channel: "notification" });
+  expect(site.waiting()).toEqual([job]);
+});
+
 it("signs each webhook and keeps its ID when staff send it again", async () => {
   const received = receiver(503, 500, 302);
   const site = await open({ definitions, webhook: "crm" }, { live: true, secrets });

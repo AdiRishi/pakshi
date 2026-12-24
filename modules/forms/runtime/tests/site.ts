@@ -204,8 +204,18 @@ export async function open(
     await during(release.runStaff(found.run({ available }), { ...visit, staff: member }));
   }
 
+  /** What staff do under Activity. */
+  async function retryJob(id: string) {
+    const found = release.findStaffOperation("/api/jobs/retry");
+    if (!found?.run) throw new Error("Unknown staff operation.");
+    return during(release.runStaff(found.run({ id }), { ...visit, staff: member }));
+  }
+
   return {
     get: (form: string) => invoke("forms", "get", form),
+    retryJob,
+    /** The IDs of the jobs that the queue holds. */
+    waiting: () => queued.map(({ body }) => body.id),
     submit,
     submitRaw: (form: string, input: Json) => submitRaw(form, input, visitor),
     accept,

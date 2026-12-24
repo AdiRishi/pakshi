@@ -176,7 +176,7 @@ export const CommitResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("exists"), operation, record: StoredRecord }),
   Schema.Struct({ status: Schema.Literal("invalid"), operation, errors: problems }),
   Schema.Struct({ status: Schema.Literals(["missing", "conflict", "unmet"]), operation }),
-  Schema.Struct({ status: Schema.Literal("referenced"), operation, by: name }),
+  Schema.Struct({ status: Schema.Literal("referenced"), operation, by: Schema.optionalKey(name) }),
   Schema.Struct({ status: Schema.Literal("duplicate"), collection: name, fields: names }),
 ]) satisfies Schema.Codec<Data.CommitResult>;
 

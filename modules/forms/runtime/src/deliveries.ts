@@ -86,13 +86,17 @@ export function openDeliveries(
         ),
     );
 
-  /** `false` unless the delivery has failed. */
+  /** `false` unless the delivery has failed. Only one of two members who ask at once can. */
   const resend = Effect.fnUntraced(function* (receipt: string, channel: Channel) {
-    const failed = and(one(receipt, channel), eq(deliveries.status, "failed"));
-    const [found] = yield* run(db.select().from(deliveries).where(failed));
+    const [found] = yield* run(
+      db
+        .update(deliveries)
+        .set({ status: "pending" })
+        .where(and(one(receipt, channel), eq(deliveries.status, "failed")))
+        .returning({ failedJob: deliveries.failedJob }),
+    );
     if (!found?.failedJob) return false;
-    yield* run(db.update(deliveries).set({ status: "pending" }).where(failed));
-    yield* Effect.tapError(queue.retry(found.failedJob), () =>
+    yield* Effect.tapError(queue.retry(found.failedJob, jobs[channel], { receipt }), () =>
       run(
         db
           .update(deliveries)

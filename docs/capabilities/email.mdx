@@ -29,11 +29,11 @@ The call returns once the email is on the environment's [queue](/architecture/ex
 
 **Delivery is at least once.** If a reply from Cloudflare is lost, the recipient can get the same email twice. Cloudflare has no key that would prevent this. A site handler that fails after it has sent an email will also send it again on the next attempt, so send the email last.
 
-The queue holds the message until it is sent, and a failed one stays in the database until it succeeds. Don't put a password or a sign-in code in it. A message can be up to 120 KB.
+The queue holds the message until it is sent, and a failed one stays in the database until it succeeds, staff dismiss it, or 30 days have passed. Don't put a password or a sign-in code in it. A message can be up to 120 KB.
 
 ## Set up a sender
 
-Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential.
+Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential. `POST /api/email/clearTestInbox` empties the inbox.
 
 For production, [set up a sending domain](https://developers.cloudflare.com/email-service/) in Cloudflare Email Service. Set `PAKSHI_EMAIL_FROM` on the publisher to an address of that domain before the first deployment. A missing or malformed address stops the deployment and names the setting. Cloudflare only checks the domain when an email is sent, so send yourself one after the first deployment. The free Workers plan only sends to [addresses you have verified](https://developers.cloudflare.com/email-service/platform/limits/).
 

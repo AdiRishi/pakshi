@@ -170,13 +170,14 @@ On managed hosting, one shared scheduler checks every site, because a Cloudflare
 
 ### See and retry jobs
 
-In Studio, **Activity** shows each schedule with its next run, and the jobs that failed. Staff with `jobs.read` can see them. Staff with `jobs.manage` can run a schedule now and try a failed job again. The Runtime does not keep a history of jobs that succeeded.
+In Studio, **Activity** shows each schedule with its next run, and the jobs that failed. Staff with `jobs.read` can see them. Staff with `jobs.manage` can run a schedule now, try a failed job again, or dismiss it. A failed job keeps its data so that it can run again. Dismissing it deletes that data, and the Runtime does the same 30 days after the last attempt. The Runtime does not keep a history of jobs that succeeded.
 
 | Request | Result |
 | --- | --- |
 | `POST /api/jobs/list` | The schedules and the latest 100 failures. Pass the last failure's ID as `before` for the next page. A `retrying` job is still on the queue. A `failed` one waits for staff. |
 | `POST /api/jobs/run` | Send `{"module":"site","name":"weekly-groups","id":"<new UUID>"}`. The schedule keeps its next automatic time. After a lost reply, send the same ID so the handler can recognise the repeat. |
 | `POST /api/jobs/retry` | Send `{"id":"<job>"}` after fixing the cause. |
+| `POST /api/jobs/dismiss` | Send `{"id":"<job>"}` to delete a `failed` job and its data. |
 
 A local run keeps its queue in memory, so the queue is empty after you restart `pakshi dev` or change `pakshi.config.ts`. A job that was waiting for a retry then becomes `failed` with its last error, and you can run it again.
 

@@ -170,6 +170,12 @@ export const jobsModule = (jobs: JobsRuntime) =>
             output: Schema.Struct({ retried: Schema.Boolean }),
             run: ({ id }) => Effect.map(jobs.retry(id), (retried) => ({ retried })),
           }),
+          dismiss: staffOperation({
+            permission: "manage",
+            input: Schema.Struct({ id: Schema.String }),
+            output: Schema.Struct({ dismissed: Schema.Boolean }),
+            run: ({ id }) => Effect.map(jobs.dismiss(id), (dismissed) => ({ dismissed })),
+          }),
           run: staffOperation({
             permission: "manage",
             input: Schema.Struct({
