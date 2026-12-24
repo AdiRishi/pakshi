@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { assert, beforeEach, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
 import { open } from "../site.ts";
 
@@ -7,6 +7,7 @@ let media: Awaited<ReturnType<typeof open>>;
 beforeEach(async () => {
   media = await open();
 });
+afterEach(() => vi.restoreAllMocks());
 
 function image(base64: string) {
   return new File([Uint8Array.fromBase64(base64)], "walk.png", { type: "image/png" });
@@ -67,6 +68,11 @@ it("turns a phone photo upright and removes its camera details from the copy", a
 
 const claimed = (part: string | Blob | Uint8Array<ArrayBuffer>, name: string) =>
   new File([part], name, { type: "image/png" });
+const large = (type: string, ...start: number[]) => {
+  const bytes = new Uint8Array(8 * 1024 * 1024 + 1);
+  bytes.set(start);
+  return new File([bytes], "IMG_1.jpg", { type });
+};
 const huge = (() => {
   const bytes = Uint8Array.fromBase64(png);
   const header = new DataView(bytes.buffer);
@@ -77,7 +83,8 @@ const huge = (() => {
 
 it.each([
   ["pixels", "more than 24 million pixels", huge],
-  ["size", "more than 8 MiB", claimed(new Uint8Array(8 * 1024 * 1024 + 1), "large.png")],
+  ["size", "more than 8 MiB", large("image/png")],
+  ["size", "more than 8 MiB that came without its type", large("", 0xff, 0xd8, 0xff, 0xe1)],
   ["type", "an SVG", claimed('<svg width="1" height="2"/>', "walk.png")],
   ["unreadable", "a truncated PNG", claimed(portrait.slice(0, 33), "walk.png")],
 ])("refuses for %s an image with %s and stores nothing", async (reason, _, file) => {
@@ -130,16 +137,43 @@ it("goes on with a large file after a lost part, and lets a player seek in it", 
   expect(saved.file).toMatchObject({ name: "Tide at dawn.mp4", type: "video/mp4", bytes: size });
 
   await media.pin(id);
-  const play = (range: string) => media.read(`public/${id}/original`, { Range: range });
+  const play = (range: string, headers: Record<string, string> = {}) =>
+    media.read(`public/${id}/original`, { Range: range, ...headers });
   const start = 8 * mebibyte - 2;
   const seek = await play(`bytes=${start}-${start + 3}`);
   expect(seek.status).toBe(206);
   expect(seek.headers.get("Content-Range")).toBe("bytes 8388606-8388609/17825792");
   expect(await seek.bytes()).toEqual(bytes.slice(start, start + 4));
+  const known = { "If-Range": seek.headers.get("ETag") ?? "" };
+  expect((await play("bytes=2-4", known)).status).toBe(206);
+  // The browser holds the start of a file that staff have replaced.
+  const replaced = await play("bytes=2-4", { "If-Range": '"another"' });
+  expect([replaced.status, replaced.headers.get("Content-Length")]).toEqual([200, "17825792"]);
+  await replaced.body?.cancel();
   const end = await play("bytes=-3");
   expect(await end.bytes()).toEqual(bytes.slice(-3));
   expect((await play("bytes=17825792-")).status).toBe(416);
   const whole = await play("bytes=0-");
   expect(whole.headers.get("Content-Length")).toBe("17825792");
   await whole.body?.cancel();
+});
+
+it("finishes an upload on the next try if the reply of the bucket was lost", async () => {
+  const resume = env.FILES.resumeMultipartUpload.bind(env.FILES);
+  vi.spyOn(env.FILES, "resumeMultipartUpload").mockImplementation((key, id) => {
+    const upload = resume(key, id);
+    const complete = async (parts: R2UploadedPart[]) => {
+      await upload.complete(parts);
+      throw new Error("Lost reply");
+    };
+    return {
+      key,
+      uploadId: id,
+      uploadPart: upload.uploadPart.bind(upload),
+      abort: upload.abort.bind(upload),
+      complete,
+    };
+  });
+  const menu = new File(["%PDF-1.7"], "menu.pdf", { type: "application/pdf" });
+  expect(await media.upload(menu)).toMatchObject({ name: "menu.pdf", bytes: 8 });
 });

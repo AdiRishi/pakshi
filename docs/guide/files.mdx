@@ -161,7 +161,7 @@ Run `pnpm check`, then `pnpm dev`. In Studio, add a PDF to a service and publish
 - **Opened or saved:** a browser shows a PDF, and plays audio and video. It saves every other file. `{ download: true }` always saves, with the name that the file had.
 - **`email` has to match exactly.** The address of an account is in lower case.
 - **Staff need `media.private`** to see and upload private files. An editor without it can still choose photos.
-- **Change `private` before staff upload anything.** Files that are already in the field keep the kind that they have.
+- **Decide on `private` before staff upload anything.** Pakshi refuses a release that changes it while the field has files, because a file can't change its kind.
 
 ## Next
 

@@ -64,6 +64,40 @@ it("takes only the files that a field asks for, and a private one only in a priv
   expect(await course.shownImages([free, paid])).toEqual([free]);
 });
 
+it("saves and publishes a page with thirty images", async () => {
+  const images = await Promise.all(Array.from({ length: 30 }, () => site.upload()));
+  const body = images.map((image) => ({ type: "stop", data: { details: { image } } }));
+  await publishNew(site, "walks", { body });
+  expect(await site.shownImages(images)).toEqual(images);
+});
+
+it("stops a release that makes a field private while a draft or a live page has a file there", async () => {
+  const release = (isPrivate: boolean) => {
+    const file = { ...image, private: isPrivate };
+    return open({
+      lessons: {
+        fields: {
+          title: { type: "text" },
+          notes: file,
+          body: { type: "blocks", blocks: { part: { notes: file } } },
+        },
+      },
+    });
+  };
+  const course = await release(false);
+  const notes = await course.upload();
+  const nested = [{ type: "part", data: { notes } }];
+  const first = await publishNew(course, "lessons", { notes });
+  // The draft is empty now, but visitors can still open the file.
+  const edited = await saved(course.save("lessons", { ...first, data: {} }));
+  await expect(release(true)).rejects.toThrow("lessons.notes already has files");
+  await saved(course.publish("lessons", edited));
+  const draft = await saved(course.save("lessons", { locale: "en", data: { body: nested } }));
+  await expect(release(true)).rejects.toThrow("lessons.body already has files");
+  await saved(course.save("lessons", { ...draft, data: {} }));
+  await release(true);
+});
+
 it("shows a draft's own images in its preview without making them public", async () => {
   const included = await site.upload();
   const unrelated = await site.upload();

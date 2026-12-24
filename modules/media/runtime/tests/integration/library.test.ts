@@ -86,6 +86,7 @@ it("hides private files from staff who may only see the others", async () => {
   expect([page.items.map((item) => item.id), page.folders]).toEqual([[jetty.id], ["Harbour"]]);
   expect(await site.staff("get", { id }, editor)).toBeNull();
   expect((await site.file(id, "original", editor)).status).toBe(404);
+  await expect(site.staff("finish", { id, parts: ["1"] }, editor)).rejects.toThrow("has ended");
   const details = { name: "b.pdf", type: "", bytes: 1, folder: "", alt: "", private: true };
   await expect(site.staff("start", details, editor)).rejects.toThrow("media.private");
   expect((await site.library()).items).toHaveLength(2);

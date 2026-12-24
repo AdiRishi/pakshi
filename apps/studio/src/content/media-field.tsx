@@ -5,13 +5,14 @@ import { ExternalLink, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { describeError } from "../api.ts";
+import { can, describeError } from "../api.ts";
 import { useClock } from "../clock.ts";
 import { Button, buttonClass, IconButton } from "../components/button.tsx";
 import { formatBytes } from "../format.ts";
 import { imageQuery, isImage } from "../images/data.ts";
 import { FileIcon, Thumbnail } from "../images/photo.tsx";
 import { ImagePicker } from "../images/picker.tsx";
+import { useSession } from "../session.ts";
 import type { InputOf } from "./inputs.ts";
 import { useScope, type Amend } from "./scope.ts";
 
@@ -23,7 +24,9 @@ interface MediaFieldProps {
 
 export function MediaField({ label, input, onChange }: MediaFieldProps) {
   const { t } = useTranslation();
-  const { readOnly } = useScope();
+  const scope = useScope();
+  const locked = input.field.private === true && !can(useSession(), "media.private");
+  const readOnly = scope.readOnly || locked;
   const [picking, setPicking] = useState(false);
   const choose = useRef<HTMLDivElement>(null);
   const id = input.value;
@@ -38,7 +41,8 @@ export function MediaField({ label, input, onChange }: MediaFieldProps) {
       {!id && readOnly && (
         <p className="text-muted">{t(takesImages ? "content.noImage" : "content.noFile")}</p>
       )}
-      {id && (
+      {locked && <p className="text-muted">{t("content.privateFile")}</p>}
+      {id && !locked && (
         <Chosen
           id={id}
           onRemove={

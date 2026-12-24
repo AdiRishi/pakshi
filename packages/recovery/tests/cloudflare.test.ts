@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 
 import { z } from "zod";
 
@@ -87,6 +89,39 @@ await test("a download that fails halfway does not repeat its signed URL", async
   });
   const { sql } = await source.exportDatabase(tables);
   await assert.rejects(new Response(sql).text(), { message: "D1 download failed." });
+});
+
+await test("a download may take hours, but ends after a minute without data", async ({ mock }) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  let sent = 0;
+  const source = cloudflareSource(
+    { ...target, filesBucketName: "private-files" },
+    async (input, init) => {
+      const { signal } = new Request(input, init);
+      async function pull(controller: ReadableStreamDefaultController) {
+        await turn();
+        if (sent++ < 60) {
+          mock.timers.tick(59_000);
+          return controller.enqueue(new Uint8Array(1));
+        }
+        const ended = once(signal, "abort");
+        mock.timers.tick(60_000);
+        await ended;
+        controller.error(new Error("aborted"));
+      }
+      return new Response(new ReadableStream({ pull }, { highWaterMark: 0 }));
+    },
+  );
+  const file = await source.readFile("maps/a");
+  assert.ok(file);
+  let received = 0;
+  await assert.rejects(
+    async () => {
+      for await (const chunk of file) received += chunk.length;
+    },
+    { message: "R2 file download timed out." },
+  );
+  assert.equal(received, 60);
 });
 
 await test("the files of a module are listed to the last page of the private bucket", async () => {

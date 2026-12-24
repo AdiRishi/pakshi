@@ -1,6 +1,8 @@
+import type { Database } from "@pakshi/runtime";
 import {
   buildTables,
   createStoredFields,
+  fieldOfKey,
   storedFieldsTable,
   type CollectionTable as StoredCollection,
   type Layout,
@@ -11,6 +13,7 @@ import type { DataOptions } from "@repo/data-contract";
 import { snakeCase } from "@repo/fields";
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core";
+import * as Effect from "effect/Effect";
 
 /** Refusals live only inside the transaction that creates them. */
 export const refusals = sqliteTable("data_refusals", {
@@ -49,16 +52,32 @@ export type Tables = StoredTables<RecordTable>;
 
 const tableName = (collection: string) => "data_" + snakeCase(collection);
 
-export function openTables({ collections }: DataOptions): Tables {
+export function openTables({ collections }: Pick<DataOptions, "collections">): Tables {
   return buildTables(collections, { tableName, table: recordTable, rowId: ({ id }) => id }, [
     tableName("fields"),
     tableName("refusals"),
   ]);
 }
 
+const storedFields = storedFieldsTable("data_fields");
+
+/** Every field that a collection has ever stored, also after a rollback to a release without it. */
+export const openStored = Effect.fnUntraced(function* ({ db, run }: Database["Service"]) {
+  const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
+  const collections = [...known].map(([collection, rows]) => [
+    collection,
+    {
+      fields: Object.fromEntries(
+        rows.map(({ key, definition }) => [fieldOfKey(key, definition), definition]),
+      ),
+    },
+  ]);
+  return openTables({ collections: Object.fromEntries(collections) });
+});
+
 export const layout = (tables: Tables): Layout => ({
   prefix: "data_",
-  storedFields: storedFieldsTable("data_fields"),
+  storedFields,
   tableName,
   columns: [
     `"id" TEXT PRIMARY KEY`,

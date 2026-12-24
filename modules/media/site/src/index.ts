@@ -26,10 +26,12 @@ export function media() {
         visitor?: Visitor,
         { download }: Reading = {},
       ) {
-        const url = new URL(`https://runtime/${access}/${encodeURIComponent(id)}/${size}`);
+        const url = new URL(
+          `https://runtime/${access}/${encodeURIComponent(id)}/${encodeURIComponent(size)}`,
+        );
         if (download) url.searchParams.set("download", "");
         const headers = new Headers();
-        for (const name of ["If-None-Match", "Range"]) {
+        for (const name of ["If-None-Match", "If-Range", "Range"]) {
           const value = visitor?.headers.get(name);
           if (value) headers.set(name, value);
         }

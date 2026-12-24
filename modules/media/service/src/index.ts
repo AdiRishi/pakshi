@@ -13,7 +13,10 @@ export interface MediaUses {
   readonly public?: (file: SQLiteColumn) => SQL;
   /** Keeps a file from being deleted while it holds. A public one is always kept. */
   readonly needed: (file: SQLiteColumn) => SQL;
-  /** Names up to ten of the places behind either condition, for staff who want to delete it. */
+  /**
+   * Names up to ten of the places that need a file, for staff who want to delete it. Media keeps
+   * the file while there is one, so this can also name a place that the running release hides.
+   */
   readonly find: (file: string) => Effect.Effect<readonly MediaUse[], Error>;
 }
 

@@ -31,6 +31,20 @@ it("keeps a private file for as long as a record points at it", async () => {
   expect(await remove()).toEqual({ status: "deleted" });
 });
 
+it("keeps the file of a field that a rollback hides", async () => {
+  const full = await open(collections, { library: true });
+  const file = await full.upload("scan.pdf", "application/pdf", true);
+  const id = crypto.randomUUID();
+  const values = { name: "Ada", xray: file.id };
+  await full.save({ type: "create", collection: "patients", id, values });
+  const fields = { name: { type: "text" } } as const;
+  const earlier = await open({ patients: { fields } }, { library: true, hides: true });
+  expect(await earlier.files("delete", { id: file.id, version: file.version })).toMatchObject({
+    status: "used",
+    by: [{ label: "Patients", title: "Ada" }],
+  });
+});
+
 it("refuses a file that is gone, public or of another type, and saves nothing", async () => {
   const site = await open(collections, { library: true });
   const audio = await site.upload("note.mp3", "audio/mpeg", true);

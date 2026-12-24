@@ -73,7 +73,7 @@ function Uses({ by }: { by: readonly MediaUse[] }) {
       <p className="text-muted mt-1.5 text-pretty">{t("images.delete.used")}</p>
       <ul className="mt-3 max-h-[40dvh] overflow-y-auto">
         {by.map(({ label, title, open }) => (
-          <li key={open} className="border-line border-b py-2 last:border-0">
+          <li key={open || title} className="border-line border-b py-2 last:border-0">
             {opens(open) ? (
               <a
                 href={`#${open}`}

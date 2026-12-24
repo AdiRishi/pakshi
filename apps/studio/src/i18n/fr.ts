@@ -539,7 +539,9 @@ export const fr: typeof en = {
     noFile: "Aucun fichier choisi.",
     file: "Un fichier",
     image: "Image",
-    missingImage: "Cette image n'existe plus",
+    missingImage: "Ce fichier n'existe plus",
+    privateFile:
+      "Ce champ est réservé aux fichiers privés. Demandez à un propriétaire l'autorisation de les voir.",
     openReference: "Ouvrir {{entry}} dans un nouvel onglet",
     missingReference: "Cette fiche n'existe plus",
     referenceHidden: "Hors ligne, donc invisible pour les visiteurs.",

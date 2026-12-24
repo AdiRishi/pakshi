@@ -30,7 +30,7 @@ A file is private or not from its upload on. A field with `private: true` takes 
 - **Staff need `media.private`** to see, upload or download one. Someone who chooses photos doesn't come across a patient's X-ray.
 - **A collection without `publishing: true`** can only have private files, because nobody publishes a record.
 
-The kind of a file never changes. If you add or remove `private` on a field that already has files, upload them again.
+The kind of a file never changes. So Pakshi refuses a release that adds or removes `private` on a field while a draft or a live entry has a file there. Otherwise visitors could still open a file that you believe is private. Add a new field with its own `key`, upload the files again for it, then clear and remove the old one.
 
 ## Who can see a file
 
@@ -52,17 +52,17 @@ The Runtime checks each request against live references, so the address answers 
 
 Open the file under **Files** and choose **Delete file**. The Runtime deletes it from the bucket, with the copies of an image, and nothing brings them back except a [backup](/operations/recovery). If the bucket can't be reached, the file is gone from the library at once and the Runtime tries again within an hour.
 
-Studio refuses while something needs the file, and lists up to ten places with a link to each. An entry needs it in a draft, in a scheduled publication or on the site, in any language. A record needs it for as long as it points at it. Take it out there first, and publish the change to an entry.
+Studio refuses while something needs the file, and lists up to ten places with a link to each. An entry needs it in a draft, in a scheduled publication or on the site, in any language. A record needs it for as long as it points at it, also in a field that a rollback hides. Take it out there first, and publish the change to an entry.
 
 The history of an entry doesn't count. If staff restore an older revision that had the file, that field comes back empty.
 
 ## Files and storage
 
-Files are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Archived files stay until someone deletes them, so editors can restore older revisions. The Runtime cleans up uploads that stopped partway after 24 hours, and never shows them before that.
+Files are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Archived files stay until someone deletes them, so editors can restore older revisions. The Runtime deletes every upload that isn't finished after 24 hours, also one that is still running, and never shows it before that. A file of 78 GiB needs about 8 Mbit/s to arrive in time.
 
 **Uploads arrive in parts of 8 MiB.** If the connection drops, Studio sends the part again and goes on. After about half a minute it stops, and **Upload** continues with the same part. If someone closes the page, the upload starts again. A file can have 10,000 parts, which is about 78 GiB. That is the limit of the bucket, and there is no other.
 
-**A browser opens only a PDF, plain text, audio and video.** It saves every other file under its own name. An HTML page or an SVG could otherwise run its own code on the site's address. Players can seek, because the Runtime answers range requests.
+**A browser opens only a PDF, plain text, audio and video.** It saves every other file under its own name. An HTML page or an SVG could otherwise run its own code on the site's address. Players can seek, because the Runtime answers range requests. Every file except an image goes out as it was uploaded, so a video from a phone can still contain the place where it was taken.
 
 ### Images
 
@@ -70,7 +70,7 @@ The original must be a still JPEG, PNG or WebP image of at most 8 MiB and 24 mil
 
 iPhones save photos as HEIC unless **Settings**, **Camera**, **Formats** is set to **Most Compatible**. Studio refuses a HEIC file. Uploading from the iPhone itself avoids that, because its browser sends a JPEG.
 
-At upload, the Runtime asks [Cloudflare Images](https://developers.cloudflare.com/images/) for a WebP copy up to 640 pixels wide and, for wider originals, a second one up to 1280 pixels wide. The copies are upright and have no camera details such as the location. The bucket keeps them, so a public request never converts an image. If a copy cannot be made, nothing is stored. Studio says why, keeps the file and its alt text for another try, and goes on with the other files.
+At upload, the Runtime asks [Cloudflare Images](https://developers.cloudflare.com/images/) for a WebP copy up to 640 pixels wide and, for wider originals, a second one up to 1280 pixels wide. The copies are upright and have no camera details such as the location. The bucket keeps them, so a public request never converts an image. If a copy cannot be made, nothing is stored. An image over the limit is refused under any name, because its original would show visitors where a photo was taken. Studio says why, keeps the file and its alt text for another try, and goes on with the other files.
 
 Cloudflare counts each copy as one [transformation](https://developers.cloudflare.com/images/pricing/). Its free plan allows 5,000 a month, which is 2,500 wide photos. After that, uploads are refused until the next month or until the account has a paid plan, at $0.50 for each further 1,000. Images already in the library are not affected. `pakshi dev` makes the copies offline and uses none of the allowance.
 

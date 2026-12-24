@@ -55,8 +55,10 @@ const posters = defineModule({
     media.uses({
       public: (image) => holds(image, false),
       needed: (image) => holds(image, true),
-      find: () =>
-        Effect.succeed([{ label: "Posters", title: "Regatta", open: "/posters/regatta" }]),
+      find: (image) =>
+        Effect.map(run(db.select().from(pinned).where(eq(pinned.image, image))), (posters) =>
+          posters.map(() => ({ label: "Posters", title: "Regatta", open: "/posters/regatta" })),
+        ),
     });
     const pin = (planned: boolean) =>
       operation(Schema.String, Schema.Null, (image) =>
