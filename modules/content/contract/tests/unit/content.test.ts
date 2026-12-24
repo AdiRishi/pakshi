@@ -5,6 +5,7 @@ import {
   checkContent,
   ContentOptions,
   Query,
+  Schedule,
   Write,
   type ContentOptions as Options,
 } from "../../src/index.ts";
@@ -61,4 +62,11 @@ it("rejects missing filter values before a query can silently broaden", () => {
   expect(valid({ where: { leader: undefined } })).toBe(false);
   expect(valid({ where: { startsAt: { gte: undefined } } })).toBe(false);
   expect(valid({ where: { startsAt: { gte: "2027-02-28T08:30:00.000Z" } } })).toBe(true);
+});
+
+it("refuses a publication time that text cannot sort", () => {
+  const at = Date.UTC(9999, 11, 31);
+  const schedule = { id: "pier", locale: "en", version: "v1", at };
+  expect(Schema.is(Schedule)(schedule)).toBe(true);
+  expect(Schema.is(Schedule)({ ...schedule, at: at + 366 * 24 * 60 * 60 * 1000 })).toBe(false);
 });

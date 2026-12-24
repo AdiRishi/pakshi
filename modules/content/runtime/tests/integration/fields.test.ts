@@ -138,4 +138,13 @@ it("lets only site code change a field that staff read", async () => {
   assert(oldest);
   const restored = await saved(site.restore("walks", { ...corrected, revision: oldest.id }));
   expect(restored.data).toMatchObject({ name: "Pier", reference: "W-3" });
+  const cleared = await saved(
+    site.code.save("walks", {
+      locale: "en",
+      target: { id, version: restored.version },
+      values: { reference: null },
+    }),
+  );
+  const last = await saved(site.restore("walks", { ...cleared, revision: oldest.id }));
+  expect(last.data).not.toHaveProperty("reference");
 });

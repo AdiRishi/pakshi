@@ -4,6 +4,7 @@ export {
   checkNames,
   hasMediaFields,
   isScalar,
+  snakeCase,
   storageKey,
 } from "./names.ts";
 export { Field, FieldGroups, Fields, label } from "./schema.ts";

@@ -1,4 +1,4 @@
-import { defaultOf, storageKey } from "@repo/fields";
+import { defaultOf, snakeCase, storageKey } from "@repo/fields";
 import type { Field, Fields, Scalar, UniqueRule } from "@repo/fields/site";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import {
@@ -11,11 +11,6 @@ import {
   type SQLiteTable,
 } from "drizzle-orm/sqlite-core";
 import { getTableColumns } from "drizzle-orm/utils";
-
-/** `startsAt` is stored as `starts_at`, because SQLite ignores case in names. */
-export function snakeCase(name: string) {
-  return name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1_$2").toLowerCase();
-}
 
 /** The definition that wrote each stored field, so a release can tell what changed. */
 export function storedFieldsTable(name: string) {

@@ -71,6 +71,8 @@ export type Revision = {
   readonly action: "save" | "publish" | "withdraw" | "restore" | "schedule" | "cancel";
   /** A staff member's ID, or "site" when the site's own code made the change. */
   readonly actor: string;
+  /** Why Content cancelled a schedule by itself, by field, as in an invalid change. */
+  readonly problems?: Readonly<Record<string, string>>;
 };
 
 /** `id` and `version` go together. Without them this creates an entry. */

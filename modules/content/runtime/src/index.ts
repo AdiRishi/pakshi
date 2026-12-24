@@ -160,7 +160,7 @@ export default defineModule({
       });
 
     return {
-      prepare: ({ hides }) => prepareContent(database, options, tables, hides),
+      prepare: (release) => prepareContent(database, options, tables, release),
       site: {
         list: operation(Schema.Struct({ ...In, query: Query }), Page, ({ collection, query }) =>
           published.list(collection, query),

@@ -19,6 +19,9 @@ interface DeleteDialogProps {
   onClose: () => void;
 }
 
+/** The site names no more entries than this. */
+const mostNamed = 10;
+
 type Refusal = Exclude<Deletion, { status: "deleted" | "missing" }>;
 
 export function DeleteDialog({ editor, draft, title, onDeleted, onClose }: DeleteDialogProps) {
@@ -97,6 +100,9 @@ function Reason({ refusal }: { refusal: Refusal }) {
               </li>
             ))}
           </ul>
+          {refusal.by.length >= mostNamed && (
+            <p className="text-muted mt-3">{t("content.delete.more")}</p>
+          )}
         </>
       );
   }

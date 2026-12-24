@@ -1,8 +1,8 @@
-import { snakeCase } from "@repo/collections";
 import {
   blocksIn,
   defaultOf,
   isGroup,
+  snakeCase,
   storageKey,
   type Block,
   type Field,

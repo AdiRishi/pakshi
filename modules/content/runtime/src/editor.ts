@@ -21,6 +21,7 @@ import {
   validateValues,
   withDefaults,
   type Fields,
+  type Problems,
   type Value,
   type Values,
 } from "@repo/fields";
@@ -48,6 +49,7 @@ import {
   liveValues,
   onlyLocalized,
   replaceStored,
+  requiredDefaults,
   replaceWhole,
   storedNames,
   toStored,
@@ -80,6 +82,8 @@ type Operation =
       readonly action: "due";
       readonly input: Omit<Scheduled, "collection">;
       readonly allowed: boolean;
+      /** What stopped an earlier attempt to publish it. */
+      readonly problems?: Problems | undefined;
     };
 
 const problem = (name: string, code: string): Change => ({
@@ -131,6 +135,33 @@ export function openEditor(
       return yield* invalid(`This site has no language "${locale}".`);
     return options.collections[collection]?.fields ?? {};
   });
+
+  const fieldsNow = (collection: string): Fields =>
+    Object.hasOwn(options.collections, collection)
+      ? (options.collections[collection]?.fields ?? {})
+      : {};
+
+  /** Names what an entry would still need to go live with the fields the site has now. */
+  function lacking(collection: string, stored: Values) {
+    const fields = fieldsNow(collection);
+    const values = { ...requiredDefaults(fields), ...fromStored(fields, stored) };
+    return validateValues(fields, values, true);
+  }
+
+  /** A schedule is checked under its storage keys. Staff know the fields by their names. */
+  function named(collection: string, errors: Problems): Problems {
+    const names = new Map(
+      Object.entries(fieldsNow(collection)).flatMap(([name, field]) =>
+        storedNames({ [name]: field }).map((key) => [key, name] as const),
+      ),
+    );
+    return Object.fromEntries(
+      Object.entries(errors).map(([path, code]) => {
+        const [key = path, ...rest] = path.split(".");
+        return [[names.get(key) ?? key, ...rest].join("."), code];
+      }),
+    );
+  }
 
   /** Lists the references that point at no entry. */
   const dangling = Effect.fnUntraced(function* (fields: Fields, values: Values) {
@@ -299,7 +330,10 @@ export function openEditor(
       if (!revision) return { status: "missing" };
       snapshot = revision.data;
       values = fromStored(fields, snapshot);
-      if (action === "restore") values = yield* withoutDeleted(fields, { ...values, ...kept });
+      if (action === "restore") {
+        const others = Object.entries(values).filter(([name]) => !fixed.includes(name));
+        values = yield* withoutDeleted(fields, { ...Object.fromEntries(others), ...kept });
+      }
     }
     if (action === "schedule" && operation.input.at <= now) return problem("at", "schedule");
     if (action === "cancel" && !current?.schedule) return { status: "missing" };
@@ -319,7 +353,15 @@ export function openEditor(
     const [shared, translated] = [false, true].map((localized) => {
       const part = onlyLocalized(fields, localized);
       const before = localized ? current?.translation : current?.entry.shared;
-      return edits ? replaceStored(part, before ?? {}, toStored(part, values)) : (before ?? {});
+      if (!edits) return before ?? {};
+      // A restored block can be one that the draft no longer has. Its hidden parts come along.
+      const written = replaceStored(
+        part,
+        action === "restore" ? (snapshot ?? {}) : {},
+        toStored(part, values),
+      );
+      const own = pick(written, storedNames(part));
+      return replaceStored(part, before ?? {}, own);
     });
     const change = openChange(db, {
       stored,
@@ -330,15 +372,21 @@ export function openEditor(
       actor,
       now,
     });
+    if (edits || publishes || action === "schedule")
+      change.pointAt(references(fields, values).map((target) => target.id));
     const jobsToSave = [];
     if (edits) change.saveDraft(locale, translated ?? {}, action);
     else if (current) {
       const everything = draftValues(current);
-      if (cancels) change.cancel(locale, everything);
+      if (cancels)
+        change.cancel(locale, everything, action === "due" ? operation.problems : undefined);
       if (action === "withdraw") change.withdraw(locale, everything);
       const live = () => inherited(stored, id, current.live);
       if (publishes) {
-        change.publish(locale, replace(fields, yield* live(), data));
+        const next = replace(fields, yield* live(), data);
+        const errors = action === "due" ? lacking(collection, next) : {};
+        if (Object.keys(errors).length) return { status: "invalid", errors };
+        change.publish(locale, next);
         yield* correctPeers(change, stored, id, locale, fields, data, replace);
       }
       if (operation.action === "schedule") {
@@ -353,6 +401,8 @@ export function openEditor(
     const [first, ...writes] = [...change.statements(), ...jobsToSave];
     const results = yield* batch([first, ...writes, ...selectSnapshots(db, stored, [id], locale)]);
     if (!results[0].length) {
+      const unknown = edits || publishes ? yield* missing(fields, values) : {};
+      if (Object.keys(unknown).length) return { status: "invalid", errors: unknown };
       if (publishes)
         for (const [name, field] of Object.entries(fields)) {
           const [key = name] = storedNames({ [name]: field });
@@ -408,15 +458,19 @@ export function openEditor(
     );
     if (!approved) return;
     let allowed = yield* staff.allows(approved.actor, "publish");
+    let problems: Problems | undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const { status } = yield* mutate(
+      const result = yield* mutate(
         collection,
-        { action: "due", input, allowed },
+        { action: "due", input, allowed, problems },
         approved.actor,
       );
-      if (status === "saved" || status === "missing") return;
+      if (result.status === "saved" || result.status === "missing") return;
       // The site's rules can refuse now what they accepted when staff approved it.
-      if (status === "invalid") allowed = false;
+      if (result.status === "invalid") {
+        allowed = false;
+        problems = named(collection, result.errors);
+      }
     }
     return yield* Effect.fail(new Error("The entry kept changing while it was being published."));
   });

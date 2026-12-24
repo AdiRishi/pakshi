@@ -1,3 +1,4 @@
+import type { Field } from "@repo/fields";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
 import {
@@ -182,4 +183,23 @@ it("names the module to add when a site has image fields without a library", asy
   await expect(open(collections, { withMedia: false })).rejects.toThrow(
     /walks has an image field.*media\(\).*@pakshi\/media/u,
   );
+});
+
+it("keeps an image inside a group public while a rollback hides it", async () => {
+  const card = <const Parts extends Readonly<Record<string, Field>>>(parts: Parts) =>
+    ({
+      walks: { fields: { card: { type: "group", fields: { title: note, ...parts } } } },
+    }) as const;
+  const full = card({ photo: { type: "media" } });
+  const site = await open(full);
+  const photo = await site.upload();
+  const live = await publishNew(site, name, { card: { title: "Pier", photo } });
+  const without = await open(card({}), { hides: true });
+  const current = await without.draft(name, live.id);
+  assert(current);
+  const edit = await saved(without.save(name, { ...current, data: { card: { title: "Quay" } } }));
+  await saved(without.publish(name, edit));
+  const again = await open(full);
+  expect((await again.get(name, live.id))?.data).toEqual({ card: { title: "Quay", photo } });
+  expect(await again.shownImages([photo])).toEqual([photo]);
 });

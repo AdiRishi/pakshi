@@ -599,8 +599,10 @@ export const en = {
         "Visitors can still see this entry in {{languages}}. Withdraw it in each language first.",
       referenced:
         "These entries still use it, in a draft, a schedule or on the site. Change them first, then try again.",
+      more: "There may be more. Change these, then try again to see the rest.",
     },
     history: {
+      unfit: "The site cancelled this publication, because the entry no longer fits its fields:",
       title: "History",
       help: "Open a version to compare it with the draft. Restoring one changes the draft, not the live site.",
       compare: "Restoring this version changes the draft like this:",
@@ -682,10 +684,10 @@ export const en = {
       quota:
         "The site has used its image allowance for this month. The person who hosts it can raise the Cloudflare Images plan, and then you can upload this again.",
     },
-    dimensions: "{{width}} × {{height}} pixels",
-    added: "Added {{date}}",
     failed:
       "The site couldn't process this image just now. Try again. If it keeps failing, export the image as a new JPEG or PNG.",
+    dimensions: "{{width}} × {{height}} pixels",
+    added: "Added {{date}}",
     download: "Download the original",
     save: "Save changes",
     saved: "Image saved",

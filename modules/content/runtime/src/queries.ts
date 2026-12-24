@@ -10,7 +10,7 @@ import {
 } from "@repo/collections";
 import type { ContentOptions, Entry, Page, PublishedEntries, Query } from "@repo/content-contract";
 import { titleField, type Value } from "@repo/fields";
-import { and, eq, exists, inArray, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, notExists, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -61,7 +61,8 @@ export function openQueries(
       fallback === undefined
         ? eq(table._locale, wanted)
         : and(
-            inArray(table._locale, [wanted, fallback]),
+            // The plus stops SQLite from reading one language after the other and sorting both.
+            sql`+${table._locale} IN (${wanted}, ${fallback})`,
             or(eq(table._locale, wanted), untranslated),
           ),
     );
@@ -183,6 +184,10 @@ export function openQueries(
       system: { id: { column: table._entry, field: { type: "text" } } },
     } as const;
     const matches = yield* filterBy(database, source, where);
+    for (const name of Object.keys(orderBy))
+      // An ID says nothing to visitors, and it could belong to an entry they cannot see.
+      if (Object.hasOwn(target.fields, name) && target.fields[name]?.type === "reference")
+        return yield* invalid(`Cannot sort by ${collection}.${name}.`);
     const order = yield* ordering(source, orderBy);
     const query = [collection, shown, sorted(where), Object.entries(orderBy)];
     const reachable = yield* referencesVisible(target, where, shown);

@@ -118,3 +118,20 @@ it("lets site code delete the version it read", async () => {
   expect(await site.code.delete("leaders", lee)).toEqual({ status: "conflict" });
   expect(await site.code.delete("leaders", next)).toEqual({ status: "deleted" });
 });
+
+it("refuses a draft whose reference is deleted while it is being saved", async () => {
+  const site = await open(collections);
+  const lee = await saved(site.save("leaders", { locale: "en", data: { title: "Lee" } }));
+  const walk = await saved(site.save("walks", { locale: "en", data: { title: "Pier" } }));
+  const racing = await open(collections, {
+    db: beforeChange(async () => {
+      expect(await site.delete("leaders", lee)).toEqual({ status: "deleted" });
+    }),
+  });
+  const data = { title: "Pier", leader: lee.id };
+  expect(await racing.save("walks", { ...walk, data })).toEqual({
+    status: "invalid",
+    errors: { leader: "reference" },
+  });
+  expect((await site.draft("walks", walk.id))?.data).toEqual({ title: "Pier" });
+});

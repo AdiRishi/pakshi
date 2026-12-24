@@ -614,8 +614,10 @@ export const fr: typeof en = {
         "Les visiteurs voient encore cette fiche en {{languages}}. Retirez-la d'abord dans chaque langue.",
       referenced:
         "Ces fiches l'utilisent encore, dans un brouillon, une publication programmée ou sur le site. Modifiez-les d'abord, puis réessayez.",
+      more: "Il peut y en avoir d'autres. Modifiez celles-ci, puis réessayez pour voir la suite.",
     },
     history: {
+      unfit: "Le site a annulé cette publication, car la fiche ne correspond plus à ses champs :",
       title: "Historique",
       help: "Ouvrez une version pour la comparer au brouillon. La rétablir modifie le brouillon, pas le site en ligne.",
       compare: "Rétablir cette version modifie le brouillon ainsi :",
@@ -700,10 +702,10 @@ export const fr: typeof en = {
       quota:
         "Le site a atteint sa limite d'images pour ce mois. La personne qui l'héberge peut changer de forfait Cloudflare Images. Vous pourrez alors réessayer.",
     },
-    dimensions: "{{width}} × {{height}} pixels",
-    added: "Ajoutée le {{date}}",
     failed:
       "Le site n'a pas pu traiter cette image pour le moment. Réessayez. Si l'échec se répète, exportez-la dans un nouveau fichier JPEG ou PNG.",
+    dimensions: "{{width}} × {{height}} pixels",
+    added: "Ajoutée le {{date}}",
     download: "Télécharger l'original",
     save: "Enregistrer",
     saved: "Image enregistrée",

@@ -43,9 +43,13 @@ export interface TypedContent<L extends Languages> extends PublishedClient {
 }
 
 /** Stores collections with `publishing: true`, in these languages. */
-export function content<const L extends Languages>(
-  languages: L & { readonly defaultLocale: L["locales"][number] },
-): PublishingModule<TypedContent<L>>;
+export function content<
+  const L extends readonly [string, ...string[]],
+  D extends L[number],
+>(languages: {
+  readonly locales: L;
+  readonly defaultLocale: D & NoInfer<L[number]>;
+}): PublishingModule<TypedContent<{ readonly locales: L; readonly defaultLocale: D }>>;
 export function content(languages: Languages): PublishingModule {
   return {
     id: "content",

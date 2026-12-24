@@ -48,6 +48,8 @@ interface Options {
   readonly hides?: boolean;
   readonly locales?: readonly string[];
   readonly defaultLocale?: string;
+  /** The settings of the release that visitors see now. */
+  readonly live?: JsonObject;
   readonly withMedia?: boolean;
 }
 
@@ -63,6 +65,7 @@ export async function open(
     locales = ["en", "fr"],
     defaultLocale = "en",
     withMedia = true,
+    live,
   }: Options = {},
 ) {
   const send = async (message: JobMessage) => void sent.push(message);
@@ -102,7 +105,9 @@ export async function open(
       ],
     }),
   );
-  await Effect.runPromise(release.prepare({ hides }));
+  await Effect.runPromise(
+    release.prepare({ hides, live: (module) => (module === "content" ? live : undefined) }),
+  );
 
   const visit = { waitUntil: () => {}, callSite: null };
   const invoke = async <Result>(module: string, operation: string, input: Json) => {
@@ -159,6 +164,7 @@ export async function open(
   }
 
   return {
+    options,
     staff,
     upload,
     draft: (collection: string, id: string, locale = "en") =>
@@ -268,6 +274,31 @@ export function beforeChange<A>(change: () => Promise<A>) {
       }
       return env.DB.batch<Row>(statements);
     },
+  };
+  // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
+  return database as D1Database;
+}
+
+type Row = Record<string, string | number | null>;
+
+/** Reports how many rows each query returned and how many D1 read for it. */
+export function watch(report: (returned: number, read: number) => void) {
+  const seen = <Row>(result: D1Result<Row>) => {
+    report(result.results?.length ?? 0, result.meta.rows_read);
+    return result;
+  };
+  const spied = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const bind = statement.bind.bind(statement);
+    const all = statement.all.bind(statement);
+    return Object.assign(statement, {
+      bind: (...values: Parameters<typeof bind>) => spied(bind(...values)),
+      all: async <Row>() => seen(await all<Row>()),
+      raw: async () => seen(await all<Row>()).results.map((row) => Object.values(row)),
+    });
+  };
+  const database: Pick<D1Database, "prepare" | "batch"> = {
+    prepare: (query) => spied(env.DB.prepare(query)),
+    batch: async <Row>(batch: D1PreparedStatement[]) => (await env.DB.batch<Row>(batch)).map(seen),
   };
   // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
   return database as D1Database;

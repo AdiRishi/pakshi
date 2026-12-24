@@ -2,14 +2,13 @@ import {
   buildTables,
   createStoredFields,
   fieldOfKey,
-  snakeCase,
   storedFieldsTable,
   type CollectionTable,
   type Layout,
   type Tables,
 } from "@repo/collections";
 import type { Collection, Revision } from "@repo/content-contract";
-import type { Field, Fields, Values } from "@repo/fields";
+import { snakeCase, type Field, type Fields, type Problems, type Values } from "@repo/fields";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core";
 
@@ -44,6 +43,8 @@ export const revisions = sqliteTable("content_revisions", {
   actor: text("actor").notNull(),
   data: json("data").$type<Values>().notNull(),
   createdAt: integer("created_at").notNull(),
+  /** Why the site cancelled a schedule by itself. */
+  problems: json("problems").$type<Problems>(),
 });
 
 export const schedules = sqliteTable("content_schedules", {
@@ -71,18 +72,11 @@ export const images = sqliteTable("content_images", {
   image: text("image_id").notNull(),
 });
 
-/** What the last release chose, for the choices that a later release must not simply replace. */
-export const settings = sqliteTable("content_settings", {
-  name: text("name").primaryKey(),
-  value: text("value").notNull(),
-});
-
 export const storedFields = storedFieldsTable("content_fields");
 
 export const migrations = [
   [
     createStoredFields("content_fields"),
-    "CREATE TABLE content_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     `CREATE TABLE content_entries (
       id TEXT PRIMARY KEY, collection TEXT NOT NULL, shared TEXT NOT NULL,
       version TEXT NOT NULL UNIQUE, updated_at INTEGER NOT NULL, create_key TEXT,
@@ -97,7 +91,7 @@ export const migrations = [
     `CREATE TABLE content_revisions (
       id TEXT PRIMARY KEY, entry_id TEXT NOT NULL REFERENCES content_entries (id),
       locale TEXT NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL, data TEXT NOT NULL,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL, problems TEXT
     ) STRICT`,
     "CREATE INDEX content_history ON content_revisions (entry_id, locale, created_at DESC)",
     `CREATE TABLE content_schedules (
@@ -170,7 +164,11 @@ export function openStored(
   return openTables({ [collection]: { fields } }).get(collection);
 }
 
-export const layout: Layout = {
+/**
+ * With several languages, each rule gets a second index without the language in front. A list
+ * that falls back to the default language reads two languages in one order.
+ */
+export const layoutFor = (locales: readonly string[]): Layout => ({
   prefix,
   storedFields,
   tableName,
@@ -194,10 +192,12 @@ export const layout: Layout = {
     ]);
   },
   record: "_entry",
+  scopes: locales.length > 1 ? [["_locale"], []] : [["_locale"]],
+  tail: ["_locale", "_entry"],
   // Every live translation repeats a shared value, so a shared rule covers all languages.
   within: ({ fields }, { fields: names, unique }) =>
     unique && names.every((name) => !fields[name]?.localized) ? [] : ["_locale"],
   only: sql`"_withdrawn" = 0`,
   enforced: false,
   keepsNested: true,
-};
+});

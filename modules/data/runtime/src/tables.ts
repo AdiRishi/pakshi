@@ -1,7 +1,6 @@
 import {
   buildTables,
   createStoredFields,
-  snakeCase,
   storedFieldsTable,
   type CollectionTable as StoredCollection,
   type Layout,
@@ -9,6 +8,7 @@ import {
   type Tables as StoredTables,
 } from "@repo/collections";
 import type { DataOptions } from "@repo/data-contract";
+import { snakeCase } from "@repo/fields";
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core";
 
@@ -76,6 +76,8 @@ export const layout = (tables: Tables): Layout => ({
     ]);
   },
   record: "id",
+  scopes: [[]],
+  tail: ["id"],
   within: () => [],
   enforced: true,
   keepsNested: false,

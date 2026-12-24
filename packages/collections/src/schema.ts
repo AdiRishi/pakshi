@@ -39,8 +39,11 @@ import {
 
 const quoted = (name: string) => sql.identifier(name);
 
-/** D1's limit for one table. A field that a release no longer has still keeps its column. */
-const maxColumns = 100;
+/**
+ * D1 allows 100 columns, but also only 100 bound values in the statement that writes a row.
+ * A field that a release no longer has still keeps its column.
+ */
+const maxColumns = 95;
 
 /** What differs between the modules that store collections. */
 export interface Layout {
@@ -56,7 +59,11 @@ export interface Layout {
   readonly indexes: (table: string) => ReadonlyMap<string, SQL>;
   /** The column that tells records apart when a record has several rows. */
   readonly record: string;
-  /** Columns that a rule or an index applies within, such as the language. */
+  /** Each rule gets one index for each of these lists, whose columns come before its fields. */
+  readonly scopes: readonly [readonly string[], ...(readonly string[])[]];
+  /** Columns that end an index, so that rows with the same values are in the order of a list. */
+  readonly tail: readonly string[];
+  /** Columns that a unique rule applies within, such as the language. */
   readonly within: (target: CollectionTable, rule: Rule) => readonly string[];
   /** Limits indexes and required fields to these rows. */
   readonly only?: SQL;
@@ -119,6 +126,9 @@ function contents(field: Field) {
   return `${field.many ? "references" : "a reference"} to ${field.collection}`;
 }
 
+export const cannotHold = (collection: string, name: string, before: Field, after: Field) =>
+  `${collection}.${name} already stores ${contents(before)} and cannot hold ${contents(after)}. Give the new field its own key, such as key: "${name}2", or restore the old definition.`;
+
 function pointer(field: Field, { pointsAt }: Layout) {
   const target = field.type === "reference" ? pointsAt(field.collection) : undefined;
   return target ? sql` REFERENCES ${quoted(target)}("id")` : sql``;
@@ -158,6 +168,8 @@ export interface Rule {
 }
 
 interface IndexRule extends Rule {
+  /** The name of its index for each scope. The first one also stands for the rule. */
+  readonly names: readonly string[];
   readonly name: string;
   /** The stored columns of its fields. */
   readonly keys: readonly IndexKey[];
@@ -243,11 +255,10 @@ export function indexRules(target: CollectionTable, layout: Layout) {
   ].map((rule): IndexRule => {
     const keys = rule.fields.flatMap((name) => columns.get(name) ?? []);
     const kind = rule.unique ? "one_per" : "by";
-    const within = layout.within(target, rule);
-    const name = [table, kind, ...within, ...keys.map(keyName), ...conditionName(rule.when)].join(
-      "_",
+    const [name = "", ...others] = layout.scopes.map((scope) =>
+      [table, kind, ...scope, ...keys.map(keyName), ...conditionName(rule.when)].join("_"),
     );
-    return { ...rule, keys, within, name };
+    return { ...rule, keys, within: layout.within(target, rule), name, names: [name, ...others] };
   });
 }
 
@@ -271,22 +282,22 @@ function createIndexes(
 ) {
   const indexes = new Map(layout.indexes(table));
   const read = ({ key, fallback }: IndexKey) => orDefault(quoted(key), fallback);
-  for (const { name, keys, within, unique, when } of rules.values()) {
+  for (const { names, keys, unique, when } of rules.values()) {
+    const enforced = unique && layout.enforced;
     const conditions = [...(layout.only ? [layout.only] : []), ...matching(when, read)];
     const covered = conditions.length
       ? sql` WHERE ${sql.join(conditions, sql` AND `)}`.inlineParams()
       : sql``;
-    // Records that share every value are then already in the order a list needs.
-    const parts = [
-      ...within.map(quoted),
-      ...keys.map(read),
-      ...(unique ? [] : [quoted(layout.record)]),
-    ];
-    indexes.set(
-      name,
-      sql`CREATE ${sql.raw(unique && layout.enforced ? "UNIQUE INDEX" : "INDEX")} ${quoted(name)}
-        ON ${quoted(table)} (${sql.join(parts, sql`, `)})${covered}`,
-    );
+    for (const [index, scope] of layout.scopes.entries()) {
+      const name = names[index] ?? "";
+      const tail = enforced ? [] : layout.tail.filter((column) => !scope.includes(column));
+      const parts = [...scope.map(quoted), ...keys.map(read), ...tail.map(quoted)];
+      indexes.set(
+        name,
+        sql`CREATE ${sql.raw(enforced ? "UNIQUE INDEX" : "INDEX")} ${quoted(name)}
+          ON ${quoted(table)} (${sql.join(parts, sql`, `)})${covered}`,
+      );
+    }
   }
   for (const { tableName: link } of links.values())
     indexes.set(
@@ -317,6 +328,34 @@ export const refusesStored = (path: string, total: number, detail = "") =>
 /** Whether values stored under one definition need another look under the next. */
 export const changesMeaning = (before: Field, after: Field) =>
   JSON.stringify(meaning(before)) !== JSON.stringify(meaning(after));
+
+/** The part of a field that a release hides. An entry can go without it, whatever it says. */
+function hiddenPart(field: Field): Field {
+  const { required: _required, ...rest } = field;
+  return rest;
+}
+
+function joinParts(before: Fields, after: Fields): Fields {
+  const hidden = Object.entries(before).filter(([name]) => !Object.hasOwn(after, name));
+  return {
+    ...Object.fromEntries(hidden.map(([name, field]) => [name, hiddenPart(field)])),
+    ...Object.fromEntries(
+      Object.entries(after).map(([name, field]) => [name, withHiddenParts(before[name], field)]),
+    ),
+  };
+}
+
+/** The new definition, with the parts of the old one that stored values can still have. */
+function withHiddenParts(before: Field | undefined, after: Field): Field {
+  if (before?.type === "group" && after.type === "group")
+    return { ...after, fields: joinParts(before.fields, after.fields) };
+  if (before?.type !== "blocks" || after.type !== "blocks") return after;
+  const blocks = Object.entries(after.blocks).map(([kind, parts]) => [
+    kind,
+    joinParts(before.blocks[kind] ?? {}, parts),
+  ]);
+  return { ...after, blocks: Object.fromEntries(blocks) };
+}
 
 interface Shown {
   readonly value: Value;
@@ -409,17 +448,12 @@ const checkFields = Effect.fnUntraced(function* (
     const path = `${collection}.${name}`;
     const before = stored.get(key);
     if (before && !sameStorage(before, field))
-      return yield* refuse(
-        `${path} already stores ${contents(before)} and cannot hold ${contents(field)}. Give the new field its own key, such as key: "${name}2", or restore the old definition.`,
-      );
+      return yield* refuse(cannotHold(collection, name, before, field));
     const isColumn = "column" in entry;
     const changed = before && changesMeaning(before, field);
     const tightened = before && field.required && !before.required;
-    // A rollback can have hidden parts that neither definition mentions.
-    const mayHide =
-      before && keepsNested && !hides && (field.type === "group" || field.type === "blocks");
     const { empty, refused, hidden } =
-      isColumn && (changed || tightened || mayHide)
+      isColumn && (changed || tightened)
         ? yield* checkValues(database, target, entry, keepsNested)
         : { empty: 0, refused: [], hidden: new Map<string, number>() };
     const [lost] = hides ? [] : hidden;
@@ -547,7 +581,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
     const total = new Set([...kept, ...[...columns.values()].map(({ key }) => key)]).size;
     if (total + layout.columns.length > maxColumns)
       return yield* refuse(
-        `${collection} needs ${total + layout.columns.length} columns, and D1 allows ${maxColumns} in a table. Fields that were removed still count. Group fields that are edited together.`,
+        `${collection} needs ${total + layout.columns.length} columns, and a table can have ${maxColumns}. Fields that were removed still count. Group fields that are edited together.`,
       );
     const isNew = !present.has(target.tableName);
     const filled = isNew
@@ -592,8 +626,10 @@ export const prepareSchema = Effect.fnUntraced(function* (
         yield* checkUnique(database, target, rule, stored, filled, layout.record);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);
 
-    for (const { key, field } of [...columns.values(), ...links.values()])
-      if (JSON.stringify(stored.get(key)) !== JSON.stringify(field))
+    for (const { key, field: current } of [...columns.values(), ...links.values()]) {
+      const before = stored.get(key);
+      const field = layout.keepsNested ? withHiddenParts(before, current) : current;
+      if (JSON.stringify(before) !== JSON.stringify(field))
         statements.push(
           db
             .insert(storedFields)
@@ -603,6 +639,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
               set: { definition: field },
             }),
         );
+    }
   }
   const [first, ...rest] = statements;
   return first ? Effect.asVoid(batch([first, ...rest])) : Effect.void;

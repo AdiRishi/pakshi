@@ -1,7 +1,8 @@
 import type { Fields } from "@repo/content-contract";
+import { env } from "cloudflare:workers";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
-import { forgetJobs, open, publishNew, saved } from "../site.ts";
+import { forgetJobs, open, publishNew, saved, watch } from "../site.ts";
 
 const title = { type: "text", localized: true, required: true } as const;
 const text = { type: "text" } as const;
@@ -235,8 +236,10 @@ it("counts hidden and system columns against the D1 limit", async () => {
   const phase = (prefix: string, count: number) =>
     Object.fromEntries(Array.from({ length: count }, (_, index) => [prefix + index, number]));
   const first = await walks(phase("original", 80));
-  await earlier(phase("added", 15));
-  await expect(earlier(phase("overflow", 2))).rejects.toThrow(/walks needs 101 columns/u);
+  await earlier(phase("added", 11));
+  await expect(earlier(phase("overflow", 6))).rejects.toThrow(
+    /walks needs 101 columns, and a table can have 95/u,
+  );
   const live = await publishNew(first, "walks", { original0: 10 });
   const renamed = await earlier({ distance: { type: "number", key: "original0" } });
   expect((await renamed.get("walks", live.id))?.data).toEqual({ distance: 10 });
@@ -517,7 +520,7 @@ it("keeps published pages when the site changes its languages", async () => {
   const collections = { walks: { fields: { title } } };
   const site = await walks({ title });
   const pier = await publishNew(site, "walks", { title: "Pier" });
-  const french = { defaultLocale: "fr" };
+  const french = { defaultLocale: "fr", live: site.options };
   await expect(open(collections, french)).rejects.toThrow(
     'The default language cannot change from "en" to "fr" yet. Published entries without a "fr" version: 1.',
   );
@@ -534,4 +537,135 @@ it("keeps published pages when the site changes its languages", async () => {
   assert(english);
   await saved(translated.withdraw("walks", english));
   await open(collections, { ...french, locales: ["fr"] });
+});
+
+const leaders = { fields: { title } };
+const guided = (guide: Fields[string], hides = false) =>
+  open({ leaders, walks: { fields: { title, guide } } }, { hides });
+const one = { type: "reference", collection: "leaders" } as const;
+
+it.each([
+  { from: one, to: text, reason: "a reference to leaders and cannot hold text values" },
+  { from: text, to: one, reason: "text values and cannot hold a reference to leaders" },
+  { from: one, to: { ...one, many: true }, reason: "cannot hold references to leaders" },
+])("refuses to store $reason under one key, even without values", async ({ from, to, reason }) => {
+  await guided(from);
+  for (const hides of [false, true]) await expect(guided(to, hides)).rejects.toThrow(reason);
+  const kept = await guided({ ...to, key: "guide2" });
+  const lee = await publishNew(kept, "leaders", { title: "Lee" });
+  const guide = to.type === "text" ? "Lee" : "many" in to ? [lee.id] : lee.id;
+  expect((await publishNew(kept, "walks", { title: "Pier", guide })).data).toMatchObject({ guide });
+});
+
+it("asks staff to cancel a schedule before its language goes", async () => {
+  const site = await walks({ title });
+  const pier = await publishNew(site, "walks", { title: "Pier" });
+  const draft = await site.draft("walks", pier.id, "fr");
+  assert(draft);
+  const quai = await saved(site.save("walks", { ...draft, data: { title: "Quai" } }));
+  const scheduled = await saved(site.schedule("walks", { ...quai, at: Date.now() + 60_000 }));
+  const collections = { walks: { fields: { title } } };
+  const english = { locales: ["en"] };
+  await expect(open(collections, english)).rejects.toThrow(
+    'The site no longer has the language "fr". Scheduled publications in it: 1. Cancel them first, or keep the language.',
+  );
+  await saved(site.cancel("walks", scheduled));
+  await open(collections, english);
+});
+
+const status = {
+  type: "select",
+  options: ["open", "full"],
+  required: true,
+  default: "open",
+} as const;
+
+it("finds an entry by its default when an older release or an earlier schedule published it", async () => {
+  const older = await walks({ title });
+  const at = Date.now() + 60_000;
+  const planned = await saved(older.save("walks", { locale: "en", data: { title: "Pier" } }));
+  await saved(older.schedule("walks", { ...planned, at }));
+  const next = await walks({ title, status });
+  const late = await publishNew(older, "walks", { title: "Quay" });
+  vi.setSystemTime(at);
+  await next.minute();
+  const page = await next.list("walks", { where: { status: "open" } });
+  expect(page.items.map(({ id }) => id).sort()).toEqual([planned.id, late.id].sort());
+});
+
+it("cancels a schedule that lacks a value the site now requires, and says why", async () => {
+  const older = await walks({ title });
+  const at = Date.now() + 60_000;
+  const planned = await saved(older.save("walks", { locale: "en", data: { title: "Pier" } }));
+  await saved(older.schedule("walks", { ...planned, at }));
+  const next = await walks({ title, distance: { ...number, required: true } });
+  vi.setSystemTime(at);
+  await next.minute();
+  expect(await next.get("walks", planned.id)).toBeNull();
+  const history = await next.history("walks", planned.id);
+  expect(history).toContainEqual(
+    expect.objectContaining({ action: "cancel", problems: { distance: "required" } }),
+  );
+  expect((await next.draft("walks", planned.id))?.scheduledAt).toBeNull();
+});
+
+it("compares the default language with the release visitors see, not one that never went live", async () => {
+  const collections = { walks: { fields: { title } } };
+  const site = await open(collections);
+  const pier = await publishNew(site, "walks", { title: "Pier" });
+  const draft = await site.draft("walks", pier.id, "fr");
+  assert(draft);
+  const quai = await saved(site.save("walks", { ...draft, data: { title: "Quai" } }));
+  await saved(site.publish("walks", quai));
+  await open(collections, { defaultLocale: "fr", live: site.options });
+  await publishNew(site, "walks", { title: "Quay" });
+  await expect(open(collections, { defaultLocale: "fr", live: site.options })).rejects.toThrow(
+    'Published entries without a "fr" version: 1.',
+  );
+});
+
+it("checks drafted groups in pages, and only when their fields change", async () => {
+  const site = await walks(stops({}));
+  const data = { title: "Pier", route: { start: "Quay" } };
+  for (let index = 0; index < 12; index++) await saved(site.save("walks", { locale: "en", data }));
+  const db = env.DB;
+  await db
+    .prepare(`WITH RECURSIVE copies(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM copies WHERE n < 1200)
+      INSERT INTO content_entries SELECT 'copy' || n, collection, shared, 'copy' || n, updated_at, NULL
+      FROM copies, (SELECT * FROM content_entries LIMIT 1)`)
+    .run();
+  const largest = async (fields: Fields) => {
+    let most = 0;
+    const watched = watch((rows) => (most = Math.max(most, rows)));
+    await open({ walks: { fields } }, { db: watched });
+    return most;
+  };
+  expect(await largest({ ...stops({}), extra: text })).toBeLessThan(20);
+  const changed = await largest({ ...stops({ note: text }), extra: text });
+  expect(changed).toBeGreaterThan(20);
+  expect(changed).toBeLessThanOrEqual(500);
+});
+
+it("refuses to share a field while only live pages hold its translations", async () => {
+  const site = await walks({ title, note: { ...text, localized: true } });
+  const live = await publishNew(site, "walks", { title: "Pier", note: "Low tide" });
+  await saved(site.save("walks", { ...live, data: { title: "Pier" } }));
+  await expect(walks({ title, note: text })).rejects.toThrow(
+    "walks.note cannot stop having translations. Entries with a value: 1.",
+  );
+});
+
+it("restores a removed block with the parts that a rollback hides", async () => {
+  const full = await walks(stops({ note: text }));
+  const body = [{ type: "stop", data: { name: "Bench", note: "Shade" } }];
+  const first = await saved(full.save("walks", { locale: "en", data: { title: "Pier", body } }));
+  const limited = await earlier(stops({}));
+  const current = await limited.draft("walks", first.id);
+  assert(current);
+  const emptied = await saved(limited.save("walks", { ...current, data: { title: "Pier" } }));
+  const [, original] = await limited.history("walks", first.id);
+  assert(original);
+  await saved(limited.restore("walks", { ...emptied, revision: original.id }));
+  const again = await walks(stops({ note: text }));
+  expect((await again.draft("walks", first.id))?.data).toMatchObject({ body });
 });

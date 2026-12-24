@@ -275,12 +275,13 @@ export const listRevisions = Effect.fnUntraced(function* (
       )
       .orderBy(desc(revisions.createdAt), sql`rowid DESC`),
   );
-  return rows.map(({ id: revision, action, actor, createdAt, data }) => ({
+  return rows.map(({ id: revision, action, actor, createdAt, data, problems }) => ({
     id: revision,
     locale,
     action,
     actor,
     createdAt,
     data: fromStored(fields, data),
+    ...(problems && { problems }),
   }));
 });

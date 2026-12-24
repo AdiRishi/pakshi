@@ -229,6 +229,7 @@ it("names what is wrong with a query instead of answering a broader one", async 
     [{ where: { places: "3" } }, /walks\.places.*type/u],
     [{ where: { leader: { gte: lee.id } } }, /walks\.leader.*ID/u],
     [{ orderBy: { guides: "asc" } }, /walks\.guides/u],
+    [{ orderBy: { leader: "asc" } }, /walks\.leader/u],
     [{ include: { title: true } }, /walks\.title/u],
     [{ locale: "de" }, /"de"/u],
   ];

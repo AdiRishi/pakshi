@@ -58,7 +58,8 @@ const limit = Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1,
 export const Decision = Schema.Struct({ id, locale, version }) satisfies Schema.Codec<Decision>;
 export const Schedule = Schema.Struct({
   ...Decision.fields,
-  at: Schema.Natural,
+  // The end of the year 9999. Later times do not sort as text.
+  at: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 253_402_300_799_999 })),
 }) satisfies Schema.Codec<Schedule>;
 export const Restore = Schema.Struct({
   ...Decision.fields,
@@ -152,6 +153,7 @@ export const Revision = Schema.Struct({
   createdAt: Schema.Int,
   action: Schema.Literals(["save", "publish", "withdraw", "restore", "schedule", "cancel"]),
   actor: Schema.String,
+  problems: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 }) satisfies Schema.Codec<Revision>;
 
 export const Change = Schema.Union([

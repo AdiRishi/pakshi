@@ -1,7 +1,7 @@
 import type { Database, Statement } from "@pakshi/runtime";
 import { insertIf, insertLinks } from "@repo/collections";
 import type { Revision } from "@repo/content-contract";
-import { mediaReferences, type Value, type Values } from "@repo/fields";
+import { mediaReferences, type Problems, type Value, type Values } from "@repo/fields";
 import { and, eq, exists, ne, notExists, sql, type SQL } from "drizzle-orm";
 
 import {
@@ -49,9 +49,14 @@ export function openChange(
   const conditions: SQL[] = [];
   const writes: Statement[] = [];
 
-  function record(locale: string, action: Revision["action"], data: Values) {
+  function record(
+    locale: string,
+    action: Revision["action"],
+    data: Values,
+    problems: Problems | null = null,
+  ) {
     const revision = crypto.randomUUID();
-    const row = { id: revision, entry: id, locale, action, actor, data, createdAt: now };
+    const row = { id: revision, entry: id, locale, action, actor, data, createdAt: now, problems };
     writes.push(insertIf(db, revisions, row, applied));
     return revision;
   }
@@ -82,8 +87,8 @@ export function openChange(
     return revision;
   }
 
-  function cancel(locale: string, data: Values) {
-    record(locale, "cancel", data);
+  function cancel(locale: string, data: Values, problems?: Problems) {
+    record(locale, "cancel", data, problems);
     unschedule(locale);
   }
 
@@ -153,13 +158,18 @@ export function openChange(
     unschedule(locale);
   }
 
+  /** Another change can delete an entry while this one is on its way to point at it. */
+  function pointAt(ids: readonly string[]) {
+    if (ids.length)
+      conditions.push(sql`NOT EXISTS (SELECT 1 FROM json_each(${JSON.stringify(ids)}) AS target
+        WHERE NOT EXISTS (SELECT 1 FROM ${entries} AS known WHERE known.id = target.value))`);
+  }
+
   function statements(): readonly [Statement, ...Statement[]] {
     const row = { id, collection, shared, version, updatedAt: now };
     return [
       previous === undefined
-        ? db
-            .insert(entries)
-            .values({ ...row, createKey })
+        ? insertIf(db, entries, { ...row, createKey }, and(...conditions) ?? sql`1`)
             .onConflictDoNothing({ target: [entries.collection, entries.createKey] })
             .returning({ id: entries.id })
         : db
@@ -171,5 +181,5 @@ export function openChange(
     ];
   }
 
-  return { statements, saveDraft, schedule, cancel, publish, show, withdraw, taken };
+  return { statements, saveDraft, schedule, cancel, pointAt, publish, show, withdraw, taken };
 }

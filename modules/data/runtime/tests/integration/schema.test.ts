@@ -435,7 +435,7 @@ it("explains a definition that cannot work before changing the database", async 
   ).rejects.toThrow("Unknown collection clinics at patients.clinic");
   await expect(
     open(patients({ homePhone: { type: "text" }, home_phone: { type: "text" } })),
-  ).rejects.toThrow('"home_phone" is taken');
+  ).rejects.toThrow('would both be stored as "home_phone"');
   await expect(open(patients({ name }, { unique: [["phone"]] }))).rejects.toThrow("patients.phone");
   expect(
     await env.DB.prepare("SELECT 1 FROM sqlite_schema WHERE name='data_patients'").first(),
