@@ -1,6 +1,6 @@
 # Orders
 
-This module keeps an order for each sale of physical goods. Payments tells it about a paid sale and about refunds, through [`Orders`](../service/src/index.ts). Staff pack, send and take back the goods in Studio. [Checkout](../../../docs/capabilities/checkout.mdx) describes what buyers and staff see.
+This module keeps an order for each sale of physical goods. Payments tells it about a paid sale and about refunds, through [`Orders`](../service/src/index.ts). Staff pack, send and take back the goods in Studio.
 
 It needs Payments, and gets the refund history that staff see from there. It knows no other module by name. The accepted terms of a sale name the module that counts the goods in `stockedBy`, and Orders finds that module with [`QuoteSource`](../../payments/service/README.md). It is `null` for an offer, whose goods nobody counts.
 

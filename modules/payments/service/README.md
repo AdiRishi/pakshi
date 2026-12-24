@@ -40,7 +40,7 @@ export default defineModule({
 
 The site adds the module and names it in `checkout({ providers: ["acme-pay"] })`. A misspelt name stops the release.
 
-The Stripe module has run against [Stripe's test mode](../../../docs/contributing/verification.mdx#stripe-in-test-mode). The Razorpay and mIPS modules have only passed local tests with controlled HTTP. Their sandbox checks and the [launch checks](../../../docs/contributing/verification.mdx#before-accepting-live-payments) remain open.
+The Stripe module has run against Stripe's test mode. The Razorpay and mIPS modules have only passed local tests with controlled HTTP. The [roadmap](../../../ROADMAP.md) lists what has to pass before live payments.
 
 ## Price sales in your own module
 
@@ -149,4 +149,4 @@ pnpm exec turbo run typecheck test --cache=local:w \
   --filter=@pakshi/razorpay-runtime --filter=@pakshi/mips-runtime
 ```
 
-The package checks install compiled exports in a clean consumer. Worker tests cover recovery, mismatched terms, notifications, settlement without a browser, and supported refunds. Repeat the [adapter scenarios](../../../docs/capabilities/payments.mdx#test-every-adapter) in each provider's test environment.
+The package checks install compiled exports in a clean consumer. Worker tests cover recovery, mismatched terms, notifications, settlement without a browser, and supported refunds. Repeat the scenarios in the [roadmap](../../../ROADMAP.md#before-live-payments) in each provider's test environment.

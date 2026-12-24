@@ -10,11 +10,5 @@
     "noUnusedLocals": false,
     "types": ["node"]
   },
-  "include": [
-    "blume.config.ts",
-    "examples.d.ts",
-    "scripts",
-    ".examples/*.ts",
-    "../../docs/**/meta.ts"
-  ]
+  "include": ["blume.config.ts", "scripts", "../../docs/**/meta.ts"]
 }

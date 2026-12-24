@@ -327,7 +327,13 @@ In Stripe's test mode, the owner creates a key and a webhook. The webhook's addr
 - `PAKSHI_STRIPE_SECRET_KEY` is the test key. It starts with `sk_test_` or `rk_test_`.
 - `PAKSHI_STRIPE_WEBHOOK_SECRET` is the secret that Stripe shows for the webhook.
 
-The deployment tries the key before the site goes online, and stops if it doesn't work. Nobody can read the key back later. Your computer still simulates payments. [Payment providers](/capabilities/payments) covers Razorpay and MIPS, and how to change a key or an account.
+The deployment tries the key before the site goes online, and stops if it doesn't work. Nobody can read the key back later. Your computer still simulates payments. 
+
+**To replace a key,** create the new one at Stripe, deploy with it, and then revoke the old one. A new webhook secret can't be tried, so send a test event from Stripe's dashboard afterwards. **To move to another Stripe account,** set the old account's three settings with `OLD_` in their names, such as `PAKSHI_STRIPE_OLD_MERCHANT`, and the new ones under the usual names. New payments then go to the new account, and the old one keeps its refunds and disputes.
+
+**Razorpay** is `@pakshi/razorpay`, with the settings `PAKSHI_RAZORPAY_MERCHANT` (the ID that starts with `acc_`), `PAKSHI_RAZORPAY_KEY_ID`, `PAKSHI_RAZORPAY_KEY_SECRET` and `PAKSHI_RAZORPAY_WEBHOOK_SECRET`. **mIPS** is `@pakshi/mips`, and a deployment names each setting it misses. Neither has been tried with a real account yet.
+
+**Pakshi only accepts test keys for now,** so no site can take real money yet.
 
 ## If your case differs
 

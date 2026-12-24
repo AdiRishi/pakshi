@@ -57,4 +57,4 @@ pnpm exec turbo run compile build typecheck test --filter=@repo/workflow-host --
 pnpm exec turbo run test --filter=@repo/journeys -- activity.spec.ts
 ```
 
-The managed tests use a local service in place of a remote dispatch namespace. Complete the [deployed isolation and upgrade checks](../../docs/contributing/verification.mdx) on the target account.
+The managed tests use a local service in place of a remote dispatch namespace. Check isolation and an upgrade on the target account too.

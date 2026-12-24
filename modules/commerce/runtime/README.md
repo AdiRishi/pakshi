@@ -1,6 +1,6 @@
 # Commerce
 
-This module keeps the catalogue, stock, gift cards and carts. It prices a cart as a quote and holds the goods while the buyer pays. [Checkout](../../../docs/capabilities/checkout.mdx#sell-a-cart) describes what buyers and staff see.
+This module keeps the catalogue, stock, gift cards and carts. It prices a cart as a quote and holds the goods while the buyer pays.
 
 It needs Payments and Orders. Payments finds it as [`QuoteSource("commerce")`](../../payments/service/README.md). Commerce never contacts a payment provider.
 

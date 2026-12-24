@@ -86,7 +86,7 @@ This takes two deployments. In this example, the clinic no longer wants the note
 2. Staff press **Delete all notes** until none are left. One press clears up to 500.
 3. Remove the field and the button, and deploy again.
 
-For a date, look for `{ gte: "0001-01-01" }`, and for a `select` use `in` with all its options. Backups and Cloudflare's own copies of the database keep the old values for a while, as [Remove a person's data](/operations/personal-data) explains.
+For a date, look for `{ gte: "0001-01-01" }`, and for a `select` use `in` with all its options. Backups and Cloudflare's own copies of the database keep the old values for a while, as [Delete a person's data](/guide/personal-data) explains.
 
 In a collection with `publishing: true`, set `readOnly: true` instead of `internal`. Your code can only clear the drafts, with `site.content.services.drafts.update`, and staff publish each one. The history of an entry keeps the old text until staff delete the entry.
 
@@ -158,7 +158,7 @@ Visitors notice nothing. Records, settings and open workflow runs stay, and the 
 
 - **The owner can't sign in to Studio:** `pakshi reset-password`, as in [Deploy](/guide/deploy#5-deploy).
 - **Data is missing, or the site is gone:** [Recover a site](/guide/recover-a-site).
-- **Someone asks you to delete their data:** staff delete their records and messages in Studio. [Remove a person's data](/operations/personal-data) lists every place, also the backups that Studio can't reach.
+- **Someone asks you to delete their data:** staff delete their records and messages in Studio. [Delete a person's data](/guide/personal-data) lists every place, also the backups that Studio can't reach.
 
 ## Next
 
