@@ -611,6 +611,112 @@ it.effect("postage carries the tax of the goods it delivers, in proportion", () 
   }),
 );
 
+it.effect("the tax on postage is the same however many lines the parcel holds", () =>
+  Effect.gen(function* () {
+    const { site, staff } = yield* setup();
+    const japan = { market: "jp", currency: "JPY" };
+    const ids = [variant.id, "second", "third", "fourth", "fifth", "sixth"];
+    for (const id of ids) {
+      if (id !== variant.id) {
+        yield* saved(staff.saveVariant({ ...variant, ...create(id), id }));
+        yield* saved(staff.adjustStock({ ...stock, ...create("stock-" + id), variantId: id }));
+      }
+      yield* saved(
+        staff.savePrice({
+          ...price,
+          ...japan,
+          ...create("yen-" + id),
+          variantId: id,
+          amount: 1000,
+        }),
+      );
+    }
+    yield* saved(staff.saveShipping({ ...shipping, ...japan, amount: 500 }));
+    yield* saved(
+      staff.saveTax({
+        ...tax,
+        ...japan,
+        ...create("jp-tax"),
+        country: "JP",
+        rates: { standard: 1000 },
+        taxShipping: true,
+      }),
+    );
+    for (const count of [1, 3, 6]) {
+      const basket = { buyer: owner.buyer, cartId: `parcel-${count}` };
+      yield* saved(
+        site.saveCart({
+          ...cart,
+          ...japan,
+          ...basket,
+          idempotencyKey: basket.cartId,
+          lines: ids.slice(0, count).map((variantId) => ({ variantId, quantity: 1 })),
+          delivery: { methodId: shipping.id, address: { ...address, country: "JP" } },
+        }),
+      );
+      expect(yield* ready(site.prepare(basket))).toMatchObject({ shipping: 500, shippingTax: 50 });
+    }
+  }),
+);
+
+it.effect("postage on free goods costs the same in any basket order", () =>
+  Effect.gen(function* () {
+    const { site, staff, taxRevision } = yield* setup();
+    yield* saved(
+      staff.saveVariant({ ...variant, ...create("cards"), id: "cards", taxClass: "zero" }),
+    );
+    yield* saved(
+      staff.savePrice({ ...price, ...create("cards-price"), variantId: "cards", amount: 1500 }),
+    );
+    yield* saved(staff.adjustStock({ ...stock, ...create("cards-stock"), variantId: "cards" }));
+    yield* saved(staff.saveShipping({ ...shipping, amount: 200 }));
+    yield* saved(
+      staff.saveTax({
+        ...tax,
+        revision: taxRevision,
+        idempotencyKey: "vat",
+        rates: { standard: 2000, zero: 0 },
+        taxShipping: true,
+      }),
+    );
+    yield* saved(
+      staff.saveDiscount({
+        ...uk,
+        ...create("free"),
+        code: "FREE",
+        label: "Everything free",
+        active: true,
+        minimumSubtotal: 0,
+        benefit: { kind: "percent", basisPoints: 10_000 },
+      }),
+    );
+    const lines = [map, { variantId: "cards", quantity: 1 }];
+    for (const [cartId, order] of [
+      ["map-first", lines],
+      ["cards-first", lines.toReversed()],
+    ] as const) {
+      const basket = { buyer: owner.buyer, cartId };
+      yield* saved(
+        site.saveCart({
+          ...cart,
+          ...basket,
+          idempotencyKey: cartId,
+          lines: order,
+          discountCode: "FREE",
+          delivery: { methodId: shipping.id, address },
+        }),
+      );
+      // The £5 map is a quarter of the £20 list price, so it carries £0.50 of the £2 postage.
+      expect(yield* ready(site.prepare(basket))).toMatchObject({
+        discount: 2000,
+        shipping: 200,
+        shippingTax: 10,
+        amount: 210,
+      });
+    }
+  }),
+);
+
 it.effect("a promotion that doesn't divide evenly still adds up across the lines", () =>
   Effect.gen(function* () {
     const { site, staff } = yield* setup();

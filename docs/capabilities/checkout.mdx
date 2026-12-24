@@ -144,7 +144,7 @@ Checkout calculates every line on its own and stores the result with the order.
 1. Subtract the variant's own discount.
 2. Share the promotion code between the lines in proportion to their price. The shares add up to the promotion exactly.
 3. Work out the tax on what remains, and round it to a minor unit.
-4. Share the delivery fee between the goods it delivers and tax each share at that line's rate. Postage for a zero-rated map is zero-rated too. A region can also leave delivery untaxed.
+4. Add up what the delivered goods cost at each rate, share the delivery fee between those rates in proportion, and tax each share once. Postage for a zero-rated map is zero-rated too. If a promotion makes all the delivered goods free, their prices before it set the shares. A region can also leave delivery untaxed.
 
 | Weekend Walks, prices with VAT | Folded map, two | Recording |
 | --- | --- | --- |

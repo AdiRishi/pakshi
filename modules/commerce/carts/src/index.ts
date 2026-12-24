@@ -10,7 +10,7 @@ import {
   type QuoteLine,
   type Requirement,
 } from "@repo/commerce-contract";
-import { allocate, delivery, portion, taxOn } from "@repo/fulfilment";
+import { allocate, delivery, deliveryTax, portion, taxOn } from "@repo/fulfilment";
 import type { Offer, terms } from "@repo/product-catalogue";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 
@@ -148,14 +148,10 @@ export const calculate = Effect.fnUntraced(function* ({
   const net = subtotal - savings;
   const free = method?.freeAbove !== undefined && net >= method.freeAbove;
   const shipping = selected && method && !free ? method.amount : 0;
-  const delivered = lines.filter((line) => line.fulfilment.kind === "physical");
-  const fees = allocate(
+  const shippingTax = deliveryTax(
     tax.taxShipping ? shipping : 0,
-    delivered.map((line) => line.total),
-  );
-  const shippingTax = delivered.reduce(
-    (sum, line, index) => sum + taxOn(fees[index] ?? 0, tax.mode, line.rateBps),
-    0,
+    tax.mode,
+    lines.filter((line) => line.fulfilment.kind === "physical"),
   );
   const total =
     lines.reduce((sum, line) => sum + line.total, 0) +

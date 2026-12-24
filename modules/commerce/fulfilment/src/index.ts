@@ -1,4 +1,4 @@
-import type { Cart, Delivery, ShippingRule, TaxRule } from "@repo/commerce-contract";
+import type { Cart, Delivery, QuoteLine, ShippingRule, TaxRule } from "@repo/commerce-contract";
 
 export function delivery(
   cart: Cart,
@@ -38,4 +38,26 @@ export function allocate(amount: number, weights: readonly number[]) {
 /** The tax inside an inclusive price, or the tax to add to an exclusive one. */
 export function taxOn(amount: number, mode: TaxRule["mode"], rateBps: number) {
   return portion(amount, rateBps, mode === "inclusive" ? 10_000 + rateBps : 10_000);
+}
+
+/** Taxes the delivery fee like the goods it delivers, once per rate so that splitting a basket adds no rounding. */
+export function deliveryTax(
+  fee: number,
+  mode: TaxRule["mode"],
+  goods: readonly Pick<QuoteLine, "rateBps" | "unitPrice" | "quantity" | "total">[],
+) {
+  // Goods that a promotion made free still set the rate, by their price before it.
+  const free = goods.every(({ total }) => total === 0);
+  const values = new Map<number, number>();
+  for (const { rateBps, unitPrice, quantity, total } of goods) {
+    const value = free ? unitPrice * quantity : total;
+    values.set(rateBps, (values.get(rateBps) ?? 0) + value);
+  }
+  // Sorted, so an odd unit of the fee goes to the same rate in any basket order.
+  const rates = [...values].toSorted(([left], [right]) => left - right);
+  const shares = allocate(
+    fee,
+    rates.map(([, value]) => value),
+  );
+  return rates.reduce((sum, [rate], index) => sum + taxOn(shares[index] ?? 0, mode, rate), 0);
 }

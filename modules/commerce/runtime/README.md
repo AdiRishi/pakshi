@@ -53,7 +53,7 @@ The optional `discounts` map registers one pure hook per variant ID. The hook re
 1. Multiply each unit price by its quantity. Apply the hook to that line.
 2. Check the promotion's minimum against the remaining merchandise total. Apply the promotion up to that total.
 3. Share the promotion between the lines in proportion to their price. Calculate each line's tax from the rate for its tax class. An inclusive rate extracts the tax already in the price. An exclusive rate adds tax.
-4. Calculate the delivery fee. With `taxShipping`, share it between the physical lines and tax each share at that line's rate.
+4. Calculate the delivery fee. With `taxShipping`, share it between the tax rates of the physical lines, in proportion to their totals, and tax each share once. If those totals are all zero, use the prices before discounts.
 5. Apply available gift credit in the same currency. The quote's `amount` is the remaining charge. It can be zero.
 
 Each percentage calculation rounds half up to a minor unit. Commerce rejects totals outside the safe integer range.
