@@ -26,6 +26,31 @@ const guests = async ({ operate }: Site) =>
     ({ guest }) => guest,
   );
 
+const readToken = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }));
+
+/** Has the owner sign up and invite somebody who can only see to the bookings. */
+async function hire({ staff, staffApi }: Site) {
+  const send = (path: string, body: Schema.Json, cookie = "") =>
+    fetch(staff + path, {
+      method: "POST",
+      headers: { origin: staff, cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const accept = async (name: string, invited: Response) =>
+    send("/invitations/accept", {
+      ...readToken(await invited.json()),
+      name,
+      password: "a long enough password",
+    });
+  const headers = { "Content-Type": "application/json" };
+  const body = JSON.stringify({ email: "ada@example.com" });
+  const ada = await accept("Ada", await staffApi("/bootstrap", { method: "POST", headers, body }));
+  const cookie = ada.headers.getSetCookie().map((value) => value.split(";")[0]);
+  const invitation = { email: "tom@example.com", permissions: ["data.manage"] };
+  const tom = await accept("Tom", await send("/invitations", invitation, cookie.join("; ")));
+  assert.ok(tom.ok, await tom.text());
+}
+
 /** A service that the site's own job calls. It is out of order until `repair`. */
 async function printer(context: TestContext) {
   let status = 500;
@@ -108,6 +133,7 @@ await test("a site whose database is gone keeps its settings through a restore",
   const build = seal("calendar", { modules: [bookings, vault] });
   const first = await site.publish(build, { PAKSHI_VAULT_TOKEN: "key-one" });
   await book(site, "Ada");
+  await hire(site);
   await site.backUp("backup", build, "production");
   site.loseData();
   // This is what somebody runs first, and it has to give them the ID.
@@ -122,6 +148,15 @@ await test("a site whose database is gone keeps its settings through a restore",
   assert.notEqual(restored.databaseId, first.databaseId);
   assert.deepEqual(await guests(site), ["Ada"]);
   assert.equal(await site.call("vault/read"), "key-one");
+  // Their accounts are gone, so somebody has to invite them again.
+  const [ada, tom] = restored.restored.staff.toSorted((a, b) => (a.name < b.name ? -1 : 1));
+  assert.partialDeepStrictEqual(ada, { name: "Ada", email: "ada@example.com", owner: true });
+  assert.deepEqual(tom, {
+    name: "Tom",
+    email: "tom@example.com",
+    owner: false,
+    permissions: ["data.manage"],
+  });
 });
 
 await test("only the same restore can go on with one that stopped before it loaded the records", async (context) => {

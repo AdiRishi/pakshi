@@ -105,7 +105,7 @@ The archive can also contain the file of a request that was just deleted. Forms 
 
 The site stays live during a backup. A file that it deletes in the meantime is left out. In the report, `files` counts the private files of each module. `missing` names the files that the modules' records need but the bucket did not have. The command still saves the archive, lists those files on standard error and exits with code 2. A backup that failed exits with code 1. A missing file can belong to a request that staff deleted during the backup. Check that request on the live site, then run the backup again.
 
-Treat the archive as private customer data. It includes form answers, content revisions and source code. Keep an encrypted copy in separate storage. Keep the host credentials, the deployment record and staff access records separately. The archive excludes staff sessions and guest credentials. For draft previews it holds only a digest of each token, and a token expires after a minute.
+Treat the archive as private customer data. It includes form answers, content revisions and source code. Keep an encrypted copy in separate storage. Keep the host credentials and the deployment record separately. The archive's `manifest.json` lists the staff with their names, email addresses and permissions, so that somebody can invite them again. The archive excludes their accounts, passwords and sessions, and guest credentials. For draft previews it holds only a digest of each token, and a token expires after a minute.
 
 Use the site CLI to restore an archive from either host. Use a trusted archive. The checksums detect corruption, but anyone with write access can replace both a file and its checksum.
 
@@ -166,7 +166,7 @@ A restore can't rewind a provider's payment session, an email already sent, a ru
 
 | What | After going back in time or undeleting | After restoring a backup |
 | --- | --- | --- |
-| Sessions, passwords and staff access | As they were then. A session that ended, an old password and access that was removed work again. [End all sessions](/guide/recover-a-site#if-you-stay-there). | Gone. Everybody signs in again, and staff need a new invitation. |
+| Sessions, passwords and staff access | As they were then. A session that ended, an old password and access that was removed work again. [End all sessions](/guide/recover-a-site#if-you-stay-there). | Gone. Everybody signs in again, and staff need a new invitation. The command lists who had which permission. |
 | Jobs that waited then, and schedules that were due since | They run again. | They run again. The command names them. |
 | Deployments since then | Deploy the live version again, because the database doesn't know it. | The site gets the version in the backup. |
 | Open workflow runs | They fail at their next step if the database doesn't know what they did since then. | They end as `missing_code`. Start them again. |

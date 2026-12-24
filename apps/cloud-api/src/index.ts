@@ -20,7 +20,7 @@ import { isModuleOperation, requestGrants } from "@repo/permissions";
 import { customDomains } from "@repo/projects";
 import { siteCaller, type SiteNamespace, type SiteWorker } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
-import { authorize, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
+import { authorize, directory, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
@@ -238,6 +238,18 @@ async function forward(request: Request, env: Bindings) {
   return answer;
 }
 
+/** The project's database has no staff, because the accounts of all projects are together here. */
+async function readStaff(request: Request, env: Bindings) {
+  const { pathname } = new URL(request.url);
+  const [, project] = /^\/cloud\/projects\/([^/]+)\/backup\/staff$/u.exec(pathname) ?? [];
+  if (project === undefined || request.method !== "GET") return;
+  await authorizeProject(request, env, project, "manage");
+  const { members } = await directory(env.STAFF_DB, project).team();
+  return Response.json(
+    members.map(({ name, email, owner, permissions }) => ({ name, email, owner, permissions })),
+  );
+}
+
 /** What a developer reads of the live site, each with a permission of its own. */
 async function readLive(request: Request, env: Bindings) {
   const { pathname } = new URL(request.url);
@@ -355,6 +367,7 @@ async function handle(request: Request, env: Bindings) {
     return (
       response ??
       (await readLive(request, env)) ??
+      (await readStaff(request, env)) ??
       (await requestDeletion(request, env, operator)) ??
       (await forward(request, env)) ??
       notFound()

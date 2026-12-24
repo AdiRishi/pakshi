@@ -13,7 +13,7 @@ Use this when a live site has lost data. If only a new version is broken, [roll 
 
 Whatever you do, [check what happened since](#check-what-happened-since) afterwards.
 
-`AGENTS.md` has the account ID and the site's name. Get access as in [Deploy](/guide/deploy#2-get-access), and run the commands in the site's folder. Without the folder, [get the source](/guide/live-site#if-you-dont-have-the-source) first. If the site itself is gone, [restore the backup](#restore-a-backup) from any other Pakshi site. The `cf` commands use `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, so set both.
+`AGENTS.md` has the account ID and the site's name. Get access as in [Deploy](/guide/deploy#2-get-access), and run the commands in the site's folder. Without the folder, [get the source](/guide/live-site#if-you-dont-have-the-source) first. If the site itself is gone, [restore the backup](#restore-a-backup) from any other Pakshi site. The `cf` commands use `CLOUDFLARE_API_TOKEN`, or the login of `cf` if this computer has one. Set `CLOUDFLARE_ACCOUNT_ID` in any case, so that they use the right account.
 
 ## Go back in time
 
@@ -102,7 +102,8 @@ Only restore a backup that you trust. The command notices damage, but not a chan
 Before it starts, it says which site the backup is from, whether the new one sends real email, how old the backup is, and what it doesn't have:
 
 - **Everything saved since the backup.**
-- **Staff.** `--owner` prints a file with a link for the owner, who then invites everybody else in Studio.
+- **Staff accounts.** `--owner` prints a file with a link for the owner, who then invites everybody else in Studio. At the end, the command lists who was on the staff and what each person could do.
+- **Scheduled publications.** The site cancels them when their time comes, because the person who approved them has no account any more. Schedule them again.
 - **The passwords of visitors.** They sign in with a code and can choose a new one. If `marlow-dental-deploy` is gone, [turn off two-step sign-in](/capabilities/identity#turn-off-two-step-sign-in-for-a-visitor) for visitors who use it, because its key was there.
 - **The site's settings,** unless `marlow-dental-deploy` still exists. Set them as [for the first deployment](/guide/deploy). The command stops and names one that is missing. Set the keys of a payment account in any case if someone deleted `marlow-dental-runtime` too.
 
@@ -116,7 +117,14 @@ If the command stops, read the message and run the same command again. It contin
 
 "Since" means the minute that you went back to, or the time of the backup.
 
-1. **Payments, if the site sells.** People may have paid for something that the site no longer knows. In the provider's dashboard, list every payment since then. Each one has a checkout ID. Stripe calls it the client reference ID, and Razorpay the receipt or reference ID. Ask the site about each, with `call` from the [Staff API](/guide/staff-api#1-get-access):
+1. **What came in after the backup.** If someone deleted the old database less than seven days ago, you can still read it. Bring it back beside the new one, under another name:
+
+   ```sh
+   pnpm exec cf d1 undelete OLD_DATABASE_ID --new-name marlow-dental-old --force
+   ```
+
+   The ID is the `databaseId` in the backup's `manifest.json`, or the one that `pakshi status` named before the restore. The site doesn't use this copy. Look for newer orders, bookings and messages there with `cf d1 query OLD_DATABASE_ID --sql "SELECT …"`, and add what matters with the [Staff API](/guide/staff-api#3-read-and-write-records). It has the data of real people, so delete it afterwards with `cf d1 delete`.
+2. **Payments, if the site sells.** Skip this on a [test site](/guide/deploy#try-it-on-a-test-site-first), because it only simulates payments. People may have paid for something that the site no longer knows. In the provider's dashboard, list every payment since then. Each one has a checkout ID. Stripe calls it the client reference ID, and Razorpay the receipt or reference ID. Ask the site about each, with `call` from the [Staff API](/guide/staff-api#1-get-access):
 
    ```sh
    call payments/reconcile '{"checkoutId":"CHECKOUT_ID"}'
@@ -130,10 +138,10 @@ If the command stops, read the message and run the same command again. It contin
    | `missing` | The site has no record of this sale. Refund it in the provider's dashboard, and write to the buyer. |
    | `unreachable` | Check the keys of the payment account, and ask again. |
 
-2. **Order numbers.** They carry on from the last order that the site still knows. A new order can get the number of a lost one, so check the invoices that were already sent.
-3. **Staff.** Someone who was removed since then is on the staff again after you went back in time. Look at the list in Studio, and remove them again.
-4. **Deleted data.** What people asked you to delete since then is back. [Delete it again](/operations/personal-data).
-5. **Problems.** See what the site itself reports:
+3. **Order numbers.** They carry on from the last order that the site still knows. A new order can get the number of a lost one, so check the invoices that were already sent.
+4. **Staff.** Someone who was removed since then is on the staff again after you went back in time. Look at the list in Studio, and remove them again.
+5. **Deleted data.** What people asked you to delete since then is back. [Delete it again](/operations/personal-data).
+6. **Problems.** See what the site itself reports:
 
    ```sh
    pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental

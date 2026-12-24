@@ -31,6 +31,15 @@ export const deletionSchema = z.strictObject({ project: z.string() });
 export const storedFilesSchema = z.array(
   z.strictObject({ key: z.string(), size: z.int().nonnegative() }),
 );
+/** Who can open a project's Studio. A backup keeps this list, so that they can be invited again. */
+export const studioStaffSchema = z.array(
+  z.strictObject({
+    name: z.string(),
+    email: z.string(),
+    owner: z.boolean(),
+    permissions: z.array(z.string()),
+  }),
+);
 /** The answer with the database has its bookmark in this header. */
 export const bookmarkHeader = "X-Pakshi-Bookmark";
 /** The answers with the live build and with the database have the number of the live deployment in this header. */

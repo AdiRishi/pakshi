@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdirSync,
@@ -200,4 +201,23 @@ await test("a damaged archive restores nothing, and a restore never replaces a d
   const occupied = join(temp.path, "occupied");
   mkdirSync(occupied);
   await assert.rejects(restoreBackup({ archive, directory: occupied }), /new directory/);
+});
+
+await test("a backup that this version can't read says which version can", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "foreign-"));
+  const archive = join(temp.path, "archive");
+  await backup(archive);
+  const [manifest, sum] = [join(archive, "manifest.json"), join(archive, "manifest.sha256")];
+  const later = readFileSync(manifest, "utf8").replace('"format": 5', '"format": 6');
+  for (const [path, text] of [
+    [manifest, later],
+    [sum, createHash("sha256").update(later).digest("hex")],
+  ] as const) {
+    chmodSync(path, 0o600);
+    writeFileSync(path, text);
+  }
+  await assert.rejects(
+    restoreBackup({ archive, directory: join(temp.path, "copy") }),
+    /Another version of Pakshi made this backup.*Install the version of @pakshi\/cli/u,
+  );
 });

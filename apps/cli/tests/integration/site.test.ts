@@ -40,6 +40,7 @@ async function cloud(context: TestContext) {
         }),
       );
     else if (url === "/cloud/projects/walks/backup/mode") response.end('"production"');
+    else if (url === "/cloud/projects/walks/backup/staff") response.end("[]");
     else if (url === "/cloud/projects/walks/backup/tables")
       response.end(JSON.stringify(["forms_submissions"]));
     else if (url === "/cloud/projects/walks/backup/database") {

@@ -239,6 +239,11 @@ it("lets an investigator look at a project, and only its admins change its domai
   for (const path of copy) await read(path, manager);
   await send("/cloud/projects/walks/domains", manager, change);
   expect(asked).toEqual([...look, ...copy, "domains"].map((path) => "/walks/" + path));
+  // The accounts of all projects are here, so the service is not asked for them.
+  expect((await read("backup/staff", investigator)).status).toBe(403);
+  expect(await (await read("backup/staff", manager)).json()).toMatchObject([
+    { email: admin, owner: true },
+  ]);
   // If the project has nobody left, the operator can let go of its domain, and read nothing.
   expect((await send("/cloud/projects/walks/domains", operator, change)).status).toBe(200);
   expect((await read("backup/tables", operator)).status).toBe(403);

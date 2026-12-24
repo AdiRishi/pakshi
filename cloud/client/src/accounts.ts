@@ -24,6 +24,7 @@ import {
   releaseSchema,
   sessionScopesSchema,
   storedFilesSchema,
+  studioStaffSchema,
   visibleProjectSchema,
   type DomainChange,
   type ReleaseCommand,
@@ -236,6 +237,9 @@ export function createAccounts(
       return {
         async mode() {
           return result(await request(base + "/mode"), z.enum(["production", "simulated"]));
+        },
+        async staff() {
+          return result(await request(base + "/staff"), studioStaffSchema);
         },
         async moduleTables() {
           return result(await request(base + "/tables"), z.array(z.string()));
