@@ -56,5 +56,9 @@ export type InvocationServices = Caller | Invocation;
 /** Provided by the Auth module, and used by the Runtime to resolve `Caller.user`. */
 export class Users extends Context.Service<
   Users,
-  { readonly current: (cookie: string) => Effect.Effect<SiteUser | null> }
+  {
+    readonly current: (cookie: string) => Effect.Effect<SiteUser | null>;
+    /** False only once the account has been deleted. Its ID is never used again. */
+    readonly exists: (userId: string) => Effect.Effect<boolean>;
+  }
 >()("auth/Users") {}

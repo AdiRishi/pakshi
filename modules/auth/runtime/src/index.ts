@@ -9,17 +9,24 @@ import {
   Secrets,
   staffOperation,
   Users,
+  type InvocationServices,
   type RequestHandler,
 } from "@pakshi/runtime";
-import { AuthOptions, SiteUser, TwoStepChoice } from "@repo/auth-contract";
+import {
+  AuthOptions,
+  SiteUser,
+  TwoStepChoice,
+  VisitorChange,
+  VisitorChoice,
+} from "@repo/auth-contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { accountExists, openAccounts, type Visitor } from "./accounts.js";
 import { openEmailFailures } from "./email-failures.js";
 import { openSignIn } from "./sign-in.js";
 import { migrations, privateMigrations } from "./tables.js";
-import { turnOffTwoStep } from "./two-step.js";
 
 const signInFor = Effect.fnUntraced(function* (options: typeof AuthOptions.Type) {
   const database = yield* Database;
@@ -71,23 +78,53 @@ export default defineModule({
         fr: "Pour les visiteurs qui ont perdu leur application et leurs codes de secours. Vérifiez d'abord leur identité.",
       },
     },
+    delete: {
+      label: { en: "Delete visitors' accounts", fr: "Supprimer les comptes des visiteurs" },
+      help: {
+        en: "The account can't be brought back. Check who is asking first.",
+        fr: "Le compte ne peut pas être récupéré. Vérifiez d'abord qui en fait la demande.",
+      },
+    },
+    visitors: {
+      label: {
+        en: "See changes to visitors' accounts",
+        fr: "Voir les changements des comptes des visiteurs",
+      },
+      help: {
+        en: "Shows when an account was deleted or lost its two-step sign-in, and who did it.",
+        fr: "Affiche quand un compte a été supprimé ou a perdu sa connexion en deux étapes, et par qui.",
+      },
+    },
   },
   layer: (options) =>
     Layer.effect(
       Users,
-      Effect.map(signInFor(options), (signIn) => ({
-        current: (cookie) => Effect.promise(() => signIn.currentUser(cookie)),
-      })),
+      Effect.gen(function* () {
+        const signIn = yield* signInFor(options);
+        return {
+          current: (cookie) => Effect.promise(() => signIn.currentUser(cookie)),
+          exists: accountExists(yield* Database),
+        };
+      }),
     ),
   make: Effect.fnUntraced(function* (options) {
     const signIn = yield* signInFor(options);
     const database = yield* Database;
     const failures = openEmailFailures(database);
+    const accounts = yield* openAccounts();
     /** Better Auth's routes, under `/__pakshi/auth/`. */
     const http: RequestHandler = Effect.fnUntraced(function* (request) {
+      const context = yield* Effect.context<InvocationServices>();
       const { after } = yield* Invocation;
       return yield* Effect.promise(() =>
-        signIn.handle(request, (work) => after(Effect.promise(work))),
+        signIn.handle(request, {
+          after: (work) => after(Effect.promise(work)),
+          // If staff were first, the account is gone, which is what the visitor asked for.
+          remove: (visitor: Visitor) =>
+            Effect.runPromise(
+              Effect.asVoid(Effect.provideContext(accounts.remove(visitor), context)),
+            ),
+        }),
       );
     });
 
@@ -99,12 +136,33 @@ export default defineModule({
       },
       http,
       studio: [failures.studio],
+      schedules: [
+        {
+          name: "clean-up",
+          cron: "0 3 * * *",
+          timeZone: "UTC",
+          runInPreviews: true,
+          run: accounts.cleanUp,
+        },
+      ],
       staff: {
         turnOffTwoStep: staffOperation({
           permission: "manage",
           input: TwoStepChoice,
           output: Schema.Struct({ visitors: Schema.Int }),
-          run: turnOffTwoStep(database),
+          run: accounts.turnOffTwoStep,
+        }),
+        deleteVisitor: staffOperation({
+          permission: "delete",
+          input: VisitorChoice,
+          output: Schema.Struct({ deleted: Schema.Boolean }),
+          run: accounts.removeChosen,
+        }),
+        history: staffOperation({
+          permission: "visitors",
+          input: Schema.Struct({ before: Schema.optionalKey(Schema.Int) }),
+          output: Schema.Array(VisitorChange),
+          run: accounts.history,
         }),
       },
     };

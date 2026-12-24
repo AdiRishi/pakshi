@@ -47,6 +47,7 @@ export function authGuide(client: string) {
   await visitors.twoFactor.verifyTotp({ code })
   await visitors.getSession()  // data is null when signed out
   await visitors.signOut()
+  await visitors.deleteUser({ password })  // Say first that purchases are lost and not refunded.
 
   Sign-in emails use the page's <html lang>. English is built in. Add other languages in pakshi.config.ts.
   auth: auth({ codeEmails: { fr: { subject: "Votre code", text: "Votre code est {code}." } } })
@@ -357,6 +358,7 @@ export const callbacksGuide = `Staff actions, jobs and discounts
       run: ({ site, scheduledAt, deliveryId }) => sendReport(site, scheduledAt, deliveryId),
     }),
     on("checkout.paid", ({ site, checkout }) => startJournal(site, checkout)),
+    on("visitor.deleted", ({ site, visitor }) => forgetVisitor(site, visitor.id)),
     defineDiscount("group", ({ quantity }) =>
       quantity >= 10 ? { label: "Group", percentOff: 15 } : null),
   ])

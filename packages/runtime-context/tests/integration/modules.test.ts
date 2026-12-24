@@ -86,6 +86,7 @@ const auth = defineModule({
             ? { id: "mara", name: "Mara", email: "mara@example.com" }
             : null,
         ),
+      exists: (id) => Effect.succeed(id === "mara"),
     }),
   make: () => Effect.succeed({}),
 });

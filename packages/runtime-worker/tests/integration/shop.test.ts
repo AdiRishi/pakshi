@@ -405,6 +405,54 @@ it("requires both the guest and the signed-in buyer to move a basket", async () 
   expect(await site.shop("cart", query, { guest })).toMatchObject({ lines: [] });
 });
 
+/** A guest with a basket who has just signed in, and can delete that account again. */
+async function basketToClaim() {
+  const { site, login, auth } = await shop();
+  const guest = await site.guest();
+  const query = { cartId: "departure" };
+  const lines = [{ variantId: "map", quantity: 1 }];
+  const cart = { ...query, market: "GB", currency: "GBP", lines, idempotencyKey: "save" };
+  const saved = await site.shop("saveCart", { ...cart, revision: null }, { guest });
+  assert(saved.status === "saved");
+  const email = "guest@example.com";
+  const cookie = await login(email);
+  return {
+    deleteAccount: async () => {
+      assert.equal((await auth("delete-user", {}, cookie)).status, 200);
+    },
+    claim: () => site.shop("claimCart", { ...query, revision: saved.revision }, { guest, cookie }),
+    guestBasket: () => site.shop("cart", query, { guest }),
+    /** What the deleted account, a new one with its address and another guest can see. */
+    others: async () => {
+      const visitors = [{ cookie }, { cookie: await login(email) }, { guest: await site.guest() }];
+      return Promise.all(visitors.map((visitor) => site.shop("cart", query, visitor)));
+    },
+  };
+}
+
+it("leaves a basket with the guest when the account was deleted before the claim", async () => {
+  const { deleteAccount, claim, guestBasket, others } = await basketToClaim();
+  await deleteAccount();
+  expect(await claim()).toEqual({ status: "forbidden" });
+  expect(await guestBasket()).toMatchObject({ lines: [{ variantId: "map" }] });
+  expect(await others()).toEqual([null, null, null]);
+});
+
+it("gives a basket to nobody else when the account is deleted during the claim", async () => {
+  const { deleteAccount, claim, guestBasket, others } = await basketToClaim();
+  const deleted = vi.fn<() => Promise<void>>(deleteAccount);
+  const pause = vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    pause.mockRestore();
+    await deleted();
+    return env.DB.batch(statements);
+  });
+  onTestFinished(() => pause.mockRestore());
+  expect(await claim()).toMatchObject({ status: "saved" });
+  expect(deleted).toHaveResolved();
+  expect(await guestBasket()).toMatchObject({ lines: [] });
+  expect(await others()).toEqual([null, null, null]);
+});
+
 it("a report needs the current session and cannot provide or change access", async () => {
   const { site, login, auth } = await shop();
   const cookie = await login("listener@example.com");

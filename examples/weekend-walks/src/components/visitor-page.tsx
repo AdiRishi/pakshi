@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 
-import { accountMessages } from "../account-messages";
+import { type AccountMessages, accountMessages } from "../account-messages";
 import { type Visitor, getVisitor } from "../auth";
 import type { Locale } from "../locale";
 import { messages } from "../messages";
@@ -9,9 +9,12 @@ import { LanguageLinks } from "./language-links";
 import { SignIn } from "./sign-in";
 import { SiteHeader } from "./site-header";
 
+/** Why a visitor who was signed in has to sign in again. */
+type Reason = keyof Pick<AccountMessages, "signedOutIntro" | "deletedIntro">;
+
 type Session =
   | { status: "checking" | "unavailable"; verified?: boolean }
-  | { status: "signed-out"; verified?: boolean; ended?: boolean }
+  | { status: "signed-out"; verified?: boolean; reason?: Reason }
   | { status: "signed-in"; visitor: Visitor };
 
 function sessionOf(visitor: Visitor | null): Session {
@@ -26,6 +29,7 @@ export interface SignedInProps {
   onSignedOut: () => void;
   /** Call this when the server no longer accepts the session. */
   onSessionEnded: () => void;
+  onDeleted: () => void;
 }
 
 interface VisitorPageProps {
@@ -106,7 +110,8 @@ export function VisitorPage({
             locale,
             heading,
             onSignedOut: () => moveTo(sessionOf(null)),
-            onSessionEnded: () => moveTo({ status: "signed-out", ended: true }),
+            onSessionEnded: () => moveTo({ status: "signed-out", reason: "signedOutIntro" }),
+            onDeleted: () => moveTo({ status: "signed-out", reason: "deletedIntro" }),
           })}
         </main>
       ) : (
@@ -124,7 +129,7 @@ export function VisitorPage({
                 </h1>
                 {session.status === "signed-out" && (
                   <p className="mt-6 max-w-[26rem] text-xl leading-relaxed">
-                    {session.ended ? accountMessages[locale].signedOutIntro : signInIntro}
+                    {session.reason ? accountMessages[locale][session.reason] : signInIntro}
                   </p>
                 )}
               </div>

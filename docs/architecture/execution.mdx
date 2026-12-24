@@ -106,6 +106,11 @@ export default defineSite({ collections, modules }, [
 ])
 ```
 
+| Event | When it runs | What it carries |
+| --- | --- | --- |
+| `checkout.paid` | A payment is confirmed. | `checkout`, with its items, resources and the buyer's account ID |
+| `visitor.deleted` | A visitor or staff [delete an account](/capabilities/identity#remove-the-sites-own-records). | `visitor.id`, and nothing else about the person |
+
 Every handler receives the whole `site` client that a page gets. It can read and write all of the site's records and start its workflows. It carries no visitor session. To report a failure, throw. Staff see the message, so keep a customer's details out of it.
 
 Add one method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. The Runtime calls it over a private connection. Do not route public requests to it. `pakshi check` stops if a site declares handlers without it.

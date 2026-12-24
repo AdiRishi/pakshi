@@ -19,6 +19,9 @@ const config = defineSite(
     on("checkout.paid", ({ checkout, deliveryId, attempt }) => {
       seen.push({ checkout, deliveryId, attempt });
     }),
+    on("visitor.deleted", ({ visitor, deliveryId }) => {
+      seen.push({ visitor, deliveryId });
+    }),
     schedule({
       name: "weekly",
       cron: "0 9 * * MON",
@@ -54,6 +57,10 @@ await test("each handler gets what the Runtime sent, with dates restored", async
     input: { id: "job-1", attempt: 2, payload: checkout },
   });
   await runSiteCall(config, env, {
+    handler: "event:visitor.deleted",
+    input: { id: "job-3", attempt: 1, payload: { id: "mara" } },
+  });
+  await runSiteCall(config, env, {
     handler: "schedule:weekly",
     input: { id: "job-2", attempt: 1, scheduledAt: at, manual: false, timeZone: "Europe/London" },
   });
@@ -78,6 +85,7 @@ await test("each handler gets what the Runtime sent, with dates restored", async
   assert.deepEqual(await act(true), { status: "done" });
   assert.deepEqual(seen, [
     { checkout, deliveryId: "job-1", attempt: 2 },
+    { visitor: { id: "mara" }, deliveryId: "job-3" },
     { scheduledAt: new Date(at), manual: false, timeZone: "Europe/London" },
     { visit: new Date(at), staff: "priya", at: new Date(at) },
     { visit: new Date(at), staff: "priya", at: new Date(at) },

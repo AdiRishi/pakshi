@@ -88,8 +88,9 @@ Each call returns `data` or an `error` with an HTTP `status` and a `code`. While
 | Replace backup codes | `twoFactor.generateBackupCodes({ password })` |
 | Turn two-step sign-in off | `twoFactor.disable({ password })` |
 | Sign out | `signOut()` |
+| [Delete the account](#delete-an-account) | `deleteUser({ password })` |
 
-Omit `password` from the two-step calls for an account without one. The Runtime returns `SESSION_NOT_FRESH` with HTTP 403 if the visitor signed in more than ten minutes ago.
+Omit `password` from the two-step calls and from `deleteUser` for an account without one. The Runtime returns `SESSION_NOT_FRESH` with HTTP 403 if the visitor signed in more than ten minutes ago.
 
 The Runtime accepts sign-in requests on the site's own address and on each hostname that is attached to it now. An alias on managed hosting cannot forward them.
 
@@ -117,9 +118,9 @@ A code lasts five minutes and allows three wrong guesses. The Runtime counts req
 | Limit | Applies to |
 | --- | --- |
 | 3 codes in five minutes | Each recipient |
-| 10 password attempts in five minutes | Each account |
+| 10 password attempts in five minutes, at sign-in or to delete the account | Each account |
 | 10 code requests and 10 code sign-ins a minute | Each client address |
-| 3 password sign-ins or 3 two-step requests in ten seconds | Each client address |
+| 3 password sign-ins, 3 two-step requests or 3 attempts to delete an account in ten seconds | Each client address |
 
 Each of these returns HTTP 429 with `X-Retry-After` in seconds. Ten wrong second factors also lock that account's two-step sign-in for 15 minutes. A sign-in code that could not be sent returns HTTP 503. A reset request always reports success, so it never shows whether an account exists.
 
@@ -141,7 +142,74 @@ curl --fail --silent --header "@$headerFile" --json '{"email":"patient@example.c
 
 The reply counts the visitors it changed. `{"visitors":0}` means that no account with that address had two-step sign-in on. After the environment's module secret is lost, send `{"everyone":true}` instead.
 
-This signs the visitor out everywhere. Until they set up two-step sign-in again, a code sent to their email is enough to sign in. The call needs the `auth.manage` permission. On managed hosting, only the project owner has it until they grant it. Custom staff apps can call `staff.auth("turnOffTwoStep", { email })`.
+This signs the visitor out everywhere. Until they set up two-step sign-in again, a code sent to their email is enough to sign in. The call needs the `auth.manage` permission. On managed hosting, only the project owner has it until they grant it. Custom staff apps can call `staff.auth("turnOffTwoStep", { email })`. The Runtime [records who made the change](#see-changes-to-visitors-accounts).
+
+### Delete an account
+
+A visitor can delete their own account. In Weekend Walks, **Account** has **Delete your account** under **How you sign in**. The visitor must have signed in within the last ten minutes, and must enter the password if the account has one. Without a password, the recent sign-in is enough.
+
+Tell the visitor what they lose before they confirm. Pakshi doesn't refund a purchase or a pass when an account is deleted.
+
+```ts
+const { error } = await visitors.deleteUser({ password })
+```
+
+Staff can delete an account for someone who can't sign in. Confirm who they are first. The call needs the `auth.delete` permission. On managed hosting, only the project owner has it until they grant it. Custom staff apps can call `staff.auth("deleteVisitor", { email })`.
+
+```sh
+curl --fail --silent --header "@$headerFile" --json '{"email":"patient@example.com"}' "${staff%/}/api/auth/deleteVisitor"
+```
+
+`{"deleted":false}` means that no account has that address. The account goes at once, and every session ends with it.
+
+| What | What happens |
+| --- | --- |
+| Address, name, password, two-step sign-in, sessions and unused codes | Deleted. |
+| Purchases, passes, orders and payments | Kept as evidence of the sale. They hold the ID of an account that no longer exists. A delivery address on an order stays. |
+| Access to recordings and other paid content | Lost. A new account with the same address gets a new ID, so the purchases don't come back. |
+| The site's own records | Kept until [the site's code handles the deletion](#remove-the-sites-own-records). |
+| Requests sent through a form | Kept. They don't belong to an account. [Delete them in the Inbox](/capabilities/forms#delete-requests). |
+| Backups made earlier | They still contain the address. [Delete the account again](#see-changes-to-visitors-accounts) after you restore one. |
+
+The visitor can delete their account while a payment page is still open, and that payment can still complete.
+
+### Remove the site's own records
+
+A clinic keeps appointments with the ID of the patient's account. When an account is deleted, Pakshi runs the site's `visitor.deleted` handler with that ID. The address is already gone.
+
+```ts title="A clinic deletes messages and keeps its appointments without a name"
+on("visitor.deleted", async ({ site, visitor }) => {
+  const { appointments, messages } = site.data
+  const check = (status: string, done: string) => {
+    if (status !== done && status !== "missing") throw new Error(`Could not finish: ${status}`)
+  }
+  for await (const { id } of messages.all({ where: { patient: visitor.id } }))
+    check((await messages.delete(id)).status, "deleted")
+  for await (const { id } of appointments.all({ where: { patient: visitor.id } })) {
+    const changes = { name: "Deleted patient", phone: null }
+    check((await appointments.update(id, { changes })).status, "saved")
+  }
+})
+```
+
+- **Check every result.** `delete` and `update` don't throw. They return a status, such as `referenced` when another record still points at this one. If the code ignores it, the record stays and nobody finds out.
+- **Store the account's ID on every record about a visitor,** and declare an index for it. The handler can't find a record that only holds an address.
+- **Make the code safe to repeat.** The Runtime saves the event with the deletion and [tries a failed handler again](/architecture/execution#rules-for-running-deliveries). It appears under **Activity** if it keeps failing.
+- **Keep what the law requires.** A clinic may have to keep a medical record for years. Then remove only what isn't needed for it.
+
+An account deleted before the site had this handler sends no event later.
+
+### See changes to visitors' accounts
+
+The Runtime records every deleted account, and each time that staff turn off two-step sign-in. An entry holds the time, the ID of the visitor's account, and the staff member's ID and email address. `staff` is `null` when visitors deleted their own account. An entry never holds the visitor's address. The Runtime deletes it after one year.
+
+```sh
+curl --fail --silent --header "@$headerFile" --json '{}' "${staff%/}/api/auth/history"
+```
+
+The latest 100 entries come back, newest first. For older ones, send the last entry's `id` as `before`. The call needs the `auth.visitors` permission. Someone who uses the operator header appears as `operator`.
+
+**Before you restore a database,** save this list, because the restore also takes the list back in time. Afterwards, delete each account in it again with `{"id":"<visitor>"}`.
 
 ## Where each permission is checked
 
