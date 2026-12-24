@@ -1,3 +1,4 @@
+import { useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { audioMessages } from "../audio-messages";
@@ -18,6 +19,7 @@ type ReportState =
 
 export function ReportProblem({ walk, locale, onSignedOut }: ReportProblemProps) {
   const t = audioMessages[locale];
+  const hydrated = useHydrated();
   const [checkoutId, setCheckoutId] = useState("");
   const [state, setState] = useState<ReportState>({ status: "idle" });
   const pending = state.status === "pending";
@@ -64,7 +66,7 @@ export function ReportProblem({ walk, locale, onSignedOut }: ReportProblemProps)
               aria-describedby="checkout-hint"
               aria-invalid={state.status === "invalid"}
               value={checkoutId}
-              readOnly={pending}
+              readOnly={!hydrated || pending}
               onChange={(event) => {
                 setCheckoutId(event.target.value);
                 setState({ status: "idle" });

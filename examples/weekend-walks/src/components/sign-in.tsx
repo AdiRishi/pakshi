@@ -1,3 +1,4 @@
+import { useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { accountMessages } from "../account-messages";
@@ -27,6 +28,7 @@ interface SignInProps {
 export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
   const t = messages[locale];
   const account = accountMessages[locale];
+  const hydrated = useHydrated();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -144,7 +146,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
               className="text-lg"
               label={t.email}
               value={email}
-              readOnly={pending !== null}
+              readOnly={!hydrated || pending !== null}
               onChange={(event) => setEmail(event.target.value)}
               problem={problem}
               takesFocus={focus === "email"}

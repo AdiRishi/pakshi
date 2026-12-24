@@ -78,7 +78,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         required
         className="field"
         value={isEmail ? email : code}
-        readOnly={pending}
+        readOnly={!hydrated || pending}
         aria-invalid={problem !== ""}
         aria-describedby={problem ? "sign-in-problem" : undefined}
         onChange={(event) => (isEmail ? setEmail : setCode)(event.target.value.trim())}

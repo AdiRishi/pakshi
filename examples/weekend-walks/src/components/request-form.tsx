@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { bookingMessages } from "../booking-messages";
@@ -45,6 +45,7 @@ export function RequestForm({
       ? stored
       : { visitorId, places: "", dates: [], problems: [], submission: { status: "idle" } };
   const { places, dates, problems, submission } = request;
+  const hydrated = useHydrated();
   const [today, setToday] = useState(() => dayKey(new Date()));
 
   const form = useRef<HTMLFormElement>(null);
@@ -170,7 +171,7 @@ export function RequestForm({
         </div>
       )}
       <fieldset
-        disabled={locked}
+        disabled={!hydrated || locked}
         className="grid min-w-0 gap-x-24 gap-y-10 lg:grid-cols-[22rem_minmax(0,1fr)]"
       >
         <div className="grid gap-3 lg:col-span-2">

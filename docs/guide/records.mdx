@@ -89,7 +89,7 @@ Your code can read every record, so it decides what a visitor may see.
 ## 3. Show the page
 
 ```tsx title="src/routes/talks.tsx"
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useHydrated } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { listTalks, signUp } from "../talks";
@@ -106,6 +106,8 @@ const time = new Intl.DateTimeFormat("en-GB", {
 });
 
 function Talks() {
+  // On a slow phone, the form is visible before its code has loaded. What people type then is lost.
+  const ready = useHydrated();
   const talks = Route.useLoaderData();
   // The same key for every attempt, so a second press can't save a second record.
   const [key] = useState(() => crypto.randomUUID());
@@ -134,27 +136,29 @@ function Talks() {
         <p role="status">Thank you. We’ve kept you a place.</p>
       ) : (
         <form onSubmit={submit} className="mt-8 grid max-w-md gap-4">
-          <fieldset className="grid gap-2">
-            <legend>Choose a talk</legend>
-            {talks.map(({ id, title, startsAt }) => (
-              <label key={id}>
-                <input type="radio" name="talk" value={id} required /> {title},{" "}
-                {time.format(startsAt)}
-              </label>
-            ))}
+          <fieldset disabled={!ready} className="contents">
+            <fieldset className="grid gap-2">
+              <legend>Choose a talk</legend>
+              {talks.map(({ id, title, startsAt }) => (
+                <label key={id}>
+                  <input type="radio" name="talk" value={id} required /> {title},{" "}
+                  {time.format(startsAt)}
+                </label>
+              ))}
+            </fieldset>
+            <label>
+              Your name <input name="name" required autoComplete="name" className="border" />
+            </label>
+            <label>
+              Your email{" "}
+              <input name="email" type="email" required autoComplete="email" className="border" />
+            </label>
+            {status === "limited" && <p role="alert">Please wait a minute and try again.</p>}
+            {status === "failed" && <p role="alert">We couldn’t save that. Please try again.</p>}
+            <button disabled={status === "sending"} className="border p-2">
+              Keep me a place
+            </button>
           </fieldset>
-          <label>
-            Your name <input name="name" required autoComplete="name" className="border" />
-          </label>
-          <label>
-            Your email{" "}
-            <input name="email" type="email" required autoComplete="email" className="border" />
-          </label>
-          {status === "limited" && <p role="alert">Please wait a minute and try again.</p>}
-          {status === "failed" && <p role="alert">We couldn’t save that. Please try again.</p>}
-          <button disabled={status === "sending"} className="border p-2">
-            Keep me a place
-          </button>
         </form>
       )}
     </main>
