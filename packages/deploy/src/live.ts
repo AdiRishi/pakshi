@@ -16,7 +16,7 @@ export const openLive = Effect.fnUntraced(function* <H extends Host>(
   const installed = yield* output;
   if (!release || !installed)
     return yield* new DeploymentError({
-      message: `The first deployment of ${target.name} did not finish. Deploy it again.`,
+      message: `The first deployment of ${target.name} did not finish. Deploy it again, or delete what exists with pakshi destroy.`,
     });
   if (releases.some(({ status }) => status === "pending"))
     return yield* new DeploymentError({
