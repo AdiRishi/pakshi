@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // One browser at a time. CI splits the tests evenly over several machines.
+  fullyParallel: true,
   workers: 1,
   timeout: 90_000,
   use: {
