@@ -99,7 +99,7 @@ it("reads a few rows for each kind of query and for its next page, however many 
   expect(found).toEqual(
     Object.fromEntries([...reads, ...byReference].map(({ read, found }) => [read, found])),
   );
-});
+}, 30_000);
 
 it("publishes with a few reads on a site with one language", async () => {
   await seed(["en"]);

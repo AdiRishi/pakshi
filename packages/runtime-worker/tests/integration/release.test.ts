@@ -1,17 +1,35 @@
 import content from "@pakshi/content-runtime";
 import data from "@pakshi/data-runtime";
+import { defineModule } from "@pakshi/runtime";
 import type { Change, Draft, StaffConfig } from "@repo/content-contract";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { assert, beforeAll, expect, it, vi } from "vitest";
 
 import Runtime, { install, SiteApi } from "../../src/index.ts";
 import { memoryQueue, siteClient } from "../client.ts";
 
+/** Fails in a way that its types do not show. */
+const broken = defineModule({
+  name: "broken",
+  options: Schema.Struct({ fails: Schema.Boolean }),
+  migrations: [],
+  make: ({ fails }) =>
+    Effect.succeed({
+      settle: () =>
+        fails
+          ? Effect.promise(() => Promise.reject(new Error("The other service hung up.")))
+          : Effect.void,
+    }),
+});
+
 beforeAll(() => {
   install(content);
   install(data);
+  install(broken);
 });
 
 const title = { type: "text", required: true } as const;
@@ -216,58 +234,83 @@ it("checks an abandoned release again, against what staff saved since", async ()
   }
 });
 
-it("counts only what people wrote in a field that a release takes away again", async () => {
-  const { staff, form, deploy } = await launch();
-  const status = { type: "text", required: true, default: "new" } as const;
-  const active = { type: "boolean", required: true, default: true } as const;
-  const longer = { ...title, localized: true, default: "Untitled" } as const;
-  const shown = { level, subtitle: longer, status, active };
-  const collections = (fields: JsonObject) => ({
-    collections: { walks: { ...walks, fields: { title, ...fields } } },
-  });
-  const without = site(collections({ level }));
-  const extended = site(collections(shown), { status, active });
-  await deploy(without, 2);
-  const saveWalk = async (data: JsonObject) => {
-    const input = { ...(await form()), locale: "en", data: { title: "Pier", ...data } };
-    const saved = await (await staff("/api/content/save", input)).json<Change>();
-    assert(saved.status === "saved");
-    const { id, locale, version } = saved.draft;
-    const decision = { ...(await form()), id, locale, version };
-    expect(await (await staff("/api/content/publish", decision)).json()).toMatchObject({
-      status: "saved",
-    });
-  };
-  const saveVisit = async (values: JsonObject) => {
-    const input = { collection: "visits", key: crypto.randomUUID(), values };
-    expect(await (await staff("/api/data/create", input)).json()).toMatchObject({
-      status: "saved",
-    });
-  };
-  await saveWalk({});
-  await saveVisit({ level: "easy" });
+/** Adds the same fields to a walk and to a visit. */
+const both = (fields: JsonObject) =>
+  site({ collections: { walks: { ...walks, fields: { title, ...fields } } } }, fields);
 
-  // The abandoned release fills in its defaults, which nobody wrote.
-  expect((await staff("/schema/prepare", extended)).status).toBe(200);
-  const next = site(collections({ level, note: { type: "text" } }), { note: { type: "text" } });
-  const accepted = await staff("/schema/prepare", next);
-  expect([accepted.status, await accepted.text()]).toEqual([200, expect.any(String)]);
+/** Publishes a walk and saves a visit with the same values. */
+async function writeBoth({ staff, form }: Awaited<ReturnType<typeof launch>>, values: JsonObject) {
+  const input = { ...(await form()), locale: "en", data: { title: "Pier", ...values } };
+  const saved = await (await staff("/api/content/save", input)).json<Change>();
+  assert(saved.status === "saved");
+  const { id, locale, version } = saved.draft;
+  const decision = { ...(await form()), id, locale, version };
+  const visit = { collection: "visits", key: crypto.randomUUID(), values };
+  for (const change of [staff("/api/content/publish", decision), staff("/api/data/create", visit)])
+    expect(await (await change).json()).toMatchObject({ status: "saved" });
+}
 
-  await deploy(extended, 3);
-  await saveWalk({ status: "old" });
-  await saveVisit({ level: "easy", active: false });
-  await deploy(without, 4);
-  const other = { type: "number" } as const;
-  for (const [reason, release] of [
-    ["walks.status disappeared. Records with a value: 1.", site(collections({ level, other }))],
-    [
-      "visits.active disappeared. Records with a value: 1.",
-      site(collections(shown), { other, status }),
-    ],
-  ] as const)
-    expect(await (await staff("/schema/prepare", release)).text()).toContain(reason);
+const note = (preset: string) => ({ type: "text", required: true, default: preset }) as const;
+
+it("writes no defaults for a release that never goes live", async () => {
+  const club = await launch();
+  await club.deploy(both({}), 2);
+  await writeBoth(club, {});
+  const kept = { type: "boolean", required: true, default: true } as const;
+  for (const abandoned of [
+    { note: note("x"), kept },
+    { note: note("y") },
+    { note: { type: "text" } as const },
+  ])
+    expect((await club.staff("/schema/prepare", both(abandoned))).status).toBe(200);
+  await club.minute();
+  const next = await club.staff("/schema/prepare", both({ other: { type: "text" } }));
+  expect([next.status, await next.text()]).toEqual([200, expect.any(String)]);
 });
 
+it("remembers a value that people wrote, even if an abandoned release has it as its default", async () => {
+  const club = await launch();
+  await club.deploy(both({}), 2);
+  await club.deploy(both({ note: { type: "text" } }), 3);
+  await writeBoth(club, { note: "new" });
+  await club.deploy(both({}), 4);
+  expect((await club.staff("/schema/prepare", both({ note: note("new") }))).status).toBe(200);
+  const other = { type: "text" } as const;
+  for (const [release, reason] of [
+    [both({ other }), "walks.note disappeared. Records with a value: 1."],
+    [
+      site({ collections: { walks: { ...walks, fields: { title, note: other } } } }, { other }),
+      "visits.note disappeared. Records with a value: 1.",
+    ],
+  ] as const)
+    expect(await (await club.staff("/schema/prepare", release)).text()).toContain(reason);
+});
+
+it("shows a new default from the start, and keeps it when a later release changes it", async () => {
+  const club = await launch();
+  await club.deploy(both({}), 2);
+  await writeBoth(club, {});
+  const shown = async (deployment: string) => {
+    const visits = await (await club.staff("/api/data/list", { collection: "visits" })).json();
+    const { items } = await club.client(deployment).contentList("walks", {});
+    return [visits, { items: items.map(({ data }) => data) }];
+  };
+  const withNote = (value: string) => [
+    { items: [expect.objectContaining({ note: value })] },
+    { items: [{ title: "Pier", note: value }] },
+  ];
+  const first = await club.deploy(both({ note: note("x") }), 3);
+  expect(await shown(first)).toMatchObject(withNote("x"));
+  // The next deployment comes before the minute check has run.
+  const second = await club.deploy(both({ note: note("y") }), 4);
+  await club.minute();
+  expect(await shown(second)).toMatchObject(withNote("x"));
+});
+
+const visitFields = {
+  at: { type: "text", required: true },
+  status: { type: "select", options: ["booked", "cancelled"], required: true },
+} as const;
 const bookings = (rules: JsonObject = {}) => ({
   modules: [
     {
@@ -276,10 +319,7 @@ const bookings = (rules: JsonObject = {}) => ({
       options: {
         collections: {
           visits: {
-            fields: {
-              at: { type: "text", required: true },
-              status: { type: "select", options: ["booked", "cancelled"], required: true },
-            },
+            fields: visitFields,
             ...rules,
           },
         },
@@ -297,8 +337,9 @@ async function book(
   staff: (path: string, input: JsonObject) => Promise<Response>,
   at: string,
   status = "booked",
+  collection = "visits",
 ) {
-  const input = { collection: "visits", key: crypto.randomUUID(), values: { at, status } };
+  const input = { collection, key: crypto.randomUUID(), values: { at, status } };
   const result = await (await staff("/api/data/create", input)).json<{ status: string }>();
   return result.status;
 }
@@ -390,6 +431,92 @@ it("restores a missing rule, and runs the minute's other work when it cannot", a
   await env.DB.prepare("DELETE FROM data_visits WHERE rowid = 1").run();
   await minute();
   expect(await book(staff, "nine")).toBe("duplicate");
+  log.mockRestore();
+});
+
+it("fills a default after the rule that it would break is gone", async () => {
+  const { staff, deploy, minute } = await launch();
+  const visits = (kind: JsonObject, rules: JsonObject = {}) =>
+    bookings({ fields: { at: { type: "text", required: true }, kind }, ...rules });
+  await deploy(visits({ type: "text" }, { unique: [["at", "kind"]] }), 2);
+  for (const _copy of [1, 2]) {
+    const input = { collection: "visits", key: crypto.randomUUID(), values: { at: "nine" } };
+    expect(await (await staff("/api/data/create", input)).json()).toMatchObject({
+      status: "saved",
+    });
+  }
+  await deploy(visits(note("walk")), 3);
+  await minute();
+  const { results } = await env.DB.prepare("SELECT kind FROM data_visits").all();
+  expect(results).toEqual([{ kind: "walk" }, { kind: "walk" }]);
+});
+
+/** Puts a release live whose rule was removed by another prepared one, with duplicates stored. */
+async function launchBroken(live: JsonObject, before: JsonObject, other: JsonObject) {
+  const club = await launch();
+  const { staff, deploy } = club;
+  await deploy(before, 2);
+  const revision = await (await staff("/schema/prepare", live)).text();
+  expect((await staff("/schema/prepare", other)).status).toBe(200);
+  expect([await book(staff, "nine"), await book(staff, "nine")]).toEqual(["saved", "saved"]);
+  const next = { version: "broken", deployment: 3, revision };
+  expect((await staff("/schema/begin", next)).status).toBe(200);
+  expect((await staff("/schema/confirm", next)).status).toBe(200);
+  return club;
+}
+
+it("keeps trying to restore a rule after another release was refused", async () => {
+  const { staff, minute } = await launchBroken(oneEach, bookings(), bookings());
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  expect(log.mock.calls.join()).toContain("visits allows one record per at.");
+  const refused = await staff("/schema/prepare", bookings({ unique: [["status"]] }));
+  expect(refused.status).toBe(400);
+  await env.DB.prepare("DELETE FROM data_visits WHERE rowid = 1").run();
+  await minute();
+  log.mockRestore();
+  expect(await book(staff, "nine")).toBe("duplicate");
+});
+
+it("settles one collection when another still has duplicates", async () => {
+  const two = (visits: JsonObject, walks: JsonObject) => ({
+    modules: [
+      {
+        id: "data",
+        runtime: "@pakshi/data-runtime",
+        options: {
+          collections: {
+            visits: { fields: visitFields, ...visits },
+            walks: { fields: visitFields, ...walks },
+          },
+          published: [],
+        },
+      },
+    ],
+  });
+  const rule = { unique: [["at"]] };
+  const { staff, minute } = await launchBroken(two(rule, {}), two({}, rule), two({}, rule));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  log.mockRestore();
+  const walk = () => book(staff, "nine", "booked", "walks");
+  expect([await walk(), await walk()]).toEqual(["saved", "saved"]);
+});
+
+it("runs the minute check and prepares the next release when a module breaks", async () => {
+  const { staff, deploy, minute } = await launch();
+  const withBroken = (fails: boolean) => ({
+    modules: [{ id: "broken", runtime: "@example/broken", options: { fails } }],
+  });
+  await deploy(withBroken(true), 2);
+  await env.DB.prepare("INSERT INTO jobs_failures VALUES (?,?,?,?,?,?,?,?)")
+    .bind("old", "broken", "mail", "null", "failed", 1, "Gone", "2020-01-01T00:00:00.000Z")
+    .run();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  expect(log.mock.calls.join()).toContain("broken: The other service hung up.");
+  expect((await env.DB.prepare("SELECT id FROM jobs_failures").all()).results).toEqual([]);
+  expect((await staff("/schema/prepare", withBroken(false))).status).toBe(200);
   log.mockRestore();
 });
 

@@ -182,7 +182,7 @@ export const toDraft = Effect.fnUntraced(function* (
       id,
       locale,
       revision: live.revision,
-      data: fromStored(fields, live.values),
+      data: { ...requiredDefaults(fields), ...fromStored(fields, live.values) },
     },
   };
 });

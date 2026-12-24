@@ -52,8 +52,10 @@ export async function open(
       modules: [{ module: data, options: { collections, published: [] } }],
     }),
   );
+  /** Runs once this release is live, and again before the next one is prepared. */
+  const settle = () => Effect.runPromise(release.settle());
   await Effect.runPromise(release.prepare({ hides }));
-  await Effect.runPromise(release.settle());
+  await settle();
   const visit = { waitUntil: () => {}, callSite: answer ?? null };
   const invoke = async <Result>(operation: string, input: Json) => {
     const result = await Effect.runPromise(
@@ -80,5 +82,5 @@ export async function open(
     if (result.status !== "saved") throw new Error(JSON.stringify(result));
     return result.record;
   }
-  return { invoke, staff, commit, save };
+  return { invoke, staff, commit, save, settle };
 }

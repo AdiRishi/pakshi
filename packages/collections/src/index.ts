@@ -10,13 +10,11 @@ export {
   type Queryable,
 } from "./queries.js";
 export {
-  abandonedPreset,
   changesMeaning,
   collectionDisappeared,
   disappeared,
   indexRules,
   prepareSchema,
-  presetFor,
   refuse,
   refusesStored,
   cannotHold,

@@ -173,10 +173,8 @@ export async function prepare(env: Bindings, config: RuntimeConfig, current?: Op
   const { id, definition } = await releaseId(config);
   if (current) {
     await markRan(env.DB, current.id);
-    // An abandoned release can have left rules that the live one does not have. This is the last
-    // time for it, because the minute check must not remove what the next release adds.
+    // An abandoned release can have left rules that the live one does not have.
     await settleNow(env, current);
-    await markSettled(env.DB, current.id);
   }
   const hides = isLocal(env) || (await hasRun(env.DB, id));
   const release = await build(env, config, {});
@@ -188,6 +186,8 @@ export async function prepare(env: Bindings, config: RuntimeConfig, current?: Op
   await Effect.runPromise(
     Effect.retry(change, { times: 1, while: (error) => !isInvalidRelease(error) }),
   );
+  // From here the minute check would remove what this release has added.
+  if (current) await markSettled(env.DB, current.id);
   await env.DB.prepare(`INSERT INTO runtime_releases (id,config) VALUES (?,?)
     ON CONFLICT (id) DO UPDATE SET settled=0`)
     .bind(id, definition)

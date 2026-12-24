@@ -99,6 +99,16 @@ it("gives entries from before a required field its default, live and in the draf
   expect((await next.list("walks", { where: { status: "open" } })).items).toHaveLength(1);
 });
 
+it("shows no unpublished changes in a live entry that lacks a stored default", async () => {
+  const older = await open({ walks: { fields: { name } } });
+  const next = await open({ walks: { fields: booking } });
+  // The old release publishes this one just before the switch.
+  const { id } = await publishNew(older, "walks", { name: "Pier" });
+  const draft = await next.draft("walks", id);
+  expect(draft?.data).toEqual({ name: "Pier", status: "open" });
+  expect(draft?.live?.data).toEqual(draft?.data);
+});
+
 it("keeps the default that entries were written with when a later release changes it", async () => {
   const site = await open({ walks: { fields: { name } } });
   const live = await publishNew(site, "walks", { name: "Pier" });

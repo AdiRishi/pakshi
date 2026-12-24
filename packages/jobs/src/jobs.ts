@@ -322,7 +322,12 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     if (chore && found("chore"))
       yield* chore.run.pipe(
         // The next check tries again.
-        Effect.catch(({ message }) => Effect.sync(() => console.error(message))),
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            const error = Cause.squash(cause);
+            console.error(error instanceof Error ? error.message : String(error));
+          }),
+        ),
       );
   });
 

@@ -3,7 +3,6 @@ import {
   blocksIn,
   defaultOf,
   isGroup,
-  isScalarValue,
   validateValues,
   type Field,
   type Fields,
@@ -441,13 +440,6 @@ const checkValues = Effect.fnUntraced(function* (
   }
 });
 
-/** What a missing value in a required field is stored as, when a release fills it in. */
-export function presetFor(before: Field | undefined, field: Field) {
-  // What the live release reads for these records, if this one still accepts it.
-  const earlier = before?.required ? defaultOf(before) : undefined;
-  return earlier !== undefined && isScalarValue(field, earlier) ? earlier : defaultOf(field);
-}
-
 /** What this environment runs now, and whether a release may hide what it stored. */
 export interface Situation {
   /** Lets stored fields disappear, for a release that has run here before. */
@@ -468,20 +460,7 @@ export function writtenAs(
   return new Map([...stored, ...running.map(({ key, field }) => [key, field] as const)]);
 }
 
-/**
- * What an abandoned release filled into existing records, in a field that the live one does not
- * have. Nobody wrote that value, so a later release can go without the field.
- */
-export function abandonedPreset(
-  key: string,
-  field: Field,
-  live: Pick<CollectionTable, "columns" | "links"> | undefined,
-) {
-  if (!live || !field.required || writtenAs(new Map(), live).has(key)) return undefined;
-  return defaultOf(field);
-}
-
-/** Refuses values the release cannot hold. Returns the defaults that stored records need. */
+/** Refuses values the release cannot hold. Returns the defaults that `settleSchema` will fill in. */
 const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
   target: CollectionTable,
@@ -537,7 +516,7 @@ const checkFields = Effect.fnUntraced(function* (
           .where(and(before && absent, only)),
       );
       const absences = row?.total ?? 0;
-      const preset = presetFor(before, field);
+      const preset = defaultOf(field);
       if (absences && preset !== undefined) filled.set(key, preset);
       const missing = preset === undefined ? empty + absences : empty;
       if (missing)
@@ -585,48 +564,65 @@ const readInstalled = ({ db, run }: Pick<Database["Service"], "db" | "run">, pre
   );
 
 /**
- * Gives the tables of the live release exactly the indexes it declares. `prepareSchema` only adds
- * them, because a release that is still waiting must not weaken a rule of the live one.
+ * Finishes what `prepareSchema` leaves for later, because a release that is still waiting must not
+ * weaken a rule of the live one or write values that nobody asked for. The old indexes go first,
+ * so a default never meets a rule that this release does not have.
  */
 export const settleSchema = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
   layout: Layout,
 ) {
-  const { db, run, batch } = database;
   const installed = yield* readInstalled(database, layout.prefix);
+  const problems: string[] = [];
+  for (const target of tables.values())
+    yield* settleTable(database, target, layout, installed).pipe(
+      Effect.catch(({ message }) => Effect.sync(() => problems.push(message))),
+    );
+  if (problems.length) return yield* refuse(problems.join(" "));
+});
+
+const settleTable = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  target: CollectionTable,
+  layout: Layout,
+  installed: readonly Installed[],
+) {
+  const { db, run, batch } = database;
+  const { tableName, columns, links } = target;
+  const rules = yield* collectRules(target, layout);
+  const indexes = createIndexes(target, rules, layout);
+  const owned = new Set([tableName, ...[...links.values()].map((link) => link.tableName)]);
+  const drops = installed.flatMap(({ name, parent }) =>
+    owned.has(parent) && name !== parent && !indexes.has(name)
+      ? [db.run(sql`DROP INDEX ${quoted(name)}`)]
+      : [],
+  );
+  const fills = [...columns.values()].flatMap(({ key, fallback }) =>
+    fallback === undefined
+      ? []
+      : [
+          db.run(
+            sql`UPDATE ${quoted(tableName)} SET ${quoted(key)} = ${fallback} WHERE ${and(sql`${quoted(key)} IS NULL`, layout.only)}`,
+          ),
+        ],
+  );
+  const [first, ...rest] = [...drops, ...fills];
+  if (first) yield* batch([first, ...rest]);
   const present = new Set(installed.map(({ name }) => name));
-  for (const target of tables.values()) {
-    const { tableName, columns, links } = target;
-    const rules = yield* collectRules(target, layout);
-    const indexes = createIndexes(target, rules, layout);
-    const owned = new Set([tableName, ...[...links.values()].map((link) => link.tableName)]);
-    const changes = installed.flatMap(({ name, parent }) =>
-      owned.has(parent) && name !== parent && !indexes.has(name)
-        ? [db.run(sql`DROP INDEX ${quoted(name)}`)]
-        : [],
-    );
-    const defaults = new Map(
-      [...columns.values()].flatMap(({ key, fallback }) =>
-        fallback === undefined ? [] : [[key, fallback] as const],
-      ),
-    );
-    const missing = [...indexes].filter(([name]) => !present.has(name));
-    const [first, ...rest] = changes;
-    if (first) yield* batch([first, ...rest]);
-    for (const [name, create] of missing) {
-      const rule = rules.get(name);
-      if (rule?.unique)
-        yield* checkUnique(
-          database,
-          target,
-          rule,
-          writtenAs(new Map(), target),
-          defaults,
-          layout.record,
-        );
-      yield* run(db.run(create));
-    }
+  for (const [name, create] of indexes) {
+    if (present.has(name)) continue;
+    const rule = rules.get(name);
+    if (rule?.unique)
+      yield* checkUnique(
+        database,
+        target,
+        rule,
+        writtenAs(new Map(), target),
+        new Map(),
+        layout.record,
+      );
+    yield* run(db.run(create));
   }
 });
 
@@ -692,16 +688,10 @@ export const prepareSchema = Effect.fnUntraced(function* (
       for (const [key, field] of hides ? [] : stored) {
         if (current.has(key)) continue;
         const reference = field.type === "reference";
-        const preset = abandonedPreset(key, field, running);
         const total =
           reference && field.many
             ? yield* countStored(`${target.tableName}_${key}`, sql`1`)
-            : yield* countStored(
-                target.tableName,
-                preset === undefined
-                  ? sql`${quoted(key)} IS NOT NULL`
-                  : sql`${quoted(key)} <> ${preset}`,
-              );
+            : yield* countStored(target.tableName, sql`${quoted(key)} IS NOT NULL`);
         if (total) return yield* refuse(disappeared(collection, fieldOfKey(key, field), total));
       }
       for (const column of columns.values())
@@ -709,10 +699,6 @@ export const prepareSchema = Effect.fnUntraced(function* (
           execute(
             sql`ALTER TABLE ${quoted(target.tableName)} ADD COLUMN ${columnDefinition(column, layout)}`,
           );
-      for (const [key, value] of filled)
-        execute(
-          sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${and(sql`${quoted(key)} IS NULL`, layout.only)}`,
-        );
     }
     for (const link of links.values())
       if (!present.has(link.tableName)) execute(createLinks(target, link, layout));
