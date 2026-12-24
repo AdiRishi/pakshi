@@ -97,14 +97,7 @@ export default defineModule({
 		const jobs = yield* Jobs
 		return {
 			site: { reserve: operation(Reference, Status, takeSeat) },
-			staff: {
-				release: staffOperation({
-					permission: "manage",
-					input: Reference,
-					output: Released,
-					run: releaseSeat,
-				}),
-			},
+			studio: [page("seats", { ... })],
 			jobs: [handleJob(FillSeat, offerToNextInLine)],
 		}
 	}),
@@ -113,7 +106,7 @@ export default defineModule({
 
 - `name` is permanent. The module's tables start with it, and its permissions, pending jobs and staff addresses use it.
 - `options` is the schema for what the site sets in `pakshi.config.ts`. An invalid setting stops the release.
-- `make` returns what the module can do. Besides `site`, `staff` and `jobs`, it can return `schedules`, `webhooks` at `/webhooks/<module>/<name>`, `http` for whole requests that the site passes on, such as an upload, and `staffHttp` for whole requests from staff.
+- `make` returns what the module can do. Besides `site`, `studio` and `jobs`, it can return `staff` for operations that a staff app calls, `schedules`, `webhooks` at `/webhooks/<module>/<name>`, `http` for whole requests that the site passes on, such as an upload, and `staffHttp` for whole requests from staff.
 - A schedule runs by the clock in production. In a preview it waits until someone starts it, unless it sets `runInPreviews: true`. Set that for work that only looks after the module's own data, such as deleting old files. Leave it out if the work contacts people or other services.
 - `requiredFiles` is a query for the key in `Files` of every file that the module's rows need, as in `SELECT id FROM forms_uploads WHERE receipt IS NOT NULL`. A [backup](/operations/recovery#rehearse-a-recovery) reports any that is missing. Leave out files that the module may delete at any time.
 - `prepare` checks stored data against the new settings and returns the additive change to make. The Runtime first installs every module's migrations. It then runs every check, and applies the changes they return only when all of them pass. A refused release can leave its migrations installed. The live release ignores the tables and columns it does not know. `prepare` receives `{ hides, live }`. `hides` is true for a release that visitors have seen before, as in a rollback, and `live` holds the module's options in the release that is live now, if there is one.
@@ -169,7 +162,48 @@ Two modules can use each other. The Runtime builds every service before it runs 
 
 Some writes in two modules must commit together. One module's service then returns statements, and the other module adds them to its batch. An SQL condition goes with them, so neither module names the other's tables. When Payments closes a checkout, it asks Commerce for the statements that release the goods. It passes a condition that is true only if the checkout is closed. A module that sells passes works the same way with Access. It saves the paid period and adds the statement from `Memberships.grant`, with the condition that the period is saved.
 
-A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. Neither the Runtime nor Studio keeps a list of modules.
+A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. `null` allows every member. Neither the Runtime nor Studio keeps a list of modules.
+
+### Give staff a page
+
+A module describes its pages, and Studio draws them. The waiting list needs only this.
+
+```ts title="The Seats page of the reservations module"
+page("seats", {
+	label: "Seats",
+	icon: "ticket",
+	permission: "manage",
+	fields: {
+		reference: fields.text(),
+		status: fields.select(["reserved", "waiting"]),
+		requestedAt: fields.datetime(),
+	},
+	list: pageByOffset(({ limit, offset }) => readSeats(limit, offset)),
+	actions: {
+		release: action({
+			label: "Release seat",
+			confirm: "The next person on the waiting list gets it.",
+			run: ({ id }) => releaseSeat(id),
+		}),
+	},
+})
+```
+
+- **`list` returns rows with an `id`.** It gets a `limit` and returns at most that many, with a `nextCursor` for the rest. `pageByOffset` does this for a short list. The Runtime refuses a longer answer, so a list that worked with ten rows can't become a problem with ten thousand. Only the fields you declare leave the Runtime.
+- **`filters` and `sorts`** name the fields that `list` can use. Without them, Studio shows neither control. Refuse in `list` whatever staff must not see, because a staff app can call it without Studio.
+- **`create`, `update` and `delete`** are optional. The form shows every field that isn't `readOnly`, and the Runtime checks the values first. Studio names the row and asks before every deletion.
+- **An action** starts from a row, or from the page with `record: false`. It answers `done`, `refused` with a message, `invalid`, `missing` or `conflict`. `confirm` adds a sentence that staff read before they agree.
+- **`empty`** replaces "Nothing here yet", for example with "Search for an address".
+- **`badge`** is a count beside the name, such as unread requests. It runs every minute for each member, so read it from an index.
+- **An operation can need its own permission.** Pass `{ permission: "sell", run }` instead of a function. Studio only shows what a member may do.
+
+Each operation is also part of the staff API, at an address such as `POST /api/reservations/seats.list` or `POST /api/reservations/seats.run.release`.
+
+A label is text, or text in several languages, such as `{ en: "Seats", fr: "Places" }`. Studio shows the reader's language, or English. Permissions, fields and actions take the same labels. A permission can add `help` for the team page, and `needs` for another permission that it is useless without.
+
+`group("activity", { label: "Activity" }, [...])` puts several pages under one heading. Modules that use the same group name share it. Studio's navigation follows `pakshi.config.ts` from top to bottom, and staff land on the first entry they may use.
+
+**If a page isn't enough,** build your own screen on the staff API. `POST /api/studio/entries` returns the pages and operations that the signed-in member may use, and [`@pakshi/staff`](/capabilities/identity#staff-use-a-separate-api) calls them. A module can't add React code to Studio, because a script there could act as the member. `screen("/inbox", { ... })` only opens screens that Studio itself ships.
 
 The Runtime checks an operation's input against its schema and refuses properties that the schema does not have. The answer has one line for each wrong property and lists the accepted ones, as in `city: Unknown property. Accepted: town.` A handler that receives the whole request can check what it reads the same way with `decodeInput(schema)`.
 

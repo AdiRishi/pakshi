@@ -147,6 +147,8 @@ action("appointments", "book", {
 - **Pass `key` to `createIfAbsent`.** If the reply is lost, Studio asks staff to try again. The same input then arrives with the same key and finds the record that was saved. With `create`, the second press would say that the time is taken. The record can have been cancelled in between, so check its status. After any answer, the next press gets a new key.
 - **Read times with the site's own time zone.** Site code runs in UTC. `localTime` is [a small helper in the site](/architecture/data#keep-the-sites-time-zone-in-its-own-code).
 
+Set `confirm` to a sentence that staff should read first, such as `"The patient gets an email."`. Studio names the record in the question itself.
+
 Studio asks for the input in a dialog. Staff search for a reference by its title, whether it points at a private record or a published entry. They only need **Manage records** for this, and never see an entry that is not published. If the action refuses, the dialog stays open with the message.
 
 ## Schedule a recurring job
