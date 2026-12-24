@@ -46,6 +46,17 @@ const payable = new Set<Stripe.PaymentIntent.Status>([
   "requires_action",
 ]);
 
+/** Only Checkout can confirm its intent, so a bank's rejection after the buyer has finished is final. */
+function isOver(session: Stripe.Checkout.Session, intent: Stripe.PaymentIntent | null) {
+  if (session.payment_status !== "unpaid") return false;
+  if (session.status === "expired")
+    return intent?.status !== "processing" && intent?.status !== "succeeded";
+  return (
+    session.status === "complete" &&
+    (intent?.status === "requires_payment_method" || intent?.status === "canceled")
+  );
+}
+
 function paymentIntentId(payment: Stripe.PaymentIntent | string | null) {
   return payment instanceof Object ? payment.id : payment;
 }
@@ -131,13 +142,7 @@ export function stripeProvider({
     ) {
       return { ...terms, status: "paid", paymentId: intent.id };
     }
-    if (
-      session.status === "expired" &&
-      session.payment_status === "unpaid" &&
-      (session.payment_intent === null || intent?.status === "canceled")
-    ) {
-      return { ...terms, status: "expired" };
-    }
+    if (isOver(session, intent)) return { ...terms, status: "expired" };
     if (
       session.status === "open" &&
       session.payment_status === "unpaid" &&

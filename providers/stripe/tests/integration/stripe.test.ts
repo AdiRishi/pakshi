@@ -152,17 +152,37 @@ it("uses the same Stripe idempotency key when callers race", async () => {
   );
 });
 
-it("reports expiry only when no charge is still processing", async () => {
+it("reports an expired session as over unless a charge got through", async () => {
   const { provider, responses } = testAccount();
   const expired = { ...open, status: "expired", url: null };
   responses.set(sessionPath, Response.json(expired));
   expect((await provider.read(purchase, open.id)).status).toBe("expired");
   responses.set(sessionPath, Response.json({ ...expired, payment_intent: "pi_walks" }));
-  responses.set(
-    intentPath,
-    Response.json({ ...captured, status: "processing", amount_received: 0 }),
-  );
+  for (const [status, outcome] of [
+    ["canceled", "expired"],
+    ["requires_payment_method", "expired"],
+    ["requires_action", "expired"],
+    ["processing", "pending"],
+  ]) {
+    responses.set(intentPath, Response.json({ ...captured, status, amount_received: 0 }));
+    expect((await provider.read(purchase, open.id)).status).toBe(outcome);
+  }
+  responses.set(intentPath, Response.json(captured));
   expect((await provider.read(purchase, open.id)).status).toBe("pending");
+});
+
+it("ends a completed checkout when the bank rejects a delayed payment", async () => {
+  const { provider, responses } = testAccount();
+  responses.set(sessionPath, Response.json({ ...complete, payment_status: "unpaid" }));
+  for (const [status, outcome] of [
+    ["processing", "pending"],
+    ["requires_action", "pending"],
+    ["requires_payment_method", "expired"],
+    ["canceled", "expired"],
+  ]) {
+    responses.set(intentPath, Response.json({ ...captured, status, amount_received: 0 }));
+    expect((await provider.read(purchase, open.id)).status).toBe(outcome);
+  }
 });
 
 it("keeps delayed settlement and partial capture pending without a second payment link", async () => {

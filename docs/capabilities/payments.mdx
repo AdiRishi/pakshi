@@ -89,6 +89,7 @@ The Runtime closes the session when the time runs out. A buyer who returns to th
 | What the provider reports | What happens |
 | --- | --- |
 | The session is closed. | The checkout becomes `expired`. The stock, gift credit and basket are free. |
+| The bank rejected a payment that takes days to settle, such as a direct debit. | The checkout becomes `expired` in the same way. |
 | The buyer has already paid. | The purchase completes. |
 | A charge is in flight, or the provider doesn't answer. | The checkout stays `pending` with its holds. The Runtime asks again later. |
 
@@ -120,6 +121,7 @@ Before a site can use an adapter, it has to pass these cases for each kind of pa
 - The webhook arrives late.
 - The payment completes after the buyer has closed the browser.
 - The provider refuses the payment.
+- The bank rejects a delayed payment after the buyer has finished.
 - The buyer pays while the session is being closed.
 
 Run these cases with simulated providers and in each provider's own test environment. A simulation can only reproduce the behaviour its author anticipated.
