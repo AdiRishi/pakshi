@@ -161,7 +161,24 @@ it("names the files that a saved build leaves out", async () => {
   expect(lines.filter((line) => line.startsWith("  "))).toEqual(["  samples/", "  src/secrets.ts"]);
 });
 
+it("refuses a site that has a job and no way to run it", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    `
+  import { defineSite, on } from "pakshi";
+  const members = { id: "auth", runtime: "@pakshi/auth-runtime", options: {}, client: () => ({}) };
+  export default defineSite({ modules: { members } }, [on("checkout.paid", async () => {})]);`,
+  );
+  await expect(captureBuild()).rejects.toThrow("Add the pakshi method");
+  await expect(loadBuild()).rejects.toThrow(Error);
+});
+
 it("seals what the site handles without the code that handles it", async () => {
+  await writeFile(
+    join(output, "bundle/index.js"),
+    `import { WorkerEntrypoint } from "cloudflare:workers";
+  export default class extends WorkerEntrypoint { async pakshi() { return null; } }`,
+  );
   await writeFile(
     "pakshi.config.ts",
     `

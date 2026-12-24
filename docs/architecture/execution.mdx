@@ -113,7 +113,7 @@ export default defineSite({ collections, modules }, [
 
 Every handler receives the whole `site` client that a page gets. It can read and write all of the site's records and start its workflows. It carries no visitor session. To report a failure, throw. Staff see the message, so keep a customer's details out of it.
 
-Add one method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. The Runtime calls it over a private connection. Do not route public requests to it. `pakshi check` stops if a site declares handlers without it.
+Add one method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. The Runtime calls it over a private connection. Do not route public requests to it. `pakshi build` refuses a site that declares handlers without it.
 
 ```ts title="Inside the class in src/worker.ts"
 pakshi(call: SiteCall) {

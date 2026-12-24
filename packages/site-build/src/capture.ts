@@ -19,6 +19,7 @@ import { getExtendsChain } from "get-tsconfig";
 import { rejectLinks } from "./files.ts";
 import { localValues } from "./local-settings.ts";
 import { loadBuild, saveBuild } from "./storage.ts";
+import { checkSiteWorker } from "./worker.ts";
 import { buildWorkflows } from "./workflows.ts";
 
 const output = ".cloudflare/output/v1/workers/default";
@@ -175,6 +176,7 @@ export async function captureBuild(
   });
   if (build.settings)
     for (const values of [operator, localValues()]) refuseExposedSettings(build, values);
+  await checkSiteWorker(build);
   await saveBuild(build);
   return build;
 }

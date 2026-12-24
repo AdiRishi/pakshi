@@ -18,7 +18,6 @@ import {
   localSettings,
   localSettingsFile,
 } from "@repo/site-build";
-import type { SiteWorker } from "@repo/site-callbacks/dispatch";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import { workflowRevisions } from "@repo/workflow-protocol";
 import {
@@ -288,22 +287,6 @@ export async function launch({
     return restart(current);
   });
 
-  /** Checks that the Runtime can run the site's own handlers. */
-  async function checkSiteCalls() {
-    if (!needsSite(current.config)) return;
-    const { SITE } = await runtime.getBindings<{ SITE?: SiteWorker }>();
-    let answer = "";
-    try {
-      await SITE?.pakshi({ handler: "check", input: null });
-    } catch (error) {
-      answer = String(error);
-    }
-    if (!answer.includes("This release has no check handler"))
-      throw new Error(
-        "The Runtime cannot run this site's jobs or staff actions. Add the pakshi method to the default WorkerEntrypoint in src/worker.ts. See pnpm exec pakshi docs jobs.",
-      );
-  }
-
   async function deliver() {
     const worker = await runtime.getWorker();
     await worker.scheduled();
@@ -325,7 +308,6 @@ export async function launch({
     runId,
     buildId,
     modules: moduleNames(current.config),
-    checkSiteCalls,
     close: () => resources.disposeAsync(),
   };
 }
