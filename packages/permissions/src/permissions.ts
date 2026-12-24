@@ -54,13 +54,15 @@ export function isModuleOperation(request: Request) {
   return new URL(request.url).pathname.startsWith("/api/");
 }
 
-/** The permissions to pass on with this request, or `null` if none of them allows it. */
+/**
+ * The permissions to pass on with this request, or `null` if none of them allows it. The Runtime
+ * gets all of them, because it checks again.
+ */
 export function requestGrants(request: Request, grants: readonly string[]) {
-  if (isModuleOperation(request)) return [...grants];
+  if (isModuleOperation(request)) return grants;
   const operation = `${request.method} ${new URL(request.url).pathname}`;
-  const match = routes.find(([pattern]) => pattern.test(operation));
-  const allowed = match?.[1].filter((grant) => grants.includes(grant));
-  return allowed?.length ? allowed : null;
+  const allowed = routes.find(([pattern]) => pattern.test(operation))?.[1];
+  return allowed?.some((grant) => grants.includes(grant)) ? grants : null;
 }
 
 export function permitsTeam(grants: readonly string[], target: readonly string[]) {
