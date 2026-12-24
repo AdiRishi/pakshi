@@ -37,8 +37,6 @@ export type SaveCart = typeof SaveCart.Type;
 
 export const Prepare = Schema.Struct({ cartId: name, idempotencyKey: Schema.optionalKey(name) });
 export type Prepare = typeof Prepare.Type;
-export const Accept = Schema.Struct({ quoteId: name });
-export type Accept = typeof Accept.Type;
 
 const method = { methodId: name, label: name, revision };
 export const Delivery = Schema.Union([
@@ -99,27 +97,3 @@ export type PrepareResult = typeof PrepareResult.Type;
 /** The visitor has neither an account nor a guest credential. */
 export const Forbidden = Schema.Struct({ status: Schema.Literal("forbidden") });
 export type Forbidden = typeof Forbidden.Type;
-export const AcceptResult = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("accepted"), quote: Quote }),
-  Schema.Struct({
-    status: Schema.Literals([
-      "invalid",
-      "missing",
-      "expired",
-      "changed",
-      "unavailable",
-      "conflict",
-    ]),
-  }),
-]);
-export type AcceptResult = typeof AcceptResult.Type;
-
-export const Restock = Schema.Struct({
-  quoteId: name,
-  idempotencyKey: name,
-  lines: lines.check(Schema.isNonEmpty()),
-  reason: Schema.Literals(["refund", "return"]),
-});
-export type Restock = typeof Restock.Type;
-export const RefundGift = Schema.Struct({ quoteId: name, idempotencyKey: name, amount: positive });
-export type RefundGift = typeof RefundGift.Type;

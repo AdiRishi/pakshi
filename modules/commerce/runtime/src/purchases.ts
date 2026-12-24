@@ -1,29 +1,12 @@
+import type { QuoteClaim, QuoteKey, QuotePayment, QuoteSource } from "@pakshi/payment-service";
 import type { Database, Statement } from "@pakshi/runtime";
-import { Accept, DiscountInput, Quote, type AcceptResult } from "@repo/commerce-contract";
+import { DiscountInput, Quote } from "@repo/commerce-contract";
 import { sql, type SQL } from "drizzle-orm";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 
 import { movements } from "./balances.js";
 import { cartClaimed, quoteTerms } from "./carts.js";
 import { rowsOf } from "./writes.js";
-
-const buyer = Schema.NonEmptyString.check(Schema.isTrimmed());
-const Claim = Schema.Struct({ buyer, ...Accept.fields });
-const Acceptance = Schema.Struct({
-  ...Claim.fields,
-  recipientId: Quote.fields.recipientId,
-  customerId: DiscountInput.fields.customerId,
-});
-const Payment = Schema.Struct({
-  ...Claim.fields,
-  checkoutId: Quote.fields.id,
-  amount: Quote.fields.amount,
-  currency: Quote.fields.currency,
-});
-export type Settlement = typeof Payment.Type;
-const claimInput = Schema.decodeUnknownOption(Claim);
-const acceptInput = Schema.decodeUnknownOption(Acceptance, { onExcessProperty: "error" });
-const paymentInput = Schema.decodeUnknownOption(Payment);
 
 const quote = Schema.decodeUnknownSync(Schema.NullOr(Schema.Struct({ terms: quoteTerms })));
 const purchase = {
@@ -49,16 +32,9 @@ const inCredit = sql`(json_extract(q.terms,'$.giftCard')=0 OR EXISTS (
     SELECT 1 FROM commerce_gift_cards WHERE id=q.gift_card_id AND active=1
       AND balance-held>=json_extract(q.terms,'$.giftCard')))`;
 
-interface Hold {
-  readonly buyer: string;
-  readonly quoteId: string;
-  readonly recipientId: string | null;
-  readonly customerId: string | null;
-}
-
 const reserve = (
   transition: string,
-  { buyer, quoteId, recipientId, customerId }: Hold,
+  { buyer, quoteId, recipientId, customerId }: QuoteClaim,
   now: number,
 ) => sql`INSERT INTO commerce_purchases(quote_id,buyer,cart_id,revision,state,transition)
   SELECT q.id,q.buyer,q.cart_id,c.revision,'held',${transition}
@@ -85,12 +61,10 @@ const reserve = (
 
 export function purchaseOperations(database: Database["Service"]) {
   const { db, run, batch } = database;
-  const review = Effect.fnUntraced(function* (
-    input: typeof Claim.Type,
-  ): Effect.fn.Return<typeof Review.Type | null, Error> {
-    const decoded = claimInput(input);
-    if (Option.isNone(decoded)) return null;
-    const { buyer, quoteId } = decoded.value;
+  const review = Effect.fnUntraced(function* ({
+    buyer,
+    quoteId,
+  }: QuoteKey): Effect.fn.Return<typeof Review.Type | null, Error> {
     const [row] = yield* run(
       db.all(sql`SELECT q.terms,q.customer_id AS customerId,p.state,
           (SELECT coalesce(sum(delta),0) FROM commerce_gift_changes
@@ -103,19 +77,16 @@ export function purchaseOperations(database: Database["Service"]) {
   });
 
   const accept = Effect.fnUntraced(function* (
-    input: typeof Acceptance.Type,
+    claim: QuoteClaim,
     /** For the same batch. The condition says that this call made the hold. */
     open: (held: SQL) => readonly Statement[] = () => [],
-  ): Effect.fn.Return<AcceptResult, Error> {
-    const decoded = acceptInput(input);
-    if (Option.isNone(decoded)) return { status: "invalid" };
-    const { buyer, quoteId, recipientId, customerId } = decoded.value;
+  ): Effect.fn.Return<Effect.Success<ReturnType<QuoteSource["accept"]>>, Error> {
+    const { buyer, quoteId, recipientId, customerId } = claim;
     const now = yield* Clock.currentTimeMillis;
     const transition = crypto.randomUUID();
     const held = sql`EXISTS (SELECT 1 FROM commerce_purchases WHERE transition=${transition})`;
-    const hold = { buyer, quoteId, recipientId, customerId };
     const replies = yield* batch([
-      db.run(reserve(transition, hold, now)),
+      db.run(reserve(transition, claim, now)),
       ...movements(database, { revision: transition, kind: "hold", quoteId, now }),
       ...open(held),
       db.all(sql`SELECT q.terms,q.customer_id AS customerId,s.state,c.revision,
@@ -127,7 +98,7 @@ export function purchaseOperations(database: Database["Service"]) {
     const [row] = rowsOf(replies);
     if (!row) return { status: "missing" };
     const { state, terms, claimed, revision, customerId: previous } = result(row);
-    if (state === "held" || state === "paid") return { status: "accepted", quote: terms };
+    if (state === "held" || state === "paid") return { status: "accepted" };
     if (state === "released" || terms.expiresAt <= now) return { status: "expired" };
     if (claimed) return { status: "conflict" };
     if (revision !== terms.revision || recipientId !== terms.recipientId || customerId !== previous)
@@ -137,12 +108,9 @@ export function purchaseOperations(database: Database["Service"]) {
 
   /** With `reclaim`, a payment that arrived after the holds were released takes the goods if they remain. */
   const settle = Effect.fnUntraced(function* (
-    input: Settlement,
+    { buyer, quoteId, checkoutId, amount, currency }: QuotePayment,
     { reclaim }: { readonly reclaim: boolean } = { reclaim: true },
   ): Effect.fn.Return<Quote | null, Error> {
-    const decoded = paymentInput(input);
-    if (Option.isNone(decoded)) return null;
-    const { buyer, quoteId, checkoutId, amount, currency } = decoded.value;
     const now = yield* Clock.currentTimeMillis;
     const [hold, sale] = [crypto.randomUUID(), crypto.randomUUID()];
     const matches = sql`p.quote_id=${quoteId} AND p.buyer=${buyer} AND NOT EXISTS (
@@ -169,7 +137,7 @@ export function purchaseOperations(database: Database["Service"]) {
 
   /** For the batch that closes the checkout. `closed` is false if the buyer paid first. */
   const release = Effect.fnUntraced(function* (
-    { buyer, quoteId }: typeof Claim.Type,
+    { buyer, quoteId }: QuoteKey,
     closed: SQL,
   ): Effect.fn.Return<readonly Statement[]> {
     const transition = crypto.randomUUID();
