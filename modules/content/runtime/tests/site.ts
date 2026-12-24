@@ -50,9 +50,6 @@ interface Options {
   readonly defaultLocale?: string;
   /** The settings of the release that visitors see now. */
   readonly live?: JsonObject;
-  readonly withMedia?: boolean;
-  /** Prepares the release and leaves it there, as a deployment that stops does. */
-  readonly abandoned?: boolean;
 }
 
 const sent: JobMessage[] = [];
@@ -61,15 +58,7 @@ export const forgetJobs = () => void sent.splice(0);
 /** Opens a release of a site, as its Site Worker, its staff and its queue see it. */
 export async function open(
   collections: Collections,
-  {
-    db = env.DB,
-    hides = false,
-    locales = ["en", "fr"],
-    defaultLocale = "en",
-    withMedia = true,
-    abandoned = false,
-    live,
-  }: Options = {},
+  { db = env.DB, hides = false, locales = ["en", "fr"], defaultLocale = "en", live }: Options = {},
 ) {
   const send = async (message: JobMessage) => void sent.push(message);
   const options: JsonObject = JSON.parse(
@@ -106,14 +95,14 @@ export async function open(
       site: { handlers: [], schedules: [] },
       modules: [
         { module: content, options },
-        ...(withMedia ? [{ module: media, options: {} }] : []),
+        { module: media, options: {} },
       ],
     }),
   );
   await Effect.runPromise(
     release.prepare({ hides, live: (module) => (module === "content" ? live : undefined) }),
   );
-  if (!abandoned) await Effect.runPromise(release.settle());
+  await Effect.runPromise(release.settle());
 
   const visit = { waitUntil: () => {}, callSite: null };
   const invoke = async <Result>(module: string, operation: string, input: Json) => {
@@ -200,8 +189,8 @@ export async function open(
       staff("delete", { ...shown(collection), ...decision(input) }),
     issuePreview: (collection: string, input: Decision) =>
       staff("preview", { ...shown(collection), ...decision(input) }),
-    preview: (token: string, fallback = false) =>
-      invoke<Entry | null>("content", "preview", { token, fallback }),
+    preview: (token: string) =>
+      invoke<Entry | null>("content", "preview", { token, fallback: false }),
     list: (collection: string, query: Query = {}) =>
       invoke<Page>("content", "list", { collection, query }),
     get: (collection: string, id: string, query: Query = {}) =>
@@ -259,26 +248,6 @@ export async function saved(change: Promise<Change>): Promise<Draft> {
 export async function publishNew(site: Site, collection: string, data: Values) {
   const draft = await saved(site.save(collection, { locale: "en", data }));
   return saved(site.publish(collection, draft));
-}
-
-/** Runs `change` once, just before the next edit of an entry commits, as another request could. */
-export function beforeChange<A>(change: () => Promise<A>) {
-  let state: "waiting" | "writing" | "done" = "waiting";
-  const database: Pick<D1Database, "prepare" | "batch"> = {
-    prepare(query) {
-      if (state === "waiting" && query.startsWith('update "content_entries"')) state = "writing";
-      return env.DB.prepare(query);
-    },
-    async batch<Row>(statements: D1PreparedStatement[]) {
-      if (state === "writing") {
-        state = "done";
-        await change();
-      }
-      return env.DB.batch<Row>(statements);
-    },
-  };
-  // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
-  return database as D1Database;
 }
 
 type Row = Record<string, string | number | null>;

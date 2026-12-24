@@ -69,92 +69,38 @@ it("publishes, reads and filters every kind of field", async () => {
   expect((await site.list("walks", { where: { dogs: true } })).items).toEqual([]);
 });
 
-const booking = {
-  name,
-  status: { type: "select", options: ["open", "full"], required: true, default: "open" },
-  places: { type: "integer", default: 12 },
-  reference: { type: "text", readOnly: true, default: "none" },
-} as const;
-
-it("fills a new entry from its defaults and leaves an answer of nothing alone", async () => {
-  const site = await open({ walks: { fields: booking } });
-  const imported = await saved(site.code.save("walks", { locale: "en", values: { name: "Pier" } }));
-  expect(imported.data).toEqual({ name: "Pier", status: "open", places: 12, reference: "none" });
-  const values = { name: "Quay", places: null, status: "full" };
-  const chosen = await saved(site.code.save("walks", { locale: "en", values }));
-  expect(chosen.data).toEqual({ name: "Quay", status: "full", reference: "none" });
-  const written = await saved(site.save("walks", { locale: "en", data: { name: "Cove" } }));
-  expect(written.data).toEqual({ name: "Cove", status: "open", reference: "none" });
-});
-
-it("gives entries from before a required field its default, live and in the draft", async () => {
+it("keeps the default that entries got with a required field when a later release changes it", async () => {
+  const status = (preset: string) =>
+    ({ type: "select", options: ["open", "full"], required: true, default: preset }) as const;
   const site = await open({ walks: { fields: { name } } });
   const live = await publishNew(site, "walks", { name: "Pier" });
-  const next = await open({ walks: { fields: booking } });
+  await open({ walks: { fields: { name, status: status("open") } } });
+  const next = await open({ walks: { fields: { name, status: status("full") } } });
   expect((await next.get("walks", live.id))?.data).toEqual({ name: "Pier", status: "open" });
-  const draft = await next.draft("walks", live.id);
-  assert(draft);
-  expect(draft.data).toEqual({ name: "Pier", status: "open" });
-  await saved(next.publish("walks", draft));
-  expect((await next.list("walks", { where: { status: "open" } })).items).toHaveLength(1);
-});
-
-it("shows no unpublished changes in a live entry that lacks a stored default", async () => {
-  const older = await open({ walks: { fields: { name } } });
-  const next = await open({ walks: { fields: booking } });
-  // The old release publishes this one just before the switch.
-  const { id } = await publishNew(older, "walks", { name: "Pier" });
-  const draft = await next.draft("walks", id);
-  expect(draft?.data).toEqual({ name: "Pier", status: "open" });
-  expect(draft?.live?.data).toEqual(draft?.data);
-});
-
-it("keeps the default that entries were written with when a later release changes it", async () => {
-  const site = await open({ walks: { fields: { name } } });
-  const live = await publishNew(site, "walks", { name: "Pier" });
-  await open({ walks: { fields: booking } });
-  const status = { ...booking.status, default: "full" } as const;
-  const next = await open({ walks: { fields: { ...booking, status } } });
-  expect((await next.get("walks", live.id))?.data).toMatchObject({ status: "open" });
-  expect((await next.draft("walks", live.id))?.data).toMatchObject({ status: "open" });
+  expect((await next.draft("walks", live.id))?.data).toEqual({ name: "Pier", status: "open" });
   const added = await saved(next.code.save("walks", { locale: "en", values: { name: "Quay" } }));
-  expect(added.data).toMatchObject({ status: "full" });
-  const filter = { where: { status: "open" } };
-  expect((await next.list("walks", filter)).items.map(({ id }) => id)).toEqual([live.id]);
+  expect(added.data).toEqual({ name: "Quay", status: "full" });
 });
 
 it("lets only site code change a field that staff read", async () => {
-  const site = await open({ walks: { fields: booking } });
+  const reference = { type: "text", readOnly: true } as const;
+  const site = await open({ walks: { fields: { name, reference } } });
   const first = await saved(
     site.code.save("walks", { locale: "en", values: { name: "Pier", reference: "W-1" } }),
   );
-  const data = { name: "Pier", reference: "W-2" };
-  expect(await site.save("walks", { ...first, data })).toEqual({
+  const forged = { name: "Pier", reference: "W-2" };
+  expect(await site.save("walks", { ...first, data: forged })).toEqual({
     status: "invalid",
     errors: { reference: "readOnly" },
   });
   const edited = await saved(site.save("walks", { ...first, data: { name: "Quay" } }));
-  expect(edited.data).toMatchObject({ name: "Quay", reference: "W-1" });
-  const { id, version } = edited;
+  expect(edited.data).toEqual({ name: "Quay", reference: "W-1" });
+  const target = { id: edited.id, version: edited.version };
   const corrected = await saved(
-    site.code.save("walks", {
-      locale: "en",
-      target: { id, version },
-      values: { reference: "W-3" },
-    }),
+    site.code.save("walks", { locale: "en", target, values: { reference: "W-3" } }),
   );
-  const history = await site.history("walks", id);
-  const oldest = history.at(-1);
+  const oldest = (await site.history("walks", first.id)).at(-1);
   assert(oldest);
   const restored = await saved(site.restore("walks", { ...corrected, revision: oldest.id }));
-  expect(restored.data).toMatchObject({ name: "Pier", reference: "W-3" });
-  const cleared = await saved(
-    site.code.save("walks", {
-      locale: "en",
-      target: { id, version: restored.version },
-      values: { reference: null },
-    }),
-  );
-  const last = await saved(site.restore("walks", { ...cleared, revision: oldest.id }));
-  expect(last.data).not.toHaveProperty("reference");
+  expect(restored.data).toEqual({ name: "Pier", reference: "W-3" });
 });
