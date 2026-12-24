@@ -183,6 +183,16 @@ await test("a deployment repairs a Runtime that was deleted, with its queues and
   const account = cloudflareAccount(context);
   const build = seal("calendar", config, { workflows: [review] });
   const publishAgain = () => deploy({ ...bundle, simulated: true, settings: {}, build });
+  /** How much traffic each new Runtime has while the release is checked. */
+  const traffic: (number | undefined)[] = [];
+  const watch = ({ url, headers }: Request) => {
+    if (!url.endsWith("/schema/prepare")) return undefined;
+    const split = account.scripts.get("walks-runtime")?.split;
+    const version = headers.get("X-Pakshi-Version");
+    traffic.push(split?.find(({ version_id }) => version_id === version)?.percentage);
+    return undefined;
+  };
+  account.interrupt(watch);
   await publishAgain();
   // Alchemy asks for a missing Worker again after 1, 2, 4 and 8 seconds before it makes a new one.
   const wait = globalThis.setTimeout;
@@ -195,9 +205,11 @@ await test("a deployment repairs a Runtime that was deleted, with its queues and
   assert.ok(account.deadLinks().some((name) => name.startsWith("walks-workflow")));
   // Cloudflare can refuse a queue although the site is up already. Then no job would ever run.
   const settle = account.interrupt((request, path) =>
-    request.method === "POST" && path.endsWith("/consumers") ? lost() : undefined,
+    request.method === "POST" && path.endsWith("/consumers") ? lost() : watch(request),
   );
   await assert.rejects(publishAgain(), /Run the command again/u);
+  // Neither the first Runtime nor its replacement was live before it had been checked.
+  assert.deepEqual(traffic, [0, 0]);
   settle();
   await publishAgain();
   assert.deepEqual(account.deadLinks(), []);
