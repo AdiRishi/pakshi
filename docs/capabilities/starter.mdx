@@ -80,10 +80,11 @@ The examples use `pakshi` as shorthand for the installed CLI, invoked with `pnpm
 | `pakshi preview` | Creates or updates a [shareable preview](/operations/ownership#share-a-preview). |
 | `pakshi deploy` | [Builds and publishes](/operations/releases#build-once-in-any-of-three-places) the site. |
 | `pakshi publish <build-id>` | Publishes a build that the team has already reviewed. |
-| `pakshi reconcile --account-id <id> --name <site>` | Shows a pending standalone activation. [Check whether you can clear it](/operations/releases#recover-a-standalone-activation). |
 | `pakshi status --account-id <id> --name <site>` | Lists [what needs attention](/operations/recovery#see-what-needs-attention) on a live standalone site. |
+| `pakshi rollback` | [Deploys an earlier build again](/operations/releases#roll-back) and keeps the live data. |
 | `pakshi inspect <reference>` | [Explains what happened](/operations/recovery#explain-a-problem-before-changing-anything) to one purchase, submission, or delivery. |
-| `pakshi upgrade --account-id <id> --name <site>` | [Upgrades the standalone Runtime](/operations/releases#upgrade-the-standalone-runtime) while the current site build stays live. |
+| `pakshi domain attach <hostname>` | [Connects a hostname](/operations/domains) to a standalone site. `main`, `detach` and `status` manage them. |
+| `pakshi destroy` | [Deletes a standalone site](/operations/hosting#delete-a-site) and all of its data. |
 | `pakshi transfer` | Creates a link that [hands the project](/operations/ownership#transfer-an-existing-project) to another organization. |
 | `pakshi pull <project>` | [Downloads the managed project source](/operations/ownership#recover-the-source-for-a-new-agent) behind the live site. |
 

@@ -1,0 +1,236 @@
+import { RuntimeConfig } from "@repo/module-plan";
+import { makeBucketState, type BucketObjects } from "alchemy/State/BucketState";
+import { StateStoreError } from "alchemy/State/State";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+
+import { attempt, DeploymentError } from "./attempt.ts";
+import { Settings } from "./settings.ts";
+
+/** Runs one statement in the site's deployment database. */
+export type Query = (sql: string, ...params: string[]) => Promise<readonly Schema.Json[]>;
+
+export const stage = "production";
+
+const tables = `
+CREATE TABLE IF NOT EXISTS alchemy (
+  key TEXT PRIMARY KEY, version TEXT NOT NULL, body TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS releases (
+  deployment INTEGER PRIMARY KEY, build_id TEXT NOT NULL,
+  revision TEXT NOT NULL, config TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'live', 'cancelled')),
+  rollback INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL
+) STRICT;`;
+
+const keys = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ key: Schema.String })));
+const entries = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ version: Schema.String, text: Schema.String })),
+);
+const versions = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ version: Schema.String })));
+
+// Alchemy's bucket store adds a lease to every stage, so two deployments of a site can't overlap.
+function stateObjects(query: Query): BucketObjects {
+  const attemptState = <A>(run: () => Promise<A>) =>
+    Effect.tryPromise({
+      try: run,
+      catch: (cause) =>
+        new StateStoreError({
+          message: "Could not reach the deployment database.",
+          ...(cause instanceof Error && { cause }),
+        }),
+    });
+  const listKeys = async (prefix: string) =>
+    keys(await query("SELECT key FROM alchemy WHERE substr(key, 1, length(?1)) = ?1", prefix)).map(
+      ({ key }) => key,
+    );
+  return {
+    listKeys: (prefix) => attemptState(() => listKeys(prefix)),
+    listChildren: (prefix) =>
+      attemptState(async () => {
+        const children = new Set<string>();
+        for (const key of await listKeys(prefix)) {
+          const [child, ...rest] = key.slice(prefix.length).split("/");
+          if (child && rest.length) children.add(child);
+        }
+        return [...children];
+      }),
+    read: (key) =>
+      attemptState(
+        async () =>
+          entries(await query("SELECT version, body AS text FROM alchemy WHERE key = ?", key))[0],
+      ),
+    write: (key, body, condition) =>
+      attemptState(async () => {
+        // A repeated write finds its own version, so it must count as written.
+        const version = crypto.randomUUID();
+        const insert =
+          "INSERT INTO alchemy (key, version, body) VALUES (?1, ?2, ?3) ON CONFLICT DO";
+        const rows = !condition
+          ? await query(
+              insert + " UPDATE SET version = ?2, body = ?3 RETURNING version",
+              key,
+              version,
+              body,
+            )
+          : "ifAbsent" in condition
+            ? await query(
+                insert + " UPDATE SET version = ?2 WHERE version = ?2 RETURNING version",
+                key,
+                version,
+                body,
+              )
+            : await query(
+                "UPDATE alchemy SET version = ?2, body = ?3 WHERE key = ?1 AND version IN (?4, ?2) RETURNING version",
+                key,
+                version,
+                body,
+                condition.ifVersion,
+              );
+        return versions(rows)[0]?.version;
+      }),
+    delete: (key, version) =>
+      attemptState(async () => {
+        await (version === undefined
+          ? query("DELETE FROM alchemy WHERE key = ?", key)
+          : query("DELETE FROM alchemy WHERE key = ? AND version = ?", key, version));
+      }),
+    deleteMany: (selected) =>
+      attemptState(async () => {
+        await query(
+          "DELETE FROM alchemy WHERE key IN (SELECT value FROM json_each(?))",
+          JSON.stringify(selected),
+        );
+      }),
+  };
+}
+
+export interface Release {
+  readonly deployment: number;
+  readonly buildId: string;
+  readonly revision: string;
+  readonly config: RuntimeConfig;
+  readonly status: "pending" | "live" | "cancelled";
+  readonly rollback: boolean;
+}
+const releaseRow: Schema.Decoder<Release> = Schema.Struct({
+  deployment: Schema.Int,
+  buildId: Schema.NonEmptyString,
+  revision: Schema.NonEmptyString,
+  config: Schema.fromJsonString(RuntimeConfig),
+  status: Schema.Literals(["pending", "live", "cancelled"]),
+  rollback: Schema.BooleanFromBit,
+});
+export type ReleaseSwitch = Pick<Release, "deployment" | "buildId" | "revision">;
+const readReleases = Schema.decodeUnknownSync(Schema.Array(releaseRow));
+const settings = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ value: Schema.fromJsonString(Settings) })),
+);
+const encodeSettings = Schema.encodeSync(Schema.fromJsonString(Settings));
+
+export class Replaced extends Data.TaggedError("Replaced") {
+  override readonly message = "Another deployment has replaced this one. Run the command again.";
+}
+
+/** `hold` fails once another deployment has taken the lease, so a slow one can't overwrite it. */
+function deploymentHistory(query: Query, hold: () => Promise<void>) {
+  return {
+    releases: async (): Promise<readonly Release[]> =>
+      readReleases(
+        await query(`SELECT deployment, build_id AS buildId, revision, config, status, rollback
+        FROM releases ORDER BY deployment`),
+      ),
+    settings: async () =>
+      settings(await query("SELECT value FROM settings WHERE id = 1"))[0]?.value,
+    async start(
+      { deployment, buildId, revision, rollback }: ReleaseSwitch & Pick<Release, "rollback">,
+      config: string,
+    ) {
+      await hold();
+      const rows = await query(
+        `INSERT INTO releases VALUES (?1, ?2, ?3, ?4, 'pending', ?5)
+          ON CONFLICT DO UPDATE SET status = status WHERE build_id = ?2 AND status = 'pending'
+          RETURNING deployment`,
+        String(deployment),
+        buildId,
+        revision,
+        config,
+        String(Number(rollback)),
+      );
+      if (!rows.length) throw new Replaced();
+    },
+    async finish(
+      { deployment, buildId }: Pick<Release, "deployment" | "buildId">,
+      status: "live" | "cancelled",
+    ) {
+      await hold();
+      const rows = await query(
+        `UPDATE releases SET status = ?1
+          WHERE deployment = ?2 AND build_id = ?3 AND status IN ('pending', ?1)
+          RETURNING deployment`,
+        status,
+        String(deployment),
+        buildId,
+      );
+      if (!rows.length) throw new Replaced();
+    },
+    async saveSettings(value: Settings) {
+      await hold();
+      await query(
+        "INSERT INTO settings VALUES (1, ?1) ON CONFLICT DO UPDATE SET value = ?1",
+        encodeSettings(value),
+      );
+    },
+  };
+}
+
+const locked = (error: StateStoreError) => error.message.startsWith("another deploy holds");
+
+/** Holds the site's deployment lease until the surrounding scope closes. */
+export const openStore = Effect.fnUntraced(function* (
+  name: string,
+  query: Query,
+  mode: "create" | "existing",
+) {
+  const existing = new Set(
+    (yield* attempt(() =>
+      query(
+        "SELECT name AS key FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
+      ).then(keys),
+    )).map(({ key }) => key),
+  );
+  const ours = ["alchemy", "releases", "settings"].every((table) => existing.has(table));
+  if (!ours && (existing.size || mode === "existing"))
+    return yield* new DeploymentError({
+      message: `The database ${name}-deploy does not belong to Pakshi. Choose another site name.`,
+    });
+  yield* attempt(() => query(tables));
+  const state = yield* makeBucketState({
+    id: "pakshi-d1",
+    label: "Pakshi",
+    objects: Effect.succeed(stateObjects(query)),
+  });
+  // A stopped deployment's lease expires after a minute.
+  const check = state.getOutput({ stack: name, stage });
+  yield* check.pipe(
+    Effect.retry({ while: locked, schedule: Schedule.spaced("2 seconds"), times: 45 }),
+    Effect.mapError((error) =>
+      locked(error)
+        ? new DeploymentError({ message: `Another deployment is running for ${name}.` })
+        : error,
+    ),
+  );
+  const hold = () =>
+    Effect.runPromise(
+      check.pipe(
+        Effect.asVoid,
+        Effect.mapError((error) => (error.message.includes("was lost") ? new Replaced() : error)),
+      ),
+    );
+  return { state, hold, history: deploymentHistory(query, hold) };
+});

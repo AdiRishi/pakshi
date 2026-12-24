@@ -118,7 +118,7 @@ A code lasts five minutes and allows three wrong guesses. The Runtime counts req
 
 Each of these returns HTTP 429 with `X-Retry-After` in seconds. Ten wrong second factors also lock that account's two-step sign-in for 15 minutes. A sign-in code that could not be sent returns HTTP 503. A reset request always reports success, so it never shows whether an account exists.
 
-The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes and the simulated inbox.
+On standalone hosting, the CLI keeps the Runtime's session secret in the site's private [deployment record](/operations/hosting#what-the-cli-creates). The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes and the simulated inbox.
 
 ## Where each permission is checked
 
@@ -160,10 +160,10 @@ Ask the host operator for a private reset link. This works for any current team 
 
 Before issuing a link, verify the person's identity and staff email through a trusted channel. Choose a project where they still have access. Pakshi does not send email or verify that the recipient controls the address.
 
-The standalone Runtime must include password recovery. Publishing a site build keeps the existing Runtime. On a private managed host, run `setup` with the current checkout to update the control Worker.
+On a private managed host, run `setup` with the current checkout to update the control Worker.
 
 - **Local development.** Stop the launcher. Run `pnpm dev --reset-password lee@example.com` in the same site directory. Keep the launcher running until the member uses the link.
-- **Standalone.** Run the following command in the site directory with the original deployment ledger and Cloudflare access. The CLI checks the active Runtime before using the deployment credential.
+- **Standalone.** Run the following command in any checkout with access to the site's Cloudflare account.
 
   ```sh
   pnpm exec pakshi reset-password lee@example.com --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"

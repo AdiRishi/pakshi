@@ -1,7 +1,9 @@
 import {
   createDomainProvider,
+  normalizeDomain,
   normalizeHostname,
   ownershipRecord,
+  workerDomains,
   type DomainTarget,
 } from "@repo/hostnames";
 import { expect, test } from "vitest";
@@ -120,6 +122,13 @@ test("canonical DNS names share one proof and exclude apexes, platform hosts, IP
     "www.walks.example\n",
   ])
     expect(() => normalizeHostname(invalid)).toThrow(z.ZodError);
+});
+
+test("a standalone site can use a root domain but not a shared or incomplete one", () => {
+  expect(normalizeDomain("Walks.Example.")).toBe("walks.example");
+  expect(normalizeDomain("www.walks.example")).toBe("www.walks.example");
+  for (const invalid of ["example", "co.uk", "walks.workers.dev", "*.walks.example", "10.0.0.1"])
+    expect(() => normalizeDomain(invalid)).toThrow(/custom domain/u);
 });
 
 test("a new Worker binding goes live only once Cloudflare issues its certificate", async () => {
@@ -301,4 +310,48 @@ test("a provider error reports its code without exposing the provider's private 
   await expect(provider.detach(worker, workerId)).rejects.toThrow(
     /^Cloudflare returned HTTP 403 \(codes 10000\)\.$/,
   );
+});
+
+test("a site takes a hostname with a zone and no other owner, and detaches only its own", async () => {
+  const zones = [
+    { id: zoneId, name: "walks.example", status: "active", account: { id: auth.accountId } },
+  ];
+  const domains = [
+    { id: "one", hostname: "tickets.walks.example", service: "tickets" },
+    { id: "two", hostname: "www.walks.example", service: "walks" },
+  ];
+  const records = [
+    { name: "old.walks.example", type: "CNAME" },
+    { name: "walks.example", type: "MX" },
+    // Cloudflare adds this record for a hostname that a Worker already serves.
+    { name: "www.walks.example", type: "AAAA" },
+  ];
+  const input = z.object({ hostname: z.string(), service: z.string() });
+  const send: typeof fetch = async (url, init) => {
+    const request = new Request(url, init);
+    const { pathname, searchParams } = new URL(request.url);
+    if (request.method === "PUT") domains.push({ id: "new", ...input.parse(await request.json()) });
+    if (request.method === "DELETE")
+      domains.splice(
+        domains.findIndex(({ id }) => pathname.endsWith("/" + id)),
+        1,
+      );
+    const [name, service] = [searchParams.get("hostname"), searchParams.get("service")];
+    const result = pathname.includes("/workers/domains")
+      ? domains.filter((domain) => domain.hostname === name || domain.service === service)
+      : (pathname.endsWith("/dns_records") ? records : zones).filter(
+          ({ name }) => name === searchParams.get("name"),
+        );
+    return Response.json({ success: true, result });
+  };
+  const { attach, detach, list } = workerDomains(auth, "walks", send);
+  for (const hostname of ["walks.example", "www.walks.example", "a.b.walks.example"])
+    await attach(hostname);
+  await expect(attach("www.wlaks.example")).rejects.toThrow(/no zone for www\.wlaks\.example/u);
+  await expect(attach("tickets.walks.example")).rejects.toThrow(/Worker tickets already uses/u);
+  await expect(attach("old.walks.example")).rejects.toThrow(/CNAME record/u);
+  await detach("walks.example");
+  await detach("tickets.walks.example");
+  expect(await list()).toEqual(["a.b.walks.example", "www.walks.example"]);
+  expect(domains.map(({ hostname }) => hostname)).toContain("tickets.walks.example");
 });

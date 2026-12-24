@@ -53,6 +53,7 @@ import { openRefunds } from "./refunds.js";
 import { openStaff } from "./staff.js";
 import { migrations } from "./tables.js";
 import { openTestMerchant, testMerchant } from "./test-merchant.js";
+import { checkPurchases, unfinished } from "./unfinished.js";
 
 const Sale = Schema.Struct({ checkoutId: Schema.NonEmptyString });
 const strict = { onExcessProperty: "error" } as const;
@@ -110,6 +111,7 @@ export default defineModule({
   options: PaymentsOptions,
   provides: [Payments],
   migrations,
+  unfinished,
   permissions: {
     refund: {
       label: { en: "Refund payments", fr: "Rembourser les paiements" },
@@ -139,6 +141,11 @@ export default defineModule({
     const customers = Option.getOrNull(yield* Effect.serviceOption(Customers));
     const passes = Option.getOrNull(yield* Effect.serviceOption(Passes));
     const grantsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
+    const completes = new Map([
+      ["access", grantsAccess],
+      ["subscriptions", passes !== null],
+      ["orders", Option.isSome(yield* Effect.serviceOption(Orders))],
+    ]);
 
     const address = new URL(`webhooks/payments/${testMerchant}`, publicUrl).href;
     const test = mode === "simulated" ? openTestMerchant(database, address) : null;
@@ -236,9 +243,12 @@ export default defineModule({
         }),
       ],
       health: staff.health,
-      // A simulated copy of a live site has its payments, but never reaches a real account.
-      prepare: () =>
-        Effect.as(test ? Effect.void : checkAccounts(database, providers), Effect.void),
+      prepare: Effect.fnUntraced(function* () {
+        yield* checkPurchases(database, (name) => completes.get(name) ?? source(name) !== null);
+        // A simulated copy of a live site has its payments, but never reaches a real account.
+        if (!test) yield* checkAccounts(database, providers);
+        return Effect.void;
+      }),
       site: {
         start: operation(
           Schema.Json,

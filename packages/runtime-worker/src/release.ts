@@ -1,7 +1,13 @@
-import type { RuntimeModule } from "@pakshi/runtime";
-import { releaseId, RuntimeConfig } from "@repo/module-plan";
+import { InvalidRelease, type RuntimeModule } from "@pakshi/runtime";
+import { moduleNames, releaseId, RuntimeConfig } from "@repo/module-plan";
 import type { Json } from "@repo/protocol";
-import { openRelease, type JobQueue, type Release, localQueue } from "@repo/runtime-context";
+import {
+  localQueue,
+  migrateModules,
+  openRelease,
+  type JobQueue,
+  type Release,
+} from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
@@ -12,7 +18,7 @@ import { builtinModules, type BuiltinBindings } from "./builtin.ts";
 import {
   currentDeployment,
   hasRun,
-  initializeReleases,
+  mainAddress,
   markRan,
   markSettled,
   readProblems,
@@ -49,6 +55,8 @@ export interface Selection {
 export interface OpenRelease {
   readonly id: string;
   readonly config: RuntimeConfig;
+  /** The bindings, with the site's main address as `SITE_ORIGIN`. */
+  readonly env: Bindings;
   readonly release: Release;
 }
 
@@ -142,18 +150,34 @@ class MissingModule extends Error {
   }
 }
 
-/** A release never changes, so an isolate builds each one once. */
+const addressLifetime = 60_000;
+const addresses = new WeakMap<Bindings, { readonly origin: string; readonly until: number }>();
+
+/** The operator can choose another main address without a deployment. */
+export async function siteOrigin(env: Bindings) {
+  if (!env.STAFF_ORIGIN) return env.SITE_ORIGIN;
+  const known = addresses.get(env);
+  if (known && known.until > Date.now()) return known.origin;
+  const origin = (await mainAddress(env.DB)) ?? env.SITE_ORIGIN;
+  if (origin) addresses.set(env, { origin, until: Date.now() + addressLifetime });
+  return origin;
+}
+
+/** A release never changes, so an isolate builds each one once for the site's address. */
 const opened = new WeakMap<Bindings, Map<string, OpenRelease>>();
 
 export async function open(env: Bindings, selection: Selection = {}): Promise<OpenRelease> {
   const { label, deployment, workflows } = selection;
-  const key = JSON.stringify([selection.id, label, deployment, workflows]);
+  // The first request creates the tables, and has no release to name yet.
+  const origin = selection.id === undefined ? env.SITE_ORIGIN : await siteOrigin(env);
+  const key = JSON.stringify([selection.id, label, deployment, workflows, origin]);
   const known = opened.get(env)?.get(key);
   if (known) return known;
   // Only a finished build is kept. Another request may not wait for this one's I/O.
   const config = await readConfig(env, selection.id);
   const id = selection.id ?? (await releaseId(config)).id;
-  const entry = { id, config, release: await build(env, id, config, selection) };
+  const bound = origin === undefined ? env : { ...env, SITE_ORIGIN: origin };
+  const entry = { id, config, env: bound, release: await build(bound, id, config, selection) };
   const releases = opened.get(env) ?? new Map<string, OpenRelease>();
   opened.set(env, releases.set(key, entry));
   return entry;
@@ -187,32 +211,49 @@ export function tick(env: Bindings, live: OpenRelease) {
   );
 }
 
+/** Asks every module here, because a release that was never confirmed can have open work too. */
+async function checkDropped(db: D1Database, next: RuntimeConfig) {
+  const kept = new Set(moduleNames(next));
+  for (const { name, unfinished } of installed.values()) {
+    if (!unfinished || kept.has(name)) continue;
+    const ids = (await db.prepare(unfinished).raw<[string]>()).flat();
+    if (ids.length)
+      throw new InvalidRelease({
+        message: `Keep ${name} until its open work is finished: ${ids.join(", ")}.`,
+      });
+  }
+}
+
+/** Migrates every module in this Runtime, because it may still run releases that use them. */
+export function migrateInstalled({ DB }: Bindings) {
+  return Effect.runPromise(migrateModules(DB, [...installed.values()]));
+}
+
 /** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
 export async function prepare(env: Bindings, config: RuntimeConfig, current?: OpenRelease) {
-  await initializeReleases(env.DB);
+  if (current) await checkDropped(env.DB, config);
   const { id, definition } = await releaseId(config);
-  if (current) {
-    await markRan(env.DB, current.id);
-    // An abandoned release can have left rules that the live one does not have.
-    await settleNow(env, current);
-  }
+  // A new Runtime answers with the release in its bindings, which has no tables to settle yet.
+  const live = current && (await markRan(env.DB, current.id)) ? current : undefined;
+  // An abandoned release can have left rules that the live one does not have.
+  if (live) await settleNow(env, live);
   const hides = isLocal(env) || (await hasRun(env.DB, id));
   const release = await build(env, id, config, {});
   const change = release.prepare({
     hides,
-    live: (module) => current?.config.modules?.find(({ id }) => id === module)?.options,
+    live: (module) => live?.config.modules?.find(({ id }) => id === module)?.options,
   });
   // Another initializer can install the same table after this one looked.
   await Effect.runPromise(
     Effect.retry(change, { times: 1, while: (error) => !isInvalidRelease(error) }),
   );
   // From here the minute check would remove what this release has added.
-  if (current) await markSettled(env.DB, current.id);
+  if (live) await markSettled(env.DB, live.id);
   await env.DB.prepare(`INSERT INTO runtime_releases (id,config) VALUES (?,?)
     ON CONFLICT (id) DO UPDATE SET settled=0`)
     .bind(id, definition)
     .run();
-  return { id, config, release };
+  return { id, config, env, release };
 }
 
 /**

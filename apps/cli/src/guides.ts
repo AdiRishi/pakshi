@@ -397,14 +397,14 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   Keep the PAKSHI binding to pakshi-runtime with exportName "SiteApi".
   The deploy --name flag selects the live Site Worker. Pakshi connects both Workers.
   Confirm the account and get the owner's approval before creating public resources.
-  Use an Alchemy profile or API token with Workers and D1 access. Media and file uploads also need R2.
+  Use an Alchemy profile or API token that can edit Workers, D1, R2 and Queues.
   Set CLOUDFLARE_ACCOUNT_ID, SITE and OWNER_EMAIL. Choose a unique Worker name for SITE.
   pnpm check
   pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --owner "$OWNER_EMAIL"
   Use --simulate-email only for a dedicated test site. Keep the owner invitation private.
-  Store .pakshi/builds and .pakshi/deployments together in private persistent storage.
-  You can add collections, optional fields and languages. A release is refused if entries still
-  use the language or field it takes away, and the message says what to do first.
-  Run pakshi upgrade before you publish a site with another module.
+  To change the site, its modules or its provider settings, deploy again. Any checkout with the credentials can do it.
+  If a command stops, run it again. A PAKSHI_* setting you leave out keeps its value. Set it to nothing to clear it.
   pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" lists what needs you or the staff.
-  Keep offers, tax rates and provider settings unchanged.`;
+  pnpm exec pakshi rollback deploys the previous build again and keeps the live data.
+  To rename a stored field, set key to its old name. A release is refused if entries still
+  use the language or field it takes away, and the message says what to do first.`;

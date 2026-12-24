@@ -41,7 +41,7 @@ import {
   storeGuide,
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
-import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
+import { build, catalogue, deploy, destroy, publish, rollback } from "./release.js";
 import { status } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
 
@@ -220,9 +220,8 @@ Command.make("pakshi").pipe(
     build,
     deploy,
     publish,
-    upgrade,
     rollback,
-    reconcile,
+    destroy,
     resetPassword,
     domain,
     status,

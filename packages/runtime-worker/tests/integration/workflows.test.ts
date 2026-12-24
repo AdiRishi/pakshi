@@ -9,7 +9,7 @@ import { assert, beforeAll, expect, it } from "vitest";
 import { z } from "zod";
 
 import Runtime, { install as installModule, SiteApi } from "../../src/index.ts";
-import { memoryQueue, siteClient } from "../client.ts";
+import { memoryQueue, setUp, siteClient } from "../client.ts";
 
 declare global {
   namespace Cloudflare {
@@ -92,7 +92,7 @@ async function install(environment: { PREVIEW?: boolean } = {}) {
     WORKFLOW_HOST: host,
   } as const;
   const runtime = new Runtime(context, bindings);
-  expect((await runtime.fetch(staff("initialize", {}))).status).toBe(200);
+  await setUp(runtime, bindings);
   expect((await runtime.fetch(staff("workflow-catalogue/activate", selection))).status).toBe(200);
   const site = (props: { schema?: string; deployment?: number } = {}) =>
     new SiteApi(Object.assign(createExecutionContext(), { props }), bindings);

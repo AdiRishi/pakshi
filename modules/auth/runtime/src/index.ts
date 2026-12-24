@@ -26,6 +26,8 @@ interface AuthOptions {
   readonly config: AuthConfig;
   readonly send: (email: SignInEmail) => Promise<void>;
   readonly waitUntil: (promise: Promise<unknown>) => void;
+  /** Whether the site also has this address. */
+  readonly serves?: (origin: string) => Promise<boolean>;
 }
 
 const recentSignInSeconds = 10 * 60;
@@ -189,6 +191,7 @@ export function makeAuth({ config, send, waitUntil, ...directory }: AuthOptions)
 
   async function serves(origin: string) {
     if (origin === canonical.origin) return true;
+    if (await directory.serves?.(origin)) return true;
     const custom = await db
       .prepare("SELECT origin FROM site_auth_origin WHERE singleton = 1")
       .first<string>("origin");

@@ -125,19 +125,15 @@ pnpm exec pakshi publish "$BUILD_ID" --account-id "$CLOUDFLARE_ACCOUNT_ID" --nam
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-Keep `.pakshi/builds` and `.pakshi/deployments` together in private persistent storage. The latter includes the staff header file and Alchemy state. Use one writer and one state directory per site. Publishing and rolling back site code keep the installed Runtime, D1, and staff edits.
+A later deployment can change the site's modules, forms, languages and provider settings. Any checkout with the account's credentials can run it. The CLI keeps the release history, secrets and sealed builds in private storage in that account. If a command stops, [run it again](docs/operations/releases.mdx#recover-from-an-interrupted-deployment). To upgrade Pakshi, install a newer CLI in the site project and deploy.
 
-To [upgrade the standalone Runtime](docs/operations/releases.mdx#upgrade-the-standalone-runtime), install the desired CLI version in the site project. Keep the same provider settings. For the test site above, run this command.
+When you finish with a test site, delete it and all of its data.
 
 ```sh
-pnpm exec pakshi upgrade --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --simulate-email
+pnpm exec pakshi destroy --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --confirm "$SITE"
 ```
 
-The upgrade keeps the live Site Worker and existing sessions. If the command stops during activation, retry `pakshi upgrade` with the same options.
-
-Retry an interrupted release with the same build ID. If activation stays unresolved, run `pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"` and follow the [recovery steps](docs/operations/releases.mdx#recover-a-standalone-activation). An old version can still be live while Cloudflare processes the request.
-
-The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM` and `PAKSHI_FORMS_DUTY_EMAIL` on the publisher before the first deployment. The last one is the address for the form's `notify: "duty"`. Omit `--simulate-email`. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
+The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM` and `PAKSHI_FORMS_DUTY_EMAIL` in the shell that runs the deployment. The last one is the address for the form's `notify: "duty"`. Omit `--simulate-email`. Later deployments keep these values unless you set new ones. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 
 ## Verify the packaged site
 
@@ -149,3 +145,11 @@ pnpm exec turbo run test --filter=@repo/journeys
 ```
 
 The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [live release check](tooling/journeys/README.md) for deployment and rollback, and the [roadmap](docs/roadmap.mdx) for Studio and the remaining work.
+
+### Check a live deployment
+
+This check creates a public test site in your Cloudflare account. It deploys the site, then adds a collection, a form, schedules, a workflow and a module with a setting from a second checkout. It stops deployments halfway, deletes the Runtime and repairs it, rolls back twice, takes a backup and deletes everything it created. Choose a name that no site uses. The check stops at once if one does. It takes about 15 minutes, or up to 30 if Cloudflare is slow to start the site's timer. Add `--domain` once or twice with unused hostnames in the account to check custom domains too.
+
+```sh
+pnpm check:live --account-id "$CLOUDFLARE_ACCOUNT_ID" --name pakshi-live-check
+```

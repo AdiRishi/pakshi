@@ -1,7 +1,8 @@
 {
   "extends": "@repo/typescript-config/node.json",
-  "include": ["playwright.config.ts"],
+  "include": ["playwright.config.ts", "scripts"],
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   }
 }

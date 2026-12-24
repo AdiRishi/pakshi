@@ -13,6 +13,8 @@
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/provision": "workspace:*",
+    "@repo/publish-worker": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/typescript-config": "workspace:*",

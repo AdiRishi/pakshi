@@ -35,7 +35,7 @@ The queue holds the message until it is sent, and a failed one stays in the data
 
 Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential. `POST /api/email/clearTestInbox` empties the inbox.
 
-For production, [set up a sending domain](https://developers.cloudflare.com/email-service/) in Cloudflare Email Service. Set `PAKSHI_EMAIL_FROM` on the publisher to an address of that domain before the first deployment. A missing or malformed address stops the deployment and names the setting. Cloudflare only checks the domain when an email is sent, so send yourself one after the first deployment. The free Workers plan only sends to [addresses you have verified](https://developers.cloudflare.com/email-service/platform/limits/).
+For production, [set up a sending domain](https://developers.cloudflare.com/email-service/) in Cloudflare Email Service. Set `PAKSHI_EMAIL_FROM` on the publisher to an address of that domain when you first deploy the module. A missing or malformed address stops the deployment and names the setting. Cloudflare only checks the domain when an email is sent, so send yourself one after the first deployment. The free Workers plan only sends to [addresses you have verified](https://developers.cloudflare.com/email-service/platform/limits/).
 
 Visitor sign-in still has a [sender of its own](/capabilities/identity).
 

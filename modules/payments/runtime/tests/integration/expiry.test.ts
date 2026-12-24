@@ -350,10 +350,11 @@ it.effect(
       const site = yield* shop();
       const { checkout, deploy, commerce } = site;
       const claim = yield* basket(site);
-      const { checkoutId } = yield* ready(checkout.confirm(claim));
       const without = yield* deploy({
         features: ["customers", "access", "subscriptions", "orders"],
       });
+      // The buyer still has a page of the release before.
+      const { checkoutId } = yield* ready(checkout.confirm(claim));
       yield* TestClock.adjust("36 minutes");
       yield* without.drain();
       expect(yield* without.status({ buyer, checkoutId })).toEqual({

@@ -15,7 +15,6 @@
     "@repo/module-plan": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/release-format": "workspace:*",
-    "@repo/workflow-protocol": "workspace:*",
     "effect": "catalog:",
     "mime": "catalog:"
   },

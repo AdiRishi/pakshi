@@ -207,6 +207,19 @@ it("keeps a temporary failure in the queue and stops at once after a refusal", a
   );
 });
 
+it("names the sender setting when Cloudflare only lets it email verified addresses", async () => {
+  cloudflare("E_RECIPIENT_NOT_ALLOWED");
+  const site = await open({ live: true });
+  await site.send(confirmation);
+  expect(await site.attempt()).toEqual([true]);
+  expect(await site.failures()).toContainEqual(
+    expect.objectContaining({
+      status: "failed",
+      error: expect.stringContaining("PAKSHI_EMAIL_FROM"),
+    }),
+  );
+});
+
 it("sends a module's email only if the change it follows was committed", async () => {
   const site = await open();
   await site.invoke("visits", "book", "monday");

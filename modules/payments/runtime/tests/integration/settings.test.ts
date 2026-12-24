@@ -155,6 +155,36 @@ it.effect("an account stays connected until its payments and refunds are settled
   }),
 );
 
+it.effect("a release keeps the modules that an unfinished purchase needs", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, deploy } = yield* storefront();
+    const withoutAccess = deploy({ features: [], offers: {} });
+    const { checkoutId } = yield* ready(checkout.start(recording));
+    const refused = Effect.gen(function* () {
+      expect(yield* Effect.flip(withoutAccess)).toMatchObject({
+        _tag: "InvalidRelease",
+        message: expect.stringContaining(
+          `Keep access until these purchases are finished: ${checkoutId}.`,
+        ),
+      });
+    });
+    yield* refused;
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    yield* refused;
+    yield* checkout.work();
+    yield* withoutAccess;
+
+    merchant.nextStatus = "pending";
+    yield* checkout.refund({ checkoutId, idempotencyKey: "all", amount: 800 });
+    yield* refused;
+    merchant.reported = { status: "succeeded" };
+    yield* checkout.reconcile(checkoutId);
+    yield* checkout.work();
+    yield* withoutAccess;
+  }),
+);
+
 it.effect.each([
   ["stripe", { ...withStripe, secrets: stripeKeys }],
   ["razorpay", { ...withRazorpay, secrets: razorpayKeys }],

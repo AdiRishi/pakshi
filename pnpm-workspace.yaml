@@ -81,6 +81,7 @@ catalog:
   vite: 8.4.4
   vite-plugin-singlefile: 2.3.4
   vitest: 5.1.2
+  workerd: 1.20261217.1
   yaml: 2.9.1
 
 allowBuilds:
@@ -104,6 +105,9 @@ overrides:
 
   # The Cloudflare preset requires this exact peer release.
   "@alchemy.run/cloudflare-runtime>unenv": 2.0.0-rc.24
+  # Deployment tests run sites in Alchemy's workerd, which must support their
+  # compatibility date.
+  "@alchemy.run/cloudflare-runtime>workerd": "catalog:"
   "capnp-es@0.0.17>typescript:peer": "^5.7.3 || ^6.0.0 || 7"
 
 patchedDependencies:
