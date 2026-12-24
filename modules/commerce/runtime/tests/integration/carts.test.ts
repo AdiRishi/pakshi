@@ -140,6 +140,40 @@ it.effect("moving a guest cart carries the card and address once and closes the 
   }),
 );
 
+it.effect("only the cart that the guest reviewed can move, and never over another cart", () =>
+  Effect.gen(function* () {
+    const { site } = yield* setup();
+    const account = { buyer: "user:casey", cartId: cart.cartId };
+    const conflict = { status: "conflict" };
+    const first = yield* saved(site.saveCart(basket));
+    const claim = { ...account, guest: guest.buyer };
+    const edit = { ...basket, revision: first, idempotencyKey: "edit" };
+    const revision = yield* saved(site.saveCart(edit));
+    expect(yield* site.claimCart({ ...claim, revision: first })).toEqual(conflict);
+
+    yield* saved(site.saveCart({ ...cart, ...account }));
+    expect(yield* site.claimCart({ ...claim, revision })).toEqual(conflict);
+    expect((yield* site.cart(guest))?.lines).toEqual([map]);
+
+    const empty = { ...basket, revision, idempotencyKey: "empty", lines: [] };
+    const cleared = yield* saved(site.saveCart(empty));
+    const other = { ...claim, buyer: "user:kim", revision: cleared };
+    expect(yield* site.claimCart(other)).toEqual(conflict);
+    expect(yield* site.cart({ ...account, buyer: "user:kim" })).toBeNull();
+  }),
+);
+
+it.effect("two buyers who send the same key each get their own answer", () =>
+  Effect.gen(function* () {
+    const { site } = yield* setup();
+    const buyers = ["user:ash", "user:zoe"];
+    const save = (buyer: string) => saved(site.saveCart({ ...cart, buyer }));
+    const revisions = yield* Effect.forEach(buyers, save);
+    expect(new Set(revisions).size).toBe(2);
+    expect(yield* Effect.forEach(buyers, save)).toEqual(revisions);
+  }),
+);
+
 it.effect("a guest who has already started paying keeps the original purchase", () =>
   Effect.gen(function* () {
     const { site, accept } = yield* setup();
@@ -435,6 +469,8 @@ it.effect("a personal discount belongs to the customer it was worked out for", (
     const changed = { ...request, recipientId: "newcomer" };
     expect(yield* site.prepare(changed)).toEqual({ status: "blocked", reason: "changed" });
     const claim = { buyer: owner.buyer, recipientId: "member", quoteId: member.id };
+    const elsewhere = { buyer: owner.buyer, customerId: "member", quoteId: member.id };
+    expect(yield* accept(elsewhere)).toEqual({ status: "changed" });
     expect(yield* accept({ ...claim, customerId: "newcomer" })).toEqual({ status: "changed" });
     expect(yield* accept(claim)).toEqual({ status: "accepted", quote: member });
   }),
@@ -467,6 +503,41 @@ it.effect("a delayed discount cannot issue a quote for a cart the buyer has sinc
     paused.resume();
     expect(yield* Fiber.join(preparation)).toEqual({ status: "blocked", reason: "changed" });
     expect((yield* ready(paused.site.prepare(request))).amount).toBe(900);
+  }),
+);
+
+it.effect("a preparation key belongs to one cart, as it was, and one customer", () =>
+  Effect.gen(function* () {
+    const { site } = yield* setup();
+    const revision = yield* saved(site.saveCart(cart));
+    const changed = { status: "blocked", reason: "changed" };
+    const request = { ...owner, idempotencyKey: "review", customerId: "member" };
+    yield* ready(site.prepare(request));
+    expect(yield* site.prepare({ ...request, recipientId: "member" })).toEqual(changed);
+    expect(yield* site.prepare({ ...request, customerId: "someone-else" })).toEqual(changed);
+    const second = { ...cart, cartId: "second", idempotencyKey: "second" };
+    yield* saved(site.saveCart(second));
+    expect(yield* site.prepare({ ...request, cartId: "second" })).toEqual(changed);
+    yield* saved(site.saveCart({ ...cart, revision, idempotencyKey: "same-again" }));
+    expect(yield* site.prepare(request)).toEqual(changed);
+    const later = { ...request, idempotencyKey: "later" };
+    yield* ready(site.prepare(later));
+    yield* TestClock.adjust("15 minutes");
+    expect(yield* site.prepare(later)).toEqual(changed);
+  }),
+);
+
+it.effect("a delayed discount cannot issue a quote for a cart that has just been bought", () =>
+  Effect.gen(function* () {
+    const { site, accept } = yield* setup();
+    yield* saved(site.saveCart(cart));
+    const quote = yield* ready(site.prepare(owner));
+    const paused = pauseDiscount();
+    const preparation = yield* Effect.forkChild(paused.site.prepare(owner));
+    yield* Effect.promise(() => paused.calculating);
+    expect((yield* accept({ buyer: owner.buyer, quoteId: quote.id })).status).toBe("accepted");
+    paused.resume();
+    expect(yield* Fiber.join(preparation)).toEqual({ status: "blocked", reason: "changed" });
   }),
 );
 

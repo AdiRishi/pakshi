@@ -144,3 +144,21 @@ it.effect(
       ]);
     }),
 );
+
+it.effect("goods from one sale cannot be returned against another", () =>
+  Effect.gen(function* () {
+    const { shop, payment } = yield* purchase();
+    yield* shop.settle(payment);
+    const other = { ...owner, buyer: "user:kim" };
+    yield* saved(shop.site.saveCart({ ...cart, buyer: other.buyer }));
+    const quote = yield* ready(shop.site.prepare(other));
+    const claim = { buyer: other.buyer, quoteId: quote.id };
+    expect((yield* shop.accept(claim)).status).toBe("accepted");
+    yield* shop.settle({ ...claim, checkoutId: "second", amount: 500, currency: "GBP" });
+    const returned = { quoteId: quote.id, idempotencyKey: "too-many", reason: "return" } as const;
+    expect(yield* shop.restock({ ...returned, lines: [{ ...map, quantity: 2 }] })).toEqual({
+      status: "conflict",
+    });
+    expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 1 }]);
+  }),
+);

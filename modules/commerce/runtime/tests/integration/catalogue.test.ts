@@ -1,7 +1,18 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { create, gift, price, product, saved, setup, stock, uk, variant } from "../store.ts";
+import {
+  create,
+  gift,
+  price,
+  product,
+  saved,
+  setup,
+  stock,
+  uk,
+  variant,
+  withAudio,
+} from "../store.ts";
 
 it.effect("only active offers with an exact market and currency appear in the shop", () =>
   Effect.gen(function* () {
@@ -82,6 +93,20 @@ it.effect("stock adjustments apply once and concurrent counts require the curren
   }),
 );
 
+it.effect("only goods have a stock count, and one card's credit is not another's", () =>
+  Effect.gen(function* () {
+    const { staff } = yield* setup();
+    yield* withAudio(staff);
+    expect(yield* staff.adjustStock({ ...stock, ...create("files"), variantId: "audio" })).toEqual({
+      status: "conflict",
+    });
+    const second = { ...gift, id: "card-2", idempotencyKey: "issue-2", code: "0".repeat(32) };
+    yield* saved(staff.issueGiftCard(gift));
+    yield* saved(staff.issueGiftCard({ ...second, amount: 50 }));
+    expect((yield* staff.overview()).giftCards).toMatchObject([{ balance: 300 }, { balance: 50 }]);
+  }),
+);
+
 it.effect(
   "gift card credit cannot be duplicated, overdrawn or read back as a redemption code",
   () =>
@@ -92,6 +117,8 @@ it.effect(
       expect(
         yield* staff.issueGiftCard({ ...gift, id: "other", idempotencyKey: "issue-2" }),
       ).toEqual({ status: "conflict" });
+      const past = { ...gift, id: "past", idempotencyKey: "past", code: "f".repeat(32) };
+      expect(yield* staff.issueGiftCard({ ...past, expiresAt: 0 })).toEqual({ status: "conflict" });
       const correction = {
         giftCardId: gift.id,
         revision,
@@ -102,6 +129,8 @@ it.effect(
       };
       expect(yield* staff.adjustGiftCard(correction)).toEqual({ status: "conflict" });
       yield* saved(staff.adjustGiftCard({ ...correction, delta: -100 }));
+      const stale = { ...correction, idempotencyKey: "again", delta: -50 };
+      expect(yield* staff.adjustGiftCard(stale)).toEqual({ status: "conflict" });
       const { giftCards } = yield* staff.overview();
       expect(giftCards).toMatchObject([{ active: false, balance: 200, available: 200 }]);
       expect(giftCards[0]).not.toHaveProperty("code");
