@@ -11,7 +11,7 @@ await test("moving an image to the root keeps the root filter distinct from all 
   assert.deepEqual(read({ folder: "" }), { folder: "" });
   assert.deepEqual(read({}), {});
   const update = Schema.is(MediaUpdate);
-  const asset = { version, alt: "A misty harbour", archived: false };
+  const asset = { id: version, version, alt: "A misty harbour", archived: false };
   assert.ok(update({ ...asset, folder: "" }));
   assert.ok(update({ ...asset, folder: "Walks/Île aux Cerfs" }));
   assert.ok(!update({ ...asset, folder: "Walks/../Private" }));

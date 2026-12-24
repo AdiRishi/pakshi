@@ -3,16 +3,15 @@ import * as Schema from "effect/Schema";
 import type * as Media from "./types.ts";
 
 export type * from "./types.ts";
-export type MediaConfig = Media.MediaConfig;
 export type MediaSize = Media.MediaSize;
 export type MediaVariant = Media.MediaVariant;
 export type MediaQuery = Media.MediaQuery;
+export type MediaView = Media.MediaView;
+export type MediaAsset = Media.MediaAsset;
+export type MediaPage = Media.MediaPage;
 export type MediaUpdate = Media.MediaUpdate;
+export type MediaUpdated = Media.MediaUpdated;
 export type MediaUpload = Media.MediaUpload;
-
-export const MediaConfig = Schema.Struct({
-  id: Schema.Literal("media"),
-}) satisfies Schema.Codec<MediaConfig>;
 
 export const MediaId = Schema.String.check(Schema.isUUID(4));
 export const MediaIds = Schema.Array(MediaId).check(Schema.isMaxLength(80));
@@ -44,12 +43,44 @@ export const MediaQuery = Schema.Struct({
   cursor: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(1024))),
 }) satisfies Schema.Codec<MediaQuery>;
 
+const view = {
+  id: MediaId,
+  width: dimension,
+  height: dimension,
+  alt,
+  variants: Schema.Array(MediaVariant),
+};
+export const MediaView = Schema.Struct(view) satisfies Schema.Codec<Media.MediaView>;
+
+export const MediaAsset = Schema.Struct({
+  ...view,
+  name: Schema.String,
+  folder: Schema.String,
+  createdAt: Schema.Int,
+  archived: Schema.Boolean,
+  bytes: Schema.Int,
+  type: Schema.String,
+  version: Schema.String,
+}) satisfies Schema.Codec<MediaAsset>;
+
+export const MediaPage = Schema.Struct({
+  items: Schema.Array(MediaAsset),
+  nextCursor: Schema.NullOr(Schema.String),
+  folders: Schema.Array(Schema.String),
+}) satisfies Schema.Codec<MediaPage>;
+
 export const MediaUpdate = Schema.Struct({
+  id: MediaId,
   version: MediaId,
   folder,
   alt,
   archived: Schema.Boolean,
 }) satisfies Schema.Codec<MediaUpdate>;
+
+export const MediaUpdated = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),
+  Schema.Struct({ status: Schema.Literal("conflict") }),
+]) satisfies Schema.Codec<MediaUpdated>;
 
 const file = Schema.instanceOf(File);
 const variant = file.check(Schema.makeFilter(({ size }) => size > 0 && size <= 2 * 1024 * 1024));
