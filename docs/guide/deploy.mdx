@@ -5,7 +5,7 @@ description: "Put the site online in the owner's Cloudflare account"
 
 Use this when the owner asks you to put the site online for the first time. If it's online already, follow [Change a live site](/guide/live-site).
 
-Pakshi can't take real payments yet. A site that sells can only go online as a test site, as described at the end of this page.
+Pakshi can't take real payments yet. A site that sells can go online with the test keys of a payment provider, as described in [Selling](/guide/selling#before-you-deploy).
 
 ## 1. Ask the owner
 
@@ -42,6 +42,8 @@ export PAKSHI_FORMS_PRACTICE_EMAIL=desk@clinic.example
 ```
 
 If one is missing, the deployment stops before anything goes online, and names it. You only set them once, because Pakshi keeps them. To clear one, deploy with an empty value, as in `PAKSHI_EMAIL_FROM= pnpm exec pakshi deploy …`.
+
+If you set a name that the site doesn't read, the deployment says so. For the settings of a payment provider, it stops. Check the spelling, and that the module is in `pakshi.config.ts`.
 
 ## 4. Write down where it runs
 

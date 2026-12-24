@@ -7,7 +7,7 @@ Use this when the site sells one or a few things at a price that rarely changes.
 
 If staff should set prices, if you can run out, or if people buy several things at once, read this page first and then [Shop](/guide/shop).
 
-**Pakshi can't take real payments yet.** Everything on this page works with simulated payments, on your computer and on a test site. Tell the owner before you start.
+**Pakshi can't take real payments yet.** On your computer and on a test site, payments are simulated. A real site works with the test keys of a payment provider only. Tell the owner before you start.
 
 ```sh
 pnpm add @pakshi/payments @pakshi/orders
@@ -315,7 +315,26 @@ Then press **Buy** again and close the payment page. The shop continues that sam
 
 ## Before you deploy
 
-A site that sells can only go online as a test site, with `--simulate-email`. Payments are simulated there too. [Deploy](/guide/deploy#try-it-on-a-test-site-first) says how.
+**A test site** needs nothing more, because it simulates payments. [Deploy](/guide/deploy#try-it-on-a-test-site-first) says how to make one.
+
+**A real site** needs a payment provider, such as Stripe. Add the package `@pakshi/stripe` and name it:
+
+```diff title="pakshi.config.ts" stripe
++import { stripe } from "@pakshi/stripe";
+ import { defineSite } from "pakshi";
+@@
+-    checkout: checkout({ offers, tax, returnPath: "/order" }),
++    stripe: stripe({ currencies: ["GBP"] }),
++    checkout: checkout({ providers: ["stripe"], offers, tax, returnPath: "/order" }),
+```
+
+In Stripe's test mode, the owner creates a key and a webhook. The webhook's address is `https://<name>-runtime.<account>.workers.dev/webhooks/payments/stripe`, where `<name>` is the name of the site. Stripe asks which events to send there. Choose all those that start with `checkout.session.`, `refund.` and `charge.dispute.`, and `charge.refunded`. Set these where you run the deployment:
+
+- `PAKSHI_STRIPE_MERCHANT` is the ID of the Stripe account.
+- `PAKSHI_STRIPE_SECRET_KEY` is the test key. It starts with `sk_test_` or `rk_test_`.
+- `PAKSHI_STRIPE_WEBHOOK_SECRET` is the secret that Stripe shows for the webhook.
+
+The deployment tries the key before the site goes online, and stops if it doesn't work. Nobody can read the key back later. Your computer still simulates payments. [Payment providers](/capabilities/payments) covers Razorpay and MIPS, and how to change a key or an account.
 
 ## If your case differs
 
