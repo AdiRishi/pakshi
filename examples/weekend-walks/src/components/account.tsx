@@ -99,7 +99,7 @@ function Setting({
   );
 }
 
-type Change = "password" | "set-up" | "replace-codes" | "recover-codes" | "turn-off";
+type Change = "password" | "set-up" | "replace-codes" | "turn-off";
 type Outcome = "passwordSaved" | "twoStepEnabled" | "codesReplaced" | "twoStepDisabled";
 
 export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps) {
@@ -178,7 +178,7 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
               <PasswordForm
                 {...shared}
                 email={visitor.email}
-                asksForFactor={security.mfaEnabled}
+                replaces={security.passwordEnabled}
                 onSaved={() => finish("passwordSaved", { passwordEnabled: true })}
               />
             )}
@@ -216,24 +216,22 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
             {change === "set-up" && (
               <TwoStepSetup
                 {...shared}
+                asksForPassword={security.passwordEnabled}
                 onEnabled={() => setSecurity({ ...security, mfaEnabled: true })}
-                onCodesLost={() => {
-                  setSecurity({ ...security, mfaEnabled: true });
-                  open("recover-codes");
-                }}
                 onSaved={() => finish("twoStepEnabled")}
               />
             )}
-            {(change === "replace-codes" || change === "recover-codes") && (
+            {change === "replace-codes" && (
               <ReplaceBackupCodes
                 {...shared}
-                codesLost={change === "recover-codes"}
+                asksForPassword={security.passwordEnabled}
                 onSaved={() => finish("codesReplaced")}
               />
             )}
             {change === "turn-off" && (
               <TurnOffTwoStep
                 {...shared}
+                asksForPassword={security.passwordEnabled}
                 onTurnedOff={() => finish("twoStepDisabled", { mfaEnabled: false })}
               />
             )}

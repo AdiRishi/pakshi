@@ -1,7 +1,7 @@
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { AccountMessages, ProblemMessage } from "../account-messages";
-import { refusal } from "../auth";
+import { type Factor, refusal } from "../auth";
 
 export interface Problem {
   field: string;
@@ -41,7 +41,7 @@ export function useAttempt<Action extends string>({
         if (reason === "invalid") refusals.onInvalid?.();
         setProblem({
           field: refusals.field,
-          message: reason === "throttled" ? reason : refusals[reason],
+          message: reason === "throttled" || reason === "stale" ? reason : refusals[reason],
           wrongEntry: reason === "invalid",
         });
       })
@@ -195,30 +195,17 @@ export function PasswordField({ onChange, ...props }: TypedFieldProps) {
   );
 }
 
-/** Proof of the second step. The kind doubles as the id of the field that takes it. */
-export interface Factor {
-  kind: "app-code" | "backup-code";
-  value: string;
-}
-
 export const noFactor: Factor = { kind: "app-code", value: "" };
 
 /** Reads the code as the server expects it, or returns null until it's all there. */
-export function readFactor({ kind, value }: Factor) {
-  if (kind === "app-code") return value.length === 6 ? value : null;
-  const groups = value
-    .toLowerCase()
-    .replace(/[^a-z0-9]/gu, "")
-    .match(/^(.{6})(.{6})(.{6})$/u);
-  return groups && groups.slice(1).join("-");
+export function readFactor({ kind, value }: Factor): Factor | null {
+  if (kind === "app-code") return value.length === 6 ? { kind, value } : null;
+  const halves = /^(.{5})(.{5})$/u.exec(value.replace(/[^a-z0-9]/giu, ""));
+  return halves && { kind, value: `${halves[1]}-${halves[2]}` };
 }
 
 export function factorIncomplete({ kind }: Factor): ProblemMessage {
   return kind === "app-code" ? "codeIncomplete" : "backupCodeIncomplete";
-}
-
-export function factorRefused({ kind }: Factor): ProblemMessage {
-  return kind === "app-code" ? "appCodeRefused" : "backupCodeRefused";
 }
 
 interface FactorFieldProps {
@@ -226,27 +213,16 @@ interface FactorFieldProps {
   onChange: (factor: Factor) => void;
   pending: boolean;
   problem: Problem | null;
-  takesFocus?: boolean;
-  hint?: string;
   t: AccountMessages;
 }
 
-export function FactorField({
-  factor,
-  onChange,
-  pending,
-  problem,
-  takesFocus = false,
-  hint,
-  t,
-}: FactorFieldProps) {
-  const [switched, setSwitched] = useState(false);
+export function FactorField({ factor, onChange, pending, problem, t }: FactorFieldProps) {
   const shared = {
     id: factor.kind,
     value: factor.value,
     readOnly: pending,
     problem,
-    takesFocus: takesFocus || switched,
+    takesFocus: true,
     t,
   };
   const usesApp = factor.kind === "app-code";
@@ -257,7 +233,7 @@ export function FactorField({
           {...shared}
           key="app-code"
           label={t.appCode}
-          hint={hint}
+          hint={t.factorHint}
           onChange={(value) => onChange({ kind: "app-code", value })}
         />
       ) : (
@@ -277,10 +253,7 @@ export function FactorField({
       <TextButton
         pending={pending}
         className="mt-1"
-        onClick={() => {
-          setSwitched(true);
-          onChange({ kind: usesApp ? "backup-code" : "app-code", value: "" });
-        }}
+        onClick={() => onChange({ kind: usesApp ? "backup-code" : "app-code", value: "" })}
       >
         {usesApp ? t.useBackupCode : t.useAppCode}
       </TextButton>

@@ -1,5 +1,5 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { type AccountMessages, accountMessages } from "../account-messages";
 import {
@@ -12,31 +12,92 @@ import {
   turnOffTwoStep,
 } from "../auth";
 import type { Locale } from "../locale";
-import {
-  CodeField,
-  FactorField,
-  QuietButton,
-  factorIncomplete,
-  factorRefused,
-  noFactor,
-  readFactor,
-  useAttempt,
-} from "./account-fields";
+import { CodeField, PasswordField, QuietButton, useAttempt } from "./account-fields";
 import { AccountForm, StepTitle } from "./account-form";
 import { Button } from "./button";
-import { RequestSecurityCode, ResendSecurityCode } from "./security-code";
 import { Stop } from "./stop";
 
 interface ChangeProps {
   locale: Locale;
+  asksForPassword: boolean;
   onCancel: () => void;
   onSignedOut: () => void;
 }
 
-/** The reply to a one-use code can be lost after the server made the change. */
+/** The reply can be lost after the server made the change. */
 async function reachedAnyway(error: Error, mfaEnabled: boolean) {
   if (refusal(error) !== "unavailable") return false;
   return (await getSecurity()).mfaEnabled === mfaEnabled;
+}
+
+interface ConfirmChangeProps extends ChangeProps {
+  submit: string;
+  submitting: string;
+  change: (password?: string) => Promise<void>;
+  children?: ReactNode;
+}
+
+/** Asks for the password, if there is one, before a change to two-step sign-in. */
+function ConfirmChange({
+  locale,
+  asksForPassword,
+  onCancel,
+  onSignedOut,
+  submit,
+  submitting,
+  change,
+  children,
+}: ConfirmChangeProps) {
+  const t = accountMessages[locale];
+  const [password, setPassword] = useState("");
+  const { pending, problem, attempt, reject } = useAttempt<"change">({ onSignedOut });
+
+  function confirm() {
+    if (asksForPassword && !password) return reject("current-password", "passwordMissing");
+    attempt(
+      "change",
+      {
+        field: "current-password",
+        invalid: "passwordWrong",
+        unavailable: "twoStepUnconfirmed",
+        onInvalid: () => setPassword(""),
+      },
+      () => change(asksForPassword ? password : undefined),
+    );
+  }
+
+  return (
+    <AccountForm
+      onSubmit={confirm}
+      onCancel={onCancel}
+      pending={pending !== null}
+      submit={pending ? submitting : submit}
+      t={t}
+    >
+      {children}
+      {asksForPassword ? (
+        <div className="mt-5 max-w-[26rem]">
+          <PasswordField
+            id="current-password"
+            autoComplete="current-password"
+            label={t.currentPassword}
+            value={password}
+            readOnly={pending !== null}
+            onChange={setPassword}
+            problem={problem}
+            takesFocus
+            t={t}
+          />
+        </div>
+      ) : (
+        problem && (
+          <p role="alert" className="mt-2 font-medium text-red-800">
+            {t.problems[problem.message]}
+          </p>
+        )
+      )}
+    </AccountForm>
+  );
 }
 
 function CopyButton({ text, label, t }: { text: string; label: string; t: AccountMessages }) {
@@ -108,7 +169,7 @@ const drawQrCode = createClientOnlyFn(async (text: string) => {
   };
 });
 
-function SetupKey({ uri, secret, t }: Authenticator & { t: AccountMessages }) {
+function SetupKey({ uri, secret, t }: Omit<Authenticator, "backupCodes"> & { t: AccountMessages }) {
   const [qr, setQr] = useState<Awaited<ReturnType<typeof drawQrCode>> | "drawing" | "failed">(
     "drawing",
   );
@@ -155,42 +216,16 @@ function SetupKey({ uri, secret, t }: Authenticator & { t: AccountMessages }) {
 
 interface TwoStepSetupProps extends ChangeProps {
   onEnabled: () => void;
-  onCodesLost: () => void;
   onSaved: () => void;
 }
 
-export function TwoStepSetup({
-  locale,
-  onCancel,
-  onSignedOut,
-  onEnabled,
-  onCodesLost,
-  onSaved,
-}: TwoStepSetupProps) {
+export function TwoStepSetup({ onEnabled, onSaved, ...change }: TwoStepSetupProps) {
+  const { locale, onCancel, onSignedOut } = change;
   const t = accountMessages[locale];
-  const [sent, setSent] = useState(false);
-  const [emailedCode, setEmailedCode] = useState("");
-  const [expired, setExpired] = useState(false);
   const [authenticator, setAuthenticator] = useState<Authenticator | null>(null);
   const [appCode, setAppCode] = useState("");
-  const [codes, setCodes] = useState<string[] | null>(null);
-  const { pending, problem, attempt, reject } = useAttempt<"verify" | "confirm">({
-    onSignedOut,
-  });
-
-  function verify() {
-    if (emailedCode.length !== 6) return reject("security-code", "codeIncomplete");
-    attempt(
-      "verify",
-      {
-        field: "security-code",
-        invalid: "codeInvalid",
-        unavailable: "changeUnconfirmed",
-        onInvalid: () => setEmailedCode(""),
-      },
-      async () => setAuthenticator(await startTwoStep(emailedCode)),
-    );
-  }
+  const [enabled, setEnabled] = useState(false);
+  const { pending, problem, attempt, reject } = useAttempt<"confirm">({ onSignedOut });
 
   function confirm() {
     if (appCode.length !== 6) return reject("app-code", "codeIncomplete");
@@ -199,89 +234,43 @@ export function TwoStepSetup({
       {
         field: "app-code",
         invalid: "appCodeRefused",
-        unavailable: "factorUnconfirmed",
+        unavailable: "twoStepUnconfirmed",
         onInvalid: () => setAppCode(""),
       },
       async () => {
-        let confirmed;
         try {
-          confirmed = await confirmTwoStep(appCode);
+          await confirmTwoStep(appCode);
         } catch (error) {
           if (!(error instanceof Error) || !(await reachedAnyway(error, true))) throw error;
-          return onCodesLost();
         }
-        if (!confirmed) {
-          if ((await getSecurity()).mfaEnabled) return onCodesLost();
-          setExpired(true);
-        } else {
-          setCodes(confirmed);
-          onEnabled();
-        }
-        setAuthenticator(null);
+        setEnabled(true);
+        onEnabled();
       },
     );
   }
 
-  if (expired)
-    return (
-      <div>
-        <p role="alert">{t.setupExpired}</p>
-        <QuietButton className="mt-4" onClick={onCancel}>
-          {t.cancel}
-        </QuietButton>
-      </div>
-    );
-  const verified = authenticator !== null || codes !== null;
   return (
     <ol className="route trail sign-in">
-      <Stop state={verified ? "passed" : "here"}>
-        <StepTitle>{t.checkEmail}</StepTitle>
-        {!verified && !sent && (
-          <RequestSecurityCode
-            purpose="enroll"
-            locale={locale}
-            onSent={() => setSent(true)}
-            onCancel={onCancel}
-            onSignedOut={onSignedOut}
-          />
-        )}
-        {!verified && sent && (
-          <AccountForm
-            onSubmit={verify}
-            onCancel={onCancel}
-            pending={pending !== null}
-            submit={pending ? t.checking : t.continue}
-            t={t}
+      <Stop state={authenticator ? "passed" : "here"}>
+        <StepTitle>{t.checkIdentity}</StepTitle>
+        {!authenticator && (
+          <ConfirmChange
+            {...change}
+            submit={t.continue}
+            submitting={t.checking}
+            change={async (password) => setAuthenticator(await startTwoStep(password))}
           >
-            <div className="mt-4 max-w-[26rem]">
-              <CodeField
-                id="security-code"
-                label={t.emailedCode}
-                value={emailedCode}
-                readOnly={pending !== null}
-                onChange={setEmailedCode}
-                problem={problem}
-                takesFocus
-                t={t}
-              />
-              <ResendSecurityCode
-                purpose="enroll"
-                locale={locale}
-                busy={pending !== null}
-                onSent={() => setEmailedCode("")}
-                onSignedOut={onSignedOut}
-              />
-            </div>
-          </AccountForm>
+            <p className="mt-1">{t.setUpHint}</p>
+          </ConfirmChange>
         )}
       </Stop>
-      <Stop state={codes ? "passed" : authenticator ? "here" : "ahead"}>
-        {authenticator || codes ? (
-          <StepTitle takesFocus={authenticator !== null}>{t.linkApp}</StepTitle>
+      <Stop state={enabled ? "passed" : authenticator ? "here" : "ahead"}>
+        {authenticator ? (
+          <StepTitle takesFocus={!enabled}>{t.linkApp}</StepTitle>
         ) : (
           <p>{t.linkApp}</p>
         )}
-        {authenticator && (
+        {authenticator && !enabled && (
           <AccountForm
             onSubmit={confirm}
             onCancel={onCancel}
@@ -289,7 +278,7 @@ export function TwoStepSetup({
             submit={pending ? t.turningOn : t.turnOn}
             t={t}
           >
-            <SetupKey {...authenticator} t={t} />
+            <SetupKey uri={authenticator.uri} secret={authenticator.secret} t={t} />
             <div className="max-w-[26rem]">
               <CodeField
                 id="app-code"
@@ -304,12 +293,12 @@ export function TwoStepSetup({
           </AccountForm>
         )}
       </Stop>
-      <Stop state={codes ? "here" : "ahead"}>
-        {codes ? (
+      <Stop state={enabled ? "here" : "ahead"}>
+        {authenticator && enabled ? (
           <>
             <StepTitle takesFocus>{t.saveBackupCodes}</StepTitle>
             <p className="mt-1">{t.backupCodesHint}</p>
-            <BackupCodes codes={codes} onSaved={onSaved} t={t} />
+            <BackupCodes codes={authenticator.backupCodes} onSaved={onSaved} t={t} />
           </>
         ) : (
           <p>{t.saveBackupCodes}</p>
@@ -319,39 +308,9 @@ export function TwoStepSetup({
   );
 }
 
-interface ReplaceBackupCodesProps extends ChangeProps {
-  /** Setup finished, but its reply never showed the visitor their first codes. */
-  codesLost: boolean;
-  onSaved: () => void;
-}
-
-export function ReplaceBackupCodes({
-  locale,
-  codesLost,
-  onCancel,
-  onSignedOut,
-  onSaved,
-}: ReplaceBackupCodesProps) {
-  const t = accountMessages[locale];
-  const [factor, setFactor] = useState(noFactor);
+export function ReplaceBackupCodes({ onSaved, ...change }: ChangeProps & { onSaved: () => void }) {
+  const t = accountMessages[change.locale];
   const [codes, setCodes] = useState<string[] | null>(null);
-  const { pending, problem, attempt, reject } = useAttempt<"replace">({ onSignedOut });
-
-  function replace() {
-    const proof = readFactor(factor);
-    if (!proof) return reject(factor.kind, factorIncomplete(factor));
-    attempt(
-      "replace",
-      {
-        field: factor.kind,
-        invalid: factorRefused(factor),
-        unavailable: "factorUnconfirmed",
-        onInvalid: () => setFactor({ ...factor, value: "" }),
-      },
-      async () => setCodes(await replaceBackupCodes(proof)),
-    );
-  }
-
   return (
     <ol className="route trail sign-in">
       <Stop state="here">
@@ -362,88 +321,44 @@ export function ReplaceBackupCodes({
             <BackupCodes codes={codes} onSaved={onSaved} t={t} />
           </>
         ) : (
-          <AccountForm
-            onSubmit={replace}
-            onCancel={onCancel}
-            pending={pending !== null}
-            submit={pending ? t.makingCodes : t.makeCodes}
-            t={t}
+          <ConfirmChange
+            {...change}
+            submit={t.makeCodes}
+            submitting={t.makingCodes}
+            change={async (password) => setCodes(await replaceBackupCodes(password))}
           >
-            <p className="mt-1 mb-5">{codesLost ? t.codesLost : t.replaceCodesHint}</p>
-            <div className="max-w-[26rem]">
-              <FactorField
-                factor={factor}
-                onChange={setFactor}
-                pending={pending !== null}
-                problem={problem}
-                t={t}
-              />
-            </div>
-          </AccountForm>
+            <p className="mt-1">{t.replaceCodesHint}</p>
+          </ConfirmChange>
         )}
       </Stop>
     </ol>
   );
 }
 
-interface TurnOffTwoStepProps extends ChangeProps {
-  onTurnedOff: () => void;
-}
-
 export function TurnOffTwoStep({
-  locale,
-  onCancel,
-  onSignedOut,
   onTurnedOff,
-}: TurnOffTwoStepProps) {
-  const t = accountMessages[locale];
-  const [factor, setFactor] = useState(noFactor);
-  const { pending, problem, attempt, reject } = useAttempt<"turn-off">({ onSignedOut });
-
-  function turnOff() {
-    const proof = readFactor(factor);
-    if (!proof) return reject(factor.kind, factorIncomplete(factor));
-    attempt(
-      "turn-off",
-      {
-        field: factor.kind,
-        invalid: factorRefused(factor),
-        unavailable: "factorUnconfirmed",
-        onInvalid: () => setFactor({ ...factor, value: "" }),
-      },
-      async () => {
-        try {
-          await turnOffTwoStep(proof);
-        } catch (error) {
-          if (!(error instanceof Error) || !(await reachedAnyway(error, false))) throw error;
-        }
-        onTurnedOff();
-      },
-    );
-  }
-
+  ...change
+}: ChangeProps & { onTurnedOff: () => void }) {
+  const t = accountMessages[change.locale];
   return (
     <ol className="route trail sign-in">
       <Stop state="here">
         <StepTitle>{t.confirmTurnOff}</StepTitle>
-        <AccountForm
-          onSubmit={turnOff}
-          onCancel={onCancel}
-          pending={pending !== null}
-          submit={pending ? t.turningOff : t.turnOff}
-          t={t}
+        <ConfirmChange
+          {...change}
+          submit={t.turnOff}
+          submitting={t.turningOff}
+          change={async (password) => {
+            try {
+              await turnOffTwoStep(password);
+            } catch (error) {
+              if (!(error instanceof Error) || !(await reachedAnyway(error, false))) throw error;
+            }
+            onTurnedOff();
+          }}
         >
-          <p className="mt-1 mb-5">{t.turnOffHint}</p>
-          <div className="max-w-[26rem]">
-            <FactorField
-              factor={factor}
-              onChange={setFactor}
-              pending={pending !== null}
-              problem={problem}
-              t={t}
-            />
-          </div>
-        </AccountForm>
+          <p className="mt-1">{t.turnOffHint}</p>
+        </ConfirmChange>
       </Stop>
     </ol>
   );

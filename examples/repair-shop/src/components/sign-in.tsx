@@ -1,7 +1,7 @@
 import { useHydrated } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import { requestCode, signInProblem, verifyCode } from "../sign-in";
+import { visitors } from "../sign-in";
 
 export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const hydrated = useHydrated();
@@ -16,14 +16,28 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     if (step === "code") input.current?.focus();
   }, [step]);
 
+  const isEmail = step === "email";
+
   async function proceed() {
-    if (step === "email") {
-      await requestCode(email);
-      setStep("code");
-    } else {
-      await verifyCode(email, code);
-      await onSignedIn();
+    const { error } = isEmail
+      ? await visitors.emailOtp.sendVerificationOtp({ email, type: "sign-in" })
+      : await visitors.signIn.emailOtp({ email, otp: code });
+    if (error?.status === 429) return "Too many attempts. Wait five minutes, then try again.";
+    if (error && error.status < 500) {
+      return isEmail
+        ? "Check your email address, then try again."
+        : "That code is wrong or has expired. Check it, or use a new one.";
     }
+    if (error) throw new Error(error.message);
+    if (isEmail) setStep("code");
+    else await onSignedIn();
+    return "";
+  }
+
+  function settle(found: string) {
+    setProblem(found);
+    if (found) input.current?.focus();
+    setPending(false);
   }
 
   function submit() {
@@ -31,21 +45,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     setPending(true);
     setProblem("");
     proceed()
-      .catch((error: Error) => {
-        setProblem(
-          signInProblem(
-            error,
-            step === "email"
-              ? "Check your email address, then try again."
-              : "That code is wrong or has expired. Check it, or use a new one.",
-          ),
-        );
-        input.current?.focus();
-      })
-      .finally(() => setPending(false));
+      .then(settle)
+      .catch(() => settle("We could not reach sign-in. Check your connection and try again."));
   }
 
-  const isEmail = step === "email";
   return (
     <form
       method="post"
