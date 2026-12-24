@@ -1,5 +1,15 @@
 import { InvalidRelease, type Database, type DatabaseError, type Statement } from "@pakshi/runtime";
-import { defaultOf, isScalarValue, validateValues, type Field, type Value } from "@repo/fields";
+import {
+  blocksIn,
+  defaultOf,
+  isGroup,
+  isScalarValue,
+  validateValues,
+  type Field,
+  type Fields,
+  type Value,
+  type Values,
+} from "@repo/fields";
 import type { Scalar, UniqueRule } from "@repo/fields/site";
 import {
   and,
@@ -52,6 +62,11 @@ export interface Layout {
   readonly only?: SQL;
   /** Whether an index can enforce a unique rule. Otherwise the module checks it on each write. */
   readonly enforced: boolean;
+  /**
+   * Whether writes keep the values of fields inside a group or a block that a release does not
+   * have. Those fields can then be renamed with a key, or hidden by a rollback.
+   */
+  readonly keepsNested: boolean;
 }
 
 /** What decides whether a stored value still means the same. Labels and rules do not. */
@@ -291,7 +306,7 @@ export function refuse(message: string) {
 }
 
 export const disappeared = (collection: string, name: string, total: number) =>
-  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name}" on the new one. Otherwise restore it.`;
+  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name.split(".").at(-1)}" on the new one. Otherwise restore it.`;
 
 export const collectionDisappeared = (collection: string, total: number) =>
   `The collection ${collection} disappeared. Records stored: ${total}. Restore the collection.`;
@@ -303,16 +318,51 @@ export const refusesStored = (path: string, total: number, detail = "") =>
 export const changesMeaning = (before: Field, after: Field) =>
   JSON.stringify(meaning(before)) !== JSON.stringify(meaning(after));
 
+interface Shown {
+  readonly value: Value;
+  readonly hidden: ReadonlySet<string>;
+}
+
+/** Separates a stored value from the parts that its field no longer has, named by their paths. */
+export function withoutHidden(field: Field, value: Value): Shown {
+  const hidden = new Set<string>();
+  function visit(field: Field, value: Value, path: string): Value {
+    if (field.type === "group" && isGroup(value)) return visitAll(field.fields, value, path);
+    if (field.type !== "blocks") return value;
+    return blocksIn(value).map((block) => {
+      const members = Object.hasOwn(field.blocks, block.type)
+        ? field.blocks[block.type]
+        : undefined;
+      return members
+        ? { ...block, data: visitAll(members, block.data, `${path}.${block.type}`) }
+        : block;
+    });
+  }
+  function visitAll(fields: Fields, values: Values, path: string): Values {
+    return Object.fromEntries(
+      Object.entries(values).flatMap(([name, value]) => {
+        const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+        if (field) return [[name, visit(field, value, `${path}.${name}`)]];
+        hidden.add(`${path}.${name}`);
+        return [];
+      }),
+    );
+  }
+  return { value: visit(field, value, ""), hidden };
+}
+
 /** Checks every stored value as a write would. An empty value counts as missing. */
 const checkValues = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   { table, rowId }: CollectionTable,
   { field, column }: FieldColumn,
+  keepsNested: boolean,
 ) {
   const decode = (value: string | number): Value =>
     storage(field) === "JSON" ? JSON.parse(String(value)) : value;
   const size = 500;
   const refused: Value[] = [];
+  const hidden = new Map<string, number>();
   let empty = 0;
   let last = "";
   for (;;) {
@@ -324,22 +374,32 @@ const checkValues = Effect.fnUntraced(function* (
         .orderBy(asc(rowId))
         .limit(size),
     );
-    for (const { value } of rows) {
-      const errors = validateValues({ value: field }, { value }, true);
+    for (const { value: stored } of rows) {
+      const read = keepsNested ? withoutHidden(field, stored) : { value: stored, hidden: [] };
+      for (const path of read.hidden) hidden.set(path, (hidden.get(path) ?? 0) + 1);
+      const errors = validateValues({ value: field }, { value: read.value }, true);
       if (errors.value === "required") empty += 1;
-      else if (Object.keys(errors).length) refused.push(value);
+      else if (Object.keys(errors).length) refused.push(stored);
     }
-    if (rows.length < size) return { empty, refused };
+    if (rows.length < size) return { empty, refused, hidden };
     last = rows.at(-1)?.id ?? last;
   }
 });
+
+/** What a missing value in a required field is stored as, when a release fills it in. */
+export function presetFor(before: Field | undefined, field: Field) {
+  // What the live release reads for these records, if this one still accepts it.
+  const earlier = before?.required ? defaultOf(before) : undefined;
+  return earlier !== undefined && isScalarValue(field, earlier) ? earlier : defaultOf(field);
+}
 
 /** Refuses values the release cannot hold. Returns the defaults that stored records need. */
 const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
   target: CollectionTable,
   stored: ReadonlyMap<string, Field>,
-  only: SQL | undefined,
+  { only, keepsNested }: Layout,
+  hides: boolean,
 ) {
   const { db, run } = database;
   const { collection, table, rowId } = target;
@@ -355,10 +415,15 @@ const checkFields = Effect.fnUntraced(function* (
     const isColumn = "column" in entry;
     const changed = before && changesMeaning(before, field);
     const tightened = before && field.required && !before.required;
-    const { empty, refused } =
-      isColumn && (changed || tightened)
-        ? yield* checkValues(database, target, entry)
-        : { empty: 0, refused: [] };
+    // A rollback can have hidden parts that neither definition mentions.
+    const mayHide =
+      before && keepsNested && !hides && (field.type === "group" || field.type === "blocks");
+    const { empty, refused, hidden } =
+      isColumn && (changed || tightened || mayHide)
+        ? yield* checkValues(database, target, entry, keepsNested)
+        : { empty: 0, refused: [], hidden: new Map<string, number>() };
+    const [lost] = hides ? [] : hidden;
+    if (lost) return yield* refuse(disappeared(collection, name + lost[0], lost[1]));
     if (refused.length) {
       const removed =
         before?.type === "select"
@@ -386,10 +451,7 @@ const checkFields = Effect.fnUntraced(function* (
           .where(and(before && absent, only)),
       );
       const absences = row?.total ?? 0;
-      // What the live release reads for these records, if this one still accepts it.
-      const earlier = before?.required ? defaultOf(before) : undefined;
-      const kept = earlier !== undefined && isScalarValue(field, earlier);
-      const preset = kept ? earlier : defaultOf(field);
+      const preset = presetFor(before, field);
       if (absences && preset !== undefined) filled.set(key, preset);
       const missing = preset === undefined ? empty + absences : empty;
       if (missing)
@@ -490,7 +552,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
     const isNew = !present.has(target.tableName);
     const filled = isNew
       ? new Map<string, Value>()
-      : yield* checkFields(database, target, stored, layout.only);
+      : yield* checkFields(database, target, stored, layout, hides);
     if (isNew) execute(createTable(target, layout));
     else {
       const current = new Set([...columns.values(), ...links.values()].map(({ key }) => key));

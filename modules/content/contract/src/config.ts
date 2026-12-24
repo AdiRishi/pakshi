@@ -1,4 +1,4 @@
-import { checkFields, checkGroups, checkNames, defaultOf, hasMediaFields } from "@repo/fields";
+import { checkFields, checkGroups, checkNames, hasMediaFields } from "@repo/fields";
 
 import type { ContentOptions } from "./types.ts";
 
@@ -18,16 +18,8 @@ export function checkContent(
   for (const [name, { fields, indexes }] of Object.entries(collections)) {
     if (reserved.includes(name))
       throw new Error(`Rename the collection "${name}". The SDK uses that name.`);
-    checkFields(fields, name, { collections: names });
+    checkFields(fields, name, { collections: names, nestedKeys: true });
     checkGroups(fields, name, indexes);
-    for (const [field, definition] of Object.entries(fields)) {
-      if (defaultOf(definition) !== undefined)
-        throw new Error(`${name}.${field} cannot have a default, because Content does not use it.`);
-      if (definition.readOnly)
-        throw new Error(
-          `${name}.${field} cannot be readOnly. Remove readOnly, or remove publishing: true from ${name}.`,
-        );
-    }
     if (!hasMedia && hasMediaFields(fields))
       throw new Error(
         `${name} has an image field, which needs Media. Add media() from @pakshi/media to modules in pakshi.config.ts.`,

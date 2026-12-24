@@ -15,7 +15,14 @@ import {
   translations,
   type Live,
 } from "./tables.js";
-import { digest, fromStored, liveValues, storedNames } from "./values.js";
+import {
+  digest,
+  fieldsVersion,
+  fromStored,
+  liveValues,
+  requiredDefaults,
+  storedNames,
+} from "./values.js";
 
 type Query = Database["Service"]["db"];
 
@@ -33,17 +40,23 @@ export const draftValues = ({ entry, translation }: Snapshot): Values => ({
   ...translation,
 });
 
+/** The draft as the site's fields show it now. */
+export const shownValues = (fields: Fields, snapshot: Snapshot): Values => ({
+  ...requiredDefaults(fields),
+  ...fromStored(fields, draftValues(snapshot)),
+});
+
 /**
  * Changes when the draft does, and also when the site's fields do. Staff then review the
  * fields they actually see.
  */
-export function versionOf({ entry }: Pick<Snapshot, "entry">, locale: string, fields: Fields) {
-  const names = Object.keys(fields);
-  const shown = storedNames(fields).map((key, index) => [names[index], key]);
-  return digest(
-    JSON.stringify([entry.version, locale, shown.sort(([a = ""], [b = ""]) => (a < b ? -1 : 1))]),
-  );
-}
+export const versionOf = Effect.fnUntraced(function* (
+  { entry }: Pick<Snapshot, "entry">,
+  locale: string,
+  fields: Fields,
+) {
+  return yield* digest(JSON.stringify([entry.version, locale, yield* fieldsVersion(fields)]));
+});
 
 /** Loads the collection with every field it has stored, or nothing if it has stored none. */
 export const loadStored = Effect.fnUntraced(function* (
@@ -163,7 +176,7 @@ export const toDraft = Effect.fnUntraced(function* (
     updatedAt,
     scheduledAt: schedule?.dueAt ?? null,
     version: yield* versionOf(snapshot, locale, fields),
-    data: fromStored(fields, draftValues(snapshot)),
+    data: shownValues(fields, snapshot),
     live: live && {
       collection,
       id,
@@ -174,7 +187,10 @@ export const toDraft = Effect.fnUntraced(function* (
   };
 });
 
-/** Newest change first. A search looks through every value of the draft, however deep. */
+/**
+ * Newest change first. A search looks through every value of the draft, however deep, but not
+ * at the ID and the type of a block.
+ */
 export const listDrafts = Effect.fnUntraced(function* (
   database: Database["Service"],
   collection: string,
@@ -192,7 +208,8 @@ export const listDrafts = Effect.fnUntraced(function* (
   const shown = valuesOf(storedNames(fields));
   const mentions = (values: typeof entries.shared | typeof translations.data) =>
     sql`EXISTS (SELECT 1 FROM json_each(${values}) AS field, json_tree(json_quote(field.value)) AS part
-      WHERE field.key IN ${shown} AND instr(lower(part.atom), lower(${search})))`;
+      WHERE field.key IN ${shown} AND instr(lower(part.atom), lower(${search}))
+        AND NOT (part.key IN ('id', 'type') AND part.path GLOB '*]'))`;
   const { rows: page, nextCursor } = yield* readPage(
     database,
     { order, query: [collection, locale, search], cursor, limit },

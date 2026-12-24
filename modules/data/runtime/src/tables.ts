@@ -78,6 +78,7 @@ export const layout = (tables: Tables): Layout => ({
   record: "id",
   within: () => [],
   enforced: true,
+  keepsNested: false,
 });
 
 export function queryable(target: CollectionTable): Queryable {

@@ -90,6 +90,33 @@ export type Change =
   /** The key of a site's own draft already belongs to this one. */
   | { readonly status: "exists"; readonly draft: Draft };
 
+/** Deleting an entry is refused while visitors can see it or something still points at it. */
+export type Deletion =
+  | { readonly status: "deleted" | "conflict" | "missing" }
+  | { readonly status: "live"; readonly locales: readonly string[] }
+  | {
+      readonly status: "referenced";
+      /** Up to 10 entries whose draft, schedule or live page points at this one. */
+      readonly by: readonly {
+        readonly collection: string;
+        readonly id: string;
+        readonly title: string;
+      }[];
+    };
+
+/** What a staff client needs to build its forms. */
+export type StaffConfig = Omit<ContentOptions, "collections"> & {
+  readonly collections: Readonly<
+    Record<
+      string,
+      Collection & {
+        /** Send it back with every change, so a form that shows other fields is refused. */
+        readonly fieldsVersion: string;
+      }
+    >
+  >;
+};
+
 export type DraftPage = {
   readonly items: readonly Draft[];
   readonly nextCursor: string | null;

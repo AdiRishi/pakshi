@@ -51,14 +51,16 @@ export function hasMediaFields(fields: Fields): boolean {
 
 interface Checks {
   readonly collections: readonly string[];
-  readonly nested?: boolean;
+  /** Whether a field inside a group or a block can have a storage key. */
+  readonly nestedKeys?: boolean;
 }
 
-export function checkFields(fields: Fields, path: string, { collections, nested = false }: Checks) {
+export function checkFields(fields: Fields, path: string, checks: Checks, nested = false) {
+  const { collections, nestedKeys = false } = checks;
   const names = Object.keys(fields);
   checkNames(names, path);
   const entries = Object.entries(fields);
-  if (!nested)
+  if (!nested || nestedKeys)
     checkNames(
       entries.map(([name, field]) => storageKey(name, field)),
       path,
@@ -66,7 +68,7 @@ export function checkFields(fields: Fields, path: string, { collections, nested 
   const declared = new Set(names.map((name) => name.toLowerCase()));
   for (const [name, field] of entries) {
     const key = path + "." + name;
-    if (nested && field.key !== undefined)
+    if (nested && !nestedKeys && field.key !== undefined)
       throw new Error(`Only top-level fields can have storage keys. Check ${key}.`);
     if (nested && field.localized) throw new Error(`Localize the parent of ${key} instead.`);
     if (nested && field.readOnly) throw new Error(`Make the parent of ${key} read-only instead.`);
@@ -90,12 +92,12 @@ export function checkFields(fields: Fields, path: string, { collections, nested 
         break;
       }
       case "group":
-        checkFields(field.fields, key, { collections, nested: true });
+        checkFields(field.fields, key, checks, true);
         break;
       case "blocks":
         checkNames(Object.keys(field.blocks), key);
         for (const [type, block] of Object.entries(field.blocks))
-          checkFields(block, key + "." + type, { collections, nested: true });
+          checkFields(block, key + "." + type, checks, true);
         break;
     }
   }

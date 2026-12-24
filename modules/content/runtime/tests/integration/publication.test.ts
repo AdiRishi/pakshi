@@ -152,20 +152,29 @@ it("stops accepting a preview after a minute", async () => {
 });
 
 it("refuses an editor that shows other fields than the site has now", async () => {
-  const entry = await create();
-  const { id, locale, version } = entry;
-  const input = { collection: name, id, locale, version };
-  for (const fields of [[], ["title"], ["title", "slug", "slug"], ["title", "slug", "old"]]) {
-    expect(await site.staff("publish", { ...input, fields })).toEqual({ status: "changed" });
-    expect(await site.staff("save", { ...input, fields, data: {} })).toEqual({
-      status: "changed",
-    });
-  }
-  expect(await draft(id)).toEqual(entry);
-  const fields = ["time", "slug", "title"];
-  const cleared = await site.staff("save", { ...input, fields, data: { title: "Loop" } });
-  assert(cleared.status === "saved");
-  expect(cleared.draft.data).toEqual({ title: "Loop" });
+  const route = (field: string) => ({
+    [name]: {
+      fields: {
+        title: { type: "text", label: field },
+        route: { type: "group", fields: { [field]: { type: "text" } } },
+      } as const,
+    },
+  });
+  const old = await open(route("start"));
+  const entry = await saved(old.save(name, { locale: "en", data: { title: "Loop" } }));
+  const { collections } = await old.staff("config", null);
+  const { fieldsVersion = "" } = collections[name] ?? {};
+  const now = await open(route("finish"));
+  const current = await now.draft(name, entry.id);
+  assert(current);
+  const { id, locale, version } = current;
+  const input = { collection: name, id, locale, version, fieldsVersion };
+  const changed = { status: "changed" };
+  expect(await now.staff("publish", input)).toEqual(changed);
+  expect(await now.staff("save", { ...input, data: {} })).toEqual(changed);
+  expect(await now.staff("preview", input)).toEqual(changed);
+  expect(await now.staff("delete", input)).toEqual(changed);
+  expect(await now.draft(name, id)).toEqual(current);
 });
 
 it("publishes the scheduled snapshot once without discarding subsequent drafts", async () => {

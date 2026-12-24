@@ -13,6 +13,8 @@ import type { Field, Fields, Values } from "@repo/fields";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core";
 
+import { storedForm } from "./values.js";
+
 const json = (name: string) => text(name, { mode: "json" });
 
 /**
@@ -69,11 +71,18 @@ export const images = sqliteTable("content_images", {
   image: text("image_id").notNull(),
 });
 
+/** What the last release chose, for the choices that a later release must not simply replace. */
+export const settings = sqliteTable("content_settings", {
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+});
+
 export const storedFields = storedFieldsTable("content_fields");
 
 export const migrations = [
   [
     createStoredFields("content_fields"),
+    "CREATE TABLE content_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     `CREATE TABLE content_entries (
       id TEXT PRIMARY KEY, collection TEXT NOT NULL, shared TEXT NOT NULL,
       version TEXT NOT NULL UNIQUE, updated_at INTEGER NOT NULL, create_key TEXT,
@@ -132,9 +141,19 @@ export type LiveTables = Tables<LiveTable>;
 const prefix = "content_live_";
 const tableName = (collection: string) => prefix + snakeCase(collection);
 
+/** The parts of a group or a block are stored under permanent keys, so a table has those names. */
 export function openTables(collections: Readonly<Record<string, Pick<Collection, "fields">>>) {
+  const stored = Object.entries(collections).map(([name, { fields, ...definition }]) => [
+    name,
+    {
+      ...definition,
+      fields: Object.fromEntries(
+        Object.entries(fields).map(([field, value]) => [field, storedForm(value)]),
+      ),
+    },
+  ]);
   return buildTables(
-    collections,
+    Object.fromEntries(stored),
     { tableName, table: liveTable, rowId: ({ _revision }) => _revision },
     [],
   );
@@ -180,4 +199,5 @@ export const layout: Layout = {
     unique && names.every((name) => !fields[name]?.localized) ? [] : ["_locale"],
   only: sql`"_withdrawn" = 0`,
   enforced: false,
+  keepsNested: true,
 };

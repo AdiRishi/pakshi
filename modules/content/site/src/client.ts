@@ -1,6 +1,7 @@
 import type {
   Change,
   ContentOptions,
+  Deletion,
   DraftPage,
   Draft,
   Entry,
@@ -49,6 +50,8 @@ export function contentClient(
       },
       publish: decide("publish"),
       withdraw: decide("withdraw"),
+      delete: (id: string, { locale = defaultLocale, version }: Reviewed) =>
+        connection.invoke<Deletion>("delete", { collection, id, locale, version }),
       drafts: {
         async get(id: string, { locale = defaultLocale }: InLanguage = {}) {
           const draft = await connection.invoke<Draft | null>("draft", { collection, id, locale });

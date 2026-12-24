@@ -16,7 +16,14 @@ import type {
   SiteWrite,
   Write,
 } from "@repo/content-contract";
-import { mediaReferences, validateValues, type Fields, type Values } from "@repo/fields";
+import {
+  mediaReferences,
+  validateValues,
+  withDefaults,
+  type Fields,
+  type Value,
+  type Values,
+} from "@repo/fields";
 import { and, eq, ne, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -30,6 +37,7 @@ import {
   loadStored,
   readSnapshots,
   selectSnapshots,
+  shownValues,
   toDraft,
   versionOf,
   type Snapshot,
@@ -40,8 +48,10 @@ import {
   liveValues,
   onlyLocalized,
   replaceStored,
+  replaceWhole,
   storedNames,
   toStored,
+  type Replace,
 } from "./values.js";
 
 /** Names a scheduled publication. It is only wanted while the schedule holds this revision. */
@@ -55,7 +65,13 @@ type Scheduled = typeof Scheduled.Type;
 export const PublishScheduled = defineJob("publish-scheduled", Scheduled);
 
 type Operation =
-  | { readonly action: "save"; readonly input: Write; readonly key?: string | undefined }
+  | {
+      readonly action: "save";
+      readonly input: Write;
+      readonly key?: string | undefined;
+      /** Site code can change the fields that staff only read. */
+      readonly bySite?: true;
+    }
   | { readonly action: "publish" | "withdraw" | "cancel"; readonly input: Decision }
   | { readonly action: "schedule"; readonly input: Schedule }
   | { readonly action: "restore"; readonly input: Restore }
@@ -86,6 +102,12 @@ function references(fields: Fields, values: Values) {
   });
 }
 
+const readOnlyIn = (fields: Fields) =>
+  Object.keys(fields).filter((name) => fields[name]?.readOnly === true);
+
+const pick = (values: Values, names: readonly string[]): Values =>
+  Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)));
+
 /** The fields staff approved, under their storage keys, because the names may have changed. */
 function reviewedFields({ fields }: Live, schedule: Snapshot["schedule"] | undefined): Fields {
   return Object.fromEntries(
@@ -110,21 +132,38 @@ export function openEditor(
     return options.collections[collection]?.fields ?? {};
   });
 
+  /** Lists the references that point at no entry. */
+  const dangling = Effect.fnUntraced(function* (fields: Fields, values: Values) {
+    const wanted = references(fields, values);
+    if (!wanted.length) return [];
+    return yield* run(
+      db.all<{ name: string; id: string }>(sql`SELECT wanted.value ->> 'name' AS name,
+          wanted.value ->> 'id' AS id
+        FROM json_each(${JSON.stringify(wanted)}) AS wanted
+        WHERE NOT EXISTS (SELECT 1 FROM ${entries} WHERE ${and(
+          sql`${entries.id} = wanted.value ->> 'id'`,
+          sql`${entries.collection} = wanted.value ->> 'collection'`,
+        )})`),
+    );
+  });
+
+  /** An older revision can point at entries that staff have deleted since. */
+  const withoutDeleted = Effect.fnUntraced(function* (fields: Fields, values: Values) {
+    const deleted = Map.groupBy(yield* dangling(fields, values), ({ name }) => name);
+    return Object.fromEntries(
+      Object.entries(values).flatMap(([name, value]): [string, Value][] => {
+        const gone = deleted.get(name);
+        if (!gone) return [[name, value]];
+        if (!Array.isArray(value)) return [];
+        return [[name, value.filter((item) => !gone.some(({ id }) => id === item))]];
+      }),
+    );
+  });
+
   /** Names each reference or image that points at nothing. */
   const missing = Effect.fnUntraced(function* (fields: Fields, values: Values) {
     const errors = new Map<string, string>();
-    const wanted = references(fields, values);
-    if (wanted.length) {
-      const unknown = yield* run(
-        db.all<{ name: string }>(sql`SELECT wanted.value ->> 'name' AS name
-          FROM json_each(${JSON.stringify(wanted)}) AS wanted
-          WHERE NOT EXISTS (SELECT 1 FROM ${entries} WHERE ${and(
-            sql`${entries.id} = wanted.value ->> 'id'`,
-            sql`${entries.collection} = wanted.value ->> 'collection'`,
-          )})`),
-      );
-      for (const { name } of unknown) errors.set(name, "reference");
-    }
+    for (const { name } of yield* dangling(fields, values)) errors.set(name, "reference");
     const shown = mediaReferences(fields, values);
     if (shown.size && media) {
       const unknown = yield* media.missing([...shown.values()]);
@@ -181,13 +220,14 @@ export function openEditor(
     locale: string,
     fields: Fields,
     data: Values,
+    replace: Replace,
   ) {
     const common = onlyLocalized(fields, false);
     if (!Object.keys(common).length) return;
-    const next = toStored(common, fromStored(common, data));
+    const correction = pick(data, storedNames(common));
     for (const peer of yield* peers(stored, id, locale)) {
-      if (!Equal.equals(toStored(common, fromStored(common, peer.values)), next))
-        change.show(peer.locale, replaceStored(common, peer.values, next), false);
+      const next = replace(common, peer.values, correction);
+      if (!Equal.equals(next, peer.values)) change.show(peer.locale, next, false);
     }
     const waiting = yield* run(
       db
@@ -234,8 +274,15 @@ export function openEditor(
     const publishes = action === "publish" || (action === "due" && operation.allowed);
     const cancels = action === "cancel" || (action === "due" && !operation.allowed);
     const now = yield* Clock.currentTimeMillis;
-    let values: Values = current ? fromStored(fields, draftValues(current)) : {};
-    if (action === "save") values = operation.input.data;
+    const fixed = readOnlyIn(visible);
+    let values: Values = current ? shownValues(fields, current) : withDefaults(fields, {});
+    const kept = pick(values, fixed);
+    let snapshot: Values | undefined;
+    if (action === "save") {
+      const refused = operation.bySite ? undefined : fixed.find((name) => name in input.data);
+      if (refused !== undefined) return problem(refused, "readOnly");
+      values = operation.bySite ? input.data : { ...input.data, ...kept };
+    }
     if (action === "restore" || action === "due") {
       const [revision] = yield* run(
         db
@@ -250,7 +297,9 @@ export function openEditor(
           ),
       );
       if (!revision) return { status: "missing" };
-      values = fromStored(fields, revision.data);
+      snapshot = revision.data;
+      values = fromStored(fields, snapshot);
+      if (action === "restore") values = yield* withoutDeleted(fields, { ...values, ...kept });
     }
     if (action === "schedule" && operation.input.at <= now) return problem("at", "schedule");
     if (action === "cancel" && !current?.schedule) return { status: "missing" };
@@ -262,7 +311,11 @@ export function openEditor(
       if (Object.keys(unknown).length) return { status: "invalid", errors: unknown };
     }
 
-    const data = toStored(fields, values);
+    // A release can hide part of a group after staff approved it, so a schedule applies it whole.
+    const [data, replace] =
+      action === "due"
+        ? [pick(snapshot ?? {}, storedNames(fields)), replaceWhole]
+        : [toStored(fields, values), replaceStored];
     const [shared, translated] = [false, true].map((localized) => {
       const part = onlyLocalized(fields, localized);
       const before = localized ? current?.translation : current?.entry.shared;
@@ -285,13 +338,13 @@ export function openEditor(
       if (action === "withdraw") change.withdraw(locale, everything);
       const live = () => inherited(stored, id, current.live);
       if (publishes) {
-        change.publish(locale, replaceStored(fields, yield* live(), data));
-        yield* correctPeers(change, stored, id, locale, fields, data);
+        change.publish(locale, replace(fields, yield* live(), data));
+        yield* correctPeers(change, stored, id, locale, fields, data, replace);
       }
       if (operation.action === "schedule") {
         const { at } = operation.input;
-        const snapshot = replaceStored(fields, yield* live(), data);
-        const revision = change.schedule(locale, snapshot, at, storedNames(fields));
+        const approved = replaceStored(fields, yield* live(), data);
+        const revision = change.schedule(locale, approved, at, storedNames(fields));
         const due = { collection, id, locale, revision };
         jobsToSave.push(yield* jobs.save(PublishScheduled, due, { at: new Date(at) }));
       }
@@ -327,15 +380,16 @@ export function openEditor(
     collection: string,
     { locale, values, target, key }: SiteWrite,
   ): Effect.fn.Return<Change, Error, InvocationServices> {
-    yield* find(collection, locale);
+    const fields = yield* find(collection, locale);
     if (target) {
       const current = yield* draft(collection, target.id, locale);
       if (!current) return { status: "missing" };
       const input = { ...target, locale, data: { ...current.data, ...values } };
-      return yield* mutate(collection, { action: "save", input }, siteActor);
+      return yield* mutate(collection, { action: "save", input, bySite: true }, siteActor);
     }
-    const input = { locale, data: values };
-    const result = yield* mutate(collection, { action: "save", input, key }, siteActor);
+    const input = { locale, data: withDefaults(fields, values) };
+    const operation = { action: "save", input, key, bySite: true } as const;
+    const result = yield* mutate(collection, operation, siteActor);
     if (result.status !== "conflict" || key === undefined) return result;
     const [known] = yield* run(
       db

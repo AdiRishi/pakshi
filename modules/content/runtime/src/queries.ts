@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import { isLive, type Live, type LiveTables } from "./tables.js";
-import { liveValues } from "./values.js";
+import { fromLive, liveValues, requiredDefaults } from "./values.js";
 
 type Row = Live["table"]["$inferSelect"];
 
@@ -27,7 +27,7 @@ function idsIn(value: Value | undefined): readonly string[] {
 export function openQueries(
   database: Database["Service"],
   tables: LiveTables,
-  { locales, defaultLocale }: Pick<ContentOptions, "locales" | "defaultLocale">,
+  { locales, defaultLocale, collections }: ContentOptions,
 ) {
   const { db, run } = database;
 
@@ -94,6 +94,7 @@ export function openQueries(
   });
 
   const toEntries = Effect.fnUntraced(function* (target: Live, rows: readonly Row[]) {
+    const { fields = {} } = collections[target.collection] ?? {};
     const linked = yield* readLinks(
       database,
       target,
@@ -104,7 +105,10 @@ export function openQueries(
       id: row._entry,
       locale: row._locale,
       revision: row._revision,
-      data: liveValues(target, row, linked.get(row._revision)),
+      data: {
+        ...requiredDefaults(fields),
+        ...fromLive(fields, liveValues(target, row, linked.get(row._revision))),
+      },
     }));
   });
 

@@ -7,11 +7,11 @@ import { and, eq, exists, gt, lte, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { draftValues, loadSnapshots, loadStored, versionOf } from "./drafts.js";
+import { shownValues, loadSnapshots, loadStored, versionOf } from "./drafts.js";
 import type { Editor } from "./editor.js";
 import type { PublicQueries } from "./queries.js";
 import { entries, previews } from "./tables.js";
-import { digest, fromStored } from "./values.js";
+import { digest } from "./values.js";
 
 const lifetime = 60_000;
 
@@ -83,7 +83,7 @@ export function openPreviews(
     const draft = yield* load(collection, id, locale);
     if (draft?.version !== version) return null;
     const { fields, snapshot } = draft;
-    const data = fromStored(fields, draftValues(snapshot));
+    const data = shownValues(fields, snapshot);
     const entry = yield* show({ collection, id, locale, revision: version, data }, fallback);
     const images = [...mediaReferences(fields, data).values()];
     return media && images.length

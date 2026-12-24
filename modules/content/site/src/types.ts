@@ -1,5 +1,6 @@
 import type {
   ContentOptions,
+  Deletion,
   Entry,
   Field,
   Fields,
@@ -69,6 +70,8 @@ interface CollectionClient<
   publish(id: string, draft: Reviewed<C>): Promise<DraftChange<C, N>>;
   /** Hides the entry from visitors in one language and keeps the draft. */
   withdraw(id: string, draft: Reviewed<C>): Promise<DraftChange<C, N>>;
+  /** Removes the entry in every language, with its history. Nothing brings it back. */
+  delete(id: string, draft: Reviewed<C>): Promise<Deletion>;
   get<const Include extends References<F> = never>(
     id: string,
     query?: Lookup<C, Include>,

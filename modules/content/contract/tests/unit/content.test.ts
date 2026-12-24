@@ -29,11 +29,6 @@ it("rejects a field that would be overwritten when expanding an entry reference"
   expect(() => check(options)).toThrow(/relatedIds/u);
 });
 
-it("refuses a field that nobody could change", () => {
-  const slug = { type: "text", readOnly: true } as const;
-  expect(() => check(walks({ slug }))).toThrow("walks.slug cannot be readOnly");
-});
-
 it("rejects two locale identifiers that name the same translation", () => {
   const options = { ...walks({ title: { type: "text" } }), locales: ["en", "fr-FR", "fr-fr"] };
   expect(() => check(options)).toThrow(/languages.*the same/u);

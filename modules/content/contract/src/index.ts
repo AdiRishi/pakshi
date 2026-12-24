@@ -17,6 +17,8 @@ export type SiteWrite = Content.SiteWrite;
 export type Decision = Content.Decision;
 export type Restore = Content.Restore;
 export type Schedule = Content.Schedule;
+export type Deletion = Content.Deletion;
+export type StaffConfig = Content.StaffConfig;
 export type Query = Content.Query;
 export type DraftQuery = Content.DraftQuery;
 export type PreviewGrant = Content.PreviewGrant;
@@ -37,6 +39,14 @@ export const ContentOptions = Schema.Struct({
   defaultLocale: Schema.NonEmptyString,
   collections: Schema.Record(Schema.String, collection).check(Schema.isMinProperties(1)),
 }) satisfies Schema.Codec<ContentOptions>;
+
+export const StaffConfig = Schema.Struct({
+  ...ContentOptions.fields,
+  collections: Schema.Record(
+    Schema.String,
+    Schema.Struct({ ...collection.fields, fieldsVersion: Schema.String }),
+  ),
+}) satisfies Schema.Codec<StaffConfig>;
 
 const values = Schema.JsonObject;
 const id = Schema.NonEmptyString.check(Schema.isMaxLength(256));
@@ -152,6 +162,17 @@ export const Change = Schema.Union([
   }),
   Schema.Struct({ status: Schema.Literals(["conflict", "missing"]) }),
 ]) satisfies Schema.Codec<Change>;
+
+export const Deletion = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(["deleted", "conflict", "missing"]) }),
+  Schema.Struct({ status: Schema.Literal("live"), locales: Schema.Array(Schema.String) }),
+  Schema.Struct({
+    status: Schema.Literal("referenced"),
+    by: Schema.Array(
+      Schema.Struct({ collection: Schema.String, id: Schema.String, title: Schema.String }),
+    ),
+  }),
+]) satisfies Schema.Codec<Deletion>;
 
 export const PreviewGrant = Schema.Struct({
   token: Schema.String,

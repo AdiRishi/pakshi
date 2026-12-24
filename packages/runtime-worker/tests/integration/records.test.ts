@@ -1,6 +1,6 @@
 import content from "@pakshi/content-runtime";
 import data from "@pakshi/data-runtime";
-import type { Change, Draft } from "@repo/content-contract";
+import type { Change, Draft, StaffConfig } from "@repo/content-contract";
 import type { CommitResult, EntryTitle, RecordPage, StoredRecord } from "@repo/data-contract";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
@@ -60,7 +60,7 @@ async function clinic() {
     },
   } as const;
   const runtime = new Runtime(createExecutionContext(), bindings);
-  function staff(path: string, input: JsonObject, permissions?: string[]) {
+  function staff(path: string, input: JsonObject | null, permissions?: string[]) {
     return runtime.fetch(
       new Request("https://staff/" + path, {
         method: "POST",
@@ -76,7 +76,9 @@ async function clinic() {
     );
   }
   assert((await staff("initialize", {})).ok);
-  const shown = { collection: "dentists", fields: ["name", "joined", "mentor"] };
+  const config = await (await staff("api/content/config", null)).json<StaffConfig>();
+  const { fieldsVersion = "" } = config.collections["dentists"] ?? {};
+  const shown = { collection: "dentists", fieldsVersion };
   async function change(operation: string, input: JsonObject): Promise<Draft> {
     const answer = await staff("api/content/" + operation, { ...shown, ...input });
     assert(answer.ok, await answer.clone().text());

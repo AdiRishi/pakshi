@@ -3,6 +3,7 @@ import type {
   Change,
   Collection,
   Decision,
+  Deletion,
   Draft,
   DraftPage,
   DraftQuery,
@@ -45,6 +46,7 @@ interface Options {
   /** Lets stored fields disappear, as for a release that has run here before. */
   readonly hides?: boolean;
   readonly locales?: readonly string[];
+  readonly defaultLocale?: string;
   readonly withMedia?: boolean;
 }
 
@@ -54,13 +56,19 @@ export const forgetJobs = () => void sent.splice(0);
 /** Opens a release of a site, as its Site Worker, its staff and its queue see it. */
 export async function open(
   collections: Collections,
-  { db = env.DB, hides = false, locales = ["en", "fr"], withMedia = true }: Options = {},
+  {
+    db = env.DB,
+    hides = false,
+    locales = ["en", "fr"],
+    defaultLocale = "en",
+    withMedia = true,
+  }: Options = {},
 ) {
   const send = async (message: JobMessage) => void sent.push(message);
   const options: JsonObject = JSON.parse(
     JSON.stringify({
       locales,
-      defaultLocale: "en",
+      defaultLocale,
       collections: Object.fromEntries(
         Object.entries(collections).map(([name, entry]) => [name, { publishing: true, ...entry }]),
       ),
@@ -118,9 +126,10 @@ export async function open(
     return result as OutputOf<ModuleOperations[Name]>;
   }
 
+  const config = await staff("config", null);
   const shown = (collection: string) => ({
     collection,
-    fields: Object.keys(collections[collection]?.fields ?? {}),
+    fieldsVersion: config.collections[collection]?.fieldsVersion ?? "",
   });
   const decision = ({ id, locale, version }: Decision) => ({ id, locale, version });
   async function known(change: Promise<Change | { status: "changed" }>): Promise<Change> {
@@ -174,6 +183,8 @@ export async function open(
       known(staff("schedule", { ...shown(collection), ...decision(input), at }, member)),
     restore: (collection: string, { revision, ...input }: Restore) =>
       known(staff("restore", { ...shown(collection), ...decision(input), revision })),
+    delete: (collection: string, input: Decision) =>
+      staff("delete", { ...shown(collection), ...decision(input) }),
     issuePreview: (collection: string, input: Decision) =>
       staff("preview", { ...shown(collection), ...decision(input) }),
     preview: (token: string, fallback = false) =>
@@ -192,6 +203,8 @@ export async function open(
         invoke<Change>("content", "publish", { collection, ...decision(input) }),
       withdraw: (collection: string, input: Decision) =>
         invoke<Change>("content", "withdraw", { collection, ...decision(input) }),
+      delete: (collection: string, input: Decision) =>
+        invoke<Deletion>("content", "delete", { collection, ...decision(input) }),
     },
     shownImages: async (ids: readonly string[]) =>
       (await invoke<{ id: string }[]>("media", "getMany", ids)).map(({ id }) => id),

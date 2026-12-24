@@ -17,6 +17,7 @@ import {
   checkContent,
   ContentOptions,
   Decision,
+  Deletion,
   Draft,
   DraftPage,
   DraftQuery,
@@ -29,6 +30,7 @@ import {
   Restore,
   Revision,
   Schedule,
+  StaffConfig,
   SiteWrite,
   Write,
 } from "@repo/content-contract";
@@ -38,17 +40,19 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { openDeletion } from "./deletion.js";
 import { listDrafts, listRevisions } from "./drafts.js";
 import { openEditor, PublishScheduled, siteActor } from "./editor.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
 import { prepareContent } from "./release.js";
 import { images, migrations, openTables } from "./tables.js";
+import { fieldsVersion } from "./values.js";
 
 const In = { collection: Schema.String };
 const One = Schema.Struct({ ...In, id: Schema.NonEmptyString, locale: Schema.NonEmptyString });
-/** The fields the editor showed. A tab can load a newer draft while it still shows old fields. */
-const Shown = { ...In, fields: Schema.Array(Schema.String) };
+/** Tells which fields the editor showed. A tab can load a newer draft while it shows old ones. */
+const Shown = { ...In, fieldsVersion: Schema.String };
 const Outdated = Schema.Struct({ status: Schema.Literal("changed") });
 const outdated = { status: "changed" } as const;
 const StaffChange = Schema.Union([...Change.members, Outdated]);
@@ -105,6 +109,19 @@ export default defineModule({
     const editor = openEditor(database, yield* Jobs, yield* Staff, media, options);
     const published = openQueries(database, tables, options);
     const previews = openPreviews(database, yield* Environment, editor, published, media);
+    const remove = openDeletion(database, editor, options);
+    const versions = new Map<string, string>();
+    for (const [name, { fields }] of Object.entries(collections))
+      versions.set(name, yield* fieldsVersion(fields));
+    const config: StaffConfig = {
+      ...options,
+      collections: Object.fromEntries(
+        Object.entries(collections).map(([name, definition]) => [
+          name,
+          { ...definition, fieldsVersion: versions.get(name) ?? "" },
+        ]),
+      ),
+    };
     const drafts = Effect.fnUntraced(function* ({
       collection,
       ...query
@@ -115,17 +132,15 @@ export default defineModule({
 
     interface Shown {
       readonly collection: string;
-      readonly fields: readonly string[];
+      readonly fieldsVersion: string;
     }
     /** Runs a change only for an editor that showed every field the site has now. */
     const whenShown = Effect.fnUntraced(function* <A>(
-      { collection, fields }: Shown,
+      { collection, fieldsVersion: shown }: Shown,
       run: Effect.Effect<A, Error, InvocationServices>,
     ) {
-      const current = Object.keys(yield* editor.find(collection));
-      const same =
-        fields.length === current.length && current.every((name) => fields.includes(name));
-      return same ? yield* run : outdated;
+      yield* editor.find(collection);
+      return versions.get(collection) === shown ? yield* run : outdated;
     });
     type Operation = Parameters<typeof editor.mutate>[1];
     const change = Effect.fnUntraced(function* (shown: Shown, operation: Operation) {
@@ -140,12 +155,12 @@ export default defineModule({
         permission: "publish",
         input: Schema.Struct({ ...Shown, ...Decision.fields }),
         output: StaffChange,
-        run: ({ collection, fields, ...input }) =>
-          change({ collection, fields }, { action, input }),
+        run: ({ collection, fieldsVersion: shown, ...input }) =>
+          change({ collection, fieldsVersion: shown }, { action, input }),
       });
 
     return {
-      prepare: ({ hides }) => prepareContent(database, collections, tables, hides),
+      prepare: ({ hides }) => prepareContent(database, options, tables, hides),
       site: {
         list: operation(Schema.Struct({ ...In, query: Query }), Page, ({ collection, query }) =>
           published.list(collection, query),
@@ -182,14 +197,19 @@ export default defineModule({
           ({ collection, ...input }) =>
             editor.mutate(collection, { action: "withdraw", input }, siteActor),
         ),
+        delete: operation(
+          Schema.Struct({ ...In, ...Decision.fields }),
+          Deletion,
+          ({ collection, ...input }) => remove(collection, input),
+        ),
       },
       jobs: [handleJob(PublishScheduled, ({ payload }) => editor.runScheduled(payload))],
       staff: {
         config: staffOperation({
           permission: ["edit", "publish"],
           input: Schema.Null,
-          output: ContentOptions,
-          run: () => Effect.succeed(options),
+          output: StaffConfig,
+          run: () => Effect.succeed(config),
         }),
         list: staffOperation({
           permission: ["edit", "publish"],
@@ -216,8 +236,8 @@ export default defineModule({
           permission: "edit",
           input: Write.pipe(Schema.fieldsAssign(Shown)),
           output: StaffChange,
-          run: ({ collection, fields, ...input }) =>
-            change({ collection, fields }, { action: "save", input }),
+          run: ({ collection, fieldsVersion: shown, ...input }) =>
+            change({ collection, fieldsVersion: shown }, { action: "save", input }),
         }),
         publish: decide("publish"),
         withdraw: decide("withdraw"),
@@ -226,23 +246,30 @@ export default defineModule({
           permission: "publish",
           input: Schema.Struct({ ...Shown, ...Schedule.fields }),
           output: StaffChange,
-          run: ({ collection, fields, ...input }) =>
-            change({ collection, fields }, { action: "schedule", input }),
+          run: ({ collection, fieldsVersion: shown, ...input }) =>
+            change({ collection, fieldsVersion: shown }, { action: "schedule", input }),
         }),
         restore: staffOperation({
           permission: "edit",
           input: Schema.Struct({ ...Shown, ...Restore.fields }),
           output: StaffChange,
-          run: ({ collection, fields, ...input }) =>
-            change({ collection, fields }, { action: "restore", input }),
+          run: ({ collection, fieldsVersion: shown, ...input }) =>
+            change({ collection, fieldsVersion: shown }, { action: "restore", input }),
+        }),
+        delete: staffOperation({
+          permission: "publish",
+          input: Schema.Struct({ ...Shown, ...Decision.fields }),
+          output: Schema.Union([...Deletion.members, Outdated]),
+          run: ({ collection, fieldsVersion: shown, ...input }) =>
+            whenShown({ collection, fieldsVersion: shown }, remove(collection, input)),
         }),
         preview: staffOperation({
           permission: ["edit", "publish"],
           input: Schema.Struct({ ...Shown, ...Decision.fields }),
           output: Issued,
-          run: ({ collection, fields, ...input }) =>
+          run: ({ collection, fieldsVersion: shown, ...input }) =>
             whenShown(
-              { collection, fields },
+              { collection, fieldsVersion: shown },
               Effect.map(previews.issue(collection, input), (grant) =>
                 grant
                   ? ({ status: "issued", ...grant } as const)

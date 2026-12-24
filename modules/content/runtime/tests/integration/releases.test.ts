@@ -421,3 +421,117 @@ it("indexes the reviewed references when a schedule runs with those fields hidde
   ]);
   expect((await site.list("walks", { where: { guides: lee.id } })).items).toEqual([]);
 });
+
+const stops = (parts: Fields) =>
+  ({
+    title,
+    route: { type: "group", fields: { start: text, ...parts } },
+    body: { type: "blocks", blocks: { stop: { name: text, ...parts } } },
+  }) as const;
+
+it("keeps every value when a field inside a group or a block is added, renamed or hidden", async () => {
+  const before = await walks(stops({ note: text }));
+  const live = await publishNew(before, "walks", {
+    title: "Pier",
+    route: { start: "Quay", note: "Steep" },
+    body: [
+      { type: "stop", data: { name: "Bench", note: "Shade" } },
+      { type: "stop", data: { name: "Kiosk", note: "Tea" } },
+    ],
+  });
+  const renamed = await walks(
+    stops({ tip: { type: "text", key: "note" }, minutes: { type: "integer" } }),
+  );
+  const page = await renamed.get("walks", live.id);
+  expect(page?.data).toMatchObject({
+    route: { start: "Quay", tip: "Steep" },
+    body: [{ data: { name: "Bench", tip: "Shade" } }, { data: { name: "Kiosk", tip: "Tea" } }],
+  });
+
+  const limited = await earlier(stops({}));
+  const draft = await limited.draft("walks", live.id);
+  assert(draft && Array.isArray(draft.data.body));
+  const [bench, kiosk] = draft.data.body;
+  expect(draft.data).toMatchObject({
+    route: { start: "Quay" },
+    body: [{ data: { name: "Bench" } }, {}],
+  });
+  expect(JSON.stringify(draft)).not.toContain("Shade");
+  const { route: _route, ...rest } = draft.data;
+  const body = [
+    kiosk,
+    { type: "stop", data: { name: "Gate" } },
+    { ...bench, data: { name: "Old bench" } },
+  ];
+  await saved(
+    limited.publish(
+      "walks",
+      await saved(limited.save("walks", { ...draft, data: { ...rest, body } })),
+    ),
+  );
+  const again = await renamed.draft("walks", live.id);
+  const expected = {
+    route: { tip: "Steep" },
+    body: [
+      { data: { name: "Kiosk", tip: "Tea" } },
+      { data: { name: "Gate" } },
+      { data: { name: "Old bench", tip: "Shade" } },
+    ],
+  };
+  expect(again?.data).toMatchObject(expected);
+  expect(again?.live?.data).toMatchObject(expected);
+});
+
+it("stops a release that would lose a value inside a block, wherever it is stored", async () => {
+  const site = await walks(stops({ note: text }));
+  const data = { title: "Pier", body: [{ type: "stop", data: { note: "Shade" } }] };
+  const draft = await saved(site.save("walks", { locale: "en", data }));
+  const reason =
+    'walks.body.stop.note disappeared. Records with a value: 1. If you renamed the field, set key: "note"';
+  await expect(walks(stops({}))).rejects.toThrow(reason);
+  const live = await saved(site.publish("walks", draft));
+  await saved(site.save("walks", { ...live, data: { title: "Pier" } }));
+  await expect(walks(stops({}))).rejects.toThrow(reason);
+  await expect(walks(stops({ note: number }))).rejects.toThrow(
+    "walks.body no longer accepts every stored value. Records affected: 1.",
+  );
+  await earlier(stops({}));
+  await expect(walks(stops({}))).rejects.toThrow(reason);
+});
+
+it("applies a scheduled value inside a group that a rollback hides before it is due", async () => {
+  const full = await walks(stops({ note: text }));
+  const first = { title: "Pier", route: { start: "Quay", note: "Steep" } };
+  const live = await publishNew(full, "walks", first);
+  const next = { title: "Pier", route: { start: "Quay", note: "Resurfaced" } };
+  const edit = await saved(full.save("walks", { ...live, data: next }));
+  const at = Date.now() + 60_000;
+  await saved(full.schedule("walks", { ...edit, at }));
+  const limited = await earlier(stops({}));
+  vi.setSystemTime(at);
+  await limited.minute();
+  expect((await full.get("walks", live.id))?.data).toMatchObject(next);
+});
+
+it("keeps published pages when the site changes its languages", async () => {
+  const collections = { walks: { fields: { title } } };
+  const site = await walks({ title });
+  const pier = await publishNew(site, "walks", { title: "Pier" });
+  const french = { defaultLocale: "fr" };
+  await expect(open(collections, french)).rejects.toThrow(
+    'The default language cannot change from "en" to "fr" yet. Published entries without a "fr" version: 1.',
+  );
+  const draft = await site.draft("walks", pier.id, "fr");
+  assert(draft);
+  const quai = await saved(site.save("walks", { ...draft, data: { title: "Quai" } }));
+  await saved(site.publish("walks", quai));
+  const translated = await open(collections, french);
+  expect((await translated.list("walks")).items).toMatchObject([{ data: { title: "Quai" } }]);
+  await expect(open(collections, { ...french, locales: ["fr"] })).rejects.toThrow(
+    'The site no longer has the language "en". Published translations in it: 1.',
+  );
+  const english = await translated.draft("walks", pier.id);
+  assert(english);
+  await saved(translated.withdraw("walks", english));
+  await open(collections, { ...french, locales: ["fr"] });
+});

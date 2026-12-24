@@ -1,5 +1,5 @@
 import content from "@pakshi/content-runtime";
-import type { Change, Draft } from "@repo/content-contract";
+import type { Change, Draft, StaffConfig } from "@repo/content-contract";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -52,6 +52,19 @@ async function launch(collections: JsonObject = calendar.collections) {
     );
   }
   const schema = () => staff("/api/content/config", null);
+  /** The languages and collections Studio offers, as the site declares them. */
+  async function offered() {
+    const { collections, ...languages } = await (await schema()).json<StaffConfig>();
+    const declared = Object.entries(collections).map(
+      ([name, { fieldsVersion: _version, ...definition }]) => [name, definition],
+    );
+    return { ...languages, collections: Object.fromEntries(declared) };
+  }
+  /** What an editor sends with a change to a walk, from the fields it shows now. */
+  async function form() {
+    const { collections } = await (await schema()).json<StaffConfig>();
+    return { collection: "walks", fieldsVersion: collections["walks"]?.fieldsVersion ?? "" };
+  }
   function client(schema?: string) {
     const context = Object.assign(createExecutionContext(), { props: { schema } });
     return siteClient(new SiteApi(context, bindings));
@@ -67,17 +80,17 @@ async function launch(collections: JsonObject = calendar.collections) {
     assert((await staff("/schema/confirm", next)).ok);
     return revision;
   }
-  return { staff, schema, client, deploy };
+  return { staff, schema, offered, form, client, deploy };
 }
 
 it("shows the active name in Studio while retained pages keep reading the same publication", async () => {
   const point = { type: "text" } as const;
   const original = { walks: { ...walks, fields: { meetingPoint: point } } };
-  const { staff, client, deploy } = await launch(original);
+  const { staff, form, client, deploy } = await launch(original);
+  const before = await form();
   const saved = await (
     await staff("/api/content/save", {
-      collection: "walks",
-      fields: ["meetingPoint"],
+      ...before,
       locale: "en",
       data: { meetingPoint: "Clock tower" },
     })
@@ -91,12 +104,12 @@ it("shows the active name in Studio while retained pages keep reading the same p
   const entry = { collection: "walks", id, locale };
   const current = await (await staff("/api/content/get", entry)).json<Draft>();
   expect(current.data).toEqual({ startLocation: "Clock tower" });
-  const publish = async (field: string) => {
-    const review = { ...entry, version: current.version, fields: [field] };
+  const publish = async (shown: typeof before) => {
+    const review = { ...entry, ...shown, version: current.version };
     return (await staff("/api/content/publish", review)).json();
   };
-  expect(await publish("meetingPoint")).toEqual({ status: "changed" });
-  expect(await publish("startLocation")).toMatchObject({ status: "saved" });
+  expect(await publish(before)).toEqual({ status: "changed" });
+  expect(await publish(await form())).toMatchObject({ status: "saved" });
   expect((await client().contentGet("walks", id, {}))?.data).toEqual({
     meetingPoint: "Clock tower",
   });
@@ -106,14 +119,13 @@ it("shows the active name in Studio while retained pages keep reading the same p
 });
 
 it("rejects a release that drops a stored value and accepts a rollback to a confirmed one", async () => {
-  const { staff, schema, deploy } = await launch();
+  const { staff, offered, form, deploy } = await launch();
   await deploy(withCollections(expanded), 2);
   const { fields } = expanded.walks;
   const longer = { walks: { ...walks, fields: { ...fields, duration: { type: "number" } } } };
   await deploy(withCollections(longer), 3);
   const draft = {
-    collection: "walks",
-    fields: ["title", "distance", "duration"],
+    ...(await form()),
     locale: "en",
     data: { duration: 90 },
   };
@@ -123,14 +135,14 @@ it("rejects a release that drops a stored value and accepts a rollback to a conf
   expect(refused.status).toBe(400);
   expect(await refused.text()).toContain("duration");
   await deploy(withCollections(expanded), 4);
-  expect(await (await schema()).json()).toEqual({ ...calendar, collections: expanded });
+  expect(await offered()).toEqual({ ...calendar, collections: expanded });
 });
 
 it("keeps old pages on their own fields while staff follow the confirmed release", async () => {
-  const { staff, schema, client } = await launch();
+  const { staff, schema, offered, form, client } = await launch();
   const original = await (await staff("/schema/prepare", withCollections({ walks }))).text();
   const revision = await (await staff("/schema/prepare", withCollections(expanded))).text();
-  expect(await (await schema()).json()).toEqual(calendar);
+  expect(await offered()).toEqual(calendar);
   const next = { deployment: 2, version: "new-calendar", revision };
   const activate = () => staff("/schema/confirm", next);
   expect((await staff("/schema/begin", next)).status).toBe(200);
@@ -138,8 +150,8 @@ it("keeps old pages on their own fields while staff follow the confirmed release
   expect((await client(revision).contentList("walks", {})).items).toEqual([]);
   expect((await activate()).status).toBe(200);
   expect((await activate()).status).toBe(200);
-  expect(await (await schema()).json()).toMatchObject({ collections: expanded });
-  const shown = { collection: "walks", fields: ["title", "distance"] };
+  expect(await offered()).toMatchObject({ collections: expanded });
+  const shown = await form();
   const data = { title: "Harbour Loop", distance: 4.5 };
   const saved = await (
     await staff("/api/content/save", { ...shown, locale: "en", data })
@@ -152,7 +164,7 @@ it("keeps old pages on their own fields while staff follow the confirmed release
   expect((await staff("/schema/begin", rollback)).status).toBe(200);
   expect((await staff("/schema/confirm", rollback)).status).toBe(200);
   expect((await activate()).status).toBe(409);
-  expect(await (await schema()).json()).toEqual(calendar);
+  expect(await offered()).toEqual(calendar);
   for (const site of [client(), client(original)]) {
     expect((await site.contentGet("walks", id, {}))?.data).toEqual({ title: data.title });
   }
@@ -160,7 +172,7 @@ it("keeps old pages on their own fields while staff follow the confirmed release
 });
 
 it("allows a corrected release after cancellation without a delayed switch closing the editor", async () => {
-  const { staff, schema } = await launch();
+  const { staff, schema, offered } = await launch();
   const revision = await (await staff("/schema/prepare", withCollections(expanded))).text();
   const plan = { deployment: 2, version: "first", revision };
   expect((await staff("/schema/begin", plan)).status).toBe(200);
@@ -172,11 +184,11 @@ it("allows a corrected release after cancellation without a delayed switch closi
   expect((await staff("/schema/begin", corrected)).status).toBe(200);
   expect((await staff("/schema/confirm", corrected)).status).toBe(200);
   expect((await staff("/schema/cancel", corrected)).status).toBe(409);
-  expect(await (await schema()).json()).toMatchObject({ collections: expanded });
+  expect(await offered()).toMatchObject({ collections: expanded });
 });
 
 it("rejects an unknown release and incompatible fields before a site can use them", async () => {
-  const { staff, schema, client } = await launch();
+  const { staff, offered, client } = await launch();
   const edit = withCollections(expanded);
   expect((await staff("/schema/prepare", edit, "invalid")).status).toBe(401);
   expect((await staff("/schema/prepare", { ...edit, colour: "red" })).status).toBe(400);
@@ -188,7 +200,7 @@ it("rejects an unknown release and incompatible fields before a site can use the
   await expect(client(next.revision).contentList("walks", {})).rejects.toThrow(
     /not been prepared/u,
   );
-  expect(await (await schema()).json()).toEqual(calendar);
+  expect(await offered()).toEqual(calendar);
 });
 
 it("recognises the same release when Cloudflare reorders the keys of its settings", async () => {
@@ -204,12 +216,12 @@ it("recognises the same release when Cloudflare reorders the keys of its setting
 });
 
 it("keeps the editor open while a release that changes no settings is pending", async () => {
-  const { staff, schema, deploy } = await launch();
+  const { staff, offered, deploy } = await launch();
   const revision = await deploy(withCollections(expanded), 2);
   const site = { deployment: 3, version: "new-design", revision };
   expect((await staff("/schema/begin", site)).ok).toBe(true);
-  expect(await (await schema()).json()).toMatchObject({ collections: expanded });
+  expect(await offered()).toMatchObject({ collections: expanded });
   expect((await staff("/schema/cancel", site)).ok).toBe(true);
   expect((await staff("/schema/begin", site)).status).toBe(409);
-  expect(await (await schema()).json()).toMatchObject({ collections: expanded });
+  expect(await offered()).toMatchObject({ collections: expanded });
 });

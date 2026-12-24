@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import { access } from "@pakshi/access";
 import { auth } from "@pakshi/auth";
 import { checkout as payments } from "@pakshi/payments";
+import { StaffConfig } from "@repo/content-contract";
 import type { ModuleBinding } from "@repo/protocol";
 import { stageRuntimeUpgrade } from "@repo/publish-worker";
 import { assembleRuntime, simulatedWorker } from "@repo/runtime-assembly";
@@ -161,6 +162,16 @@ const calendar = (collections: Schema.JsonObject) => ({
   options: { defaultLocale: "en", locales: ["en"], collections },
 });
 
+const readConfig = Schema.decodeUnknownSync(StaffConfig);
+/** The languages and collections Studio offers, as the site declares them. */
+async function offered(response: Promise<WorkerResponse>) {
+  const { collections, ...languages } = readConfig(await (await response).json());
+  const declared = Object.entries(collections).map(
+    ([name, { fieldsVersion: _version, ...definition }]) => [name, definition],
+  );
+  return { ...languages, collections: Object.fromEntries(declared) };
+}
+
 const offers = {
   audio: {
     title: "Harbour Loop",
@@ -309,12 +320,13 @@ await test("a release needs the old storage keys to rename fields and can roll b
     modules: [content, bookings],
   } as const;
   const { host, call, release } = await installed(context, original);
-  const schema = async () => (await call("content/config", null)).json();
+  const schema = () => offered(call("content/config", null));
   const drafts = async () =>
     (await call("content/list", { collection: "walks", locale: "en" })).json();
+  const config = readConfig(await (await call("content/config", null)).json());
   const draft = await call("content/save", {
     collection: "walks",
-    fields: ["meetingPoint"],
+    fieldsVersion: config.collections["walks"]?.fieldsVersion ?? "",
     locale: "en",
     data: { meetingPoint: "Clock tower" },
   });
@@ -386,14 +398,14 @@ await test("reconciling an unsent collection change reopens Studio on the prior 
   const pending = await reconcile(target, host);
   assert.equal(pending.status, "pending");
   await reconcile({ ...target, confirmNotSent: "walks/" + pending.versionId }, host);
-  assert.deepEqual(await (await schema()).json(), content.options);
+  assert.deepEqual(await offered(schema()), content.options);
   host.activateWorker = activate;
   const next = await deploy(update, host);
   assert.equal(next.runtimeVersion, release.runtimeVersion);
-  assert.deepEqual(await (await schema()).json(), expanded.options);
+  assert.deepEqual(await offered(schema()), expanded.options);
   const previous = await rollback(target, host);
   assert.equal(previous.buildId, release.buildId);
-  assert.deepEqual(await (await schema()).json(), content.options);
+  assert.deepEqual(await offered(schema()), content.options);
 });
 
 await test("Studio and visitor cookies survive activation of an upgraded Runtime on the same D1 database", async (context) => {

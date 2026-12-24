@@ -244,7 +244,8 @@ ${guides.join("\n")}
   Site code can also write drafts, for an import or to fill in a new field.
   const result = await collection.drafts.update(id, { version, changes })
   Handle saved, invalid, conflict and missing. Then await collection.publish(id, { version }).
-  Pass the version of the draft you read. Never show a draft to visitors.`;
+  Pass the version of the draft you read. Never show a draft to visitors.
+  delete(id, { version }) works once the entry is withdrawn and nothing refers to it.`;
 }
 
 export function mediaGuide(client: string) {

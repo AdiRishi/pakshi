@@ -195,7 +195,8 @@ export type RefundResult =
   | { readonly status: "pending" | "succeeded" | "failed"; readonly refunded: number };
 
 export type {
-  ContentOptions,
+  Deletion,
+  StaffConfig as ContentConfig,
   Field,
   Fields,
   Collection,

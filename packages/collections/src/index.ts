@@ -15,9 +15,11 @@ export {
   disappeared,
   indexRules,
   prepareSchema,
+  presetFor,
   refuse,
   refusesStored,
   sameStorage,
+  withoutHidden,
   type Layout,
   type Rule,
 } from "./schema.js";
