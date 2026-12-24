@@ -11,8 +11,22 @@ async function edit(file: string, changes: readonly (readonly [RegExp, string])[
   await writeFile(file, source);
 }
 
-/** Lets the check call modules as the site's own pages do. */
-export async function addCheckRoute(site: string) {
+/** Lets the check call modules as the site's own pages do, and adds a job that always fails. */
+export async function prepareSite(site: string) {
+  await edit(join(site, "pakshi.config.ts"), [
+    [/import \{ defineSite \} from "pakshi";/u, 'import { defineSite, schedule } from "pakshi";'],
+    [
+      /\n\}\);\s*$/u,
+      `
+}, [
+  schedule({
+    name: "count-stock", cron: "0 9 * * MON", timeZone: "Europe/London",
+    run: async () => { throw new Error("The shelves are empty."); },
+  }),
+]);
+`,
+    ],
+  ]);
   await edit(join(site, "src/worker.ts"), [
     [
       /    const site = createClient/u,
@@ -87,11 +101,11 @@ export default defineWorkflow({
 });
 `;
 
-/** Adds a collection, a form with a file, photos, schedules, a workflow and a module with a setting. */
+/** Adds a collection, a form with a file, photos, a schedule, a workflow and a module with a setting. */
 export async function extendSite(site: string) {
   await edit(join(site, "pakshi.config.ts"), [
     [
-      /import \{ defineSite \} from "pakshi";/u,
+      /import \{ defineSite, schedule \} from "pakshi";/u,
       `import { forms } from "@pakshi/forms";
 import { media } from "@pakshi/media";
 import { boolean, collection, defineSite, defineSiteModule, schedule, text, workflow } from "pakshi";`,
@@ -131,18 +145,13 @@ import { boolean, collection, defineSite, defineSiteModule, schedule, text, work
     }),`,
     ],
     [
-      /\n\}\);\s*$/u,
+      /\n\}, \[\n/u,
       `
 }, [
   schedule({
     name: "take-note", cron: "* * * * *", timeZone: "Europe/London",
     run: async ({ site, manual }) => { await site.data.notes.create({ manual }); },
   }),
-  schedule({
-    name: "count-stock", cron: "0 9 * * MON", timeZone: "Europe/London",
-    run: async () => { throw new Error("The shelves are empty."); },
-  }),
-]);
 `,
     ],
   ]);

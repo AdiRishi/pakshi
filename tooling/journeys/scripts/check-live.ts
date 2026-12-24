@@ -13,7 +13,7 @@ import { cloudflareToken } from "@repo/provision";
 import { cloudflare, type CloudflareAuth } from "@repo/publish-worker";
 import * as Schema from "effect/Schema";
 
-import { addCheckRoute, extendSite } from "./live-site.ts";
+import { extendSite, prepareSite } from "./live-site.ts";
 
 const { values } = parseArgs({
   options: {
@@ -139,25 +139,35 @@ const readFailures = Schema.decodeUnknownSync(
   }),
 );
 
+async function startJob({ operate }: Site, name: string) {
+  const id = randomUUID();
+  assert.deepEqual(await operate("jobs/run", { module: "site", name, id }), { started: true });
+  return id;
+}
+
+/** Checks that a job got as far as the site's own code, which refuses it. */
+async function assertRetrying({ operate }: Site, job: string) {
+  const { failures } = readFailures(await operate("jobs/list", {}));
+  const { status, error } = failures.find(({ id }) => id === job) ?? {};
+  assert.deepEqual([status, error], ["retrying", "The shelves are empty."]);
+}
+
 /** Runs a job that works, one that is retried and one that is refused for good. */
-async function checkJobs({ operate }: Site) {
+async function checkJobs(site: Site) {
+  const { operate } = site;
   const notes = async () => readNotes(await operate("data/notes.list", {})).items;
   const before = await notes();
-  const start = async (schedule: string) => {
-    const id = randomUUID();
-    const input = { module: "site", name: schedule, id };
-    assert.deepEqual(await operate("jobs/run", input), { started: true });
-    return id;
-  };
-  const [, broken] = await Promise.all([start("take-note"), start("count-stock")]);
+  const [, broken] = await Promise.all([
+    startJob(site, "take-note"),
+    startJob(site, "count-stock"),
+  ]);
   await operate("vault/book");
   // The schedule is due every minute, and Cloudflare can take 15 minutes to start a new timer.
   await eventually(async () => {
     const taken = (await notes()).slice(before.length);
     assert.ok(taken.some(({ manual }) => manual) && taken.some(({ manual }) => !manual));
+    await assertRetrying(site, broken);
     const { failures } = readFailures(await operate("jobs/list", {}));
-    const { status, error } = failures.find(({ id }) => id === broken) ?? {};
-    assert.deepEqual([status, error], ["retrying", "The shelves are empty."]);
     const refused = failures.find(({ module }) => module === "vault");
     assert.deepEqual([refused?.status, refused?.error], ["failed", "The vault is closed."]);
   }, 1000);
@@ -329,7 +339,7 @@ const create = await installPreview(directory.path);
 const [first, second] = [join(directory.path, "first"), join(directory.path, "second")];
 for (const site of [first, second]) {
   await create(site);
-  await addCheckRoute(site);
+  await prepareSite(site);
 }
 execFileSync(
   "pnpm",
@@ -354,6 +364,10 @@ const [kill, killLate, refuse] = [
 ];
 try {
   const plain = await open(await pakshi(first, publish));
+  const early = await startJob(plain, "count-stock");
+  // For most of a minute, some of the Runtime's calls can still reach the site's placeholder.
+  await eventually(() => assertRetrying(plain, early), 120);
+  console.log("The first deployment runs the site's own jobs.");
   await assert.rejects(pakshi(second, publish), /Set PAKSHI_VAULT_TOKEN/u);
   // Visitors get this release, but the CLI dies before it can write that down.
   await assert.rejects(pakshi(second, publish, { PAKSHI_VAULT_TOKEN: "key-one", ...killLate }));
@@ -370,7 +384,7 @@ try {
   assert.notEqual(extended.headerFile, plain.headerFile);
   assert.equal((await fetch(plain.script)).status, 200);
   assert.equal(await extended.call("vault/read"), "key-one");
-  const early = await startReview(extended);
+  const review = await startReview(extended);
   const pulled = join(directory.path, "pulled");
   await pakshi(first, ["pull", pulled]);
   await run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], { cwd: pulled });
@@ -388,7 +402,7 @@ try {
   // The first checkout has none of the live release's modules, and the live site must keep them.
   await assert.rejects(pakshi(first, publish, kill));
   assert.equal(await extended.call("vault/read"), "key-one");
-  await finishReview(extended, early, "key-one");
+  await finishReview(extended, review, "key-one");
   console.log("The live site kept its Runtime when the deployment was killed.");
   await assert.rejects(pakshi(first, publish, refuse), /Connection lost/u);
   assert.equal(await extended.call("vault/read"), "key-one");
