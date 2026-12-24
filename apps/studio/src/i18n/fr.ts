@@ -562,6 +562,7 @@ export const fr: typeof en = {
       unique: "Une autre fiche en ligne utilise déjà cette valeur.",
       reference: "Ce champ renvoie à une fiche qui n'existe plus.",
       media: "Cette image n'existe plus. Choisissez-en une autre.",
+      readOnly: "Le code du site définit cette valeur, vous ne pouvez pas la modifier ici.",
       other: "Le serveur a refusé cette valeur.",
     },
     problems_one: "{{count}} champ à corriger",
@@ -601,6 +602,18 @@ export const fr: typeof en = {
       help: "Les visiteurs ne verront plus cette fiche. Votre brouillon reste ici et vous pourrez le publier de nouveau.",
       helpIn:
         "Les visiteurs ne verront plus cette traduction, et aucune autre langue ne la remplace. Votre brouillon reste ici et vous pourrez le publier de nouveau.",
+    },
+    delete: {
+      action: "Supprimer la fiche",
+      title: "Supprimer « {{entry}} » ?",
+      help: "La fiche disparaît dans toutes les langues, avec son historique et toute publication programmée. Cette action est définitive.",
+      done: "Fiche supprimée",
+      refused: "Impossible de supprimer « {{entry}} » pour le moment",
+      live: "Les visiteurs voient encore cette fiche. Retirez-la d'abord du site.",
+      liveIn:
+        "Les visiteurs voient encore cette fiche en {{languages}}. Retirez-la d'abord dans chaque langue.",
+      referenced:
+        "Ces fiches l'utilisent encore, dans un brouillon, une publication programmée ou sur le site. Modifiez-les d'abord, puis réessayez.",
     },
     history: {
       title: "Historique",
@@ -1316,6 +1329,7 @@ export const fr: typeof en = {
       unique: "Un autre dossier utilise déjà cette valeur.",
       reference: "Ce champ renvoie à un dossier qui n'existe plus.",
       media: "Cette image n'existe plus. Choisissez-en une autre.",
+      readOnly: "Le code du site définit cette valeur, vous ne pouvez pas la modifier ici.",
       other: "Le site a refusé cette valeur.",
     },
   },

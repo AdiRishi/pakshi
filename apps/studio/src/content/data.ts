@@ -1,11 +1,11 @@
-import type { Collection, ContentDraft, ContentOptions } from "@pakshi/staff";
+import type { ContentConfig, ContentDraft } from "@pakshi/staff";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { createContext, use } from "react";
 
 import { api } from "../api.ts";
 
-const ConfigContext = createContext<ContentOptions | undefined>(undefined);
+const ConfigContext = createContext<ContentConfig | undefined>(undefined);
 export const ConfigProvider = ConfigContext;
 
 export function useConfig() {
@@ -13,6 +13,8 @@ export function useConfig() {
   if (!config) throw new Error("This screen needs the site's collections.");
   return config;
 }
+
+export type ContentCollection = ContentConfig["collections"][string];
 
 export const collectionKey = (collection: string) => ["content", collection] as const;
 
@@ -39,12 +41,19 @@ export async function rememberDraft(client: QueryClient, draft: ContentDraft) {
   });
 }
 
+export async function forgetEntry(client: QueryClient, collection: string, id: string) {
+  for (const kind of ["entry", "history"])
+    client.removeQueries({ queryKey: [...collectionKey(collection), kind, id] });
+  // Other entries can show the title of the one that is gone.
+  await client.invalidateQueries({ queryKey: ["content"] });
+}
+
 /** The address of an entry nobody has saved. The server never issues it as an ID. */
 export const unsaved = "new";
 
 interface Place {
   collection: string;
-  definition: Collection;
+  definition: ContentCollection;
   locale: string;
 }
 

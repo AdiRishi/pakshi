@@ -547,6 +547,7 @@ export const en = {
       unique: "Another live entry already uses this value.",
       reference: "This refers to an entry that no longer exists.",
       media: "This image no longer exists. Choose another.",
+      readOnly: "The website's own code sets this value, so you can't change it here.",
       other: "The server rejected this value.",
     },
     problems_one: "{{count}} field needs attention",
@@ -586,6 +587,18 @@ export const en = {
       help: "Visitors will no longer see this entry. Your draft stays here, and you can publish it again.",
       helpIn:
         "Visitors will no longer see this translation, and no other language is shown in its place. Your draft stays here, and you can publish it again.",
+    },
+    delete: {
+      action: "Delete entry",
+      title: "Delete “{{entry}}”?",
+      help: "This removes the entry in every language, with its history and any scheduled publication. You can't undo it.",
+      done: "Entry deleted",
+      refused: "“{{entry}}” can't be deleted yet",
+      live: "Visitors can still see this entry. Withdraw it from the site first.",
+      liveIn:
+        "Visitors can still see this entry in {{languages}}. Withdraw it in each language first.",
+      referenced:
+        "These entries still use it, in a draft, a schedule or on the site. Change them first, then try again.",
     },
     history: {
       title: "History",
@@ -1284,6 +1297,7 @@ export const en = {
       unique: "Another record already uses this value.",
       reference: "This refers to a record that no longer exists.",
       media: "This image no longer exists. Choose another.",
+      readOnly: "The website's own code sets this value, so you can't change it here.",
       other: "The site rejected this value.",
     },
   },

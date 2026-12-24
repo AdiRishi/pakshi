@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
-import { ContentOptions, Decision, type Write } from "@repo/content-contract";
+import { Decision, StaffConfig, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
 import { authenticatedResponse } from "../http.ts";
@@ -33,10 +33,10 @@ async function editor(staff: APIRequestContext, collection: string) {
   const send = (operation: string, data: Schema.Json) =>
     staff.post("api/content/" + operation, { data: JSON.stringify(data) });
   const response = await authenticatedResponse(send("config", null));
-  const { collections } = Schema.decodeUnknownSync(ContentOptions)(await response.json());
+  const { collections } = Schema.decodeUnknownSync(StaffConfig)(await response.json());
   const definition = collections[collection];
   if (!definition) throw new Error(`Missing collection ${collection}`);
-  const shown = { collection, fields: Object.keys(definition.fields) };
+  const shown = { collection, fieldsVersion: definition.fieldsVersion };
   const action = (name: "publish" | "withdraw" | "preview", { id, locale, version }: Decision) =>
     send(name, { ...shown, id, locale, version });
   const save = (data: Write) => saved(send("save", { ...shown, ...data }));

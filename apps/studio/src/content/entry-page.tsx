@@ -2,7 +2,7 @@ import type { ContentDraft, Fields } from "@pakshi/staff";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import clsx from "clsx";
-import { ChevronRight, Clock, Ellipsis, ExternalLink, EyeOff, History } from "lucide-react";
+import { ChevronRight, Clock, Ellipsis, ExternalLink, EyeOff, History, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -13,11 +13,13 @@ import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { toasts } from "../components/toasts.tsx";
 import { capitalize, formatMoment } from "../format.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { ConflictDialog } from "./conflict-dialog.tsx";
 import { entryQuery, historyQuery, unsaved, useConfig, usePlace } from "./data.ts";
+import { DeleteDialog } from "./delete-dialog.tsx";
 import { changedFields, collectionLabel, titleOf } from "./entries.ts";
 import { EntryTitle } from "./entry-title.tsx";
 import { FieldList } from "./fields.tsx";
@@ -65,6 +67,18 @@ export function EntryPage() {
     }).catch(reportError);
   }
 
+  function leave() {
+    if (!place) return;
+    toasts.add({ title: t("content.delete.done") });
+    navigate({
+      to: "/content/$collection",
+      params: { collection: place.collection },
+      search: { locale: place.locale },
+      replace: true,
+      ignoreBlocker: true,
+    }).catch(reportError);
+  }
+
   if (!place) return <Empty title={t("error.notFound")} />;
   if (id === undefined && !can(session, "content.edit")) {
     return <Empty title={t("content.createDenied")} help={t("shell.noAccessHelp")} />;
@@ -78,6 +92,7 @@ export function EntryPage() {
         draft={current?.data ?? undefined}
         drafts={id === undefined ? [] : drafts.flatMap(({ data }) => data ?? [])}
         onCreated={follow}
+        onDeleted={leave}
       />
     );
   }
@@ -99,13 +114,16 @@ interface EditorProps {
   /** The entry in every language, for its translation states and source text. */
   drafts: readonly ContentDraft[];
   onCreated: (draft: ContentDraft) => void;
+  onDeleted: () => void;
 }
 
-type Panel = "publish" | "history" | "withdraw";
+type Panel = "publish" | "history" | "withdraw" | "delete";
 
-function Editor({ place, draft, drafts, onCreated }: EditorProps) {
+function Editor({ place, draft, drafts, onCreated, onDeleted }: EditorProps) {
   const { t } = useTranslation();
-  const { collection, definition, locale } = place;
+  const { collection, locale } = place;
+  // A release can change the fields while this form is open. What is typed belongs to these.
+  const [definition] = useState(place.definition);
   const { fields } = definition;
   const config = useConfig();
   const session = useSession();
@@ -113,7 +131,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
   const [panel, setPanel] = useState<Panel>();
   const editor = useEntryEditor({
     collection,
-    fields,
+    definition,
     locale,
     draft,
     deciding: panel !== undefined,
@@ -299,6 +317,12 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
                       {t("content.withdraw.action")}
                     </MenuItem>
                   )}
+                  {canPublish && editor.draft && (
+                    <MenuItem disabled={blocked} onClick={() => setPanel("delete")}>
+                      <Trash2 aria-hidden />
+                      {t("content.delete.action")}
+                    </MenuItem>
+                  )}
                 </Menu>
               </div>
             </div>
@@ -418,6 +442,15 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
           </Button>
         </DialogActions>
       </Dialog>
+      {panel === "delete" && editor.draft && (
+        <DeleteDialog
+          editor={editor}
+          draft={editor.draft}
+          title={title || t("content.untitled")}
+          onDeleted={onDeleted}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
       <ConflictDialog editor={editor} locale={locale} />
       <LeaveGuard dirty={dirty} help={t("content.leaveHelp")} />
     </div>

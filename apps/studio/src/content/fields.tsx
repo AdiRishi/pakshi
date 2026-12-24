@@ -13,7 +13,7 @@ import { fieldLabel } from "./entries.ts";
 import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
 import type { Input, Inputs } from "./inputs.ts";
 import { MediaField } from "./media-field.tsx";
-import { useScope, type Amend } from "./scope.ts";
+import { ScopeProvider, useScope, type Amend } from "./scope.ts";
 
 const RichTextField = lazy(async () => ({
   default: (await import("./rich-text-field.tsx")).RichTextField,
@@ -30,7 +30,8 @@ interface FieldListProps {
 }
 
 export function FieldList({ inputs, names, prefix = "", onChange }: FieldListProps) {
-  const { source } = useScope();
+  const scope = useScope();
+  const { source } = scope;
   return (
     <div className="grid grid-cols-1 gap-6">
       {names.map((name) => {
@@ -39,15 +40,20 @@ export function FieldList({ inputs, names, prefix = "", onChange }: FieldListPro
         const original = prefix || !input.field.localized ? undefined : source?.inputs[name];
         const change = (amend: Amend) => onChange(name, amend);
         return (
-          <div key={name} className="grid grid-cols-1 gap-2">
-            <InputField
-              label={fieldLabel(name, input.field)}
-              path={prefix + name}
-              input={input}
-              onChange={change}
-            />
-            {original && <SourceText original={original} input={input} onChange={change} />}
-          </div>
+          <ScopeProvider
+            key={name}
+            value={input.field.readOnly ? { ...scope, readOnly: true } : scope}
+          >
+            <div className="grid grid-cols-1 gap-2">
+              <InputField
+                label={fieldLabel(name, input.field)}
+                path={prefix + name}
+                input={input}
+                onChange={change}
+              />
+              {original && <SourceText original={original} input={input} onChange={change} />}
+            </div>
+          </ScopeProvider>
         );
       })}
     </div>

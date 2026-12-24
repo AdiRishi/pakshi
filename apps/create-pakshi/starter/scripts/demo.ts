@@ -57,7 +57,7 @@ async function populate({ site, staff, headerFile }: z.infer<typeof ready>) {
   const { collections } = await request(
     "config",
     z.object({
-      collections: z.record(z.string(), z.object({ fields: z.record(z.string(), z.unknown()) })),
+      collections: z.record(z.string(), z.object({ fieldsVersion: z.string() })),
     }),
     null,
   );
@@ -65,7 +65,7 @@ async function populate({ site, staff, headerFile }: z.infer<typeof ready>) {
   async function publish(collection: string, english: Values, french?: Values) {
     const definition = collections[collection];
     if (!definition) throw new Error(`Content collection ${collection} is missing.`);
-    const shown = { collection, fields: Object.keys(definition.fields) };
+    const shown = { collection, fieldsVersion: definition.fieldsVersion };
     async function write(input: Values) {
       const { draft } = await request("save", saved, { ...shown, ...input });
       await request("publish", saved, { ...shown, ...draft });

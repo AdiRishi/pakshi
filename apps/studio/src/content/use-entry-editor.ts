@@ -1,16 +1,24 @@
-import type { Change, ContentDraft, Fields } from "@pakshi/staff";
+import type { Change, ContentDraft } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
-import { entryQuery, historyQuery, rememberDraft } from "./data.ts";
+import {
+  entryQuery,
+  forgetEntry,
+  historyQuery,
+  rememberDraft,
+  type ContentCollection,
+} from "./data.ts";
 import { compareDrafts, mergeDrafts, settleConflict, type Difference } from "./entries.ts";
 import {
   decode,
+  editable,
   encode,
   findProblems,
+  newInputs,
   readRejections,
   sameInputs,
   type Inputs,
@@ -33,7 +41,7 @@ interface Conflict {
 
 interface Subject {
   collection: string;
-  fields: Fields;
+  definition: ContentCollection;
   locale: string;
   /** The entry as last read, or nothing for an entry nobody has saved. */
   draft: ContentDraft | undefined;
@@ -53,14 +61,15 @@ export function isTooLate(change: Change) {
   return change.status === "invalid" && change.errors["at"] === "schedule";
 }
 
+/** The fields on screen, which the site checks against its own before it changes anything. */
+interface Form {
+  collection: string;
+  fieldsVersion: string;
+}
+
 /** Steps that decide what visitors see apply to the exact version on screen, never to a merge. */
-function decide(
-  collection: string,
-  step: Step,
-  { id, locale, version }: ContentDraft,
-  inputs: Inputs,
-) {
-  const decision = { collection, fields: Object.keys(inputs), id, locale, version };
+function decide(form: Form, step: Step, { id, locale, version }: ContentDraft) {
+  const decision = { ...form, id, locale, version };
   switch (step.kind) {
     case "publish":
     case "withdraw":
@@ -78,15 +87,20 @@ function decide(
 
 export function useEntryEditor({
   collection,
-  fields,
+  definition,
   locale,
   draft,
   deciding,
   onCreated,
 }: Subject) {
+  const { fields, fieldsVersion } = definition;
+  const form = { collection, fieldsVersion };
   const { t } = useTranslation();
   const client = useQueryClient();
-  const [base, setBase] = useState(() => ({ draft, inputs: decode(fields, draft?.data ?? {}) }));
+  const [base, setBase] = useState(() => ({
+    draft,
+    inputs: draft ? decode(fields, draft.data) : newInputs(fields),
+  }));
   const [inputs, setInputs] = useState(base.inputs);
   const [seen, setSeen] = useState(draft);
   const [rejections, setRejections] = useState(none);
@@ -143,11 +157,10 @@ export function useEntryEditor({
     { publishing = false, retried = false } = {},
   ): Promise<Change> {
     const change = await api.content("save", {
-      collection,
+      ...form,
       ...(target && { id: target.id, version: target.version }),
       locale,
-      fields: Object.keys(mine),
-      data: encode(mine),
+      data: encode(editable(mine)),
     });
     if (change.status === "changed") throw new OutdatedForm();
     if (change.status === "saved") {
@@ -210,7 +223,7 @@ export function useEntryEditor({
         if (saved.status !== "saved") return saved;
         target = saved.draft;
       }
-      const decided = await decide(collection, step, target, inputs);
+      const decided = await decide(form, step, target);
       if (!decided) return { status: "saved", draft: target };
       if (decided.status === "changed") throw new OutdatedForm();
       if (decided.status === "saved") {
@@ -274,8 +287,7 @@ export function useEntryEditor({
         target = saved.draft;
       }
       const { id, version } = target;
-      const fields = Object.keys(inputs);
-      const grant = await api.content("preview", { collection, id, locale, version, fields });
+      const grant = await api.content("preview", { ...form, id, locale, version });
       if (grant.status === "changed") throw new OutdatedForm();
       if (grant.status === "issued") {
         tab.show(grant);
@@ -289,6 +301,17 @@ export function useEntryEditor({
       tab.close();
       fail(error);
     },
+  });
+
+  const removing = useMutation({
+    mutationFn: async ({ id, locale, version }: ContentDraft) => {
+      const result = await api.content("delete", { ...form, id, locale, version });
+      if (result.status === "changed") throw new OutdatedForm();
+      if (result.status === "deleted" || result.status === "missing")
+        await forgetEntry(client, collection, id);
+      return result;
+    },
+    onError: fail,
   });
 
   /** Opens the tab during the click, because browsers block tabs that open after a wait. */
@@ -331,6 +354,8 @@ export function useEntryEditor({
     doing: perform.isPending ? perform.variables.kind : undefined,
     preview,
     previewing: previewing.isPending,
+    remove: removing.mutateAsync,
+    removing: removing.isPending,
     conflict,
     takeTheirs: () => conflict && replace(conflict.latest),
   };

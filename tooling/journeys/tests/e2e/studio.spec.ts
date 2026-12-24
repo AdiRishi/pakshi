@@ -317,6 +317,48 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
 });
 
+test("staff can delete a leader only after the walk that names them has changed", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await page.getByRole("link", { name: "Walk leaders", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Maya Lund");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  const leader = page.url();
+
+  await page.getByRole("link", { name: "Walks", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Ferry walk");
+  await page.getByRole("combobox", { name: "Walk leader, Choose an entry" }).click();
+  await page.getByRole("option", { name: /Maya Lund/u }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  await page.goto(leader);
+  const remove = async () => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete entry" }).click();
+    await page.getByRole("button", { name: "Delete entry" }).click();
+  };
+  await remove();
+  const refusal = page.getByRole("alertdialog", { name: /be deleted yet/u });
+  const walk = page.waitForEvent("popup");
+  await refusal.getByRole("link", { name: "Ferry walk" }).click();
+  await using editor = await walk;
+  await editor.getByRole("button", { name: "Remove Maya Lund" }).click();
+  await editor.getByRole("button", { name: "Save draft" }).click();
+  await expect(editor.getByText("Draft saved", { exact: true })).toBeVisible();
+
+  await refusal.getByRole("button", { name: "Close" }).click();
+  await remove();
+  await expect(page.getByText("Entry deleted")).toBeVisible();
+  await expect(page.getByText("No entries yet")).toBeVisible();
+});
+
 test("tabs with old fields cannot save or publish a newer draft and keep their unsaved work", async ({
   createSite,
   page,
