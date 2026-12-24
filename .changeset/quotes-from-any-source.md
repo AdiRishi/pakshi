@@ -19,7 +19,7 @@ An offer and a basket now go through the same quote, payment, tax, fulfilment an
 
 `checkout.paid` handlers receive `items` in place of `offer`. Each item is `{ offer, quantity }` for an offer or `{ variantId, quantity }` for a product. One line can hold only one of each recording.
 
-Each sale is announced once, by the live release, under a job ID that contains the checkout's ID. A sale that was refunded first is never announced. `Site.event` takes a key for this, and `Jobs.save` takes an optional ID. Work that follow-up work adds with `Invocation.after` now runs, and adding work too late throws.
+Each sale is announced once, by the live release, under one job ID. A sale that was refunded first is never announced. `Site.event` takes a key for this, and `Jobs.save` takes an optional one. A key belongs to one job of one module. Work that follow-up work adds with `Invocation.after` now runs, and adding work too late throws.
 
 On a Commerce quote, read `taxMode` and `taxRevision` in place of `taxRule`. Hosts import `makeCheckout` from `@pakshi/payments-runtime` and pass in the modules they enable.
 

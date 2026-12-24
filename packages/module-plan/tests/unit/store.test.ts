@@ -97,3 +97,9 @@ Expected a string matching the RegExp ^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$
   at ["modules"]["places"]["id"]`,
   });
 });
+
+await test("a module needs a name, because site code uses it", () => {
+  assert.throws(() => readSite({ modules: { orders, "": selling({ "printed-map": map }) } }), {
+    message: 'Give each module a name in pakshi.config.ts, such as "checkout".',
+  });
+});

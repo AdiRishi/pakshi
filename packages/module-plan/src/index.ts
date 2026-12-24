@@ -30,6 +30,8 @@ interface Declared {
 
 /** Reads each module by the shape it claims, so an error names only the values that are wrong. */
 export function readSite(declared: Declared): SiteConfig {
+  if (Object.hasOwn(declared.modules, ""))
+    throw new Error('Give each module a name in pakshi.config.ts, such as "checkout".');
   const modules = Record.map(declared.modules, (module) =>
     "runtime" in module ? Module : BuiltinSettings,
   );
