@@ -20,7 +20,6 @@
     "@pakshi/data-runtime": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
-    "@repo/data-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/orders-contract": "workspace:*",

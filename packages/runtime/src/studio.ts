@@ -191,7 +191,7 @@ export function pageByOffset(
   });
 }
 
-const pageSize = 50;
+const pageSize = 25;
 const rowDetails = ["id", "version", "createdAt", "updatedAt"];
 
 function refuseUnknown(names: readonly string[], known: readonly string[], use: string) {

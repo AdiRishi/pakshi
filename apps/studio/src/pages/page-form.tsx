@@ -5,13 +5,13 @@ import { FieldList } from "../content/fields.tsx";
 import { findProblems, readRejections, type Inputs, type Problems } from "../content/inputs.ts";
 import { ScopeProvider } from "../content/scope.ts";
 import { useLocale } from "../i18n/index.ts";
-import { RecordReference } from "./reference-field.tsx";
+import { PageReference } from "./reference-field.tsx";
 
 export const editableFields = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).filter(([, field]) => !field.readOnly));
 
 /** What staff have typed, with the problems found here or by the site. */
-export function useRecordForm(initial: Inputs) {
+export function usePageForm(initial: Inputs) {
   const [inputs, setInputs] = useState(initial);
   const [problems, setProblems] = useState<Problems>(new Map());
   return {
@@ -28,17 +28,17 @@ export function useRecordForm(initial: Inputs) {
   };
 }
 
-export function RecordFields({
+export function PageFields({
   form: { inputs, problems, setInputs },
 }: {
-  form: ReturnType<typeof useRecordForm>;
+  form: ReturnType<typeof usePageForm>;
 }) {
   const locale = useLocale();
   return (
     <ScopeProvider
       value={{
         area: "records",
-        Reference: RecordReference,
+        Reference: PageReference,
         locale,
         readOnly: false,
         problems,

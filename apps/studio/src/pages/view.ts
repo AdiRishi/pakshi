@@ -1,4 +1,4 @@
-import type { Field, Fields, Filters, ListInput, StaffCollection } from "@pakshi/staff";
+import type { Field, Filters, PageEntry, PageQuery } from "@pakshi/staff";
 import { z } from "zod/mini";
 
 const spans = ["today", "tomorrow", "week"] as const;
@@ -15,12 +15,12 @@ const Condition = z.union([
 export type Condition = z.infer<typeof Condition>;
 
 /** The list's filters and order, as its address holds them. */
-export const RecordsView = z.object({
+export const PageView = z.object({
   where: z.catch(z.optional(z.record(z.string(), Condition)), undefined),
   sort: z.catch(z.optional(z.string()), undefined),
   order: z.catch(z.optional(z.enum(["asc", "desc"])), undefined),
 });
-export type RecordsView = z.infer<typeof RecordsView>;
+export type PageView = z.infer<typeof PageView>;
 
 export type Method = "contains" | "is" | "yes" | "no" | Span | "between" | "empty";
 
@@ -91,12 +91,11 @@ function suits(field: Field, condition: Condition) {
 }
 
 /** Leaves out whatever this release's fields cannot use, so that the rest still works. */
-export function knownView({ fields }: StaffCollection, view: RecordsView): RecordsView {
+export function knownView({ fields, filters, sorts }: PageEntry, view: PageView): PageView {
   const where = Object.entries(view.where ?? {}).filter(([name, condition]) => {
-    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    const field = filters.includes(name) ? fields[name] : undefined;
     return field && suits(field, condition);
   });
-  const sorts = ["createdAt", "updatedAt", ...sortableFields(fields)];
   const known = view.sort === undefined || sorts.includes(view.sort);
   return {
     where: where.length ? Object.fromEntries(where) : undefined,
@@ -147,50 +146,29 @@ function filterFor(field: Field, condition: Condition, now: Date): Filters[strin
   return Object.keys(range).length ? range : undefined;
 }
 
-const sortable = new Set<Field["type"]>([
-  "text",
-  "select",
-  "integer",
-  "number",
-  "money",
-  "boolean",
-  "date",
-  "datetime",
-]);
-
-/** Names of the fields a list can follow. Every record also has the moments it was saved. */
-export function sortableFields(fields: Fields) {
-  return Object.keys(fields).filter((name) => {
-    const field = fields[name];
-    return field && sortable.has(field.type);
-  });
+/** A list without an order of its own shows what was added last, if the module can do that. */
+export function orderOf({ sorts }: PageEntry, { sort, order }: PageView) {
+  const by = sort ?? (sorts.includes("createdAt") ? "createdAt" : undefined);
+  if (by === undefined) return {};
+  const newestFirst = by === "createdAt" || by === "updatedAt";
+  return { sort: by, order: order ?? (newestFirst ? "desc" : "asc") } as const;
 }
 
-export function orderOf({ sort = "createdAt", order }: RecordsView) {
-  const newestFirst = sort === "createdAt" || sort === "updatedAt";
-  return { sort, order: order ?? (newestFirst ? "desc" : "asc") };
-}
-
-/** Builds the query for a view that suits the collection. */
-export function queryFor(
-  { name, fields }: StaffCollection,
-  view: RecordsView,
-  now: Date,
-): ListInput {
-  const where = Object.entries(view.where ?? {}).flatMap(([field, condition]) => {
-    const definition = fields[field];
-    const filter = definition && filterFor(definition, condition, now);
-    return filter === undefined ? [] : [[field, filter] as const];
+/** Builds the query for a view that suits the page. */
+export function queryFor(page: PageEntry, view: PageView, now: Date): PageQuery {
+  const where = Object.entries(view.where ?? {}).flatMap(([name, condition]) => {
+    const field = page.fields[name];
+    const filter = field && filterFor(field, condition, now);
+    return filter === undefined ? [] : [[name, filter] as const];
   });
-  const { sort, order } = orderOf(view);
+  const { sort, order } = orderOf(page, view);
   return {
-    collection: name,
     ...(where.length && { where: Object.fromEntries(where) }),
-    orderBy: { [sort]: order },
+    ...(sort !== undefined && { orderBy: { [sort]: order } }),
   };
 }
 
-/** The moment staff look a record up by, such as when an appointment starts. */
-export function mainMoment(fields: Fields) {
-  return Object.keys(fields).find((name) => fields[name]?.type === "datetime");
+/** The moment staff look a row up by, such as when an appointment starts. */
+export function mainMoment({ fields, filters, sorts }: PageEntry) {
+  return filters.find((name) => fields[name]?.type === "datetime" && sorts.includes(name));
 }

@@ -117,47 +117,9 @@ export type CommitResult =
       readonly fields: readonly string[];
     };
 
-export type StaffAction = {
-  readonly collection: string;
-  readonly action: string;
-  /** The record and the version staff saw. Left out when the action is on the collection. */
-  readonly id?: string;
-  readonly version?: string;
-  /** The same when a run is repeated after a lost reply, and new for every other run. */
-  readonly key: string;
-  readonly input: Values;
-};
-
 /** What the site's own code may answer. */
 export type ActionReply =
   | { readonly status: "done"; readonly message?: string }
   | { readonly status: "refused"; readonly message: string };
 
-export type ActionResult =
-  | ActionReply
-  | { readonly status: "invalid"; readonly errors: Problems }
-  | { readonly status: "missing" | "conflict" };
-
 export type { Value, Values };
-
-export type StaffCollection = {
-  readonly name: string;
-  readonly label: Label;
-  readonly fields: Fields;
-  readonly actions: readonly {
-    readonly name: string;
-    readonly label: Label;
-    /** Whether the action starts from a record. */
-    readonly record: boolean;
-    readonly input: Fields;
-  }[];
-};
-
-/** Published entries a record can point at, by ID or by part of the title. */
-export type EntriesInput = {
-  readonly collection: string;
-  readonly ids?: readonly string[];
-  readonly search?: string;
-};
-
-export type EntryTitle = { readonly id: string; readonly title: string };

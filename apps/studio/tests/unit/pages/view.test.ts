@@ -1,12 +1,19 @@
-import type { StaffCollection } from "@pakshi/staff";
+import type { PageEntry } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { knownView, queryFor, RecordsView } from "../../../src/records/view.ts";
+import { knownView, queryFor, PageView } from "../../../src/pages/view.ts";
 
-const appointments = {
+const appointments: PageEntry = {
+  type: "page",
+  address: "/pages/data/appointments",
+  module: "data",
   name: "appointments",
   label: "Appointments",
+  badge: false,
+  can: { create: true, update: true, delete: true },
   actions: [],
+  filters: ["patient", "startsAt", "reviewOn", "status", "notes"],
+  sorts: ["createdAt", "updatedAt", "patient", "startsAt", "reviewOn", "status"],
   fields: {
     patient: { type: "text", required: true },
     startsAt: { type: "datetime", required: true },
@@ -14,17 +21,16 @@ const appointments = {
     status: { type: "select", options: ["booked", "cancelled"] },
     notes: { type: "list", of: { type: "text" } },
   },
-} satisfies StaffCollection;
+};
 
 // Thursday 31 December 2026, in whichever time zone the tests run.
 const now = new Date(2026, 11, 31, 16, 45);
-const query = (view: RecordsView) => queryFor(appointments, knownView(appointments, view), now);
+const query = (view: PageView) => queryFor(appointments, knownView(appointments, view), now);
 const local = (year: number, month: number, day: number) =>
   new Date(year, month, day).toISOString();
 
 it("lists a day from midnight to midnight where staff are, in time order", () => {
   expect(query({ where: { startsAt: { days: "today" } }, sort: "startsAt" })).toEqual({
-    collection: "appointments",
     where: { startsAt: { gte: local(2026, 11, 31), lt: local(2027, 0, 1) } },
     orderBy: { startsAt: "asc" },
   });
@@ -56,7 +62,6 @@ it("leaves out filters that are unfinished or name a field the site has dropped"
   };
   expect(query({ where, sort: "phone" })).toEqual(query({}));
   expect(query({ where: { patient: { contains: "ash" }, notes: { empty: true } } })).toEqual({
-    collection: "appointments",
     where: { patient: { contains: "ash" }, notes: { empty: true } },
     orderBy: { createdAt: "desc" },
   });
@@ -68,7 +73,7 @@ it.each([
   { patient: { days: "today" } },
   { startsAt: { contains: "2027" } },
   { notes: { is: "allergy" } },
-] satisfies RecordsView["where"][])("ignores a filter its field cannot use: %o", (where) => {
+] satisfies PageView["where"][])("ignores a filter its field cannot use: %o", (where) => {
   expect(knownView(appointments, { where })).toEqual({ where: undefined });
   const patient = { contains: "ash" };
   expect(knownView(appointments, { where: { ...where, patient } }).where).toEqual({ patient });
@@ -76,5 +81,15 @@ it.each([
 
 it("opens an address it cannot read as the plain list", () => {
   const broken = { where: { status: { like: "book" } }, sort: 4, order: "sideways" };
-  expect(query(RecordsView.parse(broken))).toEqual(query({}));
+  expect(query(PageView.parse(broken))).toEqual(query({}));
+});
+
+it("asks a page only for what its module can do", () => {
+  const seats = { ...appointments, filters: ["status"], sorts: [] };
+  const view = {
+    where: { status: { is: "booked" }, patient: { contains: "ash" } },
+    sort: "createdAt",
+  };
+  expect(queryFor(seats, knownView(seats, view), now)).toEqual({ where: { status: "booked" } });
+  expect(queryFor(seats, knownView(seats, {}), now)).toEqual({});
 });

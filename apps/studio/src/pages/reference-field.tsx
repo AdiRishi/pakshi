@@ -3,32 +3,24 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { recordCollectionsQuery } from "../api.ts";
 import { IconButton } from "../components/button.tsx";
 import { Picker, useSettled } from "../components/picker.tsx";
-import { Loading } from "../components/states.tsx";
 import type { ReferenceFieldProps } from "../content/scope.ts";
-import { findCollection } from "./data.ts";
-import { titlesQuery, useTitles, type Target } from "./titles.ts";
+import { usePage } from "./data.ts";
+import { titlesQuery, useTitles } from "./titles.ts";
 
-/** Chooses private records or published entries by their titles. */
-export function RecordReference(props: ReferenceFieldProps) {
-  const { data: collections } = useQuery(recordCollectionsQuery);
-  if (!collections) return <Loading rows={1} />;
-  const { collection: name } = props.input.field;
-  return <Chosen {...props} target={{ name, records: findCollection(collections, name) }} />;
-}
-
-function Chosen({ label, input, onChange, target }: ReferenceFieldProps & { target: Target }) {
+/** Chooses records or published entries by their titles. */
+export function PageReference({ label, input, onChange }: ReferenceFieldProps) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const search = useSettled(text.trim());
-  const { many = false } = input.field;
+  const page = usePage();
+  const { many = false, collection } = input.field;
   const ids = input.value;
-  const { titles, pending } = useTitles([{ ...target, ids }]);
+  const { titles, pending } = useTitles(page, [{ collection, ids }]);
   const found = useQuery({
-    ...titlesQuery(target, { search }),
+    ...titlesQuery(page, { collection, search }),
     enabled: open,
     placeholderData: keepPreviousData,
   });

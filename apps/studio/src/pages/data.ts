@@ -1,34 +1,43 @@
-import type { StaffCollection, StoredRecord, Values } from "@pakshi/staff";
+import type { PageEntry, Row, Values } from "@pakshi/staff";
+import { createContext, use } from "react";
 import { z } from "zod/mini";
 
 import { titleOf } from "../content/entries.ts";
 import { decode, encode, type Inputs } from "../content/inputs.ts";
 
-export type Collections = readonly StaffCollection[];
+const PageContext = createContext<PageEntry | undefined>(undefined);
+export const PageProvider = PageContext;
 
-export const findCollection = (collections: Collections, name: string) =>
-  collections.find((collection) => collection.name === name);
-
-export function recordTitle({ fields }: StaffCollection, record: Values) {
-  return titleOf(fields, record);
+export function usePage() {
+  const page = use(PageContext);
+  if (!page) throw new Error("This needs a page of a module.");
+  return page;
 }
 
-const Ids = z.catch(z.array(z.string()), []);
-
-/** A record has one ID, a list of them, or `null` for each reference. */
-export function referenceIds(record: StoredRecord, name: string) {
-  return Ids.parse(record[name + "Ids"] ?? [record[name + "Id"]]);
+export function rowTitle({ fields }: PageEntry, row: Values) {
+  return titleOf(fields, row);
 }
 
-/** A record carries the IDs of its references under their own names. */
-export function recordInputs({ fields }: StaffCollection, record: StoredRecord): Inputs {
-  const values = Object.fromEntries(
-    Object.entries(fields).map(([name, field]) => {
-      const key = field.type === "reference" ? name + (field.many ? "Ids" : "Id") : name;
-      return [name, record[key] ?? null];
-    }),
+const Ids = z.catch(
+  z.union([
+    z.array(z.string()),
+    z.pipe(
+      z.string(),
+      z.transform((id) => [id]),
+    ),
+  ]),
+  [],
+);
+
+export function referenceIds(row: Row, name: string) {
+  return Ids.parse(row[name]);
+}
+
+export function rowInputs({ fields }: Pick<PageEntry, "fields">, row: Row): Inputs {
+  return decode(
+    fields,
+    Object.fromEntries(Object.keys(fields).map((name) => [name, row[name] ?? null])),
   );
-  return decode(fields, values);
 }
 
 /** Only what staff changed. A cleared field is sent as `null`. */

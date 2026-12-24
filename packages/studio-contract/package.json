@@ -13,7 +13,6 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/data-contract": "workspace:*",
     "@repo/fields": "workspace:*",
     "effect": "catalog:"
   },

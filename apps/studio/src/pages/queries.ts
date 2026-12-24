@@ -1,18 +1,19 @@
-import type { StaffCollection } from "@pakshi/staff";
+import type { PageEntry } from "@pakshi/staff";
 import { infiniteQueryOptions } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
-import { queryFor, type RecordsView } from "./view.ts";
+import { queryFor, type PageView } from "./view.ts";
 
-export const recordsKey = (collection: string) => ["records", collection] as const;
+/** A change on one page can show on another page of the same module, as a title or a reference. */
+export const pagesKey = ({ module }: Pick<PageEntry, "module">) => ["pages", module] as const;
 
 /** The days are worked out for each request, so "today" stays right in a tab left open. */
-export const recordsQuery = (collection: StaffCollection, view: RecordsView) =>
+export const rowsQuery = (page: PageEntry, view: PageView) =>
   infiniteQueryOptions({
-    queryKey: [...recordsKey(collection.name), "list", view],
+    queryKey: [...pagesKey(page), page.name, "list", view],
     queryFn: ({ pageParam }) =>
-      api.data("list", {
-        ...queryFor(collection, view, new Date()),
+      api.page(page.module, page.name)("list", {
+        ...queryFor(page, view, new Date()),
         ...(pageParam && { cursor: pageParam }),
       }),
     initialPageParam: "",

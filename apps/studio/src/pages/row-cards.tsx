@@ -1,23 +1,22 @@
-import type { StaffCollection } from "@pakshi/staff";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../components/states.tsx";
 import { fieldLabel } from "../content/entries.ts";
-import { ActionButtons, EditButton, useRowActions, type RowProps } from "./row-actions.tsx";
-import type { ListedRecord } from "./use-listed.ts";
+import { usePage } from "./data.ts";
+import { ActionButtons, OpenButton, useRowActions, type RowProps } from "./row-actions.tsx";
+import type { ListedRow } from "./use-listed.ts";
 
-interface RecordCardsProps extends Pick<RowProps, "onOpen"> {
-  collection: StaffCollection;
-  records: readonly ListedRecord[];
+interface RowCardsProps extends Pick<RowProps, "onOpen"> {
+  rows: readonly ListedRow[];
 }
 
-/** One record below another, with a line for each field. */
-export function RecordCards({ collection, records, onOpen }: RecordCardsProps) {
+/** One row below another, with a line for each field. */
+export function RowCards({ rows, onOpen }: RowCardsProps) {
   return (
     <ul>
-      {records.map((listed) => (
-        <Card key={listed.record.id} {...listed} collection={collection} onOpen={onOpen} />
+      {rows.map((listed) => (
+        <Card key={listed.row.id} {...listed} onOpen={onOpen} />
       ))}
     </ul>
   );
@@ -25,7 +24,8 @@ export function RecordCards({ collection, records, onOpen }: RecordCardsProps) {
 
 function Card(props: RowProps) {
   const { t } = useTranslation();
-  const { title, created, texts, collection } = props;
+  const { fields } = usePage();
+  const { title, created, texts } = props;
   const titleId = useId();
   const row = useRowActions(props);
   return (
@@ -40,14 +40,16 @@ function Card(props: RowProps) {
           >
             {title}
           </h2>
-          <p className="text-muted">{t("records.created", { when: created })}</p>
+          {created !== undefined && created !== title && (
+            <p className="text-muted">{t("records.created", { when: created })}</p>
+          )}
         </div>
-        <EditButton title={title} edit={row.edit} />
+        <OpenButton title={title} open={row.open} />
       </div>
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
         {Array.from(texts, ([name, text]) => (
           <div key={name} className="grid sm:col-span-2 sm:grid-cols-subgrid">
-            <dt className="text-muted">{fieldLabel(name, collection.fields[name])}</dt>
+            <dt className="text-muted">{fieldLabel(name, fields[name])}</dt>
             <dd className="wrap-anywhere whitespace-pre-line">{text}</dd>
           </div>
         ))}

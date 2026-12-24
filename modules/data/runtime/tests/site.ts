@@ -64,6 +64,7 @@ export async function open(
     // SAFETY: The module encodes each result with the schema this contract type comes from.
     return result as Result;
   };
+  /** Calls an operation of a page, such as `bookings.create`. */
   const staff = async <Result>(operation: string, input: Json) => {
     const found = release.findStaffOperation("/api/data/" + operation);
     if (!found?.run) throw new Error("Unknown staff operation.");

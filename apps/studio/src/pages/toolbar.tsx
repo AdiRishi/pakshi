@@ -1,4 +1,4 @@
-import type { Field as FieldDefinition, StaffCollection } from "@pakshi/staff";
+import type { Field as FieldDefinition, PageEntry } from "@pakshi/staff";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,31 +15,31 @@ import { decode, encode, type Input } from "../content/inputs.ts";
 import { ScopeProvider } from "../content/scope.ts";
 import { timeZoneName } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
-import { RecordReference } from "./reference-field.tsx";
+import { PageReference } from "./reference-field.tsx";
 import {
   mainMoment,
   methodOf,
   methodsFor,
   orderOf,
-  sortableFields,
   startCondition,
   type Condition,
   type Method,
-  type RecordsView,
+  type PageView,
   type Span,
 } from "./view.ts";
 
 interface ToolbarProps {
-  collection: StaffCollection;
-  view: RecordsView;
-  onChange: (view: RecordsView) => void;
+  page: PageEntry;
+  view: PageView;
+  onChange: (view: PageView) => void;
 }
 
-export function Toolbar({ collection: { fields }, view, onChange }: ToolbarProps) {
+export function Toolbar({ page, view, onChange }: ToolbarProps) {
   const { t } = useTranslation();
   const { where = {} } = view;
-  const { sort, order } = orderOf(view);
-  const moment = mainMoment(fields);
+  const { fields, filters, sorts } = page;
+  const { sort, order } = orderOf(page, view);
+  const moment = mainMoment(page);
   const shown = moment === undefined ? undefined : where[moment];
   const span = shown && "days" in shown ? shown.days : "any";
 
@@ -86,54 +86,58 @@ export function Toolbar({ collection: { fields }, view, onChange }: ToolbarProps
         );
       })}
       <div className="grid items-end gap-4 sm:grid-cols-2">
-        <Field label={t("records.addFilter")}>
-          {(control) => (
-            <Select
-              {...control}
-              value=""
-              onChange={({ target }) => {
-                const [method] = methodsFor(fields[target.value] ?? { type: "text" });
-                if (target.value && method) filter(target.value, startCondition(method));
-              }}
-            >
-              <option value="">{t("records.chooseField")}</option>
-              {Object.entries(fields)
-                .filter(([name]) => !Object.hasOwn(where, name))
-                .map(([name, field]) => (
-                  <option key={name} value={name}>
-                    {fieldLabel(name, field)}
-                  </option>
-                ))}
-            </Select>
-          )}
-        </Field>
-        <div className="flex items-end gap-1">
-          <div className="min-w-0 flex-1">
-            <Field label={t("records.sort")}>
-              {(control) => (
-                <Select
-                  {...control}
-                  value={sort}
-                  onChange={({ target }) => onChange({ where: view.where, sort: target.value })}
-                >
-                  <option value="createdAt">{t("records.createdAt")}</option>
-                  <option value="updatedAt">{t("records.updatedAt")}</option>
-                  {sortableFields(fields).map((name) => (
+        {filters.length > 0 && (
+          <Field label={t("records.addFilter")}>
+            {(control) => (
+              <Select
+                {...control}
+                value=""
+                onChange={({ target }) => {
+                  const [method] = methodsFor(fields[target.value] ?? { type: "text" });
+                  if (target.value && method) filter(target.value, startCondition(method));
+                }}
+              >
+                <option value="">{t("records.chooseField")}</option>
+                {filters
+                  .filter((name) => !Object.hasOwn(where, name))
+                  .map((name) => (
                     <option key={name} value={name}>
                       {fieldLabel(name, fields[name])}
                     </option>
                   ))}
-                </Select>
-              )}
-            </Field>
+              </Select>
+            )}
+          </Field>
+        )}
+        {sort !== undefined && (
+          <div className="flex items-end gap-1">
+            <div className="min-w-0 flex-1">
+              <Field label={t("records.sort")}>
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={sort}
+                    onChange={({ target }) => onChange({ where: view.where, sort: target.value })}
+                  >
+                    {sorts.map((name) => (
+                      <option key={name} value={name}>
+                        {name === "createdAt" || name === "updatedAt"
+                          ? t(`records.${name}`)
+                          : fieldLabel(name, fields[name])}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+            <IconButton
+              label={t(order === "asc" ? "records.ascending" : "records.descending")}
+              onClick={() => onChange({ ...view, sort, order: order === "asc" ? "desc" : "asc" })}
+            >
+              {order === "asc" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+            </IconButton>
           </div>
-          <IconButton
-            label={t(order === "asc" ? "records.ascending" : "records.descending")}
-            onClick={() => onChange({ ...view, sort, order: order === "asc" ? "desc" : "asc" })}
-          >
-            {order === "asc" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
-          </IconButton>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -272,7 +276,7 @@ function PlainValue({ name, field, value, onChange }: PlainValueProps) {
     <ScopeProvider
       value={{
         area: "records",
-        Reference: RecordReference,
+        Reference: PageReference,
         locale,
         readOnly: false,
         problems: new Map(),

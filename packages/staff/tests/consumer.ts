@@ -14,7 +14,7 @@ import {
   type OrderUpdate,
   type PaymentPage,
   type Question,
-  type RecordPage,
+  type RowPage,
   type RefundResult,
   type RetentionDays,
   type StaffClient,
@@ -74,31 +74,31 @@ export async function deleteSubmission(staff: StaffClient, receipt: string): Pro
   return (await staff.forms("delete", { receipt })).deleted;
 }
 
+/** Finds a page the way any staff app can, without knowing which module offers it. */
 export async function confirmBooking(staff: StaffClient, cursor?: string) {
-  const collections = await staff.data("collections", null);
-  const bookings = collections.find(({ name }) => name === "bookings");
-  if (!bookings) return;
-  const page: RecordPage = await staff.data("list", {
-    collection: bookings.name,
+  const entries = await staff.studio("entries", null);
+  const places = entries.flatMap((entry) => (entry.type === "group" ? entry.entries : [entry]));
+  const bookings = places.find((place) => place.type === "page" && place.name === "bookings");
+  if (bookings?.type !== "page") return;
+  const page = staff.page(bookings.module, bookings.name);
+  const { items }: RowPage = await page("list", {
     where: { status: "new" },
     ...(cursor && { cursor }),
   });
-  const booking = page.items[0];
+  const [booking] = items;
   if (!booking) return;
-  const { id, version } = booking;
-  const target = { collection: bookings.name, id };
-  const confirmed = await staff.data("action", {
-    ...target,
+  const { id, version = "" } = booking;
+  const confirmed = await page("run.confirm", {
+    id,
     version,
-    action: "confirm",
     key: crypto.randomUUID(),
     input: { day: "2027-03-04" },
   });
   if (confirmed.status === "refused") return confirmed.message;
-  // @ts-expect-error Staff must act on the version they reviewed.
-  await staff.data("update", { ...target, changes: { status: "new" } });
-  // @ts-expect-error The Data module has no such operation.
-  await staff.data("erase", target);
+  // @ts-expect-error A change says which row it is for.
+  await page("update", { changes: { status: "new" } });
+  // @ts-expect-error A page has no such operation.
+  await page("erase", { id });
   return confirmed.status;
 }
 

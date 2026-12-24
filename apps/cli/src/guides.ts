@@ -351,7 +351,8 @@ export const callbacksGuide = `Staff actions, jobs and discounts
   /api/jobs/list with {} returns the schedules and the jobs that failed.
   /api/jobs/run with {"module":"site","name":"weekly","id":"<new UUID>"} starts a run now. Previews only run by hand.
   /api/jobs/retry with {"id":"<job>"} tries a failed job again after a fix.
-  /api/data/list with {"collection":"requests"} reads records.`;
+  /api/data/requests.list with {} reads the records of the requests collection.
+  /api/studio/entries with null lists every page and what you can call there.`;
 
 export function settingsGuide(settings: SiteSettings) {
   const declared = Object.entries(settings).map(([name, type]) => `${name} (${type})`);

@@ -1,38 +1,41 @@
-import type { StaffAction, StaffCollection, StoredRecord } from "@pakshi/staff";
+import type { Row, Values } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
 import { once } from "../attempts.ts";
 import { toasts } from "../components/toasts.tsx";
-import { recordsKey } from "./queries.ts";
+import { usePage } from "./data.ts";
+import { pagesKey } from "./queries.ts";
 
-interface RecordAction extends Pick<StaffAction, "action" | "input"> {
-  /** The record as staff saw it when they chose the action, unless it starts from none. */
-  record?: StoredRecord | undefined;
+interface PageRun {
+  action: string;
+  input: Values;
+  /** The row as staff saw it when they chose the action, unless it starts from none. */
+  row?: Row | undefined;
 }
 
-/** Runs the site's own code for a record and explains its answer. */
-export function useRecordAction({ name }: StaffCollection, inDialog: boolean) {
+/** Runs a module's action, or the site's own code, and explains its answer. */
+export function usePageAction(inDialog: boolean) {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const page = usePage();
+  const { module, name } = page;
   const run = useMutation({
     // Pressing the button again after a lost reply repeats the same run.
-    mutationFn: ({ record, action, input }: RecordAction) =>
+    mutationFn: ({ action, input, row }: PageRun) =>
       once(
-        "record-action",
+        `${module}/${name}.run.${action}`,
         {
-          collection: name,
-          ...(record && { id: record.id, version: record.version }),
-          action,
+          ...(row && { id: row.id, ...(row.version !== undefined && { version: row.version }) }),
           input,
         },
-        (run, key) => api.data("action", { ...run, key }),
+        (run, key) => api.page(module, name)(`run.${action}`, { ...run, key }),
       ),
     onSuccess: (result) => {
       if (result.status === "done") toasts.add({ title: result.message ?? t("records.saved") });
     },
-    onSettled: () => client.invalidateQueries({ queryKey: recordsKey(name) }),
+    onSettled: () => client.invalidateQueries({ queryKey: pagesKey(page) }),
   });
 
   function problem() {

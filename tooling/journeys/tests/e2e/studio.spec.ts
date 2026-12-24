@@ -568,9 +568,8 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   const path = new URL("api/data/", run.staffURL);
   const call = (operation: string, data: Schema.JsonObject, client = owner.request) =>
     client.post(new URL(operation, path).href, { headers: { Origin: path.origin }, data });
-  const listing = { collection: "bookings" };
-  expect((await call("list", listing, visitor)).status()).toBe(401);
-  const listed = await call("list", listing);
+  expect((await call("bookings.list", {}, visitor)).status()).toBe(401);
+  const listed = await call("bookings.list", {});
   const { items } = Schema.decodeUnknownSync(
     Schema.Struct({
       items: Schema.Array(
@@ -582,11 +581,9 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   const entry = items[0];
   if (!entry) throw new Error("Missing request");
   const confirm = async (date: string) => {
-    const response = await call("action", {
-      ...listing,
+    const response = await call("bookings.run.confirm", {
       id: entry.id,
       version: entry.version,
-      action: "confirm",
       key: crypto.randomUUID(),
       input: { date },
     });
@@ -594,10 +591,10 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   };
   expect(await confirm("2099-05-18")).toBe("refused");
   const { id, version } = entry;
-  const forged = { ...listing, id, version, changes: { confirmedDate: dates[0] } };
-  expect(await (await call("update", forged)).json()).toMatchObject({
+  const forged = { id, version, changes: { confirmedDate: dates[0] } };
+  expect(await (await call("bookings.update", forged)).json()).toMatchObject({
     status: "invalid",
-    errors: { confirmedDate: "readOnly" },
+    errors: { confirmedDate: "invalid" },
   });
   const decisions = await Promise.all(dates.map(confirm));
   expect(decisions.filter((status) => status === "done")).toHaveLength(1);

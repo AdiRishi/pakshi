@@ -245,8 +245,10 @@ it("checks an abandoned release again, against what staff saved since", async ()
       status: "saved",
     });
   }
-  const visit = { collection: "visits", key: crypto.randomUUID(), values: { level: "steep" } };
-  expect(await (await staff("/api/data/create", visit)).json()).toMatchObject({ status: "saved" });
+  const visit = { key: crypto.randomUUID(), values: { level: "steep" } };
+  expect(await (await staff("/api/data/visits.create", visit)).json()).toMatchObject({
+    status: "saved",
+  });
 
   for (const [reason, release] of Object.entries(abandoned)) {
     const refused = await staff("/schema/prepare", release);

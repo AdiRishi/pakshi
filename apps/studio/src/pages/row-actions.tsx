@@ -1,45 +1,44 @@
-import type { StaffCollection } from "@pakshi/staff";
-import { Ellipsis, Pencil } from "lucide-react";
+import type { PageAction } from "@pakshi/staff";
+import { Ellipsis, Eye, Pencil } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { readLabel } from "../i18n/index.ts";
-import type { ListedRecord } from "./use-listed.ts";
-import { useRecordAction } from "./use-record-action.ts";
-
-export type Action = StaffCollection["actions"][number];
+import { asksFirst } from "./action-dialog.tsx";
+import { usePage } from "./data.ts";
+import type { ListedRow } from "./use-listed.ts";
+import { usePageAction } from "./use-page-action.ts";
 
 /** The list refreshes behind a dialog, so the dialog keeps the version that staff opened. */
-export type Opened = Omit<ListedRecord, "created"> &
-  ({ kind: "edit" } | { kind: "action"; action: Action });
+export type Opened = Omit<ListedRow, "created"> &
+  ({ kind: "row" } | { kind: "action"; action: PageAction });
 
-export interface RowProps extends ListedRecord {
-  collection: StaffCollection;
+export interface RowProps extends ListedRow {
   onOpen: (opened: Opened) => void;
 }
 
-/** What staff can do with one record, however the list shows it. */
-export function useRowActions({ record, title, texts, collection, onOpen }: RowProps) {
+/** What staff can do with one row, however the list shows it. */
+export function useRowActions({ row, title, texts, onOpen }: RowProps) {
+  const page = usePage();
   const heading = useRef<HTMLHeadingElement>(null);
-  const run = useRecordAction(collection, false);
+  const run = usePageAction(false);
   return {
-    actions: collection.actions.filter((action) => action.record),
+    actions: page.actions.filter((action) => action.record),
     problem: run.problem,
     busy: run.isPending,
     /** The action running now, if any. */
     running: run.isPending ? run.variables.action : undefined,
     /** Takes focus once an action has finished, since its button may have gone. */
     heading,
-    edit: () => onOpen({ kind: "edit", record, title, texts }),
-    start: (action: Action) => {
+    open: () => onOpen({ kind: "row", row, title, texts }),
+    start: (action: PageAction) => {
       run.reset();
-      if (Object.keys(action.input).length)
-        onOpen({ kind: "action", action, record, title, texts });
+      if (asksFirst(action)) onOpen({ kind: "action", action, row, title, texts });
       else
         run.mutate(
-          { record, action: action.name, input: {} },
+          { row, action: action.name, input: {} },
           { onSettled: () => heading.current?.focus() },
         );
     },
@@ -48,11 +47,15 @@ export function useRowActions({ record, title, texts, collection, onOpen }: RowP
 
 type RowActions = ReturnType<typeof useRowActions>;
 
-export function EditButton({ title, edit }: Pick<RowActions, "edit"> & { title: string }) {
+export function OpenButton({ title, open }: Pick<RowActions, "open"> & { title: string }) {
   const { t } = useTranslation();
+  const { can } = usePage();
   return (
-    <IconButton label={t("records.editName", { record: title })} onClick={edit}>
-      <Pencil aria-hidden />
+    <IconButton
+      label={t(can.update ? "records.editName" : "records.showName", { record: title })}
+      onClick={open}
+    >
+      {can.update ? <Pencil aria-hidden /> : <Eye aria-hidden />}
     </IconButton>
   );
 }

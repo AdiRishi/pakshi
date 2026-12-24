@@ -1,37 +1,37 @@
-import type { Field, StaffCollection } from "@pakshi/staff";
+import type { Field } from "@pakshi/staff";
 import clsx from "clsx";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../components/states.tsx";
 import { fieldLabel, titleField } from "../content/entries.ts";
+import { usePage } from "./data.ts";
 import {
   ActionButtons,
   ActionMenu,
-  EditButton,
+  OpenButton,
   useRowActions,
   type RowProps,
 } from "./row-actions.tsx";
-import type { ListedRecord } from "./use-listed.ts";
-import { orderOf, type RecordsView } from "./view.ts";
+import type { ListedRow } from "./use-listed.ts";
+import { orderOf, type PageView } from "./view.ts";
 
-interface RecordTableProps extends Pick<RowProps, "onOpen"> {
+interface RowTableProps extends Pick<RowProps, "onOpen"> {
   label: string;
-  collection: StaffCollection;
-  records: readonly ListedRecord[];
-  view: RecordsView;
+  rows: readonly ListedRow[];
+  view: PageView;
 }
 
-/** One row for each record. The name and the actions stay in view beside many fields. */
-export function RecordTable({ label, collection, records, view, onOpen }: RecordTableProps) {
+/** One row for each item. The name and the actions stay in view beside many fields. */
+export function RowTable({ label, rows, view, onOpen }: RowTableProps) {
   const { t } = useTranslation();
-  const { fields } = collection;
+  const page = usePage();
+  const { fields } = page;
   const named = titleField(fields);
   // A field that nothing here has a value for would only push the others apart.
-  const columns = Object.keys(fields).filter((name) =>
-    records.some(({ texts }) => texts.has(name)),
-  );
-  const { sort, order } = orderOf(view);
+  const columns = Object.keys(fields).filter((name) => rows.some(({ texts }) => texts.has(name)));
+  const dated = named !== undefined && rows.some(({ created }) => created !== undefined);
+  const { sort, order } = orderOf(page, view);
   const sorted = (name: string) =>
     name === sort ? (order === "asc" ? "ascending" : "descending") : undefined;
   const heading = "py-2 pr-5 text-left font-normal whitespace-nowrap";
@@ -53,7 +53,7 @@ export function RecordTable({ label, collection, records, view, onOpen }: Record
                 {fieldLabel(name, fields[name])}
               </th>
             ))}
-            {named !== undefined && (
+            {dated && (
               <th scope="col" aria-sort={sorted("createdAt")} className={heading}>
                 {t("records.createdAt")}
               </th>
@@ -64,15 +64,8 @@ export function RecordTable({ label, collection, records, view, onOpen }: Record
           </tr>
         </thead>
         <tbody className="divide-line divide-y">
-          {records.map((listed) => (
-            <Row
-              key={listed.record.id}
-              {...listed}
-              collection={collection}
-              columns={columns}
-              dated={named !== undefined}
-              onOpen={onOpen}
-            />
+          {rows.map((listed) => (
+            <Row key={listed.row.id} {...listed} columns={columns} dated={dated} onOpen={onOpen} />
           ))}
         </tbody>
       </table>
@@ -87,12 +80,13 @@ function isLong(field: Field | undefined) {
 
 interface TableRowProps extends RowProps {
   columns: readonly string[];
-  /** Whether the date the record was added has its own column. */
+  /** Whether the date the row was added has its own column. */
   dated: boolean;
 }
 
 function Row({ columns, dated, ...props }: TableRowProps) {
-  const { title, created, texts, collection } = props;
+  const { fields } = usePage();
+  const { title, created, texts } = props;
   const titleId = useId();
   const row = useRowActions(props);
   const cell = "py-1.5 pr-5 align-middle tabular-nums";
@@ -118,7 +112,7 @@ function Row({ columns, dated, ...props }: TableRowProps) {
               title={texts.get(name)}
               className={clsx(
                 "line-clamp-2 max-w-72 wrap-break-word whitespace-pre-line",
-                isLong(collection.fields[name]) ? "min-w-56" : "min-w-24",
+                isLong(fields[name]) ? "min-w-56" : "min-w-24",
               )}
             >
               {texts.get(name)}
@@ -140,7 +134,7 @@ function Row({ columns, dated, ...props }: TableRowProps) {
             ) : (
               <ActionButtons {...row} />
             )}
-            <EditButton title={title} edit={row.edit} />
+            <OpenButton title={title} open={row.open} />
           </fieldset>
         </td>
       </tr>

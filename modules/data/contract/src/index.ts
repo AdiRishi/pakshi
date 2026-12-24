@@ -24,10 +24,6 @@ export type UniqueRule = Data.UniqueRule;
 export type StoredRecord = Data.StoredRecord;
 export type RecordPage = Data.RecordPage;
 export type CommitResult = Data.CommitResult;
-export type StaffAction = Data.StaffAction;
-export type ActionResult = Data.ActionResult;
-export type EntriesInput = Data.EntriesInput;
-export type EntryTitle = Data.EntryTitle;
 
 const name = Schema.NonEmptyString;
 const names = Schema.Array(name).check(Schema.isUnique());
@@ -117,7 +113,7 @@ const condition = {
 };
 
 /** Recognises a repeat of the same write. */
-export const Key = Schema.NonEmptyString.check(Schema.isMaxLength(512));
+const Key = Schema.NonEmptyString.check(Schema.isMaxLength(512));
 
 const operationInput = Schema.Union([
   Schema.Struct({
@@ -182,26 +178,6 @@ export const CommitResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("duplicate"), collection: name, fields: names }),
 ]) satisfies Schema.Codec<Data.CommitResult>;
 
-export const StaffAction = Schema.Struct({
-  collection: name,
-  action: name,
-  id: Schema.optionalKey(target.id),
-  version: Schema.optionalKey(Schema.String),
-  key: Key,
-  input: values,
-}) satisfies Schema.Codec<Data.StaffAction>;
-
-export const EntriesInput = Schema.Struct({
-  collection: name,
-  ids: Schema.optionalKey(names.check(Schema.isMaxLength(50))),
-  search: Schema.optionalKey(Schema.String),
-}) satisfies Schema.Codec<Data.EntriesInput>;
-
-export const EntryTitle = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-}) satisfies Schema.Codec<Data.EntryTitle>;
-
 /** What the site's own code may answer. */
 export const ActionReply = Schema.Union([
   Schema.Struct({
@@ -210,12 +186,6 @@ export const ActionReply = Schema.Union([
   }),
   Schema.Struct({ status: Schema.Literal("refused"), message: Schema.NonEmptyString }),
 ]);
-
-export const ActionResult = Schema.Union([
-  ...ActionReply.members,
-  Schema.Struct({ status: Schema.Literal("invalid"), errors: problems }),
-  Schema.Struct({ status: Schema.Literals(["missing", "conflict"]) }),
-]) satisfies Schema.Codec<Data.ActionResult>;
 
 /** Kinds of field a rule's condition can compare. A moment or a reference is never a state. */
 const comparable = new Set(["text", "integer", "number", "boolean", "date", "money", "select"]);

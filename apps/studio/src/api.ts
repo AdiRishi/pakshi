@@ -65,12 +65,6 @@ export const contentQuery = queryOptions({
   staleTime: Infinity,
 });
 
-export const recordCollectionsQuery = queryOptions({
-  queryKey: ["record-collections"],
-  queryFn: () => api.data("collections", null),
-  staleTime: Infinity,
-});
-
 export function can(session: Session, ...permissions: string[]) {
   return permissions.some((permission) => session.permissions.includes(permission));
 }

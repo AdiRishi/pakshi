@@ -20,8 +20,8 @@ import { OrderDetailPage } from "./orders/order-page.tsx";
 import { OrdersPage, PaymentsPage } from "./orders/orders-page.tsx";
 import { PaymentDetailPage } from "./orders/payment-page.tsx";
 import { paymentStatuses, statuses } from "./orders/workflow.ts";
-import { RecordsPage } from "./records/records-page.tsx";
-import { RecordsView } from "./records/view.ts";
+import { ModulePage } from "./pages/page.tsx";
+import { PageView } from "./pages/view.ts";
 import { Shell } from "./shell/shell.tsx";
 
 const FormEditorPage = lazyRouteComponent(
@@ -159,16 +159,11 @@ const formRoute = createRoute({
   component: FormEditorPage,
 });
 
-const recordsRoute = createRoute({
+const pageRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/records",
-  component: RecordsPage,
-});
-
-const recordCollectionRoute = createRoute({
-  getParentRoute: () => recordsRoute,
-  path: "$collection",
-  validateSearch: RecordsView,
+  path: "/pages/$module/$page",
+  validateSearch: PageView,
+  component: ModulePage,
 });
 
 const contentRoute = createRoute({
@@ -259,7 +254,7 @@ const routeTree = rootRoute.addChildren([
     discountsRoute,
     giftCardsRoute,
   ]),
-  recordsRoute.addChildren([recordCollectionRoute]),
+  pageRoute,
   contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
   imagesRoute.addChildren([imageRoute]),
   formsRoute,

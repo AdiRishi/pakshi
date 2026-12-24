@@ -64,7 +64,7 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
   await run("pnpm", ["check"], { cwd });
 
   const weekly = { data: { module: "site", name: "weekly", id: crypto.randomUUID() } };
-  const reports = { data: { collection: "reports" } };
+  const reports = { data: {} };
   {
     await using first = await launch(cwd, "--built");
     const visitor = await request.post(new URL("/api/jobs/run", first.site).href, weekly);
@@ -79,7 +79,7 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
     });
     const again = { data: { ...weekly.data, id: crypto.randomUUID() } };
     await first.staff.post("api/jobs/run", again);
-    const saved = async () => (await first.staff.post("api/data/list", reports)).json();
+    const saved = async () => (await first.staff.post("api/data/reports.list", reports)).json();
     await expect.poll(saved).toMatchObject({ items: [{}, {}] });
   }
   const working = await readFile(config, "utf8");
@@ -91,9 +91,11 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
     ),
   );
   await using restarted = await launch(cwd);
-  expect(await (await restarted.staff.post("api/data/list", reports)).json()).toMatchObject({
-    items: [{ attempt: 1 }, { attempt: 1 }],
-  });
+  expect(await (await restarted.staff.post("api/data/reports.list", reports)).json()).toMatchObject(
+    {
+      items: [{ attempt: 1 }, { attempt: 1 }],
+    },
+  );
 
   // A local queue is empty after a restart or a reload, so its waiting jobs become failures.
   const failures = async () => {

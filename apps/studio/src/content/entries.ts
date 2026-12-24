@@ -1,8 +1,7 @@
 import type { ContentConfig, ContentDraft, Fields, Label, Values } from "@pakshi/staff";
-import { titleField } from "@repo/fields/site";
+import { readableName, titleField } from "@repo/fields/site";
 import { z } from "zod/mini";
 
-import { displayName } from "../format.ts";
 import { readLabel } from "../i18n/index.ts";
 import { decode, isBlank, sameInput, sameInputs, type Inputs } from "./inputs.ts";
 
@@ -10,7 +9,7 @@ const Title = z.catch(z.string(), "");
 
 export function fieldLabel(name: string, field?: { label?: Label }) {
   if (field?.label) return readLabel(field.label);
-  return displayName(name.replaceAll(/(?<=[a-z0-9])(?=[A-Z])/g, " ").toLowerCase());
+  return readableName(name);
 }
 
 export function collectionLabel(config: ContentConfig, collection: string) {

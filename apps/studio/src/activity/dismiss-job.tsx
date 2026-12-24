@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
 import { Button } from "../components/button.tsx";
-import { Dialog, DialogActions } from "../components/dialog.tsx";
-import { Alert } from "../components/states.tsx";
+import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { jobsKey } from "./data.ts";
 
@@ -35,27 +34,20 @@ export function DismissJob({ failure: { id }, job }: { failure: JobFailure; job:
       >
         {t("activity.jobs.dismiss")}
       </Button>
-      <Dialog
-        open={confirming}
-        modal="alert"
-        onClose={() => setConfirming(false)}
-        title={t("activity.jobs.dismissTitle", { job })}
-        description={t("activity.jobs.dismissHelp")}
-        // The button that opened this goes with the job.
-        finalFocus={() => !answered.current || document.getElementById("content")}
-      >
-        {dismiss.error && (
-          <div className="mt-5">
-            <Alert>{describeError(t, dismiss.error)}</Alert>
-          </div>
-        )}
-        <DialogActions>
-          <Button onClick={() => setConfirming(false)}>{t("common.cancel")}</Button>
-          <Button variant="danger" pending={dismiss.isPending} onClick={() => dismiss.mutate()}>
-            {t("activity.jobs.dismiss")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {confirming && (
+        <ConfirmDialog
+          danger
+          title={t("activity.jobs.dismissTitle", { job })}
+          description={t("activity.jobs.dismissHelp")}
+          action={t("activity.jobs.dismiss")}
+          pending={dismiss.isPending}
+          problem={dismiss.error ? describeError(t, dismiss.error) : undefined}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => dismiss.mutate()}
+          // The button that opened this goes with the job.
+          finalFocus={() => !answered.current || document.getElementById("content")}
+        />
+      )}
     </>
   );
 }

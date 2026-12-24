@@ -132,6 +132,7 @@ async function open(dogs = 2, modules = [{ module: garden, options: {} }]) {
       db: env.DB,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       queue: { send: unused, sendBatch: unused },
       secrets: {},
       environment: {

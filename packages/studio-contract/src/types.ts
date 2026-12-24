@@ -1,5 +1,4 @@
-import type { Filters } from "@repo/data-contract/site";
-import type { Fields, Label, Problems, Values } from "@repo/fields/site";
+import type { Fields, Filters, Label, Problems, Values } from "@repo/fields/site";
 
 export type { Filters, Label };
 
@@ -93,7 +92,7 @@ export type PageQuery = {
   readonly where?: Filters;
   readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
   readonly cursor?: string;
-  /** Up to 100. The default is 50. */
+  /** Up to 100. The default is 25. */
   readonly limit?: number;
 };
 
@@ -126,9 +125,9 @@ export type UpdateInput = {
   readonly changes: Values;
 };
 export type SaveResult =
-  | { readonly status: "saved" }
+  | { readonly status: "saved"; readonly id?: string }
   /** An earlier save with this key added the row. `changed` means someone has edited it since. */
-  | { readonly status: "exists"; readonly changed: boolean }
+  | { readonly status: "exists"; readonly id?: string; readonly changed: boolean }
   /** Another row has the same values in these fields. */
   | { readonly status: "duplicate"; readonly fields: readonly string[] }
   | Invalid

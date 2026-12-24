@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 import { pack } from "@repo/package-checks/pack";
 
 import { authenticatedResponse } from "../http.ts";
-import { launch, test } from "../installed-site.ts";
+import { acceptInvitation, launch, test } from "../installed-site.ts";
 
 const run = promisify(execFile);
 const example = new URL("../../../../examples/reservations/", import.meta.url);
@@ -41,7 +41,9 @@ async function installHost(cwd: string) {
 test("an independently installed module keeps its reservations when the SDK name changes", async ({
   createSite,
   request,
+  page,
 }) => {
+  test.setTimeout(120_000);
   await using host = await mkdtempDisposable(join(tmpdir(), "pakshi-catalogue-"));
   const catalogue = await installHost(host.path);
   const cwd = await createSite("gallery");
@@ -121,15 +123,37 @@ test("an independently installed module keeps its reservations when the SDK name
   ).rejects.toThrow("Migration 1 of reservations");
   await configure("tickets");
   await run("pnpm", ["check"], { cwd, env: { ...process.env, PAKSHI_CATALOGUE: catalogue } });
-  await using next = await launch({ directory: cwd, catalogue }, "--built");
+  await using next = await launch(
+    { directory: cwd, catalogue },
+    "--built",
+    "--owner=owner@example.com",
+  );
   expect(await reserve(next.site, "ben")).toBe("waiting");
   expect(await reserve(next.site, "alice")).toBe("reserved");
 
+  // Studio draws the page that the module describes, and only offers what the module can do.
+  await acceptInvitation(page, next.inviteFile);
+  await page.getByRole("link", { name: "Seats", exact: true }).click();
+  const seats = page.getByRole("rowheader");
+  await expect(seats).toHaveText(["alice", "ben"]);
+  await expect(page.getByRole("button", { name: "Add record" })).toHaveCount(0);
+  await expect(page.getByLabel("Add a filter")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show ben" }).click();
+  const details = page.getByRole("dialog", { name: "ben" });
+  await expect(details.getByText("Waiting")).toBeVisible();
+  await expect(details.getByRole("button", { name: "Delete record" })).toHaveCount(0);
+  await details.getByRole("button", { name: "Close" }).click();
+  const alice = page.getByRole("row").filter({ hasText: "alice" });
+  const releasing = page.getByRole("alertdialog", { name: "Release seat for alice?" });
+  await alice.getByRole("button", { name: "Release seat" }).click();
+  await expect(releasing).toContainText("The next person on the waiting list gets it.");
+  await releasing.getByRole("button", { name: "Cancel" }).click();
+  await expect(seats).toHaveCount(2);
+
   // Staff free the seat, and a background job gives it to the next person.
-  const released = await next.staff.post("api/reservations/seats.run.release", {
-    data: { id: "alice", key: crypto.randomUUID(), input: {} },
-  });
-  expect(await released.json()).toEqual({ status: "done" });
+  await alice.getByRole("button", { name: "Release seat" }).click();
+  await releasing.getByRole("button", { name: "Release seat" }).click();
+  await expect(seats).toHaveText(["ben"]);
   await expect
     .poll(async () => (await next.staff.post("api/reservations/seats.list", { data: {} })).json())
     .toMatchObject({ items: [{ reference: "ben", status: "reserved" }] });

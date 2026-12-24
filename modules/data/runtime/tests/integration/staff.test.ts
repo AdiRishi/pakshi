@@ -1,5 +1,13 @@
-import type { ActionResult, CommitResult, StoredRecord } from "@repo/data-contract";
+import type { StoredRecord } from "@repo/data-contract";
 import type { Json } from "@repo/protocol";
+import type {
+  ActionResult,
+  DeleteResult,
+  Row,
+  RowPage,
+  SaveResult,
+  Title,
+} from "@repo/studio-contract/site";
 import { expect, it } from "vitest";
 
 import { open, type Collections } from "../site.ts";
@@ -18,63 +26,48 @@ const walks = {
 } satisfies Collections;
 
 const handlers = ["action:bookings.confirm"];
+type Site = Awaited<ReturnType<typeof open>>;
 
-function booked(result: CommitResult): StoredRecord {
-  if (result.status !== "saved" || !result.record) throw new Error("The record was not saved.");
-  return result.record;
+/** Adds a row and reads it back, as Studio does when its list refreshes. */
+async function add({ staff }: Site, page: string, values: Json): Promise<Row> {
+  const saved = await staff<SaveResult>(page + ".create", { key: crypto.randomUUID(), values });
+  if (saved.status !== "saved") throw new Error(JSON.stringify(saved));
+  const { items } = await staff<RowPage>(page + ".list", {});
+  const row = items.find(({ id }) => id === saved.id);
+  if (!row) throw new Error("The list does not show the new row.");
+  return row;
 }
 
 it("lets staff create and edit records but not a field only the site may change", async () => {
-  const { staff } = await open(walks);
-  const saved = booked(
-    await staff("create", {
-      collection: "bookings",
-      key: "add-1",
-      values: { contact: "sam@example.com" },
-    }),
-  );
-  expect(
-    await staff("update", {
-      collection: "bookings",
-      id: saved.id,
-      version: saved.version,
-      changes: { confirmedDate: "2027-01-04" },
-    }),
-  ).toEqual({ status: "invalid", operation: 0, errors: { confirmedDate: "readOnly" } });
-  const edited = booked(
-    await staff("update", {
-      collection: "bookings",
-      id: saved.id,
-      version: saved.version,
-      changes: { contact: "sam@clubs.example" },
-    }),
-  );
-  expect(edited).toMatchObject({ contact: "sam@clubs.example" });
-  expect(
-    await staff("update", {
-      collection: "bookings",
-      id: saved.id,
-      version: saved.version,
-      changes: { contact: "late@example.com" },
-    }),
-  ).toEqual({ status: "conflict", operation: 0 });
-  expect(
-    await staff("list", { collection: "bookings", where: { contact: "sam@clubs.example" } }),
-  ).toEqual({ items: [edited], nextCursor: null });
+  const site = await open(walks);
+  const saved = await add(site, "bookings", { contact: "sam@example.com" });
+  const update = (changes: Json, version = saved.version ?? "") =>
+    site.staff<SaveResult>("bookings.update", { id: saved.id, version, changes });
+  expect(await update({ confirmedDate: "2027-01-04" })).toEqual({
+    status: "invalid",
+    errors: { confirmedDate: "invalid" },
+  });
+  expect(await update({ contact: "sam@clubs.example" })).toEqual({ status: "saved", id: saved.id });
+  expect(await update({ contact: "late@example.com" })).toEqual({ status: "conflict" });
+  const found = await site.staff<RowPage>("bookings.list", {
+    where: { contact: "sam@clubs.example" },
+  });
+  expect(found).toMatchObject({ items: [{ id: saved.id }], nextCursor: null });
+  expect(found.items[0]?.version).not.toBe(saved.version);
 });
 
 it("adds a record once when staff repeat it after a lost reply", async () => {
-  const { staff, invoke } = await open(walks);
-  const add = (key: string) =>
-    staff<CommitResult>("create", {
-      collection: "bookings",
-      key,
-      values: { contact: "sam@example.com" },
-    });
-  const first = booked(await add("form-1"));
-  expect(await add("form-1")).toMatchObject({ status: "exists", record: { id: first.id } });
+  const { staff, invoke, save } = await open(walks);
+  const create = (key: string) =>
+    staff<SaveResult>("bookings.create", { key, values: { contact: "sam@example.com" } });
+  const first = await create("form-1");
+  if (first.status !== "saved" || !first.id) throw new Error("The record was not saved.");
+  const { id } = first;
+  expect(await create("form-1")).toEqual({ status: "exists", id, changed: false });
+  await save({ type: "update", collection: "bookings", id, changes: { contact: "sam@b.example" } });
+  expect(await create("form-1")).toEqual({ status: "exists", id, changed: true });
   expect(await invoke("count", { collection: "bookings" })).toBe(1);
-  expect(booked(await add("form-2")).id).not.toBe(first.id);
+  expect(await create("form-2")).toMatchObject({ status: "saved" });
 });
 
 it("gives staff the default of a field that only the site may set", async () => {
@@ -88,7 +81,7 @@ it("gives staff the default of a field that only the site may set", async () => 
     actions: { move: { label: "Move", input: { minutes: { type: "integer", default: 15 } } } },
   } satisfies Collections[string];
   const inputs: Json[] = [];
-  const { staff } = await open(
+  const site = await open(
     { visits },
     {
       handlers: ["action:visits.move"],
@@ -98,59 +91,47 @@ it("gives staff the default of a field that only the site may set", async () => 
       },
     },
   );
-  const create = (values: Json) =>
-    staff<CommitResult>("create", { collection: "visits", key: crypto.randomUUID(), values });
-  const asha = booked(await create({ patient: "Asha" }));
+  const { id, version = "", ...asha } = await add(site, "visits", { patient: "Asha" });
   expect(asha).toMatchObject({ status: "booked", minutes: 30 });
-  expect(booked(await create({ patient: "Ben", minutes: null }))).not.toHaveProperty("minutes");
-  expect(await create({ patient: "Chloe", status: "cancelled" })).toMatchObject({
-    errors: { status: "readOnly" },
-  });
-  const { id, version } = asha;
-  await staff("action", {
-    collection: "visits",
-    action: "move",
-    id,
-    version,
-    key: "one",
-    input: {},
-  });
+  const ben = await add(site, "visits", { patient: "Ben", minutes: null });
+  expect(ben["minutes"]).toBeUndefined();
+  expect(
+    await site.staff("visits.create", {
+      key: "chloe",
+      values: { patient: "Chloe", status: "cancelled" },
+    }),
+  ).toMatchObject({ errors: { status: "invalid" } });
+  await site.staff("visits.run.move", { id, version, key: "one", input: {} });
   expect(inputs).toMatchObject([{ input: { minutes: 15 } }]);
 });
 
 it("runs an action in the site with the staff member, the reviewed record and checked input", async () => {
   const calls: { handler: string; input: Json }[] = [];
-  const { staff } = await open(walks, {
+  const site = await open(walks, {
     handlers,
     async answer(handler, input) {
       calls.push({ handler, input });
       return { status: "refused", message: "Sam asked for Tuesday." };
     },
   });
-  const record = booked(
-    await staff("create", {
-      collection: "bookings",
-      key: "add-1",
-      values: { contact: "sam@example.com" },
-    }),
-  );
-  const act = (input: Json, version = record.version) =>
-    staff<ActionResult>("action", {
-      collection: "bookings",
-      action: "confirm",
-      id: record.id,
-      version,
+  const { id, version = "" } = await add(site, "bookings", { contact: "sam@example.com" });
+  const act = (input: Json, seen: Json = { version }) =>
+    site.staff<ActionResult>("bookings.run.confirm", {
+      id,
+      ...Object(seen),
       key: "press-1",
       input,
     });
 
   expect(await act({ date: "soon" })).toEqual({ status: "invalid", errors: { date: "invalid" } });
-  expect(await act({ date: "2027-01-04" }, "earlier")).toEqual({ status: "conflict" });
+  expect(await act({ date: "2027-01-04" }, { version: "earlier" })).toEqual({ status: "conflict" });
+  await expect(act({ date: "2027-01-04" }, {})).rejects.toThrow("Send the version");
   expect(calls).toEqual([]);
   expect(await act({ date: "2027-01-04" })).toEqual({
     status: "refused",
     message: "Sam asked for Tuesday.",
   });
+  const record = await site.invoke<StoredRecord>("get", { collection: "bookings", id });
   expect(calls).toEqual([
     {
       handler: "action:bookings.confirm",
@@ -168,115 +149,92 @@ it("runs an action that starts from no record", async () => {
   const inputs: Json[] = [];
   const book = { label: "Book", record: false, input: { contact: { type: "text" } } } as const;
   const { staff } = await open(
-    { bookings: { ...walks.bookings, actions: { ...walks.bookings.actions, book } } },
+    { bookings: { ...walks.bookings, actions: { book } } },
     {
-      handlers: [...handlers, "action:bookings.book"],
+      handlers: ["action:bookings.book"],
       async answer(_handler, input) {
         inputs.push(input);
         return { status: "done", message: "Booked" };
       },
     },
   );
-  const act = (action: string) =>
-    staff("action", {
-      collection: "bookings",
-      action,
-      key: "press-1",
-      input: { contact: "sam@example.com" },
-    });
-  expect(await act("book")).toEqual({ status: "done", message: "Booked" });
+  const press = { key: "press-1", input: { contact: "sam@example.com" } };
+  expect(await staff("bookings.run.book", press)).toEqual({ status: "done", message: "Booked" });
   expect(inputs).toMatchObject([{ record: null, input: { contact: "sam@example.com" } }]);
-  const confirm = staff("action", {
-    collection: "bookings",
-    action: "confirm",
-    key: "press-2",
-    input: { date: "2027-01-04" },
-  });
-  await expect(confirm).rejects.toThrow("Send its id and version");
 });
 
 it("shows staff the message when the site's action throws", async () => {
-  const { staff } = await open(walks, {
+  const site = await open(walks, {
     handlers,
     answer: async () => {
       throw new Error("The calendar is offline.");
     },
   });
-  const { id, version } = booked(
-    await staff("create", {
-      collection: "bookings",
-      key: "add-1",
-      values: { contact: "sam@example.com" },
-    }),
-  );
-  expect(
-    await staff("action", {
-      collection: "bookings",
-      action: "confirm",
-      id,
-      version,
-      key: "press-1",
-      input: { date: "2027-01-04" },
-    }),
-  ).toEqual({ status: "refused", message: "The calendar is offline." });
+  const { id, version = "" } = await add(site, "bookings", { contact: "sam@example.com" });
+  const input = { date: "2027-01-04" };
+  expect(await site.staff("bookings.run.confirm", { id, version, key: "press-1", input })).toEqual({
+    status: "refused",
+    message: "The calendar is offline.",
+  });
 });
 
+const club = {
+  members: { fields: { name: { type: "text", required: true } } },
+  visits: {
+    label: { en: "Visits", fr: "Visites" },
+    fields: {
+      member: { type: "reference", collection: "members" },
+      guests: { type: "reference", collection: "members", many: true },
+    },
+  },
+} satisfies Collections;
+
 it("deletes the version staff saw, unless another record still refers to it", async () => {
-  const { staff, invoke, save } = await open({
-    members: { fields: { name: { type: "text", required: true } } },
-    visits: { fields: { member: { type: "reference", collection: "members" } } },
-  });
-  const read = await save({
-    type: "create",
-    collection: "members",
-    id: "asha",
-    values: { name: "Asha" },
-  });
-  const edited = await save({
-    type: "update",
-    collection: "members",
-    id: "asha",
+  const site = await open(club);
+  const asha = await add(site, "members", { name: "Asha" });
+  const { id } = asha;
+  await site.staff("members.update", {
+    id,
+    version: asha.version ?? "",
     changes: { name: "Asha Rao" },
   });
-  await save({ type: "create", collection: "visits", id: "first", values: { member: "asha" } });
-  const remove = (version = "") => staff("delete", { collection: "members", id: "asha", version });
+  const visit = await add(site, "visits", { member: id });
+  const remove = (version = "") => site.staff<DeleteResult>("members.delete", { id, version });
 
-  expect(await remove(read?.version)).toEqual({ status: "conflict", operation: 0 });
-  expect(await remove(edited?.version)).toEqual({
-    status: "referenced",
-    operation: 0,
-    by: "visits",
-  });
-  expect(await invoke("count", { collection: "members" })).toBe(1);
-  await save({ type: "delete", collection: "visits", id: "first" });
-  expect(await remove(edited?.version)).toEqual({ status: "saved", record: null });
-  expect(await remove(edited?.version)).toEqual({ status: "missing", operation: 0 });
+  expect(await remove(asha.version)).toEqual({ status: "conflict" });
+  const { version } = await site.invoke<StoredRecord>("get", { collection: "members", id });
+  expect(await remove(version)).toEqual({ status: "referenced", by: club.visits.label });
+  expect(await site.invoke("count", { collection: "members" })).toBe(1);
+  await site.save({ type: "delete", collection: "visits", id: visit.id });
+  expect(await remove(version)).toEqual({ status: "deleted" });
+  expect(await remove(version)).toEqual({ status: "missing" });
 });
 
 it("refuses to delete a record that a collection of another release still refers to", async () => {
-  const members = { fields: { name: { type: "text", required: true } } } as const;
-  const visits = {
-    fields: { member: { type: "reference", collection: "members" } },
-  } as const;
-  const newer = await open({ members, visits });
-  const asha = await newer.save({
-    type: "create",
-    collection: "members",
-    id: "asha",
-    values: { name: "Asha" },
+  const newer = await open(club);
+  const { id, version = "" } = await add(newer, "members", { name: "Asha" });
+  await add(newer, "visits", { member: id });
+  const rolledBack = await open({ members: club.members }, { hides: true });
+  expect(await rolledBack.staff("members.delete", { id, version })).toEqual({
+    status: "referenced",
   });
-  await newer.save({
-    type: "create",
-    collection: "visits",
-    id: "first",
-    values: { member: "asha" },
-  });
-  const rolledBack = await open({ members }, { hides: true });
-  expect(
-    await rolledBack.staff("delete", {
-      collection: "members",
-      id: "asha",
-      version: asha?.version ?? "",
-    }),
-  ).toEqual({ status: "referenced", operation: 0 });
+});
+
+it("lists the IDs behind each reference and names them for staff", async () => {
+  const site = await open(club);
+  const asha = await add(site, "members", { name: "Asha" });
+  const ben = await add(site, "members", { name: "Ben" });
+  const visit = await add(site, "visits", { member: asha.id, guests: [ben.id, asha.id] });
+  expect(visit).toMatchObject({ member: asha.id, guests: [ben.id, asha.id] });
+  const titles = (wanted: { ids: string[] } | { search: string }) =>
+    site.staff<readonly Title[]>("visits.titles", { collection: "members", ...wanted });
+  expect(await titles({ ids: [ben.id] })).toEqual([{ id: ben.id, title: "Ben" }]);
+  expect(await titles({ search: "" })).toEqual([
+    { id: asha.id, title: "Asha" },
+    { id: ben.id, title: "Ben" },
+  ]);
+  expect(await titles({ search: "ASH" })).toEqual([{ id: asha.id, title: "Asha" }]);
+  await expect(site.staff("visits.titles", { collection: "guides" })).rejects.toThrow(
+    'The site has no "guides" collection.',
+  );
 });

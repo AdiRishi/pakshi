@@ -193,7 +193,7 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await expect(booking.getByRole("alert")).toContainText("open from 08:00 to 17:00");
   await booking.getByLabel("Starts").fill(nine.typed);
   // The booking is saved, but reception never hears about it and presses again.
-  await loseReply(owner, "/api/data/action");
+  await loseReply(owner, "/api/data/appointments.run.book");
   await submit.click();
   await expect(booking.getByRole("alert")).toContainText("Studio couldn't reach the server");
   await submit.click();
@@ -206,8 +206,8 @@ test("a cancelled appointment frees its time for reception and for patients on t
   const visits = async () => (await request.get(url)).json();
   const [{ id: first }] = await visits();
   const [{ dentist }] = (
-    await (await site.staff.post("api/data/list", { data: { collection: "appointments" } })).json()
-  ).items.map(({ dentistId }: { dentistId: string }) => ({ dentist: dentistId }));
+    await (await site.staff.post("api/data/appointments.list", { data: {} })).json()
+  ).items.map(({ dentist }: { dentist: string }) => ({ dentist }));
   const book = async (patient: string, startsAt: string) =>
     (await request.post(url, { data: { patient, dentist, startsAt } })).json();
   expect(await book("Ben Ode", nine.startsAt)).toBe("duplicate");
@@ -222,7 +222,7 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await owner.getByRole("button", { name: "Book an appointment" }).click();
   await fill(booking, "Dana Fox");
   await booking.getByLabel("Starts").fill(at(11).typed);
-  await loseReply(owner, "/api/data/action");
+  await loseReply(owner, "/api/data/appointments.run.book");
   await submit.click();
   await expect(booking.getByRole("alert")).toContainText("Studio couldn't reach the server");
   const dana = (await visits()).find(({ patient }: { patient: string }) => patient === "Dana Fox");

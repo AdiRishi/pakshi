@@ -1,13 +1,10 @@
-import type { StaffCollection } from "@pakshi/staff";
+import type { PageEntry } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
 import { newInputs, type Inputs } from "../../../src/content/inputs.ts";
-import { changesBetween, newValues, recordInputs } from "../../../src/records/data.ts";
+import { changesBetween, newValues, rowInputs } from "../../../src/pages/data.ts";
 
 const bookings = {
-  name: "bookings",
-  label: "Bookings",
-  actions: [],
   fields: {
     name: { type: "text", required: true },
     walk: { type: "reference", collection: "walks" },
@@ -17,7 +14,7 @@ const bookings = {
     status: { type: "select", options: ["new", "paid"] },
     dogs: { type: "list", of: { type: "text" } },
   },
-} satisfies StaffCollection;
+} satisfies Pick<PageEntry, "fields">;
 
 const record = {
   id: "b1",
@@ -25,7 +22,7 @@ const record = {
   createdAt: "2026-12-01T09:00:00.000Z",
   updatedAt: "2026-12-01T09:00:00.000Z",
   name: "Mina",
-  walkId: "harbour",
+  walk: "harbour",
   deposit: 450,
   day: "2027-03-04",
   places: 2,
@@ -40,13 +37,13 @@ function type(inputs: Inputs, name: "deposit" | "day" | "dogs", value: string): 
   return { ...inputs, [name]: { ...input, value } };
 }
 
-it("sends nothing for a record staff opened and left alone", () => {
-  const inputs = recordInputs(bookings, record);
+it("sends nothing for a row staff opened and left alone", () => {
+  const inputs = rowInputs(bookings, record);
   expect(changesBetween(inputs, inputs)).toEqual({});
 });
 
 it("sends only the edited fields, with money in pence and a cleared field as null", () => {
-  const before = recordInputs(bookings, record);
+  const before = rowInputs(bookings, record);
   let after = type(before, "deposit", "12.5");
   after = type(after, "day", "");
   after = type(after, "dogs", "Rex\n\nBo ");

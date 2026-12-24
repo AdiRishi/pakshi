@@ -766,7 +766,10 @@ it("requires host approval and the project owner to issue a reset for a shared s
 
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
   const { admin, reader } = await inviteEditor();
-  expect(admin.session.available).toEqual([{ id: "kennel.manage", label: "Manage the kennel" }]);
+  expect(admin.session.available).toContainEqual({
+    id: "kennel.manage",
+    label: "Manage the kennel",
+  });
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,

@@ -137,8 +137,12 @@ export const UpdateInput = Schema.Struct({
   changes: values,
 }) satisfies Schema.Codec<Studio.UpdateInput>;
 export const SaveResult = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("saved") }),
-  Schema.Struct({ status: Schema.Literal("exists"), changed: Schema.Boolean }),
+  Schema.Struct({ status: Schema.Literal("saved"), id: Schema.optionalKey(name) }),
+  Schema.Struct({
+    status: Schema.Literal("exists"),
+    id: Schema.optionalKey(name),
+    changed: Schema.Boolean,
+  }),
   Schema.Struct({ status: Schema.Literal("duplicate"), fields: names }),
   invalid,
   stopped,
