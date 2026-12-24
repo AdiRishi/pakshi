@@ -9,6 +9,7 @@ export {
   openRun,
   workflowCodeKey,
   workflowCodePrefix,
+  workflowCompatibilityDate,
   workflowInstanceId,
   workflowRunSchema,
   workflowSelectionSchema,

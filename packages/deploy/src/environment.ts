@@ -138,6 +138,7 @@ const siteProps = Effect.fnUntraced(function* (
     release,
     worker: {
       ...uploads,
+      compatibility: { ...uploads.compatibility, date: build.compatibilityDate },
       main: join(directory, "modules", build.mainModule),
       assets: {
         directory: join(directory, "assets"),

@@ -21,15 +21,13 @@ const types = new Map([
  */
 export async function checkSiteWorker({
   config,
+  compatibilityDate,
   mainModule,
   modules,
   settings = {},
 }: ReleaseBuild) {
   if (!config.site) return;
-  const worker = {
-    compatibilityDate: "2026-12-01",
-    compatibilityFlags: ["nodejs_compat"],
-  };
+  const worker = { compatibilityDate, compatibilityFlags: ["nodejs_compat"] };
   const site = new Miniflare({
     cf: false,
     enableDevRegistry: false,

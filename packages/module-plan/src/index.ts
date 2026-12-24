@@ -71,7 +71,8 @@ export function planModules({ modules, timeZone, site }: SiteConfig): RuntimeCon
   return config;
 }
 
-function canonical(value: Schema.Json): Schema.Json {
+/** The same value with its keys in alphabetical order, for a checksum that ignores their order. */
+export function canonical(value: Schema.Json): Schema.Json {
   if (Array.isArray(value)) return value.map(canonical);
   if (!(value instanceof Object)) return value;
   return Object.fromEntries(

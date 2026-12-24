@@ -5,6 +5,7 @@ import { workflowBundle, type WorkflowBundle } from "@repo/release-format";
 import {
   workflowBindingName,
   workflowCatalogueSchema,
+  workflowCompatibilityDate,
   workflowRevisions,
 } from "@repo/workflow-protocol";
 import * as Record from "effect/Record";
@@ -40,7 +41,7 @@ export function localWorkflows(
       workers.push({
         config: {
           name,
-          compatibilityDate: "2026-12-01",
+          compatibilityDate: workflowCompatibilityDate,
           manifest: {
             mainModule: "workflow.mjs",
             modulesRoot: process.cwd(),
