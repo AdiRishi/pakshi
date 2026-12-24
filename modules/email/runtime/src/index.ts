@@ -94,6 +94,12 @@ export default defineModule({
           output: Schema.Array(EmailMessage),
           run: () => testInbox.list,
         }),
+        clearTestInbox: staffOperation({
+          permission: "test",
+          input: Schema.Null,
+          output: Schema.Null,
+          run: () => Effect.as(testInbox.clear, null),
+        }),
         setTestInbox: staffOperation({
           permission: "test",
           input: Schema.Struct({ available: Schema.Boolean }),
