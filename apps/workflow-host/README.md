@@ -34,15 +34,15 @@ Use the ordinary [standalone release commands](../../README.md#deploy-to-your-ow
 
 The CLI gives each revision its own private Worker, which reaches the site's data through `WorkflowOperations` on the Runtime. A deployment keeps the Worker of every revision that the new release, the live release or an open run needs. It deletes the others.
 
-If a deployment stops, run the same command again. While a site switch is unresolved, new starts return HTTP 409. Staff can still send decisions and retry existing keys. A trusted operator can send `POST workflow-catalogue/recover` to run one recovery turn.
+If a deployment stops, run the same command again. While a site switch is unresolved, new starts return HTTP 409. Staff can still send decisions and retry existing keys.
 
 ### Managed
 
-Run [managed setup](../../tooling/managed/README.md#set-up-the-host) before publishing. Upgrade existing projects to install the private host binding. Production and previews have separate workflow hosts, Runtime namespaces and private R2 buckets.
+Run [managed setup](../../tooling/managed/README.md#set-up-the-host) before publishing. Production and previews have separate workflow hosts, Runtime namespaces and private R2 buckets.
 
-The control Worker checks the sealed bundles and stores them by environment and revision. The [dynamic host](src/host.ts) checks the checksum and preview expiry before it loads code or forwards an SDK request. The loaded Worker gets one connection for its run and no outbound network access.
+A deployment stores the sealed bundles by project and revision. The [dynamic host](src/host.ts) checks the checksum before it loads code, and a preview's expiry before it forwards an SDK request. The loaded Worker gets one connection for its run and no outbound network access.
 
-The R2 route selects the workflow revisions and deployment number. If a switch stops before D1 confirms the selection, new starts return HTTP 409. Retry the selected build or wait for the next recovery turn. A delayed request cannot replace a newer selection. The ledger keeps the same environment ID across Runtime upgrades. Each run retains the connection to the Runtime that started it.
+If a deployment stops after the switch, new starts can return HTTP 409. Publish the build again to finish it. A run looks up the live Runtime in the project's R2 route for each request, so it continues after a deployment has replaced the Runtime that started it.
 
 ### Retain an open revision
 

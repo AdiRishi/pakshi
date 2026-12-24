@@ -3,10 +3,9 @@ import {
   wrapWorkflowBinding,
   type WorkflowRunner,
 } from "@cloudflare/dynamic-workflows";
-import { runtimeName, targetSchema, type Target } from "@repo/domains";
+import { routeKey, routeSchema, type Target } from "@repo/domains";
 import type { ModuleCall } from "@repo/protocol";
 import {
-  revisionSchema,
   terminalStatuses,
   workflowCodeKey,
   workflowInstanceId,
@@ -33,59 +32,65 @@ declare global {
 interface Bindings {
   readonly ENVIRONMENT: Target["environment"];
   readonly RUNTIMES: { get(runtime: string): WorkflowRuntime };
+  readonly ROUTES: R2Bucket;
   readonly LOADER: WorkerLoader;
   readonly WORKFLOWS: Workflow;
   readonly WORKFLOW_CODE: R2Bucket;
   readonly LIMITS: { cpuMs: number; subRequests: number };
 }
 
-const destination = targetSchema.extend({ runtimeAttempt: z.uuidv4().optional() });
-const target = z.discriminatedUnion("environment", [
-  destination.extend({ environment: z.literal("production") }).strict(),
-  destination.extend({ environment: z.literal("preview"), expiresAt: z.int().positive() }).strict(),
-]);
-const route = z.strictObject({ target, run: workflowRunSchema });
-type Route = z.infer<typeof route>;
+/** The project that a Runtime belongs to. Its deployment sets this. */
+interface Project {
+  readonly environment: string;
+  readonly hostname: string;
+}
 
-function checkDestination(env: Bindings, target: Route["target"], environment: string) {
+/** Travels with a run, which can outlive the Runtime that started it. */
+const destination = z.strictObject({ hostname: z.hostname(), run: workflowRunSchema });
+type Destination = z.infer<typeof destination>;
+
+const unavailable = () => new Error("Invalid workflow destination.");
+
+async function hasCode(
+  { WORKFLOW_CODE }: Bindings,
+  run: Pick<WorkflowRun, "environment" | "revision">,
+) {
+  return (await WORKFLOW_CODE.head(workflowCodeKey(run))) !== null;
+}
+
+/** The Runtime that visitors have now. It can run every release that an open run started with. */
+async function liveRuntime({ ROUTES, RUNTIMES, ENVIRONMENT }: Bindings, hostname: string) {
+  const saved = await ROUTES.get(routeKey(hostname));
+  if (!saved) throw unavailable();
+  const route = routeSchema.parse(await saved.json());
   if (
-    target.environment !== env.ENVIRONMENT ||
-    environment !== runtimeName(target) ||
-    (target.environment === "preview" && target.expiresAt <= Date.now())
+    route.environment !== ENVIRONMENT ||
+    (route.environment === "preview" && route.expiresAt <= Date.now())
   )
-    throw new Error("Invalid workflow destination.");
-}
-
-function check(env: Bindings, route: Route) {
-  checkDestination(env, route.target, route.run.environment);
-  return route;
-}
-
-function matchesCode(file: R2Object | null, run: WorkflowRevision) {
-  const sha256 = file?.checksums.sha256;
-  return sha256 !== undefined && new Uint8Array(sha256).toHex() === run.revision;
+    throw unavailable();
+  return RUNTIMES.get(route.runtime);
 }
 
 export default class ManagedWorkflows
-  extends WorkerEntrypoint<Bindings>
+  extends WorkerEntrypoint<Bindings, Project>
   implements ManagedWorkflowHost
 {
-  async verify(environment: string, revisions: readonly WorkflowRevision[], runtime?: string) {
-    const props = target.parse(this.ctx.props);
-    checkDestination(this.env, props, environment);
-    if (runtime && runtimeName(props, props.runtimeAttempt) !== runtime) return false;
-    for (const pin of z.array(revisionSchema).parse(revisions)) {
-      const key = workflowCodeKey({ environment, revision: pin.revision });
-      if (!matchesCode(await this.env.WORKFLOW_CODE.head(key), pin)) return false;
-    }
-    return true;
+  #own<Item extends { readonly environment: string }>(item: Item) {
+    if (item.environment !== this.ctx.props.environment) throw unavailable();
+    return item;
+  }
+
+  async verify(environment: string, revisions: readonly WorkflowRevision[]) {
+    this.#own({ environment });
+    const found = await Promise.all(
+      revisions.map(({ revision }) => hasCode(this.env, { environment, revision })),
+    );
+    return found.every(Boolean);
   }
 
   #host() {
-    return cloudflareWorkflows((run) => {
-      const props = route.parse({ target: this.ctx.props, run });
-      return wrapWorkflowBinding(check(this.env, props));
-    });
+    const { hostname } = this.ctx.props;
+    return cloudflareWorkflows((run) => wrapWorkflowBinding({ hostname, run: this.#own(run) }));
   }
 
   create(run: WorkflowRun) {
@@ -96,7 +101,7 @@ export default class ManagedWorkflows
     const progress = await this.#host().status(run);
     if (terminalStatuses.has(progress.status)) return progress;
     // A warm isolate can resume without loading its code again.
-    if (matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(run)), run)) return progress;
+    if (await hasCode(this.env, run)) return progress;
     const instance = await this.env.WORKFLOWS.get(workflowInstanceId(run));
     await instance.terminate();
     return { status: "missing_code" };
@@ -107,22 +112,22 @@ export default class ManagedWorkflows
   }
 
   delete(run: WorkflowRun) {
-    const { run: checked } = check(this.env, route.parse({ target: this.ctx.props, run }));
     // The wrapped binding offers no deletion.
-    return deleteInstance(this.env.WORKFLOWS, checked);
+    return deleteInstance(this.env.WORKFLOWS, this.#own(run));
   }
 }
 
-export class WorkflowSdk extends WorkerEntrypoint<Bindings, Route> implements WorkflowRuntime {
+export class WorkflowSdk
+  extends WorkerEntrypoint<Bindings, Destination>
+  implements WorkflowRuntime
+{
   async #connection(run: WorkflowRun) {
-    const { target, run: pinned } = check(this.env, this.ctx.props);
-    if (pinned.id !== run.id || pinned.environment !== run.environment) {
+    const { hostname, run: pinned } = this.ctx.props;
+    if (pinned.id !== run.id || pinned.environment !== run.environment)
       throw new Error("Invalid workflow identity.");
-    }
-    if (!matchesCode(await this.env.WORKFLOW_CODE.head(workflowCodeKey(pinned)), pinned)) {
+    if (!(await hasCode(this.env, pinned)))
       throw new WorkflowCodeMissing("Workflow code withdrawn.");
-    }
-    return { runtime: this.env.RUNTIMES.get(runtimeName(target, target.runtimeAttempt)), pinned };
+    return { runtime: await liveRuntime(this.env, hostname), pinned };
   }
 
   async workflowInput(run: WorkflowRun) {
@@ -150,9 +155,11 @@ async function readCode(bucket: R2Bucket, run: WorkflowRun) {
   for (let attempt = 1; ; attempt++) {
     try {
       const file = await bucket.get(workflowCodeKey(run));
-      if (!file || !matchesCode(file, run))
+      const code = await file?.bytes();
+      const digest = code && (await crypto.subtle.digest("SHA-256", code));
+      if (!digest || new Uint8Array(digest).toHex() !== run.revision)
         throw new WorkflowCodeMissing("Missing or mismatched workflow code.");
-      return await file.text();
+      return new TextDecoder().decode(code);
     } catch (error) {
       if (attempt === 4 || error instanceof WorkflowCodeMissing) throw error;
       await scheduler.wait(attempt * 500);
@@ -164,7 +171,7 @@ type SiteWorkflow = WorkerEntrypoint & WorkflowRunner<WorkflowRun>;
 
 export const DynamicWorkflow = createDynamicWorkflowEntrypoint<Bindings, WorkflowRun>(
   async ({ metadata, ctx, env }) => {
-    const props = check(env, route.parse(metadata));
+    const props = destination.parse(metadata);
     const code = await readCode(env.WORKFLOW_CODE, props.run);
 
     const worker = env.LOADER.load({

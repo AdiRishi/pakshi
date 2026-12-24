@@ -5,19 +5,21 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 export class SiteWorkflow extends WorkflowEntrypoint<WorkflowBindings, WorkflowRun> {
   override run({ payload }: WorkflowEvent<WorkflowRun>, step: WorkflowStep) {
     return step.do("Check isolation", async () => {
-      const input = await this.env.RUNTIME.workflowInput(payload);
-      const foreign = await this.env.RUNTIME.workflowInput({
-        ...payload,
-        environment: "runtime-production-walks",
-      }).then(
-        () => true,
-        () => false,
-      );
+      const reaches = (run: WorkflowRun) =>
+        this.env.RUNTIME.workflowInput(run).then(
+          () => true,
+          () => false,
+        );
       const outbound = await fetch("https://example.invalid/").then(
         () => true,
         () => false,
       );
-      return { own: Boolean(input), foreign, outbound, bindings: Object.keys(this.env) };
+      return {
+        own: await reaches(payload),
+        foreign: await reaches({ ...payload, environment: "club-other" }),
+        outbound,
+        bindings: Object.keys(this.env),
+      };
     });
   }
 }

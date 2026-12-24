@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { test } from "node:test";
 
+import { seal, seats, vault, writeSeats, writeVault } from "@repo/cloudflare-account";
 import { workflowBundle } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
-import { account, seal, seats, vault, writeSeats, writeVault } from "./host.ts";
+import { account } from "./host.ts";
 
 /** A workflow that waits for approval and then returns what `result` says. */
 const waiting = (name: string, result: string) =>

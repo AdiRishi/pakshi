@@ -1,4 +1,4 @@
-import { previewKey, routeKey, setDomain, siteName, type Route } from "@repo/domains";
+import { previewKey, routeKey, setDomain, type Route } from "@repo/domains";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -18,10 +18,7 @@ declare global {
 const build = {
   project: "weekend-walks",
   buildId: "a".repeat(64),
-  schema: "b".repeat(64),
-  installationBuild: "a".repeat(64),
   deployment: 7,
-  attempt: "b34c2b85-de06-48ad-94b1-bd3f31046409",
   hostname: "club.example",
   owner: "owner",
   activatedBy: "team",
@@ -31,18 +28,22 @@ const build = {
 const production: Route = {
   ...build,
   environment: "production",
-  site: siteName({ ...build, environment: "production" }),
-  runtime: "runtime-production-weekend-walks",
+  site: "weekend-walks-site-000000000007",
+  runtime: "weekend-walks-runtime-000000000007",
 };
 
 const other = { ...production, project: "another", hostname: "another.example", owner: "another" };
-const second: Route = { ...other, site: siteName(other), runtime: "runtime-production-another" };
+const second: Route = {
+  ...other,
+  site: "another-site-000000000007",
+  runtime: "another-runtime-000000000007",
+};
 
 const preview: Route = {
   ...build,
   environment: "preview",
-  site: siteName({ ...build, environment: "preview" }),
-  runtime: "runtime-preview-weekend-walks",
+  site: "weekend-walks-site-000000000008",
+  runtime: "weekend-walks-runtime-000000000008",
   expiresAt: Date.now() + 60_000,
 };
 

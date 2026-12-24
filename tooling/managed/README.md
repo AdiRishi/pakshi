@@ -34,17 +34,17 @@ pnpm exec turbo run compile --filter=@repo/managed...
 pnpm --filter @repo/managed operator "$STATE" setup
 ```
 
-Setup installs a private workflow host and code bucket for each of production and previews. Keep the two Runtime namespaces and code buckets separate. For a project that predates this setup, run [the Runtime upgrade](#upgrade-a-projects-runtime) before publishing its first [workflow](../../apps/workflow-host/README.md).
+Setup installs a private workflow host and code bucket for each of production and previews. Keep the two Runtime namespaces and code buckets separate.
 
 Setup creates a separate R2 bucket for draft preview tickets. The dispatcher checks expiry on every preview request. R2 removes abandoned tickets under `draft-previews/` after one day. This rule leaves the build bucket untouched.
 
-Setup generates credentials in `$STATE/credentials`. A grant change takes effect when you run setup again. A reader can list and retrieve builds, a builder can also upload, and a publisher can request publication through the operator. Activation requires the host's separate credential. Staff can use the staff API. The owner has all project permissions. The host operator controls the account and can act as any of these identities. Give other clients only their own token.
+Setup generates credentials in `$STATE/credentials`. A grant change takes effect when you run setup again. A publisher can publish through the operator. Switching a site to a new release also requires the host's separate credential. Staff can use the staff API. The owner has all project permissions. The host operator controls the account and can act as any of these identities. Give other clients only their own token.
 
 ## Publish a reviewed build
 
 Build the site in its own directory, without deployment credentials, using `pnpm build`. Transfer the file `.pakshi/builds/<build-id>` to the operator. Use a trusted channel and check the selected ID. The file contains source as well as executable code. Keep secrets out of source and public files.
 
-For a project in `"mode": "production"`, supply the same provider settings on every publish, rollback, Runtime upgrade, and retry. Load them into the operator process from private storage. Keep them out of the build, command line, and logs.
+For a project in `"mode": "production"`, write the provider settings into a private file, one `NAME=value` on each line, and name it with `--settings`. The operator never takes settings from the shell, which could hold another customer's keys. The project's deployment record [keeps them](../../docs/operations/releases.mdx#change-provider-settings-and-secrets), so a later command only needs the ones that change. Use a separate file for each project. Keep settings out of the build, the command line and logs.
 
 | Enabled capability | Settings                                                                                                                                                                                      |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,71 +52,37 @@ For a project in `"mode": "production"`, supply the same provider settings on ev
 | Form email         | For `notify: "duty"`, set `PAKSHI_FORMS_DUTY_EMAIL` to the address that receives notifications.                                                                                               |
 | Form webhooks      | For `webhook: "crm"`, supply the public HTTPS endpoint in `PAKSHI_FORMS_CRM_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_FORMS_CRM_SECRET`. |
 
-If the site [declares settings of its own](../../docs/operations/hosting.mdx#secrets-for-a-teams-own-integrations), also set each `PAKSHI_SITE_*` name that the operator asks for. These are needed in every mode, so give a simulated project or a preview test values of its own. To change a value, set the new one and publish the same build ID again.
+If the site [declares settings of its own](../../docs/operations/hosting.mdx#secrets-for-a-teams-own-integrations), also set each `PAKSHI_SITE_*` name that the operator asks for. These are needed in every mode, so give a simulated project or a preview test values of its own. To change a value, set the new one and publish the same build file again.
 
-Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. To read simulated email and sign-in codes, send `null` as JSON in a POST request to `api/email/testInbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
+Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. A project that was published once as a simulation stays one. To read simulated email and sign-in codes, send `null` as JSON in a POST request to `api/email/testInbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
 
 ```sh
-pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE"
-pnpm --filter @repo/managed operator "$STATE" publish walks "$PREVIOUS_BUILD_ID"
+pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE" --settings "$SETTINGS_FILE"
+pnpm --filter @repo/managed operator "$STATE" rollback walks
 pnpm --filter @repo/managed operator "$STATE" pull walks "$BUILD_ID" "$NEW_DIRECTORY"
 ```
 
-The first command stores the build in R2. The second rolls back by publishing an existing build ID. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity. The first publish installs the Runtime. Later site releases and rollbacks use the active Runtime.
+The first command deploys the build with the [shared release procedure](../../docs/operations/releases.mdx#on-managed-hosting) and stores it in R2. The second deploys the build before the live one again. Add a build ID to choose an earlier one. The last retrieves source without installing dependencies or executing site code. The operator uses the owner unless `PAKSHI_OPERATOR` selects a configured identity.
 
-You can [add fields and collections](../../docs/architecture/migrations.mdx#what-reaches-a-release) to the installed modules. Keep other module settings and provider connections unchanged. Run `setup` and `upgrade-runtime` first for a host that predates collection revisions. Retain the build identified by `installationBuild` in the live route. The operator uses its configuration to verify the Runtime even after Studio has switched to a newer collection revision.
+A release can add and remove Pakshi's own modules. To allow another module, list it in `$STATE/modules.json`, which maps each module ID to a trusted file. Review its code first, because it runs beside the project's data.
 
-When a build enables Media, the first deployment creates a private R2 bucket for that project and environment. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A site release or rollback retains the bucket and its files.
+A project owner or a publisher can publish and roll back. Anyone with a role in its releases can pull the source.
+
+Every deployment uploads the Runtime from this checkout. To update Pakshi for a project, update the checkout, compile it, run `setup` and publish the project's build again.
+
+The first deployment creates a private R2 bucket for the project's files. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A release or rollback keeps the bucket and its files.
 
 The site requires a private access credential. Use the returned `accessFile` value in the `X-Pakshi-Access` header on a POST to `/__pakshi/access` to start a browser session. The dispatcher removes that credential before calling the site. The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both.
 
-The operator retains previous scripts and builds. Budget for Workers, Workers for Platforms, D1, R2, and scheduled delivery checks while the host runs.
+The operator keeps every build, and deletes the Workers of the release before the live one. Budget for Workers, Workers for Platforms, D1, R2, and scheduled delivery checks while the host runs.
 
 ### Recover an interrupted release
 
-Keep `operator.sqlite` with the installation's credentials and Alchemy state. The operator records a keyed fingerprint of the effective provider settings and the Runtime deployment ID. New Runtimes also carry the fingerprint. If the first upload loses its reply, repeat the command with the original settings. The operator looks for the installed Runtime before doing anything else.
+Run the same command again. Visitors can use the live site in the meantime. If the release changes the site's configuration, Studio, jobs and webhooks can pause until a deployment finishes. Providers send a webhook again later, and jobs wait.
 
-For the first Runtime installation, a missing script after a timeout does not prove the upload failed. Wait for the original request to finish. If a trace confirms that the request never left the publisher, the project owner can use the specific attempt ID reported by the operator.
-
-```sh
-pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE" --confirm-not-sent "$ATTEMPT_ID"
-```
-
-The confirmation applies to one attempt. If its result is uncertain, leave the deployment blocked until Cloudflare can confirm the outcome.
-
-If a release reports changed provider settings, restore the original values and mode. Changing a URL or signing key under the same destination name cannot update the installed Runtime. If someone replaced the Runtime, investigate the deployment before retrying. Do not delete the operator state to bypass a mismatch.
-
-A restored operator database or a lost upload reply can leave an installed Runtime without a locally verified deployment ID. The operator checks the installed mode, storage, module configuration, site origin and email restrictions. Only the project owner can confirm the deployment when it uses real providers. A matching fingerprint alone cannot establish the values of hidden bindings. Verify every original setting against the records for that deployment, including the exact endpoint and key. If you cannot verify them, leave the live release in place.
-
-After verification, use the Runtime deployment ID from the operator's message. You can publish the current build ID to record the settings without switching releases.
-
-```sh
-pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_ID" --confirm-existing-runtime "$RUNTIME_DEPLOYMENT_ID"
-```
-
-This one-time confirmation cannot override a saved fingerprint or a different deployment. Older simulated projects need no confirmation.
-
-## Upgrade a project's Runtime
-
-Use the trusted Pakshi checkout that contains the new Runtime. Compile the operator dependencies and run `setup` as described in [Set up the host](#set-up-the-host). This updates the control Worker, dispatcher, gateways and workflow hosts so they understand both old and new bindings.
-
-Use the configured project owner and the original state directory. The control Worker also checks the host activation credential. Restore the project's provider settings and any approved modules in `$STATE/modules.json`. Check that the new module migrations work with the running release.
-
-```sh
-pnpm --filter @repo/managed operator "$STATE" upgrade-runtime walks
-```
-
-The operator retrieves the live build from R2 and checks its ID, checksums, and `modules-v2` SDK contract. It assembles the Runtime from trusted code and initializes a new script against the existing database and buckets. It reuses the project's credentials and run ID.
-
-The host keeps the previous site's hashed assets available for open tabs. Older hosts did not record the previous build ID. If the operator reports a missing ID after several releases, run setup and publish a different compatible build before upgrading. You can roll back to the original build first.
-
-The operator uploads the same sealed Site Worker with a binding to the new Runtime. After the binding and readiness checks pass, one conditional R2 write switches both Workers. Check the output for the same `buildId`, a new `runtime`, and a higher `deployment`. Staff requests and scheduled work follow the new route.
-
-If the upgrade stops, repeat the command with the same checkout and settings. Before a switch, a retry uses fresh script names so a late upload cannot replace either active Worker. If the switch succeeded but its reply was lost, the operator verifies that deployment again. A site rollback keeps the upgraded Runtime and the data.
+Each project has a deployment record in a D1 database, `<installation>-<project>-deploy`. The operator encrypts it with `credentials/record-<project>`. Keep that file with the other credentials. Without it, nobody can publish the project again.
 
 ## Invite the first Studio owner
-
-Use a fresh project for builds in format 2. Running setup updates the control Worker. Existing projects keep their original Runtime, which cannot add modules during a site release.
 
 Run this command as the configured project owner.
 
@@ -174,7 +140,7 @@ Pick one of these configurations.
 
 The primary hostname has its own visitor session. To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias temporarily redirects GET and HEAD requests without credentials to the verified primary. Send visitor access requests directly to the primary.
 
-Give the operator permission to query and write the project's D1 database. The operator checks the Runtime bindings before recording the active primary as the site's custom domain. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
+Give the operator permission to query and write the project's D1 database. It records the active primary there as one of the site's addresses. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
 
 ### Disconnect or move a hostname
 

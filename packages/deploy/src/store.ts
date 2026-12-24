@@ -1,12 +1,15 @@
 import { RuntimeConfig } from "@repo/module-plan";
 import { makeBucketState, type BucketObjects } from "alchemy/State/BucketState";
 import { StateStoreError, type StateService } from "alchemy/State/State";
+import { makeSealingCodec, StateEncryption } from "alchemy/State/StateEncryption";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import { attempt, DeploymentError } from "./attempt.ts";
+import type { Host } from "./host.ts";
 import { Settings } from "./settings.ts";
 
 /** Runs one statement in the site's deployment database. */
@@ -35,8 +38,38 @@ const entries = Schema.decodeUnknownSync(
 const holders = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ token: Schema.String })));
 const versions = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ version: Schema.String })));
 
+interface Sealing {
+  readonly seal: (text: string) => Promise<string>;
+  readonly open: (text: string) => Promise<string>;
+}
+
+const readable: Sealing = { seal: async (text) => text, open: async (text) => text };
+
+/**
+ * Seals whole rows. Alchemy could seal the secrets in its own state, but it also saves each
+ * Worker's bindings, and the secrets among those stay in plain text.
+ */
+export const sealing = Effect.fnUntraced(function* (name: string) {
+  const codec = makeSealingCodec(yield* StateEncryption);
+  const scope = { stack: name, stage };
+  return {
+    seal: (text) => Effect.runPromise(codec.encode(scope, Redacted.make(text))),
+    open: async (text) => {
+      const opened = codec.decode<Redacted.Redacted<string>>(scope, text, "the deployment record");
+      return Redacted.value(await Effect.runPromise(opened));
+    },
+  } satisfies Sealing;
+});
+
+const leaseKey = (name: string) => `${name}/${stage}/__lease__.json`;
+
 // Alchemy's bucket store adds a lease to every stage, so two deployments of a site can't overlap.
-function stateObjects(query: Query): BucketObjects {
+function stateObjects(query: Query, name: string, sealed: Sealing): BucketObjects {
+  // The lease holds no secret, and the database itself compares it.
+  const seal = async (key: string, text: string) =>
+    key === leaseKey(name) ? text : sealed.seal(text);
+  const open = async (key: string, text: string) =>
+    key === leaseKey(name) ? text : sealed.open(text);
   const attemptState = <A>(run: () => Promise<A>) =>
     Effect.tryPromise({
       try: run,
@@ -62,12 +95,15 @@ function stateObjects(query: Query): BucketObjects {
         return [...children];
       }),
     read: (key) =>
-      attemptState(
-        async () =>
-          entries(await query("SELECT version, body AS text FROM alchemy WHERE key = ?", key))[0],
-      ),
-    write: (key, body, condition) =>
       attemptState(async () => {
+        const [found] = entries(
+          await query("SELECT version, body AS text FROM alchemy WHERE key = ?", key),
+        );
+        return found && { ...found, text: await open(key, found.text) };
+      }),
+    write: (key, text, condition) =>
+      attemptState(async () => {
+        const body = await seal(key, text);
         // A repeated write finds its own version, so it must count as written.
         const version = crypto.randomUUID();
         const insert =
@@ -129,10 +165,9 @@ const releaseRow: Schema.Decoder<Release> = Schema.Struct({
 });
 export type ReleaseSwitch = Pick<Release, "deployment" | "buildId" | "revision">;
 const readReleases = Schema.decodeUnknownSync(Schema.Array(releaseRow));
-const settings = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ value: Schema.fromJsonString(Settings) })),
-);
+const settings = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ value: Schema.String })));
 const encodeSettings = Schema.encodeSync(Schema.fromJsonString(Settings));
+const decodeSettings = Schema.decodeUnknownSync(Schema.fromJsonString(Settings));
 
 export class Replaced extends Data.TaggedError("Replaced") {
   override readonly message =
@@ -140,15 +175,17 @@ export class Replaced extends Data.TaggedError("Replaced") {
 }
 
 /** `hold` fails once another deployment has taken the lease, so a slow one can't overwrite it. */
-function deploymentHistory(query: Query, hold: () => Promise<void>) {
+function deploymentHistory(query: Query, hold: () => Promise<void>, { seal, open }: Sealing) {
   return {
     releases: async (): Promise<readonly Release[]> =>
       readReleases(
         await query(`SELECT deployment, build_id AS buildId, revision, config, status, rollback
         FROM releases ORDER BY deployment`),
       ),
-    settings: async () =>
-      settings(await query("SELECT value FROM settings WHERE id = 1"))[0]?.value,
+    settings: async () => {
+      const [saved] = settings(await query("SELECT value FROM settings WHERE id = 1"));
+      return saved && decodeSettings(await open(saved.value));
+    },
     async start(
       { deployment, buildId, revision, rollback }: ReleaseSwitch & Pick<Release, "rollback">,
       config: string,
@@ -185,7 +222,7 @@ function deploymentHistory(query: Query, hold: () => Promise<void>) {
       await hold();
       await query(
         "INSERT INTO settings VALUES (1, ?1) ON CONFLICT DO UPDATE SET value = ?1",
-        encodeSettings(value),
+        await seal(encodeSettings(value)),
       );
     },
   };
@@ -218,6 +255,7 @@ export const openStore = Effect.fnUntraced(function* (
   name: string,
   query: Query,
   mode: "create" | "existing",
+  encryption: Host["encryption"],
 ) {
   const existing = new Set(
     (yield* attempt(() =>
@@ -232,10 +270,11 @@ export const openStore = Effect.fnUntraced(function* (
       message: `The database ${name}-deploy does not belong to Pakshi. Choose another site name.`,
     });
   yield* attempt(() => query(tables));
+  const sealed = encryption ? yield* Effect.provide(sealing(name), encryption) : readable;
   const state = yield* makeBucketState({
     id: "pakshi-d1",
     label: "Pakshi",
-    objects: Effect.succeed(stateObjects(query)),
+    objects: Effect.succeed(stateObjects(query, name, sealed)),
   });
   // A stopped deployment's lease expires after a minute.
   const check = state.getOutput({ stack: name, stage });
@@ -251,7 +290,7 @@ export const openStore = Effect.fnUntraced(function* (
     holders(
       await query(
         "SELECT json_extract(body, '$.token') AS token FROM alchemy WHERE key = ?",
-        `${name}/${stage}/__lease__.json`,
+        leaseKey(name),
       ),
     )[0]?.token;
   const mine = yield* attempt(holder);
@@ -265,5 +304,9 @@ export const openStore = Effect.fnUntraced(function* (
     const token = await holder();
     if (!token || token !== mine) throw new Replaced();
   };
-  return { state: guarded(state, hold), hold, history: deploymentHistory(query, hold) };
+  return {
+    state: guarded(state, hold),
+    hold,
+    history: deploymentHistory(query, hold, sealed),
+  };
 });

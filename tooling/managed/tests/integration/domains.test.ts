@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
 import { createControl } from "@repo/cloud-client";
-import { domainChangeSchema, siteName, type DomainClaim } from "@repo/domains";
+import { domainChangeSchema, type DomainClaim } from "@repo/domains";
 import type { DomainTarget } from "@repo/hostnames";
 
 import { lockOperator, manageDomain } from "../../src/domains.ts";
@@ -16,19 +16,13 @@ const hostname = "maps.example.com";
 const zone = "b".repeat(32);
 const attach = ["attach", hostname, "--zone-id", zone];
 const canonical = "private-site-walks.operator.workers.dev";
-const release = {
+const route = {
   project: "walks",
   environment: "production" as const,
-  attempt: randomUUID(),
   buildId: "a".repeat(64),
   deployment: 1,
-};
-const route = {
-  ...release,
-  installationBuild: release.buildId,
-  schema: "d".repeat(64),
-  site: siteName(release),
-  runtime: "runtime-production-walks",
+  site: "walks-site-000000000001",
+  runtime: "walks-runtime-000000000001",
   hostname: canonical,
   owner: "club",
   activatedBy: "club",
@@ -119,11 +113,11 @@ function installation(context: TestContext) {
       async activeDeployment() {
         return { id: "dispatch", versionId: "version" };
       },
-      async syncOrigin({ hostname, active, buildId }) {
-        assert.equal(buildId, release.buildId);
+      async syncDomains() {
         if (network.databaseOffline) throw new Error("D1 unavailable");
-        if (active) origins.add(hostname);
-        else origins.delete(hostname);
+        origins.clear();
+        for (const { hostname, state, primary } of claims.values())
+          if (state === "active" && !primary) origins.add(hostname);
       },
       provider: {
         async verifyOwnership(name, generation) {

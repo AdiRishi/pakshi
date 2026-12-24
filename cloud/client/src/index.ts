@@ -1,24 +1,20 @@
 import {
-  type Activation,
   type Current,
   type DomainStatus,
-  buildListSchema,
   currentSchema,
   domainStatusSchema,
-  maxUploadBytes,
 } from "@repo/cloud-contract";
 import {
   customHostnameSchema,
-  digestSchema,
   domainClaimSchema,
-  operatorSchema,
   projectSchema,
   routeSchema,
   type DomainChange,
   type DomainClaim,
+  type Pair,
   type Route,
 } from "@repo/domains";
-import { decodeBuild, encodeBuild, type ReleaseBuild } from "@repo/release-format";
+import { z } from "zod";
 
 import { controlBase, ControlError } from "./http.ts";
 
@@ -39,8 +35,7 @@ export function createControl(
     const attempt = () => send(new Request(endpoint, { ...init, headers, redirect: "manual" }));
     let response = await attempt();
     // A new workers.dev address can return a Cloudflare error page on one edge after setup succeeds on another.
-    const upload = init?.method === "PUT" && path.startsWith("/builds/");
-    if ((init?.method ?? "GET") === "GET" || upload) {
+    if ((init?.method ?? "GET") === "GET") {
       for (let delay = 250; delay <= 4000; delay *= 2) {
         const missingWorker =
           response.status === 404 && response.headers.get("Content-Type")?.startsWith("text/html");
@@ -57,24 +52,6 @@ export function createControl(
     async current(project: string): Promise<Current> {
       const response = await request(project, "");
       return currentSchema.parse(await response.json());
-    },
-    async upgradeTarget(project: string, activationToken: string): Promise<Current> {
-      const response = await request(project, "/upgrade-runtime", {
-        headers: { "X-Pakshi-Activation": activationToken },
-      });
-      return currentSchema.parse(await response.json());
-    },
-    async initializeRuntime(
-      project: string,
-      activation: Extract<Activation, { upgradeRuntime: true }>,
-      activationToken: string,
-    ) {
-      const response = await request(project, "/upgrade-runtime", {
-        method: "POST",
-        headers: { "X-Pakshi-Activation": activationToken },
-        body: JSON.stringify(activation),
-      });
-      return response.text();
     },
     async readDomain(
       project: string,
@@ -102,35 +79,29 @@ export function createControl(
       );
       return domainClaimSchema.parse(await response.json());
     },
-    async upload(project: string, build: ReleaseBuild) {
-      const bytes = encodeBuild(build);
-      if (bytes.byteLength > maxUploadBytes) throw new Error("The managed build exceeds 8 MiB.");
-      await request(project, `/builds/${digestSchema.parse(build.id)}`, {
-        method: "PUT",
-        headers: { "Content-Length": String(bytes.byteLength) },
-        body: Uint8Array.from(bytes),
-      });
+    /** The custom domains that serve this project's pages. */
+    async domains(project: string) {
+      const response = await request(project, "/domains");
+      return z.array(z.string()).parse(await response.json());
     },
-    async list(project: string) {
-      const response = await request(project, "/builds");
-      return buildListSchema.parse(await response.json());
-    },
-    async get(project: string, buildId: string) {
-      const response = await request(project, `/builds/${digestSchema.parse(buildId)}`);
-      const uploadedBy = operatorSchema.parse(response.headers.get("X-Pakshi-Uploaded-By"));
-      const build = decodeBuild(new Uint8Array(await response.arrayBuffer()));
-      if (build.id !== buildId) throw new Error("The saved build does not match its ID.");
-      return { build, uploadedBy };
-    },
-    async activate(
+    /** Sends one of the deployment's requests to a Runtime, which may have no visitors yet. */
+    runtime(
       project: string,
-      activation: Activation,
-      activationToken: string,
-    ): Promise<Route> {
-      const response = await request(project, "/activate", {
-        method: "POST",
+      { name, path, activationToken }: { name: string; path: string; activationToken: string },
+      init: RequestInit,
+    ) {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${token}`);
+      headers.set("X-Pakshi-Activation", activationToken);
+      const url = new URL(`/projects/${project}/runtimes/${name}${path}`, base);
+      return send(new Request(url, { ...init, headers }));
+    },
+    /** Gives visitors this pair, all at once. Repeating it changes nothing. */
+    async switchTo(project: string, pair: Pair, activationToken: string): Promise<Route> {
+      const response = await request(project, "/route", {
+        method: "PUT",
         headers: { "X-Pakshi-Activation": activationToken },
-        body: JSON.stringify(activation),
+        body: JSON.stringify(pair),
       });
       return routeSchema.parse(await response.json());
     },

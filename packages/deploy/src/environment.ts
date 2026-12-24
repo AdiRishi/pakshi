@@ -2,8 +2,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { rateLimit, releaseAssets, type checkProviders } from "@repo/publish-worker";
+import { rateLimit, releaseAssets } from "@repo/publish-worker";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
+import type { Providers } from "@repo/runtime-assembly";
 import type { WorkflowRevision } from "@repo/workflow-protocol";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
@@ -26,7 +27,7 @@ export interface EnvironmentRelease {
   readonly revision: string;
   readonly source: string;
   /** This release's configuration and that of each other one the Runtime still has to run. */
-  readonly providers: ReturnType<typeof checkProviders>;
+  readonly providers: Providers;
   readonly own: OwnSettings;
   /** The names of the settings that only the Runtime may read. The host has their values. */
   readonly runtimeOnly: readonly string[];
@@ -38,7 +39,7 @@ export interface EnvironmentRelease {
   readonly retained: readonly ReleaseBuild[];
 }
 
-type Step = (created: Output) => Promise<void>;
+type Step = (created: Output, site?: string) => Promise<void>;
 
 export interface Steps {
   /** Runs against the new Runtime before the Site Worker changes. */
@@ -78,11 +79,11 @@ export const storage = Effect.fnUntraced(function* (name: string, options = {}) 
 
 /** The Runtime's code with everything it binds on every host. */
 const runtimeProps = Effect.fnUntraced(function* (
-  { site, staff, environment }: Pick<Host, "site" | "staff" | "environment">,
+  { site, staff, environment, staffToken: given }: Host,
   release: EnvironmentRelease,
 ) {
   const { data, files } = yield* storage(release.name).pipe(Alchemy.RemovalPolicy.protect());
-  const staffToken = yield* Alchemy.makeRandom("StaffToken");
+  const staffToken = given ?? (yield* Alchemy.makeRandom("StaffToken"));
   const moduleSecret = yield* Alchemy.makeRandom("ModuleSecret");
   const { mode, settings } = release.providers;
   const directory = join(release.directory, "runtime");
@@ -148,11 +149,11 @@ const step = (type: "Prepare" | "Confirm", run: Step) =>
     Effect.fnUntraced(function* (input: {
       /** Alchemy skips a step whose input has not changed since the last deployment. */
       release: string;
-      /** Alchemy starts a step once the outputs it reads are ready. */
-      after?: string | undefined;
+      /** The Site Worker. Alchemy starts a step once the outputs it reads are ready. */
+      site?: string | undefined;
       created: Output;
     }) {
-      yield* attempt(() => run(input.created));
+      yield* attempt(() => run(input.created, input.site));
       return { id: input.release };
     }),
   );
@@ -175,6 +176,6 @@ export const environment = Effect.fnUntraced(function* (
   // The Site Worker's binding depends on this step, so it cannot change if the step fails.
   const prepared = yield* step("Prepare", steps.prepare)({ release: release.id, created });
   const site = yield* siteWorker(yield* siteProps(release, prepared.id));
-  yield* step("Confirm", steps.confirm)({ release: release.id, created, after: site.id });
+  yield* step("Confirm", steps.confirm)({ release: release.id, created, site: site.id });
   return created;
 });

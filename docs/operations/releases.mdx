@@ -119,7 +119,13 @@ Adding the first collection or a new module takes one deployment, like any other
 
 Try a rollback after adding a field and entering a value. The old calendar no longer shows that field. Correct a description in Studio and publish it. Deploy the newer build again. Both the value and the corrected description should appear.
 
-On managed hosting, a release has to keep [the installed modules and provider settings](/architecture/migrations#what-reaches-a-release). The same route update selects the Site Worker and the collection revision for staff and scheduled work.
+### On managed hosting
+
+Managed hosting uses the same steps, with one difference. Cloudflare keeps no versions of a customer's Worker there, so each deployment uploads a Runtime and a Site Worker with new names. They get no traffic at first. The host checks both. Then a single write to [the route record](/operations/hosting#route-records-in-r2) gives them to visitors, staff and background jobs, all at once.
+
+The live release keeps its own Runtime and settings until that write. A key you rotate, a new version of Pakshi and the new pages therefore arrive together. If the deployment stops earlier, the live site keeps the old key, and the next deployment or rollback uses the new one. A new unique rule still applies earlier, as described above. The host deletes the old pair once the new one works.
+
+A new Runtime can't take over secrets from the one before it, so the host keeps the Runtime-only settings in [the encrypted deployment record](/operations/hosting#the-deployment-record-on-managed-hosting). As on standalone hosting, a refused one is forgotten.
 
 ### Change provider settings and secrets
 
@@ -129,7 +135,7 @@ Settings are environment variables that start with `PAKSHI_`, such as `PAKSHI_EM
 - **Set it to nothing**, as in `PAKSHI_FORMS_CRM_URL= pnpm exec pakshi deploy`, and the CLI clears it. The CLI refuses while a release that still runs needs the setting, and says which one.
 - **A changed value applies to the live site too**, a moment before its pages change. A key you rotate therefore also reaches open workflow runs. If the deployment stops after that, the live site keeps the new value, and so does a rollback. If it stops just before that, the live site keeps the old value, and the next deployment or rollback uses the new one. Only a new Runtime-only setting is then forgotten.
 - **The [settings of the site's own code](/operations/hosting#secrets-for-a-teams-own-integrations)** work the same way. A new value reaches the site's workflows a moment before its pages change, and its pages, jobs and actions together with the release. The CLI can't see that an open run of older workflow code still reads a setting, so clear one only after those runs have ended.
-- **A Runtime-only setting, such as a payment provider's key or account ID, is never written down.** Each module says whether its settings are of this kind. The CLI saves them as Worker secrets on `walks-runtime`, which Cloudflare lets nobody read back. Each deployment and each rollback takes them over from the live Runtime.
+- **A Runtime-only setting, such as a payment provider's key or account ID, is never saved in readable form.** Each module says whether its settings are of this kind. On standalone hosting, the CLI saves them as Worker secrets on `walks-runtime`, which Cloudflare lets nobody read back. Each deployment and each rollback takes them over from the live Runtime.
 - **If the new release doesn't read a setting that you give**, the CLI names it, because the name may be misspelt. A Runtime-only one stops the deployment, so a CI job can't pass the keys of a provider that the release doesn't use.
 
 Before it changes anything, the CLI starts every release that still has to run with these settings. A missing or malformed value stops the deployment, and the message names the setting. The CLI can't read a saved Runtime-only setting, so this start leaves out the module that needs it. The new Runtime checks that module before it has any traffic. A module can also try a new key there. If it refuses, or if the deployment stops before the new Runtime takes over, the CLI forgets the new values of that module's settings, and you set them again next time.
@@ -152,15 +158,15 @@ The CLI seals each workflow separately from the Site Worker. Keep the [workflow 
 
 On standalone hosting, a deployment reads the open runs and keeps a private Worker for each revision they need. It deletes the others. While the site switch is unresolved, a fresh workflow start returns HTTP 409. Retries with an existing business key, staff decisions and running steps can continue.
 
-On managed hosting, the control Worker stores the selected revisions in the R2 route and confirms them in D1. A new start can return HTTP 409 while those records differ. A start from site code fails with the same message and [can be repeated with its key](/architecture/execution#start-a-run-and-send-a-decision). Retry the same build or wait for scheduled recovery. Keep earlier Runtime scripts while open runs still use their SDK connections.
+On managed hosting, the host keeps the code of every revision in a private bucket. An open run looks up the live Runtime each time it needs the site's data, so it goes on after the Runtime that started it is deleted. A new start can return HTTP 409 for a moment while a deployment finishes. A start from site code fails with the same message and [can be repeated with its key](/architecture/execution#start-a-run-and-send-a-decision).
 
 ## Recover from an interrupted deployment
 
-On standalone hosting, run the same command again. Every step is safe to repeat. The CLI finds the resources it already created, asks Cloudflare which release visitors have, and deploys the build under a new number. If visitors already had the unfinished release, it counts as live from then on, with its rules, modules and scripts. You can also deploy a different build or [roll back](#roll-back).
+Run the same command again. Every step is safe to repeat. The command finds the resources it already created, finds out which release visitors have, and deploys the build under a new number. If visitors already had the unfinished release, it counts as live from then on, with its rules, modules and scripts. You can also deploy a different build or [roll back](#roll-back).
 
-If someone rolls back a Worker in the Cloudflare dashboard, the next deployment replaces both Workers and continues normally.
+On standalone hosting, someone can also roll back a Worker in the Cloudflare dashboard. The next deployment replaces both Workers and continues normally.
 
-On managed hosting, a timeout during the upload is harder, because the upload may still finish later. The host gives each upload its own Worker name and switches releases through [R2 route records](/operations/hosting#the-fallback-route-records-in-r2). A late upload cannot replace a newer release.
+On managed hosting, an upload that timed out can still finish later. It does no harm, because each upload has a Worker name of its own and [the route](/operations/hosting#route-records-in-r2) never goes back to an older deployment.
 
 ## Roll back
 

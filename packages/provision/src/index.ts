@@ -5,7 +5,6 @@ import { deadLetterQueue, jobRetries } from "@repo/jobs";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AuthProvidersLive } from "alchemy/Auth/Registry";
-import { makeLocalState } from "alchemy/State";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Data from "effect/Data";
@@ -76,27 +75,9 @@ function context(target: Target) {
   };
 }
 
-export function installedStorage(target: Target) {
-  const stack = parseName(target.name);
-  return Effect.gen(function* () {
-    const state = yield* makeLocalState();
-    const { databaseId } = yield* Schema.decodeUnknownEffect(
-      Schema.Struct({ databaseId: Schema.NonEmptyString }),
-    )(yield* state.getOutput({ stack, stage: "environment" }));
-    const filesBucketName = yield* Schema.decodeUnknownEffect(Schema.NonEmptyString)(
-      yield* state.getOutput({ stack, stage: "files" }),
-    );
-    return { databaseId, filesBucketName };
-  }).pipe(
-    Effect.provideService(Alchemy.AlchemyContext, context(target)),
-    Effect.provide(PlatformServices),
-    Effect.runPromise,
-  );
-}
-
 function deploy<A>(
   target: Target,
-  stage: "control" | "environment" | "queues" | "files",
+  stage: "control" | "environment" | "queues",
   resources: Effect.Effect<A, never, Cloudflare.Providers>,
 ) {
   const stack = Alchemy.Stack(
@@ -140,19 +121,6 @@ export function provisionDatabase(target: Target) {
       return { databaseId: database.databaseId, databaseName: database.databaseName };
     }),
   );
-}
-
-/** Every module keeps its files here, under its own name. */
-export async function provisionBuckets(target: Target) {
-  const filesBucketName = await deploy(
-    target,
-    "files",
-    Effect.map(
-      Cloudflare.R2.Bucket("files", { publicAccess: false }),
-      ({ bucketName }) => bucketName,
-    ),
-  );
-  return { filesBucketName };
 }
 
 /** The queue for background jobs and the one that collects what never succeeded. */

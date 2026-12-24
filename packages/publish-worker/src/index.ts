@@ -1,121 +1,66 @@
-import { createHmac, randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
-
 import { settingPrefix } from "@repo/protocol";
-import type { BuildFile, ReleaseBuild } from "@repo/release-format";
+import type { ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
-import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
-import { uploadAssets } from "./assets.ts";
+import { cloudflare, type CloudflareAuth, script } from "./api.ts";
 import { compatibility, configureWorker, ensureWorker, workerModule } from "./workers.ts";
 
 export { releaseAssets } from "./assets.ts";
 export { registerWorkflow } from "./workflows.ts";
 export { cloudflare, type CloudflareAuth, CloudflareError, json } from "./api.ts";
-export { activeDeployment, configureWorker, ensureWorker, getSubdomain } from "./workers.ts";
+export { activeDeployment, getSubdomain } from "./workers.ts";
 
 export type WorkerBinding = { name: string } & (
   | { type: "workflow"; workflow_name: string; class_name: string }
   | { type: "worker_loader" }
   | { type: "dispatch_namespace"; namespace: string; outbound?: { worker: { service: string } } }
   | { type: "r2_bucket"; bucket_name: string }
-  | { type: "images" }
-  | {
-      type: "service";
-      service: string;
-      entrypoint?: string;
-      props?: Record<string, string | number>;
-    }
+  | { type: "service"; service: string }
   | { type: "plain_text" | "secret_text"; text: string }
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
-  | { type: "queue"; queue_name: string }
-  | { type: "send_email" }
-  | { type: "ratelimit"; namespace_id: string; simple: { limit: number; period: 10 | 60 } }
 );
 
-function workerBody(
-  mainModule: string,
-  modules: readonly BuildFile[],
-  bindings: readonly WorkerBinding[],
-  options: { assets?: { jwt: string } | undefined; tags?: string[] } = {},
-) {
+interface TrustedWorker {
+  readonly name: string;
+  /** Marks the Worker, so that nothing takes over another installation's. */
+  readonly owner: string;
+  readonly source: string;
+  readonly bindings: readonly WorkerBinding[];
+  readonly workersDev?: boolean;
+  readonly schedules?: readonly string[];
+}
+
+/** Uploads one of an installation's own Workers. */
+export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) {
+  const { name, owner, source, bindings, workersDev = false } = worker;
+  await ensureWorker(auth, name, owner);
   const body = new FormData();
   body.set(
     "metadata",
-    JSON.stringify({
-      main_module: mainModule,
-      ...compatibility,
-      bindings,
-      ...options,
-    }),
+    JSON.stringify({ main_module: workerModule, ...compatibility, bindings, tags: [owner] }),
   );
-  for (const { path, bytes } of modules) {
-    body.set(
-      path,
-      new Blob([new Uint8Array(bytes)], { type: "application/javascript+module" }),
-      path,
-    );
-  }
-  return body;
-}
-
-function trustedBody(source: string, bindings: readonly WorkerBinding[], owner?: string) {
-  return workerBody(
+  body.set(
     workerModule,
-    [{ path: workerModule, bytes: new TextEncoder().encode(source) }],
-    bindings,
-    owner ? { tags: [owner] } : undefined,
+    new Blob([source], { type: "application/javascript+module" }),
+    workerModule,
   );
+  await cloudflare(auth, script(worker), { method: "PUT", body });
+  await configureWorker(auth, { ...worker, workersDev });
 }
 
-type TrustedWorker = { name: string; source: string; bindings: readonly WorkerBinding[] } & (
-  | { namespace: string }
-  | { namespace?: never; owner: string; workersDev?: boolean; schedules?: readonly string[] }
-);
-
-export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) {
-  if (worker.namespace === undefined) await ensureWorker(auth, worker.name, worker.owner);
-  const body = trustedBody(
-    worker.source,
-    worker.bindings,
-    worker.namespace === undefined ? worker.owner : undefined,
-  );
-  const receipt = await cloudflare(auth, script(worker), { method: "PUT", body });
-  if (worker.namespace === undefined) {
-    await configureWorker(auth, { ...worker, workersDev: worker.workersDev ?? false });
-  }
-  return receipt;
-}
-
-interface Runtime {
-  name: string;
-  source: string;
-  databaseId: string;
-  /** Carries background jobs. */
-  queueName: string;
-  filesBucketName: string;
-  /** Where anyone reaches this Runtime, ending in a slash. */
-  publicUrl: string;
-  staffToken: string;
-  runId: string;
-  config: ReleaseBuild["config"];
-  siteOrigin: string;
-  mode: "production" | "simulated";
+interface Providers {
+  readonly mode: "production" | "simulated";
   /** The operator's settings for modules, by their full names. */
-  settings: Readonly<Record<string, string>>;
-  /** Every module's own keys come from this. */
-  moduleSecret: string;
+  readonly settings: Readonly<Record<string, string>>;
 }
 
-type Providers = Pick<Runtime, "mode" | "settings">;
+interface Configured extends Providers {
+  readonly config: ReleaseBuild["config"];
+}
 
 /** The operator's settings for these modules. A simulated environment uses no real provider. */
-export function moduleSettings({
-  mode,
-  config,
-  settings,
-}: Pick<Runtime, "mode" | "config" | "settings">) {
+export function moduleSettings({ mode, config, settings }: Configured) {
   const prefixes = (config.modules ?? []).map(({ id }) => settingPrefix(id));
   return Object.fromEntries(
     Object.entries(mode === "simulated" ? {} : settings)
@@ -124,304 +69,8 @@ export function moduleSettings({
   );
 }
 
-export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
-  // Payment keys would be stored in plain text in the deployment's database.
-  const sells = runtime.config.modules?.some(({ id }) => id === "payments");
-  if (sells && runtime.mode !== "simulated")
-    throw new Error("Pakshi cannot take real payments yet. Publish this site as a simulation.");
-  return {
-    mode: runtime.mode,
-    settings: moduleSettings(runtime),
-  };
-}
-
-export function runtimeFingerprint({
-  mode,
-  settings,
-  staffToken,
-}: Providers & { staffToken: string }) {
-  // The fingerprint is visible in the Worker settings. Keep addresses private.
-  return createHmac("sha256", staffToken)
-    .update(JSON.stringify([mode, settings]))
-    .digest("hex");
-}
-
 /** The key of each count names its environment, so every Runtime can share a namespace. */
 export const rateLimit = {
   namespaceId: "7725744",
   simple: { limit: 20, period: 60 },
 } as const;
-
-function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) {
-  const { mode, staffToken, moduleSecret, runId, config, databaseId } = runtime;
-  if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
-  if (moduleSecret.length < 32 || moduleSecret === staffToken)
-    throw new Error("Runtime requires a separate secret for its modules.");
-  const bindings: WorkerBinding[] = [
-    { name: "DB", type: "d1", id: databaseId },
-    { name: "FILES", type: "r2_bucket", bucket_name: runtime.filesBucketName },
-    { name: "IMAGES", type: "images" },
-    { name: "JOBS", type: "queue", queue_name: runtime.queueName },
-    { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
-    { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },
-    { name: "PUBLIC_URL", type: "plain_text", text: runtime.publicUrl },
-    { name: "RUN_ID", type: "plain_text", text: runId },
-    { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
-    { name: "MODULE_SECRET", type: "secret_text", text: moduleSecret },
-    { name: "MODE", type: "plain_text", text: mode },
-    {
-      name: "LIMITER",
-      type: "ratelimit",
-      namespace_id: rateLimit.namespaceId,
-      simple: rateLimit.simple,
-    },
-    ...Object.entries(providers.settings).map(
-      ([name, text]) => ({ name, type: "secret_text", text }) as const,
-    ),
-  ];
-  if (mode === "production") bindings.push({ name: "EMAIL", type: "send_email" });
-  return bindings;
-}
-
-interface ManagedRuntime extends Runtime {
-  namespace: string;
-  preview: boolean;
-  workflowHost?: {
-    service: string;
-    environment: string;
-    props: Record<string, string | number>;
-  };
-}
-
-export async function publishRuntime(auth: CloudflareAuth, runtime: ManagedRuntime) {
-  const providers = checkProviders(runtime);
-  const bindings = runtimeBindings(runtime, providers);
-  if (runtime.preview) bindings.push({ name: "PREVIEW", type: "json", json: true });
-  if (runtime.workflowHost) {
-    const { service, environment, props } = runtime.workflowHost;
-    bindings.push(
-      { name: "WORKFLOW_HOST", type: "service", service, props },
-      { name: "WORKFLOW_ENVIRONMENT", type: "plain_text", text: environment },
-    );
-  }
-  bindings.push({
-    name: "PROVIDER_FINGERPRINT",
-    type: "plain_text",
-    text: runtimeFingerprint({ ...providers, staffToken: runtime.staffToken }),
-  });
-  const receipt = await uploadWorker(auth, { ...runtime, bindings });
-  if (!hasUpload(receipt)) throw new Error("Cannot confirm the uploaded Runtime deployment.");
-  return receipt.deployment_id;
-}
-
-interface Gateway {
-  name: string;
-  namespace: string;
-  service: string;
-  props: Record<string, string | number>;
-}
-
-type Site = Gateway & {
-  build: ReleaseBuild;
-  previous?: ReleaseBuild | undefined;
-  /** The operator's values for the site's own code, by their full names. */
-  settings: Readonly<Record<string, string>>;
-};
-
-export async function stageSite(auth: CloudflareAuth, site: Site) {
-  const path = script(site);
-  const { build, previous, service, props } = site;
-  const assets = await uploadAssets(auth, path, build.assets, previous?.assets);
-  const bindings: WorkerBinding[] = [{ type: "service", name: "PAKSHI", service, props }];
-  for (const [name, text] of Object.entries(site.settings))
-    bindings.push({ name, type: "secret_text", text });
-  const body = workerBody(build.mainModule, build.modules, bindings, { assets });
-  await cloudflare(auth, path, { method: "PUT", body });
-}
-
-const isSiteBindings = Schema.is(
-  Schema.Array(
-    Schema.Union([
-      Schema.Struct({
-        name: Schema.Literal("PAKSHI"),
-        type: Schema.Literal("service"),
-        service: Schema.NonEmptyString,
-        entrypoint: Schema.optionalKey(Schema.Null),
-        environment: Schema.optionalKey(Schema.NullOr(Schema.Literal("production"))),
-        cross_account_grant: Schema.optionalKey(Schema.Null),
-        props: Schema.optionalKey(
-          Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number])),
-        ),
-      }),
-      Schema.Struct({ name: Schema.Literal("ASSETS"), type: Schema.Literal("assets") }),
-      Schema.Struct({
-        name: Schema.TemplateLiteral([settingPrefix("site"), Schema.String]),
-        type: Schema.Literal("secret_text"),
-      }),
-    ]),
-  ),
-);
-
-export async function verifySiteBinding(auth: CloudflareAuth, site: Gateway) {
-  const bindings = await cloudflare(auth, `${script(site)}/bindings`);
-  const services = isSiteBindings(bindings)
-    ? bindings.filter((binding) => binding.type === "service")
-    : [];
-  const [gateway] = services;
-  // Cloudflare omits service props on readback. The control Worker also checks
-  // a fresh proof through the staged site before allowing the traffic switch.
-  const props = gateway?.props;
-  if (
-    services.length !== 1 ||
-    gateway?.service !== site.service ||
-    (props &&
-      (Object.keys(props).length !== Object.keys(site.props).length ||
-        Object.entries(site.props).some(([key, value]) => props[key] !== value)))
-  ) {
-    throw new Error("Cloudflare did not confirm the expected Runtime connection.");
-  }
-}
-
-const hasBindings = Schema.is(
-  Schema.Struct({
-    bindings: Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        type: Schema.String,
-        id: Schema.optionalKey(Schema.String),
-        bucket_name: Schema.optionalKey(Schema.String),
-        service: Schema.optionalKey(Schema.String),
-        entrypoint: Schema.optionalKey(Schema.NullOr(Schema.String)),
-        text: Schema.optionalKey(Schema.String),
-        json: Schema.optionalKey(Schema.Json),
-      }),
-    ),
-  }),
-);
-const upload = Schema.Struct({ deployment_id: Schema.NonEmptyString });
-const hasUpload = Schema.is(upload);
-const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
-
-type RuntimeStorage = WorkerTarget &
-  Pick<Runtime, "databaseId" | "filesBucketName" | "runId" | "config">;
-
-async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage) {
-  const settings = await cloudflare(auth, script(target) + "/settings");
-  if (!hasBindings(settings)) throw new Error("Cannot read the Runtime bindings.");
-  const get = (name: string) => settings.bindings.find((b) => b.name === name);
-  const db = get("DB");
-  const files = get("FILES");
-  if (
-    db?.type !== "d1" ||
-    db.id !== target.databaseId ||
-    files?.type !== "r2_bucket" ||
-    files.bucket_name !== target.filesBucketName ||
-    get("RUN_ID")?.text !== target.runId ||
-    !isDeepStrictEqual(get("CONFIG")?.json, target.config)
-  )
-    throw new Error("The installed Runtime no longer matches this environment.");
-  return get;
-}
-
-export async function verifyRuntimeStorage(
-  auth: CloudflareAuth,
-  target: RuntimeStorage & { namespace: string },
-) {
-  await readRuntimeBindings(auth, target);
-  const deployment = await managedDeployment(auth, target);
-  if (!deployment) throw new Error("The managed Runtime deployment is missing.");
-  return deployment;
-}
-
-export async function managedDeployment(
-  auth: CloudflareAuth,
-  target: WorkerTarget & { namespace: string },
-) {
-  const metadata = await cloudflare(auth, script(target));
-  if (!hasDeployment(metadata)) throw new Error("Cannot identify the managed Runtime deployment.");
-  return metadata.script?.deployment_id ?? null;
-}
-
-export async function verifyManagedProviders(
-  auth: CloudflareAuth,
-  target: RuntimeStorage &
-    Pick<ManagedRuntime, "namespace" | "siteOrigin" | "workflowHost" | "publicUrl"> &
-    Providers,
-) {
-  const get = await readRuntimeBindings(auth, target);
-  const host = get("WORKFLOW_HOST");
-  const scope = get("WORKFLOW_ENVIRONMENT");
-  if (
-    target.workflowHost &&
-    (host || scope) &&
-    (host?.type !== "service" ||
-      host.service !== target.workflowHost.service ||
-      host.entrypoint ||
-      scope?.type !== "plain_text" ||
-      scope.text !== target.workflowHost.environment)
-  )
-    throw new Error("The installed Runtime points at a different workflow host.");
-  if (
-    get("MODE")?.text !== target.mode ||
-    get("SITE_ORIGIN")?.text !== target.siteOrigin ||
-    get("PUBLIC_URL")?.text !== target.publicUrl ||
-    (get("EMAIL")?.type === "send_email") !== (target.mode === "production")
-  )
-    throw new Error("The installed Runtime provider settings or site origin have changed.");
-  const fingerprint = get("PROVIDER_FINGERPRINT");
-  if (fingerprint && (fingerprint.type !== "plain_text" || !fingerprint.text))
-    throw new Error("Cannot verify the installed Runtime provider settings.");
-  return fingerprint?.text;
-}
-
-const isWritten = Schema.is(
-  Schema.Tuple([
-    Schema.Struct({
-      success: Schema.Literal(true),
-      results: Schema.Array(Schema.Struct({ origin: Schema.String })),
-    }),
-  ]),
-);
-
-/**
- * Tells the Runtime whether visitors use this custom domain. An activation saves a claim first,
- * and turns that into the domain. A revocation deletes both, so an activation that arrives after
- * it finds no claim and changes nothing.
- */
-export async function syncOrigin(
-  auth: CloudflareAuth,
-  { databaseId, hostname, active }: { databaseId: string; hostname: string; active: boolean },
-) {
-  async function write(sql: string, ...params: string[]) {
-    const response = await cloudflare(
-      auth,
-      `/d1/database/${encodeURIComponent(databaseId)}/query`,
-      json("POST", { sql: sql + " RETURNING origin", params }),
-    );
-    if (!isWritten(response))
-      throw new Error(
-        "D1 could not confirm the site's custom domain. Check the domain status and retry.",
-      );
-    return response[0].results.length > 0;
-  }
-  const origin = "https://" + hostname;
-  const claims = `claim ${origin} `;
-  if (!active) {
-    await write(
-      "DELETE FROM runtime_addresses WHERE origin=?1 OR substr(origin,1,length(?2))=?2",
-      origin,
-      claims,
-    );
-    return;
-  }
-  const claim = claims + randomUUID();
-  await write("INSERT INTO runtime_addresses VALUES (?,0)", claim);
-  if (
-    !(await write(
-      "UPDATE OR REPLACE runtime_addresses SET origin=?2 WHERE origin=?1",
-      claim,
-      origin,
-    ))
-  )
-    throw new Error("The custom domain was detached meanwhile. Check the domain status and retry.");
-}

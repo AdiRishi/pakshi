@@ -87,6 +87,14 @@ export async function readDomain(bucket: R2Bucket, hostname: string) {
   return claim ?? null;
 }
 
+/** The addresses that serve this project's pages. An alias only redirects to one of them. */
+export async function servedDomains(bucket: R2Bucket, route: Route) {
+  const { claims } = await registry(bucket);
+  return [...claims.values()]
+    .filter((claim) => claim.state === "active" && !claim.primary && matchesDomain(claim, route))
+    .map(({ hostname }) => hostname);
+}
+
 export async function setDomain(bucket: R2Bucket, route: Route, change: DomainChange) {
   if (route.environment !== "production" || route.hostname === change.hostname) return null;
   const { claims, etag } = await registry(bucket);

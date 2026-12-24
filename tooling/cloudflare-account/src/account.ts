@@ -9,7 +9,7 @@ import type { TestContext } from "node:test";
 import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 
-import { target } from "./host.ts";
+import { target } from "./builds.ts";
 
 const id = () => randomUUID().replaceAll("-", "");
 const Named = Schema.Struct({ name: Schema.String });
@@ -20,6 +20,13 @@ const Binding = Schema.StructWithRest(
     text: Schema.optionalKey(Schema.String),
     service: Schema.optionalKey(Schema.String),
     version_id: Schema.optionalKey(Schema.String),
+    database_id: Schema.optionalKey(Schema.String),
+    json: Schema.optionalKey(Schema.Json),
+    props: Schema.optionalKey(
+      Schema.StructWithRest(Schema.Struct({ runtime: Schema.optionalKey(Schema.String) }), [
+        Schema.Record(Schema.String, Schema.Json),
+      ]),
+    ),
   }),
   [Schema.Record(Schema.String, Schema.Json)],
 );
@@ -42,6 +49,7 @@ const Transition = Schema.Struct({
   revision: Schema.String,
   deployment: Schema.Int,
 });
+const isVersion = Schema.is(Schema.Struct({ id: Schema.String }));
 const readConfig = Schema.decodeUnknownSync(Schema.fromJsonString(RuntimeConfig));
 
 type Body = RequestInit["body"];
@@ -387,6 +395,20 @@ export function cloudflareAccount(context: TestContext) {
     return success({ id: version, number: script.versions.size });
   }
 
+  /** Customers' Workers on Cloud. Cloudflare keeps no versions of them, so each upload is live. */
+  async function serveNamespaces(
+    request: Request,
+    path: string,
+    search: URLSearchParams,
+    body: Body,
+  ) {
+    const [, , , name = "", part] = path.split("/");
+    const script = scripts.get(name);
+    if (!part && request.method === "GET")
+      return script ? success({ script: { id: name, tag: script.id } }) : failure(404, 10007);
+    return serveScripts(request, path.replace(/^\/[^/]+\/scripts/u, ""), search, body);
+  }
+
   async function serveWorkflows(request: Request, path: string) {
     const name = path.slice(1);
     if (request.method === "PUT") {
@@ -442,6 +464,7 @@ export function cloudflareAccount(context: TestContext) {
       ["/d1/database", serveDatabases],
       ["/r2/buckets", serveBuckets],
       ["/queues", serveQueues],
+      ["/workers/dispatch/namespaces", serveNamespaces],
       ["/workers/scripts", serveScripts],
       ["/workers/workers", serveVersions],
       ["/workers/domains", serveDomains],
@@ -462,6 +485,14 @@ export function cloudflareAccount(context: TestContext) {
     throw new Error(`The test account has no ${request.method} ${path}.`);
   }
 
+  /** What a Runtime says about itself. Cloud gives it a name of its own in place of a version. */
+  function identify(script: Script, version = live(script)) {
+    const { bindings = [] } = metadataOf(script, version) ?? {};
+    const environment = bindings.find(({ name }) => name === "RUN_ID")?.text;
+    const own = bindings.find(({ name }) => name === "PAKSHI_VERSION")?.json;
+    return `${environment}:${isVersion(own) ? own.id : version}`;
+  }
+
   /** Answers as the Runtime and the site do, from the bindings of the version it reaches. */
   async function visit(name: string, request: Request) {
     const script = scripts.get(name);
@@ -473,28 +504,29 @@ export function cloudflareAccount(context: TestContext) {
     const deployed = script.split.some(({ version_id: version }) => version === wanted);
     const version = wanted && deployed ? wanted : live(script);
     const bindings = metadataOf(script, version)?.bindings ?? [];
-    const text = (binding: string) => bindings.find((entry) => entry.name === binding)?.text;
-    if (!name.endsWith("-runtime")) {
-      const runtime = scripts.get(name + "-runtime");
-      if (!text("PAKSHI_BUILD_ID") || !runtime) return new Response(null, { status: 503 });
+    const bound = (binding: string) => bindings.find((entry) => entry.name === binding);
+    const environment = bound("RUN_ID")?.text;
+    if (!environment) {
       const [, asset] = /^\/assets\/(.+)-Xb6x2vDt\.js$/u.exec(pathname) ?? [];
+      const build = bound("PAKSHI_BUILD_ID")?.text;
+      const { props, service } = bound("PAKSHI") ?? {};
+      // Cloud's gateway passes calls on to the Runtime that its binding names.
+      const runtime = scripts.get(props?.runtime ?? service ?? "");
+      const reached = runtime && identify(runtime);
+      if (!build || !reached) return new Response(null, { status: 503 });
       if (asset) return new Response(`console.log("${asset}")`);
-      return new Response(
-        pathname === "/api/ready"
-          ? [text("PAKSHI_BUILD_ID"), name + "-runtime", live(runtime)].join(":")
-          : "page",
-      );
+      return new Response(pathname === "/api/ready" ? `${build}:${reached}` : "page");
     }
-    if (request.headers.get("X-Pakshi-Version") !== version)
+    const identity = identify(script, version);
+    if (identity !== `${environment}:${request.headers.get("X-Pakshi-Version")}`)
       return new Response("Waiting for the requested Runtime version.", { status: 409 });
     if (pathname === "/initialize") {
-      const data = [...databases.values()].find(
-        (database) => database.name === target.name + "-data",
-      );
-      data?.db.exec(
-        "CREATE TABLE IF NOT EXISTS runtime_addresses (origin TEXT PRIMARY KEY, main INTEGER NOT NULL) STRICT",
-      );
-      return new Response(`${name}:${version}`);
+      databases
+        .get(bound("DB")?.database_id ?? "")
+        ?.db.exec(
+          "CREATE TABLE IF NOT EXISTS runtime_addresses (origin TEXT PRIMARY KEY, main INTEGER NOT NULL) STRICT",
+        );
+      return new Response(identity);
     }
     const body = await request.text();
     if (pathname === "/schema/prepare")
@@ -528,6 +560,8 @@ export function cloudflareAccount(context: TestContext) {
   }) satisfies typeof fetch);
 
   return {
+    /** Sends a request to a Worker by its name. */
+    visit,
     databases,
     buckets,
     queues,

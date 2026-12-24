@@ -4,21 +4,20 @@ import { rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
-import { resetStaffPassword, rollback } from "@repo/standalone";
-import * as Schema from "effect/Schema";
-
 import {
-  account,
   bundle,
   forms,
   media,
   records,
-  refuse,
   seal,
   seats,
   target,
   writeSeats,
-} from "./host.ts";
+} from "@repo/cloudflare-account";
+import { resetStaffPassword, rollback } from "@repo/standalone";
+import * as Schema from "effect/Schema";
+
+import { account, refuse } from "./host.ts";
 
 await test("the live release keeps the modules that a failed deployment removes", async (context) => {
   const { publish, open, page, call, operate } = await account(context);

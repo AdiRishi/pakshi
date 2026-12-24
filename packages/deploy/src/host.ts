@@ -1,6 +1,9 @@
 import type * as Cloudflare from "@alchemy.run/cloudflare";
 import type * as Alchemy from "alchemy";
+import type { StateStoreError } from "alchemy/State/State";
+import type { StateEncryption } from "alchemy/State/StateEncryption";
 import type * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
 
 import type { EnvironmentRelease, RuntimeProps, SiteProps } from "./environment.ts";
 import type { Send } from "./runtime.ts";
@@ -21,6 +24,14 @@ export interface RuntimeWorker {
   ) => Resources<{ readonly id: Alchemy.Input<string | undefined> }>;
 }
 
+/** What visitors get from one deployment. */
+export interface Uploaded {
+  readonly buildId: string;
+  readonly deployment: number;
+  readonly site: string | undefined;
+  readonly runtime: RuntimeId;
+}
+
 /**
  * Where a release goes. The release procedure is the same for every host. A host adds its two
  * Workers, and says how to reach a new Runtime, how it takes over and what switches visitors.
@@ -33,6 +44,12 @@ export interface Host {
   /** The ID that the site's data, jobs and workflow runs are saved under. */
   readonly environment: string;
   readonly providers: Layer.Layer<Cloudflare.Providers, never, Alchemy.StackServices>;
+  /** Seals the deployment record, which holds every secret of the site. */
+  readonly encryption?: Layer.Layer<StateEncryption, StateStoreError>;
+  /** The Runtime's operator token, if the host already has one. */
+  readonly staffToken?: Redacted.Redacted<string>;
+  /** What a request needs to reach a private site. */
+  readonly access?: Readonly<Record<string, string>>;
   /** Returns undefined if the site has no deployment database and `create` is false. */
   openDatabase(create: boolean): Promise<Query | undefined>;
   /** Reads and writes the site's own data. */
@@ -66,8 +83,11 @@ export interface Host {
   connect(runtime: RuntimeId): Promise<Send>;
   /** Gives the new Runtime the traffic of the live site, if that happens before the switch. */
   takeOver?(runtime: string, live: boolean): Promise<void>;
-  /** Gives visitors the uploaded site, unless the upload has already done that. */
-  switchTo?(release: string): Promise<void>;
+  /**
+   * Gives visitors the uploaded site, unless the upload has already done that. `hold` fails once
+   * another deployment has taken over, so a host calls it again before each attempt.
+   */
+  switchTo?(next: Uploaded, hold: () => Promise<void>): Promise<void>;
   /** Runs the Workers, database and buckets on this machine. */
   readonly local?: true;
 }

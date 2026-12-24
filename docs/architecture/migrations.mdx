@@ -41,7 +41,7 @@ The message names the field or language and how many records are in the way. For
 
 ### What reaches a release
 
-On D1, a site release can make the same changes as a local run. It can also change the options of an installed module. On standalone hosting, the same release can add or remove modules and change the [provider settings](/operations/releases#change-provider-settings-and-secrets). A managed project must keep its modules and provider settings.
+On D1, a site release can make the same changes as a local run. It can also change the options of an installed module, add or remove modules and change the [provider settings](/operations/releases#change-provider-settings-and-secrets).
 
 Each Site Worker uses [the release it was built for](/architecture/modules#how-the-host-connects-modules). Studio and background work use the active release. `pakshi rollback` to a previously installed schema hides newer fields and collections while retaining their drafts, published values and records. Releasing the newer build makes them visible again.
 
@@ -51,7 +51,7 @@ A field that the newer build *removed* is different. After a rollback it is back
 
 The Runtime checks the stored records before a rollback too. It refuses a release if a record holds a value that release does not accept, or lacks one it requires. Returning to the newer build gets the same check, because records saved during the rollback may lack its required fields. The message names the collection and field, and counts the records to change first.
 
-If a collection or storage key disappears and the requested schema is unknown, the publisher and the Runtime stop the release. On standalone hosting, this also applies when you add Content or Records back after removing the module. To change only the text staff see in Studio, edit the label.
+If a collection or storage key disappears and the requested schema is unknown, the publisher and the Runtime stop the release. This also applies when you add Content or Records back after removing the module. To change only the text staff see in Studio, edit the label.
 
 At release time, only the difference between the deployed schema and the final version matters. A field that was added and removed during development never reaches production. Any data transformations the author wrote since the last release still have to run, in order, because comparing the two schemas does not reveal them.
 

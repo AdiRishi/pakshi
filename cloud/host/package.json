@@ -1,0 +1,27 @@
+{
+  "name": "@repo/cloud-host",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "compile": "tsc"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@repo/cloud-client": "workspace:*",
+    "@repo/deploy": "workspace:*",
+    "@repo/domains": "workspace:*",
+    "@repo/publish-worker": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
+    "alchemy": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
