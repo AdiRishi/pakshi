@@ -65,7 +65,7 @@ End both constants with `as const`, and don't annotate them with a type such as 
 | Offer | Input specific to this offer | What the customer receives | Modules |
 | --- | --- | --- | --- |
 | `harbour-audio` | Verified recipient | Access to Harbour Loop | Auth and Access |
-| `library-monthly` | Verified subscriber | Access to the library for each paid period | Auth, Access and Subscriptions |
+| `library-monthly` | Verified subscriber | Access to the library for one paid month | Auth, Access and Subscriptions |
 | `printed-map` | A name and an email address, and guests can order | An order to collect at the meeting point | Orders |
 
 The club sells audio directly to the signed-in listener. Another site could let a buyer purchase access for a different recipient. Enabling Auth leaves guest orders available for the map.
@@ -146,12 +146,12 @@ switch (plan.status) {
 | Result | Meaning | What the site should do |
 | --- | --- | --- |
 | `incomplete` | Something is missing. `requirements` names it, such as `contact`, `address`, or `recipient` for a recording. | Ask for it, then prepare the cart again. |
-| `blocked` | The purchase cannot go ahead. A provider might accept a one-off payment and a subscription separately but not together, for example. | Explain why. |
+| `blocked` | The purchase cannot go ahead. An item may be sold out, for example. | Explain why. |
 | `ready` | The price and terms are settled. | Show the quote and ask the buyer to confirm. |
 
-Only a `ready` result contains a quote. Checkout checks the cart again on acceptance. If the provider cannot charge for everything together, the site must obtain the buyer's agreement before splitting the cart into several payments.
+Only a `ready` result contains a quote. Checkout checks the cart again on acceptance.
 
-The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. Confirming it holds the goods and gift credit [until the payment closes](/capabilities/payments#close-an-unpaid-payment).
+The Commerce module owns products, variants, their prices, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. Confirming it holds the goods and gift credit [until the payment closes](/capabilities/payments#close-an-unpaid-payment).
 
 ### Show the shop
 
@@ -224,7 +224,7 @@ If the move succeeds, prepare a fresh quote for the signed-in buyer. If the resp
 
 ### Apply a custom discount
 
-The club adds a private walk to its shop, priced per person. Partner organizations get 15% off for groups of ten or more. A discount calculated only on the website would disappear when a coordinator sends a payment link from Studio. The site author registers a pricing hook on that product's variant so both routes use the same rule.
+The club adds a private walk to its shop, priced per person. Partner organizations get 15% off for groups of ten or more. The site author registers a pricing hook on that product's variant. The Runtime calls it for every quote, so the browser can't change the result.
 
 ```ts title="Discount for a private walk"
 export default defineDiscount("private-walk", async ({ customerId, quantity }) => {
@@ -235,7 +235,7 @@ export default defineDiscount("private-walk", async ({ customerId, quantity }) =
 
 At £10 per person, ten places cost a partner £85. Reducing the group to nine removes the discount and raises the price to £90. The buyer must review a new quote before paying.
 
-The club supplies `isPartner`. `unitPrice` in its input is the price after any [price list](#lower-a-price-for-a-time-or-a-group). The hook receives the buyer's customer ID even when a coordinator creates the link. It returns a proposed discount or `null` for the standard rate. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout. For a payment link created by staff, that is the release that is live when the price is calculated.
+The club supplies `isPartner`. `unitPrice` in its input is the price after any [price list](#lower-a-price-for-a-time-or-a-group). The hook receives the buyer's customer ID. It returns a proposed discount or `null` for the standard rate. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout.
 
 - **If the hook fails,** Checkout stops the calculation and preserves the cart for a retry. Charging full price would ignore a discount the buyer may have been promised.
 - **The hook must only calculate.** It can run many times for one purchase, so it must not send emails or save anything.
@@ -244,9 +244,9 @@ While tax or delivery costs remain unknown, the site displays an estimate. Check
 
 ### What a quote fixes
 
-A quote records the buyer, their contact details, the recipient, the version of the cart, the items, the charges, the currency, the delivery terms, and an expiry time. For a subscription, it states the first payment and the renewal price separately.
+A quote records the buyer, their contact details, the recipient, the version of the cart, the items, the charges, the currency, the delivery terms, and an expiry time.
 
-If someone edits the price list, existing quotes keep their price until they expire. A new release does not affect them either, because the discount has already been calculated. If the cart, recipient, fulfilment rule, or delivery arrangements change, the buyer must review a new quote even if the total is unchanged.
+If someone changes a price, existing quotes keep their price until they expire. A new release does not affect them either, because the discount has already been calculated. If the cart, recipient, fulfilment rule, or delivery arrangements change, the buyer must review a new quote even if the total is unchanged.
 
 ### Accept a quote once
 
@@ -270,7 +270,7 @@ Each module then does its part.
 
 - **Orders** records an order for physical goods. The order ID is different from the checkout ID, because a checkout is an attempt and may never lead to an order.
 - **Access** records permission to view something, together with the reason for it. [Staff can see it, give it and end it](#help-someone-who-cant-open-what-they-bought). When a [library pass expires](/audio-walks#offer-the-whole-library), the customer keeps any audio walks they bought separately.
-- **Subscriptions** tracks recurring payments, and changes only the access that comes from them. Before a site can remove this module, its active subscriptions have to be cancelled or moved, because customers would otherwise keep paying for something they can no longer use.
+- **Subscriptions** adds a paid period to a pass, and changes only the access that comes from passes. Nothing charges the buyer again by itself. A release that removes this module isn't refused while passes are active, so let them end first.
 
 A site can also run code after payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) traces how the club creates a journal for the listener and recovers from a lost reply.
 

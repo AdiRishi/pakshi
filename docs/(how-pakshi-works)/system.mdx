@@ -45,7 +45,7 @@ The dashed arrow represents a call from the Runtime to site code. A hook request
 
 **The Runtime** contains the modules that the site has enabled, such as Forms or Payments. Each module owns its tables, migrations, and failure handling. The Runtime verifies the caller on each request. It never gives the site a database connection or a way to run raw SQL.
 
-**Staff clients** call the staff API, which is separate from the SDK. Studio is one such client, and a team can build its own. Every admin operation, including inviting staff, publishing content, and retrying a failed email, must be available through this API. A site must therefore keep working if a team never installs Studio.
+**Staff clients** call the staff API, which is separate from the SDK. Studio is one such client, and a team can write its own scripts. Every admin operation, including inviting staff, publishing content, and retrying a failed email, must be available through this API. A site must therefore keep working if a team never installs Studio.
 
 **Payment providers** send webhooks to an address that belongs to the host, and the Runtime verifies them. The site never handles a webhook for a payment that Pakshi manages.
 
@@ -71,7 +71,7 @@ In the code examples, `site` is the SDK client from `pakshi/server` for the curr
 
 If a guest loses the credential, the Runtime cannot tell whether a retry comes from the same person. It must then refuse the retry and leave the original submission or purchase as it was. It must not treat the retry as a new one, because that could create a duplicate or charge someone twice.
 
-**Staff.** The staff API checks the staff member's session and their current permissions on every call. When a staff member uses an action written by the site, the Runtime passes the site a verified staff identity but never the staff session itself. See [identity and permissions](/capabilities/identity#custom-staff-screens-and-actions).
+**Staff.** The staff API checks the staff member's session and their current permissions on every call. When a staff member uses an action written by the site, the Runtime passes the site a verified staff identity but never the staff session itself. See [identity and permissions](/capabilities/identity#staff-actions-in-site-code).
 
 **Background work.** A job that runs after the visitor has left has no browser session. The Runtime gives it a new context that is limited to its environment and task. If the job needs to know who a purchase was for, it reads the recipient saved with that purchase.
 
@@ -82,7 +82,7 @@ Site code can still misuse the access it has, for example by showing one custome
 The host deploys and operates the Workers for each environment.
 
 - **Standalone** hosting means that the team runs the site in its own Cloudflare account and deploys it with the Pakshi CLI.
-- **Managed** hosting means that Pakshi Cloud deploys the site using [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). Its control plane manages organizations, projects, and deployments. Operators use Console, the Pakshi Cloud web app, to manage hosting. Staff use Studio to work with site data on either host.
+- **Managed** hosting means that Pakshi Cloud deploys the site using [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). Its control plane manages organizations, projects, and deployments. Staff use Studio to work with site data on either host.
 
 | Responsibility | Standalone | Managed |
 | --- | --- | --- |
@@ -91,7 +91,8 @@ The host deploys and operates the Workers for each environment.
 | Run jobs and schedules | The Runtime reads its own queue and has its own cron trigger. | A shared Worker reads each project's own queue and starts each project's check. |
 | Connect the SDK to the Runtime | A private service binding connects the two Workers. | A private SDK gateway connects each Site Worker to its own Runtime. |
 | Manage staff and source code | The team manages both. | Pakshi Cloud manages organizations, staff permissions, and a copy of the source. |
-| Deploy and upgrade | The team runs the CLI, locally or in CI. | Pakshi Cloud also offers builds, previews, custom domains, and upgrades across many sites. |
+| Deploy | The team runs the CLI, locally or in CI. | The same commands send the build to Pakshi Cloud, which deploys it. |
+| Upgrade Pakshi | The team installs a newer CLI and deploys. | The operator updates the installation. Each site gets the new Runtime with its next deployment. |
 
 The same site code must run on both hosts without changes. For that to stay true, the SDK and the Runtime can never depend on Pakshi Cloud. A standalone site must also keep serving visitors, and must be able to upgrade, without contacting Pakshi Cloud at all.
 
@@ -101,8 +102,8 @@ Moving a live site from one host to the other is a separate job, because its rec
 
 When a new agent [redesigns the calendar](/audio-walks#a-different-agent-takes-over), the host needs to replace the code and keep Friday's booking. Pakshi tracks three things separately.
 
-- A **project** groups the site's source, settings, environments, and release history.
-- An **environment** is one running copy of the project, such as production or a preview. It has its own database, files, credentials, and pending work.
+- The **source** is what the agent wrote. Every release carries a copy of it.
+- An **environment** is one running site. It has its own database, files, credentials, and pending work.
 - A **release** pairs a site build with the Runtime version serving that environment.
 
 Publishing replaces the release and leaves the environment in place. On the first request after the switch, the new calendar reads the same booking and the corrected meeting point. Pending payment webhooks still reach the original environment. [Build, publish, and roll back](/operations/releases) explains how. When the data itself has been damaged, [diagnostics and recovery](/operations/recovery) applies instead.

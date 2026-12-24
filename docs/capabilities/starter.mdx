@@ -21,4 +21,4 @@ A test creates a new site, copies the files that each guide prints, runs `pnpm c
 | Run it in your own Cloudflare account | `deploy`, `publish`, `rollback`, `domain`, `status`, `inspect`, `pull`, `backup`, `restore`, `reset-password`, `destroy` |
 | Pakshi Cloud | `login`, `auth`, `projects`, `organizations`, `deploy`, `publish`, `rollback`, `domain`, `status`, `inspect`, `pull`, `backup`, `destroy` |
 
-`pakshi preview` and `pakshi transfer` are planned. [Previews and project transfer](/operations/ownership) describes them.
+The commands for a live site are the same on both hosts. With `--account-id` and `--name` they act on a site in your own Cloudflare account. Without them, they act on the Pakshi Cloud project that the folder is linked to.

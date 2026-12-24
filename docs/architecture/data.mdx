@@ -103,7 +103,7 @@ Without `timeZone`, staff see and enter times in the time zone of their own brow
 
 ### How the Runtime stores it
 
-Each environment has its own D1 database by default, and an operator can choose Postgres instead. [Design decisions](/decisions#use-d1-with-one-database-for-each-environment) explains why.
+Each environment has its own D1 database. [Design decisions](/decisions#use-d1-with-one-database-for-each-environment) explains why.
 
 - **Each collection gets its own table.** The names are readable. `bookings` is stored in `data_bookings`, and `requestedDates` in the column `requested_dates`. Simple fields and single references each get a column, which lets the database index them and enforce references. A field that refers to many records uses a join table, such as `data_appointments_treatments`.
 - **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, lists, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. Binding the path as a parameter prevented local D1 from using that expression index.
@@ -197,18 +197,6 @@ A list of published entries without an `orderBy` is in the order of their IDs. I
 
 Pakshi ends each index with the record's ID, so a page of records that share a value is as cheap as any other. It already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
 
-### Suggest missing indexes
-
-<Callout type="note" title="Planned">
-  Pakshi does not do this yet.
-</Callout>
-
-Site authors declare indexes in the collection. An agent will often forget one, so the Runtime should help during development. When a query reads far more rows than it returns, suggest the exact index to add and show the measured difference. Do not include any customer values in that message.
-
-The author adds the index to the source code, and it is deployed like any other schema change. Pakshi should not add indexes by itself, because every index makes writes more expensive.
-
-The two indexes in the example serve different pages. The first lists walks for one leader in date order. The second lists all walks in date order, which the first cannot do efficiently.
-
 ## Book appointments of different lengths
 
 [A unique rule](#free-a-time-when-its-booking-is-cancelled) compares start times. It does not notice that a one-hour appointment at 09:00 overlaps another at 09:30. If lengths differ, the code looks for a free time itself, and the batch that books it saves the dentist too.
@@ -257,21 +245,7 @@ Site code must keep the version that the person actually saw. If it fetched a ne
 
 Studio's record browser follows the same rule. Marking `confirmedDate` as `readOnly` leaves the club's action as the only way for staff to set it.
 
-### When a form may merge changes
-
-<Callout type="note" title="Planned">
-  Pakshi does not do this yet.
-</Callout>
-
-If one editor fixes a title while another changes the price, both edits can survive. The form helper may merge fields the site treats as independent.
-
-1. Compare the original values, the submitted values, and the current values. Ignore any field that the person did not change, or that already has the submitted value.
-2. If nothing remains, report that the values are already saved. If exactly one intervening save changed only unrelated fields, retry the remaining changes once against the new version.
-3. For overlapping edits, multiple intervening saves, or a second conflict, preserve the entire proposed edit and show all three values for review.
-
-The limit of one save protects deliberate reversals. Suppose someone raises a price from 2,000 to 2,500, and a colleague then changes it back to 2,000. Now the first person's browser retries its save. The current price is the same as the original, so the retry looks harmless, but it would undo the colleague's correction. Two saves have happened since the form was opened, so the form asks instead.
-
-Never merge a decision. Publishing, confirming, and deleting apply only to the exact version the person reviewed.
+Never save over a conflict without asking. Show the person what changed, and let them decide.
 
 ## Protect the last seat
 
