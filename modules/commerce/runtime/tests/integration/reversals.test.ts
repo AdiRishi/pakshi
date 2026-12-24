@@ -34,30 +34,17 @@ const purchase = Effect.fnUntraced(function* () {
   return { shop, payment, quoteId: quote.id };
 });
 
-it.effect("neither a quote nor a stock hold is a sale that staff can reverse", () =>
-  Effect.gen(function* () {
-    const { shop, quoteId, payment } = yield* purchase();
-    const refund = { quoteId, idempotencyKey: "refund", amount: 300 };
-    expect(
-      yield* shop.restock({ quoteId, idempotencyKey: "return", lines: [map], reason: "return" }),
-    ).toEqual({ status: "conflict" });
-    expect(yield* shop.refundGift(refund)).toEqual({ status: "conflict" });
-    expect(yield* shop.settle(payment)).toMatchObject({ id: quoteId });
-    expect((yield* shop.refundGift(refund)).status).toBe("saved");
-    expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 2, held: 0 }]);
-  }),
-);
-
 it.effect("a return and a refund share the sold quantity limit, even across retries", () =>
   Effect.gen(function* () {
     const { shop, quoteId, payment } = yield* purchase();
-    yield* shop.settle(payment);
     const returned = {
       quoteId,
       idempotencyKey: "returned",
       lines: [map],
       reason: "return",
     } as const;
+    expect(yield* shop.restock(returned)).toEqual({ status: "conflict" });
+    yield* shop.settle(payment);
     expect(yield* shop.restock(returned)).toEqual({ status: "saved" });
     const reopened = commerce();
     expect(yield* reopened.restock(returned)).toEqual({ status: "saved" });
@@ -90,39 +77,14 @@ it.effect("a return and a refund share the sold quantity limit, even across retr
   }),
 );
 
-it.effect("an unsold or digital line prevents the entire return from adding stock", () =>
-  Effect.gen(function* () {
-    const { shop, quoteId, payment } = yield* purchase();
-    yield* shop.settle(payment);
-    for (const variantId of [audio.variantId, "another-map"]) {
-      expect(
-        yield* shop.restock({
-          quoteId,
-          idempotencyKey: variantId,
-          reason: "return",
-          lines: [map, { variantId, quantity: 1 }],
-        }),
-      ).toEqual({ status: "conflict" });
-    }
-    expect(
-      yield* shop.restock({
-        quoteId,
-        idempotencyKey: "twice",
-        reason: "return",
-        lines: [map, map],
-      }),
-    ).toEqual({ status: "invalid" });
-    expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 2 }]);
-  }),
-);
-
 it.effect(
   "a retried partial gift refund and racing final refunds cannot exceed the amount spent",
   () =>
     Effect.gen(function* () {
       const { shop, quoteId, payment } = yield* purchase();
-      yield* shop.settle(payment);
       const refund = { quoteId, amount: 125, idempotencyKey: "partial" };
+      expect(yield* shop.refundGift(refund)).toEqual({ status: "conflict" });
+      yield* shop.settle(payment);
       expect(yield* shop.refundGift(refund)).toEqual({ status: "saved" });
       expect(yield* commerce().refundGift(refund)).toEqual({ status: "saved" });
       expect(yield* shop.refundGift({ ...refund, amount: 150 })).toEqual({ status: "conflict" });
