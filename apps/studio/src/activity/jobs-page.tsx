@@ -38,8 +38,7 @@ export function JobsPage() {
         </header>
         {latest ? (
           <>
-            <Schedules schedules={latest.schedules} />
-            <section className="mt-10">
+            <section className="mt-6">
               <h2 className="px-5 text-lg lg:px-8">{t("activity.jobs.problems")}</h2>
               <Health />
               {failures.length ? (
@@ -57,6 +56,7 @@ export function JobsPage() {
                 className="px-5 pt-4 lg:px-8"
               />
             </section>
+            <Schedules schedules={latest.schedules} />
           </>
         ) : jobs.isError ? (
           <LoadFailed error={jobs.error} retry={() => jobs.refetch()} />

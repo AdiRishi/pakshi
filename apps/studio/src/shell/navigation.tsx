@@ -1,6 +1,7 @@
 import type { StudioEntry } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,10 +51,18 @@ export function Sidebar() {
     <nav aria-label={t("shell.nav")} className="mt-5 grid gap-0.5 overflow-y-auto p-0.5">
       {areas.map(({ key, label, icon: Icon, first, places }) => (
         <Fragment key={key}>
-          <Link to={first.address} activeOptions={{ includeSearch: false }} className={itemClass}>
+          <Link
+            to={first.address}
+            activeOptions={{ includeSearch: false }}
+            // In a long list, whatever waits stays in view at the bottom.
+            className={clsx(
+              itemClass,
+              "has-data-waiting:bg-river has-data-waiting:sticky has-data-waiting:bottom-0 has-data-waiting:z-10",
+            )}
+          >
             <Icon aria-hidden className="group-aria-[current=page]:text-mint size-4" />
             <span className="min-w-0 flex-1 truncate">{label}</span>
-            {places.length === 1 && <Badge places={places} />}
+            <Badge places={places} />
           </Link>
           {places.length > 1 && (
             <ul aria-label={label} className="mb-1.5 grid gap-0.5">
@@ -85,7 +94,10 @@ export function Badge({ places }: { places: readonly Place[] }) {
   const count = wanted.reduce((sum, { address }) => sum + (counts[address] ?? 0), 0);
   if (!count) return null;
   return (
-    <span className="bg-mint text-river grid h-4.5 min-w-4.5 place-items-center rounded-full px-1.5 text-xs leading-none font-semibold tabular-nums">
+    <span
+      data-waiting
+      className="bg-mint text-river grid h-4.5 min-w-4.5 place-items-center rounded-full px-1.5 text-xs leading-none font-semibold tabular-nums"
+    >
       <span aria-hidden>{count > 99 ? "99+" : count}</span>
       <span className="sr-only">{t("shell.waiting", { count })}</span>
     </span>

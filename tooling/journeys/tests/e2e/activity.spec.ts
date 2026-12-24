@@ -120,6 +120,12 @@ test("an owner runs a job and sees a decision through after lost replies", async
   await page.reload();
   const jobs = page.getByRole("link", { name: /^Jobs/ });
   await expect(jobs).toContainText("1 waiting");
+  // The count stays in view from any page, however long the navigation is.
+  await page.getByRole("link", { name: "Bookings", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const area = page.getByRole("link", { name: /^Activity/ });
+  await expect(area).toBeInViewport({ ratio: 1 });
+  await area.click();
   await dismiss.first().click();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(dismiss).toHaveCount(2);
