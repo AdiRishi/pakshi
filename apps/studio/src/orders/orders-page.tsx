@@ -261,7 +261,7 @@ function Row({ item, children }: { item: OrderItem | PaymentSummary; children: R
 function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
   const { t } = useTranslation();
   const search = useOrderSearch();
-  const { orderId, status, delivery } = item;
+  const { orderId, number, contact, status, delivery } = item;
   const Icon = delivery === "shipping" ? Truck : Store;
   return (
     <Link
@@ -276,7 +276,8 @@ function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
         <span className="text-muted flex min-w-0 flex-1 items-center gap-1.5">
           <Icon aria-hidden className="size-3.5 shrink-0" />
           <span className="sr-only">{t(`orders.delivery.${delivery}`)}</span>
-          <span className="truncate tabular-nums">{shortId(orderId)}</span>
+          <span className="tabular-nums">{number}</span>
+          <span className="truncate">{contact.name}</span>
         </span>
       </Row>
     </Link>

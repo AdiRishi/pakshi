@@ -24,8 +24,8 @@ export const paymentStatuses = [
 ] as const satisfies readonly PaymentList["status"][];
 
 /** Eight characters are enough to say aloud, and the search finds them. */
-export function shortId(orderId: string) {
-  return orderId.replace(/^ord_/, "").slice(0, 8).toUpperCase();
+export function shortId(checkoutId: string) {
+  return checkoutId.slice(0, 8).toUpperCase();
 }
 
 /** An address as it goes on a parcel. */

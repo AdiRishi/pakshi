@@ -1,6 +1,7 @@
 import type { StaffOrder as Order } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
+import clsx from "clsx";
 import {
   ArrowLeft,
   Banknote,
@@ -10,6 +11,7 @@ import {
   Store,
   Truck,
   Undo2,
+  User,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -35,14 +37,7 @@ import { ReturnDialog } from "./return-dialog.tsx";
 import { RouteLine } from "./route-line.tsx";
 import { StatusMark } from "./status-mark.tsx";
 import { StockReturn } from "./stock-return.tsx";
-import {
-  addressText,
-  beforeHandover,
-  nextStep,
-  returnable,
-  returnedOf,
-  shortId,
-} from "./workflow.ts";
+import { addressText, beforeHandover, nextStep, returnable, returnedOf } from "./workflow.ts";
 
 export function OrderDetailPage() {
   const { t } = useTranslation();
@@ -90,7 +85,7 @@ function Details({ order }: { order: Order }) {
   const session = useSession();
   const opens = useOpens();
   const [panel, setPanel] = useState<Panel>();
-  const { orderId, status, terms, amount, currency, balance, createdAt } = order;
+  const { orderId, number, status, terms, amount, currency, balance, createdAt } = order;
   const { delivery } = terms;
   const money = (value: number) => formatMoney(value, currency, locale);
   const close = () => setPanel(undefined);
@@ -109,7 +104,7 @@ function Details({ order }: { order: Order }) {
 
   return (
     <article>
-      <SaleHeader title={t("orders.name", { id: shortId(orderId) })} createdAt={createdAt}>
+      <SaleHeader title={t("orders.name", { number })} createdAt={createdAt}>
         <div className="flex items-center gap-1">
           {next && (
             <Button variant="primary" onClick={() => setPanel(next)}>
@@ -199,6 +194,7 @@ function Details({ order }: { order: Order }) {
       <Refunds sale={order} />
 
       <div className="border-line mt-8 grid gap-x-10 gap-y-8 border-t pt-6 sm:grid-cols-2">
+        <Customer order={order} />
         <DeliveryDetails order={order} />
         <References sale={order} />
       </div>
@@ -277,6 +273,35 @@ function Lines({ order }: { order: Order }) {
         </Total>
         <Tax tax={tax} taxMode={taxMode} currency={currency} />
       </Totals>
+    </section>
+  );
+}
+
+function Customer({ order }: { order: Order }) {
+  const { t } = useTranslation();
+  const { name, email, phone } = order.contact;
+  const link = "decoration-ink/30 hover:decoration-ink underline underline-offset-4";
+  return (
+    <section>
+      <h2 className="flex items-center gap-2 text-base">
+        <User aria-hidden className="text-muted size-4" />
+        {t("orders.customer")}
+      </h2>
+      <p className="mt-1 wrap-anywhere">{name}</p>
+      <p className="flex items-center gap-1">
+        <a href={`mailto:${email}`} className={clsx("min-w-0 wrap-anywhere", link)}>
+          {email}
+        </a>
+        <CopyButton text={email} label={t("orders.copyEmail")} />
+      </p>
+      {phone && (
+        <p className="flex items-center gap-1">
+          <a href={`tel:${phone}`} className={clsx("min-w-0 wrap-anywhere tabular-nums", link)}>
+            {phone}
+          </a>
+          <CopyButton text={phone} label={t("orders.copyPhone")} />
+        </p>
+      )}
     </section>
   );
 }
