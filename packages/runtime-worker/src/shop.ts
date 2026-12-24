@@ -1,292 +1,319 @@
-import { makeAccess } from "@pakshi/access-runtime";
-import { makeCommerce, type CommerceOptions } from "@pakshi/commerce-runtime";
-import { makeCustomers } from "@pakshi/customers-runtime";
-import { makeOrders, type StockRestoration } from "@pakshi/orders-runtime";
-import {
-  makeCheckout,
-  type CheckoutOptions,
-  type PaymentWebhook,
-  type RefundInput,
-} from "@pakshi/payments-runtime";
-import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
+/**
+ * TEMPORARY. Presents Customers, Access, Subscriptions, Orders and Commerce as modules, so
+ * Payments finds their services. Each port deletes its function here.
+ */
+import { makeAccess, purchases } from "@pakshi/access-runtime";
+import { Purchases } from "@pakshi/access-service";
+import { makeCommerce, quoteSource, type CommerceOptions } from "@pakshi/commerce-runtime";
+import { Customers } from "@pakshi/customer-service";
+import { customers as customerService, makeCustomers } from "@pakshi/customers-runtime";
+import { Orders } from "@pakshi/order-service";
+import { makeOrders, orders as orderService } from "@pakshi/orders-runtime";
+import { Payments, QuoteSource, type Sale } from "@pakshi/payment-service";
+import { Caller, defineModule, Invocation, Site, type RuntimeModule } from "@pakshi/runtime";
+import { Passes } from "@pakshi/subscription-service";
+import { makeSubscriptions, passes } from "@pakshi/subscriptions-runtime";
 import type { SiteUser } from "@repo/auth-contract/site";
-import { Prepare } from "@repo/commerce-contract";
-import { reportAccess } from "@repo/diagnostics";
+import { DiscountProposal, Prepare, type DiscountInput } from "@repo/commerce-contract";
+import { initializeReports, reportAccess } from "@repo/diagnostics";
 import type { BuiltinConfig } from "@repo/module-plan";
-import { AccessProblem, Confirm, Recovery, Start } from "@repo/payments-contract";
 import type { Shop } from "@repo/payments-contract/api";
-import { makeTestPayments } from "@repo/test-payments";
+import { openDatabase, type Release } from "@repo/runtime-context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { unported } from "./unported.ts";
+
 export interface ShopBindings {
   readonly DB: D1Database;
-  readonly MODE?: string;
   readonly SITE_ORIGIN?: string;
-  readonly PAYMENT_URL?: string;
 }
 
-interface ShopServices {
-  /** Runs work after the reply. */
-  readonly defer: (work: Effect.Effect<void>) => void;
-  /** Tells the site about a paid checkout. Fails while its handlers may be changing. */
-  readonly announce: NonNullable<CheckoutOptions["enqueuePaid"]>;
-  readonly discounts?: Discounts;
+type Discounts = NonNullable<CommerceOptions["discounts"]>;
+
+function open(db: D1Database, discounts: Discounts = {}) {
+  const customers = makeCustomers(db);
+  const access = makeAccess({ db, customers });
+  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships });
+  const commerce = makeCommerce({ db, database: openDatabase(db), discounts });
+  return { customers, access, subscriptions, commerce };
 }
 
-type Discounts = CommerceOptions["discounts"];
-
-/** The modules this site enabled. Only these get tables. */
-function enabledModules(db: D1Database, config: BuiltinConfig, discounts: Discounts = {}) {
-  const customers = config.auth && makeCustomers(db);
-  const access = config.access && customers && makeAccess({ db, customers });
-  const subscriptions =
-    config.subscriptions &&
-    customers &&
-    access &&
-    makeSubscriptions({ db, customers, access: access.memberships });
-  const commerce = config.commerce && makeCommerce({ db, discounts });
-  const restoreStock =
-    commerce &&
-    Effect.fnUntraced(function* ({ reference: quoteId, ...restock }: StockRestoration) {
-      const { idempotencyKey, lines, reason } = restock;
-      const result = yield* commerce.restock({ quoteId, idempotencyKey, lines, reason });
-      if (result.status !== "saved") return yield* Effect.fail(result.status);
-    });
-  const orders = config.orders && makeOrders({ db, ...(restoreStock && { restoreStock }) });
-  return { customers, access, subscriptions, commerce, orders };
-}
-
-export function store(
-  env: ShopBindings,
-  config: BuiltinConfig,
-  { defer, announce, discounts }: ShopServices,
-) {
-  const { DB: db, SITE_ORIGIN: siteOrigin } = env;
-  if (!config.payments) return;
-  if (!siteOrigin || !env.PAYMENT_URL) throw new Error("Missing payment bindings.");
-  if (env.MODE !== "simulated") throw new Error("Connect a payment provider before selling.");
-  const base = new URL(env.PAYMENT_URL);
-  const test = makeTestPayments({
+function openOrders(db: D1Database, config: BuiltinConfig) {
+  const { commerce } = open(db);
+  return makeOrders({
     db,
-    origin: base.origin,
-    basePath: base.pathname,
-    siteOrigin,
-    merchant: "Pakshi test shop",
-  });
-  const modules = enabledModules(db, config, discounts);
-  const { access, subscriptions, commerce, orders } = modules;
-  const { offers, tax, presentation, returnPath } = config.payments;
-  const checkout = makeCheckout({
-    db,
-    offers,
-    tax,
-    presentation,
-    sources: commerce ? { commerce } : {},
-    access,
-    subscriptions,
-    orders,
-    enqueuePaid: announce,
-    returnOrigin: new URL(returnPath, siteOrigin).href,
-    provider: test.provider,
-  });
-  const notify = (event: PaymentWebhook) => Effect.runPromise(checkout.webhook(event));
-  const deliver = () => defer(checkout.deliver());
-  return {
-    checkout,
-    modules,
-    deliver,
-    staff: {
-      commerce,
-      orders,
-      orderUrl: config.orders && new URL(config.orders.path, siteOrigin).href,
-      payments: {
-        staff: checkout.staff,
-        reconcile: checkout.reconcile,
-        refund: (input: RefundInput) =>
-          Effect.tap(checkout.refund(input), (result) =>
-            result.status === "succeeded" ? Effect.sync(deliver) : Effect.void,
-          ),
-      },
-    },
-    initialize: Effect.gen(function* () {
-      yield* Effect.promise(test.initialize);
-      for (const module of Object.values(modules)) if (module) yield* module.initialize();
-      yield* checkout.initialize();
-    }),
-    fetch: (request: Request) =>
-      test.fetch(request, async (event) => {
-        const accepted = await notify(event);
-        if (accepted) deliver();
-        return accepted;
+    ...(config.commerce && {
+      restoreStock: Effect.fnUntraced(function* ({
+        reference: quoteId,
+        idempotencyKey,
+        lines,
+        reason,
+      }) {
+        const { status } = yield* commerce.restock({ quoteId, idempotencyKey, lines, reason });
+        if (status !== "saved") return yield* Effect.fail(status);
       }),
-    drain: Effect.andThen(
-      Effect.promise(() => test.drain(notify)),
-      checkout.drain(),
-    ),
-  };
+    }),
+  });
 }
 
-type Operations = {
-  [K in keyof Shop]: (input: Shop[K]["input"]) => Promise<Shop[K]["result"]>;
-};
-
+const none = Schema.Struct({});
+const denied = { status: "forbidden" } as const;
 const strict = { onExcessProperty: "error" } as const;
-const decodeStart = Schema.decodeUnknownOption(Start, strict);
-const decodeRecovery = Schema.decodeUnknownOption(Recovery, strict);
-const decodePrepare = Schema.decodeUnknownOption(Prepare, strict);
-const decodeConfirm = Schema.decodeUnknownOption(Confirm, strict);
-const decodeProblem = Schema.decodeUnknownOption(AccessProblem, strict);
+const name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(256));
 const identifier = Schema.is(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
 const resources = Schema.is(Schema.NullOr(Schema.Array(Schema.NonEmptyString)));
-const denied = { status: "forbidden" } as const;
-const purchase = (key: typeof Recovery.Type, buyer: string) =>
-  "quoteId" in key ? { source: "commerce", quoteId: key.quoteId, buyer } : { ...key, buyer };
-const needsDelivery = Schema.is(
-  Schema.Struct({ status: Schema.Literal("paid"), fulfilment: Schema.Literal("pending") }),
+const decodePrepare = Schema.decodeUnknownOption(Prepare, strict);
+const decodeProblem = Schema.decodeUnknownOption(
+  Schema.Struct({
+    resource: name,
+    checkoutId: Schema.optionalKey(Schema.String.check(Schema.isUUID(4))),
+  }),
+  strict,
 );
+const decodeProposal = Schema.decodeUnknownEffect(DiscountProposal, strict);
 
-export interface Shopper {
+interface Shopper {
   readonly user: SiteUser | null;
-  readonly guestId: string | null;
+  readonly guest: string | null;
 }
 
-export async function visitShop<K extends keyof Shop>(
-  env: ShopBindings,
-  config: BuiltinConfig,
-  services: ShopServices,
-  operation: K,
-  input: Shop[K]["input"],
-  { user, guestId }: Shopper,
-): Promise<Shop[K]["result"]> {
-  const shop = store(env, config, services);
-  if (!shop) throw new Error("Payments are disabled.");
-  const { checkout, modules } = shop;
-  const { commerce, orders, access, customers, subscriptions } = modules;
+/** Runs an operation for whoever is calling. The feature checks the input itself. */
+function visit<Name extends keyof Shop>(
+  run: (
+    input: Shop[Name]["input"],
+    shopper: Shopper,
+  ) => Effect.Effect<Shop[Name]["result"], Error, Invocation>,
+) {
+  return unported(
+    Schema.Json,
+    Effect.fnUntraced(function* (input) {
+      const caller = yield* Caller;
+      const user = yield* caller.user;
+      // SAFETY: Each operation decodes its input or passes it to a function that does.
+      return yield* run(input as Shop[Name]["input"], { user, guest: yield* caller.guest });
+    }),
+  );
+}
 
-  const guest = guestId ? "guest:" + guestId : null;
-  const account = user && "user:" + user.id;
-  const buyer = account ?? guest;
-  async function participants(): Promise<{ customerId?: string; recipientId?: string }> {
-    if (!user || !customers) return {};
-    const customerId = await Effect.runPromise(customers.resolve(user.id));
-    return { customerId, ...(access && { recipientId: customerId }) };
-  }
-  const methods: Operations = {
-    async start(request) {
-      if (!buyer) return denied;
-      const input = decodeStart(request);
-      if (Option.isNone(input)) return { status: "invalid" };
-      const { recipient, subscriber, ...rest } = input.value;
-      if ((recipient && recipient !== user?.id) || (subscriber && subscriber !== user?.id))
-        return denied;
-      const { customerId } = await participants();
-      return Effect.runPromise(
-        checkout.start({
-          ...rest,
-          buyer,
-          ...(customerId && { customerId }),
-          ...(customerId && recipient && { recipientId: customerId }),
-          ...(customerId && subscriber && { subscriberId: customerId }),
-        }),
-      );
-    },
-    async status(checkoutId) {
-      return buyer && identifier(checkoutId)
-        ? Effect.runPromise(checkout.status({ checkoutId, buyer }))
-        : null;
-    },
-    async recover(selection) {
-      const input = decodeRecovery(selection);
-      return buyer && Option.isSome(input)
-        ? Effect.runPromise(checkout.recover(purchase(input.value, buyer)))
-        : null;
-    },
-    async cancel(selection) {
-      const input = decodeRecovery(selection);
-      return buyer && Option.isSome(input)
-        ? Effect.runPromise(checkout.cancel(purchase(input.value, buyer)))
-        : null;
-    },
-    async catalogue(query) {
-      return commerce ? Effect.runPromise(commerce.site.catalogue(query)) : null;
-    },
-    async cart(query) {
-      return commerce && buyer ? Effect.runPromise(commerce.site.cart({ ...query, buyer })) : null;
-    },
-    async claimCart(input) {
-      return commerce && account && guest
-        ? Effect.runPromise(commerce.site.claimCart({ ...input, buyer: account, guest }))
-        : denied;
-    },
-    async saveCart(edit) {
-      return commerce && buyer
-        ? Effect.runPromise(commerce.site.saveCart({ ...edit, buyer }))
-        : denied;
-    },
-    async prepare(request) {
-      if (!commerce || !buyer) return denied;
-      const input = decodePrepare(request);
-      if (Option.isNone(input)) return { status: "blocked", reason: "invalid" };
-      return Effect.runPromise(
-        commerce.site.prepare({ ...input.value, buyer, ...(await participants()) }),
-      );
-    },
-    async confirm(request) {
-      if (!commerce || !buyer) return denied;
-      const input = decodeConfirm(request);
-      if (Option.isNone(input)) return { status: "invalid" };
-      return Effect.runPromise(
-        checkout.confirm({
-          ...input.value,
-          source: "commerce",
-          buyer,
-          ...(await participants()),
-        }),
-      );
-    },
-    async order(query) {
-      return orders ? Effect.runPromise(orders.site.get(query, buyer)) : null;
-    },
-    async byCheckout(query) {
-      return orders ? Effect.runPromise(orders.site.byCheckout(query, buyer)) : null;
-    },
-    async resources(requested) {
-      if (!access || !user || !resources(requested)) return [];
-      const result = requested
-        ? access.read.hasMany(user.id, requested)
-        : access.read.resources(user.id);
-      return [...(await Effect.runPromise(result))];
-    },
-    async reportProblem(request) {
-      if (!access || !user) return denied;
-      const problem = decodeProblem(request);
-      if (Option.isNone(problem)) return { status: "invalid" };
-      return Effect.runPromise(reportAccess(env.DB, access.read, user.id, problem.value));
-    },
-    async subscriptions() {
-      if (!subscriptions || !user) return [];
-      const passes = await Effect.runPromise(subscriptions.list(user.id));
-      return passes.map(({ agreementId, plan, status, renews, startsAt, endsAt, paidThrough }) => ({
-        agreementId,
-        plan,
-        status,
-        renews,
-        startsAt,
-        endsAt,
-        paidThrough,
-      }));
-    },
-    async stopRenewals(agreementId) {
-      if (!subscriptions || !customers || !user || !identifier(agreementId)) return false;
-      const pass = await Effect.runPromise(subscriptions.get(agreementId));
-      if (!pass || pass.customerId !== (await Effect.runPromise(customers.lookup(user.id))))
-        return false;
-      return Effect.runPromise(subscriptions.cancelAtPeriodEnd(agreementId));
-    },
+function buyerOf({ user, guest }: Shopper) {
+  return user ? "user:" + user.id : guest && "guest:" + guest;
+}
+
+function customersModule(db: D1Database) {
+  const { customers } = open(db);
+  return defineModule({
+    name: "customers",
+    options: none,
+    provides: [Customers],
+    layer: () => customerService(db),
+    make: () => Effect.succeed({ prepare: () => Effect.succeed(customers.initialize()) }),
+  });
+}
+
+function accessModule(db: D1Database) {
+  const { access } = open(db);
+  return defineModule({
+    name: "access",
+    options: none,
+    provides: [Purchases],
+    layer: () => purchases(access),
+    make: () =>
+      Effect.succeed({
+        prepare: () => Effect.succeed(Effect.andThen(access.initialize(), initializeReports(db))),
+        site: {
+          resources: visit<"resources">(
+            Effect.fnUntraced(function* (requested, { user }) {
+              if (!user || !resources(requested)) return [];
+              return [
+                ...(yield* requested
+                  ? access.read.hasMany(user.id, requested)
+                  : access.read.resources(user.id)),
+              ];
+            }),
+          ),
+          reportProblem: visit<"reportProblem">(
+            Effect.fnUntraced(function* (request, { user }) {
+              if (!user) return denied;
+              const problem = decodeProblem(request);
+              if (Option.isNone(problem)) return { status: "invalid" } as const;
+              return yield* reportAccess(db, access.read, user.id, problem.value);
+            }),
+          ),
+        },
+      }),
+  });
+}
+
+function subscriptionsModule(db: D1Database) {
+  const { customers, subscriptions } = open(db);
+  return defineModule({
+    name: "subscriptions",
+    options: none,
+    provides: [Passes],
+    layer: () => passes(subscriptions),
+    make: () =>
+      Effect.succeed({
+        prepare: () => Effect.succeed(subscriptions.initialize()),
+        site: {
+          subscriptions: visit<"subscriptions">(
+            Effect.fnUntraced(function* (_input, { user }) {
+              if (!user) return [];
+              return (yield* subscriptions.list(user.id)).map(
+                ({ agreementId, plan, status, renews, startsAt, endsAt, paidThrough }) => ({
+                  agreementId,
+                  plan,
+                  status,
+                  renews,
+                  startsAt,
+                  endsAt,
+                  paidThrough,
+                }),
+              );
+            }),
+          ),
+          stopRenewals: visit<"stopRenewals">(
+            Effect.fnUntraced(function* (agreementId, { user }) {
+              if (!user || !identifier(agreementId)) return false;
+              const pass = yield* subscriptions.get(agreementId);
+              if (!pass || pass.customerId !== (yield* customers.lookup(user.id))) return false;
+              return yield* subscriptions.cancelAtPeriodEnd(agreementId);
+            }),
+          ),
+        },
+      }),
+  });
+}
+
+function ordersModule(db: D1Database, config: BuiltinConfig) {
+  const orders = openOrders(db, config);
+  return defineModule({
+    name: "orders",
+    options: none,
+    needs: [Payments],
+    provides: [Orders],
+    layer: () => orderService(orders),
+    make: () =>
+      Effect.succeed({
+        prepare: () => Effect.succeed(orders.initialize()),
+        site: {
+          order: visit<"order">((query, shopper) => orders.site.get(query, buyerOf(shopper))),
+          byCheckout: visit<"byCheckout">((query, shopper) =>
+            orders.site.byCheckout(query, buyerOf(shopper)),
+          ),
+        },
+      }),
+  });
+}
+
+/** Asks the site's code for the discounts it declares. */
+const siteDiscounts = Effect.fnUntraced(function* (
+  site: Site["Service"],
+  handlers: readonly string[],
+) {
+  const invocation = yield* Invocation;
+  const discounts: Record<string, Discounts[string]> = {};
+  const prefix = "hook:discount.";
+  for (const handler of handlers)
+    if (handler.startsWith(prefix))
+      discounts[handler.slice(prefix.length)] = ({ variantId, quantity, ...rest }: DiscountInput) =>
+        Effect.runPromise(
+          site
+            .call(handler, { variantId, quantity, ...rest })
+            .pipe(Effect.flatMap(decodeProposal), Effect.provideService(Invocation, invocation)),
+        );
+  return discounts;
+});
+
+function commerceModule(db: D1Database, config: BuiltinConfig, handlers: readonly string[]) {
+  const { customers, commerce } = open(db);
+  return defineModule({
+    name: "commerce",
+    options: none,
+    needs: [Payments, Orders],
+    provides: [QuoteSource("commerce")],
+    layer: () => quoteSource(commerce),
+    make: Effect.fnUntraced(function* () {
+      const site = yield* Site;
+      const { cart, claimCart, saveCart, catalogue } = commerce.site;
+      return {
+        prepare: () => Effect.succeed(commerce.initialize()),
+        site: {
+          catalogue: visit<"catalogue">((query) => catalogue(query)),
+          cart: visit<"cart">((query, shopper) => {
+            const buyer = buyerOf(shopper);
+            return buyer ? cart({ ...query, buyer }) : Effect.succeed(null);
+          }),
+          claimCart: visit<"claimCart">((input, { user, guest }) =>
+            user && guest
+              ? claimCart({ ...input, buyer: "user:" + user.id, guest: "guest:" + guest })
+              : Effect.succeed(denied),
+          ),
+          saveCart: visit<"saveCart">((edit, shopper) => {
+            const buyer = buyerOf(shopper);
+            return buyer ? saveCart({ ...edit, buyer }) : Effect.succeed(denied);
+          }),
+          prepare: visit<"prepare">(
+            Effect.fnUntraced(function* (request, shopper) {
+              const buyer = buyerOf(shopper);
+              if (!buyer) return denied;
+              const input = decodePrepare(request);
+              if (Option.isNone(input)) return { status: "blocked", reason: "invalid" } as const;
+              const customerId = shopper.user && (yield* customers.resolve(shopper.user.id));
+              const { prepare } = open(db, yield* siteDiscounts(site, handlers)).commerce.site;
+              return yield* prepare({
+                ...input.value,
+                buyer,
+                ...(customerId && { customerId }),
+                ...(customerId && config.access && { recipientId: customerId }),
+              });
+            }),
+          ),
+        },
+      };
+    }),
+  });
+}
+
+export function shopModules(
+  { DB: db }: ShopBindings,
+  config: BuiltinConfig,
+  handlers: readonly string[],
+) {
+  const modules: RuntimeModule[] = [];
+  if (config.auth) modules.push(customersModule(db));
+  if (config.access) modules.push(accessModule(db));
+  if (config.subscriptions) modules.push(subscriptionsModule(db));
+  if (config.orders) modules.push(ordersModule(db, config));
+  if (config.commerce) modules.push(commerceModule(db, config, handlers));
+  return modules;
+}
+
+/** Returns goods to stock after a cancellation or a return. */
+export const drainOrders = ({ DB }: ShopBindings, config: BuiltinConfig) =>
+  config.orders ? openOrders(DB, config).drain() : Effect.void;
+
+/** What the staff router still serves itself. */
+export function shopStaff(
+  { DB: db, SITE_ORIGIN: siteOrigin }: ShopBindings,
+  config: BuiltinConfig,
+  release: Release,
+  visitor: Parameters<Release["within"]>[2],
+) {
+  return {
+    commerce: config.commerce && open(db).commerce,
+    orders: config.orders && openOrders(db, config),
+    orderUrl: config.orders && new URL(config.orders.path, siteOrigin).href,
+    sales: (checkoutIds: readonly string[]) =>
+      release.within(
+        "orders",
+        Effect.flatMap(Effect.serviceOption(Payments), (payments) =>
+          Option.isSome(payments)
+            ? payments.value.sales(checkoutIds)
+            : Effect.succeed<ReadonlyMap<string, Sale>>(new Map()),
+        ),
+        visitor,
+      ),
   };
-  const result = await methods[operation](input);
-  if (needsDelivery(result)) shop.deliver();
-  return result;
 }

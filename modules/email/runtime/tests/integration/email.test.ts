@@ -87,6 +87,7 @@ async function open({ live = false, secrets = from }: { live?: boolean; secrets?
       environment: {
         id: "clinic",
         siteOrigin: "https://clinic.example",
+        publicUrl: "https://staff.example/",
         mode: live ? "live" : "simulated",
         preview: false,
         release: null,

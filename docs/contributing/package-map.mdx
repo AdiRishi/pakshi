@@ -122,22 +122,35 @@ Expand a folder to see its packages. The tables after the tree describe what eac
         <Tree.Folder name="service" openable={false} />
         <Tree.Folder name="site" openable={false} />
       </Tree.Folder>
-      <Tree.Folder name="orders">
-        <Tree.Folder name="contract" openable={false} />
+      <Tree.Folder name="mips">
         <Tree.Folder name="runtime" openable={false} />
         <Tree.Folder name="site" openable={false} />
       </Tree.Folder>
+      <Tree.Folder name="orders">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
       <Tree.Folder name="payments">
-        <Tree.Folder name="checkout" openable={false} />
         <Tree.Folder name="contract" openable={false} />
         <Tree.Folder name="quotes" openable={false} />
         <Tree.Folder name="runtime" openable={false} />
         <Tree.Folder name="service" openable={false} />
         <Tree.Folder name="site" openable={false} />
       </Tree.Folder>
+      <Tree.Folder name="razorpay">
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
+      <Tree.Folder name="stripe">
+        <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="site" openable={false} />
+      </Tree.Folder>
       <Tree.Folder name="subscriptions">
         <Tree.Folder name="contract" openable={false} />
         <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
         <Tree.Folder name="site" openable={false} />
       </Tree.Folder>
     </Tree.Folder>
@@ -181,12 +194,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="ui" openable={false} />
       <Tree.Folder name="vite" openable={false} />
       <Tree.Folder name="workflow-protocol" openable={false} />
-    </Tree.Folder>
-    <Tree.Folder name="providers">
-      <Tree.Folder name="mips" openable={false} />
-      <Tree.Folder name="razorpay" openable={false} />
-      <Tree.Folder name="stripe" openable={false} />
-      <Tree.Folder name="test-payments" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="studio">
       <Tree.Folder name="commerce" openable={false} />
@@ -293,23 +300,23 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | --- | --- | --- |
 | `modules/customers/service` | `@pakshi/customer-service` | Customer references and verified account resolution for trusted modules. |
 | `modules/customers/runtime` | `@pakshi/customers-runtime` | Maintain business customer records independently of sign-in. |
-| `modules/payments/service` | `@pakshi/payment-service` | One-off charges, recurring billing, provider verification and capability contracts. |
+| `modules/payments/service` | `@pakshi/payment-service` | The contract for modules that take payment or price sales, and what other modules can read about a payment. |
 | `modules/payments/contract` | `@repo/payments-contract` | Offers, money, typed checkout requirements, results and events. |
-| `modules/payments/site` | `@pakshi/payments` | Offers, their tax rates, typed purchases and dynamic cart preparation. |
-| `modules/payments/runtime` | `@pakshi/payments-runtime` | Price offers, accept quotes, verify payments, fulfil sales and apply refunds. |
-| `modules/payments/checkout` | `@repo/checkout` | Offer definitions and the saved terms and status of a checkout. |
+| `modules/payments/site` | `@pakshi/payments` | Offers, their tax rates, and typed purchases. |
+| `modules/payments/runtime` | `@pakshi/payments-runtime` | Price offers, accept quotes, verify payments, deliver sales and apply refunds. Includes the test merchant. |
 | `modules/payments/quotes` | `@repo/quotes` | The quote that Payments accepts, with its line prices, tax and rounding. |
-| `providers/test-payments` | `@repo/test-payments` | Simulate checkout, delayed webhooks and provider failures without charging anyone. |
-| `providers/razorpay` | `@pakshi/provider-razorpay` | Proposed Razorpay adapter. Check the connected merchant account's capabilities. |
-| `providers/mips` | `@pakshi/provider-mips` | Proposed mIPS adapter. Confirm account and payment-method support before enabling. |
-| `providers/stripe` | `@pakshi/provider-stripe` | Proposed Stripe adapter for supported merchants. |
+| `modules/razorpay` | `@pakshi/razorpay`, `@pakshi/razorpay-runtime` | Proposed Razorpay adapter. Check the connected merchant account's capabilities. |
+| `modules/mips` | `@pakshi/mips`, `@pakshi/mips-runtime` | Proposed mIPS adapter. Confirm account and payment-method support before enabling. |
+| `modules/stripe` | `@pakshi/stripe`, `@pakshi/stripe-runtime` | Proposed Stripe adapter for supported merchants. |
 | `modules/access/service` | `@pakshi/access-service` | Read access and issue grants through separate, scoped Effect services. |
 | `modules/access/contract` | `@repo/access-contract` | Resource keys and access-check responses. |
 | `modules/access/site` | `@pakshi/access` | Typed resource checks for the current customer. |
 | `modules/access/runtime` | `@pakshi/access-runtime` | Store independent sources of access. Revoking one preserves the others. |
+| `modules/subscriptions/service` | `@pakshi/subscription-service` | What Payments asks of the module that keeps passes. |
 | `modules/subscriptions/contract` | `@repo/subscriptions-contract` | Subscription status, agreement lifecycle and recurring offer definitions. |
 | `modules/subscriptions/site` | `@pakshi/subscriptions` | Plan definitions, subscriber requirements and typed current membership. |
 | `modules/subscriptions/runtime` | `@pakshi/subscriptions-runtime` | Reconcile agreements and paid periods. Use a membership writer when a plan grants access. |
+| `modules/orders/service` | `@pakshi/order-service` | What Payments asks of the module that keeps orders. |
 | `modules/orders/contract` | `@repo/orders-contract` | Order identity, snapshots, status and staff operations. |
 | `modules/orders/site` | `@pakshi/orders` | Typed order operations and guest order retrieval. |
 | `modules/orders/runtime` | `@pakshi/orders-runtime` | Create each order once, enforce transitions and verify retrieval rights. |

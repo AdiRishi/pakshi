@@ -109,7 +109,7 @@ function stream(value: string) {
 /** A private bucket with these files. */
 function bucket(files: Readonly<Record<string, string>> = {}) {
   return {
-    listFiles: async (prefix: string) =>
+    listFiles: async (prefix = "") =>
       Object.entries(files)
         .filter(([key]) => key.startsWith(prefix))
         .map(([key, body]) => ({ key, size: Buffer.byteLength(body) })),
@@ -261,7 +261,7 @@ function databaseSource(db: DatabaseSync | undefined, exported: string) {
   });
 }
 
-await test("a rollback keeps customer records and distinguishes empty modules from absent ones", async () => {
+await test("a rollback keeps payments and customer records, and distinguishes empty modules from absent ones", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "customers-"));
   using db = new DatabaseSync(":memory:");
   const archive = join(temp.path, "archive");
@@ -271,6 +271,9 @@ await test("a rollback keeps customer records and distinguishes empty modules fr
     `
     CREATE TABLE customers(id TEXT PRIMARY KEY, user_id TEXT UNIQUE) STRICT;
     INSERT INTO customers VALUES('listener', 'visitor');
+    CREATE TABLE payments_checkouts(checkout_id TEXT PRIMARY KEY, status TEXT NOT NULL,
+      lease TEXT, lease_ends_at INTEGER) STRICT;
+    INSERT INTO payments_checkouts VALUES('harbour-1', 'paid', NULL, NULL);
     CREATE TABLE subscription_agreements(agreement_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL,
       plan TEXT NOT NULL, non_renewing_at INTEGER, cancelled_at INTEGER) STRICT;
     CREATE TABLE subscription_periods(checkout_id TEXT PRIMARY KEY,
@@ -288,8 +291,8 @@ await test("a rollback keeps customer records and distinguishes empty modules fr
   });
   assert.equal(report.counts.customers, 1);
   assert.equal(report.counts.subscription_periods, 0);
-  assert.equal(report.counts.payments_checkouts, undefined);
-  assert.equal(report.counts.evidence_payments_paid_events, undefined);
+  assert.equal(report.counts.payments_checkouts, 1);
+  assert.equal(report.counts.payments_refunds, undefined);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
 });
 
@@ -575,7 +578,7 @@ const registration = sealBuild({
 
 function registrationBackup(directory: string, bytes: string, size = bytes.length) {
   const source: BackupSource = {
-    listFiles: async (prefix) => (prefix === "forms/" ? [{ key: `forms/${claimed}`, size }] : []),
+    listFiles: async () => [{ key: `forms/${claimed}`, size }],
     moduleTables: async () => ["forms_revisions", "forms_submissions", "forms_uploads"],
     async exportDatabase(tables) {
       assert.ok(tables.includes("forms_uploads"));
@@ -636,7 +639,7 @@ await test("attachment size mismatches and same-size corruption leave no partial
   assert.equal(existsSync(directory), false);
 });
 
-await test("a backup keeps the files of every module the release installs, whatever their keys", async () => {
+await test("a backup keeps the files of every module, whatever their keys", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "module-files-"));
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
@@ -659,7 +662,7 @@ await test("a backup keeps the files of every module the release installs, whate
       config: { modules: [{ id: "maps", runtime: "@walks/maps", options: {} }] },
     }),
     source: {
-      ...bucket({ ...files, "removed/old.txt": "old" }),
+      ...bucket(files),
       moduleTables: async () => ["maps_sheets"],
       exportDatabase: async () => ({
         bookmark: "maps",
@@ -684,14 +687,49 @@ await test("a backup keeps the files of every module the release installs, whate
   );
 });
 
+await test("a rollback that removes a module keeps its files, and names one that is lost", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "removed-module-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const files = bucket({
+    "dog-kennel/stay-1": "%PDF-",
+    "maps/harbour": "tide",
+    "operator-notes.txt": "not ours",
+  });
+  const report = await createBackup({
+    directory: archive,
+    identity,
+    build: sealBuild({
+      ...build,
+      config: { modules: [{ id: "maps", runtime: "@walks/maps", options: {} }] },
+    }),
+    source: {
+      ...files,
+      moduleTables: async () => ["dogkennel_stays", "runtime_files"],
+      exportDatabase: async () => ({
+        bookmark: "kennel",
+        sql: stream(`
+          CREATE TABLE dogkennel_stays(waiver TEXT) STRICT;
+          INSERT INTO dogkennel_stays VALUES('stay-1');
+          INSERT INTO dogkennel_stays VALUES('stay-2');
+          CREATE TABLE runtime_files(module TEXT PRIMARY KEY,query TEXT NOT NULL) STRICT;
+          INSERT INTO runtime_files VALUES('dog-kennel','SELECT waiver FROM dogkennel_stays');`),
+      }),
+    },
+  });
+  assert.deepEqual(report.files, { maps: 1, "dog-kennel": 1 });
+  assert.deepEqual(report.missing, ["dog-kennel/stay-2"]);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  assert.equal(readFileSync(join(directory, "dog-kennel", "stay-1"), "utf8"), "%PDF-");
+});
+
 const sheets = `
   CREATE TABLE maps_sheets(id TEXT PRIMARY KEY,file TEXT,printed INTEGER) STRICT;
   INSERT INTO maps_sheets VALUES('1','harbour',1);
   INSERT INTO maps_sheets VALUES('2','ridge',1);
   INSERT INTO maps_sheets VALUES('3','draft',0);
   CREATE TABLE runtime_files(module TEXT PRIMARY KEY,query TEXT NOT NULL) STRICT;
-  INSERT INTO runtime_files VALUES('maps','SELECT file FROM maps_sheets WHERE printed = 1');
-  INSERT INTO runtime_files VALUES('removed','SELECT file FROM removed_sheets');`;
+  INSERT INTO runtime_files VALUES('maps','SELECT file FROM maps_sheets WHERE printed = 1');`;
 
 function backupMaps(directory: string, files: Pick<BackupSource, "listFiles" | "readFile">) {
   return createBackup({
@@ -789,7 +827,7 @@ await test("a command that reports lost files exits with its own code", async ()
   assert.match(incomplete.stderr, /maps\/ridge/);
 });
 
-await test("a backup includes every table the release's modules own, and no others", async () => {
+await test("a backup includes every table that a module owns, also one the release has removed", async () => {
   using root = mkdtempDisposableSync(join(tmpdir(), "module-backup-"));
   const archive = join(root.path, "archive");
   const directory = join(root.path, "restored");
@@ -800,6 +838,7 @@ await test("a backup includes every table the release's modules own, and no othe
     },
   });
   const table = "dogkennel_stays";
+  const removed = "oldmodule_orders";
   await createBackup({
     directory: archive,
     build: moduleBuild,
@@ -807,13 +846,14 @@ await test("a backup includes every table the release's modules own, and no othe
     source: {
       ...bucket(),
       async moduleTables() {
-        return [table, "oldmodule_orders", "staff_member", "dogkennel_unsafe-name"];
+        return [table, removed, "staff_member", "sqlite_sequence", "dogkennel_unsafe-name"];
       },
       async exportDatabase(tables) {
-        assert.deepEqual(tables, [table]);
+        assert.deepEqual(tables, [table, removed]);
         return {
           bookmark: "seats",
-          sql: stream(`CREATE TABLE ${table}(
+          sql: stream(`CREATE TABLE ${removed}(reference TEXT) STRICT;
+            CREATE TABLE ${table}(
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               reference TEXT NOT NULL CHECK (length(trim(reference))>0 AND lower(reference) LIKE 'booking-%'),
               created_at TEXT DEFAULT (datetime('now')), timestamp TEXT DEFAULT CURRENT_TIMESTAMP
@@ -824,7 +864,7 @@ await test("a backup includes every table the release's modules own, and no othe
     },
   });
   const restored = await restoreBackup({ archive, directory });
-  assert.deepEqual(restored.counts, { [table]: 1 });
+  assert.deepEqual(restored.counts, { [table]: 1, [removed]: 0 });
 });
 
 await test("a rollback backup retains publications from collections absent in the current build", async () => {

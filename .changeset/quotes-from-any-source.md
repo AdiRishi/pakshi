@@ -9,7 +9,7 @@
 "@pakshi/access-runtime": minor
 "@pakshi/subscriptions-runtime": minor
 "@pakshi/staff": minor
-"@pakshi/provider-stripe": patch
+"@pakshi/stripe-runtime": patch
 "@pakshi/runtime": minor
 "pakshi": minor
 "@pakshi/cli": minor

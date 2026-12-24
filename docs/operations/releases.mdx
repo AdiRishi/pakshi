@@ -53,6 +53,8 @@ The standalone CLI follows the same deployment plan, using the operator's own Cl
 
 A buyer can still pay on a page opened before a deployment. A subscription can outlast the release that started it by years. Removing a module or replacing an account could leave Pakshi unable to fulfil those purchases.
 
+A rollback can also stop here. The old build may come from before the site added a provider that now has an open payment or a dispute, and a saved build can't be changed. Publish a new build of the old code with both providers instead. If the provider no longer answers, staff can [settle the payment by hand](/capabilities/payments#settle-a-payment-by-hand).
+
 Before deploying or rolling back, the publisher checks for open payments, payments with an unknown outcome, unfulfilled purchases, and active subscriptions. The host runs the same check before a [provider account change](/operations/hosting#connect-a-provider). For each outstanding operation, the Runtime must retain the ability to verify webhooks from the original merchant account, resolve uncertain payment outcomes, and fulfil the purchase for the original recipient.
 
 If any obligation would become impossible to fulfil, the host blocks the change and lists the affected purchases. When the change affects payment handling, the Runtime must prevent new checkouts from bypassing the final check. It can pause new starts until the switch completes.

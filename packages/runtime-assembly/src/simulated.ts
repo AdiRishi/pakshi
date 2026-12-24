@@ -11,7 +11,7 @@ interface Settings {
   token: string;
   runId: string;
   siteOrigin: string;
-  paymentUrl?: string | undefined;
+  publicUrl?: string | undefined;
   site?: string | undefined;
   siteAuthSecret?: string;
   staffSecret?: string;
@@ -49,9 +49,7 @@ export function simulatedWorker(
       FILES: { type: "r2", name: "files" },
       IMAGES: { type: "images" },
       LIMITER: { type: "rate-limit", namespace: "limits", simple: { limit: 20, period: 60 } },
-      ...(config.payments && {
-        PAYMENT_URL: { type: "text", value: settings.paymentUrl ?? "http://127.0.0.1/" },
-      }),
+      PUBLIC_URL: { type: "text", value: settings.publicUrl ?? "http://127.0.0.1/" },
       MODE: { type: "text", value: "simulated" },
       CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
       SITE_ORIGIN: { type: "text", value: siteOrigin },

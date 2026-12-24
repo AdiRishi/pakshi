@@ -40,6 +40,11 @@ export class Environment extends Context.Service<
   {
     readonly id: string;
     readonly siteOrigin: string;
+    /**
+     * Where anyone on the internet reaches this Runtime, ending in a slash. A module's webhook
+     * is at `webhooks/<module>/<name>` below it.
+     */
+    readonly publicUrl: string;
     /** Simulated environments never reach real providers. */
     readonly mode: "live" | "simulated";
     readonly preview: boolean;

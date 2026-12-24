@@ -1,5 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { Database, Statement } from "@pakshi/runtime";
 import { BalanceChange, GiftCard, Stock } from "@repo/commerce-contract";
+import { sql } from "drizzle-orm";
 import { Schema } from "effect";
 
 export const tables = [
@@ -37,7 +39,7 @@ export const tables = [
       revision=NEW.revision WHERE id=NEW.gift_card_id; END`,
 ];
 
-type Database = Pick<D1Database, "prepare" | "batch">;
+type Client = Pick<D1Database, "prepare" | "batch">;
 const stock = Schema.decodeUnknownSync(Schema.Array(Stock));
 const card = Schema.Struct({ ...GiftCard.fields, active: Schema.BooleanFromBit });
 const giftCards = Schema.decodeUnknownSync(Schema.Array(card));
@@ -46,7 +48,7 @@ const changes = Schema.decodeUnknownSync(Schema.Array(BalanceChange));
 const cards = `SELECT id,currency,balance,held,balance-held AS available,
   active,expires_at AS expiresAt,revision FROM commerce_gift_cards`;
 
-export async function balances(db: Database) {
+export async function balances(db: Client) {
   const [units, credit] = await db.batch([
     db.prepare(`SELECT variant_id AS variantId,on_hand AS onHand,held,on_hand-held AS available,revision
       FROM commerce_stock ORDER BY variant_id`),
@@ -55,7 +57,7 @@ export async function balances(db: Database) {
   return { stock: stock(units?.results), giftCards: giftCards(credit?.results) };
 }
 
-export async function findCard(db: Database, hash: string) {
+export async function findCard(db: Client, hash: string) {
   return giftCard(
     await db
       .prepare(cards + " WHERE code_hash=?")
@@ -66,7 +68,7 @@ export async function findCard(db: Database, hash: string) {
 
 const history =
   "SELECT kind,reason,quote_id AS quoteId,delta,held_delta AS heldDelta,created_at AS createdAt";
-export async function stockChanges(db: Database, id: string) {
+export async function stockChanges(db: Client, id: string) {
   return changes(
     (
       await db
@@ -76,7 +78,7 @@ export async function stockChanges(db: Database, id: string) {
     ).results,
   );
 }
-export async function giftChanges(db: Database, id: string) {
+export async function giftChanges(db: Client, id: string) {
   return changes(
     (
       await db
@@ -87,31 +89,28 @@ export async function giftChanges(db: Database, id: string) {
   );
 }
 
+/** Moves the stock and gift credit of the purchase that this transition changed, if any. */
 export function movements(
-  db: Database,
+  { db }: Database["Service"],
   transition: string,
   kind: "hold" | "sale" | "release",
   now: number,
-) {
+): readonly [Statement, Statement] {
   const units = kind === "sale" ? -1 : 0;
   const held = kind === "hold" ? 1 : -1;
   return [
-    db
-      .prepare(`INSERT INTO commerce_stock_changes
+    db.run(sql`INSERT INTO commerce_stock_changes
         (variant_id,revision,kind,quote_id,delta,held_delta,created_at)
-      SELECT json_extract(line.value,'$.variantId'),p.transition,?,p.quote_id,
-        ?*json_extract(line.value,'$.quantity'),?*json_extract(line.value,'$.quantity'),?
+      SELECT json_extract(line.value,'$.variantId'),p.transition,${kind},p.quote_id,
+        ${units}*json_extract(line.value,'$.quantity'),${held}*json_extract(line.value,'$.quantity'),${now}
       FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id,
         json_each(q.terms,'$.lines') line
-      WHERE p.transition=? AND json_extract(line.value,'$.fulfilment.kind')='physical'`)
-      .bind(kind, units, held, now, transition),
-    db
-      .prepare(`INSERT INTO commerce_gift_changes
+      WHERE p.transition=${transition} AND json_extract(line.value,'$.fulfilment.kind')='physical'`),
+    db.run(sql`INSERT INTO commerce_gift_changes
         (gift_card_id,revision,kind,quote_id,delta,held_delta,created_at)
-      SELECT q.gift_card_id,p.transition,?,p.quote_id,
-        ?*json_extract(q.terms,'$.giftCard'),?*json_extract(q.terms,'$.giftCard'),?
+      SELECT q.gift_card_id,p.transition,${kind},p.quote_id,
+        ${units}*json_extract(q.terms,'$.giftCard'),${held}*json_extract(q.terms,'$.giftCard'),${now}
       FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
-      WHERE p.transition=? AND json_extract(q.terms,'$.giftCard')>0`)
-      .bind(kind, units, held, now, transition),
+      WHERE p.transition=${transition} AND json_extract(q.terms,'$.giftCard')>0`),
   ];
 }

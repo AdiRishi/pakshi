@@ -1,8 +1,9 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { MembershipGrants, MembershipPeriod } from "@pakshi/access-service";
-import type { Customers } from "@pakshi/customer-service";
+import { Passes } from "@pakshi/subscription-service";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { memberships, type Membership } from "./membership.js";
@@ -21,7 +22,7 @@ export interface PaidPeriod extends Omit<MembershipPeriod, "agreementId"> {
 
 interface SubscriptionOptions {
   db: D1Database;
-  customers: Pick<Customers, "lookup">;
+  customers: { lookup(userId: string): Effect.Effect<string | null> };
   access: MembershipGrants;
 }
 
@@ -57,10 +58,12 @@ export function makeSubscriptions({ db, customers, access }: SubscriptionOptions
   const record = Effect.fnUntraced(function* (
     input: PaidPeriod,
     refundedAt: number | null,
-  ): Effect.fn.Return<void, string> {
+  ): Effect.fn.Return<void, Error> {
     const { checkoutId, agreementId = checkoutId, customerId, plan, startsAt, endsAt } = input;
     if (!isMillis(startsAt) || !isMillis(endsAt) || endsAt <= startsAt) {
-      return yield* Effect.fail("A paid period requires increasing timestamps in milliseconds.");
+      return yield* Effect.fail(
+        new Error("A paid period requires increasing timestamps in milliseconds."),
+      );
     }
 
     const period = { checkoutId, agreementId, customerId, startsAt, endsAt };
@@ -110,7 +113,7 @@ export function makeSubscriptions({ db, customers, access }: SubscriptionOptions
       ]),
     );
     if (!match?.results.length) {
-      return yield* Effect.fail("The period conflicts with the checkout or agreement.");
+      return yield* Effect.fail(new Error("The period conflicts with the checkout or agreement."));
     }
   });
 
@@ -173,3 +176,10 @@ export function makeSubscriptions({ db, customers, access }: SubscriptionOptions
     list,
   };
 }
+
+export const passes = ({
+  renewalStart,
+  fulfil,
+  refund,
+}: Pick<ReturnType<typeof makeSubscriptions>, "renewalStart" | "fulfil" | "refund">) =>
+  Layer.succeed(Passes, { renewalStart, fulfil, refund });

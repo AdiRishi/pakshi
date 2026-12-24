@@ -9,12 +9,20 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@pakshi/access-runtime": "workspace:*",
+    "@pakshi/access-service": "workspace:*",
     "@pakshi/commerce-runtime": "workspace:*",
+    "@pakshi/customer-service": "workspace:*",
     "@pakshi/customers-runtime": "workspace:*",
+    "@pakshi/order-service": "workspace:*",
     "@pakshi/orders-runtime": "workspace:*",
-    "@pakshi/payments-runtime": "workspace:*",
+    "@pakshi/payment-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "@pakshi/subscription-service": "workspace:*",
     "@pakshi/subscriptions-runtime": "workspace:*",
+    "@repo/payments-contract": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

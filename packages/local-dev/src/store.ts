@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 
-import { makeCommerce, type CommerceOptions } from "@pakshi/commerce-runtime";
+import type { D1Database } from "@cloudflare/workers-types";
+import { makeCommerce } from "@pakshi/commerce-runtime";
 import * as Commerce from "@repo/commerce-contract";
+import { openDatabase } from "@repo/runtime-context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -21,9 +23,9 @@ const readStore = Schema.decodeUnknownSync(
   { onExcessProperty: "error" },
 );
 
-export async function seedStore(db: CommerceOptions["db"], file: string) {
+export async function seedStore(db: D1Database, file: string) {
   const data = readStore(await readFile(file, "utf8"));
-  const { staff } = makeCommerce({ db });
+  const { staff } = makeCommerce({ db, database: openDatabase(db) });
   const writes = [
     ...data.products.map(staff.saveProduct),
     ...data.variants.map(staff.saveVariant),

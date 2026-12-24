@@ -71,7 +71,7 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
       runId: release.runId,
       token: authorization.slice("Bearer ".length),
       siteOrigin: site,
-      paymentUrl: staff + "/",
+      publicUrl: staff + "/",
       ...(config?.auth && {
         siteAuthSecret: readFileSync(release.stateDirectory + "/site-auth.secret", "utf8"),
       }),
@@ -186,13 +186,13 @@ async function audioShop(context: TestContext) {
   const { login, runtime, host, staff } = await installed(context, {
     auth: { id: "auth" },
     access: { id: "access" },
-    payments: {
-      id: "payments",
-      presentation: "hosted",
-      returnPath: "/checkout",
-      offers,
-      tax,
-    },
+    modules: [
+      {
+        id: "payments",
+        runtime: "@pakshi/payments-runtime",
+        options: { providers: [], presentation: "hosted", returnPath: "/checkout", offers, tax },
+      },
+    ],
   });
   const { PAKSHI } = await runtime.getBindings<{ PAKSHI: ModuleBinding }>("site");
   const db = await runtime.getD1Database("DB");
@@ -257,8 +257,10 @@ await test("a support reference preserves the denied visit when the recipient's 
     body: "decision=pay",
   });
   assert.equal(decision.status, 303);
-  await (await runtime.getWorker()).scheduled();
-  assert.equal(await recipientAccess.has(problem.resource), true);
+  await context.waitFor(
+    async () => assert.equal(await recipientAccess.has(problem.resource), true),
+    { timeout: 10_000 },
+  );
   assert.equal(await other.has(problem.resource), false);
   const paid = { payment: "verified", grant: "granted", recipientAccess: "granted" };
   assert.deepEqual(await inspect(first.reference), {

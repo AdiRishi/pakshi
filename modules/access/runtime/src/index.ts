@@ -1,13 +1,18 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Access, MembershipGrants, Purchase, PurchaseGrants } from "@pakshi/access-service";
-import type { Customers } from "@pakshi/customer-service";
+import {
+  Purchases,
+  type Access,
+  type MembershipGrants,
+  type Purchase,
+} from "@pakshi/access-service";
 import { activeGrants } from "@repo/access-contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 interface AccessOptions {
   db: D1Database;
-  customers: Pick<Customers, "lookup">;
+  customers: { lookup(userId: string): Effect.Effect<string | null> };
 }
 
 export function makeAccess({ db, customers }: AccessOptions) {
@@ -87,12 +92,13 @@ export function makeAccess({ db, customers }: AccessOptions) {
         .bind(checkoutId, customerId, JSON.stringify(resources), refundedAt)
         .first(),
     );
-    if (!saved) return yield* Effect.fail("The purchase does not match this checkout.");
+    if (!saved) return yield* Effect.fail(new Error("The purchase does not match this checkout."));
   });
 
-  const purchases: PurchaseGrants = {
-    fulfil: (purchase) => record(purchase, null),
-    refund: (purchase) => Effect.flatMap(Clock.currentTimeMillis, (now) => record(purchase, now)),
+  const purchases = {
+    fulfil: (purchase: Purchase) => record(purchase, null),
+    refund: (purchase: Purchase) =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) => record(purchase, now)),
   };
 
   const memberships: MembershipGrants = {
@@ -118,3 +124,6 @@ export function makeAccess({ db, customers }: AccessOptions) {
 
   return { initialize, read, purchases, memberships };
 }
+
+export const purchases = (access: ReturnType<typeof makeAccess>) =>
+  Layer.succeed(Purchases, access.purchases);

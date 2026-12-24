@@ -1,24 +1,23 @@
 import { expect, it } from "@effect/vitest";
 import type { PaymentRequest } from "@pakshi/payment-service";
+import { Merchant, RefundingMerchant } from "@repo/store-fixture";
 import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
-import { makeCheckout } from "../../src/index.ts";
-import { Merchant, RefundingMerchant } from "../merchant.ts";
-import { buyer, ready, recording, storefront } from "../storefront.ts";
+import { access, buyer, ready, recording, storefront } from "../storefront.ts";
 
 const opened = Effect.gen(function* () {
-  const { checkout, merchant, options, access, recipientId } = yield* storefront();
-  const input = { ...recording, recipientId };
+  const { checkout, merchant, deploy } = yield* storefront();
+  const input = recording;
   const { checkoutId } = yield* ready(checkout.start(input));
-  return { checkout, merchant, options, access, input, checkoutId };
+  return { checkout, merchant, deploy, input, checkoutId };
 });
 
 it.effect("only the recorded merchant can verify a late notice for the saved recipient", () =>
   Effect.gen(function* () {
-    const { checkout, merchant, options, input, access, checkoutId } = yield* opened;
+    const { checkout, merchant, deploy, input, checkoutId } = yield* opened;
     const current = new Merchant("second");
-    const later = makeCheckout({ ...options, provider: current, previousProviders: [merchant] });
+    const later = yield* deploy({ merchants: [current, merchant] });
     yield* TestClock.adjust("36 hours");
     merchant.pay(checkoutId, "charge-1");
     const notice = merchant.notice(checkoutId);
@@ -48,7 +47,7 @@ it.effect("only the recorded merchant can verify a late notice for the saved rec
 
 it.effect("no route accepts a charge with a mismatched reference or amount", () =>
   Effect.gen(function* () {
-    const { checkout, merchant, access, checkoutId } = yield* opened;
+    const { checkout, merchant, checkoutId } = yield* opened;
     merchant.pay(checkoutId);
     const session = merchant.session(checkoutId);
     const paid = session.current;
@@ -77,7 +76,7 @@ it.effect("no route accepts a charge with a mismatched reference or amount", () 
 
 it.effect("one verified charge cannot satisfy two checkouts on the same account", () =>
   Effect.gen(function* () {
-    const { checkout, merchant, input, access, checkoutId } = yield* opened;
+    const { checkout, merchant, input, checkoutId } = yield* opened;
     const second = yield* ready(
       checkout.start({ ...input, offer: "beach", idempotencyKey: "another" }),
     );
@@ -107,8 +106,8 @@ it.effect("a charge arriving while checkout opens wins over the delayed response
       }
     }
     const provider = new SlowMerchant();
-    const { checkout, recipientId } = yield* storefront({ provider });
-    const opening = yield* Effect.forkChild(checkout.start({ ...recording, recipientId }));
+    const { checkout } = yield* storefront({ merchant: provider });
+    const opening = yield* Effect.forkChild(checkout.start(recording));
     const checkoutId = yield* Effect.promise(() => started.promise);
     provider.pay(checkoutId, "while-opening");
     const event = provider.notice(checkoutId);
@@ -119,9 +118,9 @@ it.effect("a charge arriving while checkout opens wins over the delayed response
     resume.resolve();
     expect(yield* Fiber.join(opening)).toMatchObject({ status: "paid", checkoutId });
     yield* checkout.drain();
-    expect(yield* checkout.staff.get({ checkoutId })).toMatchObject({
+    expect(yield* checkout.get(checkoutId)).toMatchObject({
       paymentId: "while-opening",
-      fulfilled: true,
+      delivery: "done",
     });
     expect(provider.sessions.size).toBe(1);
   }),
@@ -129,9 +128,9 @@ it.effect("a charge arriving while checkout opens wins over the delayed response
 
 it.effect("the same payment ID on two merchant accounts identifies separate charges", () =>
   Effect.gen(function* () {
-    const { merchant, options, input, access, checkoutId } = yield* opened;
+    const { merchant, deploy, input, checkoutId } = yield* opened;
     const next = new Merchant("other-account");
-    const switched = makeCheckout({ ...options, provider: next, previousProviders: [merchant] });
+    const switched = yield* deploy({ merchants: [next, merchant] });
     const second = yield* ready(
       switched.start({ ...input, offer: "beach", idempotencyKey: "after-switch" }),
     );
@@ -141,5 +140,23 @@ it.effect("the same payment ID on two merchant accounts identifies separate char
     expect(yield* switched.webhook(next.notice(second.checkoutId))).toBe(true);
     yield* switched.drain();
     expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
+  }),
+);
+
+it.effect("a notice that arrives while the merchant is down is refused, and its repeat pays", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.start(recording));
+    merchant.pay(checkoutId);
+    const notice = merchant.notice(checkoutId);
+    merchant.unavailable = true;
+    expect(yield* checkout.webhook(notice)).toBe(false);
+    merchant.unavailable = false;
+    expect(yield* checkout.webhook(notice)).toBe(true);
+    yield* checkout.work();
+    expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({
+      status: "paid",
+      fulfilment: "fulfilled",
+    });
   }),
 );

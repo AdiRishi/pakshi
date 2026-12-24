@@ -20,7 +20,6 @@ const tables = [
   "data_bookings",
   "payments_checkouts",
   "payments_refunds",
-  "payments_paid_events",
   "commerce_gift_changes",
 ];
 
@@ -81,9 +80,6 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     ["credentials"],
     ["forms_deliveries", "test_webhook_deliveries"],
     ["orders", "orders_links"],
-    ["payments_checkouts", "test_payment_sessions"],
-    ["payments_refunds", "test_payment_refunds"],
-    ["payments_credentials"],
     ["commerce_sessions"],
     ["site_account"],
     ["site_verification"],

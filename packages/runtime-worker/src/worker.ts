@@ -14,7 +14,6 @@ import * as Schema from "effect/Schema";
 import { siteAuth } from "./auth.ts";
 import { drainBuiltins } from "./builtin.ts";
 import {
-  announcer,
   decodeConfig,
   liveRelease,
   open,
@@ -27,7 +26,7 @@ import {
   type OpenRelease,
   type Selection,
 } from "./release.ts";
-import { store } from "./shop.ts";
+import { shopStaff } from "./shop.ts";
 import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends ReleaseBindings, WorkflowBindings {
@@ -159,17 +158,26 @@ export class WorkflowOperations
   }
 }
 
-function shopFor(
-  env: Bindings,
+/**
+ * A provider or a buyer opens these addresses without signing in, on the origin where staff
+ * sign in. A page there must never run scripts with their session.
+ */
+async function receive(
   context: ExecutionContext,
-  { config }: OpenRelease,
-  live: OpenRelease | undefined,
+  connection: Connection,
+  current: OpenRelease,
+  request: Request,
 ) {
-  const waitUntil = (work: Promise<unknown>) => context.waitUntil(work);
-  return store(env, config, {
-    defer: (work) => waitUntil(Effect.runPromise(work)),
-    announce: announcer(env, async () => live, waitUntil),
-  });
+  const visitor = new Request(request);
+  visitor.headers.delete("Cookie");
+  const response = await answer(
+    `The webhook ${new URL(request.url).pathname}`,
+    current.release.webhook(visitor, visit(context, connection)),
+  );
+  const safe = new Response(response.body, response);
+  safe.headers.append("Content-Security-Policy", "sandbox allow-forms allow-same-origin");
+  safe.headers.set("X-Content-Type-Options", "nosniff");
+  return safe;
 }
 
 export default class Runtime extends SiteApi implements WorkflowRuntime {
@@ -217,6 +225,13 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   managedStaff(release: ManagedRelease, request: Request) {
     this.#requireManaged();
     return this.#staff(request, release);
+  }
+
+  /** A public address of one of the release's modules, which verifies the sender itself. */
+  async managedWebhook(connection: ManagedRelease, request: Request) {
+    this.#requireManaged();
+    const current = await open(this.env, connection);
+    return receive(this.ctx, connection, current, request);
   }
 
   /** The managed host owns the queue. `false` asks it to deliver the job again. */
@@ -309,9 +324,8 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const { config, release } = current;
     const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
-    const shop = shopFor(env, ctx, current, live);
     return handleStaff(request, env, {
-      ...shop?.staff,
+      ...shopStaff(env, config, release, during),
       config,
       operations: {
         permissions: release.permissions,
@@ -350,17 +364,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         const live = await liveRelease(env);
         // Providers send a webhook again after a failure.
         if (!live) return new Response("A release is in progress.", { status: 503 });
-        return await answer(
-          `The webhook ${url.pathname}`,
-          live.release.webhook(request, visit(ctx, { site: siteWorker(env) })),
-        );
-      }
-      if (env.PAYMENT_URL && request.url.startsWith(env.PAYMENT_URL + "test-payments/")) {
-        const live = await liveRelease(env);
-        const current = live ?? (await open(env));
-        // A managed host sends no release here, so its next drain announces the purchase.
-        const shop = shopFor(env, ctx, current, env.STAFF_PROJECT ? live : undefined);
-        if (shop) return await shop.fetch(request);
+        return await receive(ctx, { site: siteWorker(env) }, live, request);
       }
       return await this.#staff(request);
     } catch (error) {
@@ -383,7 +387,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const current = live ?? (await open(env));
     await Promise.all([
       live && Effect.runPromise(live.release.tick()),
-      drainBuiltins(env, current.config, shopFor(env, ctx, current, live)),
+      drainBuiltins(env, current.config),
       workflows(env, ctx)?.recover(),
     ]);
   }

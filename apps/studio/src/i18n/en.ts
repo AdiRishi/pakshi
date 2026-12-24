@@ -950,6 +950,56 @@ export const en = {
       fulfilment:
         "Payment confirmed. The purchase is waiting for fulfilment. If it stays here, the goods may have sold out. Restock them or refund the payment.",
     },
+    closedBy: "{{name}} closed this checkout on {{date}}, because the provider didn't answer.",
+    settledBy: "Settled by {{name}} on {{date}}",
+    unanswered: {
+      payment: "The provider hasn't answered about this payment for a day",
+      paymentHelp:
+        "Look for the checkout ID in the provider's dashboard. If nobody paid, you can close the checkout.",
+      refund: "The provider hasn't answered about a refund of {{amount}} for a day",
+      refundHelp: "Look for the refund in the provider's dashboard and record what happened.",
+      dispute: "The provider hasn't answered about a dispute over {{amount}} for a day",
+      disputeHelp: "Look for the dispute in the provider's dashboard and record how it ended.",
+      record: "Your email address and the time are kept with this payment. You can't undo this.",
+      unpaid: {
+        action: "Nobody paid",
+        title: "Close this checkout?",
+        help: "Do this only if the provider's dashboard shows no payment. The goods and any gift credit become available again.",
+        confirm: "Close checkout",
+      },
+      returned: {
+        action: "The money went back",
+        title: "Record that {{amount}} went back?",
+        help: "Do this only if the provider's dashboard shows that the customer has the money. If they now have everything back, they lose access and an order that hasn't left is cancelled.",
+        confirm: "Record as returned",
+      },
+      kept: {
+        action: "It didn't go back",
+        title: "Record that {{amount}} didn't go back?",
+        help: "Do this only if the provider's dashboard shows that the customer didn't get the money. The customer keeps the purchase, and you can refund it again.",
+        confirm: "Record as not returned",
+      },
+      done: {
+        settled: "Recorded",
+        early: "The provider has answered. Look at the payment again.",
+        conflict:
+          "Nothing was changed. Someone settled this first, or a module it needs is switched off.",
+      },
+    },
+    delivery: {
+      refundHelp:
+        "Ask the site's developer to switch it back on. The refund is then applied within an hour.",
+      waiting: "This purchase needs {{modules}}, which the site has switched off",
+      waitingHelp:
+        "Ask the site's developer to switch it back on. The purchase then completes within an hour. You can also refund the payment.",
+      failedHelp:
+        "Ask the site's developer to switch it back on. Then come back here to try again. You can also refund the payment.",
+      failed: "The customer paid, but this purchase could not be completed",
+      help: "Pakshi stopped after several hours of trying. Try again, or refund the payment.",
+      noAccess: "Ask someone who can refund payments to try it again.",
+      again: "Try again",
+      started: "Completing the purchase",
+    },
   },
   store: {
     section: "Part of the store",

@@ -17,6 +17,7 @@
     "@repo/provision": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "@repo/site-config": "workspace:*",
@@ -26,6 +27,7 @@
     "miniflare": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",

@@ -3,6 +3,7 @@ import { globSync } from "node:fs";
 import type { ContentOptions } from "@repo/content-contract";
 import type { DataOptions } from "@repo/data-contract";
 import type { FormsOptions } from "@repo/forms-contract";
+import type { PaymentsOptions } from "@repo/payments-contract";
 import type { SiteSettings } from "@repo/protocol";
 
 export function addAuthGuide() {
@@ -109,6 +110,34 @@ export function emailGuide(client: string) {
   Local sites, previews and tests keep email in the test inbox printed by pnpm dev.
   For production, set PAKSHI_EMAIL_FROM on the publisher to an address of a domain that is set up in
   Cloudflare Email Service.`;
+}
+
+/** `visitor` is the site's Auth client, for the offers that need to know who they are for. */
+export function checkoutGuide(
+  client: string,
+  { offers, returnPath }: PaymentsOptions,
+  visitor: string,
+) {
+  const people = {
+    access: `, recipient: await ${visitor}.requireUser()`,
+    pass: `, subscriber: await ${visitor}.requireUser()`,
+    order: "",
+  };
+  const starts = Object.entries(offers).map(
+    ([offer, { fulfilment }]) =>
+      `  await ${client}.start({ offer: ${JSON.stringify(offer)}, idempotencyKey${people[fulfilment.kind]} })`,
+  );
+  return [
+    "Checkout",
+    ...starts,
+    `  Call ${client}.confirm(quote) with a quote that the buyer accepted.`,
+    "  Send the guest credential for guest orders.",
+    "  Keep the purchase key across retries. Only ready includes a payment action.",
+    `  Call ${client}.cancel with the same key or quote to stop an unpaid purchase.`,
+    `  On return to ${returnPath}, check await ${client}.status(checkoutId).`,
+    "  Only a verified paid checkout with fulfilled delivery completes the purchase.",
+    "  Local sites and previews pay through a test page.",
+  ].join("\n");
 }
 
 export function formsGuide(client: string, { definitions, notify, webhook }: FormsOptions) {

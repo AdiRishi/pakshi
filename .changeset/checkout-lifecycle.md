@@ -3,9 +3,9 @@
 "@pakshi/payments-runtime": minor
 "@pakshi/payments": minor
 "@pakshi/commerce-runtime": minor
-"@pakshi/provider-stripe": minor
-"@pakshi/provider-razorpay": minor
-"@pakshi/provider-mips": minor
+"@pakshi/stripe-runtime": minor
+"@pakshi/razorpay-runtime": minor
+"@pakshi/mips-runtime": minor
 "@pakshi/staff": minor
 ---
 

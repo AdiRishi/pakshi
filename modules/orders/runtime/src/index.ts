@@ -1,3 +1,4 @@
+import { Orders } from "@pakshi/order-service";
 import {
   OrderByCheckout,
   OrderList,
@@ -6,7 +7,7 @@ import {
   PaidOrder,
   type OrderLink,
 } from "@repo/orders-contract";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Layer, Option, Schema } from "effect";
 
 import { changes, type RestoreStock } from "./changes.js";
 import { detail, find, page, readOrder, tables, type Database } from "./store.js";
@@ -138,3 +139,12 @@ export function makeOrders({ db, restoreStock }: OrdersOptions) {
     staff: { list, get: staffOrder, issueLink, update },
   };
 }
+
+export const orders = ({
+  fulfil,
+  onRefund,
+}: Pick<ReturnType<typeof makeOrders>, "fulfil" | "onRefund">) =>
+  Layer.succeed(Orders, {
+    fulfil: (order) => Effect.mapError(Effect.asVoid(fulfil(order)), (reason) => new Error(reason)),
+    refund: (refund) => Effect.mapError(onRefund(refund), (reason) => new Error(reason)),
+  });

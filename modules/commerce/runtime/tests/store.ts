@@ -1,5 +1,7 @@
+import { openDatabase } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
-import { Clock, Effect } from "effect";
+import { sql } from "drizzle-orm";
+import { Effect } from "effect";
 
 import * as Commerce from "../src/index.ts";
 
@@ -10,6 +12,10 @@ declare global {
     }
   }
 }
+
+export const database = openDatabase(env.DB);
+export const commerce = (discounts: Commerce.CommerceOptions["discounts"] = {}) =>
+  Commerce.makeCommerce({ db: env.DB, database, discounts });
 
 export const uk = { market: "uk", currency: "GBP" };
 export const create = (idempotencyKey: string) => ({ revision: null, idempotencyKey });
@@ -74,9 +80,8 @@ export const saved = Effect.fnUntraced(function* (action: Effect.Effect<Commerce
 });
 
 export const setup = Effect.fnUntraced(function* () {
-  const shop = Commerce.makeCommerce({ db: env.DB });
+  const shop = commerce();
   yield* shop.initialize();
-  yield* Effect.promise(() => env.DB.exec("CREATE TABLE closed_checkouts(id INTEGER PRIMARY KEY)"));
   const { staff } = shop;
   const productRevision = yield* saved(staff.saveProduct(product));
   const variantRevision = yield* saved(staff.saveVariant(variant));
@@ -162,13 +167,8 @@ export const accepted = Effect.fnUntraced(function* (shop: Shop, claim: Claim) {
 });
 
 /** Closes a checkout and releases its holds in one batch, as Payments does. */
-export const release = Effect.fnUntraced(function* (shop: Shop, claim: Claim) {
-  const now = yield* Clock.currentTimeMillis;
-  yield* Effect.promise(() =>
-    env.DB.batch([
-      env.DB.prepare("INSERT INTO closed_checkouts DEFAULT VALUES"),
-      ...shop.release(claim, now),
-    ]),
-  );
+export const release = Effect.fnUntraced(function* (shop: Shop, claim: Claim, closed = true) {
+  const [first, ...others] = yield* shop.release(claim, closed ? sql`1` : sql`0`);
+  if (first) yield* database.batch([first, ...others]);
   return (yield* shop.review(claim))?.state === "released";
 });

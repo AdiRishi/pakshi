@@ -1,9 +1,18 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
-import { makeCommerce } from "../../src/index.ts";
-import { audio, cart, gift, map, owner, ready, saved, setup, withAudio } from "../store.ts";
+import {
+  audio,
+  cart,
+  commerce,
+  gift,
+  map,
+  owner,
+  ready,
+  saved,
+  setup,
+  withAudio,
+} from "../store.ts";
 
 const purchase = Effect.fnUntraced(function* () {
   const shop = yield* setup();
@@ -50,7 +59,7 @@ it.effect("a return and a refund share the sold quantity limit, even across retr
       reason: "return",
     } as const;
     const revision = yield* saved(shop.restock(returned));
-    const reopened = makeCommerce({ db: env.DB });
+    const reopened = commerce();
     expect(yield* reopened.restock(returned)).toEqual({ status: "saved", revision });
     expect(yield* reopened.restock({ ...returned, lines: [{ ...map, quantity: 2 }] })).toEqual({
       status: "conflict",
@@ -115,7 +124,7 @@ it.effect(
       yield* shop.settle(payment);
       const refund = { quoteId, amount: 125, idempotencyKey: "partial" };
       const receipt = yield* saved(shop.refundGift(refund));
-      expect(yield* makeCommerce({ db: env.DB }).refundGift(refund)).toEqual({
+      expect(yield* commerce().refundGift(refund)).toEqual({
         status: "saved",
         revision: receipt,
       });

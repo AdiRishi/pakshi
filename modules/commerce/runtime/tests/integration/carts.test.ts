@@ -8,7 +8,9 @@ import {
   address,
   audio,
   cart,
+  commerce,
   create,
+  database,
   gift,
   map,
   owner,
@@ -237,6 +239,7 @@ it.effect(
       );
       const { site } = makeCommerce({
         db: env.DB,
+        database,
         discounts: {
           folded: async ({ quantity, customerId }) =>
             quantity >= 3 && customerId === "club-member"
@@ -294,6 +297,7 @@ it.effect("a failed or invalid discount never charges full price and the buyer c
     yield* saved(site.saveCart(cart));
     const broken = makeCommerce({
       db: env.DB,
+      database,
       discounts: {
         folded: () => {
           throw new Error("offline");
@@ -302,12 +306,14 @@ it.effect("a failed or invalid discount never charges full price and the buyer c
     });
     const invalid = makeCommerce({
       db: env.DB,
+      database,
       discounts: { folded: () => ({ label: "Group rate", percentOff: 101 }) },
     });
     for (const shop of [broken, invalid])
       expect(yield* shop.site.prepare(owner)).toEqual({ status: "blocked", reason: "hook" });
     const retry = makeCommerce({
       db: env.DB,
+      database,
       discounts: { folded: () => ({ label: "Group rate", percentOff: 15 }) },
     });
     expect(yield* ready(retry.site.prepare(owner))).toMatchObject({ discount: 75, amount: 425 });
@@ -434,6 +440,7 @@ it.effect("a personal discount follows the verified buyer when the listener is s
     yield* withAudio(staff);
     const { site } = makeCommerce({
       db: env.DB,
+      database,
       discounts: {
         audio: ({ customerId }) =>
           customerId === "member" ? { percentOff: 25, label: "Member" } : null,
@@ -452,7 +459,7 @@ it.effect("a personal discount follows the verified buyer when the listener is s
     expect(member).toMatchObject({ recipientId: "friend", amount: 600 });
     const changed = { ...request, customerId: "another-member" };
     expect(yield* site.prepare(changed)).toEqual({ status: "blocked", reason: "changed" });
-    const fresh = makeCommerce({ db: env.DB });
+    const fresh = commerce();
     const accept = { buyer: owner.buyer, recipientId: "friend", quoteId: member.id };
     expect(yield* fresh.accept(accept)).toEqual({ status: "changed" });
     const original = { ...accept, customerId: "member" };
@@ -465,6 +472,7 @@ function pauseDiscount() {
   const resume = Promise.withResolvers<void>();
   const { site } = makeCommerce({
     db: env.DB,
+    database,
     discounts: {
       folded: async () => {
         calculating.resolve();

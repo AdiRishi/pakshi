@@ -47,6 +47,7 @@ interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
     managedStaff(release: LiveRelease, request: Request): Promise<Response>;
+    managedWebhook(release: LiveRelease, request: Request): Promise<Response>;
     managedJob(
       release: LiveRelease,
       job: QueuedJob,
@@ -238,18 +239,6 @@ async function staff(
 ) {
   const url = new URL(request.url);
   if (url.origin !== env.STAFF_ORIGIN) return forbidden();
-  if (/^\/test-payments\/[a-f0-9]{64}$/u.test(path)) {
-    const { route } = await release(env.RELEASES, target);
-    if (!route || (request.method !== "POST" && request.method !== "GET")) return notFound();
-    const headers = new Headers();
-    for (const key of ["Origin", "Content-Type"]) {
-      const value = request.headers.get(key);
-      if (value) headers.set(key, value);
-    }
-    return runtime(env, target, route.runtime).fetch(
-      new Request(url, { method: request.method, headers, body: request.body, redirect: "manual" }),
-    );
-  }
   url.pathname = path;
   const scoped = new Request(url, request);
   if (!actor && request.headers.has("Authorization")) {
@@ -355,9 +344,29 @@ async function domain(request: Request, bucket: R2Bucket, target: Project, hostn
   return claim ? Response.json(claim) : domainConflict();
 }
 
+/**
+ * Passes a module's public address on to the live release, which only answers the webhooks its
+ * modules declare. The sender has no account here, so the module verifies the request itself.
+ */
+async function webhook(request: Request, env: Bindings, target: Project, path: string) {
+  const url = new URL(request.url);
+  if (url.origin !== env.STAFF_ORIGIN) return forbidden();
+  if (expired(target)) return new Response("Preview expired", { status: 410 });
+  const { route } = await release(env.RELEASES, target);
+  if (!route) return notFound();
+  url.pathname = path;
+  const forwarded = new Request(url, new Request(request, { redirect: "manual" }));
+  forwarded.headers.delete("Cookie");
+  return runtime(env, target, route.runtime).managedWebhook(live(env, target, route), forwarded);
+}
+
 async function handle(request: Request, env: Bindings) {
   const config = controlConfigSchema.parse(env.CONTROL);
   const [, resource, project, operation, ...rest] = new URL(request.url).pathname.split("/");
+  if (resource === "projects" && operation === "staff" && rest[0] === "webhooks") {
+    const target = config.projects.find((entry) => entry.project === project);
+    return target ? webhook(request, env, target, "/" + rest.join("/")) : notFound();
+  }
   const actor = await authenticate(request, config);
   if (env.CLOUD_ACCOUNTS === true && resource === "cloud") {
     const operator = Boolean(actor) && approvedByHost(request, env.ACTIVATION_TOKEN);

@@ -38,8 +38,8 @@ export interface BackupSource {
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
-  /** Lists the private bucket, where the keys of a module start with `<module>/`. */
-  listFiles(prefix: string): Promise<readonly { readonly key: string; readonly size: number }[]>;
+  /** Lists the private bucket, where every key starts with the name of its module and a slash. */
+  listFiles(prefix?: string): Promise<readonly { readonly key: string; readonly size: number }[]>;
   /** `null` if the bucket does not have the file. */
   readFile(key: string): Promise<ReadableStream<Uint8Array> | null>;
 }
@@ -149,12 +149,14 @@ async function transfer(stream: AsyncIterable<Uint8Array>, destination?: string,
   return { bytes, sha256: hash.digest("hex") };
 }
 
+const moduleFile = /^([a-z][a-z0-9-]*)\/(.*)$/su;
+
 /**
  * Where an archive keeps a module's file. A module can use any key, so everything after its
  * name becomes one file name that cannot leave the folder or clash with another key.
  */
 function filePath(key: string) {
-  const [, module, name] = /^([a-z][a-z0-9-]*)\/(.*)$/su.exec(key) ?? [];
+  const [, module, name] = moduleFile.exec(key) ?? [];
   if (module === undefined || name === undefined) throw new Error("Invalid object key.");
   const encoded = encodeURIComponent(name).replace(/^\.+/u, (dots) => "%2E".repeat(dots.length));
   // File systems allow 255 bytes in a name.
@@ -223,18 +225,25 @@ export async function createBackup(options: {
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
     const counts = inspectSnapshot(file, tables);
-    const objects: StoredObject[] = [];
-    const ids = (modules ?? []).map(({ id }) => id);
-    for (const id of ids) {
-      // Listing after the export finds every file that the exported rows can name.
-      for (const { key, size } of await source.listFiles(`${id}/`))
-        objects.push({ key, path: filePath(key), size, read: () => readListed(source, key) });
-    }
+    // Listing after the export finds every file that the exported rows can name.
+    const listed = await source.listFiles();
+    // A file that an operator put in the bucket by hand belongs to no module.
+    const owned = listed.filter(({ key }) => moduleFile.test(key));
+    const objects = owned.map(({ key, size }) => ({
+      key,
+      path: filePath(key),
+      size,
+      read: () => readListed(source, key),
+    }));
     const { bytes, checksums } = await copyObjects(path, objects);
     const copied = Object.keys(checksums);
-    const files = ids.map((id) => [id, copied.filter((key) => key.startsWith(`${id}/`)).length]);
+    const files = Object.fromEntries((modules ?? []).map(({ id }) => [id, 0]));
+    for (const key of copied) {
+      const module = key.slice(0, key.indexOf("/"));
+      files[module] = (files[module] ?? 0) + 1;
+    }
     // The site stays live during a backup, so a file can also go after the database export.
-    const missing = requiredFiles(file, ids).filter((key) => !Object.hasOwn(checksums, key));
+    const missing = requiredFiles(file).filter((key) => !Object.hasOwn(checksums, key));
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
@@ -247,7 +256,7 @@ export async function createBackup(options: {
       objects: copied.length,
       bytes,
       checksums,
-      files: Object.fromEntries(files),
+      files,
       missing,
     });
   });

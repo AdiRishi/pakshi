@@ -56,7 +56,9 @@ export function moduleNames(config: RuntimeConfig): string[] {
 
 export function validateModules(config: RuntimeConfig) {
   if (!moduleNames(config).length) throw new Error("Enable at least one module.");
-  validateBuiltins(config);
+  validateBuiltins(config, {
+    sells: config.modules?.some(({ id }) => id === "payments") ?? false,
+  });
 }
 
 export function planModules({ modules, site }: SiteConfig): RuntimeConfig {

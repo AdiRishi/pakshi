@@ -100,7 +100,7 @@ export async function launch({
     "id" in siteConfig ? siteConfig.workflows : undefined,
   );
   let siteOrigin: string | undefined;
-  let paymentUrl: string | undefined;
+  let publicUrl: string | undefined;
   let dependencies = [...siteConfig.dependencies, ...current.dependencies];
   const token = randomUUID();
   const staffSecret = randomBytes(32).toString("hex");
@@ -111,7 +111,7 @@ export async function launch({
       ...runtimeSecrets(config, storage),
       site: needsSite(config) && siteOrigin ? siteWorkerName() : undefined,
       siteOrigin: siteOrigin ?? "http://localhost",
-      paymentUrl,
+      publicUrl,
       token,
       runId,
       staffSecret,
@@ -136,7 +136,7 @@ export async function launch({
   const runtime = new Miniflare(options(current));
   startup.defer(() => runtime.dispose());
   const staff = (await runtime.ready).href;
-  paymentUrl = staff;
+  publicUrl = staff;
 
   /** Restarts the Runtime. Its queue starts empty, so the Runtime then gives up on the lost jobs. */
   async function restart(config: typeof current) {

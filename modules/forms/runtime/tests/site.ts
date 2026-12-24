@@ -74,6 +74,7 @@ export async function open(
       environment: {
         id: "walks",
         siteOrigin: "https://walks.example",
+        publicUrl: "https://staff.example/",
         mode: live ? "live" : "simulated",
         preview,
         release: null,

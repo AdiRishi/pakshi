@@ -8,6 +8,24 @@ export function refundOutstanding(balance: RefundBalance | null) {
   return !!balance && (balance.pending > 0 || balance.applying);
 }
 
+/** Modules that a paid sale still needs and the site has switched off. */
+export function missingModules(
+  { delivery, balance, needs }: Pick<Sale, "delivery" | "balance" | "needs">,
+  installed: readonly string[],
+) {
+  const unfinished = delivery === "pending" || delivery === "failed" || balance?.applying;
+  if (!unfinished) return [];
+  return needs
+    .filter((name) => !installed.includes(name))
+    .map((name) => name.charAt(0).toUpperCase() + name.slice(1));
+}
+
+/** What to expect once the missing modules are back. */
+export function waitingHelp({ delivery, balance }: Pick<Sale, "delivery" | "balance">) {
+  if (balance?.applying) return "payments.delivery.refundHelp";
+  return delivery === "failed" ? "payments.delivery.failedHelp" : "payments.delivery.waitingHelp";
+}
+
 /** What staff must know before they refund again. */
 export function refundWarnings({ attempts, unconfirmed }: RefundHistory) {
   const latest = attempts.findLast(({ kind }) => kind === "refund");
@@ -15,7 +33,7 @@ export function refundWarnings({ attempts, unconfirmed }: RefundHistory) {
     ...(unconfirmed ? (["orders.refund.unconfirmed"] as const) : []),
     // The provider confirmed it, then the buyer's bank sent the money back.
     ...(latest?.status === "failed" && latest.applied ? (["orders.refund.sentBack"] as const) : []),
-    ...(latest?.status === "failed" && !latest.applied && latest.refundId
+    ...(latest?.status === "failed" && !latest.applied && latest.refundId && !latest.settled
       ? (["orders.refund.problem.failed"] as const)
       : []),
   ];
@@ -25,22 +43,14 @@ type Receipt =
   | Pick<StaffPayment, "amount" | "giftCard" | "giftReturned" | "balance">
   | Pick<
       StaffOrder,
-      | "amount"
-      | "terms"
-      | "giftReturned"
-      | "balance"
-      | "refunded"
-      | "refunds"
-      | "returned"
-      | "returnedValue"
+      "amount" | "terms" | "giftReturned" | "balance" | "refunded" | "returned" | "returnedValue"
     >;
 
 export function saleTotals(sale: Receipt) {
   const { amount, balance, giftReturned } = sale;
   const giftCard = "terms" in sale ? sale.terms.giftCard : sale.giftCard;
   const refunded = balance?.refunded ?? ("refunded" in sale ? sale.refunded : 0);
-  const full =
-    balance?.full ?? ("refunds" in sale && sale.refunds.length > 0 && refunded === amount);
+  const full = balance?.full ?? false;
   const total = amount + giftCard;
   const giftPending = full && giftCard > giftReturned && balance?.applying === true;
   return {
