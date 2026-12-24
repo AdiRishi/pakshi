@@ -2,7 +2,6 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 
 import { audioMessages } from "../../audio-messages";
-import { audioWalks } from "../../audio-walks";
 import { forgetBasket } from "../../basket";
 import { OrderView } from "../../components/order-view";
 import { PlainPage, primaryLinkClass } from "../../components/plain-page";
@@ -137,7 +136,7 @@ function Receipt({ purchase, locale }: { purchase: LoggedPurchase; locale: Local
             </p>
           )}
           {action && <div className="mt-8 text-base">{action}</div>}
-          {purchase.kind !== "printed-map" && "checkoutId" in shown && (
+          {"checkoutId" in shown && (
             <p className="mt-6 text-base">
               <strong>{audioMessages[locale].checkoutId}</strong>
               <span className="block select-all">{shown.checkoutId}</span>
@@ -213,20 +212,6 @@ function describe(shown: Shown, { kind }: LoggedPurchase, locale: Locale): Descr
     return {
       title: t.refunded(formatMoney(shown.refunded, locale)),
       intro: "",
-    };
-  if (kind === "harbour-audio")
-    return {
-      title: t.walkReady(audioWalks["harbour-loop"].title[locale]),
-      intro: t.walkReadyHint,
-      action: (
-        <Link
-          to="/$locale/audio/$walk"
-          params={{ locale, walk: "harbour-loop" }}
-          className={primaryLinkClass}
-        >
-          {t.startListening}
-        </Link>
-      ),
     };
   if (kind === "library-monthly")
     return { title: t.passReady, intro: t.passReadyHint, action: listen };

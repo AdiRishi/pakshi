@@ -67,6 +67,11 @@ const config = defineSite(
   [
     on("checkout.paid", async ({ checkout, site }) => {
       await site.data.bookings.createIfAbsent(checkout.id, { patient: "Asha", status: "booked" });
+      for (const item of checkout.items) {
+        const sold: string = "offer" in item ? item.offer : item.variantId;
+        // @ts-expect-error An item is either an offer or a product, so check which first.
+        if (item.offer === sold) return;
+      }
     }),
     schedule({
       name: "weekly",

@@ -8,10 +8,17 @@ export function refundOutstanding(balance: RefundBalance | null) {
   return !!balance && (balance.pending > 0 || balance.applying);
 }
 
-/** The provider confirmed the latest refund, then the buyer's bank sent the money back. */
-export function refundSentBack({ attempts }: RefundHistory) {
+/** What staff must know before they refund again. */
+export function refundWarnings({ attempts, unconfirmed }: RefundHistory) {
   const latest = attempts.findLast(({ kind }) => kind === "refund");
-  return latest?.status === "failed" && latest.applied;
+  return [
+    ...(unconfirmed ? (["orders.refund.unconfirmed"] as const) : []),
+    // The provider confirmed it, then the buyer's bank sent the money back.
+    ...(latest?.status === "failed" && latest.applied ? (["orders.refund.sentBack"] as const) : []),
+    ...(latest?.status === "failed" && !latest.applied && latest.refundId
+      ? (["orders.refund.problem.failed"] as const)
+      : []),
+  ];
 }
 
 type Receipt =

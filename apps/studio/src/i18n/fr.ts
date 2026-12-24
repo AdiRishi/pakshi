@@ -793,12 +793,16 @@ export const fr: typeof en = {
     track: { save: "Enregistrer le suivi", required: "Saisissez le numéro de suivi." },
     cancel: {
       title: "Annuler cette commande ?",
-      help: "Les articles retournent en stock. L'annulation ne rend pas l'argent, pensez donc à rembourser le client.",
+      help: "L'annulation ne rend pas l'argent, pensez donc à rembourser le client.",
+      stockedHelp:
+        "Les articles retournent en stock. L'annulation ne rend pas l'argent, pensez donc à rembourser le client.",
       keep: "Garder la commande",
     },
     return: {
       title: "Enregistrer un retour",
-      help: "Comptez les articles que vous avez récupérés. Ils retournent en stock. Remboursez le client séparément.",
+      help: "Comptez les articles que vous avez récupérés. Remboursez le client séparément.",
+      stockedHelp:
+        "Comptez les articles que vous avez récupérés. Ils retournent en stock. Remboursez le client séparément.",
       left_one: "{{count}} peut revenir",
       left_other: "{{count}} peuvent revenir",
       fewer: "Un de moins : {{name}}",
@@ -820,7 +824,8 @@ export const fr: typeof en = {
       action: "Rembourser {{amount}}",
       required: "Saisissez un montant supérieur à zéro.",
       tooMuch: "Saisissez {{amount}} au maximum.",
-      cancels: "La commande sera aussi annulée et les articles suivis seront remis en stock.",
+      cancels: "La commande sera aussi annulée.",
+      cancelsStocked: "La commande sera aussi annulée et les articles seront remis en stock.",
       mayCancel:
         "La commande sera annulée si elle n'a pas encore été retirée ou expédiée. Enregistrez séparément les retours après le retrait ou l'expédition.",
       access: "Seuls les accès accordés par cet achat seront retirés.",
@@ -833,7 +838,16 @@ export const fr: typeof en = {
       updating: "Remboursement en cours",
       failed: "Remboursement refusé",
       history: "Historique des remboursements",
-      state: { pending: "En attente de confirmation", succeeded: "Remboursé", failed: "Refusé" },
+      state: {
+        pending: "En attente de confirmation",
+        succeeded: "Remboursé",
+        failed: "Refusé",
+        unconfirmed: "Non confirmé",
+      },
+      check: "Vérifiez ce remboursement",
+      unconfirmedLabel: "Remboursement non confirmé",
+      unconfirmed:
+        "Le prestataire de paiement a refusé un remboursement précédent ou n'en a aucune trace. Vérifiez le paiement dans son tableau de bord avant de rembourser à nouveau, car le remboursement a peut-être abouti.",
       dispute: {
         pending: "Contesté",
         succeeded: "Litige perdu",
@@ -924,7 +938,6 @@ export const fr: typeof en = {
     checkoutId: "Identifiant d'achat",
     recipientId: "Identifiant du bénéficiaire",
     findOrder: "Rechercher la commande",
-    kind: { access: "Accès numérique", pass: "Abonnement", cart: "Panier", order: "Retrait" },
     status: {
       pending: "En attente",
       paid: "Payé",

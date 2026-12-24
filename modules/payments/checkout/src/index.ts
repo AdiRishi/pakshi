@@ -1,66 +1,47 @@
 import type { PaymentRequest } from "@pakshi/payment-service";
+import { currency, Quote, taxClass, TaxMode, TaxRates } from "@repo/quotes";
 import { Schema } from "effect";
 
-const name = Schema.NonEmptyString.check(Schema.isTrimmed());
-export const Amount = Schema.Int.check(Schema.isGreaterThan(0));
-
-const Fulfilment = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("access"), customerId: name, resource: name }),
-  Schema.Struct({
-    kind: Schema.Literal("pass"),
-    customerId: name,
-    plan: name,
-    agreementId: Schema.optionalKey(name),
-    resources: Schema.optionalKey(Schema.Array(name).check(Schema.isNonEmpty())),
-    startsAt: Schema.Natural,
-    endsAt: Schema.Natural,
-  }).check(Schema.makeFilter(({ startsAt, endsAt }) => startsAt < endsAt)),
-  Schema.Struct({
-    kind: Schema.Literal("order"),
-    reference: name,
-    collection: Schema.optionalKey(Schema.Struct({ title: name, label: name })),
-    customerId: Schema.optionalKey(Schema.NullOr(name)),
-    recipientId: Schema.optionalKey(Schema.NullOr(name)),
-  }),
-]);
+const name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(256));
+const positive = Schema.Int.check(Schema.isGreaterThan(0));
 
 export const Terms = Schema.Struct({
-  offer: name,
-  title: name,
-  amount: Schema.Natural,
-  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
+  /** The module that priced the quote and holds its goods. Null for an offer, which has no stock. */
+  source: Schema.NullOr(name),
+  quote: Quote,
+  /** The buyer's account, if they had signed in. */
+  customerId: Schema.NullOr(name),
   presentation: Schema.Literals(["hosted", "embedded"]),
-  returnUrl: name,
-  fulfilment: Fulfilment,
+  returnUrl: Schema.NonEmptyString,
 });
+export type Terms = typeof Terms.Type;
 
-const label = name.check(Schema.isMaxLength(256));
 export const Offer = Schema.Struct({
-  title: label,
-  amount: Amount,
-  currency: Terms.fields.currency,
+  title: name,
+  /** The price in minor units, such as pence. */
+  amount: positive,
+  currency,
+  taxClass,
   fulfilment: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("access"), resource: name }),
     Schema.Struct({
       kind: Schema.Literal("pass"),
       plan: name,
-      periodMonths: Amount,
-      resources: Schema.Array(name).check(Schema.isNonEmpty()),
+      periodMonths: positive.check(Schema.isLessThanOrEqualTo(1200)),
+      resources: Schema.NonEmptyArray(name),
     }),
-    Schema.Struct({ kind: Schema.Literal("order"), collection: label }),
+    Schema.Struct({ kind: Schema.Literal("order"), collection: name }),
   ]),
 });
-export type CheckoutOffer = typeof Offer.Type;
+export type Offer = typeof Offer.Type;
 
-const identity = { buyer: name, idempotencyKey: name };
-const Input = Schema.Struct({ ...identity, ...Terms.fields, amount: Amount });
-export type CheckoutInput = typeof Input.Type;
-export type PurchaseKey = Pick<CheckoutInput, keyof typeof identity>;
-export const decodeInput = Schema.decodeUnknownOption(Input);
-export const sameTerms = Schema.toEquivalence(Terms);
+export const OfferTax = Schema.Struct({ mode: TaxMode, rates: TaxRates });
+export type OfferTax = typeof OfferTax.Type;
 
 export const Attempt = Schema.Struct({
-  ...identity,
+  buyer: name,
+  /** One buyer can open one checkout with each key. */
+  idempotencyKey: Schema.NonEmptyString,
   checkoutId: name,
   createdAt: Schema.Natural,
   /** The buyer has until then to pay. */
@@ -70,13 +51,9 @@ export const Attempt = Schema.Struct({
   terms: Terms,
 });
 export type Attempt = typeof Attempt.Type;
+export type PurchaseKey = Pick<Attempt, "buyer" | "idempotencyKey">;
 
-export type { CheckoutResult, CheckoutStatus } from "./types.ts";
-
-export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer" | "createdAt"> &
-  Pick<CheckoutInput, "offer" | "fulfilment" | "amount" | "currency"> & {
-    readonly paymentId: string;
-  };
+export type { CheckoutResult, CheckoutStatus, Confirmation } from "./types.ts";
 
 export function paymentRequest({
   checkoutId,
@@ -84,14 +61,8 @@ export function paymentRequest({
   expiresAt,
   terms,
 }: Attempt): PaymentRequest {
-  const { title, amount, currency, presentation, returnUrl } = terms;
+  const { quote, presentation, returnUrl } = terms;
+  const { amount, currency, lines } = quote;
+  const [{ title }] = lines;
   return { checkoutId, createdAt, expiresAt, title, amount, currency, presentation, returnUrl };
-}
-
-export function purchase(
-  { checkoutId, buyer, terms, createdAt }: Attempt,
-  paymentId: string,
-): PaidCheckout {
-  const { offer, amount, currency, fulfilment } = terms;
-  return { checkoutId, buyer, offer, amount, currency, fulfilment, paymentId, createdAt };
 }

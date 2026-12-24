@@ -63,6 +63,8 @@ export const OrderTerms = Schema.Struct({
   tax: Schema.Natural,
   taxMode: Schema.Literals(["inclusive", "exclusive"]),
   giftCard: Schema.Natural,
+  /** The module that takes returned goods back into stock. Null when nobody counts them. */
+  stockedBy: Schema.NullOr(name),
 });
 export type OrderTerms = typeof OrderTerms.Type;
 

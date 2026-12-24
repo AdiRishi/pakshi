@@ -773,12 +773,16 @@ export const en = {
     track: { save: "Save tracking", required: "Enter the tracking reference." },
     cancel: {
       title: "Cancel this order?",
-      help: "The goods go back into stock. Cancelling doesn't return any money, so refund the customer as well.",
+      help: "Cancelling doesn't return any money, so refund the customer as well.",
+      stockedHelp:
+        "The goods go back into stock. Cancelling doesn't return any money, so refund the customer as well.",
       keep: "Keep order",
     },
     return: {
       title: "Record a return",
-      help: "Count the goods you have back in your hands. They go back into stock. Refund the customer separately.",
+      help: "Count the goods you have back in your hands. Refund the customer separately.",
+      stockedHelp:
+        "Count the goods you have back in your hands. They go back into stock. Refund the customer separately.",
       left_one: "{{count}} can come back",
       left_other: "{{count}} can come back",
       fewer: "One fewer of {{name}}",
@@ -799,7 +803,8 @@ export const en = {
       action: "Refund {{amount}}",
       required: "Enter an amount above zero.",
       tooMuch: "Enter {{amount}} or less.",
-      cancels: "This also cancels the order and returns tracked goods to stock.",
+      cancels: "This also cancels the order.",
+      cancelsStocked: "This also cancels the order and returns the goods to stock.",
       mayCancel:
         "This cancels an order that hasn't been collected or sent. Record any goods returned after that separately.",
       access: "This removes only the access granted by this purchase.",
@@ -811,7 +816,16 @@ export const en = {
       updating: "Applying refund",
       failed: "Refund declined",
       history: "Refund history",
-      state: { pending: "Awaiting confirmation", succeeded: "Refunded", failed: "Declined" },
+      state: {
+        pending: "Awaiting confirmation",
+        succeeded: "Refunded",
+        failed: "Declined",
+        unconfirmed: "Not confirmed",
+      },
+      check: "Check this refund",
+      unconfirmedLabel: "Refund not confirmed",
+      unconfirmed:
+        "The payment provider refused an earlier refund or has no record of it. Check the payment in the provider's dashboard before you refund again, because the refund may still have gone through.",
       dispute: {
         pending: "Disputed",
         succeeded: "Dispute lost",
@@ -899,7 +913,6 @@ export const en = {
     checkoutId: "Checkout ID",
     recipientId: "Recipient ID",
     findOrder: "Find this order",
-    kind: { access: "Digital access", pass: "Membership", cart: "Cart", order: "Collection" },
     status: {
       pending: "Pending",
       paid: "Paid",

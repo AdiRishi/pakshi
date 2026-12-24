@@ -16,7 +16,6 @@ import * as Schema from "effect/Schema";
 import { siteAuth } from "./auth.ts";
 import { handleBackfill } from "./backfill.ts";
 import {
-  announcePaid,
   contentService,
   drainBuiltins,
   formsService,
@@ -24,6 +23,7 @@ import {
   notifications,
 } from "./builtin.ts";
 import {
+  announcer,
   decodeConfig,
   liveRelease,
   open,
@@ -166,17 +166,13 @@ export class WorkflowOperations
 function shopFor(
   env: Bindings,
   context: ExecutionContext,
-  live: OpenRelease,
-  connection: Connection,
-  ready: () => Promise<boolean>,
+  { config }: OpenRelease,
+  live: OpenRelease | undefined,
 ) {
-  const defer = (work: Effect.Effect<void>) => context.waitUntil(Effect.runPromise(work));
-  return store(env, live.config, {
-    defer,
-    announce: (event) =>
-      live.release
-        .within("payments", announcePaid(env, ready)(event), visit(context, connection))
-        .pipe(Effect.mapError((error) => (error instanceof Error ? error.message : error))),
+  const waitUntil = (work: Promise<unknown>) => context.waitUntil(work);
+  return store(env, config, {
+    defer: (work) => waitUntil(Effect.runPromise(work)),
+    announce: announcer(env, async () => live, waitUntil),
   });
 }
 
@@ -310,7 +306,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const { config, release } = current;
     const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
-    const shop = shopFor(env, ctx, current, connection, async () => live !== undefined);
+    const shop = shopFor(env, ctx, current, live);
     return handleStaff(request, env, {
       ...shop?.staff,
       config,
@@ -370,11 +366,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       }
       if (env.PAYMENT_URL && request.url.startsWith(env.PAYMENT_URL + "test-payments/")) {
         const live = await liveRelease(env);
-        const connection = { site: siteWorker(env) };
-        // A managed host sends no release here, so its next drain announces the purchase.
-        const ready = env.STAFF_PROJECT !== undefined && live !== undefined;
         const current = live ?? (await open(env));
-        const shop = shopFor(env, ctx, current, connection, async () => ready);
+        // A managed host sends no release here, so its next drain announces the purchase.
+        const shop = shopFor(env, ctx, current, env.STAFF_PROJECT ? live : undefined);
         if (shop) return await shop.fetch(request);
       }
       return await this.#staff(request);
@@ -396,11 +390,10 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const { DB, STAFF_PROJECT: project } = env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     const current = live ?? (await open(env));
-    const connection = managed ?? { site: siteWorker(env) };
     await Promise.all([
       live && Effect.runPromise(live.release.tick()),
       drainBuiltins(env, current.config, {
-        shop: shopFor(env, ctx, current, connection, async () => live !== undefined),
+        shop: shopFor(env, ctx, current, live),
         canPublish: live && check,
       }),
       workflows(env, ctx)?.recover(),

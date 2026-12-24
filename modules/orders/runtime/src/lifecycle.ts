@@ -53,6 +53,7 @@ export function transition(order: Order, change: OrderChange): State | null {
 export function restoration(order: StaffOrder, change: OrderChange): StockRestoration | null {
   if (change.action !== "return" && change.action !== "cancel") return null;
   const { orderId, checkoutId, terms } = order;
+  if (terms.stockedBy === null) return null;
   const returned = change.action === "return";
   return {
     orderId,

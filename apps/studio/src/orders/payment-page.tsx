@@ -10,7 +10,7 @@ import { Button } from "../components/button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useSession } from "../session.ts";
 import { paymentQuery, usePaymentSearch } from "./data.ts";
-import { References, RefundProgress, Refunds, SaleHeader, Totals } from "./receipt.tsx";
+import { References, RefundProgress, Refunds, SaleHeader, Tax, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
 import { shortId } from "./workflow.ts";
 
@@ -47,7 +47,7 @@ function Details({ payment }: { payment: StaffPayment }) {
   const { t } = useTranslation();
   const session = useSession();
   const [refunding, setRefunding] = useState(false);
-  const { checkoutId, title, kind, status, createdAt, fulfilled, hasGoods, offer, balance } =
+  const { checkoutId, title, status, createdAt, fulfilled, hasGoods, balance, tax, taxMode } =
     payment;
   const canFindOrder =
     hasGoods &&
@@ -81,10 +81,6 @@ function Details({ payment }: { payment: StaffPayment }) {
         <div className="border-line flex items-baseline justify-between gap-4 border-y py-4">
           <div className="min-w-0">
             <h2 className="text-base wrap-anywhere">{title}</h2>
-            <p className="text-muted mt-1 wrap-anywhere">
-              {t(`payments.kind.${kind}`)}
-              {kind !== "cart" && ` · ${offer}`}
-            </p>
             {canFindOrder && (
               <Link
                 to="/orders"
@@ -101,7 +97,9 @@ function Details({ payment }: { payment: StaffPayment }) {
               : t(`payments.status.${status}`)}
           </span>
         </div>
-        <Totals sale={payment} />
+        <Totals sale={payment}>
+          <Tax tax={tax} taxMode={taxMode} currency={payment.currency} />
+        </Totals>
       </section>
       <Refunds sale={payment} />
       <div className="border-line mt-8 border-t pt-6">

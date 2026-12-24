@@ -1,6 +1,6 @@
 import { makeOrders, type PaidOrder } from "@pakshi/orders-runtime";
 import type { PaymentProvider, PaymentRequest, RefundRequest } from "@pakshi/payment-service";
-import { makePayments } from "@pakshi/payments-runtime";
+import { makeCheckout } from "@pakshi/payments-runtime";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 
@@ -45,6 +45,7 @@ const sale: PaidOrder = {
     tax: 0,
     taxMode: "inclusive",
     giftCard: 0,
+    stockedBy: null,
   },
 };
 
@@ -91,26 +92,26 @@ const merchant: PaymentProvider = {
 
 export async function paidOrder() {
   const orders = makeOrders({ db: env.DB });
-  const payments = makePayments({
+  const payments = makeCheckout({
     db: env.DB,
     provider: merchant,
-    fulfil: (purchase) => Effect.asVoid(orders.fulfil({ ...purchase, terms: sale.terms })),
-    onRefund: orders.onRefund,
+    returnOrigin: "https://walks.example.com/thanks",
+    tax: { mode: "inclusive", rates: { zero: 0 } },
+    offers: {
+      map: {
+        title: "Map",
+        amount: sale.amount,
+        currency: sale.currency,
+        taxClass: "zero",
+        fulfilment: { kind: "order", collection: "Clock tower" },
+      },
+    },
+    orders,
   });
   await Effect.runPromise(orders.initialize());
   await Effect.runPromise(payments.initialize());
   const checkout = await Effect.runPromise(
-    payments.start({
-      buyer: sale.buyer,
-      idempotencyKey: "buy-map",
-      offer: "map",
-      title: "Map",
-      amount: sale.amount,
-      currency: sale.currency,
-      presentation: "hosted",
-      returnUrl: "https://walks.example.com/thanks",
-      fulfilment: { kind: "order", reference: sale.terms.reference },
-    }),
+    payments.start({ buyer: sale.buyer, idempotencyKey: "buy-map", offer: "map" }),
   );
   if (checkout.status !== "paid") throw new Error(checkout.status);
   await Effect.runPromise(payments.drain());

@@ -7,7 +7,7 @@ Use `@repo/test-payments` only for local runs and simulated previews. It needs n
 Choose a stable merchant name for the environment. Supply both public origins from host configuration. Use HTTPS except on loopback. For local development, use different hostnames for the Site and checkout, such as `localhost` and `127.0.0.1`.
 
 ```ts
-import { makePayments, type PaymentWebhook } from "@pakshi/payments-runtime";
+import { makeCheckout, type PaymentWebhook } from "@pakshi/payments-runtime";
 import { makeTestPayments } from "@repo/test-payments";
 import { Effect } from "effect";
 
@@ -18,12 +18,20 @@ const test = makeTestPayments({
   basePath: "/projects/walks/staff/",
   siteOrigin: "https://walks.example",
 });
-const payments = makePayments({ db, provider: test.provider, fulfil, onRefund });
+const payments = makeCheckout({
+  db,
+  provider: test.provider,
+  returnOrigin: "https://walks.example/checkout",
+  offers,
+  tax,
+  access,
+  orders,
+});
 const notify = (event: PaymentWebhook) => Effect.runPromise(payments.webhook(event));
 ```
 
-1. At startup, await `test.initialize()` and `Effect.runPromise(payments.initialize())`.
-2. Give Payments an absolute `returnUrl` on `siteOrigin`. Use `presentation: "hosted"`. Set `currencies` to limit the merchant to a subset of the Worker's supported currency codes.
+1. At startup, await `test.initialize()` and `Effect.runPromise(payments.initialize())`. Pass the modules the site enables, as [Payments describes](../../modules/payments/runtime/README.md).
+2. Give Payments an absolute `returnOrigin` on `siteOrigin`. Use `presentation: "hosted"`. Set `currencies` to limit the merchant to a subset of the Worker's supported currency codes.
 3. Route only `GET` and `POST` on `/projects/walks/staff/test-payments/<token>` to `test.fetch(request, notify)`. Omit `basePath` for `/test-payments/<token>` on a separate host. Preserve the public URL, method, origin header, content type, and body. Forward the response unchanged.
 4. On each scheduled run, await `test.drain(notify)`, then `Effect.runPromise(payments.drain())`. The provider completes delayed payments and retries unacknowledged notices. Payments can also read the merchant ledger after the buyer closes the page. It closes sessions that run out of time.
 

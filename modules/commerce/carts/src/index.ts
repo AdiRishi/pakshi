@@ -7,11 +7,11 @@ import {
   type GiftCard,
   type PrepareResult,
   type Quote,
-  type QuoteLine,
   type Requirement,
 } from "@repo/commerce-contract";
-import { allocate, delivery, deliveryTax, portion, taxOn } from "@repo/fulfilment";
+import { delivery } from "@repo/fulfilment";
 import type { Offer, terms } from "@repo/product-catalogue";
+import { portion, price } from "@repo/quotes";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 
 export type DiscountHook = (input: DiscountInput) => DiscountProposal | Promise<DiscountProposal>;
@@ -65,6 +65,9 @@ export const calculate = Effect.fnUntraced(function* ({
     if (!offer) return { status: "blocked", reason: "unavailable" };
     if (offer.available !== null && quantity > offer.available)
       return { status: "blocked", reason: "stock" };
+    // One account can only use a recording once.
+    if (offer.fulfilment.kind === "access" && quantity > 1)
+      return { status: "blocked", reason: "quantity" };
     subtotal += offer.unitPrice * quantity;
     if (!Number.isSafeInteger(subtotal)) return { status: "blocked", reason: "amount" };
     const rateBps = rates.get(offer.taxClass);
@@ -86,7 +89,7 @@ export const calculate = Effect.fnUntraced(function* ({
   }
   if (Array.isArrayNonEmpty(requirements)) return { status: "incomplete", requirements };
 
-  const price = Effect.fnUntraced(function* ({ offer, quantity, rateBps }: Item) {
+  const discounted = Effect.fnUntraced(function* ({ offer, quantity, rateBps }: Item) {
     const {
       productId,
       variantId,
@@ -117,7 +120,7 @@ export const calculate = Effect.fnUntraced(function* ({
       discountLabel: adjustment?.label ?? null,
     };
   });
-  const priced = yield* Effect.option(Effect.forEach(items, price));
+  const priced = yield* Effect.option(Effect.forEach(items, discounted));
   if (Option.isNone(priced)) return { status: "blocked", reason: "hook" };
   const now = yield* Clock.currentTimeMillis;
   let savings = priced.value.reduce((sum, item) => sum + item.discount, 0);
@@ -133,34 +136,16 @@ export const calculate = Effect.fnUntraced(function* ({
     savings += amount;
   }
 
-  const goods = new Map(
-    priced.value.map((item) => [item.variantId, item.unitPrice * item.quantity - item.discount]),
-  );
-  const shares = allocate(promotion?.amount ?? 0, goods);
-  const lines = Array.map(priced.value, (item): QuoteLine => {
-    const share = shares.get(item.variantId) ?? 0;
-    const net = item.unitPrice * item.quantity - item.discount - share;
-    const lineTax = taxOn(net, tax.mode, item.rateBps);
-    return {
-      ...item,
-      promotion: share,
-      tax: lineTax,
-      total: tax.mode === "inclusive" ? net : net + lineTax,
-    };
-  });
   const net = subtotal - savings;
   const free = method?.freeAbove !== undefined && net >= method.freeAbove;
-  const shipping = selected && method && !free ? method.amount : 0;
-  const shippingTax = deliveryTax(
-    tax.taxShipping ? shipping : 0,
-    tax.mode,
-    lines.filter((line) => line.fulfilment.kind === "physical"),
-  );
-  const total =
-    lines.reduce((sum, line) => sum + line.total, 0) +
-    shipping +
-    (tax.mode === "inclusive" ? 0 : shippingTax);
-  if (!Number.isSafeInteger(total)) return { status: "blocked", reason: "amount" };
+  const charges = price(priced.value, {
+    taxMode: tax.mode,
+    taxShipping: tax.taxShipping,
+    promotion: promotion?.amount ?? 0,
+    shipping: selected && method && !free ? method.amount : 0,
+  });
+  if (!charges) return { status: "blocked", reason: "amount" };
+  const { total, ...amounts } = charges;
   let expiresAt = now + 15 * 60_000;
   let giftCard = 0;
   if (cart.hasGiftCard) {
@@ -183,15 +168,10 @@ export const calculate = Effect.fnUntraced(function* ({
       market,
       currency,
       recipientId,
-      lines,
-      taxRule: tax,
+      ...amounts,
+      taxRevision: tax.revision,
       delivery: selected,
       promotion,
-      subtotal,
-      discount: savings,
-      shipping,
-      shippingTax,
-      tax: lines.reduce((sum, line) => sum + line.tax, shippingTax),
       giftCard,
       amount: total - giftCard,
       expiresAt,

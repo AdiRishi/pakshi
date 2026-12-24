@@ -2,11 +2,10 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { planModules, type RuntimeConfig, SiteConfig } from "@repo/module-plan";
+import { planModules, readSite, type RuntimeConfig, type SiteConfig } from "@repo/module-plan";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
-const strict = { onExcessProperty: "error" } as const;
 const Declared = Schema.Record(Schema.String, Schema.Unknown);
 const isSite = Schema.is(
   Schema.Struct({
@@ -17,7 +16,6 @@ const isSite = Schema.is(
     workflows: Schema.Array(Schema.String),
   }),
 );
-const readOptions = Schema.decodeUnknownSync(SiteConfig, strict);
 
 export function siteVite(): Promise<typeof import("vite")> {
   const require = createRequire(resolve("package.json"));
@@ -44,7 +42,7 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
     handlers: callbacks.flatMap(({ handler, schedule }) => (schedule ? [] : [handler])),
     schedules: callbacks.flatMap(({ schedule }) => (schedule ? [schedule] : [])),
   };
-  const config = readOptions({
+  const config = readSite({
     modules: Record.map(modules, (module) => Record.remove(module, "client")),
     ...(callbacks.length && { site }),
   });

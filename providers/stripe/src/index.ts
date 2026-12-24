@@ -377,17 +377,13 @@ export function stripeProvider({
             throw new Error("Invalid Stripe refund.");
           }
           if (!withinReplayWindow(request.createdAt)) {
-            const page = await stripe.refunds.list({
-              payment_intent: payment.paymentId,
-              limit: 100,
-            });
-            const matches = page.data.filter(
-              (item) => item.metadata?.refund_reference === reference,
-            );
-            const [existing] = matches;
-            if (!existing || matches.length !== 1 || page.has_more) {
-              throw new Error("Unresolved Stripe refund.");
+            const query = { payment_intent: payment.paymentId, limit: 100 };
+            let existing: Stripe.Refund | undefined;
+            for await (const item of stripe.refunds.list(query)) {
+              if (item.metadata?.refund_reference === reference) existing = item;
             }
+            // Stripe can still add it while it recovers from a fault, so Studio asks staff to check.
+            if (!existing) return { status: "rejected" };
             return readRefund(request, existing.id);
           }
           const refund = await orRejection(

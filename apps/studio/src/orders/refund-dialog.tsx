@@ -61,12 +61,25 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   });
 
   const declined = refund.data?.status === "failed";
+  const unconfirmed = !balance || balance.unconfirmed;
   if (declined || !reviewedKey || balance?.nextKey !== reviewedKey) {
     return (
       <Dialog
         open
-        title={t(declined ? "orders.refund.failed" : "orders.refund.changed")}
-        description={t(declined ? "orders.refund.problem.failed" : "orders.refund.review")}
+        title={t(
+          !declined
+            ? "orders.refund.changed"
+            : unconfirmed
+              ? "orders.refund.check"
+              : "orders.refund.failed",
+        )}
+        description={t(
+          !declined
+            ? "orders.refund.review"
+            : unconfirmed
+              ? "orders.refund.unconfirmed"
+              : "orders.refund.problem.failed",
+        )}
         onClose={onClose}
       >
         <DialogActions>
@@ -123,6 +136,11 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
           error={checked ? problem : undefined}
         />
       )}
+      {unconfirmed && (
+        <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
+          {t("orders.refund.unconfirmed")}
+        </p>
+      )}
       {returnedValue > 0 && (
         <p className="text-muted text-pretty">
           {t("orders.refund.returned", { amount: money(returnedValue) })}
@@ -142,7 +160,13 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
       )}
       {full && (order ? beforeHandover(sale.status) : sale.hasGoods) && (
         <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
-          {t(order ? "orders.refund.cancels" : "orders.refund.mayCancel")}
+          {t(
+            !order
+              ? "orders.refund.mayCancel"
+              : sale.terms.stockedBy === null
+                ? "orders.refund.cancels"
+                : "orders.refund.cancelsStocked",
+          )}
         </p>
       )}
       {full && hasAccess && <p className="text-pretty">{t("orders.refund.access")}</p>}

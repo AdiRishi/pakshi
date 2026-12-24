@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@pakshi/payments-runtime": "workspace:*",
+    "@repo/store-fixture": "workspace:*",
     "@repo/test-payments": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

@@ -50,7 +50,7 @@ const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,revision,
     AND json_extract(q.terms,'$.expiresAt')>?6 AND json_extract(q.terms,'$.revision')=c.revision
     AND EXISTS (SELECT 1 FROM commerce_tax
       WHERE market=json_extract(q.terms,'$.market') AND currency=json_extract(q.terms,'$.currency')
-        AND revision=json_extract(q.terms,'$.taxRule.revision'))
+        AND revision=json_extract(q.terms,'$.taxRevision'))
     AND (json_extract(q.terms,'$.delivery') IS NULL OR EXISTS (
       SELECT 1 FROM commerce_shipping WHERE market=json_extract(q.terms,'$.market')
         AND currency=json_extract(q.terms,'$.currency') AND id=json_extract(q.terms,'$.delivery.methodId')

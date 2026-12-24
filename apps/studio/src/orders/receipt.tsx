@@ -1,4 +1,4 @@
-import type { RefundBalance } from "@pakshi/staff";
+import type { RefundBalance, StaffPayment } from "@pakshi/staff";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,7 @@ import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { desktop } from "../inbox/inbox-data.ts";
 import { formatMoney } from "../money.ts";
-import { refundSentBack, saleTotals, type Sale } from "./refunds.ts";
+import { refundWarnings, saleTotals, type Sale } from "./refunds.ts";
 
 interface HeaderProps {
   title: string;
@@ -45,6 +45,21 @@ export function Total({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+type Taxed = Pick<StaffPayment, "tax" | "taxMode">;
+
+export function Tax({ tax, taxMode, currency }: Taxed & { currency: string }) {
+  const { t } = useTranslation();
+  const amount = formatMoney(tax, currency, useLocale());
+  if (taxMode === "exclusive") return <Total label={t("orders.tax")}>{amount}</Total>;
+  if (tax === 0) return null;
+  return (
+    <div className="text-muted text-right">
+      <dt className="sr-only">{t("orders.tax")}</dt>
+      <dd>{t("orders.taxIncluded", { amount })}</dd>
+    </div>
+  );
+}
+
 export function Totals({ sale, children }: { sale: Sale; children?: ReactNode }) {
   const { t } = useTranslation();
   const locale = useLocale();
@@ -75,7 +90,7 @@ export function Totals({ sale, children }: { sale: Sale; children?: ReactNode })
   );
 }
 
-export function RefundProgress({ sale }: { sale: Sale }) {
+function RefundStatus({ sale }: { sale: Sale }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const { balance, currency } = sale;
@@ -95,17 +110,26 @@ export function RefundProgress({ sale }: { sale: Sale }) {
         {t("orders.refund.applying")}
       </output>
     );
-  if (balance.failed)
-    return (
-      <p className="bg-beak-wash rounded-xl p-4 text-pretty">
-        {t(refundSentBack(balance) ? "orders.refund.sentBack" : "orders.refund.problem.failed")}
-      </p>
-    );
   if (balance.overturned)
     return (
       <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t("orders.refund.overturned")}</p>
     );
   return null;
+}
+
+export function RefundProgress({ sale }: { sale: Sale }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <RefundStatus sale={sale} />
+      {sale.balance &&
+        refundWarnings(sale.balance).map((warning) => (
+          <p key={warning} className="bg-beak-wash rounded-xl p-4 text-pretty">
+            {t(warning)}
+          </p>
+        ))}
+    </>
+  );
 }
 
 export function RefundLabel({ balance, currency }: { balance: RefundBalance; currency: string }) {
@@ -116,6 +140,7 @@ export function RefundLabel({ balance, currency }: { balance: RefundBalance; cur
     if (balance.disputed) return t("orders.refund.dispute.pending");
     if (balance.pending) return t("orders.refund.pending", { amount: money(balance.pending) });
     if (balance.applying) return t("orders.refund.updating");
+    if (balance.unconfirmed) return t("orders.refund.unconfirmedLabel");
     if (balance.failed) return t("orders.refund.failed");
     if (balance.overturned) return t("orders.refund.dispute.overturned");
     if (balance.full) return t("orders.refundedFull");
@@ -142,7 +167,9 @@ export function Refunds({ sale }: { sale: Sale }) {
               <p className="font-medium">
                 {status === "succeeded" && !applied
                   ? t("orders.refund.updating")
-                  : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
+                  : kind === "refund" && status === "failed" && !refundId
+                    ? t("orders.refund.state.unconfirmed")
+                    : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
               </p>
               <time className="text-muted text-sm" dateTime={new Date(createdAt).toISOString()}>
                 {formatMoment(createdAt, locale, "medium")}

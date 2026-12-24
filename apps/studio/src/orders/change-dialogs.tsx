@@ -153,14 +153,15 @@ type ConfirmDialogProps = ChangeDialogProps & { action: "collect" | "deliver" | 
 export function ConfirmDialog({ order, action, onClose }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const change = useChange({ order, onClose });
-  const { orderId, revision } = change.order;
+  const { orderId, revision, terms } = change.order;
+  const restocks = action === "cancel" && terms.stockedBy !== null;
   return (
     <Dialog
       open
       modal="alert"
       onClose={onClose}
       title={t(`orders.${action}.title`)}
-      description={t(`orders.${action}.help`)}
+      description={t(restocks ? "orders.cancel.stockedHelp" : `orders.${action}.help`)}
     >
       {change.problem && (
         <div className="mt-5">

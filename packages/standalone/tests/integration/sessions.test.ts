@@ -146,11 +146,13 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
   };
 }
 
+const tax = { mode: "inclusive", rates: { standard: 2000 } } as const;
 const offers = {
   audio: {
     title: "Harbour Loop",
     amount: 800,
     currency: "GBP",
+    taxClass: "standard",
     fulfilment: { kind: "access", resource: "harbour-loop" },
   },
 } as const;
@@ -164,6 +166,7 @@ async function audioShop(context: TestContext) {
       presentation: "hosted",
       returnPath: "/checkout",
       offers,
+      tax,
     },
   });
   const { PAKSHI } = await runtime.getBindings<{ PAKSHI: ModuleBinding }>("site");
@@ -200,7 +203,7 @@ await test("a support reference preserves the denied visit when the recipient's 
     .client(connect(PAKSHI, "auth", { cookie }))
     .currentUser();
   assert.ok(recipient);
-  const checkout = await payments({ offers })
+  const checkout = await payments({ offers, tax })
     .client(connect(PAKSHI, "payments", { cookie }))
     .start({ offer: "audio", recipient, idempotencyKey: randomUUID() });
   assert.ok(checkout.status === "ready" && checkout.action.kind === "hosted");

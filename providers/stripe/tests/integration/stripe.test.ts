@@ -440,6 +440,15 @@ it("does not refund a different checkout or replay an old refund", async () => {
   expect(submitted).toEqual([]);
 });
 
+it("ends an old refund that Stripe has no record of", async () => {
+  const { provider, responses, submitted } = testAccount();
+  if (!provider.refunds) throw new Error("Missing Stripe refunds.");
+  responses.set("/v1/refunds", list({ ...pendingRefund, metadata: { refund_reference: "other" } }));
+  const old = { ...refund, createdAt: Date.now() - 86_400_000 };
+  expect(await provider.refunds.start(old)).toEqual({ status: "rejected" });
+  expect(submitted).toEqual([]);
+});
+
 it("does not advertise refunds without explicit account support", () => {
   expect(stripeProvider({ ...config, enableRefunds: false }).refunds).toBeUndefined();
 });

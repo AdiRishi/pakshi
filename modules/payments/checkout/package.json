@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@pakshi/payment-service": "workspace:*",
+    "@repo/quotes": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

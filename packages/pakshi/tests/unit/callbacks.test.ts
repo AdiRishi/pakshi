@@ -47,7 +47,8 @@ const env = {
 const at = "2027-01-04T09:00:00.000Z";
 
 await test("each handler gets what the Runtime sent, with dates restored", async () => {
-  const checkout = { id: "c1", offer: "walk", recipientId: "mara", resources: ["harbour"] };
+  const items = [{ offer: "walk", quantity: 1 }];
+  const checkout = { id: "c1", items, recipientId: "mara", resources: ["harbour"] };
   await runSiteCall(config, env, {
     handler: "event:checkout.paid",
     input: { id: "job-1", attempt: 2, payload: checkout },

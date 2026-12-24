@@ -133,3 +133,37 @@ it.effect("returns restock only the physical quantities received, once per accep
     ]);
   }),
 );
+
+it.effect(
+  "goods that come back while the shop is switched off return to stock once it is back",
+  () =>
+    Effect.gen(function* () {
+      const { orders, restored } = yield* withStock;
+      const placed = yield* place(orders, parcel);
+      const without = yield* setup;
+      const cancelled = yield* update(without, { ...edit(placed), action: "cancel" });
+      expect(cancelled).toMatchObject({ status: "cancelled", stockPending: true });
+      yield* orders.drain();
+      expect(restored()).toMatchObject([
+        {
+          reference: "quote-7",
+          lines: [
+            { variantId: "map", quantity: 2 },
+            { variantId: "guide", quantity: 1 },
+          ],
+        },
+      ]);
+    }),
+);
+
+it.effect("a full refund while the shop is switched off returns the goods once it is back", () =>
+  Effect.gen(function* () {
+    const { orders, restored } = yield* withStock;
+    const without = yield* setup;
+    yield* place(without, parcel);
+    const { terms: _, ...payment } = parcel;
+    yield* without.onRefund({ ...payment, refundId: "all", refunded: parcel.amount });
+    yield* orders.drain();
+    expect(restored()).toHaveLength(1);
+  }),
+);

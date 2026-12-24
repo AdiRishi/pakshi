@@ -1,270 +1,195 @@
-import type { AcceptResult } from "@pakshi/commerce-runtime";
 import type { PaymentPresentation } from "@pakshi/payment-service";
 import {
-  Offer,
-  type Attempt,
-  type CheckoutOffer,
   Terms,
-  decodeInput,
-  type CheckoutInput,
+  type Attempt,
   type CheckoutResult,
   type CheckoutStatus,
+  type Confirmation,
+  type Offer,
+  type OfferTax,
   type PurchaseKey,
 } from "@repo/checkout";
-import { Clock, DateTime, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 
-import { fulfilment, type CheckoutModules, type FulfilmentOptions } from "./fulfilment.js";
-import { paymentRuntime, type Payments, type PaymentsOptions } from "./payments.js";
+import type { Database } from "./checkouts.js";
+import { fulfilment, type FulfilmentModules } from "./fulfilment.js";
+import { offerQuotes, sameSelection, type Selection } from "./offers.js";
+import { paidEvents, type EnqueuePaid } from "./paid-events.js";
+import { paymentRuntime, type PaymentsOptions } from "./payments.js";
+import type { QuoteClaim, QuoteSources } from "./sources.js";
+import { staffPayments } from "./staff.js";
 
-export type { CheckoutPaid } from "./paid-events.js";
-
-const name = Schema.NonEmptyString.check(Schema.isTrimmed());
-const label = name.check(Schema.isMaxLength(256));
-export type { CheckoutOffer } from "@repo/checkout";
-const validOffer = Schema.is(Offer);
-const validName = Schema.is(name);
-const validLabel = Schema.is(label);
 const validPresentation = Schema.is(Terms.fields.presentation);
+const validKey = Schema.is(Schema.NonEmptyString.check(Schema.isTrimmed()));
 
 export interface CheckoutOptions
-  extends Pick<PaymentsOptions, "provider" | "previousProviders">, FulfilmentOptions {
-  readonly offers: Readonly<Record<string, CheckoutOffer>>;
+  extends Pick<PaymentsOptions, "provider" | "previousProviders">, FulfilmentModules {
+  readonly db: Database;
   readonly returnOrigin: string;
   readonly presentation?: PaymentPresentation;
+  readonly offers?: Readonly<Record<string, Offer>>;
+  readonly tax?: OfferTax;
+  /** The modules that price other sales, by the name each checkout saves. */
+  readonly sources?: QuoteSources;
+  readonly enqueuePaid?: EnqueuePaid;
 }
 
-export interface StartCheckout extends PurchaseKey {
-  readonly offer: string;
+export interface StartCheckout extends PurchaseKey, Selection {
+  readonly customerId?: string;
   readonly presentation?: PaymentPresentation;
-  readonly recipientId?: string;
-  readonly subscriberId?: string;
-  /** The first checkout ID for a later paid period of the same membership. */
-  readonly agreementId?: string;
 }
-
-export type ConfirmQuote = Parameters<CheckoutModules["commerce"]["accept"]>[0] & {
+export interface ConfirmQuote extends QuoteClaim {
+  readonly source: string;
   readonly presentation?: PaymentPresentation;
-};
+}
+export type CheckoutKey = PurchaseKey | Pick<ConfirmQuote, "source" | "buyer" | "quoteId">;
 
-export type Confirmation =
-  | CheckoutResult
-  | {
-      readonly status: "blocked";
-      readonly reason: Exclude<AcceptResult["status"], "accepted">;
-    };
+type Payments = ReturnType<typeof paymentRuntime>;
 
-type CheckoutKey = PurchaseKey | Pick<ConfirmQuote, "buyer" | "quoteId">;
-
-export interface Checkout
-  extends
-    CheckoutModules,
-    Pick<
-      Payments,
-      "initialize" | "status" | "webhook" | "drain" | "reconcile" | "refund" | "staff"
-    > {
+export interface Checkout extends Pick<
+  Payments,
+  "initialize" | "status" | "webhook" | "deliver" | "reconcile" | "refund"
+> {
+  /** Sells an offer that the site defines in code. */
   start(input: StartCheckout): Effect.Effect<CheckoutResult>;
+  /** Sells a quote that one of the sources priced. */
   confirm(input: ConfirmQuote): Effect.Effect<Confirmation>;
   recover(input: CheckoutKey): Effect.Effect<CheckoutStatus | null>;
-  /** Stop an unpaid checkout and free its basket. A payment that got there first still completes. */
+  /** Stop an unpaid checkout and free its goods. A payment that got there first still completes. */
   cancel(input: CheckoutKey): Effect.Effect<CheckoutStatus | null>;
+  /** Runs `deliver` after asking the merchants about open checkouts. Call it on a schedule. */
+  readonly drain: Payments["poll"];
+  readonly staff: ReturnType<typeof staffPayments>;
 }
 
-const directKey = ({ buyer, idempotencyKey }: PurchaseKey) => ({
-  buyer,
-  idempotencyKey: "direct:" + idempotencyKey,
-});
-const quoteKey = ({ buyer, quoteId }: ConfirmQuote) => ({
-  buyer,
-  idempotencyKey: "quote:" + quoteId,
-});
-
-const storedKey = (input: CheckoutKey) => ("quoteId" in input ? quoteKey(input) : directKey(input));
-
-function sameSelection(input: StartCheckout, terms: typeof Terms.Type) {
-  const item = terms.fulfilment;
-  return (
-    input.offer === terms.offer &&
-    (input.presentation === undefined || input.presentation === terms.presentation) &&
-    input.recipientId === (item.kind === "access" ? item.customerId : undefined) &&
-    input.subscriberId === (item.kind === "pass" ? item.customerId : undefined) &&
-    input.agreementId === (item.kind === "pass" ? item.agreementId : undefined)
-  );
+function storedKey(key: CheckoutKey): PurchaseKey {
+  const { buyer } = key;
+  const idempotencyKey =
+    "quoteId" in key ? `quote:${key.source}:${key.quoteId}` : "offer:" + key.idempotencyKey;
+  return { buyer, idempotencyKey };
 }
 
-export function makeCheckout(options: CheckoutOptions): Checkout {
-  const { offers, returnOrigin, presentation = "hosted" } = options;
-  const catalogue = new Map(Object.entries(offers));
+export function makeCheckout({
+  db,
+  provider,
+  previousProviders,
+  returnOrigin,
+  presentation = "hosted",
+  offers = {},
+  tax = { mode: "inclusive", rates: {} },
+  sources = {},
+  enqueuePaid,
+  ...modules
+}: CheckoutOptions): Checkout {
   const returnUrl = new URL(returnOrigin).href;
-  const { customers, access, subscriptions, commerce, orders, events, fulfil, onRefund } =
-    fulfilment(options);
-  const release = ({ buyer, terms: { fulfilment } }: Attempt, now: number) =>
-    fulfilment.kind === "order" && !fulfilment.collection
-      ? commerce.release({ buyer, quoteId: fulfilment.reference }, now)
-      : [];
-  const { payments, checkouts, attempt, resume } = paymentRuntime({
-    ...options,
-    fulfil,
-    onRefund,
-    review: commerce.review,
-    release,
+  const events = paidEvents(db, enqueuePaid);
+  const quoteOffer = offerQuotes({ offers, tax, subscriptions: modules.subscriptions });
+  const payments = paymentRuntime({
+    db,
+    provider,
+    previousProviders,
+    ...fulfilment({ db, sources, events, ...modules }),
+    release: ({ buyer, terms: { source, quote } }, now) =>
+      source === null ? [] : (sources[source]?.release({ buyer, quoteId: quote.id }, now) ?? null),
   });
-
-  const initialize = Effect.fnUntraced(function* () {
-    yield* customers.initialize();
-    yield* access.initialize();
-    yield* subscriptions.initialize();
-    yield* commerce.initialize();
-    yield* orders.initialize();
-    yield* payments.initialize();
-    yield* events.initialize();
-  });
-
-  const direct = Effect.fnUntraced(function* (
-    input: StartCheckout,
-    item: CheckoutOffer,
-    createdAt: number,
-  ): Effect.fn.Return<CheckoutInput["fulfilment"] | null> {
-    const rule = item.fulfilment;
-    switch (rule.kind) {
-      case "access":
-        return input.recipientId ? { ...rule, customerId: input.recipientId } : null;
-      case "order":
-        return {
-          kind: "order",
-          reference: "direct:" + input.offer,
-          collection: { title: item.title, label: rule.collection },
-        };
-      case "pass": {
-        const { subscriberId: customerId, agreementId } = input;
-        if (!customerId) return null;
-        const { plan, resources, periodMonths } = rule;
-        const startsAt =
-          agreementId === undefined
-            ? createdAt
-            : yield* subscriptions.renewalStart({ agreementId, customerId, plan });
-        if (startsAt === null) return null;
-        const date = DateTime.make(startsAt);
-        if (Option.isNone(date)) return null;
-        const endsAt = DateTime.toEpochMillis(DateTime.add(date.value, { months: periodMonths }));
-        return {
-          kind: "pass",
-          customerId,
-          plan,
-          resources,
-          startsAt,
-          endsAt,
-          ...(agreementId !== undefined && { agreementId }),
-        };
-      }
-    }
-  });
+  const { checkouts } = payments;
+  const saved = (key: PurchaseKey) => Effect.promise(() => checkouts.byKey(key));
 
   const start = Effect.fnUntraced(function* (
     input: StartCheckout,
   ): Effect.fn.Return<CheckoutResult> {
-    if (!validName(input.buyer) || !validName(input.idempotencyKey) || !validLabel(input.offer))
-      return { status: "invalid" };
-    const key = directKey(input);
-    let row = yield* Effect.promise(() => checkouts.byKey(key));
-    let fresh: Attempt | null = null;
-    if (!row) {
-      const item = catalogue.get(input.offer);
-      if (!validOffer(item)) return { status: "invalid" };
-      const createdAt = yield* Clock.currentTimeMillis;
-      const fulfilment = yield* direct(input, item, createdAt);
-      if (!fulfilment) return { status: "invalid" };
-      const terms = {
-        ...item,
-        offer: input.offer,
-        presentation: input.presentation ?? presentation,
-        fulfilment,
-        returnUrl,
-      };
-      const decoded = decodeInput({ ...key, ...terms });
-      if (Option.isNone(decoded) || !sameSelection(input, terms)) return { status: "invalid" };
-      const opened = yield* attempt(decoded.value, createdAt);
-      if (!opened) return { status: "unsupported" };
-      fresh = opened;
-      row = yield* Effect.promise(() => checkouts.insert(opened));
-    }
-    if (!row || !sameSelection(input, row.terms)) return { status: "conflict" };
-    return yield* resume(row, fresh);
-  });
-
-  const confirm = Effect.fnUntraced(function* (
-    input: ConfirmQuote,
-  ): Effect.fn.Return<Confirmation> {
-    const { presentation: requested, ...claim } = input;
+    const { buyer, idempotencyKey, customerId = null, presentation: requested } = input;
     const choice = requested ?? presentation;
-    if (!validPresentation(choice) || !validName(input.buyer) || !validLabel(input.quoteId))
+    if (!validKey(buyer) || !validKey(idempotencyKey) || !validPresentation(choice))
       return { status: "invalid" };
-    const key = quoteKey(input);
-    let row = yield* Effect.promise(() => checkouts.byKey(key));
+    const key = storedKey(input);
+    let row = yield* saved(key);
     let fresh: Attempt | null = null;
     if (!row) {
-      const review = yield* commerce.review(claim);
-      if (!review) return { status: "blocked", reason: "missing" };
-      const { terms: quote, customerId } = review;
-      if (
-        customerId !== (claim.customerId ?? null) ||
-        quote.recipientId !== (claim.recipientId ?? null)
-      )
-        return { status: "blocked", reason: "changed" };
-      fresh = yield* attempt({
-        ...key,
-        offer: "cart",
-        title: quote.lines[0].title,
-        amount: quote.amount,
-        currency: quote.currency,
-        presentation: choice,
-        returnUrl,
-        fulfilment: {
-          kind: "order",
-          reference: quote.id,
-          customerId,
-          recipientId: quote.recipientId,
-        },
-      });
-      if (!fresh) return { status: "unsupported" };
-      const accepted = yield* commerce.accept(claim, checkouts.reservation(fresh, "hold"));
-      if (accepted.status !== "accepted") return { status: "blocked", reason: accepted.status };
-      row = yield* Effect.promise(() => checkouts.byKey(key));
+      const now = yield* Clock.currentTimeMillis;
+      const quote = yield* quoteOffer(input, now);
+      if (!quote) return { status: "invalid" };
+      const terms = { source: null, quote, customerId, presentation: choice, returnUrl };
+      if (!sameSelection(input, terms)) return { status: "invalid" };
+      const attempt = payments.attempt(key, terms, now);
+      if (!attempt) return { status: "unsupported" };
+      fresh = attempt;
+      yield* Effect.promise(() => checkouts.reservation(attempt).run());
+      row = yield* saved(key);
     }
-    const order = row?.terms.fulfilment;
     if (
       !row ||
-      order?.kind !== "order" ||
-      order.reference !== claim.quoteId ||
-      (requested !== undefined && requested !== row.terms.presentation) ||
-      (claim.customerId !== undefined && claim.customerId !== order.customerId) ||
-      (claim.recipientId !== undefined && claim.recipientId !== order.recipientId)
+      !sameSelection(input, row.terms) ||
+      (requested !== undefined && requested !== row.terms.presentation)
     )
       return { status: "conflict" };
-    return yield* resume(row, fresh);
+    return yield* payments.resume(row, fresh);
   });
 
-  const drain = Effect.fnUntraced(function* () {
-    yield* payments.drain();
-    yield* orders.drain();
+  const confirm = Effect.fnUntraced(function* ({
+    source: name,
+    presentation: requested,
+    ...claim
+  }: ConfirmQuote): Effect.fn.Return<Confirmation> {
+    const choice = requested ?? presentation;
+    if (!validPresentation(choice)) return { status: "invalid" };
+    const { buyer, quoteId, customerId, recipientId } = claim;
+    const key = storedKey({ source: name, buyer, quoteId });
+    let row = yield* saved(key);
+    let fresh: Attempt | null = null;
+    if (!row) {
+      const source = sources[name];
+      if (!source) return { status: "blocked", reason: "unavailable" };
+      const review = yield* source.review(claim);
+      if (!review) return { status: "blocked", reason: "missing" };
+      const { terms: quote, customerId: owner } = review;
+      if (owner !== (customerId ?? null) || quote.recipientId !== (recipientId ?? null))
+        return { status: "blocked", reason: "changed" };
+      const terms = { source: name, quote, customerId: owner, presentation: choice, returnUrl };
+      fresh = payments.attempt(key, terms, yield* Clock.currentTimeMillis);
+      if (!fresh) return { status: "unsupported" };
+      const { status } = yield* source.accept(claim, checkouts.reservation(fresh));
+      if (status !== "accepted") return { status: "blocked", reason: status };
+      row = yield* saved(key);
+    }
+    if (
+      !row ||
+      (requested !== undefined && requested !== row.terms.presentation) ||
+      (customerId !== undefined && customerId !== row.terms.customerId) ||
+      (recipientId !== undefined && recipientId !== row.terms.quote.recipientId)
+    )
+      return { status: "conflict" };
+    return yield* payments.resume(row, fresh);
+  });
+
+  const recover = Effect.fnUntraced(function* (key: CheckoutKey) {
+    const row = yield* saved(storedKey(key));
+    return row && (yield* payments.resume(row, null));
+  });
+
+  const cancel = Effect.fnUntraced(function* (key: CheckoutKey) {
+    const row = yield* saved(storedKey(key));
+    return row && (yield* payments.cancel(row));
+  });
+
+  const deliver = Effect.fnUntraced(function* () {
+    yield* payments.deliver();
+    if (modules.orders) yield* modules.orders.drain();
     yield* events.drain();
   });
 
   return {
-    customers,
-    access,
-    subscriptions,
-    commerce,
-    orders,
-    initialize,
+    initialize: () => Effect.andThen(payments.initialize(), events.initialize()),
     start,
     confirm,
-    drain,
+    recover,
+    cancel,
+    deliver,
+    drain: () => Effect.andThen(payments.poll(), deliver()),
     status: payments.status,
-    recover: (input) => payments.recover(storedKey(input)),
-    cancel: (input) => payments.cancel(storedKey(input)),
-    reconcile: payments.reconcile,
     webhook: payments.webhook,
+    reconcile: payments.reconcile,
     refund: payments.refund,
-    staff: payments.staff,
+    staff: staffPayments(db, sources),
   };
 }

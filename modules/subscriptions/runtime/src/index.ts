@@ -16,21 +16,18 @@ export interface PaidPeriod extends Omit<MembershipPeriod, "agreementId"> {
   readonly checkoutOpenedAt?: number;
   readonly plan: string;
   /** Resources agreed at checkout, even if the plan has since changed. */
-  readonly resources?: readonly string[];
+  readonly resources: readonly string[];
 }
 
 interface SubscriptionOptions {
   db: D1Database;
   customers: Pick<Customers, "lookup">;
   access: MembershipGrants;
-  plans: Readonly<Record<string, readonly string[]>>;
 }
 
 const isMillis = Schema.is(Schema.Natural);
 
-export function makeSubscriptions({ db, customers, access, plans }: SubscriptionOptions) {
-  const resources = new Map(Object.entries(plans));
-
+export function makeSubscriptions({ db, customers, access }: SubscriptionOptions) {
   const initialize = () =>
     Effect.asVoid(
       Effect.promise(() =>
@@ -72,15 +69,10 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
         WHERE checkout_id = ? AND agreement_id = ? AND customer_id = ? AND plan = ?
           AND starts_at = ? AND ends_at = ?`)
       .bind(checkoutId, agreementId, customerId, plan, startsAt, endsAt);
-    const included = input.resources ?? resources.get(plan);
     const grant =
       refundedAt !== null
         ? access.refund(period, refundedAt)
-        : included && access.grant(period, included);
-    if (!grant) {
-      if (yield* Effect.promise(() => saved.first())) return;
-      return yield* Effect.fail("The membership plan is unavailable.");
-    }
+        : access.grant(period, input.resources);
 
     const [, , , match] = yield* Effect.promise(() =>
       db.batch([
@@ -96,7 +88,9 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
             SELECT ?1, agreement_id, ?2, ?3, ?4 FROM subscription_agreements
             WHERE agreement_id = ?5 AND customer_id = ?6 AND plan = ?7
               AND (?4 IS NOT NULL OR (cancelled_at IS NULL AND
-                (non_renewing_at IS NULL OR non_renewing_at >= ?8)))
+                (non_renewing_at IS NULL OR non_renewing_at >= ?8) AND NOT EXISTS (
+                  SELECT 1 FROM subscription_periods WHERE agreement_id = ?5 AND starts_at = ?2
+                    AND checkout_id != ?1 AND refunded_at IS NULL)))
             ON CONFLICT(checkout_id) DO UPDATE SET refunded_at = excluded.refunded_at
             WHERE excluded.refunded_at IS NOT NULL AND refunded_at IS NULL
               AND agreement_id = excluded.agreement_id

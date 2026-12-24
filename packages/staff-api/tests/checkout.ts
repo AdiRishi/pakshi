@@ -1,5 +1,6 @@
-import { makeCheckout, type Checkout, type Confirmation } from "@pakshi/payments-runtime/checkout";
+import type { Confirmation } from "@pakshi/payments-runtime";
 import type { Permission, StaffClient } from "@pakshi/staff";
+import { openShop, type Shop } from "@repo/store-fixture";
 import { makeTestPayments, type TestPaymentsOptions } from "@repo/test-payments";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -23,26 +24,28 @@ export async function shop(
     settings,
   });
   await merchant.initialize();
-  const checkout = makeCheckout({
+  const checkout = await openShop({
     db: env.DB,
     returnOrigin: siteOrigin + "/thanks",
     provider: merchant.provider,
+    tax: { mode: "inclusive", rates: { standard: 2000 } },
     offers: {
       map: {
         title: "Printed map",
         amount: 500,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: { kind: "order", collection: "Clock tower" },
       },
       audio: {
         title: "Harbour Loop",
         amount: 800,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: { kind: "access", resource: "loop" },
       },
     },
   });
-  await Effect.runPromise(checkout.initialize());
   const api = await studio(
     {
       orders: checkout.orders,
@@ -53,7 +56,7 @@ export async function shop(
     permissions,
   );
 
-  const notify = (event: Parameters<Checkout["webhook"]>[0]) =>
+  const notify = (event: Parameters<Shop["webhook"]>[0]) =>
     Effect.runPromise(checkout.webhook(event));
   async function pay(result: Confirmation) {
     assert(result.status === "ready" && result.action.kind === "hosted");
@@ -76,7 +79,7 @@ export async function shop(
   return { checkout, api, pay, settle };
 }
 
-export async function mixedCart(checkout: Checkout, api: StaffClient, credit: number) {
+export async function mixedCart(checkout: Shop, api: StaffClient, credit: number) {
   const { commerce } = api;
   const create = (idempotencyKey: string) => ({ idempotencyKey, revision: null });
   const market = { market: "uk", currency: "GBP" };
@@ -155,5 +158,6 @@ export async function mixedCart(checkout: Checkout, api: StaffClient, credit: nu
   const recipientId = await Effect.runPromise(checkout.customers.resolve("kim"));
   const plan = await Effect.runPromise(site.prepare({ ...cart, recipientId }));
   assert(plan.status === "ready");
-  return Effect.runPromise(checkout.confirm({ buyer, quoteId: plan.quote.id, recipientId }));
+  const quote = { source: "commerce", quoteId: plan.quote.id };
+  return Effect.runPromise(checkout.confirm({ ...quote, buyer, recipientId }));
 }

@@ -18,15 +18,15 @@ For first access, run `pnpm dev --owner` with the owner's email address. Give th
 
 Read the collections in `src/collections` and the enabled locales in `pakshi.config.ts`. Use Studio for editorial changes. Check `/en/walks` and `/fr/walks` after publishing. Preview links grant access to a private revision. Keep them out of logs.
 
-## Change the audio walks and offers
+## Change the audio walks and prices
 
-`src/offers.ts` sets each price and what the buyer receives. `src/audio-walks.ts` lists the stops and the listening notes in both languages. Each recording's address uses the stop's position, so add new stops at the end of a walk. Keep the stop IDs, because saved journals refer to them.
+The library pass is an offer in `src/offers.ts`, with its price and VAT rate. Everything else is a product in the shop. Sell each thing one way, so it has one price. `src/audio-walks.ts` names the shop variant that sells a walk on its own. It also lists the stops and the listening notes in both languages. Each recording's address uses the stop's position, so add new stops at the end of a walk. Keep the stop IDs, because saved journals refer to them.
 
-Products, stock, delivery methods, discounts, and gift cards belong to the shop. Change them in Studio.
+Products, prices, stock, delivery methods, discounts, and gift cards belong to the shop. Change them in Studio.
 
 A purchase keeps one key in `src/purchase-log.ts` until it is paid or expires. Keep that rule when you change a buy button. A second key can charge the buyer twice.
 
-Signing in changes the buyer from the guest to the account. `context.site` acts for the account when there is one. `context.guestSite` always acts for the guest. The printed map uses the guest, and a guest's basket moves to the account at sign-in.
+Signing in changes the buyer from the guest to the account. `context.site` acts for the account when there is one. `context.guestSite` always acts for the guest. A guest's basket moves to the account at sign-in.
 
 ## Verify visitor sign-in
 

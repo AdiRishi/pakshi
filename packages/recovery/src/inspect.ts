@@ -55,7 +55,6 @@ export async function inspectDeployment(options: Inspection) {
       payments: present,
       access: present,
       reports: present,
-      quotes: present,
     }),
     `SELECT
        count(*) FILTER (WHERE name='forms_submissions') AS submissions,
@@ -64,8 +63,7 @@ export async function inspectDeployment(options: Inspection) {
        count(*) FILTER (WHERE name='forms_webhook_deliveries') AS webhook,
        count(*) FILTER (WHERE name='payments_checkouts') AS payments,
        count(*) FILTER (WHERE name IN ('customers', 'access_purchases', 'access_memberships')) = 3 AS access,
-       count(*) FILTER (WHERE name='access_reports') AS reports,
-       count(*) FILTER (WHERE name='commerce_quotes') AS quotes
+       count(*) FILTER (WHERE name='access_reports') AS reports
      FROM sqlite_schema WHERE type='table'`,
   );
   const email = deliveries(tables.email ? "email_deliveries" : null);

@@ -1,6 +1,9 @@
-import type { CheckoutResult, CheckoutStatus } from "@repo/checkout/types";
 import type {
-  AcceptResult,
+  CheckoutResult,
+  CheckoutStatus,
+  Confirmation as Confirmed,
+} from "@repo/checkout/types";
+import type {
   Cart,
   CartQuery,
   Catalogue,
@@ -19,10 +22,7 @@ export type { CheckoutResult, CheckoutStatus } from "@repo/checkout/types";
 
 type Operation<Input, Result> = { input: Input; result: Result };
 type Unauthenticated = { readonly status: "forbidden" };
-export type Confirmation =
-  | CheckoutResult
-  | Unauthenticated
-  | { readonly status: "blocked"; readonly reason: Exclude<AcceptResult["status"], "accepted"> };
+export type Confirmation = Confirmed | Unauthenticated;
 export type Pass = Omit<Membership, "customerId">;
 
 export type CheckoutOperations = {

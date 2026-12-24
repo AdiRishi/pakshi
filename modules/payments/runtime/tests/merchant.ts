@@ -8,10 +8,7 @@ import type {
   PaymentSession,
   RefundRequest,
 } from "@pakshi/payment-service";
-import { env } from "cloudflare:workers";
-import { Effect, Equal } from "effect";
-
-import * as Payments from "../src/index.ts";
+import { Equal } from "effect";
 
 declare global {
   namespace Cloudflare {
@@ -20,18 +17,6 @@ declare global {
     }
   }
 }
-
-export const audio = {
-  buyer: "user:alex",
-  idempotencyKey: "purchase-42",
-  offer: "harbour-audio",
-  title: "Harbour Loop",
-  amount: 800,
-  currency: "GBP",
-  presentation: "hosted",
-  returnUrl: "https://walks.example/thank-you",
-  fulfilment: { kind: "access", customerId: "kim", resource: "harbour-loop" },
-} satisfies Payments.CheckoutInput;
 
 export class Merchant implements PaymentProvider {
   readonly provider = "simulated";
@@ -192,38 +177,3 @@ export class RefundingMerchant extends Merchant {
     return this.announce({ paymentId });
   }
 }
-
-type FixtureOptions = Partial<Pick<Payments.PaymentsOptions, "fulfil" | "onRefund">> & {
-  provider?: Merchant;
-};
-
-export const setup = Effect.fnUntraced(function* (options: FixtureOptions = {}) {
-  const merchant = options.provider ?? new Merchant();
-  const grants = new Map<string, Payments.PaidCheckout>();
-  const reversals = new Map<string, Payments.RefundedCheckout>();
-  const config: Payments.PaymentsOptions = {
-    db: env.DB,
-    provider: merchant,
-    fulfil: (checkout) =>
-      Effect.sync(() => {
-        grants.set(checkout.checkoutId, checkout);
-      }),
-    onRefund: (refund) =>
-      Effect.sync(() => {
-        reversals.set(refund.refundId, refund);
-      }),
-    ...options,
-  };
-  const payments = Payments.makePayments(config);
-  yield* payments.initialize();
-  return { merchant, grants, reversals, config, payments };
-});
-
-export const open = Effect.fnUntraced(function* (
-  payments: ReturnType<typeof Payments.makePayments>,
-  input: Payments.CheckoutInput = audio,
-) {
-  const result = yield* payments.start(input);
-  if (result.status !== "ready") throw new Error(result.status);
-  return result;
-});

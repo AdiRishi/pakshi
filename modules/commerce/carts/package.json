@@ -13,6 +13,7 @@
     "@repo/commerce-contract": "workspace:*",
     "@repo/fulfilment": "workspace:*",
     "@repo/product-catalogue": "workspace:*",
+    "@repo/quotes": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

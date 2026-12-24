@@ -107,11 +107,13 @@ test("a standalone Runtime that sells opens checkout on the staff address", asyn
         id: "payments",
         presentation: "hosted",
         returnPath: "/orders",
+        tax: { mode: "inclusive", rates: { zero: 0 } },
         offers: {
           map: {
             title: "Map",
             amount: 500,
             currency: "GBP",
+            taxClass: "zero",
             fulfilment: { kind: "order", collection: "Ferry" },
           },
         },

@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import type { Purchase } from "@pakshi/access-service";
 import { makeCustomers } from "@pakshi/customers-runtime";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -20,7 +21,11 @@ const setup = Effect.gen(function* () {
   yield* customers.initialize();
   yield* access.initialize();
   const customerId = yield* customers.resolve("listener");
-  const purchase = { checkoutId: "audio-1", customerId, resource: "harbour-loop" };
+  const purchase: Purchase = {
+    checkoutId: "audio-1",
+    customerId,
+    resources: ["harbour-loop"],
+  };
   return { customers, purchase, ...access };
 });
 
@@ -28,11 +33,11 @@ it.effect("returns only resources owned by this account, including on a large li
   Effect.gen(function* () {
     const { read, purchases, customers, purchase } = yield* setup;
     yield* purchases.fulfil(purchase);
-    yield* purchases.fulfil({ ...purchase, checkoutId: "audio-2", resource: "hills" });
+    yield* purchases.fulfil({ ...purchase, checkoutId: "audio-2", resources: ["hills"] });
     yield* purchases.fulfil({
       checkoutId: "audio-3",
       customerId: yield* customers.resolve("other"),
-      resource: "headland",
+      resources: ["headland"],
     });
 
     const page = Array.from({ length: 120 }, (_, index) => `walk-${index}`);
@@ -88,7 +93,7 @@ it.effect("a reused checkout cannot transfer a purchase or refund a different re
     const other = yield* customers.resolve("other");
     yield* purchases.fulfil(purchase);
     const transfer = yield* Effect.result(purchases.fulfil({ ...purchase, customerId: other }));
-    const refund = yield* Effect.result(purchases.refund({ ...purchase, resource: "hills" }));
+    const refund = yield* Effect.result(purchases.refund({ ...purchase, resources: ["hills"] }));
     expect(Result.isFailure(transfer)).toBe(true);
     expect(Result.isFailure(refund)).toBe(true);
     expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop"]));

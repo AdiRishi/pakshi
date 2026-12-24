@@ -37,6 +37,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/payment-service": "workspace:*",
     "@pakshi/staff": "workspace:*",
+    "@repo/store-fixture": "workspace:*",
     "@repo/test-payments": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

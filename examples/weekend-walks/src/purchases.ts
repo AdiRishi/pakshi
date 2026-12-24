@@ -25,34 +25,16 @@ function outcome(result: Confirmation) {
   return "checkoutId" in result ? progress(result) : result;
 }
 
-const purchase = { idempotencyKey: z.uuidv4() };
-
-export const startPurchase = createServerFn({ method: "POST" })
-  .validator(
-    z.discriminatedUnion("offer", [
-      z.object({ ...purchase, offer: z.literal("harbour-audio") }),
-      z.object({
-        ...purchase,
-        offer: z.literal("library-monthly"),
-        agreementId: z.string().min(1).optional(),
-      }),
-      z.object({ ...purchase, offer: z.literal("printed-map") }),
-    ]),
-  )
-  .handler(async ({ context: { site, guestSite }, data }) => {
-    // Signing in changes the buyer, and a retry only finds the purchase it repeats for the same one.
-    if (data.offer === "printed-map") return outcome(await guestSite.checkout.start(data));
-    const user = await site.auth.currentUser();
-    if (!user) return { status: "forbidden" } as const;
-    const { offer, idempotencyKey } = data;
-    if (offer === "harbour-audio")
-      return outcome(await site.checkout.start({ offer, idempotencyKey, recipient: user }));
-    const { agreementId } = data;
+export const startPass = createServerFn({ method: "POST" })
+  .validator(z.object({ idempotencyKey: z.uuidv4(), agreementId: z.string().min(1).optional() }))
+  .handler(async ({ context: { site }, data: { idempotencyKey, agreementId } }) => {
+    const subscriber = await site.auth.currentUser();
+    if (!subscriber) return { status: "forbidden" } as const;
     return outcome(
       await site.checkout.start({
-        offer,
+        offer: "library-monthly",
         idempotencyKey,
-        subscriber: user,
+        subscriber,
         ...(agreementId && { agreementId }),
       }),
     );

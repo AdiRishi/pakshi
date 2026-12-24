@@ -4,8 +4,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./dist/index.js",
-    "./checkout": "./dist/checkout.js"
+    ".": "./dist/index.js"
   },
   "publishConfig": {
     "access": "public",
@@ -19,19 +18,22 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@pakshi/access-runtime": "workspace:*",
-    "@pakshi/commerce-runtime": "workspace:*",
-    "@pakshi/customers-runtime": "workspace:*",
-    "@pakshi/orders-runtime": "workspace:*",
+    "@pakshi/access-service": "workspace:*",
     "@pakshi/payment-service": "workspace:*",
-    "@pakshi/subscriptions-runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
+    "@pakshi/access-runtime": "workspace:*",
+    "@pakshi/commerce-runtime": "workspace:*",
+    "@pakshi/customers-runtime": "workspace:*",
+    "@pakshi/orders-runtime": "workspace:*",
+    "@pakshi/subscriptions-runtime": "workspace:*",
     "@repo/checkout": "workspace:*",
+    "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/quotes": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",
