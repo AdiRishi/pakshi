@@ -25,7 +25,6 @@ import { buildsBucket, placeholderScript, runtimeName, standaloneWorkers } from 
 /** What standalone's other commands need beside a release. */
 export interface StandaloneHost extends HostnameHost {
   readonly auth: CloudflareAuth;
-  deleteDatabase(): Promise<void>;
 }
 export type OpenHost = (target: Target) => Promise<StandaloneHost>;
 

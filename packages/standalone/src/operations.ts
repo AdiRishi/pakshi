@@ -1,11 +1,11 @@
 import {
   attempt,
   checkTarget,
+  destroySite,
   hostnames as shared,
   issuePasswordReset,
   loadBuild,
   openLive,
-  openSession,
   run,
   storage,
   type Target,
@@ -123,25 +123,10 @@ export async function pull(
   return { buildId };
 }
 
-/** Deletes the site with its data. Repeating an interrupted call finishes it. */
-export function destroy(target: Target, openHost: OpenHost = cloudflareHost) {
-  return run(
-    Effect.gen(function* () {
-      const { host, stack } = yield* openSession(target, openHost, "existing");
-      const existing = yield* stack.created;
-      // A deployment that found a name taken has created only some of these.
-      const stored = ["Data", "Builds", "Files"].filter((id) => existing.includes(id));
-      const emptied = { forceDestroy: true };
-      if (stored.length)
-        yield* stack.apply(
-          Effect.andThen(storage(target.name, emptied), builds(target.name, emptied)),
-          stored,
-        );
-      yield* stack.destroy;
-      yield* attempt(() => host.deleteDatabase());
-    }),
-  );
-}
+export const destroy = (target: Target, openHost: OpenHost = cloudflareHost) =>
+  destroySite(target, openHost, {
+    stored: (name, options) => Effect.andThen(storage(name, options), builds(name, options)),
+  });
 
 type Hostname = Target & { hostname: string };
 

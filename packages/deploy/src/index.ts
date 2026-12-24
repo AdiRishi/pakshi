@@ -1,6 +1,7 @@
 export { originOf, syncAddresses, type Addresses } from "./addresses.ts";
 export { attempt, DeploymentError } from "./attempt.ts";
 export { loadBuild } from "./builds.ts";
+export { destroySite } from "./destroy.ts";
 export {
   secrets,
   storage,
