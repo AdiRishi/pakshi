@@ -13,24 +13,29 @@ Weekend Walks already has [sign-in for group bookings](/group-walks#give-groups-
 
 The agent adds Payments and Access. Payments provides Checkout. Access records who can play the recording and why. The club can sell the recording without a cart or inventory.
 
-The agent defines an offer for the recording. In this pseudocode, `harbour-audio` identifies the offer and `harbour-loop` identifies the resource it unlocks.
+The agent defines an offer for the recording. `harbour-audio` identifies the offer and `harbour-loop` identifies the resource it unlocks.
 
 ```ts title="The club's first offer"
 const offers = {
 	"harbour-audio": {
-		price: { amount: 800, currency: "GBP" },
+		title: "Harbour Loop audio walk",
+		amount: 800,
+		currency: "GBP",
+		taxClass: "standard",
 		fulfilment: personalAccess("harbour-loop"),
 	},
 }
 
+const tax = { mode: "inclusive", rates: { standard: 2000 } }
+
 const modules = {
 	...existingModules,
 	access: access(),
-	checkout: checkout({ offers }),
+	checkout: checkout({ offers, tax }),
 }
 ```
 
-The site shows **Buy for £8**. The offer stores the amount in pence. When the listener chooses to buy, the site creates a purchase ID and keeps it across retries.
+The site shows **Buy for £8**. The offer stores the amount in pence. The price already includes 20% VAT. When the listener chooses to buy, the site creates a purchase ID and keeps it across retries.
 
 ```ts title="Start checkout on the server"
 const checkout = await site.checkout.start({
@@ -134,7 +139,7 @@ Access keeps the two grants separate. Subscriptions can withdraw the membership 
 
 ## Add a printed map
 
-The club starts selling folded maps at the meeting point. A visitor can order one for collection without creating an account. This offer requires Orders. It has no audio recipient.
+The club starts selling folded maps at the meeting point. A visitor can order one for collection without creating an account. This offer requires Orders. It has no audio recipient. Without Orders, the build stops and names both the offer and the missing module.
 
 ```ts title="Order a map for collection"
 await site.checkout.start({
@@ -143,7 +148,7 @@ await site.checkout.start({
 })
 ```
 
-Only when visitors want to buy a map and the audio together does the club need a cart. At that point the agent adds Commerce. The cart contents can change while the site is running, so the agent asks Checkout [what the cart needs](/capabilities/checkout#sell-a-cart) before showing a final price.
+Only when visitors want to buy a map and the audio together does the club need a cart. At that point the agent adds Commerce. The club enters both as [products](/capabilities/checkout#choose-an-offer-or-a-product) in Studio, and the agent deletes their offers so each has one price. The library pass has no stock and nobody buys it with a map, so it stays an offer. The cart contents can change while the site is running, so the agent asks Checkout [what the cart needs](/capabilities/checkout#sell-a-cart) before showing a final price.
 
 ## A different agent takes over
 

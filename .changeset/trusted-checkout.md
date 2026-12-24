@@ -7,4 +7,4 @@
 "@pakshi/subscriptions-runtime": minor
 ---
 
-Use `makeCheckout` from `@pakshi/payments-runtime/checkout` for recordings, membership periods, collection orders, and mixed carts. Checkout saves the agreed terms, retries fulfilment and event delivery separately, and reverses grants and gift credit on full refunds. Goods that left the shop only return to stock after staff record a return. Orders and Payments now accept confirmed gift-only sales.
+Use `makeCheckout` from `@pakshi/payments-runtime` for recordings, membership periods, collection orders, and mixed carts. Checkout saves the agreed terms, retries fulfilment and event delivery separately, and reverses grants and gift credit on full refunds. Goods that left the shop only return to stock after staff record a return. Orders and Payments now accept confirmed gift-only sales.

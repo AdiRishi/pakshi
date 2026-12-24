@@ -84,7 +84,7 @@ An adapter returns `rejected` only when the provider evaluated the request and c
 
 An open payment page holds stock, gift credit and the basket. Each checkout therefore has 35 minutes. Stripe requires at least 30 minutes on a new session, and the rest covers a retry after a lost reply.
 
-The Runtime closes the session when the time runs out. A buyer who returns to the basket can close it sooner with `site.checkout.cancel({ quoteId })`. Both paths ask the provider first. The database expires the checkout and releases its holds in one commit.
+The Runtime closes the session when the time runs out. A buyer who returns to the basket can close it sooner with `site.checkout.cancel({ quoteId })`. For an offer, pass its purchase key as `idempotencyKey`. Both paths ask the provider first. The database expires the checkout and releases its holds in one commit.
 
 | What the provider reports | What happens |
 | --- | --- |
