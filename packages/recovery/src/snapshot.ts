@@ -31,8 +31,6 @@ const checkoutModules = [
 export const checkoutTables = new Set(checkoutModules.flat());
 const allowed = new Set([...checkoutTables, "site_user", "site_two_factor"]);
 
-/** The Runtime's own releases, pending work and guests. */
-const coreModules = ["runtime", "jobs", "guests", "workflow"];
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
@@ -42,12 +40,20 @@ function owner(table: string) {
   return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
 }
 
-export function isBackupTable(name: string) {
+/** Also true for the Runtime's own tables, and for a module that a rollback has removed. */
+function isModuleTable(name: string) {
   const module = owner(name);
   return (
-    allowed.has(name) ||
-    (module !== undefined && !privateOwners.has(module) && !unported.has(module))
+    module !== undefined &&
+    module !== "sqlite" &&
+    !allowed.has(name) &&
+    !privateOwners.has(module) &&
+    !unported.has(module)
   );
+}
+
+export function isBackupTable(name: string) {
+  return allowed.has(name) || isModuleTable(name);
 }
 
 export function backupTables(
@@ -55,12 +61,7 @@ export function backupTables(
   format: 1 | 2 | 3 | 4 | 5,
   moduleTables: string[] = [],
 ) {
-  const tables: string[] = [];
-  const owners = new Set([
-    ...coreModules,
-    ...(config.modules ?? []).map(({ id }) => id.replaceAll("-", "")),
-  ]);
-  for (const name of moduleTables) if (owners.has(owner(name) ?? "")) tables.push(name);
+  const tables = moduleTables.filter(isModuleTable);
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_two_factor");

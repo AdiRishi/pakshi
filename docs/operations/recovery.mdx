@@ -125,7 +125,7 @@ The restore command creates an isolated local copy. It cannot rewind a productio
 
 ### Check checkout and store data
 
-Format 5 includes installed checkout tables even after a rollback hides the shop. Compare `counts` with the modules the site has used. Zero means the table was empty. A missing entry means the archive contains no evidence for that table. Older backups can lack checkout data even in format 5.
+A backup includes the tables of every module that the site has used, even after a rollback removes the module. That covers payments and the rest of the shop. It copies files only for the modules of the current release. Compare `counts` with the modules the site has used. Zero means the table was empty. A missing entry means the archive contains no evidence for that table. Older backups can lack checkout data even in format 5.
 
 | Check | Where to look |
 | --- | --- |
