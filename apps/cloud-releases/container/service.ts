@@ -7,9 +7,9 @@ import type { Deployment, ReleaseCommand, releaseSchema } from "@repo/cloud-cont
 import { DeploymentError, Replaced, type Change } from "@repo/deploy";
 import { decodeBuild } from "@repo/release-format";
 import { requireOwnModules } from "@repo/runtime-assembly";
-import type { z } from "zod";
+import { z } from "zod";
 
-import { findCommand, sendBackup, type Operations } from "./operations.ts";
+import { findCommand, read, sendBackup, type Operations } from "./operations.ts";
 import { InvalidRequest, readRequest } from "./protocol.ts";
 
 type Result = z.infer<typeof releaseSchema>;
@@ -21,6 +21,12 @@ export interface Project {
   /** Deploys the project and returns what the CLI shows at the end. */
   readonly release: (change: Change, report: (line: string) => void) => Promise<Result>;
   readonly operations: Operations;
+  /** Deletes the project. `settled` resolves once no release of it runs here any more. */
+  readonly destroy: (deletion: {
+    readonly by: string;
+    readonly settled: () => Promise<void>;
+    readonly report: (line: string) => void;
+  }) => Promise<void>;
 }
 
 type Send = (line: { progress: string } | { result: object } | { error: string }) => void;
@@ -63,11 +69,13 @@ function explain(error: Error) {
   return `The release service failed. If it happens again, give the operator of this Pakshi Cloud the ID ${id}.\n${outcome ?? "Run the command again."}`;
 }
 
+const deletionRequest = z.strictObject({ by: z.string() });
+
 /** A backup's database can take 20 minutes. */
 const longest = 30 * 60_000;
 
 /** Serves one project, and runs one of its releases at a time. Nothing else waits for those. */
-export function releaseServer({ project, internalName, release, operations }: Project) {
+export function releaseServer({ project, internalName, release, operations, destroy }: Project) {
   let last: Promise<void> = Promise.resolve();
   let waiting = 0;
   let requests = 0;
@@ -75,6 +83,9 @@ export function releaseServer({ project, internalName, release, operations }: Pr
   /** The last deployment whose end somebody has asked for. */
   let told: Deployment | null = null;
   let closing = false;
+  let deletion: { step: string; state: "running" | "done" | "failed"; work: Promise<void> } | null =
+    null;
+  const followers = new Set<Send>();
   /** Shortens the names of what only the host has. */
   const hide = (text: string) =>
     text
@@ -124,8 +135,49 @@ export function releaseServer({ project, internalName, release, operations }: Pr
     await last;
   }
 
+  function startDeletion(by: string) {
+    checkOpen();
+    const current: NonNullable<typeof deletion> = {
+      step: "Starting.",
+      state: "running",
+      work: Promise.resolve(),
+    };
+    current.work = destroy({
+      by,
+      settled: () => last,
+      report(line) {
+        current.step = hide(line);
+        for (const send of followers) send({ progress: current.step });
+      },
+    }).then(
+      () => void (current.state = "done"),
+      (error: Error) => {
+        current.state = "failed";
+        throw error;
+      },
+    );
+    return current;
+  }
+
+  /** Deletes the project. Everybody who asks while that runs follows the same deletion. */
+  async function erase(by: string, send: Send) {
+    if (deletion?.state === "running") send({ progress: deletion.step });
+    followers.add(send);
+    try {
+      if (deletion?.state !== "running") deletion = startDeletion(by);
+      await deletion.work;
+      send({ result: { project } });
+    } finally {
+      followers.delete(send);
+    }
+  }
+
   /** Answers with lines of JSON until the work is done. */
-  async function follow(response: ServerResponse, work: (send: Send) => Promise<void>) {
+  async function follow(
+    response: ServerResponse,
+    work: (send: Send) => Promise<void>,
+    describe = (error: Error) => hide(explain(error)),
+  ) {
     response.writeHead(200, { "Content-Type": "application/x-ndjson" });
     response.flushHeaders();
     // The customer may be gone by now. A release goes on without them.
@@ -135,12 +187,18 @@ export function releaseServer({ project, internalName, release, operations }: Pr
     // Something on the way can close a connection that stays quiet, and a step can take minutes.
     const alive = setInterval(() => response.write("\n"), 20_000);
     response.once("close", () => clearInterval(alive));
-    await work(send).catch((error: Error) => send({ error: hide(explain(error)) }));
+    await work(send).catch((error: Error) => send({ error: describe(error) }));
     response.end();
   }
 
   async function serve(request: IncomingMessage, response: ServerResponse) {
     if (request.url === "/deployments") return follow(response, (send) => deploy(request, send));
+    if (request.url === "/deletion") {
+      const { by } = await read(request, deletionRequest);
+      // The operator is the one who can do something about an error of the host.
+      const describe = by === "operator" ? String : undefined;
+      return follow(response, (send) => erase(by, send), describe);
+    }
     const command = findCommand(request, operations);
     if (command)
       return follow(response, async (send) => {
@@ -161,13 +219,16 @@ export function releaseServer({ project, internalName, release, operations }: Pr
     if (request.url === "/") {
       if (deployment?.endedAt) told = deployment;
       response.setHeader("Content-Type", "application/json");
-      response.end(JSON.stringify({ busy: requests > 0, deployment }));
+      response.end(
+        JSON.stringify({ busy: requests > 0, deployment, deletion: deletion?.state ?? null }),
+      );
       return;
     }
     requests++;
     const done = () => requests--;
     const work = serve(request, response).catch(console.error);
-    if (request.url === "/deployments") return void work.finally(done);
+    if (request.url === "/deployments" || request.url === "/deletion")
+      return void work.finally(done);
     // A call to Cloudflare that never ends must not keep the container awake.
     const stop = setTimeout(() => response.destroy(), longest);
     response.once("close", () => {

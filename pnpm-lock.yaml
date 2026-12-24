@@ -657,6 +657,9 @@ importers:
       '@repo/studio-assets':
         specifier: workspace:*
         version: link:../../tooling/studio-assets
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../../packages/workflow-protocol
       zod:
         specifier: 'catalog:'
         version: 4.6.6

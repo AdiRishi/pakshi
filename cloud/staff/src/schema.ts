@@ -108,7 +108,8 @@ export async function initializeCloud(db: D1Database) {
         SELECT id FROM staff_member WHERE user_id = NEW.userId);
     END`,
     `CREATE TRIGGER cloud_revoke_project_session AFTER DELETE ON cloud_grant
-      WHEN NOT EXISTS (SELECT 1 FROM cloud_access WHERE project = OLD.project AND account = OLD.account) BEGIN
+      WHEN NOT EXISTS (SELECT 1 FROM cloud_access WHERE project = OLD.project AND account = OLD.account)
+      AND OLD.account IS NOT (SELECT deleted_by FROM cloud_project WHERE project = OLD.project) BEGIN
       DELETE FROM cloud_cli_session WHERE project = OLD.project AND account = OLD.account;
     END`,
     ...["UPDATE OF role", "DELETE"].map(

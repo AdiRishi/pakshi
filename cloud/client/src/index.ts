@@ -58,6 +58,18 @@ export function createControl(
     async releaseDomain(project: string, hostname: string) {
       await request(project, "/domains/" + hostname, { method: "DELETE" });
     },
+    /** Ends all access to a project that `by` has deleted, and takes its site offline. */
+    async closeProject(project: string, by: string) {
+      await request(project, "", { method: "DELETE", body: JSON.stringify({ by }) });
+    },
+    /** Deletes up to a hundred workflow runs of a deleted project. */
+    async deleteRuns(project: string, runs: readonly string[]) {
+      await request(project, "/runs", { method: "DELETE", body: JSON.stringify(runs) });
+    },
+    /** Notes that nothing of a deleted project is left. */
+    async finishDeletion(project: string) {
+      await request(project, "/deletion", { method: "POST" });
+    },
     /** Sends one of the deployment's requests to a Runtime, which may have no visitors yet. */
     runtime(project: string, { name, path }: { name: string; path: string }, init: RequestInit) {
       const headers = new Headers(init.headers);

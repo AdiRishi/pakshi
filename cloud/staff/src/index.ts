@@ -6,6 +6,7 @@ export {
   organizationMembers,
   projectMembers,
 } from "./accounts.ts";
+export { closeProject, findDeleted, finishDeletion } from "./deletion.ts";
 export { inviteToOrganization, inviteToProject, withdrawInvitation } from "./invitations.ts";
 export {
   authorizeProject,

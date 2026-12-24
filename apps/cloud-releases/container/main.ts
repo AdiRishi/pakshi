@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { env } from "node:process";
 
 import { createControl } from "@repo/cloud-client";
-import { cloudHost, projectOperations } from "@repo/cloud-host";
+import { cloudHost, deleteProject, projectOperations } from "@repo/cloud-host";
 import { deployRelease } from "@repo/deploy";
 import { siteId } from "@repo/domains";
 import * as Redacted from "effect/Redacted";
@@ -52,6 +52,7 @@ export function projectService(variables: NodeJS.ProcessEnv, runtimeSource: stri
     project,
     internalName: name,
     operations: projectOperations(cloud, project),
+    destroy: (deletion) => deleteProject(cloud, project, deletion),
     async release(change, report) {
       const host = cloudHost(cloud, project);
       const { buildId, deployment, site, staff, main, otherAddresses } = await deployRelease(

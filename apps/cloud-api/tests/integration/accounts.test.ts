@@ -244,6 +244,59 @@ it("lets an investigator look at a project, and only its admins change its domai
   expect((await read("backup/tables", operator)).status).toBe(403);
 });
 
+it("lets an admin delete a project for good, and tells nobody else how far that is", async () => {
+  const received: Request[] = [];
+  const { join, login, create, send, deployment } = await cloud({
+    DEPLOYMENTS: {
+      async fetch(input: RequestInfo | URL, init?: RequestInit) {
+        received.push(new Request(input, init));
+        return new Response('{"progress":"Taking the site offline."}\n');
+      },
+    },
+  });
+  const owner = await join(admin);
+  const other = await join(editor);
+  await create(project, owner);
+  await create("rides", other);
+  const destroy = (actor: Headers, name = project) =>
+    send(`/cloud/projects/${name}/deletion`, actor, {});
+  const publisher = await login(owner.headers, owner.organization, ["publish", "diagnose"]);
+  for (const actor of [other.headers, publisher, { Origin: origin }])
+    expect((await destroy(actor)).ok).toBe(false);
+  expect((await destroy(operator, "rdies")).status).toBe(404);
+  expect(received).toEqual([]);
+
+  const cli = await login(owner.headers, owner.organization, ["manage"]);
+  expect((await destroy(cli)).ok).toBe(true);
+  const [request] = received;
+  assert(request);
+  expect(request.url).toBe(origin + "/walks/deletion");
+  const { by } = await request.json<{ by: string }>();
+
+  // What the release service does next.
+  const control = deployment();
+  const route = (await control.current(project)).route;
+  assert(route);
+  await control.closeProject(project, by);
+  expect(await env.RELEASES.get(routeKey(project))).toBeNull();
+  await expect(control.switchTo(project, route)).rejects.toMatchObject({ status: 404 });
+  expect(await (await send("/cloud/projects", owner.headers)).json()).toEqual([]);
+  expect((await send(base + "api/jobs/list", owner.headers, {})).ok).toBe(false);
+  expect((await destroy(other.headers)).status).toBe(403);
+  expect((await destroy(cli)).ok).toBe(true);
+  expect(received.length).toBe(2);
+
+  await control.finishDeletion(project);
+  expect(await (await destroy(cli)).json()).toEqual({ result: { project } });
+  expect(received.length).toBe(2);
+  // Its secrets come from its name, so not even the same people get that again.
+  const again = { project, organization: owner.organization };
+  expect((await send("/cloud/projects", owner.headers, again)).status).toBe(409);
+  expect(await (await send("/cloud/projects", other.headers)).json()).toMatchObject([
+    { project: "rides" },
+  ]);
+});
+
 it("issues a credential for no more than the login may do, until it is revoked", async () => {
   const { send, join, login, create } = await cloud();
   const owner = await join(admin);
