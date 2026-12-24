@@ -25,7 +25,6 @@ export async function shop(
   await merchant.initialize();
   const checkout = makeCheckout({
     db: env.DB,
-    attempts: env.ATTEMPTS,
     returnOrigin: siteOrigin + "/thanks",
     provider: merchant.provider,
     offers: {

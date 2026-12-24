@@ -1,7 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
-import * as TestClock from "effect/testing/TestClock";
 
 import { makePayments } from "../../src/index.ts";
 import { audio, Merchant, open, setup } from "../merchant.ts";
@@ -106,62 +105,30 @@ it.effect(
     }),
 );
 
-it.effect(
-  "an unavailable recovery bucket prevents provider contact and leaves a retryable checkout",
-  () =>
-    Effect.gen(function* () {
-      const { merchant, config, payments } = yield* setup();
-      const stopped = makePayments({
-        ...config,
-        attempts: {
-          get: env.ATTEMPTS.get.bind(env.ATTEMPTS),
-          put: async () => {
-            throw new Error("R2 unavailable");
-          },
-        },
-      });
-      const result = yield* stopped.start(audio);
-      expect(result.status).toBe("pending");
-      expect(merchant.sessions.size).toBe(0);
-      const resumed = yield* open(payments);
-      expect(result).toEqual({ status: "pending", checkoutId: resumed.checkoutId });
-      expect(merchant.sessions.size).toBe(1);
-    }),
-);
-
-it.effect(
-  "a lost reply survives a restore and retries recover the original session with its original merchant",
-  () =>
-    Effect.gen(function* () {
-      const { merchant, config, payments } = yield* setup();
-      merchant.loseReply = true;
-      const pending = yield* payments.start(audio);
-      if (pending.status !== "pending") throw new Error(pending.status);
-      const { checkoutId } = pending;
-      const original = merchant.session(checkoutId).current;
-      if (original.status !== "open") throw new Error(original.status);
-      merchant.unavailable = true;
-      yield* TestClock.adjust("3 days");
-      const next = new Merchant("new-merchant");
-      const restored = makePayments({
-        ...config,
-        db: env.RESTORED,
-        provider: next,
-        previousProviders: [merchant],
-      });
-      yield* restored.initialize();
-      expect(yield* restored.start({ ...audio, amount: 900 })).toEqual({ status: "conflict" });
-      expect(yield* restored.start(audio)).toEqual(pending);
-      expect(yield* restored.recover(audio)).toEqual(pending);
-      merchant.unavailable = false;
-      expect(yield* restored.recover(audio)).toEqual({
-        status: "ready",
-        checkoutId,
-        action: original.action,
-      });
-      expect(merchant.sessions.size).toBe(1);
-      expect(next.sessions.size).toBe(0);
-    }),
+it.effect("a lost reply recovers the original session from its original merchant", () =>
+  Effect.gen(function* () {
+    const { merchant, config, payments } = yield* setup();
+    merchant.loseReply = true;
+    const pending = yield* payments.start(audio);
+    if (pending.status !== "pending") throw new Error(pending.status);
+    const { checkoutId } = pending;
+    const original = merchant.session(checkoutId).current;
+    if (original.status !== "open") throw new Error(original.status);
+    merchant.unavailable = true;
+    const next = new Merchant("new-merchant");
+    const later = makePayments({ ...config, provider: next, previousProviders: [merchant] });
+    expect(yield* later.start({ ...audio, amount: 900 })).toEqual({ status: "conflict" });
+    expect(yield* later.start(audio)).toEqual(pending);
+    expect(yield* later.recover(audio)).toEqual(pending);
+    merchant.unavailable = false;
+    expect(yield* later.recover(audio)).toEqual({
+      status: "ready",
+      checkoutId,
+      action: original.action,
+    });
+    expect(merchant.sessions.size).toBe(1);
+    expect(next.sessions.size).toBe(0);
+  }),
 );
 
 it.effect(
@@ -175,48 +142,5 @@ it.effect(
       expect(yield* payments.start(audio)).toEqual({ checkoutId, status: "expired" });
       const next = yield* open(payments, { ...audio, idempotencyKey: "next" });
       expect(next.checkoutId).not.toBe(checkoutId);
-    }),
-);
-
-it.effect(
-  "a writer paused before its R2 copy cannot overwrite a later reservation after a restore",
-  () =>
-    Effect.gen(function* () {
-      const { merchant, config, payments } = yield* setup();
-      const paused = makePayments({
-        ...config,
-        attempts: {
-          get: env.ATTEMPTS.get.bind(env.ATTEMPTS),
-          put: async () => {
-            throw new Error("Writes paused");
-          },
-        },
-      });
-      const earlier = yield* paused.start(audio);
-      expect(earlier.status).toBe("pending");
-      const restored = makePayments({ ...config, db: env.RESTORED });
-      yield* restored.initialize();
-      const current = yield* open(restored);
-      expect(yield* payments.start(audio)).toEqual(earlier);
-      expect(yield* restored.recover(audio)).toEqual(current);
-      expect(merchant.sessions.size).toBe(1);
-    }),
-);
-
-it.effect(
-  "a partial restore reads the archived session even after the provider forgets the purchase key",
-  () =>
-    Effect.gen(function* () {
-      const { merchant, config, payments } = yield* setup();
-      merchant.loseReply = true;
-      const original = yield* payments.start(audio);
-      if (original.status !== "pending") throw new Error(original.status);
-      const newer = makePayments({ ...config, db: env.RESTORED });
-      yield* newer.initialize();
-      const recovered = yield* newer.recover(audio);
-      expect(recovered?.status).toBe("ready");
-      merchant.recoverable = false;
-      expect(yield* payments.recover(audio)).toEqual(recovered);
-      expect(merchant.sessions.size).toBe(1);
     }),
 );

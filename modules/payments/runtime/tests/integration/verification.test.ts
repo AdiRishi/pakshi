@@ -1,6 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import type { PaymentRequest } from "@pakshi/payment-service";
-import { env } from "cloudflare:workers";
 import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -8,41 +7,37 @@ import { makePayments } from "../../src/index.ts";
 import { audio, Merchant, open, setup } from "../merchant.ts";
 
 it.effect(
-  "only the recorded merchant can verify a late notice and fulfil the saved recipient after a restore",
+  "only the recorded merchant can verify a late notice and fulfil the saved recipient",
   () =>
     Effect.gen(function* () {
       const { merchant, payments, grants, config } = yield* setup();
       const { checkoutId } = yield* open(payments);
       const current = new Merchant("second");
-      const restored = makePayments({
+      const later = makePayments({
         ...config,
-        db: env.RESTORED,
         provider: current,
         previousProviders: [merchant],
       });
-      yield* restored.initialize();
       yield* TestClock.adjust("36 hours");
       merchant.pay(checkoutId, "charge-1");
       const notice = merchant.notice(checkoutId);
-      expect(yield* restored.webhook({ ...notice, body: notice.body.trim() })).toBe(false);
-      expect(yield* restored.webhook({ ...notice, headers: new Headers() })).toBe(false);
+      expect(yield* later.webhook({ ...notice, body: notice.body.trim() })).toBe(false);
+      expect(yield* later.webhook({ ...notice, headers: new Headers() })).toBe(false);
       expect(
-        yield* restored.webhook(
-          current.notice(checkoutId, merchant.session(checkoutId).current.id),
-        ),
+        yield* later.webhook(current.notice(checkoutId, merchant.session(checkoutId).current.id)),
       ).toBe(false);
-      expect(yield* restored.webhook(merchant.notice(checkoutId, "other-session"))).toBe(false);
-      expect(yield* restored.webhook(notice)).toBe(true);
+      expect(yield* later.webhook(merchant.notice(checkoutId, "other-session"))).toBe(false);
+      expect(yield* later.webhook(notice)).toBe(true);
       const buyer = { checkoutId, buyer: audio.buyer };
-      expect(yield* restored.status(buyer)).toEqual({
+      expect(yield* later.status(buyer)).toEqual({
         checkoutId,
         status: "paid",
         fulfilment: "pending",
         refunded: 0,
       });
       expect(grants.size).toBe(0);
-      const restarted = makePayments({ ...config, db: env.RESTORED });
-      yield* Effect.all([restored.drain(), restarted.drain()], { concurrency: "unbounded" });
+      const restarted = makePayments(config);
+      yield* Effect.all([later.drain(), restarted.drain()], { concurrency: "unbounded" });
       expect(grants.get(checkoutId)).toEqual({
         checkoutId,
         createdAt: 0,
@@ -171,7 +166,7 @@ it.effect(
 
 it.effect("one verified charge cannot satisfy two checkouts on the same account", () =>
   Effect.gen(function* () {
-    const { merchant, payments, grants, config } = yield* setup();
+    const { merchant, payments, grants } = yield* setup();
     const first = yield* open(payments);
     const other = { ...audio, idempotencyKey: "another" };
     const second = yield* open(payments, other);
@@ -185,73 +180,37 @@ it.effect("one verified charge cannot satisfy two checkouts on the same account"
       checkoutId: second.checkoutId,
       status: "pending",
     });
-    const restored = makePayments({ ...config, db: env.RESTORED });
-    yield* restored.initialize();
-    expect(yield* restored.recover(other)).toEqual({
-      checkoutId: second.checkoutId,
-      status: "pending",
-    });
-    expect(yield* restored.recover(audio)).toMatchObject({
-      checkoutId: first.checkoutId,
-      status: "paid",
-    });
-    yield* restored.drain();
-    expect([...grants.keys()]).toEqual([first.checkoutId]);
   }),
 );
 
-it.effect("a restored checkout with a verified payment never exposes an older open session", () =>
+it.effect("a charge arriving while checkout opens wins over the delayed response", () =>
   Effect.gen(function* () {
-    const { merchant, payments, config } = yield* setup();
-    const { checkoutId } = yield* open(payments);
-    const session = merchant.session(checkoutId);
-    const old = session.current;
-    merchant.pay(checkoutId, "original");
-    expect(yield* payments.webhook(merchant.notice(checkoutId))).toBe(true);
-    const restored = makePayments({ ...config, db: env.RESTORED });
-    yield* restored.initialize();
-    session.current = old;
-    expect(yield* restored.recover(audio)).toEqual({ status: "pending", checkoutId });
-    merchant.pay(checkoutId, "unrelated");
-    expect(yield* restored.recover(audio)).toEqual({ status: "pending", checkoutId });
-    merchant.pay(checkoutId, "original");
-    expect(yield* restored.recover(audio)).toMatchObject({ status: "paid", checkoutId });
-  }),
-);
-
-it.effect(
-  "a charge arriving while checkout opens wins over the delayed response and is recoverable independently",
-  () =>
-    Effect.gen(function* () {
-      const started = Promise.withResolvers<string>();
-      const resume = Promise.withResolvers<void>();
-      class SlowMerchant extends Merchant {
-        override async start(request: PaymentRequest) {
-          const response = await super.start(request);
-          started.resolve(request.checkoutId);
-          await resume.promise;
-          return response;
-        }
+    const started = Promise.withResolvers<string>();
+    const resume = Promise.withResolvers<void>();
+    class SlowMerchant extends Merchant {
+      override async start(request: PaymentRequest) {
+        const response = await super.start(request);
+        started.resolve(request.checkoutId);
+        await resume.promise;
+        return response;
       }
-      const provider = new SlowMerchant();
-      const { payments, config, grants } = yield* setup({ provider });
-      const opening = yield* Effect.forkChild(payments.start(audio));
-      const checkoutId = yield* Effect.promise(() => started.promise);
-      const restored = makePayments({ ...config, db: env.RESTORED });
-      yield* restored.initialize();
-      expect(yield* restored.recover(audio)).toMatchObject({ status: "ready", checkoutId });
-      provider.pay(checkoutId, "while-opening");
-      const event = provider.notice(checkoutId);
-      const notices = yield* Effect.all([payments.webhook(event), payments.webhook(event)], {
-        concurrency: "unbounded",
-      });
-      expect(notices).toEqual([true, true]);
-      resume.resolve();
-      expect(yield* Fiber.join(opening)).toMatchObject({ status: "paid", checkoutId });
-      yield* payments.drain();
-      expect(grants.get(checkoutId)?.paymentId).toBe("while-opening");
-      expect(provider.sessions.size).toBe(1);
-    }),
+    }
+    const provider = new SlowMerchant();
+    const { payments, grants } = yield* setup({ provider });
+    const opening = yield* Effect.forkChild(payments.start(audio));
+    const checkoutId = yield* Effect.promise(() => started.promise);
+    provider.pay(checkoutId, "while-opening");
+    const event = provider.notice(checkoutId);
+    const notices = yield* Effect.all([payments.webhook(event), payments.webhook(event)], {
+      concurrency: "unbounded",
+    });
+    expect(notices).toEqual([true, true]);
+    resume.resolve();
+    expect(yield* Fiber.join(opening)).toMatchObject({ status: "paid", checkoutId });
+    yield* payments.drain();
+    expect(grants.get(checkoutId)?.paymentId).toBe("while-opening");
+    expect(provider.sessions.size).toBe(1);
+  }),
 );
 
 it.effect("the same provider payment ID on two merchant accounts identifies separate charges", () =>

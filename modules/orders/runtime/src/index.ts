@@ -1,4 +1,3 @@
-import { initializeWithConstraintChange } from "@repo/d1";
 import {
   OrderByCheckout,
   OrderList,
@@ -28,8 +27,6 @@ const query = Schema.is(OrderQuery);
 const checkoutQuery = Schema.is(OrderByCheckout);
 const validList = Schema.is(OrderList);
 const linkLifetime = 24 * 60 * 60 * 1000;
-type PurchaseCheck = "conflict" | "match" | "reversed";
-const matches = `payment_id = ?2 AND buyer = ?3 AND amount = ?4 AND currency = ?5 AND terms = ?6`;
 
 function receipt({ checkoutId, paymentId, buyer, amount, currency, terms }: PaidOrder) {
   return [checkoutId, paymentId, buyer, amount, currency, encodeTerms(terms)];
@@ -43,38 +40,7 @@ async function digest(value: string) {
 export function makeOrders({ db, restoreStock }: OrdersOptions) {
   const { update, drain, onRefund } = changes(db, restoreStock);
   const initialize = () =>
-    Effect.promise(() =>
-      initializeWithConstraintChange(db, {
-        statements: tables,
-        table: "orders",
-        previousConstraint: "CHECK (amount > 0)",
-        nextConstraint: "CHECK (amount >= 0)",
-      }),
-    );
-
-  const checkPurchase = Effect.fnUntraced(function* (
-    checkoutId: string,
-    expected: Omit<PaidOrder, "checkoutId"> | null,
-  ): Effect.fn.Return<"missing" | PurchaseCheck> {
-    if (!expected) {
-      const found = yield* Effect.promise(() =>
-        db.prepare("SELECT 1 FROM orders WHERE checkout_id = ?").bind(checkoutId).first(),
-      );
-      return found ? "conflict" : "missing";
-    }
-    const decoded = decodePaid({ ...expected, checkoutId });
-    if (Option.isNone(decoded)) return "conflict";
-    const state = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT CASE
-        WHEN NOT (${matches}) THEN 'conflict'
-        WHEN status IN ('cancelled','partiallyReturned','returned') THEN 'reversed'
-        ELSE 'match' END AS state FROM orders WHERE checkout_id = ?1`)
-        .bind(...receipt(decoded.value))
-        .first<PurchaseCheck>("state"),
-    );
-    return state ?? "missing";
-  });
+    Effect.asVoid(Effect.promise(() => db.batch(tables.map((sql) => db.prepare(sql)))));
 
   const fulfil = Effect.fnUntraced(function* (
     input: PaidOrder,
@@ -94,7 +60,8 @@ export function makeOrders({ db, restoreStock }: OrdersOptions) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(checkout_id) DO NOTHING`)
           .bind(...purchase, orderId, now, crypto.randomUUID()),
         db
-          .prepare(`SELECT order_id AS orderId FROM orders WHERE checkout_id = ?1 AND ${matches}`)
+          .prepare(`SELECT order_id AS orderId FROM orders WHERE checkout_id = ?1 AND payment_id = ?2
+          AND buyer = ?3 AND amount = ?4 AND currency = ?5 AND terms = ?6`)
           .bind(...purchase),
       ]),
     );
@@ -164,7 +131,6 @@ export function makeOrders({ db, restoreStock }: OrdersOptions) {
 
   return {
     initialize,
-    checkPurchase,
     fulfil,
     onRefund,
     drain,

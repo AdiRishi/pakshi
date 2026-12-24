@@ -76,7 +76,6 @@ export async function paidOrder() {
   const orders = makeOrders({ db: env.DB });
   const payments = makePayments({
     db: env.DB,
-    attempts: env.ATTEMPTS,
     provider: merchant,
     fulfil: (purchase) => Effect.asVoid(orders.fulfil({ ...purchase, terms: sale.terms })),
     onRefund: orders.onRefund,

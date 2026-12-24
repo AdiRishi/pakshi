@@ -128,13 +128,9 @@ test("checkout keeps recovery evidence in a private bucket separate from publish
     metadata = readMetadata(body?.get("metadata"));
     return success({ id: "staged" });
   });
-  await expect(stageRuntime(auth, { ...runtime, paymentBucketName: "photos" })).rejects.toThrow(
-    /separate private R2 bucket/,
-  );
-  await stageRuntime(auth, { ...runtime, paymentBucketName: "private-attempts" });
+  await stageRuntime(auth, runtime);
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
-      { name: "PAYMENT_ATTEMPTS", type: "r2_bucket", bucket_name: "private-attempts" },
       { name: "PAYMENT_URL", type: "plain_text", text: "https://studio.example.org/" },
     ]),
   });

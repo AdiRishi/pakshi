@@ -66,12 +66,6 @@ For the integrated service, use [Checkout](../../payments/runtime/checkout.md). 
 3. Only after payment verification, call `settle({ buyer, quoteId, checkoutId, amount, currency })`. It returns the saved quote for a matching payment, including on retry. A mismatch returns `null`. Settlement converts the holds into a sale. A zero balance needs explicit confirmation by the host before settlement.
 4. Use the returned lines and delivery terms for fulfilment. Retry fulfilment against the same checkout ID. Later catalogue edits leave those terms intact.
 
-### Restore a missing reservation
-
-Use [Checkout's recovery procedure](../../payments/runtime/README.md#recover-an-accepted-cart). Checkout calls `capture({ buyer, quoteId })` to preserve an accepted cart and its quote. Never pass site input to `reconcile`. Only Checkout can verify the snapshot against the private payment attempt.
-
-In `"inspect"` mode, `reconcile` reports the current state or a conflict. In `"restore"` mode, Commerce rechecks the evidence and claims the purchase in one D1 batch. It inserts only missing cart and quote rows and records one hold per physical line and one for any gift credit. An expired review deadline does not invalidate an earlier acceptance. Recovery retains the original hold deadline and never runs pricing hooks.
-
 ### Expiry and reversals
 
 After 30 minutes, `dueHolds()` lists purchases to reconcile with the payment system. An unanswered request or a passed deadline can still leave a payable session. Keep the hold while the outcome is uncertain. Only after confirmed expiry, call `release({ buyer, quoteId })`. A release frees the held units and credit and changes the cart revision. An old tab cannot reclaim the cart.

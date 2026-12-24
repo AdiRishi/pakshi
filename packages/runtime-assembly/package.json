@@ -20,7 +20,6 @@
     "miniflare": "catalog:"
   },
   "devDependencies": {
-    "@repo/d1": "workspace:*",
     "@repo/email-provider": "workspace:*",
     "@repo/postgres": "workspace:*",
     "@repo/r2": "workspace:*",

@@ -15,12 +15,9 @@ import {
   type PaidCheckout,
   type PurchaseKey,
 } from "@repo/checkout";
-import { initializeWithConstraintChange } from "@repo/d1";
 import { Clock, Effect, Option } from "effect";
 
-import type { cartRecovery } from "./carts.js";
 import * as Checkouts from "./checkouts.js";
-import * as Recovery from "./recovery.js";
 import * as Refunds from "./refunds.js";
 import { staffPayments } from "./staff.js";
 
@@ -74,54 +71,38 @@ export type Payments = ReturnType<typeof makePayments>;
 
 export function paymentRuntime({
   db,
-  attempts,
   provider,
   previousProviders = [],
   fulfil,
   onRefund,
-  carts,
   review,
+  release,
 }: PaymentsOptions & {
   review?: Parameters<typeof staffPayments>[1];
-  carts?: ReturnType<typeof cartRecovery>;
+  release?: (row: Checkouts.Checkout) => Effect.Effect<void>;
 }) {
-  const checkouts = Checkouts.makeCheckouts(db, attempts);
+  const checkouts = Checkouts.makeCheckouts(db);
   const providers = [provider, ...previousProviders];
   const account = (key: Account) =>
     providers.find((item) => item.provider === key.provider && item.merchant === key.merchant);
-  const refunds = Refunds.makeRefunds(
-    { db, attempts, onRefund },
-    checkouts.find,
-    account,
-    carts?.prepare,
-  );
+  const refunds = Refunds.makeRefunds({ db, onRefund }, checkouts.find, account);
 
   const initialize = () =>
-    Effect.promise(() =>
-      initializeWithConstraintChange(db, {
-        statements: [
-          Checkouts.table,
-          Checkouts.due,
-          Checkouts.renewals,
-          Refunds.table,
-          Refunds.due,
-        ],
-        table: "payments_refunds",
-        previousConstraint: "CHECK (amount > 0)",
-        nextConstraint: "CHECK (amount >= 0)",
-      }),
+    Effect.asVoid(
+      Effect.promise(() =>
+        db.batch(
+          [Checkouts.table, Checkouts.due, Checkouts.renewals, Refunds.table, Refunds.due].map(
+            (sql) => db.prepare(sql),
+          ),
+        ),
+      ),
     );
 
   const observe = Effect.fnUntraced(function* (
     row: Checkouts.Checkout,
     adapter: PaymentProvider,
-    operation: "start" | "recover" | { sessionId: string },
+    method: "start" | "recover" | { sessionId: string },
   ): Effect.fn.Return<PaymentSession | null> {
-    const method =
-      operation === "recover"
-        ? yield* tryExternal(() => Recovery.recoveryMethod(attempts, row))
-        : operation;
-    if (!method) return null;
     const request = paymentRequest(row);
     const reading = method !== "start" && method !== "recover";
     const id = reading ? method.sessionId : row.sessionId;
@@ -141,11 +122,8 @@ export function paymentRuntime({
           ? current
           : { ...session, status: "pending" };
     }
-    const saved = yield* tryExternal(() => Recovery.remember(attempts, row, verified));
-    if (!saved) return null;
-    if (verified.status === "paid") yield* Effect.promise(() => refunds.restore(row));
     if (!(yield* Effect.promise(() => checkouts.accept(row, verified)))) return null;
-    if (verified.status === "expired" && carts) yield* carts.release(row);
+    if (verified.status === "expired" && release) yield* release(row);
     return verified;
   });
 
@@ -154,10 +132,6 @@ export function paymentRuntime({
     source: "start" | "status" | "drain",
   ): Effect.fn.Return<CheckoutStatus> {
     const { checkoutId } = row;
-    if (row.status === "paid") {
-      yield* Effect.promise(() => refunds.restore(row));
-      if (carts && row.fulfilledAt === null) yield* carts.prepare(row);
-    }
     const adapter = account(row);
     let session: PaymentSession | null = null;
     if (row.status === "pending" || (row.status === "creating" && source !== "status")) {
@@ -166,25 +140,17 @@ export function paymentRuntime({
       if (claimed) {
         let dueAt = source === "drain" ? now + Checkouts.leaseMillis : now;
         if (claimed.status === "creating") {
-          const cart = carts && (yield* carts.capture(claimed));
-          const operation =
-            cart !== null &&
-            (adapter || claimed.terms.amount === 0) &&
-            (yield* tryExternal(() => Recovery.preserve(attempts, claimed, cart)));
-          if (operation && (yield* Effect.promise(() => checkouts.begin(claimed)))) {
-            if (claimed.terms.amount === 0) dueAt = now;
-            else if (adapter) session = yield* observe(claimed, adapter, operation);
+          const free = claimed.terms.amount === 0;
+          if ((adapter || free) && (yield* Effect.promise(() => checkouts.begin(claimed)))) {
+            if (free) dueAt = now;
+            else if (adapter) session = yield* observe(claimed, adapter, "start");
           }
-        } else {
-          const ready = !carts || (yield* carts.prepare(claimed));
-          if (adapter) {
-            const observed = yield* observe(
-              claimed,
-              adapter,
-              claimed.sessionId ? { sessionId: claimed.sessionId } : "recover",
-            );
-            if (ready) session = observed;
-          }
+        } else if (adapter) {
+          session = yield* observe(
+            claimed,
+            adapter,
+            claimed.sessionId ? { sessionId: claimed.sessionId } : "recover",
+          );
         }
         yield* Effect.promise(() => checkouts.release(claimed, dueAt));
       }
@@ -243,10 +209,8 @@ export function paymentRuntime({
     checkoutId,
     buyer,
   }: Pick<Attempt, "checkoutId" | "buyer">) {
-    const row = yield* Effect.promise(() =>
-      checkouts.byId(checkoutId, (saved) => saved.buyer === buyer),
-    );
-    return row && (yield* refresh(row, "status"));
+    const row = yield* Effect.promise(() => checkouts.find(checkoutId));
+    return row?.buyer === buyer ? yield* refresh(row, "status") : null;
   });
 
   const recover = Effect.fnUntraced(function* (scope: PurchaseKey) {
@@ -259,10 +223,13 @@ export function paymentRuntime({
     if (!adapter) return false;
     const notice = yield* tryExternal(() => adapter.verify(event.body, event.headers));
     if (!notice?.sessionId) return false;
-    const row = yield* Effect.promise(() =>
-      checkouts.byId(notice.checkoutId, (saved) => account(saved) === adapter),
-    );
-    if (!row || row.status === "creating" || (row.sessionId && row.sessionId !== notice.sessionId))
+    const row = yield* Effect.promise(() => checkouts.find(notice.checkoutId));
+    if (
+      !row ||
+      account(row) !== adapter ||
+      row.status === "creating" ||
+      (row.sessionId && row.sessionId !== notice.sessionId)
+    )
       return false;
     if (row.status === "paid") return true;
     return (yield* observe(row, adapter, notice)) !== null;
@@ -275,10 +242,7 @@ export function paymentRuntime({
     for (let i = 0; i < 10; i++) {
       const row = yield* Effect.promise(() => checkouts.claimPaid(now));
       if (!row) break;
-      yield* Effect.promise(() => refunds.restore(row));
-      const delivered =
-        (!carts || (yield* carts.prepare(row))) &&
-        (yield* Effect.isSuccess(fulfil(purchase(row, row.paymentId))));
+      const delivered = yield* Effect.isSuccess(fulfil(purchase(row, row.paymentId)));
       if (delivered) yield* Effect.promise(() => checkouts.fulfilled(row, now));
       else yield* Effect.promise(() => checkouts.release(row, now + Checkouts.leaseMillis));
     }

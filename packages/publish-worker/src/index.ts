@@ -185,7 +185,6 @@ interface Runtime {
   databaseId: string;
   mediaBucketName?: string;
   formFilesBucketName?: string;
-  paymentBucketName?: string;
   paymentUrl?: string;
   staffToken: string;
   runId: string;
@@ -285,8 +284,7 @@ function bucketBindings({
   config,
   mediaBucketName,
   formFilesBucketName,
-  paymentBucketName,
-}: Pick<Runtime, "config" | "mediaBucketName" | "formFilesBucketName" | "paymentBucketName">) {
+}: Pick<Runtime, "config" | "mediaBucketName" | "formFilesBucketName">) {
   const bindings: Extract<WorkerBinding, { type: "r2_bucket" }>[] = [];
   if (config.media) {
     if (!mediaBucketName) throw new Error("Media requires a private R2 bucket.");
@@ -296,15 +294,6 @@ function bucketBindings({
     if (!formFilesBucketName || formFilesBucketName === mediaBucketName)
       throw new Error("Forms requires a separate private R2 bucket for attachments.");
     bindings.push({ name: "FORM_FILES", type: "r2_bucket", bucket_name: formFilesBucketName });
-  }
-  if (config.payments) {
-    if (
-      !paymentBucketName ||
-      paymentBucketName === mediaBucketName ||
-      paymentBucketName === formFilesBucketName
-    )
-      throw new Error("Payments requires a separate private R2 bucket for recovery.");
-    bindings.push({ name: "PAYMENT_ATTEMPTS", type: "r2_bucket", bucket_name: paymentBucketName });
   }
   return bindings;
 }
@@ -535,15 +524,7 @@ const hasUpload = Schema.is(upload);
 const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
 
 type RuntimeStorage = WorkerTarget &
-  Pick<
-    Runtime,
-    | "databaseId"
-    | "mediaBucketName"
-    | "formFilesBucketName"
-    | "paymentBucketName"
-    | "runId"
-    | "config"
-  >;
+  Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config">;
 
 async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage) {
   const settings = await cloudflare(auth, script(target) + "/settings");
@@ -551,9 +532,7 @@ async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage)
   const get = (name: string) => settings.bindings.find((b) => b.name === name);
   const db = get("DB");
   const expected = bucketBindings(target);
-  const buckets = settings.bindings.filter(
-    ({ name }) => name === "MEDIA" || name === "FORM_FILES" || name === "PAYMENT_ATTEMPTS",
-  );
+  const buckets = settings.bindings.filter(({ name }) => name === "MEDIA" || name === "FORM_FILES");
   if (
     db?.type !== "d1" ||
     db.id !== target.databaseId ||
