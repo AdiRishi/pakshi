@@ -180,11 +180,12 @@ test("a clinic's own provider key works in server code and never leaves it", asy
   }
 
   await using live = await launch(cwd);
-  const rotated = "clinic-key-77c2";
-  await values(rotated);
-  await expect(async () => {
-    await live.staff.post("api/jobs/run", job());
-    expect(sms.texts).toContain(received("job", rotated));
-    expect(sms.texts).toContain(received("workflow", rotated));
-  }).toPass({ timeout: 30_000 });
+  for (const rotated of ["clinic-key-77c2", "clinic-key-80d1", "clinic-key-91e4"]) {
+    await values(rotated);
+    await expect(async () => {
+      await live.staff.post("api/jobs/run", job());
+      expect(sms.texts).toContain(received("job", rotated));
+      expect(sms.texts).toContain(received("workflow", rotated));
+    }).toPass({ timeout: 20_000 });
+  }
 });

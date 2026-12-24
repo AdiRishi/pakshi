@@ -175,21 +175,24 @@ export async function launch({
   }
 
   let pending = Promise.resolve();
+  /** Runs work on the Runtime one after the other, so an older restart cannot undo a newer one. */
+  function enqueue(work: () => Promise<void>) {
+    const done = pending.then(work);
+    pending = done.catch(() => {});
+    return done;
+  }
+
   let loadFailed = false;
   function configChanged(event: string, file: string) {
-    pending = pending.then(async () => {
+    enqueue(async () => {
       // Failed imports are absent from Vite's last successful dependency list.
       const possibleFix = loadFailed && (event === "add" || event === "change");
       if (!possibleFix && !isWorkflowEntry(resolve(file)) && !dependencies.includes(resolve(file)))
         return;
-      try {
-        await reload();
-        loadFailed = false;
-      } catch (error) {
-        loadFailed = true;
-        console.error("Cannot reload pakshi.config.ts", error);
-      }
-    });
+      loadFailed = true;
+      await reload();
+      loadFailed = false;
+    }).catch((error) => console.error("Cannot reload pakshi.config.ts", error));
   }
 
   const listen = { host: "localhost", port: 0 };
@@ -205,7 +208,9 @@ export async function launch({
               async handler(server) {
                 server.watcher.on("all", configChanged);
                 // Cloudflare restarts Vite when the Worker configuration changes.
-                if (siteOrigin && needsSite(current.config)) await restart(current);
+                await enqueue(async () => {
+                  if (siteOrigin && needsSite(current.config)) await restart(current);
+                });
               },
             },
           },
@@ -241,8 +246,10 @@ export async function launch({
   if (!response.ok || (await response.text()) !== runId) {
     throw new Error("The site failed to read from this run's Runtime.");
   }
-  siteOrigin = new URL(site).origin;
-  await restart(current);
+  await enqueue(() => {
+    siteOrigin = new URL(site).origin;
+    return restart(current);
+  });
 
   /** Checks that the Runtime can run the site's own handlers. */
   async function checkSiteCalls() {
@@ -265,9 +272,7 @@ export async function launch({
     await worker.scheduled();
   }
   const timer = setInterval(() => {
-    pending = pending
-      .then(deliver)
-      .catch((error) => console.error("Failed to run scheduled work", error));
+    enqueue(deliver).catch((error) => console.error("Failed to run scheduled work", error));
   }, 1000);
   startup.defer(() => {
     clearInterval(timer);
