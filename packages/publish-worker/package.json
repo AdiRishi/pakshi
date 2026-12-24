@@ -11,13 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@repo/email-provider": "workspace:*",
+    "@repo/email-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
     "effect": "catalog:",
-    "mime": "catalog:",
-    "tldts": "catalog:"
+    "mime": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

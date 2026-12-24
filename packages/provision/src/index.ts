@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { deadLetterQueue } from "@repo/jobs";
-import { hasFormFiles, type RuntimeConfig } from "@repo/module-plan";
+import type { RuntimeConfig } from "@repo/module-plan";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AuthProvidersLive } from "alchemy/Auth/Registry";
@@ -79,7 +79,7 @@ function context(target: Target) {
 
 const bucketNames = {
   media: "assets",
-  "form-files": "uploads",
+  files: "files",
 } as const;
 type BucketStage = keyof typeof bucketNames;
 
@@ -98,7 +98,7 @@ export function installedStorage(target: Target, config: RuntimeConfig) {
     return {
       databaseId,
       ...(config.media && { mediaBucketName: yield* bucket("media") }),
-      ...(hasFormFiles(config) && { formFilesBucketName: yield* bucket("form-files") }),
+      filesBucketName: yield* bucket("files"),
     };
   }).pipe(
     Effect.provideService(Alchemy.AlchemyContext, context(target)),
@@ -170,7 +170,7 @@ export async function provisionBuckets(target: Target, config: RuntimeConfig) {
   }
   return {
     ...(config.media && { mediaBucketName: await provision("media") }),
-    ...(hasFormFiles(config) && { formFilesBucketName: await provision("form-files") }),
+    filesBucketName: await provision("files"),
   };
 }
 

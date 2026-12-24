@@ -100,7 +100,6 @@ export async function prepareWorkflows(
   const versionId = await host.stageRuntimeUpgrade(auth, {
     name: runtimeName,
     project: name,
-    forms: Boolean(build.config.forms),
     hasContent: Boolean(build.config.content),
     versionId: live.versionId,
     source,

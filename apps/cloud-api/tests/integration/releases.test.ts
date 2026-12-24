@@ -42,16 +42,21 @@ function build(version: string, site?: SiteOptions) {
     mainModule: "index.js",
     config: {
       ...(site && { site }),
-      forms: {
-        id: "forms",
-        definitions: {
-          enquiry: {
-            controls: ["integer"],
-            required: { places: "integer" },
-            initialQuestions: [{ id: "places", label: "Party size", control: "integer" }],
+      modules: [
+        {
+          id: "forms",
+          runtime: "@pakshi/forms-runtime",
+          options: {
+            definitions: {
+              enquiry: {
+                controls: ["integer"],
+                required: { places: "integer" },
+                initialQuestions: [{ id: "places", label: "Party size", control: "integer" }],
+              },
+            },
           },
         },
-      },
+      ],
     },
     modules: [{ path: "index.js", bytes: bytes(`export default "${version}"`) }],
     assets: [],
@@ -509,7 +514,7 @@ it("stages privately and switches staff, scheduled work and the sealed site toge
   const live = await owner.activate("walks", plan, "host");
   const staff = async () => {
     const result = await send(
-      new Request("https://control/projects/walks/staff/inbox", {
+      new Request("https://control/projects/walks/staff/content", {
         headers: { Authorization: "Bearer sam" },
       }),
     );
@@ -618,18 +623,18 @@ it("authenticates staff separately and selects the Runtime and its private crede
         headers: { Authorization: `Bearer ${token}` },
       }),
     );
-  expect((await staff("walks/staff/submissions", "jo")).status).toBe(403);
+  expect((await staff("walks/staff/content", "jo")).status).toBe(403);
   expect((await staff("walks/staff/initialize", "sam")).status).toBe(403);
   expect((await staff("walks/staff/test-auth-inbox", "sam")).status).toBe(403);
   expect((await staff("walks/staff/test-auth-inbox", "lee")).status).toBe(200);
-  const inbox = await staff("walks/staff/submissions", "sam");
+  const inbox = await staff("walks/staff/content", "sam");
   expect(await inbox.json()).toMatchObject({
-    path: "/submissions",
+    path: "/content",
     environment: "production",
     authorization: "Bearer runtime-credential",
-    permissions: '["inbox.read"]',
+    permissions: '["content.edit","content.publish"]',
   });
-  const other = await staff("other/staff/submissions", "kim");
+  const other = await staff("other/staff/content", "kim");
   expect(await other.json()).toMatchObject({
     environment: "preview",
     authorization: "Bearer other-credential",
@@ -694,7 +699,7 @@ async function accept(invitation: Response, name: string) {
   return { headers: { Cookie, Origin: "https://control" }, session: await result.json<Session>() };
 }
 
-async function inviteInboxReader() {
+async function inviteEditor() {
   const admin = await accept(
     await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
     "Lee",
@@ -702,7 +707,7 @@ async function inviteInboxReader() {
   const reader = await accept(
     await post("invitations", admin.headers, {
       email: "reader@example.com",
-      permissions: ["inbox.read"],
+      permissions: ["content.edit"],
     }),
     "Guide",
   );
@@ -710,7 +715,7 @@ async function inviteInboxReader() {
 }
 
 it("requires host approval and the project owner to issue a reset for a shared staff account", async () => {
-  const { admin, reader } = await inviteInboxReader();
+  const { admin, reader } = await inviteEditor();
   const owner = { Authorization: "Bearer lee" };
   const approval = { "X-Pakshi-Activation": "host" };
   const target = { email: reader.session.email };
@@ -732,32 +737,32 @@ it("requires host approval and the project owner to issue a reset for a shared s
   const reset = await post("password-resets/complete", browser, { ...change, token });
   expect(reset.status).toBe(204);
   expect(reset.headers.has("Set-Cookie")).toBe(false);
-  const inbox = (headers: HeadersInit) => send(new Request(staffBase + "inbox", { headers }));
+  const inbox = (headers: HeadersInit) => send(new Request(staffBase + "content", { headers }));
   expect((await inbox(reader.headers)).status).toBe(401);
   expect((await inbox(admin.headers)).status).toBe(200);
   expect(await (await post("session", browser, change)).json()).toEqual(reader.session);
 });
 
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
-  const { admin, reader } = await inviteInboxReader();
+  const { admin, reader } = await inviteEditor();
   expect(admin.session.modules).toEqual(["forms", "content", "media"]);
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,
-    "X-Pakshi-Permissions": '["inbox.manage"]',
+    "X-Pakshi-Permissions": '["payments.refund"]',
   };
-  const inbox = () => new Request(staffBase + "inbox?q=hill", { headers });
+  const inbox = () => new Request(staffBase + "content?q=hill", { headers });
   expect(await (await send(inbox())).json()).toMatchObject({
-    path: "/inbox",
+    path: "/content",
     search: "?q=hill",
     authorization: "Bearer runtime-credential",
     staff: reader.session.id,
-    permissions: '["inbox.read"]',
+    permissions: '["content.edit"]',
     cookie: null,
   });
-  expect((await post("submissions/first/retry", headers, {})).status).toBe(403);
+  expect((await post("payments/list", headers, {})).status).toBe(403);
   expect(
-    (await send(new Request("https://control/projects/other/staff/inbox", { headers }))).status,
+    (await send(new Request("https://control/projects/other/staff/content", { headers }))).status,
   ).toBe(401);
   const preview = {
     ...config,
@@ -779,16 +784,16 @@ it("uses current project grants and sends only verified staff details to the Run
 });
 
 it("keeps new grants off requests to older Runtimes", async () => {
-  const { admin } = await inviteInboxReader();
-  expect(admin.session.permissions).toContain("inbox.delete");
-  const inbox = await send(new Request(staffBase + "inbox", { headers: admin.headers }));
-  expect(await inbox.json()).toMatchObject({ permissions: '["inbox.read"]' });
+  const { admin } = await inviteEditor();
+  expect(admin.session.permissions).toContain("payments.refund");
+  const inbox = await send(new Request(staffBase + "commerce", { headers: admin.headers }));
+  expect(await inbox.json()).toMatchObject({ permissions: '["commerce.manage"]' });
   const schedule = await post("content/walks/one/schedule", { Authorization: "Bearer lee" }, {});
   expect(await schedule.json()).toMatchObject({ permissions: '["content.publish"]' });
 });
 
 it("requires a staff session for shop access even when the operator owns the project", async () => {
-  const { admin, reader } = await inviteInboxReader();
+  const { admin, reader } = await inviteEditor();
   const overview = (headers: HeadersInit) => send(new Request(staffBase + "commerce", { headers }));
   const refund = { checkoutId: "checkout-1", amount: 500, idempotencyKey: "return-1" };
   for (const headers of [
@@ -816,7 +821,7 @@ it("requires a staff session for shop access even when the operator owns the pro
 });
 
 it("forwards only the current member's order grants for the requested operation", async () => {
-  const { admin, reader } = await inviteInboxReader();
+  const { admin, reader } = await inviteEditor();
   const grant = (permissions: string[]) =>
     send(
       new Request(staffBase + "team/" + reader.session.id, {
@@ -841,80 +846,32 @@ it("forwards only the current member's order grants for the requested operation"
   expect((await get()).status).toBe(403);
 });
 
-it("allows readers to export but requires a separate grant to delete or set retention", async () => {
-  const { admin, reader } = await inviteInboxReader();
-  const search = "?form=enquiry&status=unread&q=hill";
-  const csv = await send(
-    new Request(staffBase + "inbox/export" + search, { headers: reader.headers }),
-  );
-  expect(await csv.json()).toMatchObject({
-    path: "/inbox/export",
+it("passes a module's raw requests on with only the member's own grants", async () => {
+  const { reader } = await inviteEditor();
+  const search = "?receipt=first&question=..";
+  const path = "api/forms/attachment" + search;
+  const headers = { ...reader.headers, "X-Pakshi-Permissions": '["forms.inbox.read"]' };
+  // The Runtime knows what each module declares, so it makes the decision.
+  const download = await send(new Request(staffBase + path, { headers }));
+  expect(await download.json()).toMatchObject({
+    path: "/api/forms/attachment",
     search,
-    permissions: '["inbox.read"]',
-  });
-  const update = (permissions: string[]) =>
-    send(
-      new Request(staffBase + "team/" + reader.session.id, {
-        method: "PUT",
-        headers: { ...admin.headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ permissions }),
-      }),
-    );
-  const operations = [
-    ["DELETE", "submissions/first"],
-    ["GET", "forms/enquiry/retention"],
-    ["PUT", "forms/enquiry/retention"],
-  ] as const;
-  const request = (method: string, path: string, headers: Record<string, string>) =>
-    send(
-      new Request(staffBase + path, {
-        method,
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: method === "PUT" ? JSON.stringify({ days: 30 }) : null,
-      }),
-    );
-  expect((await update(["inbox.read", "inbox.manage", "forms.publish"])).ok).toBe(true);
-  for (const [method, path] of operations) {
-    expect((await request(method, path, reader.headers)).status).toBe(403);
-    expect((await request(method, path, { Authorization: "Bearer sam" })).status).toBe(403);
-  }
-  expect((await update(["inbox.delete"])).ok).toBe(true);
-  expect((await request("GET", "inbox/export" + search, reader.headers)).status).toBe(403);
-  for (const [method, path] of operations) {
-    const response = await request(method, path, reader.headers);
-    expect(await response.json()).toMatchObject({
-      path: "/" + path,
-      permissions: '["inbox.delete"]',
-    });
-  }
-});
-
-it("only forwards attachment downloads for current inbox readers in the same project", async () => {
-  const { admin, reader } = await inviteInboxReader();
-  const path = "attachments/first?question=..";
-  const headers = { ...reader.headers, "X-Pakshi-Permissions": '["inbox.read"]' };
-  const download = (base = staffBase) => send(new Request(base + path, { headers }));
-  expect(await (await download()).json()).toMatchObject({
-    path: "/attachments/first",
-    search: "?question=..",
     environment: "production",
     authorization: "Bearer runtime-credential",
     staff: reader.session.id,
-    permissions: '["inbox.read"]',
+    permissions: '["content.edit"]',
     cookie: null,
   });
-  expect((await download("https://control/projects/other/staff/")).status).toBe(401);
+  expect(
+    (await send(new Request("https://control/projects/other/staff/" + path, { headers }))).status,
+  ).toBe(401);
   expect((await send(new Request(staffBase + path))).status).toBe(401);
-  expect((await post(path, headers, {})).status).toBe(403);
-  const change = await send(
-    new Request(staffBase + "team/" + reader.session.id, {
-      method: "PUT",
-      headers: { ...admin.headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ permissions: ["inbox.manage", "media.manage", "forms.edit"] }),
-    }),
+  const upload = { method: "POST", body: Uint8Array.of(1) };
+  const foreign = { ...headers, Origin: "https://walks.example.com" };
+  expect((await send(new Request(staffBase + path, { ...upload, headers: foreign }))).status).toBe(
+    403,
   );
-  expect(change.ok).toBe(true);
-  expect((await download()).status).toBe(403);
+  expect((await send(new Request(staffBase + path, { ...upload, headers }))).status).toBe(200);
 });
 
 it("serves Studio under the staff prefix and stops serving expired previews", async () => {
@@ -927,7 +884,7 @@ it("serves Studio under the staff prefix and stops serving expired previews", as
       p.environment === "preview" ? { ...p, expiresAt: 1 } : p,
     ),
   };
-  for (const path of ["studio/", "session", "inbox"]) {
+  for (const path of ["studio/", "session", "content"]) {
     const response = await send(
       new Request("https://control/projects/other/staff/" + path),
       expired,
@@ -1031,7 +988,7 @@ it("issues previews only to content staff on an active deployment", async () => 
   const reader = await accept(
     await post("invitations", admin.headers, {
       email: "reader@example.com",
-      permissions: ["inbox.read"],
+      permissions: ["commerce.manage"],
     }),
     "Guide",
   );
@@ -1130,7 +1087,7 @@ it("forwards uploads only with current media access and the original multipart b
     body: "missing-raster-part",
   });
   expect((await send(malformed)).status).toBe(415);
-  const result = await upload({ ...owner.headers, "X-Pakshi-Permissions": '["inbox.read"]' });
+  const result = await upload({ ...owner.headers, "X-Pakshi-Permissions": '["commerce.manage"]' });
   expect(await result.json()).toEqual({
     original: "harbour.png",
     bytes: [0, 42, 255],

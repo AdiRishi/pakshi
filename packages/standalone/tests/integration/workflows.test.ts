@@ -120,7 +120,6 @@ await test(
     const settings = {
       token: authorization.slice("Bearer ".length),
       staffSecret: randomUUID(),
-      formReplaySecret: randomUUID(),
       runId: release.runId,
       siteOrigin: new URL(release.site).origin,
     };

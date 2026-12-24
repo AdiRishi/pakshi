@@ -10,6 +10,8 @@ it("sends the site's own wording through the configured sender and keeps the cod
   const origin = "https://walks.example.com";
   const bindings: ConstructorParameters<typeof Runtime>[1] = {
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: memoryQueue().queue,
     CONFIG: {
       auth: {

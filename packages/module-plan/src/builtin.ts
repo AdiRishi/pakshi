@@ -1,12 +1,11 @@
 /**
- * TEMPORARY. Settings of the built-in features that are not modules yet: auth, forms,
- * content, media and commerce. When one moves to `defineModule`, delete it from here
+ * TEMPORARY. Settings of the built-in features that are not modules yet: auth, content,
+ * media and commerce. When one moves to `defineModule`, delete it from here
  * and from the Runtime Worker's builtin.ts. Add nothing new.
  */
 import { AuthConfig } from "@repo/auth-contract";
 import { ContentConfig, hasMediaFields, validateConfig } from "@repo/content-contract";
 import { storageKey } from "@repo/fields";
-import { FormsConfig, initialQuestions, validateQuestions } from "@repo/forms-contract";
 import { MediaConfig } from "@repo/media-contract";
 import {
   AccessConfig,
@@ -21,7 +20,6 @@ type PaymentsConfig = typeof PaymentsConfig.Type;
 
 export const BuiltinSettings = Schema.Union([
   AuthConfig,
-  FormsConfig,
   ContentConfig,
   MediaConfig,
   AccessConfig,
@@ -33,7 +31,6 @@ export const BuiltinSettings = Schema.Union([
 
 export const BuiltinConfig = Schema.Struct({
   auth: Schema.optionalKey(AuthConfig),
-  forms: Schema.optionalKey(FormsConfig),
   content: Schema.optionalKey(ContentConfig),
   media: Schema.optionalKey(MediaConfig),
   payments: Schema.optionalKey(PaymentsConfig),
@@ -48,7 +45,6 @@ type BuiltinName = keyof BuiltinConfig;
 export function builtinNames(config: BuiltinConfig) {
   const names: readonly BuiltinName[] = [
     "auth",
-    "forms",
     "content",
     "media",
     "payments",
@@ -107,17 +103,6 @@ export function validateBuiltins(config: BuiltinConfig) {
       }
     }
   }
-  for (const [name, definition] of Object.entries(config.forms?.definitions ?? {})) {
-    if (!name.trim() || name === "." || name === "..") throw new Error("Provide a valid form ID.");
-    const errors = validateQuestions(definition, initialQuestions(definition));
-    for (const [id, reason] of errors) throw new Error(`${name}.${id} ${reason}`);
-  }
-}
-
-export function hasFormFiles(config: BuiltinConfig) {
-  return Object.values(config.forms?.definitions ?? {}).some(({ controls }) =>
-    new Set<string>(controls).has("file"),
-  );
 }
 
 /** Explains a published field that disappeared, unless the site has run this release before. */
@@ -143,10 +128,9 @@ export function contentRemoval(current: BuiltinConfig, next: BuiltinConfig) {
 
 /** A site release cannot change these yet. They need an updated Runtime Worker. */
 export function installedSettings(config: BuiltinConfig) {
-  const { auth, forms, content, media, payments, commerce, access, subscriptions, orders } = config;
+  const { auth, content, media, payments, commerce, access, subscriptions, orders } = config;
   return {
     auth,
-    forms,
     media,
     payments,
     commerce,

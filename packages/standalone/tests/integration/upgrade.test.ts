@@ -14,6 +14,7 @@ const upgradeOptions = {
   runtimeSource: runtimeNamed("new Runtime"),
   runtimeMajor: 0,
   mode: "simulated" as const,
+  settings: {},
 };
 
 await test("an upgrade keeps the confirmed site and a later rollback retains the upgraded Runtime", async (context) => {
@@ -22,7 +23,6 @@ await test("an upgrade keeps the confirmed site and a later rollback retains the
   const latest = await deploy(publish(save("calendar")), host);
   const site = active.get(target.name);
   const header = readFileSync(latest.headerFile, "utf8");
-  const replay = readFileSync(join(latest.stateDirectory, "form-replay.secret"), "utf8");
   writeFileSync(".pakshi/builds/current", save("unpublished").id);
   const upgraded = await upgrade(upgradeOptions, host);
   assert.deepEqual(active.get(target.name), site);
@@ -31,7 +31,6 @@ await test("an upgrade keeps the confirmed site and a later rollback retains the
   assert.equal(upgraded.runId, latest.runId);
   assert.equal(upgraded.databaseId, latest.databaseId);
   assert.equal(readFileSync(upgraded.headerFile, "utf8"), header);
-  assert.equal(readFileSync(join(upgraded.stateDirectory, "form-replay.secret"), "utf8"), replay);
   assert.notEqual(upgraded.runtimeVersion, latest.runtimeVersion);
   assert.ok(sources.get(upgraded.runtimeVersion)?.includes("new Runtime"));
   assert.equal(upgraded.deployment, 3);
@@ -103,7 +102,10 @@ await test("a lost staging reply leaves traffic on the installed Runtime and per
 await test("the Runtime stays on its current version when the provisioned database differs", async (context) => {
   const { host, active } = cloud(context);
   const release = await deploy(publish(save("map")), host);
-  host.installedStorage = async () => ({ databaseId: "another-database" });
+  host.installedStorage = async () => ({
+    databaseId: "another-database",
+    filesBucketName: "walks-files",
+  });
   await assert.rejects(upgrade(upgradeOptions, host), /provisioned database/u);
   assert.equal(active.get("walks-runtime")?.versionId, release.runtimeVersion);
   assert.deepEqual(await reconcile(target, host), { status: "none" });

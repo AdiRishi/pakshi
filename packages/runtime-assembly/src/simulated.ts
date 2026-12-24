@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { deadLetterQueue } from "@repo/jobs";
-import { hasFormFiles, type RuntimeConfig } from "@repo/module-plan";
+import type { RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig } from "miniflare";
 
@@ -14,7 +14,6 @@ interface Settings {
   paymentUrl?: string | undefined;
   site?: string | undefined;
   siteAuthSecret?: string;
-  formReplaySecret?: string;
   staffSecret?: string;
 }
 
@@ -23,8 +22,7 @@ export function simulatedWorker(
   config: RuntimeConfig,
   settings: Settings,
 ): MiniflareWorkerConfig {
-  const { token, runId, siteOrigin, site, staffSecret, siteAuthSecret, formReplaySecret } =
-    settings;
+  const { token, runId, siteOrigin, site, staffSecret, siteAuthSecret } = settings;
   return {
     name: "pakshi-runtime",
     triggers: [
@@ -51,7 +49,8 @@ export function simulatedWorker(
       ...(config.content && { BACKFILL_LOADER: { type: "worker-loader" } }),
       ...(site && { SITE: { type: "worker", worker: site } }),
       ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
-      ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),
+      FILES: { type: "r2", name: "files" },
+      LIMITER: { type: "rate-limit", namespace: "limits", simple: { limit: 20, period: 60 } },
       ...(config.payments && {
         PAYMENT_URL: { type: "text", value: settings.paymentUrl ?? "http://127.0.0.1/" },
       }),
@@ -59,9 +58,6 @@ export function simulatedWorker(
       CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
       SITE_ORIGIN: { type: "text", value: siteOrigin },
       ...(siteAuthSecret && { SITE_AUTH_SECRET: { type: "text", value: siteAuthSecret } }),
-      ...(formReplaySecret && {
-        FORM_REPLAY_SECRET: { type: "text", value: formReplaySecret },
-      }),
       RUN_ID: { type: "text", value: runId },
       ...(staffSecret && {
         STAFF_PROJECT: { type: "text", value: "local" },
@@ -88,7 +84,19 @@ export async function initializeRuntime(
   if (!response.ok || result !== runId) throw new Error("Failed to initialize the local Runtime.");
 }
 
-export async function checkRuntime(contents: string, config: RuntimeConfig) {
+/** What the operator has set up for a Runtime that is about to be uploaded. */
+export interface Providers {
+  readonly mode: "production" | "simulated";
+  readonly authEmailFrom?: string | undefined;
+  readonly settings: Readonly<Record<string, string>>;
+}
+
+/** Starts the Runtime once with its real settings, so a missing one stops the deployment here. */
+export async function checkRuntime(
+  contents: string,
+  config: RuntimeConfig,
+  { mode, authEmailFrom, settings }: Providers,
+) {
   const token = randomUUID();
   const runId = randomUUID();
   const worker = simulatedWorker(contents, config, {
@@ -96,8 +104,18 @@ export async function checkRuntime(contents: string, config: RuntimeConfig) {
     runId,
     siteOrigin: "https://site.invalid",
     siteAuthSecret: randomBytes(32).toString("hex"),
-    formReplaySecret: randomBytes(32).toString("hex"),
   });
+  Object.assign((worker.env ??= {}), {
+    MODE: { type: "text", value: mode },
+    ...(mode === "production" && { EMAIL: { type: "send-email" } }),
+    ...(authEmailFrom && {
+      AUTH_EMAIL: { type: "send-email" },
+      AUTH_EMAIL_FROM: { type: "text", value: authEmailFrom },
+    }),
+    ...Object.fromEntries(
+      Object.entries(settings).map(([name, value]) => [name, { type: "text", value }]),
+    ),
+  } satisfies MiniflareWorkerConfig["env"]);
   const runtime = new Miniflare({
     cf: false,
     enableDevRegistry: false,

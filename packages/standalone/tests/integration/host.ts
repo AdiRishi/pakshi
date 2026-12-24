@@ -19,14 +19,23 @@ import {
 } from "miniflare";
 
 export const target = { accountId: "a".repeat(32), name: "walks" };
-export const forms = {
-  id: "forms",
-  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+/** Forms with a webhook that needs two settings on the host. */
+export const enquiries = {
+  modules: [
+    {
+      id: "forms",
+      runtime: "@pakshi/forms-runtime",
+      options: {
+        definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+        webhook: "dispatch",
+      },
+    },
+  ],
 } as const;
 
 export function save(
   layout: string,
-  config: ReleaseBuild["config"] = { forms },
+  config: ReleaseBuild["config"] = { media: { id: "media" } },
   extraSource: ReleaseBuild["source"] = [],
 ) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
@@ -58,6 +67,7 @@ export function publish(build: ReleaseBuild) {
     runtimeSource: runtimeNamed("trusted"),
     runtimeMajor: 0,
     mode: "simulated" as const,
+    settings: {},
     build,
   };
 }
@@ -100,8 +110,8 @@ export function cloud(context: TestContext) {
     async provisionDatabase() {
       return { databaseId: "db-1", databaseName: "walks-db" };
     },
-    async provisionBuckets() {
-      return {};
+    async provisionBuckets({ name }) {
+      return { filesBucketName: name + "-files", mediaBucketName: name + "-images" };
     },
     async provisionQueues() {
       return { queueName: "walks-jobs" };
@@ -110,7 +120,7 @@ export function cloud(context: TestContext) {
       return { queueName: "walks-jobs" };
     },
     async installedStorage() {
-      return { databaseId: "db-1" };
+      return { databaseId: "db-1", filesBucketName: "walks-files" };
     },
     async verifyRuntimeStorage(_auth, runtime) {
       if (!("versionId" in runtime) || runtime.runId !== runId || runtime.databaseId !== "db-1")

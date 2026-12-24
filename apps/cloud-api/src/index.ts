@@ -11,7 +11,7 @@ import {
   setDomain,
 } from "@repo/domains";
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
-import { mediaUploadType, requestGrants } from "@repo/permissions";
+import { isModuleOperation, mediaUploadType, requestGrants } from "@repo/permissions";
 import { dispatchSite } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
 import {
@@ -150,6 +150,8 @@ async function proxyStaff(
     if (!type) return new Response("Expected a multipart upload", { status: 415 });
     headers.set("Content-Type", type);
   }
+  const type = request.headers.get("Content-Type");
+  if (type && isModuleOperation(request)) headers.set("Content-Type", type);
   const { route } = await release(env.RELEASES, target);
   if (route?.workflows) headers.set("X-Pakshi-Workflow-Deployment", String(route.deployment));
   else if (pathname === "/workflows" || pathname.startsWith("/workflows/")) return notFound();
@@ -190,8 +192,9 @@ async function readSiteAccess(env: Bindings, target: Project) {
 
 const staffOperatorGrants = [
   "jobs.read",
-  "inbox.read",
-  "inbox.manage",
+  "email.test",
+  "forms.inbox.read",
+  "forms.inbox.manage",
   "forms.edit",
   "forms.publish",
   "content.edit",
@@ -201,7 +204,7 @@ const staffOperatorGrants = [
 const ownerOperatorGrants = [
   "jobs.manage",
   ...staffOperatorGrants,
-  "inbox.delete",
+  "forms.inbox.delete",
   "workflows.manage",
 ];
 
@@ -281,9 +284,6 @@ async function staff(
     if (role !== "owner" && role !== "staff") return forbidden();
     if (path === "/test-auth-inbox") {
       if (role !== "owner" || method !== "GET") return forbidden();
-      return proxyStaff(scoped, env, target);
-    }
-    if (path === "/test-inbox" && (method === "GET" || method === "PUT")) {
       return proxyStaff(scoped, env, target);
     }
     return proxyStaff(scoped, env, target, {

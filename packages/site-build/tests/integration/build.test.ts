@@ -16,11 +16,12 @@ const settings = {
 const config = `
 export default { callbacks: [], workflows: [], modules: { forms: {
   id: "forms",
-  definitions: { enquiry: {
+  runtime: "@pakshi/forms-runtime",
+  options: { definitions: { enquiry: {
     controls: ["text"],
     required: {email: "text"},
     initialQuestions: [{id: "email", control: "text", label: "Email"}],
-  } },
+  } } },
 } } };
 `;
 
@@ -86,14 +87,6 @@ it("restores the site's library and local Pakshi distributions without private f
   expect(build.source.map((file) => file.path)).not.toContain("pakshi-packages/internal.tgz");
 });
 
-it("identifies unknown form settings instead of silently turning off delivery", async () => {
-  await writeFile(
-    "pakshi.config.ts",
-    config.replace('id: "forms"', 'id: "forms", client() {}, notifiy: "duty"'),
-  );
-  await expect(captureBuild()).rejects.toThrow(/notifiy/u);
-});
-
 it("refuses to save a build with a missing project input", async () => {
   await mkdir("shared");
   await writeFile("shared/pricing.ts", "export const amount = 100;");
@@ -105,11 +98,6 @@ it("reports inherited compiler settings that would be missing after recovery", a
   await writeFile("tsconfig.base.json", '{"extends":"./compiler.json"}');
   await writeFile("compiler.json", '{"compilerOptions":{"strict":true}}');
   await expect(captureBuild()).rejects.toThrow("compiler.json");
-});
-
-it.each([".", ".."])("rejects form ID %s that staff cannot open", async (id) => {
-  await writeFile("pakshi.config.ts", config.replace("enquiry:", JSON.stringify(id) + ":"));
-  await expect(captureBuild()).rejects.toThrow(/form ID/u);
 });
 
 it("rejects an output that targets another Runtime", async () => {
@@ -162,17 +150,6 @@ it("rejects traversal in a source snapshot", async () => {
   expect(() => sealBuild({ ...build, source })).toThrow(Error);
 });
 
-it("rejects duplicate questions before the first deployment can pin an invalid Runtime", async () => {
-  await writeFile(
-    "pakshi.config.ts",
-    config.replace(
-      "initialQuestions: [",
-      'initialQuestions: [{id: "email", control: "text", label: "Another email"},',
-    ),
-  );
-  await expect(captureBuild()).rejects.toThrow("Question IDs must be unique");
-});
-
 const calendar = {
   id: "content",
   locales: ["en", "fr"],
@@ -209,7 +186,9 @@ it("packages both modules under their permanent IDs", async () => {
   );
   const build = decodeBuild(encodeBuild(await captureBuild()));
   expect(build.config.content).toEqual(calendar);
-  expect(build.config.forms?.definitions.enquiry?.required).toEqual({ email: "text" });
+  expect(build.config.modules).toMatchObject([
+    { id: "forms", options: { definitions: { enquiry: { required: { email: "text" } } } } },
+  ]);
 });
 
 it("rejects duplicate module IDs instead of overwriting one SDK alias with another", async () => {

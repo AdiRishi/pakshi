@@ -85,6 +85,8 @@ async function start(standalone = true) {
   const jobs = memoryQueue();
   const bindings = {
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: jobs.queue,
     CONFIG: config(8),
     RUN_ID: "walks",

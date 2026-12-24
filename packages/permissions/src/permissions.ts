@@ -1,10 +1,5 @@
 /** Permissions of the features that are not modules yet, and of the team page. */
 export const permissions = [
-  "inbox.read",
-  "inbox.manage",
-  "inbox.delete",
-  "forms.edit",
-  "forms.publish",
   "content.edit",
   "content.publish",
   "media.manage",
@@ -74,21 +69,9 @@ const routes: [RegExp, Permission[]][] = [
   [/^POST \/content\/[^/]+(?:\/[^/]+\/restore)?$/, ["content.edit"]],
   [/^POST \/content\/[^/]+\/[^/]+\/preview$/, ["content.edit", "content.publish"]],
   [/^POST \/content\/[^/]+\/[^/]+\/(?:publish|withdraw|schedule|cancel)$/, ["content.publish"]],
-  [
-    /^GET \/(?:inbox(?:\/(?:export|unread))?|submissions(?:\/[^/]+)?|attachments\/[^/]+)$/,
-    ["inbox.read"],
-  ],
-  [/^PATCH \/inbox\/[^/]+$/, ["inbox.manage"]],
-  [/^POST \/submissions\/[^/]+\/(?:retry|retry-webhook)$/, ["inbox.manage"]],
-  [/^DELETE \/submissions\/[^/]+$/, ["inbox.delete"]],
-  [/^(?:GET|PUT) \/forms\/[^/]+\/retention$/, ["inbox.delete"]],
-  [/^GET \/forms$/, ["inbox.read", "forms.edit", "forms.publish"]],
-  [/^GET \/forms\/[^/]+\/draft$/, ["forms.edit", "forms.publish"]],
-  [/^PUT \/forms\/[^/]+\/draft$/, ["forms.edit"]],
-  [/^POST \/forms\/[^/]+\/publish$/, ["forms.publish"]],
 ];
 
-/** Operations a module declares. The Runtime checks their permission, because it knows the module. */
+/** What a module declares. The Runtime checks the permission, because it knows the module. */
 export function isModuleOperation(request: Request) {
   return new URL(request.url).pathname.startsWith("/api/");
 }

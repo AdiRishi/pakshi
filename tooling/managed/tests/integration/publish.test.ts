@@ -33,11 +33,9 @@ const originalRuntime = "runtime-production-walks";
 const providers = {
   PAKSHI_AUTH_EMAIL_FROM: "login@example.org",
   PAKSHI_EMAIL_FROM: "forms@example.org",
-  PAKSHI_EMAIL_TO: "team@example.org",
-  PAKSHI_EMAIL_DESTINATION: "staff",
-  PAKSHI_WEBHOOK_DESTINATION: "dispatch",
-  PAKSHI_WEBHOOK_URL: "https://hooks.pakshi.dev/walks?key=private",
-  PAKSHI_WEBHOOK_SECRET: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  PAKSHI_FORMS_STAFF_EMAIL: "team@example.org",
+  PAKSHI_FORMS_DISPATCH_URL: "https://hooks.pakshi.dev/walks?key=private",
+  PAKSHI_FORMS_DISPATCH_SECRET: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
 };
 const metadata = z.object({
   bindings: z.array(
@@ -87,18 +85,20 @@ function build(
       ...(site && { site }),
       auth: { id: "auth" },
       ...(buckets && { media: { id: "media" } }),
-      forms: {
-        id: "forms",
-        notify: "staff",
-        webhook: "dispatch",
-        definitions: {
-          walk: {
-            controls: buckets ? ["text", "file"] : ["text"],
-            required: {},
-            initialQuestions: [],
+      modules: [
+        { id: "email", runtime: "@pakshi/email-runtime", options: {} },
+        {
+          id: "forms",
+          runtime: "@pakshi/forms-runtime",
+          options: {
+            notify: "staff",
+            webhook: "dispatch",
+            definitions: {
+              walk: { controls: ["text", "file"], required: {}, initialQuestions: [] },
+            },
           },
         },
-      },
+      ],
     },
     mainModule: "site.js",
     modules: [file("site.js")],
@@ -307,7 +307,10 @@ function operator(t: TestContext, buckets = false) {
       if (cloud.fault === "offline") throw new Error("offline");
       if (cloud.fault === "reject")
         return Response.json(
-          { success: false, errors: [{ code: 10021, message: providers.PAKSHI_WEBHOOK_SECRET }] },
+          {
+            success: false,
+            errors: [{ code: 10021, message: providers.PAKSHI_FORMS_DISPATCH_SECRET }],
+          },
           { status: 400 },
         );
       const body = init?.body;
@@ -488,11 +491,11 @@ await test("a managed release cannot silently retain the previous webhook for a 
   await publish(first.file);
   const deployed = cloud.deployment;
   assert.equal(
-    cloud.bindings.find((b) => b.name === "WEBHOOK_URL")?.text,
-    providers.PAKSHI_WEBHOOK_URL,
+    cloud.bindings.find((b) => b.name === "PAKSHI_FORMS_DISPATCH_URL")?.text,
+    providers.PAKSHI_FORMS_DISPATCH_URL,
   );
-  process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/another?key=private";
-  const changedURL = process.env.PAKSHI_WEBHOOK_URL;
+  process.env.PAKSHI_FORMS_DISPATCH_URL = "https://hooks.pakshi.dev/another?key=private";
+  const changedURL = process.env.PAKSHI_FORMS_DISPATCH_URL;
   await assert.rejects(publish(next.file), (error: Error) => {
     assert.match(error.message, /provider settings/u);
     assert.ok(!error.message.includes(changedURL));
@@ -504,10 +507,10 @@ await test("a managed release cannot silently retain the previous webhook for a 
   assert.ok(!output.join("").includes(next.id));
   const record = readFileSync(ledger);
   for (const value of [
-    providers.PAKSHI_WEBHOOK_URL,
-    providers.PAKSHI_WEBHOOK_SECRET,
+    providers.PAKSHI_FORMS_DISPATCH_URL,
+    providers.PAKSHI_FORMS_DISPATCH_SECRET,
     providers.PAKSHI_AUTH_EMAIL_FROM,
-    providers.PAKSHI_EMAIL_TO,
+    providers.PAKSHI_FORMS_STAFF_EMAIL,
   ]) {
     assert.ok(!record.includes(value));
     assert.ok(!output.join("").includes(value));
@@ -524,17 +527,17 @@ await test("same-build retries and rollbacks keep the installed sign-in, mail an
   for (const change of [
     { PAKSHI_AUTH_EMAIL_FROM: "replaced@example.org" },
     { PAKSHI_EMAIL_FROM: "replaced@example.org" },
-    { PAKSHI_EMAIL_TO: "replaced@example.org" },
-    { PAKSHI_WEBHOOK_SECRET: "whsec_BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" },
+    { PAKSHI_FORMS_STAFF_EMAIL: "replaced@example.org" },
+    { PAKSHI_FORMS_DISPATCH_SECRET: "whsec_BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" },
   ]) {
     Object.assign(process.env, change);
     await assert.rejects(publish(second.id), /provider settings/u);
     await assert.rejects(publish(first.id), /provider settings/u);
     Object.assign(process.env, providers);
   }
-  delete process.env.PAKSHI_EMAIL_TO;
-  await assert.rejects(publish(second.id), /Cloudflare Email Service/u);
-  process.env.PAKSHI_EMAIL_TO = providers.PAKSHI_EMAIL_TO;
+  delete process.env.PAKSHI_FORMS_STAFF_EMAIL;
+  await assert.rejects(publish(second.id), /provider settings/u);
+  process.env.PAKSHI_FORMS_STAFF_EMAIL = providers.PAKSHI_FORMS_STAFF_EMAIL;
   assert.equal(current.route?.deployment, 2);
   await publish(first.id);
   assert.equal(current.route?.deployment, 3);
@@ -548,10 +551,10 @@ await test("simulated projects ignore production credentials and reject a change
   const first = save("map");
   await publish(first.file);
   for (const { name, type } of cloud.bindings) {
-    assert.doesNotMatch(name, /^WEBHOOK_|^AUTH_EMAIL|^EMAIL/u);
+    assert.doesNotMatch(name, /^PAKSHI_|^AUTH_EMAIL|^EMAIL/u);
     assert.notEqual(type, "send_email");
   }
-  process.env.PAKSHI_WEBHOOK_URL = "http://localhost";
+  process.env.PAKSHI_FORMS_DISPATCH_URL = "http://localhost";
   process.env.PAKSHI_EMAIL_FROM = "invalid";
   await publish(save("grid").file);
   assert.equal(current.route?.deployment, 2);
@@ -568,9 +571,9 @@ await test("a lost Runtime upload reply can resume with only its original settin
   const deployment = cloud.deployment;
   assert.ok(deployment);
   assert.equal(current.route?.deployment ?? 0, 0);
-  process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/new";
+  process.env.PAKSHI_FORMS_DISPATCH_URL = "https://hooks.pakshi.dev/new";
   await assert.rejects(publish(first.file), /provider settings/u);
-  process.env.PAKSHI_WEBHOOK_URL = providers.PAKSHI_WEBHOOK_URL;
+  process.env.PAKSHI_FORMS_DISPATCH_URL = providers.PAKSHI_FORMS_DISPATCH_URL;
   await assert.rejects(publish(first.file), /--confirm-existing-runtime/u);
   await publish(first.file, "--confirm-existing-runtime", deployment);
   assert.equal(cloud.deployment, deployment);
@@ -608,13 +611,16 @@ await test("a rejected first upload permits corrected settings and keeps provide
   cloud.fault = "reject";
   await assert.rejects(publish(first.file), (error: Error) => {
     assert.match(error.message, /HTTP 400/u);
-    assert.ok(!error.message.includes(providers.PAKSHI_WEBHOOK_SECRET));
+    assert.ok(!error.message.includes(providers.PAKSHI_FORMS_DISPATCH_SECRET));
     return true;
   });
   delete cloud.fault;
-  process.env.PAKSHI_EMAIL_TO = "corrected@example.org";
+  process.env.PAKSHI_FORMS_STAFF_EMAIL = "corrected@example.org";
   await publish(first.file);
-  assert.equal(cloud.bindings.find((b) => b.name === "EMAIL_TO")?.text, "corrected@example.org");
+  assert.equal(
+    cloud.bindings.find((b) => b.name === "PAKSHI_FORMS_STAFF_EMAIL")?.text,
+    "corrected@example.org",
+  );
 });
 
 await test("an existing production Runtime needs the owner's confirmation of the exact installed deployment once", async (t) => {
@@ -638,7 +644,7 @@ await test("an existing production Runtime needs the owner's confirmation of the
   await publish(first.id, flag, deployed);
   await publish(save("list").file);
   assert.equal(cloud.deployment, deployed);
-  process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/other";
+  process.env.PAKSHI_FORMS_DISPATCH_URL = "https://hooks.pakshi.dev/other";
   await assert.rejects(publish(first.id, flag, deployed), /provider settings/u);
   assert.equal(current.route?.deployment, 2);
 });
@@ -649,9 +655,9 @@ await test("the installed fingerprint detects webhook drift even when the operat
   await publish(first.file);
   const deployed = cloud.deployment;
   renameSync(ledger, ledger + ".backup");
-  process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/wrong";
+  process.env.PAKSHI_FORMS_DISPATCH_URL = "https://hooks.pakshi.dev/wrong";
   await assert.rejects(publish(first.id), /provider settings/u);
-  process.env.PAKSHI_WEBHOOK_URL = providers.PAKSHI_WEBHOOK_URL;
+  process.env.PAKSHI_FORMS_DISPATCH_URL = providers.PAKSHI_FORMS_DISPATCH_URL;
   cloud.deployment = randomUUID();
   await assert.rejects(publish(first.id), /--confirm-existing-runtime/u);
   await assert.rejects(
@@ -774,15 +780,17 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
     "WORKFLOW_ENVIRONMENT",
     "DB",
     "MEDIA",
-    "FORM_FILES",
+    "FILES",
+    "LIMITER",
     "RUN_ID",
     "STAFF_TOKEN",
     "SITE_AUTH_SECRET",
-    "FORM_REPLAY_SECRET",
-    "EMAIL_TO",
+    "EMAIL",
     "AUTH_EMAIL_FROM",
-    "WEBHOOK_SECRET",
-    "WEBHOOK_URL",
+    "PAKSHI_EMAIL_FROM",
+    "PAKSHI_FORMS_STAFF_EMAIL",
+    "PAKSHI_FORMS_DISPATCH_SECRET",
+    "PAKSHI_FORMS_DISPATCH_URL",
   ]) {
     const installed = cloud.bindings.find((b) => b.name === name);
     assert.ok(installed);
@@ -871,7 +879,7 @@ await test("an upgrade needs a live site, an owner, host approval and the origin
   writeFileSync(join(credentials, "activation"), "e".repeat(64));
   await assert.rejects(upgrade(), /Forbidden/u);
   writeFileSync(join(credentials, "activation"), "a".repeat(64));
-  process.env.PAKSHI_WEBHOOK_URL = "https://hooks.pakshi.dev/another";
+  process.env.PAKSHI_FORMS_DISPATCH_URL = "https://hooks.pakshi.dev/another";
   await assert.rejects(upgrade(), /provider settings/u);
   Object.assign(process.env, providers);
   unlinkSync(join(credentials, "site-auth-" + originalRuntime));
