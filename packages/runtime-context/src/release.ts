@@ -199,7 +199,10 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     ): Effect.Effect<Response, Error> =>
       arrive(requestSite(modules, module, request), database, services, visit),
     webhook: (request: Request, visit: Visit): Effect.Effect<Response, Error> =>
-      arrive(receiveWebhook(modules, request), database, services, visit),
+      arrive(receiveWebhook(modules, request), database, services, {
+        ...visit,
+        credentials: { address: request.headers.get("CF-Connecting-IP") ?? undefined },
+      }),
     findStaffOperation: (path: string) => findStaffOperation(modules, path),
     runStaff: <A>(
       effect: Effect.Effect<A, Error, InvocationServices>,

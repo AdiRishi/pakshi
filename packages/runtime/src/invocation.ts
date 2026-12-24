@@ -26,8 +26,9 @@ export class Caller extends Context.Service<
     readonly user: Effect.Effect<SiteUser | null>;
     readonly staff: StaffMember | null;
     /**
-     * The visitor's IP address, if the site passes it on. For IPv6 it is their /64 network, such
-     * as `2001:db8:0:7::/64`, because a visitor can choose the rest. Use it only to limit abuse.
+     * The IP address of a webhook's sender, or of a visitor if the site passes it on. For IPv6 it
+     * is their /64 network, such as `2001:db8:0:7::/64`, because they can choose the rest. Use it
+     * only to limit abuse.
      */
     readonly address: string | null;
   }

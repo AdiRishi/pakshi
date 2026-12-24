@@ -1,4 +1,5 @@
 import {
+  latePaymentMillis,
   type PaymentProvider,
   type PaymentRequest,
   type PaymentSession,
@@ -222,19 +223,20 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
       const record = await original(request, sessionId);
       // mIPS cannot close an order. Pakshi stops offering it and still honours a late payment.
       return !record || record.order_status === "waiting" || record.order_status === "fail"
-        ? { ...terms(request), status: "expired" }
+        ? { ...terms(request), status: "expired", lateUntil: request.expiresAt + latePaymentMillis }
         : sessionFor(request, record);
     },
-    // mIPS reads the body and sends the notice again after an HTTP error.
-    acknowledge: (accepted) =>
-      accepted ? { status: 200, body: "success" } : { status: 503, body: "fail" },
+    acknowledgement: "success",
     // mIPS reports neither refunds nor disputes.
     async reversals() {
       return [];
     },
+    // Only mIPS can tell whether a notice is genuine, by decrypting it.
     async verify(body) {
       const encrypted = ciphertext(body);
-      if (!encrypted) return null;
+      return encrypted ? { encrypted } : "forged";
+    },
+    async decrypt(encrypted) {
       const reply = await post(
         "decrypt_imn_data",
         {

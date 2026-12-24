@@ -18,12 +18,13 @@ A manual renewal passes the first checkout ID as `agreementId` with a fresh purc
 
 ## Jobs
 
-| Job             | When                                             | What it does                                                                                                |
-| --------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `check`         | When a checkout opens, and at each planned time. | Asks the provider about an open checkout, or closes it. Each run plans the next one.                        |
-| `deliver`       | With every payment and every change to a refund. | Compares what the buyer paid and got back with what the other modules know. Then it brings them up to date. |
-| `check-refunds` | While the provider has not settled a refund.     | Sends or follows up the refund, and plans the next run.                                                     |
-| `resume`        | Every hour, and when stock is added.             | Starts the sales that wait for a module or for goods again, and any whose job was lost.                     |
+| Job             | When                                                              | What it does                                                                                                |
+| --------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `check`         | When a checkout opens, and at each planned time.                  | Asks the provider about an open checkout, or closes it. Looks for late payments. Each run plans the next.   |
+| `deliver`       | With every payment and every change to a refund.                  | Compares what the buyer paid and got back with what the other modules know. Then it brings them up to date. |
+| `check-refunds` | While the provider has not settled a refund.                      | Sends or follows up the refund, and plans the next run.                                                     |
+| `read-notice`   | For each genuine message from a provider, and with every payment. | Reads the payment again, or its refunds and disputes.                                                       |
+| `resume`        | Every hour, and when stock is added.                              | Starts the sales that wait for a module or for goods again, and any whose job was lost.                     |
 
 `deliver` is safe to repeat. The row that records a delivery can be inserted once, and the event for the site goes in the same batch. If the queue gives up on it, staff see that on the payment and its order, and the `deliver` staff operation runs it again.
 

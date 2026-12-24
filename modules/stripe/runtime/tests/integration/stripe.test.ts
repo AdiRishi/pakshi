@@ -254,15 +254,15 @@ it("authenticates the original webhook bytes and returns only a pointer, even on
     sessionId: "cs_test_walks",
     checkoutId: "checkout_audio",
   });
-  expect(await provider.verify(body + " ", headers)).toBeNull();
+  expect(await provider.verify(body + " ", headers)).toBe("forged");
 });
 
-it.each([{ account: "acct_other" }, { livemode: true }])(
-  "ignores a valid signature outside the configured test account %j",
+it.each([{ account: "acct_other" }, { livemode: true }, { type: "customer.created" }])(
+  "accepts a valid signature on an event that Pakshi has no use for %j",
   async (scope) => {
     const { provider } = testAccount();
     const { body, headers } = await signedNotice(scope);
-    expect(await provider.verify(body, headers)).toBeNull();
+    expect(await provider.verify(body, headers)).toBe("unrelated");
   },
 );
 
@@ -349,8 +349,8 @@ it("rechecks the server record for duplicate and late notices of the same paymen
   responses.set(sessionPath, Response.json(complete));
   for (const { body, headers } of [paid, paid, earlier]) {
     const notice = await provider.verify(body, headers);
-    if (!notice || !("sessionId" in notice)) throw new Error("Missing verified notice.");
-    expect(await provider.read(purchase, notice.sessionId)).toMatchObject({
+    expect(notice).toMatchObject({ sessionId: "cs_test_walks" });
+    expect(await provider.read(purchase, "cs_test_walks")).toMatchObject({
       status: "paid",
       paymentId: "pi_walks",
     });
@@ -554,7 +554,9 @@ it("rejects stale Stripe signatures even for a genuine event body", async () => 
     timestamp: Math.floor(Date.now() / 1000) - 360,
     cryptoProvider: Stripe.createSubtleCryptoProvider(),
   });
-  expect(await provider.verify(body, new Headers({ "stripe-signature": signature }))).toBeNull();
+  expect(await provider.verify(body, new Headers({ "stripe-signature": signature }))).toBe(
+    "forged",
+  );
 });
 
 it("never forwards a malformed embedded action to the browser", async () => {

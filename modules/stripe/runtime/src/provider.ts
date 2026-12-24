@@ -300,7 +300,7 @@ export function stripeProvider({
     reversals,
     async verify(body, headers) {
       const signature = headers.get("stripe-signature");
-      if (!signature) return null;
+      if (!signature) return "forged";
       const event = await stripe.webhooks
         .constructEventAsync(
           body,
@@ -310,12 +310,13 @@ export function stripeProvider({
           Stripe.createSubtleCryptoProvider(),
         )
         .catch(() => null);
+      if (!event) return "forged";
       if (
-        event?.object !== "event" ||
+        event.object !== "event" ||
         event.livemode !== false ||
         (event.account && event.account !== merchant)
       ) {
-        return null;
+        return "unrelated";
       }
       switch (event.type) {
         case "checkout.session.completed":
@@ -330,7 +331,7 @@ export function stripeProvider({
             session.mode !== "payment" ||
             !session.client_reference_id
           ) {
-            return null;
+            return "unrelated";
           }
           return { sessionId: session.id, checkoutId: session.client_reference_id };
         }
@@ -342,10 +343,10 @@ export function stripeProvider({
         case "charge.dispute.updated":
         case "charge.dispute.closed": {
           const paymentId = paymentIntentId(event.data.object.payment_intent);
-          return paymentId ? { paymentId } : null;
+          return paymentId ? { paymentId } : "unrelated";
         }
         default:
-          return null;
+          return "unrelated";
       }
     },
   };

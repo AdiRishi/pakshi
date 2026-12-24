@@ -124,7 +124,7 @@ export function openTestMerchant({ db, run }: Database["Service"], address: stri
       return rows.map((row) => ({ ...row, kind: "refund", status: "succeeded" }));
     },
     // Its page tells Payments about a payment itself, so nothing arrives from outside.
-    verify: async () => null,
+    verify: async () => "forged",
     refunds: {
       async start(request) {
         const { payment, reference, amount, createdAt } = request;
