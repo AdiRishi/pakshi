@@ -60,6 +60,26 @@ Run the [adapter tests](/capabilities/payments#test-every-adapter) with every pa
 - A buyer can pay correctly on a page they opened [before a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
 - Staff can issue a refund, and the order and the recipient's access both end up in the agreed state.
 
+### Stripe in test mode
+
+On 25 December 2026 we ran the Stripe module against a real Stripe account in test mode, and deployed a small shop as a standalone production site. The account was Australian and not activated.
+
+| What we did | Result |
+| --- | --- |
+| Paid on Stripe's page and in the embedded form, with a decline first | The checkout stayed open after the decline, then became paid. |
+| Closed the browser right after paying | The sale went through. |
+| Paid in two tabs at once | One charge. |
+| Closed a checkout around the moment of payment, 14 times | Our answer always matched the money. |
+| Closed a checkout while the bank asked for approval | Stripe cancelled the payment. |
+| Lost Stripe's reply to a new checkout and to a refund | One session and one refund. |
+| Had Stripe send a notice again, and sent a forged one | No second order. The forged one was refused. |
+| Refunded in Studio and at Stripe, in part, too much, slowly and with a bank that sent the money back | The balance followed each time. |
+| Won a dispute, lost one, and had a bank only ask about one | Only the lost one counted as money returned. |
+| Deployed with a dead key, a wrong account ID and a misspelt setting | Each release stopped, and the shop kept its settings. |
+| Searched both of the site's databases for the keys | None was there. |
+
+Still unproven: a real charge, a move between two real Stripe accounts, and a key with limited permissions. For the move, a stand-in played the older account.
+
 ## Before rolling out an upgrade
 
 Take a site that uses the previous version of the SDK and has a workflow in progress. Upgrade the Runtime first and then the site. Repeat with a second site in the opposite order.

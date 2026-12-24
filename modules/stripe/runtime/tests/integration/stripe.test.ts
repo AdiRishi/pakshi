@@ -70,7 +70,8 @@ function list(...data: object[]) {
 
 function testAccount() {
   const responses = new Map([
-    ["/v1/account", Response.json({ object: "account", id: "acct_walks", charges_enabled: true })],
+    // Stripe says this about every account that is not activated, and still takes test payments.
+    ["/v1/account", Response.json({ object: "account", id: "acct_walks", charges_enabled: false })],
     [sessionPath, Response.json(open)],
     [intentPath, Response.json(captured)],
   ]);
@@ -207,7 +208,7 @@ it.each([
 
 it("prevents a different merchant from issuing the link", async () => {
   const { provider, responses, submitted } = testAccount();
-  responses.set("/v1/account", Response.json({ id: "acct_other", charges_enabled: true }));
+  responses.set("/v1/account", Response.json({ object: "account", id: "acct_other" }));
   await expect(provider.start(purchase)).rejects.toThrow(/Stripe checkout/u);
   expect(submitted).toEqual([]);
 });
@@ -292,18 +293,6 @@ it("does not issue a checkout when the account lacks that currency and presentat
     status: "rejected",
   });
   expect(submitted).toEqual([]);
-});
-
-it("declines a new session for an account with charges disabled but still reads an earlier sale", async () => {
-  const { provider, responses, submitted } = testAccount();
-  responses.set(
-    "/v1/account",
-    Response.json({ object: "account", id: "acct_walks", charges_enabled: false }),
-  );
-  expect(await provider.start(purchase)).toEqual({ status: "rejected" });
-  expect(submitted).toEqual([]);
-  responses.set(sessionPath, Response.json(complete));
-  expect((await provider.read(purchase, open.id)).status).toBe("paid");
 });
 
 it("never replays a create after Stripe can have forgotten its key", async () => {
