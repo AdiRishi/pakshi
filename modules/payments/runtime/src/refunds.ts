@@ -290,7 +290,7 @@ export function openRefunds(
     return changed.length > 0;
   });
 
-  /** Plans a check for every refund that is still unsettled, in case its own was lost. */
+  /** Starts the check of every unsettled refund that lost its own. */
   const resume = Effect.gen(function* () {
     const rows = yield* run(
       db
@@ -298,8 +298,8 @@ export function openRefunds(
         .from(refunds)
         .where(eq(refunds.status, "pending")),
     );
-    const now = yield* Clock.currentTimeMillis;
-    for (const { checkoutId } of rows) yield* batch([yield* checkAt(checkoutId, now)]);
+    for (const { checkoutId } of rows)
+      yield* batch([yield* jobs.saveIfLost(CheckRefunds, { checkoutId }, checkoutId)]);
   });
 
   return { refund, sync, check, checkAt, settle, resume };

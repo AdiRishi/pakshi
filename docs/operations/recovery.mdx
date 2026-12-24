@@ -139,7 +139,7 @@ A backup includes the tables of every module that the site has used, even after 
 | --- | --- |
 | Original buyer, agreed terms, merchant and payment status | Match `payments_checkouts` and `payments_refunds` by checkout ID. A pending attempt can still be payable. |
 | Recipient and access | Follow `customers_records` to `access_purchases` and `access_memberships`. Check revocations, `subscriptions_agreements` and `subscriptions_periods`. |
-| Order and physical handover | Compare `orders` and `orders_actions` with the latest dispatches, collections and returns. |
+| Order and physical handover | Compare `orders_records` and `orders_actions` with the latest dispatches, collections and returns. A row in `orders_actions` with `restore` but no `restored_at` holds goods that are not back in stock yet. |
 | Price and reservation | Check `commerce_carts`, `commerce_quotes` and `commerce_purchases` against the saved catalogue, tax, shipping and discount rules. Use the accepted quote for fulfilment. |
 | Stock and gift credit | Compare balances and holds in `commerce_stock` and `commerce_gift_cards` with `commerce_stock_changes` and `commerce_gift_changes`. Keep `commerce_writes` so retries recognise earlier adjustments. |
 | Pending site events | Inspect `jobs_saved` for `event:checkout.paid`. Every paid sale in `payments_deliveries` has been announced or has its event there or in the queue. Check which events the site already accepted before any replay. |
@@ -211,7 +211,7 @@ An operator therefore [reconciles the provider's sessions](#reconcile-payments-w
 Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored working database. Keep the inspection directory read-only.
 
 1. Verify the accounts that opened the payment sessions. Set the keys of each account that has open or refundable payments, and keep every provider that the restored sales used in `providers`. A site can use one account with each provider, so restore an older account in a separate environment. Keep account credentials, signed notices and browser actions out of logs.
-2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Deploying the release creates missing tables, indexes and triggers before it goes live.
+2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Deploying the release creates missing tables, indexes and triggers of Commerce before it goes live. It also creates each module's private tables again, empty.
 3. In the provider's dashboard, list the sessions, payments, refunds and disputes since the recovery point. Each session carries its checkout ID. Stripe calls it the client reference ID. Razorpay calls it the receipt or reference ID.
 4. Call `POST /api/payments/reconcile` on the staff API with each `checkoutId`. It asks the provider for that checkout's session, refunds and disputes, and updates the saved checkout.
 

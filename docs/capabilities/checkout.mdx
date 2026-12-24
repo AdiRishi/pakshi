@@ -97,7 +97,7 @@ Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Run
 
 Checkout turns the offer into a quote with one line and accepts it at once. Everything after that is the same as for a cart. If the buyer changes their mind, `site.checkout.cancel({ idempotencyKey })` stops an unpaid purchase.
 
-A guest who buys the map gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session or a verified order link before returning those details.
+A guest who buys the map gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session, the guest's own browser or a private link before returning those details. Staff who can manage orders make the link in Studio. It opens the page set in `orders({ path: "/order" })` and works for 24 hours, or until staff make a new one.
 
 `presentation` chooses between a page on the provider's site and a form inside this one. [The adapter contract](/capabilities/payments#what-an-adapter-must-do) explains both.
 
@@ -129,6 +129,12 @@ switch (plan.status) {
 Only a `ready` result contains a quote. Checkout checks the cart again on acceptance. If the provider cannot charge for everything together, the site must obtain the buyer's agreement before splitting the cart into several payments.
 
 The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. Confirming it holds the goods and gift credit [until the payment closes](/capabilities/payments#close-an-unpaid-payment).
+
+### Put goods back in stock
+
+Staff cancel an order for two maps before it leaves, or a full refund cancels it. Both maps go back into the stock count a moment later. If the buyer already has the maps, staff record which ones came back, and only those count.
+
+If Commerce doesn't take the goods, the Runtime keeps trying for about six hours. After that, the order in Studio says that the goods could not go back to stock and offers **Try again**. If the site has switched Commerce off, the order says so instead. The goods wait, and go back within an hour after Commerce is on again. A return that had already failed needs **Try again**.
 
 ### Keep the cart when a guest signs in
 

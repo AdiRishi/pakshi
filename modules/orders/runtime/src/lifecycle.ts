@@ -1,12 +1,12 @@
-import type { Order, OrderChange, StaffOrder, StockRestoration } from "@repo/orders-contract";
+import type { Order, OrderChange, StockRestoration } from "@repo/orders-contract";
 
 type State = Pick<Order, "status" | "tracking" | "returned">;
 
-function goods(order: Order) {
+function goods(order: Pick<Order, "terms">) {
   return order.terms.lines.filter((line) => line.kind === "physical");
 }
 
-export function transition(order: Order, change: OrderChange): State | null {
+export function transition(order: State & Pick<Order, "terms">, change: OrderChange): State | null {
   const { status, tracking, returned } = order;
   const delivery = order.terms.delivery.kind;
   switch (change.action) {
@@ -50,14 +50,15 @@ export function transition(order: Order, change: OrderChange): State | null {
   }
 }
 
-export function restoration(order: StaffOrder, change: OrderChange): StockRestoration | null {
+export function restoration(
+  order: Pick<Order, "orderId" | "terms">,
+  change: OrderChange,
+): StockRestoration | null {
   if (change.action !== "return" && change.action !== "cancel") return null;
-  const { orderId, checkoutId, terms } = order;
+  const { orderId, terms } = order;
   if (terms.stockedBy === null) return null;
   const returned = change.action === "return";
   return {
-    orderId,
-    checkoutId,
     reference: terms.reference,
     idempotencyKey: returned ? change.revision : orderId,
     reason: returned ? "return" : "refund",

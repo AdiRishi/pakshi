@@ -34,6 +34,7 @@ import { saleTotals, refundOutstanding } from "./refunds.ts";
 import { ReturnDialog } from "./return-dialog.tsx";
 import { RouteLine } from "./route-line.tsx";
 import { StatusMark } from "./status-mark.tsx";
+import { StockReturn } from "./stock-return.tsx";
 import {
   addressText,
   beforeHandover,
@@ -191,9 +192,7 @@ function Details({ order }: { order: Order }) {
           )}
         <DeliveryProblem sale={order} />
         <RefundProgress sale={order} />
-        {order.stockPending && (
-          <p className="bg-mist rounded-xl p-4 text-pretty">{t("orders.stockPending")}</p>
-        )}
+        <StockReturn order={order} />
       </div>
 
       <Lines order={order} />

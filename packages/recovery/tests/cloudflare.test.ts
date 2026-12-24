@@ -79,7 +79,7 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     ["media_assets", "staff_session"],
     ["credentials"],
     ["forms_deliveries", "test_webhook_deliveries"],
-    ["orders", "orders_links"],
+    ["orders_records", "orders_private_links"],
     ["commerce_sessions"],
     ["site_account"],
     ["site_verification"],

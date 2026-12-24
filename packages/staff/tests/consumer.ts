@@ -135,20 +135,20 @@ export async function receiveStock({ commerce }: StaffClient, idempotencyKey: st
 }
 
 export async function dispatchOrder({ orders }: StaffClient) {
-  const page: OrderPage = await orders.list({ status: "packed", limit: 1 });
+  const page: OrderPage = await orders("list", { status: "packed", limit: 1 });
   const item = page.items[0];
   if (!item) return;
   const { orderId } = item;
-  const current: StaffOrder | null = await orders.get({ orderId });
+  const current: StaffOrder | null = await orders("get", { orderId });
   if (current?.terms.delivery.kind !== "shipping") return;
-  const update: OrderUpdate = await orders.update({
+  const update: OrderUpdate = await orders("update", {
     orderId,
     revision: current.revision,
     action: "dispatch",
     tracking: "parcel-1",
   });
   if (update.status !== "updated") return update.status;
-  const link: OrderLink | null = await orders.issueLink({ orderId });
+  const link: OrderLink | null = await orders("issueLink", { orderId });
   return link?.url;
 }
 
@@ -177,7 +177,7 @@ export async function invalidShopRequests({ commerce, orders, payments }: StaffC
     idempotencyKey: "count",
   });
   // @ts-expect-error A return needs line quantities.
-  await orders.update({ orderId: "order", revision: "rev", action: "return" });
+  await orders("update", { orderId: "order", revision: "rev", action: "return" });
   await payments("refund", {
     checkoutId: "checkout",
     amount: 100,

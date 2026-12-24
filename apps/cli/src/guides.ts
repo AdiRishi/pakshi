@@ -3,6 +3,7 @@ import { globSync } from "node:fs";
 import type { ContentOptions } from "@repo/content-contract";
 import type { DataOptions } from "@repo/data-contract";
 import type { FormsOptions } from "@repo/forms-contract";
+import type { OrdersOptions } from "@repo/orders-contract";
 import type { PaymentsOptions } from "@repo/payments-contract";
 import type { SiteSettings } from "@repo/protocol";
 
@@ -136,6 +137,13 @@ export function membershipsGuide(client: string) {
   const passes = await ${client}.list()
   Each renewal needs a new payment. Pass the original agreementId when renewing.
   To stop renewals, use ${client}.cancelAtPeriodEnd(agreementId).`;
+}
+
+export function ordersGuide(client: string, { path }: OrdersOptions) {
+  return `Orders
+  const order = await ${client}.byCheckout({ checkoutId })
+  Handle private links on ${path} with ${client}.get({ orderId, token }).
+  Clear the fragment after reading the order and token. Keep them out of logs.`;
 }
 
 /** `visitor` is the site's Auth client, for the offers that need to know who they are for. */

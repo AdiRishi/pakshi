@@ -214,7 +214,7 @@ it.effect(
       expect(yield* orderFor(orders, checkoutId)).toMatchObject({
         status: "cancelled",
         refunded: 2220,
-        stockPending: false,
+        stockReturn: null,
       });
       expect(yield* access.resources("kim")).toEqual(new Set());
       const reversed = yield* commerce.staff.overview();
@@ -256,10 +256,11 @@ it.effect(
       } as const;
       yield* update(oneMap);
       yield* update(oneMap);
+      yield* checkout.drain();
       expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 4 }]);
       expect(yield* orderFor(orders, checkoutId)).toMatchObject({
         status: "partiallyReturned",
-        stockPending: false,
+        stockReturn: null,
         returned: [{ variantId: "map", quantity: 1 }],
       });
     }),

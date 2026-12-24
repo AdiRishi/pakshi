@@ -843,7 +843,15 @@ await test("a backup includes every table that a module owns, also one the relea
     source: {
       ...bucket(),
       async moduleTables() {
-        return [table, removed, "staff_member", "sqlite_sequence", "dogkennel_unsafe-name"];
+        return [
+          table,
+          "dogkennel_private_keys",
+          "runtime_private_migrations",
+          removed,
+          "staff_member",
+          "sqlite_sequence",
+          "dogkennel_unsafe-name",
+        ];
       },
       async exportDatabase(tables) {
         assert.deepEqual(tables, [table, removed]);

@@ -5,7 +5,7 @@ import type * as Forms from "@repo/forms-contract/site";
 import type { ModuleOperations as FormsOperations } from "@repo/forms-contract/staff";
 import type { MediaUpload, MediaUploaded } from "@repo/media-contract/site";
 import type { ModuleOperations as MediaOperations } from "@repo/media-contract/staff";
-import type * as Orders from "@repo/orders-contract/site";
+import type { ModuleOperations as OrdersOperations } from "@repo/orders-contract/operations";
 import type { ModuleOperations as PaymentsOperations } from "@repo/payments-contract/operations";
 import type * as Payments from "@repo/payments-contract/site";
 import type { Invitation, Member, Session } from "@repo/permissions";
@@ -90,34 +90,11 @@ export type {
   OrderQuantity,
   OrderStatus,
   OrderChange,
+  OrderLink,
+  OrderPage,
+  OrderUpdate,
+  StaffOrder,
 } from "@repo/orders-contract/site";
-
-export interface StaffOrder extends Orders.StaffOrder {
-  readonly linkAvailable: boolean;
-  /** Gift credit that went back to the card, in minor units. */
-  readonly giftReturned: number;
-  readonly balance: Payments.RefundHistory | null;
-  /** Whether the buyer has what they paid for. Staff can try a failed delivery again. */
-  readonly delivery: "pending" | "failed" | "done" | null;
-  /** The modules that deliver this sale. It waits while one of them is switched off. */
-  readonly needs: readonly string[];
-}
-
-export interface OrderPage {
-  readonly items: readonly (Orders.OrderPage["items"][number] & {
-    readonly balance: Payments.RefundBalance | null;
-  })[];
-  readonly nextCursor: string | null;
-}
-
-export type OrderUpdate =
-  | { readonly status: "updated"; readonly order: StaffOrder }
-  | Exclude<Orders.OrderUpdate, { status: "updated" }>;
-
-export interface OrderLink extends Orders.OrderLookup {
-  readonly url: string;
-  readonly expiresAt: number;
-}
 
 export type { RefundBalance, RefundHistory } from "@repo/payments-contract/site";
 export type RefundInput = Payments.RefundInput;
@@ -221,9 +198,6 @@ type StaffInput =
   | Commerce.AdjustGiftCard
   | Commerce.StockQuery
   | Commerce.GiftQuery
-  | Orders.OrderList
-  | Orders.OrderLookup
-  | Orders.OrderChange
   | WorkflowStart
   | WorkflowSignal;
 
@@ -296,6 +270,7 @@ type PageOperations = {
 type Page = { handlers?: { staff: PageOperations } };
 type ContentModule = { handlers?: { staff: ContentOperations } };
 type MediaModule = { handlers?: { staff: MediaOperations } };
+type OrdersModule = { handlers?: { staff: OrdersOperations } };
 type PaymentsModule = { handlers?: { staff: PaymentsOperations } };
 /** An editor changes what it reads, so the results are writable. */
 type FormsModule = {
@@ -413,20 +388,6 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
         return request<readonly Commerce.BalanceChange[]>("commerce/gift-changes", "POST", query);
       },
     },
-    orders: {
-      list(query: Orders.OrderList = {}) {
-        return request<OrderPage>("orders/list", "POST", query);
-      },
-      get(input: Orders.OrderLookup) {
-        return request<StaffOrder | null>("orders/get", "POST", input);
-      },
-      update(input: Orders.OrderChange) {
-        return request<OrderUpdate>("orders/update", "POST", input);
-      },
-      issueLink(input: Orders.OrderLookup) {
-        return request<OrderLink | null>("orders/issue-link", "POST", input);
-      },
-    },
     /** Calls the staff operations of any module, typed from its Runtime declaration. */
     module: callModule,
     /** The address of a module's download, or of anything else it answers without JSON. */
@@ -449,6 +410,7 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
     },
     forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),
+    orders: callModule<OrdersModule>("orders"),
     payments: callModule<PaymentsModule>("payments"),
     studio: callModule<StudioModule>("studio"),
     workflows: {

@@ -1,6 +1,13 @@
-import { Schema } from "effect";
+import { Delivery, RefundBalance, RefundHistory } from "@repo/payments-contract";
+import * as Schema from "effect/Schema";
 
 const identifier = Schema.NonEmptyString.check(Schema.isTrimmed());
+export const OrdersOptions = Schema.Struct({
+  /** The site's order page, which opens private links. */
+  path: Schema.String.check(Schema.isPattern(/^\/(?!\/)[^\\#?\s]*$/u), Schema.isMaxLength(1024)),
+});
+export type OrdersOptions = typeof OrdersOptions.Type;
+
 const name = identifier.check(Schema.isMaxLength(256));
 const positive = Schema.Int.check(Schema.isGreaterThan(0));
 const uuid = Schema.String.check(Schema.isUUID(4));
@@ -20,9 +27,9 @@ export const OrderDelivery = Schema.Union([
     address: Schema.Struct({
       name,
       line1: name,
-      line2: Schema.optional(name),
+      line2: Schema.optionalKey(name),
       city: name,
-      region: Schema.optional(name),
+      region: Schema.optionalKey(name),
       postalCode: name,
       country: Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u)),
     }),
@@ -74,7 +81,11 @@ export const OrderQuery = Schema.Struct({ orderId, token: Schema.optionalKey(uui
 export type OrderQuery = typeof OrderQuery.Type;
 export const OrderByCheckout = Schema.Struct({ checkoutId: payment.checkoutId });
 export type OrderByCheckout = typeof OrderByCheckout.Type;
-export const OrderLink = Schema.Struct({ orderId, token: uuid, expiresAt: Schema.Natural });
+export const OrderLink = Schema.Struct({
+  orderId,
+  url: Schema.String,
+  expiresAt: Schema.Natural,
+});
 export type OrderLink = typeof OrderLink.Type;
 
 export const OrderStatus = Schema.Literals([
@@ -106,17 +117,31 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-export const SavedOrder = Schema.Struct({
+/**
+ * Goods on their way back to stock. They wait while the module that counts them is switched off.
+ * A failed return waits for staff to try again. Null once nothing is left to do.
+ */
+export const StockReturn = Schema.NullOr(Schema.Literals(["pending", "failed"]));
+export type StockReturn = typeof StockReturn.Type;
+
+export const StaffOrder = Schema.Struct({
   ...Order.fields,
   buyer: identifier,
   paymentId: identifier,
+  /** Send this back with a change, so nobody changes an order that they have not seen. */
   revision: uuid,
-  stockPending: Schema.Boolean,
-});
-export const StaffOrder = Schema.Struct({
-  ...SavedOrder.fields,
+  stockReturn: StockReturn,
   /** What the buyer paid for the goods that came back, with tax and without postage. */
   returnedValue: Schema.Natural,
+  linkAvailable: Schema.Boolean,
+  /** Gift credit that went back to the card, in minor units. */
+  giftReturned: Schema.Natural,
+  /** Null if Payments does not know the checkout. */
+  balance: Schema.NullOr(RefundHistory),
+  /** Whether the buyer has what they paid for. Staff can try a failed delivery again. */
+  delivery: Schema.NullOr(Delivery),
+  /** The modules that deliver this sale. It waits while one of them is switched off. */
+  needs: Schema.Array(Schema.String),
 });
 export type StaffOrder = typeof StaffOrder.Type;
 
@@ -134,7 +159,8 @@ export const OrderPage = Schema.Struct({
       title: name,
       giftCard: OrderTerms.fields.giftCard,
       delivery: Schema.Literals(["collection", "shipping"]),
-      stockPending: Schema.Boolean,
+      stockReturn: StockReturn,
+      balance: Schema.NullOr(RefundBalance),
     }),
   ),
   nextCursor: Schema.NullOr(orderId),

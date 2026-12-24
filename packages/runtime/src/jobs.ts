@@ -62,6 +62,15 @@ export class Jobs extends Context.Service<
       options?: { readonly key?: string | undefined; readonly at?: Date | undefined },
     ) => Effect.Effect<Statement, JobError, Invocation>;
     /**
+     * Like `save` with a key, for a schedule that looks for work whose job was lost. It saves
+     * nothing while this job still waits to be sent, or while the queue is retrying it.
+     */
+    readonly saveIfLost: <Payload>(
+      job: Job<Payload>,
+      payload: Payload,
+      key: string,
+    ) => Effect.Effect<Statement, JobError, Invocation>;
+    /**
      * Runs a job the queue gave up on again, under the same ID. That also works after staff have
      * dismissed it or 30 days have passed. The Runtime keeps no record of a job that succeeded or
      * is on its first attempt, so it would run that one again too. Keep your own status, and let

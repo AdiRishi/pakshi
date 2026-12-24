@@ -1,11 +1,11 @@
 import type { QuoteSource, RefundBalance, Sale } from "@pakshi/payment-service";
-import type { Database } from "@pakshi/runtime";
+import type { Database, Problem } from "@pakshi/runtime";
 import type { PaymentDetail, PaymentList, RefundInput, Unanswered } from "@repo/payments-contract";
-import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, lte, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { isSilent, type Checkout } from "./checkouts.js";
+import { isSilent, silence, type Checkout } from "./checkouts.js";
 import { modulesFor, resourcesIn } from "./delivery.js";
 import { checkouts, deliveries, refunds } from "./tables.js";
 
@@ -234,5 +234,35 @@ export function openStaff({ db, run }: Database["Service"]) {
     return nextKey === idempotencyKey ? null : ("conflict" as const);
   });
 
-  return { list, get, sales, reviewRefund };
+  /** The payments that staff can settle by hand. One notice opens the oldest of them. */
+  const health = Effect.gen(function* (): Effect.fn.Return<readonly Problem[], Error> {
+    const now = yield* Clock.currentTimeMillis;
+    const [oldest] = yield* run(
+      db
+        .select({ checkoutId: checkouts.checkoutId, count: sql<number>`count(*) OVER ()` })
+        .from(checkouts)
+        .where(
+          and(
+            lte(checkouts.unansweredSince, now - silence),
+            or(eq(checkouts.status, "pending"), has(sql`r.status = 'pending'`)),
+          ),
+        )
+        .orderBy(asc(checkouts.unansweredSince))
+        .limit(1),
+    );
+    if (!oldest) return [];
+    const { checkoutId, count } = oldest;
+    return [
+      {
+        for: "staff",
+        message: {
+          en: `The provider has not answered for a day about these payments: ${count}. Open the oldest and record what the provider's dashboard shows.`,
+          fr: `Paiements sans réponse du prestataire depuis un jour : ${count}. Ouvrez le plus ancien et indiquez ce qu'affiche le tableau de bord du prestataire.`,
+        },
+        open: `/payments/${checkoutId}`,
+      },
+    ];
+  });
+
+  return { list, get, sales, reviewRefund, health };
 }

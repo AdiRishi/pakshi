@@ -22,7 +22,6 @@
   "devDependencies": {
     "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/payments-contract": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }

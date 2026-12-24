@@ -38,7 +38,10 @@ function controlWorker() {
           if (new URL(request.url).pathname === "/modules")
             return Response.json({
               modules: ["forms", "booking"],
-              permissions: [{ id: "booking.manage", label: "Manage bookings" }],
+              permissions: [
+                { id: "booking.manage", label: "Manage bookings" },
+                { id: "orders.manage", label: "Manage orders" },
+              ],
             });
           return Response.json({
             id: request.headers.get("X-Pakshi-Staff"),
@@ -293,8 +296,12 @@ it("requires both a project role and live environment grants before passing a st
     JSON.stringify({ permissions: ["commerce.manage", "orders.manage"] }),
     "PUT",
   );
-  expect((await send(base + "orders/list", cli, "{}")).status).toBe(403);
-  expect((await send(base + "orders/list", other.headers, "{}")).status).toBe(200);
+  const grants = async (actor: Record<string, string>) => {
+    const listed = await send(base + "api/orders/list", actor, "{}");
+    return (await listed.json<{ permissions: string }>()).permissions;
+  };
+  expect(await grants(cli)).toBe('["commerce.manage"]');
+  expect(await grants(other.headers)).toBe('["commerce.manage","orders.manage"]');
   await grant(2, "publisher");
   expect((await send(base + "commerce", other.headers)).status).toBe(403);
   expect((await send(base + "commerce", cli)).status).toBe(403);

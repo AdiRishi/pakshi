@@ -6,6 +6,9 @@
     ".": "./dist/index.js",
     "./site": {
       "types": "./dist/site.d.ts"
+    },
+    "./operations": {
+      "types": "./dist/operations.d.ts"
     }
   },
   "scripts": {
@@ -13,6 +16,7 @@
     "compile": "node src/generate.ts && tsc"
   },
   "dependencies": {
+    "@repo/payments-contract": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

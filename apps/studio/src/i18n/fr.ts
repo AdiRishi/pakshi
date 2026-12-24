@@ -896,8 +896,18 @@ export const fr: typeof en = {
     owed: "{{amount}} restent à rembourser",
     owedHelp: "Vous avez récupéré les articles, mais le client n'a pas récupéré son argent.",
     owedNoAccess: "Demandez à une personne autorisée de rembourser le client.",
-    stockPending:
-      "Les articles sont en cours de remise en stock. L'opération se termine toute seule.",
+    stock: {
+      pending: "La remise en stock des articles est en cours. Elle se termine toute seule.",
+      waiting: "Les articles ne peuvent pas être remis en stock tant que {{module}} est désactivé",
+      waitingHelp:
+        "Demandez au développeur du site de le réactiver. Le stock sera alors corrigé dans l'heure.",
+      waitingRetry: "Demandez au développeur du site de le réactiver, puis réessayez ici.",
+      failed: "Les articles de cette commande n'ont pas pu être remis en stock",
+      failedHelp:
+        "Pakshi a arrêté après plusieurs heures d'essais. Réessayez. En cas de nouvel échec, vérifiez que la boutique propose toujours ces articles.",
+      noAccess: "Demandez à une personne autorisée à gérer les commandes de réessayer.",
+      started: "Remise en stock des articles en cours",
+    },
     items: "Articles",
     times: "{{quantity}} ×",
     each: "{{price}} l'unité",
@@ -1014,6 +1024,7 @@ export const fr: typeof en = {
       noAccess: "Demandez à une personne autorisée à rembourser les paiements de réessayer.",
       again: "Réessayer",
       started: "Finalisation de l'achat en cours",
+      running: "Une nouvelle tentative est déjà en cours",
     },
   },
   store: {

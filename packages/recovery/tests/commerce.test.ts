@@ -71,7 +71,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     payments_checkouts: 2,
     payments_refunds: 1,
     payments_deliveries: 2,
-    orders: 1,
+    orders_records: 1,
     orders_actions: 1,
     access_purchases: 1,
     access_memberships: 1,
@@ -80,7 +80,12 @@ await test("a later refund reverses the saved sale without reviving order links 
     commerce_stock_changes: 3,
     commerce_gift_changes: 3,
   });
-  for (const name of ["orders_links", "site_session", "site_account", "test_auth_messages"]) {
+  for (const name of [
+    "orders_private_links",
+    "site_session",
+    "site_account",
+    "test_auth_messages",
+  ]) {
     assert.equal(report.counts[name], undefined);
   }
   const final = { checkoutId, idempotencyKey: "remaining", amount: 900 };
@@ -106,7 +111,7 @@ await test("a later refund reverses the saved sale without reviving order links 
   assert.partialDeepStrictEqual(await run(restored.orders.staff.get({ orderId })), {
     status: "cancelled",
     refunded: 1000,
-    stockPending: false,
+    stockReturn: null,
   });
   assert.deepEqual(await run(restored.access.resources("kim")), new Set(["island"]));
   assert.partialDeepStrictEqual(await run(restored.commerce.staff.overview()), {

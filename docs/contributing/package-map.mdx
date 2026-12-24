@@ -322,7 +322,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `modules/orders/service` | `@pakshi/order-service` | What Payments asks of the module that keeps orders. |
 | `modules/orders/contract` | `@repo/orders-contract` | Order identity, snapshots, status and staff operations. |
 | `modules/orders/site` | `@pakshi/orders` | Typed order operations and guest order retrieval. |
-| `modules/orders/runtime` | `@pakshi/orders-runtime` | Create each order once, enforce transitions and verify retrieval rights. |
+| `modules/orders/runtime` | `@pakshi/orders-runtime` | Create each order once, enforce transitions, verify retrieval rights and send returned goods back to the module that counts them. |
 | `modules/commerce/contract` | `@repo/commerce-contract` | Product, price, cart and delivery schemas. |
 | `modules/commerce/site` | `@pakshi/commerce` | A storefront configuration for sites that need carts and orders. |
 | `modules/commerce/catalogue` | `@repo/product-catalogue` | Products, variants and price lists. |
