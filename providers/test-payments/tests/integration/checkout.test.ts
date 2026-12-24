@@ -9,7 +9,7 @@ it("recovers one opaque managed checkout across concurrent starts and Worker res
   const [{ session, url }, duplicate] = await Promise.all([open(), open()]);
   expect(duplicate.session).toEqual(session);
   const restarted = makeTestPayments(config);
-  expect(await restarted.provider.recover(audio)).toEqual(session);
+  expect(await restarted.provider.find(audio)).toEqual(session);
   expect(await restarted.provider.read(audio, session.id)).toEqual(session);
   const action = new URL(url);
   expect(action.origin).toBe("https://pay.example");
@@ -33,14 +33,14 @@ it("binds the payable link to the merchant, environment, and original terms", as
     const changed = { ...audio, ...changes };
     await expect(provider.start(changed)).rejects.toThrow(Error);
     await expect(provider.read(changed, session.id)).rejects.toThrow(Error);
-    expect(await provider.recover(changed)).toBeNull();
+    expect(await provider.find(changed)).toBeNull();
   }
   await expect(provider.read(audio, "other")).rejects.toThrow(Error);
   for (const another of [
     await setup({ merchant: "Another club" }),
     await setup({ db: env.OTHER }),
   ]) {
-    expect(await another.provider.recover(audio)).toBeNull();
+    expect(await another.provider.find(audio)).toBeNull();
     expect((await another.fetch(new Request(url), notify)).status).toBe(404);
     expect((await another.fetch(confirm(url, "pay"), notify)).status).toBe(404);
   }
@@ -62,9 +62,9 @@ it("offers only hosted payments for the configured currencies and a trusted retu
     { returnUrl: "blob:https://walks.example/file" },
     { returnUrl: "//other.example/paid" },
   ]) {
-    await expect(provider.start({ ...audio, ...change })).rejects.toThrow(Error);
+    expect(await provider.start({ ...audio, ...change })).toEqual({ status: "rejected" });
   }
-  expect(await provider.recover(audio)).toBeNull();
+  expect(await provider.find(audio)).toBeNull();
 });
 
 it("keeps checkout on its own trusted host and supports local loopback ports", async () => {
@@ -173,7 +173,7 @@ it("stops returning buyers to a former Site domain without losing a confirmed pa
   const { open, fetch, notify, provider } = await setup();
   const { url, session } = await open();
   const changed = makeTestPayments({ ...config, siteOrigin: "https://new.example" });
-  expect(await changed.provider.recover(audio)).toBeNull();
+  expect(await changed.provider.find(audio)).toBeNull();
   expect((await changed.fetch(confirm(url, "pay"), notify)).status).toBe(404);
   expect(await provider.read(audio, session.id)).toEqual(session);
   await fetch(confirm(url, "pay"), notify);
@@ -192,7 +192,7 @@ it.each(["pay", "cancel"] as const)(
     const outcome = await provider.read(audio, session.id);
     expect(outcome.status).toBe(decision === "pay" ? "paid" : "expired");
     await fetch(confirm(url, decision === "pay" ? "cancel" : "pay"), notify);
-    expect(await provider.recover(audio)).toEqual(outcome);
+    expect(await provider.find(audio)).toEqual(outcome);
     const page = await (await fetch(new Request(url), notify)).text();
     expect(page).not.toContain("<form");
     expect(page).toContain(decision === "pay" ? "Payment complete" : "Payment cancelled");
@@ -205,4 +205,18 @@ it("declines a payment only when the host has enabled that scenario", async () =
   await fetch(confirm(url, "pay"), notify);
   expect((await provider.read(audio, session.id)).status).toBe("expired");
   expect(await (await fetch(new Request(url), notify)).text()).toContain("Payment declined");
+});
+
+it("stops taking payment once the shop closes the session, unless the buyer paid first", async () => {
+  const { open, fetch, notify, provider, events } = await setup();
+  const { url, session } = await open();
+  expect((await provider.expire(audio, session.id)).status).toBe("expired");
+  await fetch(confirm(url, "pay"), notify);
+  expect((await provider.read(audio, session.id)).status).toBe("expired");
+  expect(events).toEqual([]);
+
+  const second = { ...audio, checkoutId: crypto.randomUUID() };
+  const paid = await open(second);
+  await fetch(confirm(paid.url, "pay"), notify);
+  expect((await provider.expire(second, paid.session.id)).status).toBe("paid");
 });

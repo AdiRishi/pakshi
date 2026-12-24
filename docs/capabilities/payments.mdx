@@ -5,7 +5,7 @@ description: "Payments must distinguish a retry from a second purchase, recover 
 
 A buyer clicks Pay. The Runtime asks the provider to create a payment session, but the reply never arrives. The buyer clicks again. Starting another session could leave the buyer with two payable links.
 
-[Checkout](/capabilities/checkout) saves the terms and recipient. Payments records the attempt before contacting the provider. An adapter implements the provider-specific steps to start, recover, and verify that payment.
+[Checkout](/capabilities/checkout) saves the terms and recipient. Payments records the attempt before contacting the provider. An adapter implements the provider-specific steps to start, find, verify and close that payment.
 
 ## What an adapter must do
 
@@ -35,7 +35,8 @@ A retry then gets one of these answers.
 | The original payment session still works. | The same checkout and its hosted or embedded action. |
 | It cannot tell what the provider did. | The checkout ID and a `pending` result, with nothing for the buyer to click. |
 | The payment has been verified. | The completed purchase, including anything still to be fulfilled. |
-| The provider confirms that the payment failed for good. | A failure the buyer can act on. A new payment is allowed only when the original can no longer succeed. |
+| The provider refused to open the payment. | `rejected`. Nothing was charged, and the basket is free again. |
+| The payment was cancelled or its time ran out. | `expired`. The buyer can start again with a new key. |
 
 ## Recover a lost reply
 
@@ -54,7 +55,7 @@ config:
 ---
 sequenceDiagram
     accTitle: Recovering a checkout after a timeout
-    accDescr: The Runtime saves key K and checkout C. When the reply is lost, a retry with K recovers the provider session for C and returns its original action.
+    accDescr: The Runtime saves key K and checkout C. When the reply is lost, a retry with K finds the provider session for C and returns its original action.
     participant S as Site
     participant R as Runtime
     participant P as Provider
@@ -63,12 +64,12 @@ sequenceDiagram
     R->>P: Open C
     P--xR: Reply lost
     S->>R: Retry K
-    R->>P: Recover C
+    R->>P: Find C
     P-->>R: Session for C
     R-->>S: Original action
 ```
 
-Each provider needs its own recovery method, and one provider's rules can differ between kinds of payment.
+Each provider needs its own way to find a session, and one provider's rules can differ between kinds of payment. An adapter first looks for a session with the checkout ID. If there is none, it repeats the original request.
 
 - **Stripe.** With [API v1](https://docs.stripe.com/api/idempotent_requests), sending the same key again returns the saved original response, even if that was an error. Stripe may delete keys once they are 24 hours old.
 - **Razorpay Orders.** Razorpay treats the `receipt` value as an idempotency key and [rejects a second order that uses it](https://razorpay.com/docs/api/orders/create). The adapter should [look up the existing order](https://razorpay.com/docs/api/orders/fetch-all) and check that the receipt, merchant, amount, and currency all match before using it.
@@ -76,6 +77,26 @@ Each provider needs its own recovery method, and one provider's rules can differ
 <Callout type="warning" title="If the outcome is unknown, keep the checkout pending">
   A provider that no longer remembers a key may still have taken the money. Payments retains the attempt until the adapter or an authorised operator can establish its outcome. The same applies [after a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
 </Callout>
+
+An adapter returns `rejected` only when the provider evaluated the request and created nothing. Every other error leaves the outcome unknown. A refused refund is `failed`, and staff can try again.
+
+## Close an unpaid payment
+
+An open payment page holds stock, gift credit and the basket. Each checkout therefore has 35 minutes. Stripe requires at least 30 minutes on a new session, and the rest covers a retry after a lost reply.
+
+The Runtime closes the session when the time runs out. A buyer who returns to the basket can close it sooner with `site.checkout.cancel({ quoteId })`. Both paths ask the provider first. The database expires the checkout and releases its holds in one commit.
+
+| What the provider reports | What happens |
+| --- | --- |
+| The session is closed. | The checkout becomes `expired`. The stock, gift credit and basket are free. |
+| The buyer has already paid. | The purchase completes. |
+| A charge is in flight, or the provider doesn't answer. | The checkout stays `pending` with its holds. The Runtime asks again later. |
+
+If the first reply was lost, no buyer ever received the payment link. The Runtime closes that checkout without asking the provider.
+
+Stripe sessions and Razorpay payment links close at the provider. Razorpay Orders and mIPS orders have no way to close, so Pakshi stops offering them. A buyer who still has that payment form open can pay late. Pakshi honours a verified late payment once. It takes the goods and gift credit again if they are still available. Otherwise the payment stays paid with fulfilment outstanding, and staff can restock the goods or refund it.
+
+The Runtime checks an open payment after waiting as long as the payment has already been open. New payments get checked first, and abandoned ones don't hold them up.
 
 ## Confirm a payment
 
@@ -98,5 +119,7 @@ Before a site can use an adapter, it has to pass these cases for each kind of pa
 - The webhook arrives twice.
 - The webhook arrives late.
 - The payment completes after the buyer has closed the browser.
+- The provider refuses the payment.
+- The buyer pays while the session is being closed.
 
 Run these cases with simulated providers and in each provider's own test environment. A simulation can only reproduce the behaviour its author anticipated.

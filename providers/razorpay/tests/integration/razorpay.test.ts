@@ -22,6 +22,7 @@ const embedded: PaymentRequest = {
   currency: "INR",
   title: "Harbour Loop",
   createdAt: Date.now(),
+  expiresAt: 1_790_000_000_500,
   presentation: "embedded",
   returnUrl: "https://walks.example/thanks",
 };
@@ -164,7 +165,7 @@ it("recovers the exact merchant order by receipt after a lost create response wi
       items: [{ ...order, receipt: embedded.checkoutId + "0", id: "order_Elsewhere" }, order],
     }),
   );
-  expect(await provider.recover(embedded)).toMatchObject({
+  expect(await provider.find(embedded)).toMatchObject({
     id: "order_Walks",
     status: "open",
     action: orderAction,
@@ -172,10 +173,10 @@ it("recovers the exact merchant order by receipt after a lost create response wi
   expect(writes).toEqual([]);
 });
 
-it("leaves an unknown or ambiguous order pending", async () => {
+it("reports a missing order and refuses to choose between two", async () => {
   const { provider, routes, writes } = testAccount();
   routes.set(orderLookup, Response.json({ entity: "collection", count: 0, items: [] }));
-  expect(await provider.recover(embedded)).toBeNull();
+  expect(await provider.find(embedded)).toBeNull();
   routes.set(
     orderLookup,
     Response.json({
@@ -184,7 +185,7 @@ it("leaves an unknown or ambiguous order pending", async () => {
       items: [order, { ...order, id: "order_other" }],
     }),
   );
-  expect(await provider.recover(embedded)).toBeNull();
+  await expect(provider.find(embedded)).rejects.toThrow(/Razorpay/u);
   expect(writes).toEqual([]);
 });
 
@@ -202,7 +203,9 @@ it.each([
 
 it("waits for capture before settling an order after the browser closes", async () => {
   const { provider, routes } = testAccount();
+  const authorized = { ...captured, status: "authorized", captured: false };
   routes.set(orderPath, Response.json({ ...order, status: "attempted", attempts: 1 }));
+  routes.set(paymentsPath, Response.json({ ...payments, items: [authorized] }));
   expect(await provider.read(embedded, order.id)).toEqual({
     status: "pending",
     id: "order_Walks",
@@ -211,10 +214,6 @@ it("waits for capture before settling an order after the browser closes", async 
     currency: "INR",
   });
   routes.set(orderPath, Response.json(paid));
-  routes.set(
-    paymentsPath,
-    Response.json({ ...payments, items: [{ ...captured, status: "authorized", captured: false }] }),
-  );
   expect((await provider.read(embedded, order.id)).status).toBe("pending");
   routes.set(
     paymentsPath,
@@ -262,6 +261,7 @@ it("uses a Standard Payment Link with partial payments and notifications disable
     reference_id: hosted.checkoutId,
     description: "Harbour Loop",
     accept_partial: false,
+    expire_by: 1_790_000_000,
     callback_method: "get",
     callback_url: "https://walks.example/thanks",
     notify: { sms: false, email: false },
@@ -273,7 +273,7 @@ it("recovers a paid link by reference and verifies the underlying payment", asyn
   const { provider, routes, writes } = testAccount();
   routes.set(linkLookup, Response.json({ payment_links: [{ ...paidLink, payments: [] }] }));
   routes.set(linkPath, Response.json(paidLink));
-  expect(await provider.recover(hosted)).toEqual({
+  expect(await provider.find(hosted)).toEqual({
     id: "plink_Walks",
     checkoutId: hosted.checkoutId,
     amount: 75000,
@@ -309,8 +309,11 @@ it("rejects links on another origin or for a different account", async () => {
 it("refuses live keys and unsupported account capabilities before issuing an action", async () => {
   expect(() => razorpayProvider({ ...settings, keyId: "rzp_live_Other" })).toThrow(/test/u);
   const { provider, writes } = testAccount();
-  await expect(provider.start({ ...hosted, currency: "MUR" })).rejects.toThrow(/Razorpay/u);
-  await expect(provider.start({ ...embedded, amount: 99 })).rejects.toThrow(/Razorpay/u);
+  for (const request of [
+    { ...hosted, currency: "MUR" },
+    { ...embedded, amount: 99 },
+  ])
+    expect(await provider.start(request)).toEqual({ status: "rejected" });
   expect(writes).toEqual([]);
 });
 
@@ -475,11 +478,8 @@ it("recovers a lost full refund even after the payment is already refunded", asy
   if (!provider.refunds) throw new Error("No refunds for account.");
   routes.set(orderPath, Response.json(paid));
   routes.set(
-    paymentsPath,
-    Response.json({
-      ...payments,
-      items: [{ ...captured, status: "refunded", amount_refunded: 75000 }],
-    }),
+    "GET /v1/payments/pay_Walks",
+    Response.json({ ...captured, status: "refunded", amount_refunded: 75000 }),
   );
   const processed = { ...pendingRefund, amount: 75000, status: "processed" };
   routes.set(
@@ -495,4 +495,63 @@ it("recovers a lost full refund even after the payment is already refunded", asy
     currency: "INR",
   });
   expect(writes).toEqual([]);
+});
+
+it("lets the buyer try another card after a decline, on the same order or link", async () => {
+  const { provider, routes } = testAccount();
+  const declined = { ...captured, status: "failed", captured: false };
+  routes.set(paymentsPath, Response.json({ ...payments, items: [declined] }));
+  routes.set(orderPath, Response.json({ ...order, status: "attempted", attempts: 1 }));
+  expect(await provider.read(embedded, order.id)).toMatchObject({
+    status: "open",
+    action: orderAction,
+  });
+  routes.set(linkPath, Response.json({ ...link, order_id: "order_Walks" }));
+  expect(await provider.read(hosted, link.id)).toMatchObject({
+    status: "open",
+    action: { kind: "hosted", url: "https://rzp.io/i/walks" },
+  });
+});
+
+it("closes an unpaid order or link, but not one with a charge in flight", async () => {
+  const { provider, routes, writes } = testAccount();
+  expect((await provider.expire(embedded, order.id)).status).toBe("expired");
+  routes.set(orderPath, Response.json({ ...order, status: "attempted", attempts: 1 }));
+  routes.set(
+    paymentsPath,
+    Response.json({ ...payments, items: [{ ...captured, status: "authorized", captured: false }] }),
+  );
+  expect((await provider.expire(embedded, order.id)).status).toBe("pending");
+  expect(writes).toEqual([]);
+
+  const cancelPath = "POST /v1/payment_links/plink_Walks/cancel";
+  const cancelled = { ...link, status: "cancelled" };
+  routes.set(cancelPath, Response.json(cancelled));
+  routes.set(linkPath, Response.json(cancelled));
+  expect((await provider.expire(hosted, link.id)).status).toBe("expired");
+  routes.set(cancelPath, Response.json({ error: { code: "BAD_REQUEST_ERROR" } }, { status: 400 }));
+  routes.set(linkPath, Response.json(paidLink));
+  expect(await provider.expire(hosted, link.id)).toMatchObject({
+    status: "paid",
+    paymentId: "pay_Walks",
+  });
+});
+
+it("tells a refusal from an unanswered request, for checkouts and refunds alike", async () => {
+  const { provider, routes } = testAccount();
+  const { refunds } = provider;
+  if (!refunds) throw new Error("No refunds for account.");
+  const reply = (status: number) =>
+    Response.json({ error: { code: "BAD_REQUEST_ERROR", description: "No" } }, { status });
+  routes.set(linkLookup, Response.json({ payment_links: [] }));
+  routes.set("POST /v1/payment_links", reply(400));
+  routes.set("POST /v1/payments/pay_Walks/refund", reply(400));
+  expect(await provider.start(hosted)).toEqual({ status: "rejected" });
+  expect(await refunds.start(refund)).toEqual({ status: "rejected" });
+  for (const status of [401, 409, 429, 502]) {
+    routes.set("POST /v1/payment_links", reply(status));
+    routes.set("POST /v1/payments/pay_Walks/refund", reply(status));
+    await expect(provider.start(hosted)).rejects.toThrow(/Razorpay/u);
+    await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
+  }
 });

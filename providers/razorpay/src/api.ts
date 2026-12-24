@@ -72,6 +72,9 @@ export const refund = Schema.Struct({
   status: Schema.NonEmptyString,
 });
 
+/** Razorpay evaluated the request and changed nothing. Other errors leave the outcome unknown. */
+export class Refused extends Error {}
+
 export function razorpayApi(keyId: string, keySecret: string) {
   const authorization = "Basic " + btoa(keyId + ":" + keySecret);
   return async function request<S extends Schema.ConstraintDecoder<unknown>>(
@@ -90,9 +93,11 @@ export function razorpayApi(keyId: string, keySecret: string) {
         redirect: "manual",
         signal: AbortSignal.timeout(8000),
       });
+      if (response.status === 400) throw new Refused("Razorpay refused the request.");
       if (!response.ok) throw new Error("Razorpay request failed.");
       return Schema.decodeUnknownSync(schema)(await response.json());
-    } catch {
+    } catch (error) {
+      if (error instanceof Refused) throw error;
       throw new Error("Could not verify the Razorpay response.");
     }
   };

@@ -2,6 +2,7 @@ import {
   type PaymentCapability,
   type PaymentProvider,
   type PaymentRefund,
+  type PaymentRejection,
   type PaymentRequest,
   type PaymentSession,
   type RefundRequest,
@@ -26,6 +27,25 @@ function withinReplayWindow(createdAt: number) {
   return age >= 0 && age < 24 * 60 * 60 * 1000 - timeout;
 }
 
+/** Stripe evaluated the request and created nothing. Any other error leaves the outcome unknown. */
+async function orRejection<A>(creation: Promise<A>): Promise<A | PaymentRejection> {
+  try {
+    return await creation;
+  } catch (error) {
+    const { StripeCardError, StripeInvalidRequestError } = Stripe.errors;
+    if (error instanceof StripeInvalidRequestError || error instanceof StripeCardError)
+      return { status: "rejected" };
+    throw error;
+  }
+}
+
+/** The buyer can still pay from this state, including while their bank asks for approval. */
+const payable = new Set<Stripe.PaymentIntent.Status>([
+  "requires_payment_method",
+  "requires_confirmation",
+  "requires_action",
+]);
+
 function paymentIntentId(payment: Stripe.PaymentIntent | string | null) {
   return payment instanceof Object ? payment.id : payment;
 }
@@ -48,11 +68,6 @@ export function stripeProvider({
     throw new Error("Expected Stripe test credentials and a merchant account ID.");
   }
   const stripe = new Stripe(secretKey, {
-    httpClient: Stripe.createFetchHttpClient(async (url, init) => {
-      const response = await fetch(url, { ...init, redirect: "manual" });
-      if (!response.ok) throw new Error("Stripe request failed.");
-      return response;
-    }),
     maxNetworkRetries: 0,
     timeout,
   });
@@ -126,7 +141,7 @@ export function stripeProvider({
     if (
       session.status === "open" &&
       session.payment_status === "unpaid" &&
-      (session.payment_intent === null || intent?.status === "requires_payment_method")
+      (!intent || payable.has(intent.status))
     ) {
       if (presentation === "hosted" && session.url?.startsWith("https://checkout.stripe.com/")) {
         return { ...terms, status: "open", action: { kind: "hosted", url: session.url } };
@@ -151,40 +166,59 @@ export function stripeProvider({
   function start(request: PaymentRequest) {
     return forMerchant(async (account) => {
       const { checkoutId, title, amount, currency, returnUrl, presentation } = request;
+      if (!withinReplayWindow(request.createdAt)) throw new Error("Unresolved Stripe checkout.");
       if (
         !account.charges_enabled ||
         !supportsPayment(capabilities, request) ||
         !Number.isSafeInteger(amount) ||
         amount <= 0 ||
-        !checkoutId ||
-        !withinReplayWindow(request.createdAt)
+        !checkoutId
       ) {
-        throw new Error("Unsupported Stripe payment.");
+        return { status: "rejected" } as const;
       }
-      const session = await stripe.checkout.sessions.create(
-        {
-          mode: "payment",
-          ...(presentation === "embedded"
-            ? { ui_mode: "embedded_page", return_url: returnUrl }
-            : { ui_mode: "hosted_page", success_url: returnUrl, cancel_url: returnUrl }),
-          client_reference_id: checkoutId,
-          payment_intent_data: { metadata: { checkout_id: checkoutId } },
-          adaptive_pricing: { enabled: false },
-          line_items: [
-            {
-              quantity: 1,
-              price_data: {
-                currency: currency.toLowerCase(),
-                unit_amount: amount,
-                product_data: { name: title },
+      const created = await orRejection(
+        stripe.checkout.sessions.create(
+          {
+            mode: "payment",
+            ...(presentation === "embedded"
+              ? { ui_mode: "embedded_page", return_url: returnUrl }
+              : { ui_mode: "hosted_page", success_url: returnUrl, cancel_url: returnUrl }),
+            client_reference_id: checkoutId,
+            expires_at: Math.floor(request.expiresAt / 1000),
+            payment_intent_data: { metadata: { checkout_id: checkoutId } },
+            adaptive_pricing: { enabled: false },
+            line_items: [
+              {
+                quantity: 1,
+                price_data: {
+                  currency: currency.toLowerCase(),
+                  unit_amount: amount,
+                  product_data: { name: title },
+                },
               },
-            },
-          ],
-        },
-        { idempotencyKey: checkoutId },
+            ],
+          },
+          { idempotencyKey: checkoutId },
+        ),
       );
+      if (!("id" in created)) return created;
       // An idempotent replay returns the original response, even for a completed session.
-      return retrieve(request, session.id);
+      return retrieve(request, created.id);
+    });
+  }
+
+  function find(request: PaymentRequest) {
+    return forMerchant(async () => {
+      // Allow a minute for the difference between Stripe's clock and this one.
+      const created = {
+        gte: Math.floor(request.createdAt / 1000) - 60,
+        lte: Math.ceil(request.expiresAt / 1000) + 60,
+      };
+      for await (const session of stripe.checkout.sessions.list({ created, limit: 100 })) {
+        if (session.client_reference_id === request.checkoutId)
+          return retrieve(request, session.id);
+      }
+      return null;
     });
   }
 
@@ -225,11 +259,16 @@ export function stripeProvider({
     merchant,
     capabilities,
     start,
-    async recover(request) {
-      return withinReplayWindow(request.createdAt) ? start(request) : null;
-    },
+    find,
     read(request, sessionId) {
       return forMerchant(() => retrieve(request, sessionId));
+    },
+    expire(request, sessionId) {
+      return forMerchant(async () => {
+        // Stripe refuses once the session is complete or has already expired.
+        await orRejection(stripe.checkout.sessions.expire(sessionId));
+        return retrieve(request, sessionId);
+      });
     },
     async verify(body, headers) {
       const signature = headers.get("stripe-signature");
@@ -304,15 +343,17 @@ export function stripeProvider({
             }
             return readRefund(request, existing.id);
           }
-          const refund = await stripe.refunds.create(
-            {
-              payment_intent: payment.paymentId,
-              amount,
-              metadata: { checkout_id: payment.checkoutId, refund_reference: reference },
-            },
-            { idempotencyKey: `refund:${reference}` },
+          const refund = await orRejection(
+            stripe.refunds.create(
+              {
+                payment_intent: payment.paymentId,
+                amount,
+                metadata: { checkout_id: payment.checkoutId, refund_reference: reference },
+              },
+              { idempotencyKey: `refund:${reference}` },
+            ),
           );
-          return readRefund(request, refund.id);
+          return "id" in refund ? readRefund(request, refund.id) : refund;
         });
       },
       read(request, refundId) {

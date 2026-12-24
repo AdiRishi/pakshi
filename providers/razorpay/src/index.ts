@@ -32,6 +32,11 @@ function capturedPayment(terms: Terms, orderId: string, payment: typeof api.paym
   );
 }
 
+/** A declined card leaves the order open, and the buyer can try another. */
+function inFlight(payments: readonly (typeof api.payment.Type)[]) {
+  return payments.some(({ status }) => status !== "created" && status !== "failed");
+}
+
 export function razorpayProvider({
   merchant,
   keyId,
@@ -67,11 +72,14 @@ export function razorpayProvider({
     }
     const terms = { id, checkoutId, currency, amount };
     if (
-      order.status === "created" &&
+      (order.status === "created" || order.status === "attempted") &&
       order.amount_due === amount &&
-      order.amount_paid === 0 &&
-      order.attempts === 0
+      order.amount_paid === 0
     ) {
+      if (order.attempts > 0) {
+        const { items } = await request(path + "/payments", api.payments);
+        if (inFlight(items)) return { ...terms, status: "pending" };
+      }
       return {
         ...terms,
         status: "open",
@@ -108,7 +116,7 @@ export function razorpayProvider({
       // Payment Links only list captures. An underlying order can still be awaiting capture.
       if (link.order_id) {
         const { items } = await request("orders/" + link.order_id + "/payments", api.payments);
-        if (items.length > 0) return { ...terms, status: "pending" };
+        if (inFlight(items)) return { ...terms, status: "pending" };
       }
       if (link.status === "created") {
         if (!link.short_url.startsWith("https://rzp.io/")) {
@@ -141,7 +149,7 @@ export function razorpayProvider({
     return input.presentation === "hosted" ? linkSession(input, id) : orderSession(input, id);
   }
 
-  async function recover(input: PaymentRequest) {
+  async function find(input: PaymentRequest) {
     const reference = encodeURIComponent(input.checkoutId);
     const matches =
       input.presentation === "hosted"
@@ -151,8 +159,9 @@ export function razorpayProvider({
         : (await request("orders?receipt=" + reference, api.orders)).items.filter(
             (order) => order.receipt === input.checkoutId,
           );
-    const [found] = matches;
-    return found && matches.length === 1 ? read(input, found.id) : null;
+    const [found, ...others] = matches;
+    if (others.length) throw new Error("Ambiguous Razorpay checkout.");
+    return found ? read(input, found.id) : null;
   }
 
   async function readRefund(
@@ -197,7 +206,7 @@ export function razorpayProvider({
         !checkoutId ||
         checkoutId.length > 40
       ) {
-        throw new Error("Unsupported Razorpay payment.");
+        return { status: "rejected" };
       }
       const terms = { amount, currency, notes: { pakshi_merchant: merchant } };
       const hosted = presentation === "hosted";
@@ -207,6 +216,7 @@ export function razorpayProvider({
             reference_id: checkoutId,
             description: title,
             accept_partial: false,
+            expire_by: Math.floor(input.expiresAt / 1000),
             notify: { sms: false, email: false },
             callback_url: returnUrl,
             callback_method: "get",
@@ -222,14 +232,35 @@ export function razorpayProvider({
         id = created.id;
       } catch (error) {
         // A racing create with the same receipt or link reference is rejected.
-        const original = await recover(input);
-        if (!original) throw error;
-        return original;
+        const original = await find(input);
+        if (original) return original;
+        if (error instanceof api.Refused) return { status: "rejected" };
+        throw error;
       }
       return read(input, id);
     },
     read,
-    recover,
+    find,
+    async expire(input, id) {
+      if (input.presentation === "hosted") {
+        try {
+          await request(
+            "payment_links/" + encodeURIComponent(id) + "/cancel",
+            api.createdLink,
+            "{}",
+          );
+        } catch (error) {
+          // Razorpay refuses once the link is paid, cancelled or expired.
+          if (!(error instanceof api.Refused)) throw error;
+        }
+        return linkSession(input, id);
+      }
+      // Razorpay cannot close an Order. Pakshi stops offering it and still honours a late payment.
+      const session = await orderSession(input, id);
+      if (session.status !== "open") return session;
+      const { checkoutId, amount, currency } = input;
+      return { id, checkoutId, amount, currency, status: "expired" };
+    },
     async verify(body, headers) {
       const notice = await signedNotice(
         body,
@@ -268,29 +299,33 @@ export function razorpayProvider({
         ) {
           throw new Error("Invalid Razorpay refund.");
         }
-        const session = payment.id.startsWith("plink_")
-          ? await linkSession(payment, payment.id)
-          : await orderSession(payment, payment.id);
-        // A completed full refund changes the payment status from captured to refunded.
-        if (session.status === "pending") {
-          const { items } = await request(
-            "payments/" + encodeURIComponent(payment.paymentId) + "/refunds?count=100",
-            api.refunds,
-          );
-          const matches = items.filter((item) => item.receipt === reference);
-          const [existing] = matches;
-          if (existing && matches.length === 1) return readRefund(input, existing.id);
-        }
-        if (session.status !== "paid" || session.paymentId !== payment.paymentId) {
+        const path = "payments/" + encodeURIComponent(payment.paymentId);
+        const charge = await request(path, api.payment);
+        if (
+          charge.id !== payment.paymentId ||
+          charge.amount !== payment.amount ||
+          charge.currency !== payment.currency
+        ) {
           throw new Error("Razorpay payment mismatch.");
         }
-        const refund = await request(
-          "payments/" + session.paymentId + "/refund",
-          api.refund,
-          JSON.stringify({ amount, receipt: reference, speed: "normal" }),
-          reference,
-        );
-        return readRefund(input, refund.id);
+        // A completed full refund changes the payment status from captured to refunded.
+        if (charge.status === "refunded") {
+          const { items } = await request(path + "/refunds?count=100", api.refunds);
+          const existing = items.find((item) => item.receipt === reference);
+          return existing ? readRefund(input, existing.id) : { status: "rejected" };
+        }
+        try {
+          const refund = await request(
+            path + "/refund",
+            api.refund,
+            JSON.stringify({ amount, receipt: reference, speed: "normal" }),
+            reference,
+          );
+          return await readRefund(input, refund.id);
+        } catch (error) {
+          if (error instanceof api.Refused) return { status: "rejected" };
+          throw error;
+        }
       },
       read: readRefund,
     },

@@ -1,8 +1,14 @@
-import type { RefundRequest } from "@pakshi/payment-service";
+import type { PaymentProvider, RefundRequest } from "@pakshi/payment-service";
 import { expect, it } from "vitest";
 
 import { makeTestPayments } from "../../src/index.ts";
 import { audio, config, confirm, setup } from "../fixture.ts";
+
+async function issue(refunds: NonNullable<PaymentProvider["refunds"]>, request: RefundRequest) {
+  const refund = await refunds.start(request);
+  if (refund.status === "rejected") throw new Error("Refund refused");
+  return refund;
+}
 
 async function paid() {
   const { open, fetch, notify, provider } = await setup();
@@ -23,7 +29,7 @@ it("recovers a lost refund response exactly once and retains the remaining balan
   const { request, refunds } = await paid();
   const lost = makeTestPayments({ ...config, settings: { refund: "lose-reply" } });
   await expect(lost.provider.refunds.start(request)).rejects.toThrow(Error);
-  const recovered = await lost.provider.refunds.start(request);
+  const recovered = await issue(lost.provider.refunds, request);
   expect(recovered).toEqual({
     id: expect.any(String),
     paymentId: request.payment.paymentId,
@@ -37,12 +43,14 @@ it("recovers a lost refund response exactly once and retains the remaining balan
   const [first, second] = await Promise.all([refunds.start(balance), refunds.start(balance)]);
   expect(first.status).toBe("succeeded");
   expect(second).toEqual(first);
-  await expect(refunds.start({ ...request, reference: "extra", amount: 1 })).rejects.toThrow(Error);
+  expect(await refunds.start({ ...request, reference: "extra", amount: 1 })).toEqual({
+    status: "rejected",
+  });
 });
 
 it("binds each refund to one paid session, original amount, currency, time and reference", async () => {
   const { request, refunds } = await paid();
-  const original = await refunds.start(request);
+  const original = await issue(refunds, request);
   const { payment } = request;
   for (const change of [
     { amount: 301 },
@@ -59,17 +67,17 @@ it("binds each refund to one paid session, original amount, currency, time and r
   }
   await expect(refunds.read(request, "another-id")).rejects.toThrow(Error);
   const other = makeTestPayments({ ...config, merchant: "Another club" });
-  await expect(other.provider.refunds.start(request)).rejects.toThrow(Error);
+  expect(await other.provider.refunds.start(request)).toEqual({ status: "rejected" });
   expect(await refunds.start(request)).toEqual(original);
 });
 
 it("does not spend the balance twice when two distinct refunds race", async () => {
   const { request, refunds } = await paid();
-  const outcomes = await Promise.allSettled([
+  const outcomes = await Promise.all([
     refunds.start({ ...request, amount: 500 }),
     refunds.start({ ...request, reference: "another", amount: 500 }),
   ]);
-  expect(outcomes.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect(outcomes.map(({ status }) => status).sort()).toEqual(["rejected", "succeeded"]);
   const balance = await refunds.start({ ...request, reference: "remainder", amount: 325 });
   expect(balance.status).toBe("succeeded");
 });
@@ -77,7 +85,7 @@ it("does not spend the balance twice when two distinct refunds race", async () =
 it("keeps failed refunds final but leaves the full amount available for a new reference", async () => {
   const { request, refunds } = await paid();
   const failing = makeTestPayments({ ...config, settings: { refund: "failed" } });
-  const failed = await failing.provider.refunds.start(request);
+  const failed = await issue(failing.provider.refunds, request);
   expect(failed.status).toBe("failed");
   expect(await refunds.start(request)).toEqual(failed);
   expect(await refunds.read(request, failed.id)).toEqual(failed);
