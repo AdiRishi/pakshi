@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import {
   activeDeployment,
+  checkProviders,
   cloudflare,
   installWorkflow,
   registerWorkflow,
@@ -95,6 +96,23 @@ const standaloneRuntime = {
   staffOrigin: "https://studio.example.org",
   config: { auth: { id: "auth" } },
 } as const;
+
+test("a site that sells can only be published as a simulation, whatever keys it has", () => {
+  const selling = {
+    authEmailFrom: undefined,
+    settings: { PAKSHI_STRIPE_SECRET_KEY: "sk_test_walks" },
+    config: {
+      modules: [
+        { id: "payments", runtime: "@pakshi/payments-runtime", options: { providers: ["stripe"] } },
+        { id: "stripe", runtime: "@pakshi/stripe-runtime", options: {} },
+      ],
+    },
+  };
+  expect(() => checkProviders({ ...selling, mode: "production" })).toThrow(
+    "Pakshi cannot take real payments yet.",
+  );
+  expect(checkProviders({ ...selling, mode: "simulated" }).settings).toEqual({});
+});
 
 test("a standalone Runtime tells its modules the address where providers reach them", async () => {
   let metadata = "";
