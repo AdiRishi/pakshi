@@ -50,12 +50,12 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-/** Has these hostnames answer, as Cloudflare would once they have a certificate. */
-export function answer(context: TestContext, hostnames: readonly string[]) {
+/** Has these hostnames show the site, as Cloudflare would once they have a certificate. */
+export function answer(context: TestContext, site: string, hostnames: readonly string[]) {
   const send = globalThis.fetch;
   context.mock.method(globalThis, "fetch", (async (input, init) => {
-    const { hostname } = new URL(input instanceof Request ? input.url : input);
-    return hostnames.includes(hostname) ? new Response("ready") : send(input, init);
+    const { hostname, pathname } = new URL(input instanceof Request ? input.url : input);
+    return send(hostnames.includes(hostname) ? new URL(pathname, site) : input, init);
   }) satisfies typeof fetch);
 }
 

@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 
 import { normalizeDomain, type DnsRecord } from "@repo/hostnames";
 import * as Effect from "effect/Effect";
@@ -7,6 +8,7 @@ import { originOf, syncAddresses } from "./addresses.ts";
 import { attempt, DeploymentError } from "./attempt.ts";
 import type { Host, OpenHost } from "./host.ts";
 import { openLive } from "./live.ts";
+import { askSite } from "./release.ts";
 import { run } from "./session.ts";
 import type { Target } from "./target.ts";
 
@@ -37,17 +39,17 @@ const openHostnames = Effect.fnUntraced(function* (
   return { host, sync: (main?: string) => attempt(() => syncAddresses(host, query, hold, main)) };
 });
 
-/** A new hostname needs a DNS record and a certificate before it answers. */
-async function answers({ hostnames }: HostnameHost, hostname: string, seconds: number) {
-  const reach = () =>
-    fetch(originOf(hostname) + "/api/ready", {
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    }).then(
-      (response) => response.ok,
-      () => false,
-    );
-  for (let left = seconds; left > 0; left--) {
+/**
+ * Whether visitors of a hostname get this site. A new one needs a DNS record and a certificate
+ * first, and until then it can still show what the owner had there before.
+ */
+async function answers({ hostnames, site }: HostnameHost, hostname: string, seconds: number) {
+  const reach = async () => {
+    const [ours, theirs] = await Promise.all([askSite(site), askSite(originOf(hostname))]);
+    return ours !== undefined && isDeepStrictEqual(ours, theirs);
+  };
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline) {
     if ((await hostnames.published(hostname)) && (await reach())) return true;
     await sleep(1000);
   }
@@ -97,7 +99,7 @@ export function chooseMainHostname(
         return yield* new DeploymentError({ message: `Attach ${given} to this site first.` });
       if (chosen !== host.site && !(yield* attempt(() => answers(host, given, 0))))
         return yield* new DeploymentError({
-          message: `${given} does not answer yet. Wait for its certificate and try again.`,
+          message: `${given} does not show this site yet. Check its DNS records, wait for its certificate and try again.`,
         });
       return yield* sync(chosen);
     }),

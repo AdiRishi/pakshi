@@ -14,6 +14,8 @@ test("nobody can use a shared or incomplete domain", () => {
 
 test("a customer's domain needs the project's own TXT record, even if its CNAME already points here", async () => {
   const connected = new Map<string, string>();
+  /** Cloudflare has given up on checking these. */
+  const stopped = new Set<string>();
   const claims = new Map<string, string>();
   const text = new Set<string>();
   const send: typeof fetch = async (url, init) => {
@@ -32,8 +34,16 @@ test("a customer's domain needs the project's own TXT record, even if its CNAME 
       const { hostname } = z.object({ hostname: z.string() }).parse(await request.json());
       connected.set("id-" + hostname, hostname);
     }
-    if (request.method === "DELETE") connected.delete(pathname.split("/").at(-1) ?? "");
-    return result([...connected].map(([id, hostname]) => ({ id, hostname })));
+    const selected = pathname.split("/").at(-1) ?? "";
+    if (request.method === "DELETE") connected.delete(selected);
+    if (request.method === "PATCH") stopped.delete(selected);
+    const status = (id: string) => (stopped.has(id) ? "validation_timed_out" : "active");
+    return Response.json({
+      success: true,
+      result: [...connected]
+        .filter(([, hostname]) => hostname === searchParams.get("hostname.exact"))
+        .map(([id, hostname]) => ({ id, hostname, status: "active", ssl: { status: status(id) } })),
+    });
   };
   const project = (name: string) =>
     customerDomains(auth, {
@@ -58,7 +68,9 @@ test("a customer's domain needs the project's own TXT record, even if its CNAME 
   expect([...connected, ...claims]).toEqual([]);
   text.add("pakshi=walks-may-use-" + hostname);
   expect(await walks.attach(hostname)).toEqual({ records, waiting: false });
+  stopped.add("id-" + hostname);
   expect(await walks.attach(hostname)).toEqual({ records, waiting: false });
+  expect([...stopped]).toEqual([]);
   expect([...connected.values()]).toEqual([hostname]);
 
   expect(await rides.attach(hostname)).toMatchObject({ waiting: true });

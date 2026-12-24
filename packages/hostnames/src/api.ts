@@ -23,7 +23,10 @@ const zones = z.array(
 export function cloudflare({ accountId, token }: CloudflareAuth, send: typeof fetch) {
   async function request(
     path: string,
-    { method = "GET", body }: { method?: "GET" | "PUT" | "POST" | "DELETE"; body?: object } = {},
+    {
+      method = "GET",
+      body,
+    }: { method?: "GET" | "PUT" | "POST" | "PATCH" | "DELETE"; body?: object } = {},
   ) {
     const response = await send(`https://api.cloudflare.com/client/v4${path}`, {
       method,

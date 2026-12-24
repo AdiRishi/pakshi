@@ -9,7 +9,15 @@ export interface DnsRecord {
   readonly value: string;
 }
 
-const customHostnames = z.array(z.object({ id: z.string(), hostname: z.string() }));
+const customHostnames = z.array(
+  z.object({
+    id: z.string(),
+    hostname: z.string(),
+    status: z.string().optional(),
+    ssl: z.object({ status: z.string().optional() }).nullish(),
+  }),
+);
+const ssl = { method: "http", type: "dv" };
 
 /**
  * Hostnames in other people's zones. Cloudflare for SaaS takes them into the zone of `site`, where
@@ -34,8 +42,8 @@ export function customerDomains(
 
   async function find(hostname: string) {
     const path = `/zones/${(await findZone(site)).id}/custom_hostnames`;
-    const found = customHostnames.parse(await request(`${path}?hostname=${hostname}`));
-    return { path, current: found.find((entry) => entry.hostname === hostname) };
+    const found = customHostnames.parse(await request(`${path}?hostname.exact=${hostname}`));
+    return { path, current: found[0] };
   }
 
   return {
@@ -51,11 +59,11 @@ export function customerDomains(
       if (!(await dns.hasText(text.name, text.value))) return { records, waiting: true };
       await claim(hostname);
       const { path, current } = await find(hostname);
-      if (!current)
-        await request(path, {
-          method: "POST",
-          body: { hostname, ssl: { method: "http", type: "dv" } },
-        });
+      if (!current) await request(path, { method: "POST", body: { hostname, ssl } });
+      // Cloudflare checks a waiting hostname less and less often. The same settings again make it
+      // start over.
+      else if (current.status !== "active" || current.ssl?.status !== "active")
+        await request(`${path}/${current.id}`, { method: "PATCH", body: { ssl } });
       return { records, waiting: false };
     },
     async detach(hostname: string) {

@@ -158,11 +158,13 @@ async function selectWorkflows(
 export async function askSite(site: string) {
   const response = await fetch(new URL("/api/ready", site), {
     cache: "no-store",
+    // An address that only leads to the site is not the site.
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   }).catch(() => undefined);
   if (!response?.ok) return;
-  const [build, , runtime] = (await response.text()).split(":");
-  return { build, runtime };
+  const [build, environment, runtime] = (await response.text()).split(":");
+  return { build, environment, runtime };
 }
 
 /** Waits until visitors get this build and it reaches this Runtime. */
