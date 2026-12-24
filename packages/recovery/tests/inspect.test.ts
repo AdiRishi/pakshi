@@ -15,7 +15,8 @@ const target = {
 };
 const forms = {
   id: "forms",
-  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+  runtime: "@pakshi/forms-runtime",
+  options: { definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } } },
 } as const;
 
 function release(config: ReleaseBuild["config"]) {
@@ -32,21 +33,16 @@ function release(config: ReleaseBuild["config"]) {
 }
 
 const submissions = `
-  CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY, owner TEXT, answers TEXT);
+  CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY, guest_id TEXT, answers TEXT);
   INSERT INTO forms_submissions VALUES ('${reference}', 'guest-secret', 'private answer'), ('other','guest','private');
 `;
 const deliveries = `
-  CREATE TABLE email_deliveries(receipt TEXT UNIQUE, status TEXT, destination TEXT, error TEXT);
-  INSERT INTO email_deliveries VALUES
-    ('${reference}', 'failed', 'owner@example.org', 'sensitive error'),
-    ('other', 'sent', 'staff@example.org', NULL),
-    ('processing', 'pending', 'staff@example.org', NULL);
-`;
-const webhooks = `
-  CREATE TABLE forms_webhook_deliveries(receipt TEXT UNIQUE, status TEXT, destination TEXT, error TEXT);
-  INSERT INTO forms_webhook_deliveries VALUES
-    ('${reference}', 'failed', 'private-crm', 'private response'),
-    ('other', 'pending', 'private-crm', NULL);
+  CREATE TABLE forms_deliveries(receipt TEXT, channel TEXT, status TEXT, error TEXT);
+  INSERT INTO forms_deliveries VALUES
+    ('${reference}', 'notification', 'failed', 'sensitive error'),
+    ('other', 'notification', 'sent', NULL),
+    ('processing', 'notification', 'pending', NULL),
+    ('other', 'webhook', 'pending', NULL);
 `;
 const purchases = `
   CREATE TABLE payments_checkouts(checkout_id TEXT PRIMARY KEY, status TEXT, buyer TEXT, terms TEXT);
@@ -84,7 +80,7 @@ function d1(db: DatabaseSync): typeof fetch {
   };
 }
 
-await test("inspection still reports email failures on databases that predate webhooks and erasure", async () => {
+await test("inspection counts what waits and what failed, and explains one receipt", async () => {
   using db = new DatabaseSync(":memory:");
   db.exec(
     submissions +
@@ -98,7 +94,7 @@ await test("inspection still reports email failures on databases that predate we
   `,
   );
   const build = release({
-    forms: { ...forms, notify: "owner@example.org" },
+    modules: [forms],
     media: { id: "media" },
     content: {
       id: "content",
@@ -111,8 +107,8 @@ await test("inspection still reports email failures on databases that predate we
     submissions: 2,
     pendingEmails: 1,
     failedEmails: 1,
-    pendingWebhooks: null,
-    failedWebhooks: null,
+    pendingWebhooks: 1,
+    failedWebhooks: 0,
     dueSchedules: 2,
     staleUploads: 2,
     receipt: { submission: "accepted", delivery: "failed", webhook: "unknown" },
@@ -121,28 +117,30 @@ await test("inspection still reports email failures on databases that predate we
 
 await test("a webhook failure is visible even when the form sends no email", async () => {
   using db = new DatabaseSync(":memory:");
-  db.exec(submissions + webhooks);
-  const build = release({ forms: { ...forms, webhook: "private-crm" } });
-  assert.deepEqual(await inspectDeployment({ ...target, build, reference, send: d1(db) }), {
-    submissions: 2,
-    pendingEmails: null,
-    failedEmails: null,
-    pendingWebhooks: 1,
-    failedWebhooks: 1,
-    dueSchedules: null,
-    staleUploads: null,
-    receipt: { submission: "accepted", delivery: "unknown", webhook: "failed" },
+  db.exec(
+    submissions +
+      deliveries +
+      "UPDATE forms_deliveries SET channel='webhook' WHERE receipt<>'other'",
+  );
+  const build = release({ modules: [forms] });
+  const report = await inspectDeployment({ ...target, build, reference, send: d1(db) });
+  assert.deepEqual(report.receipt, {
+    submission: "accepted",
+    delivery: "unknown",
+    webhook: "failed",
   });
+  assert.equal(report.failedWebhooks, 1);
+  assert.equal(report.failedEmails, 0);
 });
 
 await test("an erased receipt confirms past acceptance without exposing retry fingerprints", async () => {
   using db = new DatabaseSync(":memory:");
   db.exec(`
     CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY);
-    CREATE TABLE forms_tombstones(receipt TEXT PRIMARY KEY, owner TEXT, key_hash TEXT, answers_mac TEXT);
+    CREATE TABLE forms_tombstones(receipt TEXT PRIMARY KEY, guest_id TEXT, key_hash TEXT, answers_mac TEXT);
     INSERT INTO forms_tombstones VALUES ('${reference}', 'guest-secret', 'key-hash', 'answers-mac');
   `);
-  const build = release({ forms });
+  const build = release({ modules: [forms] });
   assert.deepEqual(await inspectDeployment({ ...target, build, reference, send: d1(db) }), {
     submissions: 0,
     pendingEmails: null,
@@ -160,7 +158,7 @@ await test("a form receipt keeps its meaning if a checkout has the same UUID", a
   db.exec(submissions + purchases + access);
   const report = await inspectDeployment({
     ...target,
-    build: release({ forms }),
+    build: release({ modules: [forms] }),
     reference,
     send: d1(db),
   });
@@ -173,7 +171,7 @@ await test("a checkout can be pending while the listener can play the walk throu
   db.exec(purchases + access);
   const report = await inspectDeployment({
     ...target,
-    build: release({ forms }),
+    build: release({ modules: [forms] }),
     reference: "pk_4cd92f81f3a744a0",
     send: d1(db),
   });
@@ -193,7 +191,7 @@ await test("an older checkout can confirm payment without access or visit record
   db.exec(purchases + "UPDATE payments_checkouts SET status='paid'");
   const report = await inspectDeployment({
     ...target,
-    build: release({ forms }),
+    build: release({ modules: [forms] }),
     reference,
     send: d1(db),
   });
@@ -223,7 +221,7 @@ await test("a withdrawn basket grant leaves the recipient's other source of acce
   );
   const report = await inspectDeployment({
     ...target,
-    build: release({ forms }),
+    build: release({ modules: [forms] }),
     reference: "pk_4cd92f81f3a744a0",
     send: d1(db),
   });
@@ -252,7 +250,7 @@ await test("an unrelated recording cannot link a report to a different purchase"
   );
   const report = await inspectDeployment({
     ...target,
-    build: release({ forms }),
+    build: release({ modules: [forms] }),
     reference: "pk_4cd92f81f3a744a0",
     send: d1(db),
   });
@@ -270,7 +268,7 @@ await test("an unrelated recording cannot link a report to a different purchase"
 await test("absent modules and unknown receipts remain distinguishable from empty queues", async () => {
   using db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE forms_submissions(receipt TEXT PRIMARY KEY)");
-  const options = { ...target, build: release({ forms }), send: d1(db) };
+  const options = { ...target, build: release({ modules: [forms] }), send: d1(db) };
   assert.deepEqual(await inspectDeployment({ ...options, reference }), {
     submissions: 0,
     pendingEmails: null,
@@ -282,23 +280,6 @@ await test("absent modules and unknown receipts remain distinguishable from empt
     receipt: { submission: "unknown", delivery: "unknown", webhook: "unknown" },
   });
   assert.equal((await inspectDeployment(options)).receipt, null);
-});
-
-await test("disabling both channels preserves their independent delivery histories", async () => {
-  using db = new DatabaseSync(":memory:");
-  db.exec(
-    submissions + deliveries + webhooks + "UPDATE forms_webhook_deliveries SET status='sent'",
-  );
-  const report = await inspectDeployment({
-    ...target,
-    build: release({ forms }),
-    reference,
-    send: d1(db),
-  });
-  assert.deepEqual(report.receipt, { submission: "accepted", delivery: "failed", webhook: "sent" });
-  assert.equal(report.failedEmails, 1);
-  assert.equal(report.failedWebhooks, 0);
-  assert.equal(report.pendingWebhooks, 0);
 });
 
 await test("a media-only release reports only uploads eligible for cleanup", async () => {
@@ -325,7 +306,7 @@ await test("a media-only release reports only uploads eligible for cleanup", asy
 
 await test("invalid references and target IDs cannot change the diagnostic query or endpoint", async () => {
   using db = new DatabaseSync(":memory:");
-  const options = { ...target, build: release({ forms }), send: d1(db) };
+  const options = { ...target, build: release({ modules: [forms] }), send: d1(db) };
   await assert.rejects(
     inspectDeployment({ ...options, reference: "' OR 1=1 --" }),
     /valid form receipt/,
@@ -337,16 +318,11 @@ await test("invalid references and target IDs cannot change the diagnostic query
 });
 
 await test("provider failures and unrecognized delivery states cannot disclose private details", async () => {
-  const options = { ...target, build: release({ forms }), reference };
+  const options = { ...target, build: release({ modules: [forms] }), reference };
   const error = { message: "D1 could not provide deployment diagnostics." };
-  for (const history of [
-    deliveries + "UPDATE email_deliveries SET status='private error'",
-    webhooks + "UPDATE forms_webhook_deliveries SET status='private response'",
-  ]) {
-    using db = new DatabaseSync(":memory:");
-    db.exec(submissions + history);
-    await assert.rejects(inspectDeployment({ ...options, send: d1(db) }), error);
-  }
+  using db = new DatabaseSync(":memory:");
+  db.exec(submissions + deliveries + "UPDATE forms_deliveries SET status='private error'");
+  await assert.rejects(inspectDeployment({ ...options, send: d1(db) }), error);
   await assert.rejects(
     inspectDeployment({
       ...options,

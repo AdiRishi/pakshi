@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError, formsQuery } from "../api.ts";
+import { api, describeError, formsQuery, found } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 import { findProblems, missingQuestions } from "./problems.ts";
 import { changesBetween, sameQuestions } from "./questions.ts";
@@ -49,14 +49,14 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
   }
 
   async function resolveConflict() {
-    const latest = await api.draft(form.id);
+    const latest = found(await api.forms("draft", { form: form.id }));
     await client.query({ ...formsQuery, staleTime: 0 });
     if (sameQuestions(latest.questions, questions)) adopt(latest);
     else setConflict(latest);
   }
 
   async function store(version: number) {
-    const result = await api.saveDraft(form.id, { version, questions });
+    const result = found(await api.forms("saveDraft", { form: form.id, version, questions }));
     if (result.status === "saved") adopt(result.draft);
     else await resolveConflict();
     return result;
@@ -81,7 +81,7 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
         if (saved.status === "conflict") return saved;
         version = saved.draft.version;
       }
-      const result = await api.publish(form.id, version);
+      const result = found(await api.forms("publish", { form: form.id, version }));
       if (result.status === "invalid") {
         setRejections(new Map(Object.entries(result.errors)));
         return result;
@@ -90,7 +90,7 @@ export function useFormEditor(form: FormSummary, initial: Draft) {
         await resolveConflict();
         return result;
       }
-      adopt(await api.draft(form.id), result.form.questions);
+      adopt(found(await api.forms("draft", { form: form.id })), result.form.questions);
       return result;
     },
     onSuccess: (result) => {

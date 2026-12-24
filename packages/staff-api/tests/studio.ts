@@ -1,4 +1,4 @@
-import { createStaffClient, type Permission } from "@pakshi/staff";
+import { createStaffClient } from "@pakshi/staff";
 import { initializeStaff } from "@repo/staff-directory";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -41,18 +41,20 @@ export function staff(shop: Shop, bindings = runtime) {
           tax: { mode: "inclusive", rates: {} },
         },
       },
-      operations: { permissions: [], find: () => null },
+      operations: {
+        permissions: [{ id: "notes.read", label: "Read notes" }],
+        find: () => null,
+        run: () => Effect.die("No operation was found."),
+      },
       content: undefined,
-      forms: undefined,
       media: undefined,
       workflows: undefined,
-      notifications: undefined,
       initialize: Effect.succeed("walks"),
       handleSchema: async () => new Response(null, { status: 404 }),
     });
 }
 
-export async function studio(shop: Shop, permissions?: Permission[]) {
+export async function studio(shop: Shop, permissions?: string[]) {
   await initializeStaff(env.DB);
   const send = staff(shop, standalone);
   const invitation = await send(

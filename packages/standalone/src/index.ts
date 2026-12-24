@@ -4,4 +4,4 @@ export { upgrade } from "./upgrade.ts";
 export { reconcile } from "./reconcile.ts";
 export { manageDomain } from "./domains.ts";
 export { readStandalone } from "./recovery.ts";
-export { restoreBackup } from "@repo/recovery-kit";
+export { printReport, restoreBackup } from "@repo/recovery-kit";

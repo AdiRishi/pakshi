@@ -70,8 +70,9 @@ The handler uses the listener and the walk as its key. If a retry replaced the j
 ### Rules for running deliveries
 
 - **Look for forgotten work.** A check every minute sends any saved row that the queue never received. When nothing is waiting, it costs one small query.
-- **Let the queue retry.** A failed job waits and runs again, up to ten times over about twenty minutes. The Runtime keeps no leases or retry timers of its own.
-- **Keep what fails for good.** When the queue gives up, it moves the job to a second queue. The Runtime has about 50 hours to record it from there, so a database outage does not lose it. It saves the job with its error so authorised staff can run it again under the same ID. Staff must be able to see that an email failed even though the submission itself is safe.
+- **Let the queue retry.** A failed job runs again after 20 seconds, and each later wait is twice as long. Ten retries cover almost six hours, so a job survives a long outage and recovers quickly from a short one. Staff can see the last error under **Activity** the whole time. The Runtime keeps no leases or retry timers of its own.
+- **Stop when trying again is pointless.** A module fails a job with `JobRefused` if every attempt would fail, as with an email address that Cloudflare has blocked. The Runtime then treats the job as failed for good.
+- **Keep what fails for good.** When the queue gives up, it moves the job to a second queue. The Runtime has about 50 hours to record it from there, so a database outage does not lose it. It saves the job with its error so authorised staff can run it again under the same ID. It also tells the module that owns the job, which can show the failure beside its own record and run the job again with `jobs.retry`. Staff must be able to see that an email failed even though the submission itself is safe.
 - **Let a fix repair old work.** A job runs on the live release's code, so a corrected handler can finish old work. If the live release has no handler for a job, the job fails and staff can see it. Removing a handler from the code must never discard work that is still pending.
 - **Wait for a switch to finish.** While a standalone release is changing over, the Runtime saves its jobs again instead of running them, because the new release may be the only one that knows them. The first check after the release is confirmed sends them, with all their attempts.
 - **Share one queue between managed sites.** Each message names its environment. Pakshi Cloud passes it to that environment's Runtime. Use a separate queue for Pakshi Cloud's own operations.
@@ -134,7 +135,7 @@ The Runtime saves the job for each run in the same commit that moves the schedul
 
 Each check compares the stored times with the schedules of the live release, so a deployment or a rollback needs no step of its own to change them. A new or edited schedule starts from the first check after the release is confirmed, and never runs for an earlier time. A deployment that stops halfway delays it until then. A schedule that did not change runs once for the time it missed and carries on. A schedule that the release no longer has stops. A cron expression that can never run stops the release before the switch.
 
-On managed hosting, one shared scheduler checks every site, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. Previews never run schedules automatically, but staff can start a run by hand to test it.
+On managed hosting, one shared scheduler checks every site, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. A preview gets the same check but does not run the site's schedules by the clock. Staff can start a run by hand to test it. A module can set `runInPreviews` on a schedule that only looks after its own data. Forms sets it, so a preview also deletes old files and expired requests.
 
 ### See and retry jobs
 
@@ -146,7 +147,7 @@ In Studio, **Activity** shows each schedule with its next run, and the jobs that
 | `POST /api/jobs/run` | Send `{"module":"site","name":"weekly-groups","id":"<new UUID>"}`. The schedule keeps its next automatic time. After a lost reply, send the same ID so the handler can recognise the repeat. |
 | `POST /api/jobs/retry` | Send `{"id":"<job>"}` after fixing the cause. |
 
-A local run keeps its queue in memory. A job that was waiting for a retry is lost when you stop `pakshi dev`, and its last failure stays in the list as `retrying`.
+A local run keeps its queue in memory, so the queue is empty after you restart `pakshi dev` or change `pakshi.config.ts`. A job that was waiting for a retry then becomes `failed` with its last error, and you can run it again.
 
 ## Use a workflow for a process that waits
 

@@ -19,20 +19,23 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/email-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "image-size": "catalog:",
-    "pdf-lib": "1.17.1"
+    "pdf-lib": "1.17.1",
+    "standardwebhooks": "1.4.2",
+    "tldts": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
-    "@effect/vitest": "catalog:",
     "@pakshi/email-runtime": "workspace:*",
-    "@repo/delivery": "workspace:*",
+    "@repo/email-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
-    "@repo/migrations": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/static-image": "workspace:*",
-    "@repo/test-inbox": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",

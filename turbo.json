@@ -71,6 +71,7 @@
         "!$TURBO_ROOT$/examples/repair-shop/src/routeTree.gen.ts",
         "$TURBO_ROOT$/apps/cli/package.json",
         "$TURBO_ROOT$/modules/auth/site/package.json",
+        "$TURBO_ROOT$/modules/email/site/package.json",
         "$TURBO_ROOT$/modules/forms/site/package.json",
         "$TURBO_ROOT$/modules/content/site/package.json",
         "$TURBO_ROOT$/modules/media/site/package.json",

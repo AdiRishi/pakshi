@@ -13,8 +13,6 @@
   "dependencies": {
     "@pakshi/commerce-runtime": "workspace:*",
     "@pakshi/content-runtime": "workspace:*",
-    "@pakshi/email-runtime": "workspace:*",
-    "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/media-runtime": "workspace:*",
     "@pakshi/orders-runtime": "workspace:*",
     "@pakshi/payments-runtime": "workspace:*",
@@ -23,13 +21,11 @@
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
-    "@repo/forms-contract": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/staff-directory": "workspace:*",
-    "@repo/test-inbox": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -24,10 +24,7 @@ const owner = "team";
 const approved = "host";
 const hostname = "walks.example.com";
 const origin = "https://control";
-const forms = {
-  id: "forms",
-  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
-} as const;
+const config = { auth: { id: "auth" } } as const;
 
 async function build(hours: number) {
   const source = readFileSync(
@@ -46,7 +43,7 @@ async function build(hours: number) {
     );
     const { workflows } = await buildWorkflows(["terms"]);
     return sealBuild({
-      config: { forms },
+      config,
       mainModule: "site.mjs",
       modules: [{ path: "site.mjs", bytes: Buffer.from("export default {}") }],
       assets: [],
@@ -100,16 +97,14 @@ async function installation() {
       MODE: { type: "text", value: "simulated" },
       CONFIG: {
         type: "json",
-        value: {
-          forms: {
-            id: "forms",
-            definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
-          },
-        },
+        value: config,
       },
       RUN_ID: { type: "text", value: "walks" },
       STAFF_TOKEN: { type: "text", value: "private" },
-      FORM_REPLAY_SECRET: { type: "text", value: "f".repeat(64) },
+      SITE_AUTH_SECRET: { type: "text", value: "f".repeat(64) },
+      SITE_ORIGIN: { type: "text", value: "https://walks.example.com" },
+      FILES: { type: "r2", name: "files" },
+      LIMITER: { type: "rate-limit", namespace: "limits", simple: { limit: 20, period: 60 } },
       WORKFLOW_ENVIRONMENT: { type: "text", value: original },
       WORKFLOW_HOST: {
         type: "worker",

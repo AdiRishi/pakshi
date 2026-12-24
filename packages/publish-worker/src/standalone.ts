@@ -144,13 +144,11 @@ export async function stageRuntimeUpgrade(
     name,
     versionId,
     source,
-    forms,
     hasContent,
     project,
     workflows,
   }: Activation & {
     source: string;
-    forms: boolean;
     hasContent: boolean;
     project: string;
     workflows?: readonly WorkflowRevision[];
@@ -164,11 +162,6 @@ export async function stageRuntimeUpgrade(
     !installed.bindings.some(({ name, type }) => name === "STAFF_SECRET" && type === "secret_text")
   )
     throw new Error("Cannot inherit the installed Runtime bindings.");
-  if (
-    forms &&
-    !installed.bindings.some((b) => b.name === "FORM_REPLAY_SECRET" && b.type === "secret_text")
-  )
-    throw new Error("Install the Forms replay secret before upgrading the Runtime.");
   // Multipart uploads can only inherit from the latest upload, which might never have gone live.
   const result = await cloudflare(
     auth,

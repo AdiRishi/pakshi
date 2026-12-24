@@ -1,0 +1,25 @@
+{
+  "name": "@repo/email-contract",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./site": {
+      "types": "./dist/types.d.ts"
+    },
+    "./staff": {
+      "types": "./dist/staff.d.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "compile": "tsc"
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

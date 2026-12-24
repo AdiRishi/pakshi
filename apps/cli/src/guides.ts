@@ -1,6 +1,7 @@
 import { globSync } from "node:fs";
 
 import type { DataOptions } from "@repo/data-contract";
+import type { FormsOptions } from "@repo/forms-contract";
 
 export function addAuthGuide() {
   const [archive] = globSync("pakshi-packages/pakshi-auth-[0-9]*.tgz");
@@ -84,6 +85,48 @@ ${listed.join("\n")}
   To save several records together, use site.data.batch(), queue the changes, then await commit().
   Site code reads every record. Check who is asking before you return one, and keep private
   responses out of shared caches.`;
+}
+
+export const addEmailGuide = `Send email
+  Install @pakshi/email. In pakshi.config.ts, import { email } from "@pakshi/email" and add
+  email: email() to modules. Run pnpm exec pakshi docs again for the call.`;
+
+export function emailGuide(client: string) {
+  return `Email
+  await ${client}.send({ to, subject, text })  // also html, replyTo and up to 50 addresses in to
+  Call it from server functions, jobs, events, staff actions and workflows.
+  It returns once the email is queued. Failures are retried and then listed in Studio under Activity.
+  An email can arrive twice. Check any address or text that a visitor supplies before you send.
+  Local sites, previews and tests keep email in the test inbox printed by pnpm dev.
+  For production, set PAKSHI_EMAIL_FROM on the publisher to an address of a domain that is set up in
+  Cloudflare Email Service.`;
+}
+
+export function formsGuide(client: string, { definitions, notify, webhook }: FormsOptions) {
+  const setting = (name: string) => "PAKSHI_FORMS_" + name.toUpperCase().replaceAll("-", "_");
+  const guides = Object.entries(definitions).map(([form, definition]) => {
+    const id = JSON.stringify(form);
+    return [
+      `Forms · ${form}`,
+      `  const form = await ${client}.get(${id})`,
+      `  await ${client}.submit(${id}, { revision, idempotencyKey, answers${definition.locales ? ", locale" : ""} })`,
+      `  Required answers: ${JSON.stringify(definition.required)}`,
+      `  Supported controls: ${definition.controls.join(", ")}`,
+      ...(definition.locales ? [`  Languages: ${definition.locales.join(", ")}`] : []),
+      ...(definition.features?.length ? [`  Features: ${definition.features.join(", ")}`] : []),
+      "  Use projectForm(form.questions, answers, locale) to show steps and omit hidden answers.",
+      "  Use the displayed revision. Retry a lost reply with the original guest cookie, key and answers.",
+      "  Create each key with crypto.randomUUID().",
+      "  Handle accepted, changed, invalid, conflict, forbidden and limited. Only accepted includes a receipt.",
+    ].join("\n");
+  });
+  if (notify)
+    guides.push(
+      `  For production, set ${setting(notify)}_EMAIL to the address that gets notifications.`,
+    );
+  if (webhook)
+    guides.push(`  For production, set ${setting(webhook)}_URL and ${setting(webhook)}_SECRET.`);
+  return guides.join("\n");
 }
 
 export const callbacksGuide = `Staff actions, jobs and discounts

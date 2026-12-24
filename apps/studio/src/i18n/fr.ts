@@ -152,6 +152,7 @@ export const fr: typeof en = {
     reference: "Référence",
     copyReference: "Copier la référence",
     pending: "Envoi en cours",
+    retrying: "Pas encore envoyé. Pakshi continue d'essayer.",
     failedHelp_one: "Pakshi a essayé {{count}} fois. La demande est bien enregistrée.",
     failedHelp_other: "Pakshi a essayé {{count}} fois. La demande est bien enregistrée.",
     resend: "Renvoyer",
@@ -1306,7 +1307,7 @@ export const fr: typeof en = {
       next: "Prochaine exécution",
       noNext: "Manuel",
       preview:
-        "Les aperçus ne lancent pas les tâches planifiées. Vous pouvez toujours lancer celle-ci à la main.",
+        "Les aperçus ne lancent pas cette tâche automatiquement. Vous pouvez toujours la lancer à la main.",
       cron: "Expression cron",
       timezone: "Fuseau horaire",
       run: "Lancer",

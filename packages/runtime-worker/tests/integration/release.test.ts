@@ -23,6 +23,8 @@ const withCollections = (collections: JsonObject) => ({ content: { ...content, c
 async function launch(installed: ContentConfig = content) {
   const bindings = {
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: memoryQueue().queue,
     RUN_ID: "walking-club",
     CONFIG: { content: installed },

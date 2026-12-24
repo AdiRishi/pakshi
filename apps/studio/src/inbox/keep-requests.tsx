@@ -26,15 +26,14 @@ export function KeepRequests({
   const { t } = useTranslation();
   const session = useSession();
   const [open, setOpen] = useState(false);
-  const supported = forms.filter(({ operations }) => operations?.includes("retention"));
-  const initial = supported.find(({ id }) => id === selected) ?? supported[0];
-  if (!initial || !can(session, "inbox.delete")) return null;
+  const initial = forms.find(({ id }) => id === selected) ?? forms[0];
+  if (!initial || !can(session, "forms.inbox.delete")) return null;
   return (
     <>
       <IconButton label={t("inbox.keep.title")} onClick={() => setOpen(true)}>
         <CalendarClock aria-hidden />
       </IconButton>
-      {open && <KeepDialog forms={supported} initial={initial.id} onClose={() => setOpen(false)} />}
+      {open && <KeepDialog forms={forms} initial={initial.id} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -49,16 +48,19 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [form, setForm] = useState(initial);
-  const [chosen, setChosen] = useState<RetentionDays>();
+  const [choice, setChoice] = useState<{ days: RetentionDays; previous: RetentionDays }>();
   const [confirming, setConfirming] = useState(false);
   const retention = useQuery(retentionQuery(form));
-  const current = retention.data?.days;
-  const days = chosen === undefined ? current : chosen;
+  // The query can refetch while staff decide, and a colleague's change must then be a conflict.
+  const current = choice ? choice.previous : retention.data?.days;
+  const days = choice ? choice.days : current;
   const period = periods.find((item) => item.days === days);
 
   const save = useMutation({
-    mutationFn: ({ next, previous }: { next: RetentionDays; previous: RetentionDays }) =>
-      api.setRetention(form, next, previous),
+    mutationFn: async ({ next, previous }: { next: RetentionDays; previous: RetentionDays }) => {
+      const { saved } = await api.forms("setRetention", { form, days: next, previous });
+      if (!saved) throw new StaffError(409);
+    },
     onSuccess: (_result, { next }) => {
       client.setQueryData(retentionQuery(form).queryKey, { days: next });
       toasts.add({ title: t("inbox.keep.saved"), description: displayName(form) });
@@ -68,7 +70,7 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
       const conflict = error instanceof StaffError && error.status === 409;
       if (conflict) {
         setConfirming(false);
-        setChosen(undefined);
+        setChoice(undefined);
         await retention.refetch();
       }
       toasts.add({
@@ -123,7 +125,7 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
                 disabled={save.isPending}
                 onChange={(event) => {
                   setForm(event.target.value);
-                  setChosen(undefined);
+                  setChoice(undefined);
                 }}
               >
                 {forms.map(({ id }) => (
@@ -149,9 +151,11 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
                 {...control}
                 value={period?.name ?? ""}
                 disabled={!period || save.isPending}
-                onChange={(event) =>
-                  setChosen(periods.find(({ name }) => name === event.target.value)?.days)
-                }
+                onChange={(event) => {
+                  const chosen = periods.find(({ name }) => name === event.target.value);
+                  if (chosen && current !== undefined)
+                    setChoice({ days: chosen.days, previous: current });
+                }}
               >
                 {!period && <option value="">{t("common.loading")}</option>}
                 {periods.map(({ name }) => (

@@ -1,0 +1,83 @@
+import {
+  FileError,
+  InvalidRelease,
+  type Environment,
+  type Files,
+  type Limiter,
+  type Secrets,
+} from "@pakshi/runtime";
+import { settingPrefix } from "@repo/protocol";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+function attempt<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: run,
+    catch: (error) =>
+      new FileError({ message: error instanceof Error ? error.message : "The bucket failed." }),
+  });
+}
+
+export type Bucket = Pick<R2Bucket, "put" | "get" | "delete">;
+
+export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
+  const path = (key: string) => `${module}/${key}`;
+  return {
+    put: (key, body) => Effect.asVoid(attempt(() => bucket.put(path(key), body))),
+    get: (key) => attempt(() => bucket.get(path(key))),
+    delete: (keys) => attempt(() => bucket.delete(keys.map(path))),
+  };
+}
+
+/**
+ * One visitor can use every address in an IPv6 /64, so a limit on a single address would not
+ * stop them. An IPv4 address keeps its plain form, even when it arrives inside an IPv6 one.
+ */
+export function visitorNetwork(address: string) {
+  // The URL parser writes every form of an IPv6 address in the same way.
+  const host = URL.parse(`http://[${address}]`)?.hostname.slice(1, -1);
+  if (!host) return address;
+  const [start = [], end = []] = host.split("::").map((side) => (side ? side.split(":") : []));
+  const zeros = Array<string>(8 - start.length - end.length).fill("0");
+  const groups = [...start, ...zeros, ...end];
+  if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff")
+    return groups
+      .slice(6)
+      .flatMap((group) => [parseInt(group, 16) >> 8, parseInt(group, 16) & 255])
+      .join(".");
+  return groups.slice(0, 4).join(":") + "::/64";
+}
+
+/** Workers that share a namespace share its counts, so the key names the environment. */
+export function moduleLimiter(
+  limiter: RateLimit,
+  environment: string,
+  module: string,
+): Limiter["Service"] {
+  return {
+    allow: (key) =>
+      Effect.promise(
+        async () => (await limiter.limit({ key: `${environment}:${module}:${key}` })).success,
+      ),
+  };
+}
+
+export function moduleSecrets(
+  secrets: Readonly<Record<string, string>>,
+  module: string,
+  mode: Environment["Service"]["mode"],
+): Secrets["Service"] {
+  return {
+    get: (name, value, expects) => {
+      const setting = settingPrefix(module) + name;
+      if (mode === "simulated")
+        return new InvalidRelease({
+          message: `${module} cannot read ${setting}, because a simulated environment has no operator settings. The module must check Environment.mode first.`,
+        });
+      return Schema.decodeUnknownEffect(value)(secrets[setting]).pipe(
+        // The value is private, so the message must not repeat it.
+        Effect.mapError(() => new InvalidRelease({ message: `Set ${setting} to ${expects}.` })),
+      );
+    },
+  };
+}

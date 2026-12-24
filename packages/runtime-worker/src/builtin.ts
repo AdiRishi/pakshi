@@ -1,13 +1,11 @@
 import type { CommerceOptions } from "@pakshi/commerce-runtime";
 /**
- * TEMPORARY. Presents auth, forms, content, media and commerce as modules, so the site's
+ * TEMPORARY. Presents auth, content, media and commerce as modules, so the site's
  * connection and the release loader have one path. Each port deletes its function here
  * and its settings from @repo/module-plan's builtin.ts. Build nothing new on this file.
  */
 import { makeContent } from "@pakshi/content-runtime";
 import { makeCustomers } from "@pakshi/customers-runtime";
-import { emailHistory, makeEmail } from "@pakshi/email-runtime";
-import { makeForms, migrations as formsMigrations } from "@pakshi/forms-runtime";
 import { makeMedia } from "@pakshi/media-runtime";
 import { withdrawPaidEvent, type CheckoutPaid, type EnqueuePaid } from "@pakshi/payments-runtime";
 import {
@@ -15,7 +13,6 @@ import {
   Database,
   defineModule,
   Environment,
-  InvalidRelease,
   Invocation,
   Site,
   Users,
@@ -25,42 +22,28 @@ import {
 import { DiscountProposal, type DiscountInput } from "@repo/commerce-contract";
 import { Query } from "@repo/content-contract";
 import { expireReports, initializeReports } from "@repo/diagnostics";
-import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
-import { SubmitInput, UploadInput } from "@repo/forms-contract";
 import { MediaId, MediaIds, MediaSize } from "@repo/media-contract";
 import type { BuiltinConfig } from "@repo/module-plan";
 import type { Shop } from "@repo/payments-contract/api";
 import type { ModuleEntry } from "@repo/runtime-context";
 import { prepareCollectionChanges } from "@repo/schema-plan";
-import { makeTestInbox } from "@repo/test-inbox";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { siteAuth, type AuthBindings } from "./auth.ts";
 import { store, visitShop, type ShopBindings } from "./shop.ts";
-import { webhook, type WebhookBindings } from "./webhook.ts";
 
-export interface BuiltinBindings extends AuthBindings, ShopBindings, WebhookBindings {
+export interface BuiltinBindings extends AuthBindings, ShopBindings {
   readonly DB: D1Database;
   readonly SITE_ORIGIN?: string;
   readonly MODE?: string;
   readonly STAFF_PROJECT?: string;
   readonly STAFF_ORIGIN?: string;
   readonly MEDIA?: R2Bucket;
-  readonly FORM_FILES?: R2Bucket;
-  readonly FORM_REPLAY_SECRET?: string;
-  readonly EMAIL?: SendEmail;
-  readonly EMAIL_FROM?: string;
-  readonly EMAIL_TO?: string;
-  readonly EMAIL_DESTINATION?: string;
 }
 
-const hasSender = Schema.is(Schema.Struct({ send: Schema.declare(Predicate.isFunction) }));
-const isIdentifier = Schema.is(Schema.NonEmptyString);
 const isMediaIds = Schema.is(MediaIds);
 const readJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 const none = Schema.Struct({});
@@ -84,39 +67,6 @@ const attempt = <A>(run: () => Promise<A>) =>
     try: run,
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
   });
-
-const invalid = (error: { readonly message: string }) =>
-  new InvalidRelease({ message: error.message });
-
-export function notifications(env: BuiltinBindings, config: BuiltinConfig) {
-  const route = checkEmail({
-    mode: env.MODE,
-    notify: config.forms?.notify,
-    email: { from: env.EMAIL_FROM, to: env.EMAIL_TO, destination: env.EMAIL_DESTINATION },
-  });
-  if (!route) return;
-  if (route === "simulated") {
-    const inbox = makeTestInbox(env.DB);
-    return { inbox, email: makeEmail(env.DB, inbox) };
-  }
-  if (!hasSender(env.EMAIL)) {
-    throw new InvalidEmail("Connect Cloudflare Email Service for forms.notify.");
-  }
-  return { inbox: undefined, email: makeEmail(env.DB, cloudflareEmail(env.EMAIL, route)) };
-}
-
-export function formsService(env: BuiltinBindings, config: BuiltinConfig) {
-  if (!config.forms) return;
-  const delivery = notifications(env, config);
-  return makeForms({
-    db: env.DB,
-    options: config.forms,
-    files: env.FORM_FILES,
-    webhook: webhook(config.forms.webhook, env.MODE, env),
-    replaySecret: env.FORM_REPLAY_SECRET,
-    email: delivery?.email ?? emailHistory(env.DB),
-  });
-}
 
 export function mediaService({ DB, MEDIA }: BuiltinBindings, config: BuiltinConfig) {
   if (!config.media) return;
@@ -159,63 +109,6 @@ function authModule(env: BuiltinBindings, config: BuiltinConfig) {
               await signIn?.mailbox?.initialize();
             }),
           ),
-      }),
-  });
-}
-
-function formsModule(env: BuiltinBindings, config: BuiltinConfig) {
-  const decodeUpload = Schema.decodeUnknownOption(Schema.fromJsonString(UploadInput));
-  return defineModule({
-    name: "forms",
-    options: none,
-    migrations: formsMigrations,
-    make: () =>
-      Effect.succeed({
-        site: {
-          get: unported(Schema.NonEmptyString, (id) =>
-            Effect.suspend(() => formsService(env, config)?.get(id) ?? Effect.succeed(null)),
-          ),
-          submit: unported(
-            Schema.Struct({ form: Schema.NonEmptyString, input: Schema.Json }),
-            Effect.fnUntraced(function* ({ form, input }) {
-              const forms = formsService(env, config);
-              const guest = yield* (yield* Caller).guest;
-              if (!forms || !guest) return { status: "forbidden" } as const;
-              const submission = Schema.decodeUnknownOption(SubmitInput)(input);
-              if (Option.isNone(submission))
-                return { status: "invalid", errors: { form: "Invalid submission" } } as const;
-              const result = yield* forms.submit(form, submission.value, guest);
-              if (result.status === "accepted") {
-                const { after } = yield* Invocation;
-                if (config.forms?.webhook) after(forms.drainWebhooks());
-                const delivery = notifications(env, config);
-                if (delivery) after(delivery.email.drain());
-              }
-              return result;
-            }),
-          ),
-        },
-        /** `/upload/<form>`, with the upload's details in the `input` parameter. */
-        http: Effect.fnUntraced(function* (request) {
-          const { pathname, searchParams } = new URL(request.url);
-          const [, , form = ""] = pathname.split("/").map(decodeURIComponent);
-          const forms = env.FORM_FILES && formsService(env, config);
-          const guest = yield* (yield* Caller).guest;
-          if (!forms || !guest) return Response.json({ status: "forbidden" });
-          const upload = decodeUpload(searchParams.get("input"));
-          if (!isIdentifier(form) || Option.isNone(upload) || !request.body)
-            return Response.json({ status: "invalid", errors: { form: "file" } });
-          return Response.json(yield* forms.upload(form, upload.value, request, guest));
-        }),
-        prepare: () =>
-          Effect.gen(function* () {
-            const forms = formsService(env, config);
-            const delivery = notifications(env, config);
-            if (delivery?.inbox) yield* delivery.inbox.initialize();
-            if (delivery) yield* delivery.email.initialize();
-            const plan = forms && (yield* Effect.mapError(forms.prepareInitialization(), invalid));
-            return plan ? plan.seed : Effect.void;
-          }),
       }),
   });
 }
@@ -419,7 +312,6 @@ export function builtinModules(
   if (config.auth) modules.push(authModule(env, config));
   if (config.media) modules.push(mediaModule(env, config));
   if (config.content) modules.push(contentModule(env, config));
-  if (config.forms) modules.push(formsModule(env, config));
   for (const name of ["payments", "commerce", "orders", "access", "subscriptions"] as const)
     if (config[name]) modules.push(shopModule(name, env, config, announce, variants));
   return modules.map((module) => ({ module, options: {} }));
@@ -437,20 +329,10 @@ export async function drainBuiltins(
     readonly canPublish: ((actor: string) => Promise<boolean>) | undefined;
   },
 ) {
-  const delivery = notifications(env, config);
-  const forms = formsService(env, config);
   const content = contentService(env, config);
   await Promise.all([
     shop && Effect.runPromise(shop.drain),
     config.access && Effect.runPromise(expireReports(env.DB)),
-    delivery && Effect.runPromise(delivery.email.drain()),
-    forms &&
-      Effect.runPromise(
-        Effect.andThen(
-          forms.expire(),
-          Effect.all([forms.sweep(), forms.drainWebhooks()], { concurrency: "unbounded" }),
-        ),
-      ),
     content && canPublish && content.drain(canPublish),
     mediaService(env, config)?.drain(),
   ]);

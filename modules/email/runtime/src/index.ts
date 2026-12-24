@@ -1,11 +1,106 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import type { EmailProvider } from "@pakshi/email-service";
-import { deliveryHistory, makeDelivery } from "@repo/delivery";
+import { Email, EmailError } from "@pakshi/email-service";
+import {
+  Database,
+  defineJob,
+  defineModule,
+  Environment,
+  handleJob,
+  JobRefused,
+  Jobs,
+  operation,
+  Secrets,
+  staffOperation,
+} from "@pakshi/runtime";
+import { EmailAddress, EmailMessage } from "@repo/email-contract";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 
-export function emailHistory(db: D1Database) {
-  return deliveryHistory(db, "email");
+import { sendWithCloudflare } from "./cloudflare.js";
+import { openTestInbox, migrations } from "./test-inbox.js";
+
+const Deliver = defineJob("deliver", EmailMessage);
+
+const decode = Schema.decodeUnknownEffect(EmailMessage, { onExcessProperty: "error" });
+const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+
+/** Names the fields only, because the message of an issue can repeat an address. */
+function refuse({ issue }: Schema.SchemaError) {
+  const fields = new Set(
+    formatIssue(issue).issues.flatMap(({ path }) =>
+      (path ?? []).slice(0, 1).map((field) => String(field instanceof Object ? field.key : field)),
+    ),
+  );
+  const check = fields.size ? ` Check ${[...fields].join(", ")}.` : "";
+  return new EmailError({
+    message: "Email does not accept this message." + check,
+    permanent: true,
+  });
 }
 
-export function makeEmail(db: D1Database, provider: EmailProvider) {
-  return makeDelivery(db, "email", provider);
-}
+const makeDeliver = Effect.gen(function* () {
+  const { mode } = yield* Environment;
+  if (mode === "simulated") return openTestInbox(yield* Database).deliver;
+  const from = yield* (yield* Secrets).get(
+    "FROM",
+    EmailAddress,
+    "an address of a domain that is set up in Cloudflare Email Service",
+  );
+  return sendWithCloudflare(env.EMAIL, from);
+});
+
+export default defineModule({
+  name: "email",
+  options: Schema.Struct({}),
+  provides: [Email],
+  migrations,
+  permissions: { test: { label: "See and control the test inbox" } },
+  layer: () =>
+    Layer.effect(
+      Email,
+      Effect.gen(function* () {
+        const jobs = yield* Jobs;
+        const deliver = yield* makeDeliver;
+        return {
+          send: (message) => jobs.send(Deliver, message),
+          save: (message) => jobs.save(Deliver, message),
+          deliver: (message) =>
+            decode(message).pipe(Effect.mapError(refuse), Effect.flatMap(deliver)),
+        };
+      }),
+    ),
+  make: Effect.fnUntraced(function* () {
+    const email = yield* Email;
+    const testInbox = openTestInbox(yield* Database);
+    return {
+      site: {
+        send: operation(EmailMessage, Schema.Null, (message) =>
+          Effect.as(email.send(message), null),
+        ),
+      },
+      jobs: [
+        handleJob(Deliver, ({ payload }) =>
+          Effect.mapError(email.deliver(payload), (error) =>
+            error.permanent ? new JobRefused({ message: error.message }) : error,
+          ),
+        ),
+      ],
+      staff: {
+        testInbox: staffOperation({
+          permission: "test",
+          input: Schema.Null,
+          output: Schema.Array(EmailMessage),
+          run: () => testInbox.list,
+        }),
+        setTestInbox: staffOperation({
+          permission: "test",
+          input: Schema.Struct({ available: Schema.Boolean }),
+          output: Schema.Null,
+          run: ({ available }) => Effect.as(testInbox.setAvailable(available), null),
+        }),
+      },
+    };
+  }),
+});

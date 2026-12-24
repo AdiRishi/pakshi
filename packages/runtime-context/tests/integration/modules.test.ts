@@ -1,10 +1,14 @@
 import {
   Caller,
+  Files,
+  Limiter,
+  Secrets,
   defineModule,
   InvalidRelease,
   Invocation,
   operation,
   staffOperation,
+  staffRequest,
   Users,
   type RuntimeModule,
 } from "@pakshi/runtime";
@@ -86,15 +90,20 @@ const auth = defineModule({
 
 type Entries = readonly (readonly [RuntimeModule, Record<string, string>?])[];
 
-const open = (...entries: Entries) =>
+const open = (...entries: Entries) => openIn("live", ...entries);
+
+const openIn = (mode: "live" | "simulated", ...entries: Entries) =>
   Effect.runPromise(
     openRelease({
       db: env.DB,
       queue: env.JOBS,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      secrets: { PAKSHI_SHED_KEY: "oak", PAKSHI_WEATHER_KEY: "private" },
       environment: {
         id: "walks",
         siteOrigin: "https://walks.example",
-        mode: "live",
+        mode,
         preview: false,
         release: null,
       },
@@ -136,6 +145,45 @@ const loop = [
   }),
 ] as const;
 
+/** Two modules that differ only in name, to show what each may reach. */
+const store = (name: string) =>
+  defineModule({
+    name,
+    options: Schema.Struct({}),
+    permissions: { read: { label: "Read" }, write: { label: "Write" } },
+    make: Effect.fnUntraced(function* () {
+      const files = yield* Files;
+      const limiter = yield* Limiter;
+      const key = yield* (yield* Secrets).get("KEY", Schema.NonEmptyString, "the shed's key");
+      return {
+        site: {
+          key: operation(Schema.Null, Schema.String, () => Effect.succeed(key)),
+          allow: operation(Schema.String, Schema.Boolean, limiter.allow),
+          knock: operation(
+            Schema.Null,
+            Schema.Boolean,
+            Effect.fnUntraced(function* () {
+              const { address } = yield* Caller;
+              return yield* limiter.allow(`knock:${address}`);
+            }),
+          ),
+        },
+        staffHttp: {
+          note: staffRequest({
+            permission: ["read", "write"],
+            run: Effect.fnUntraced(function* (request) {
+              if (request.method === "DELETE") yield* files.delete(["note"]);
+              if (request.method === "PUT")
+                yield* files.put("note", yield* Effect.promise(() => request.bytes()));
+              const note = yield* files.get("note");
+              return new Response(note?.body ?? "Nothing here");
+            }),
+          }),
+        },
+      };
+    }),
+  });
+
 it.each<{ problem: string; entries: Entries; message: string }>([
   {
     problem: "missing dependency",
@@ -159,6 +207,12 @@ it.each<{ problem: string; entries: Entries; message: string }>([
       [weather, { today: "Rain" }],
     ],
     message: "Add the weather module only once.",
+  },
+  {
+    problem: "clash between two names that need the same tables and settings",
+    entries: [[store("shed")], [store("sh-ed")]],
+    message:
+      "The shed and sh-ed modules would share the shed_ tables and the PAKSHI_SHED_ settings. Remove one of them.",
   },
   {
     problem: "invalid settings",
@@ -199,11 +253,11 @@ it("resolves the signed-in user only through Auth, and a guest by their credenti
 it("finds staff operations and webhooks by the module that declares them", async () => {
   const release = await open([walks], [weather, { today: "Rain" }]);
   const cancel = release.findStaffOperation("/api/walks/cancel");
-  expect(cancel?.permission).toBe("walks.manage");
+  expect(cancel?.permissions).toEqual(["walks.manage"]);
   expect(
-    cancel &&
+    cancel?.run &&
       (await Effect.runPromise(
-        release.runStaffOperation(cancel, null, {
+        release.runStaff(cancel.run(null), {
           ...visit,
           staff: { id: "priya", email: null, owner: false },
         }),
@@ -272,4 +326,96 @@ it("runs work added by follow-up work, and refuses work added once everything ha
   await Promise.all(work);
   expect(ran).toEqual(["first", "last"]);
   expect(() => kept(Effect.void)).toThrow("already finished");
+});
+
+it("passes a raw staff request to its module, whose files no other module can reach", async () => {
+  const [shed, barn] = await Promise.all([open([store("shed")]), open([store("weather")])]);
+  const note = async (release: typeof shed, name: string, method: string, body?: string) => {
+    const found = release.findStaffOperation(`/api/${name}/note`);
+    if (!found?.raw) throw new Error("Unknown staff request.");
+    expect(found.permissions).toEqual([`${name}.read`, `${name}.write`]);
+    const request = new Request("https://staff/api/" + name, { method, body: body ?? null });
+    const staff = { id: "priya", email: null, owner: false };
+    const response = await Effect.runPromise(
+      release.runStaff(found.raw(request), { ...visit, staff }),
+    );
+    return response.text();
+  };
+  expect(await note(shed, "shed", "PUT", "rake")).toBe("rake");
+  expect(await note(barn, "weather", "GET")).toBe("Nothing here");
+  await note(barn, "weather", "DELETE");
+  expect(await note(shed, "shed", "GET")).toBe("rake");
+});
+
+it("gives a module its own settings and names the one that is missing", async () => {
+  const shed = await open([store("shed")]);
+  const key = { module: "shed", operation: "key", input: null };
+  expect(await Effect.runPromise(shed.invoke(key, visit))).toBe("oak");
+  await expect(open([store("garden-shed")])).rejects.toThrow(
+    "Set PAKSHI_GARDENSHED_KEY to the shed's key.",
+  );
+  await expect(openIn("simulated", [store("shed")])).rejects.toThrow(
+    "shed cannot read PAKSHI_SHED_KEY, because a simulated environment has no operator settings.",
+  );
+});
+
+it("counts each key of each module apart", async () => {
+  const [shed, barn] = await Promise.all([open([store("shed")]), open([store("weather")])]);
+  const allow = (release: typeof shed, module: string, input: string) =>
+    Effect.runPromise(release.invoke({ module, operation: "allow", input }, visit));
+  const answers = [];
+  for (let i = 0; i < 40; i++) answers.push(await allow(shed, "shed", "ada"));
+  expect(answers[0]).toBe(true);
+  expect(answers.at(-1)).toBe(false);
+  expect(await allow(shed, "shed", "grace")).toBe(true);
+  expect(await allow(barn, "weather", "ada")).toBe(true);
+});
+
+it("limits an IPv6 visitor by their network, because they choose the rest of the address", async () => {
+  const shed = await open([store("shed")]);
+  const knock = (address: string) =>
+    Effect.runPromise(
+      shed.invoke(
+        { module: "shed", operation: "knock", input: null, credentials: { address } },
+        visit,
+      ),
+    );
+  const answers = [];
+  for (let i = 1; i <= 40; i++) answers.push(await knock(`2001:db8:0:7:${i.toString(16)}::1`));
+  expect(answers[0]).toBe(true);
+  expect(answers.at(-1)).toBe(false);
+  expect(await knock("2001:DB8::7:0:0:0:9")).toBe(false);
+  expect(await knock("2001:db8:0:8::1")).toBe(true);
+
+  for (let i = 0; i < 40; i++) await knock("198.51.100.4");
+  expect(await knock("198.51.100.4")).toBe(false);
+  expect(await knock("::ffff:198.51.100.4")).toBe(false);
+  expect(await knock("::ffff:198.51.100.5")).toBe(true);
+  expect(await knock("198.51.100.6")).toBe(true);
+});
+
+const gallery = (requiredFiles?: string) =>
+  defineModule({
+    name: "gallery",
+    options: Schema.Struct({}),
+    migrations: [["CREATE TABLE gallery_photos (file TEXT PRIMARY KEY, sold INTEGER) STRICT"]],
+    ...(requiredFiles !== undefined && { requiredFiles }),
+    make: () => Effect.succeed({}),
+  });
+
+it("keeps the query for a module's files beside its rows, for a backup to run", async () => {
+  const prepare = async (module: RuntimeModule) =>
+    Effect.runPromise((await open([module])).prepare({ hides: false }));
+  const saved = async () =>
+    (await env.DB.prepare("SELECT module, query FROM runtime_files").all()).results;
+  const unsold = "SELECT file FROM gallery_photos WHERE sold = 0";
+  await prepare(gallery("SELECT file FROM gallery_photos"));
+  await prepare(gallery(unsold));
+  expect(await saved()).toEqual([{ module: "gallery", query: unsold }]);
+  await expect(prepare(gallery("SELECT name FROM gallery_photos"))).rejects.toThrow(
+    "The requiredFiles query of gallery does not work.",
+  );
+  expect(await saved()).toEqual([{ module: "gallery", query: unsold }]);
+  await prepare(gallery());
+  expect(await saved()).toEqual([]);
 });

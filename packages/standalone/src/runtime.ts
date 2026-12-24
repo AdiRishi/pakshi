@@ -24,7 +24,9 @@ export function runtimeSettings(options: RuntimeOptions, config: ReleaseBuild["c
     providers,
     identity,
     assemble() {
-      return deploymentRuntime(options.runtimeSource, config, { catalogue: options.catalogue });
+      return deploymentRuntime(options.runtimeSource, config, providers, {
+        catalogue: options.catalogue,
+      });
     },
     verify(runtime: Runtime, staffToken: string) {
       if (runtime.providerFingerprint !== identity(staffToken).providerFingerprint)

@@ -62,21 +62,13 @@ export async function prepareRuntime({
 }: Installation) {
   const { namespace, runId, staffToken, config } = runtime;
   const name = route?.runtime ?? runtime.name;
-  const {
-    PAKSHI_EMAIL_FROM: from,
-    PAKSHI_EMAIL_TO: to,
-    PAKSHI_EMAIL_DESTINATION: destination,
-  } = process.env;
   const providers = checkProviders({
     mode: runtime.mode,
     config,
-    ...(from && to && destination && { email: { from, to, destination } }),
     authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
-    webhook: {
-      destination: process.env.PAKSHI_WEBHOOK_DESTINATION,
-      url: process.env.PAKSHI_WEBHOOK_URL,
-      secret: process.env.PAKSHI_WEBHOOK_SECRET,
-    },
+    settings: Object.fromEntries(
+      Object.entries(process.env).flatMap(([name, value]) => (value ? [[name, value]] : [])),
+    ),
   });
   const fingerprint = runtimeFingerprint({ ...providers, staffToken });
   db.exec(`CREATE TABLE IF NOT EXISTS runtimes (
@@ -151,9 +143,14 @@ export async function prepareRuntime({
   }
 
   async function source() {
-    return deploymentRuntime(await bundle("packages/runtime-worker/src/index.ts"), config, {
-      catalogue: join(storage.stateDirectory, "modules.json"),
-    });
+    return deploymentRuntime(
+      await bundle("packages/runtime-worker/src/index.ts"),
+      config,
+      providers,
+      {
+        catalogue: join(storage.stateDirectory, "modules.json"),
+      },
+    );
   }
 
   if (deployment) {
@@ -163,7 +160,7 @@ export async function prepareRuntime({
       !route?.runtimeAttempt && (!saved || saved.legacy === 1),
     );
     if (!saved?.deployment) {
-      if (!confirm && (providers.email || providers.authEmailFrom || providers.webhook)) {
+      if (!confirm && (providers.authEmailFrom || Object.keys(providers.settings).length)) {
         throw new Error(
           `Verify the original provider settings as the owner and repeat publish with --confirm-existing-runtime ${deployment}.`,
         );

@@ -4,10 +4,13 @@ import {
   defineJob,
   defineModule,
   Environment,
+  Files,
   handleJob,
   Invocation,
   Jobs,
+  Limiter,
   operation,
+  Secrets,
   Site,
   SiteError,
   staffOperation,
@@ -26,6 +29,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+import { moduleFiles, moduleLimiter, moduleSecrets, visitorNetwork, type Bucket } from "./host.ts";
 
 /** Each event the site listens to is a job of its own, so staff can see which one failed. */
 const siteEvent = (handler: string) => defineJob(handler, Schema.Json);
@@ -185,11 +190,22 @@ interface CoreOptions {
   readonly database: Database["Service"];
   readonly jobs: JobsRuntime;
   readonly environment: Environment["Service"];
+  readonly files: Bucket;
+  readonly limiter: RateLimit;
+  readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
 }
 
 /** The services every module can use, scoped to that module where it matters. */
-export function coreServices({ database, jobs, environment, site }: CoreOptions) {
+export function coreServices({
+  database,
+  jobs,
+  environment,
+  files,
+  limiter,
+  secrets,
+  site,
+}: CoreOptions) {
   const handlers = new Set(site.handlers);
   const siteJobs = jobs.forModule("site");
   const siteService: Site["Service"] = {
@@ -207,6 +223,9 @@ export function coreServices({ database, jobs, environment, site }: CoreOptions)
     Context.make(Database, database).pipe(
       Context.add(Environment, environment),
       Context.add(Site, siteService),
+      Context.add(Files, moduleFiles(files, module)),
+      Context.add(Limiter, moduleLimiter(limiter, environment.id, module)),
+      Context.add(Secrets, moduleSecrets(secrets, module, environment.mode)),
       Context.add(Jobs, jobs.forModule(module)),
     );
 }
@@ -232,7 +251,7 @@ export const arrive = <A, E>(
   { waitUntil, callSite: call, credentials = {}, staff = null }: Arrival,
 ): Effect.Effect<A, E> =>
   Effect.gen(function* () {
-    const { cookie, guest } = credentials;
+    const { cookie, guest, address } = credentials;
     const users = Context.getOption(services, Users);
     const later: Effect.Effect<void>[] = [];
     let finished = false;
@@ -248,6 +267,7 @@ export const arrive = <A, E>(
     });
     const caller = {
       staff,
+      address: address === undefined ? null : visitorNetwork(address),
       guest: yield* Effect.cached(Effect.orDie(identifyGuest(database, guest))),
       user: yield* Effect.cached(
         cookie && Option.isSome(users) ? users.value.current(cookie) : Effect.succeed(null),

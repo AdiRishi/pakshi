@@ -13,6 +13,8 @@ async function start(fields: Fields = { title }) {
   const context = createExecutionContext();
   const bindings = {
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: memoryQueue().queue,
     CONFIG: {
       content: {
@@ -64,12 +66,12 @@ async function start(fields: Fields = { title }) {
   return { runtime, site, staff, auth };
 }
 
-it("exposes the enabled module without a Forms installation", async () => {
+it("exposes only the enabled module", async () => {
   const { runtime, auth, staff } = await start();
   const modules = await runtime.fetch(new Request("https://staff/modules", { headers: auth }));
   expect(await modules.json()).toMatchObject({ modules: ["content"] });
-  const forms = await runtime.fetch(new Request("https://staff/forms", { headers: auth }));
-  expect(forms.status).toBe(404);
+  const forms = new Request("https://staff/api/forms/list", { method: "POST", headers: auth });
+  expect((await runtime.fetch(forms)).status).toBe(404);
   expect((await staff("?locale=fr&cursor=invalid")).status).toBe(400);
 });
 

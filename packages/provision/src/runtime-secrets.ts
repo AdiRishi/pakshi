@@ -34,9 +34,6 @@ function secrets(
     ...(config.auth && {
       siteAuthSecret: privateSecret(join(directory, "site-auth" + suffix), mode),
     }),
-    ...(config.forms && {
-      formReplaySecret: privateSecret(join(directory, "form-replay" + suffix), mode),
-    }),
   };
 }
 

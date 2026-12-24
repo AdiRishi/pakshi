@@ -1,4 +1,12 @@
-import { Invocation, JobError, type Database, type Jobs, type Statement } from "@pakshi/runtime";
+import {
+  Invocation,
+  JobError,
+  JobRefused,
+  type Database,
+  type JobFailure,
+  type Jobs,
+  type Statement,
+} from "@pakshi/runtime";
 import type { Json } from "@repo/protocol";
 import { nextRun, type Schedule } from "@repo/scheduler";
 import { and, asc, desc, eq, exists, lte, or, sql, type SQL } from "drizzle-orm";
@@ -11,6 +19,10 @@ import * as Schema from "effect/Schema";
 import { failures, saved, schedules } from "./tables.ts";
 
 const deadSuffix = "-dead";
+
+/** With the delays below, a provider gets almost six hours to recover before the queue gives up. */
+export const jobRetries = 10;
+const firstRetrySeconds = 20;
 
 export interface JobMessage {
   /** One queue can serve several environments. */
@@ -38,24 +50,29 @@ export async function consumeJobs(
   { queue, messages }: MessageBatch<JobMessage>,
   run: (job: QueuedJob) => Promise<boolean>,
 ) {
+  const dead = isDeadLetterQueue(queue);
   await Promise.all(
     messages.map(async (message) => {
       const { body, attempts } = message;
       let finished = false;
       try {
-        finished = await run({ body, attempts, dead: isDeadLetterQueue(queue) });
+        finished = await run({ body, attempts, dead });
       } catch (error) {
         // The other messages may be finished, so this failure must not reach the queue.
         console.error(`${body.module} job ${body.name} could not run: ${String(error)}`);
       }
       if (finished) message.ack();
-      else message.retry();
+      // The dead-letter consumer has its own delay.
+      else if (dead) message.retry();
+      else message.retry({ delaySeconds: firstRetrySeconds * 2 ** (attempts - 1) });
     }),
   );
 }
 
 export interface OwnedSchedule extends Schedule {
   readonly module: string;
+  /** Runs by the clock. Otherwise staff start it by hand, as for most schedules in a preview. */
+  readonly automatic: boolean;
 }
 
 interface Options {
@@ -64,8 +81,6 @@ interface Options {
   readonly environment: string;
   /** What this release runs by the clock. The list is only complete once its modules are built. */
   readonly schedules: () => readonly OwnedSchedule[];
-  /** Previews only run schedules by hand. */
-  readonly automatic: boolean;
 }
 
 /** Cloudflare accepts 128 KB in a message and 256 KB in a batch. */
@@ -83,13 +98,14 @@ function isDeadLetterQueue(queue: string) {
   return queue.endsWith(deadSuffix);
 }
 
+const isRefused = Schema.is(JobRefused);
 const iso = (at: number) => new Date(at).toISOString();
 const size = (value: Json) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
 const scheduleKey = ({ module, name }: Pick<OwnedSchedule, "module" | "name">) =>
   JSON.stringify([module, name]);
 
-export function makeJobs({ database, queue, environment, schedules: owned, automatic }: Options) {
+export function makeJobs({ database, queue, environment, schedules: owned }: Options) {
   const { db, run, batch } = database;
 
   const enqueue = <A>(send: () => Promise<A>) =>
@@ -149,6 +165,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
   }
 
   const forModule = (module: string): Jobs["Service"] => ({
+    retry: (id) => retry(id, module),
     send: ({ name, payload: codec }, payload) =>
       Effect.flatMap(encode(name, codec, payload), (value) =>
         enqueue(() =>
@@ -182,7 +199,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
 
   /** Saves the run that is due and moves the schedule on. Only one of two overlapping checks can. */
   const startDue = Effect.fnUntraced(function* (
-    { module, name }: OwnedSchedule,
+    { module, name }: Pick<OwnedSchedule, "module" | "name">,
     at: string,
     nextAt: string,
   ) {
@@ -226,13 +243,13 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
             SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})`,
       ),
     );
-    const stored = new Map<string, OwnedSchedule & { readonly at: string }>();
+    const stored = new Map<string, Omit<OwnedSchedule, "automatic"> & { readonly at: string }>();
     for (const { module, ...row } of rows)
       if (module !== null) stored.set(scheduleKey({ module, name: row.name }), { module, ...row });
 
     const changes: Statement[] = [];
     const started: string[] = [];
-    for (const schedule of automatic ? owned() : []) {
+    for (const schedule of owned().filter(({ automatic }) => automatic)) {
       const { module, name, cron, timezone } = schedule;
       const known = stored.get(scheduleKey(schedule));
       stored.delete(scheduleKey(schedule));
@@ -265,33 +282,41 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
   const recordFailure = Effect.fnUntraced(function* (
     { id, module, name, payload }: JobMessage,
     failure: Pick<typeof failures.$inferInsert, "status" | "attempts" | "error">,
+    dead = false,
   ) {
     const failedAt = iso(yield* Clock.currentTimeMillis);
     // The dead-letter queue does not repeat why the last attempt failed.
-    const error = failure.status === "failed" ? sql`${failures.error}` : failure.error;
-    const attempts = failure.status === "failed" ? sql`${failures.attempts}` : failure.attempts;
-    yield* run(
+    const error = dead ? sql`${failures.error}` : failure.error;
+    const attempts = dead ? sql`${failures.attempts}` : failure.attempts;
+    const sent = JSON.stringify(payload);
+    // A job with a key can be saved again with newer data. A later attempt can still be the older
+    // message, so only a first attempt replaces what staff would send again.
+    const latest = !dead && failure.attempts === 1 ? sent : sql`${failures.payload}`;
+    const [recorded] = yield* run(
       db
         .insert(failures)
-        .values({ id, module, name, payload: JSON.stringify(payload), ...failure, failedAt })
+        .values({ id, module, name, payload: sent, ...failure, failedAt })
         .onConflictDoUpdate({
           target: failures.id,
-          set: { status: failure.status, attempts, error, failedAt },
-        }),
+          set: { payload: latest, status: failure.status, attempts, error, failedAt },
+        })
+        .returning({ error: failures.error }),
     );
+    return recorded?.error ?? failure.error;
   });
 
   /** Runs one message. `false` asks the queue to try again. */
   const deliver = Effect.fnUntraced(function* (
     { body, attempts, dead }: QueuedJob,
     handle: (message: JobMessage, attempt: number) => Effect.Effect<void, Error>,
+    gaveUp: (message: JobMessage, failure: JobFailure) => Effect.Effect<void, Error>,
   ) {
-    if (dead)
-      return yield* recordFailure(body, {
-        status: "failed",
-        attempts,
-        error: "The job stopped before it could report an error.",
-      }).pipe(Effect.isSuccess);
+    const bury = (error: string) =>
+      recordFailure(body, { status: "failed", attempts, error }, dead).pipe(
+        Effect.flatMap((reason) => gaveUp(body, { id: body.id, error: reason })),
+        Effect.isSuccess,
+      );
+    if (dead) return yield* bury("The job stopped before it could report an error.");
     const exit = yield* Effect.exit(handle(body, attempts));
     if (Exit.isSuccess(exit)) {
       yield* Effect.ignore(run(db.delete(failures).where(eq(failures.id, body.id))));
@@ -300,6 +325,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
     const cause = Cause.squash(exit.cause);
     const error = cause instanceof Error ? cause.message : String(cause);
     console.error(`${body.module} job ${body.name} failed on attempt ${attempts}: ${error}`);
+    if (isRefused(cause)) return yield* bury(error);
     yield* Effect.ignore(recordFailure(body, { status: "retrying", attempts, error }));
     return false;
   });
@@ -331,7 +357,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
       (yield* run(db.select().from(schedules))).map((row) => [scheduleKey(row), row]),
     );
     const now = yield* Clock.currentTimeMillis;
-    const planned = owned().map((schedule) => {
+    const planned = owned().map(({ automatic, ...schedule }) => {
       const known = stored.get(scheduleKey(schedule));
       const same = known?.cron === schedule.cron && known.timezone === schedule.timezone;
       const nextAt = same ? known.nextAt : iso(nextRun(schedule, now));
@@ -341,12 +367,18 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
   });
 
   /** Sends a failed job again under the same ID. */
-  const retry = Effect.fnUntraced(function* (id: string) {
+  const retry = Effect.fnUntraced(function* (id: string, owner?: string) {
     const [row] = yield* run(
       db
         .update(failures)
         .set({ status: "retrying" })
-        .where(and(eq(failures.id, id), eq(failures.status, "failed")))
+        .where(
+          and(
+            eq(failures.id, id),
+            eq(failures.status, "failed"),
+            owner === undefined ? undefined : eq(failures.module, owner),
+          ),
+        )
         .returning(),
     );
     if (!row) return false;
@@ -359,6 +391,16 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
     );
     return true;
   });
+
+  /** The jobs waiting for a retry, as a queue hands them over when it has given up on them. */
+  const retrying = Effect.map(
+    Effect.suspend(() => run(db.select().from(failures).where(eq(failures.status, "retrying")))),
+    (rows) =>
+      rows.map(({ id, module, name, payload, attempts }): QueuedJob => {
+        const body = { environment, id, module, name, payload: JSON.parse(payload) };
+        return { body, attempts, dead: true };
+      }),
+  );
 
   /** Runs a schedule now and leaves its next automatic time alone. */
   const runNow = Effect.fnUntraced(function* (module: string, name: string, id: string) {
@@ -377,7 +419,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
     return true;
   });
 
-  return { forModule, tick, hold, deliver, report, retry, runNow };
+  return { forModule, tick, hold, deliver, report, retry, retrying, runNow };
 }
 
 export type JobsRuntime = ReturnType<typeof makeJobs>;

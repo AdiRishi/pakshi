@@ -3,6 +3,7 @@ import type * as Content from "@repo/content-contract/site";
 import type { ModuleOperations as DataOperations } from "@repo/data-contract/staff";
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
+import type { ModuleOperations as FormsOperations } from "@repo/forms-contract/staff";
 import type * as Media from "@repo/media-contract/site";
 import type * as Orders from "@repo/orders-contract/site";
 import type { Invitation, Member, Session } from "@repo/permissions";
@@ -248,10 +249,10 @@ export type DraftResult = Editable<Forms.DraftResult>;
 export type PublishResult = Editable<Forms.PublishResult>;
 export type FormSummary = Editable<Forms.FormSummary>;
 export type InboxItem = Editable<Forms.InboxItem>;
-export type InboxQuery = Forms.InboxQuery;
 export type InboxPage = Editable<Forms.InboxPage>;
 export type RetentionDays = Forms.Retention["days"];
 export type SubmissionDetail = Editable<Forms.SubmissionDetail>;
+export type { Channel, ExportQuery, InboxQuery } from "@repo/forms-contract/site";
 
 export function localizeQuestion(question: Question, locale?: string): Question;
 export function localizeQuestion(question: Question, locale?: string) {
@@ -277,10 +278,6 @@ type StaffInput =
   | AcceptInvitation
   | Invite
   | Pick<Invite, "permissions">
-  | Draft
-  | Pick<Draft, "version">
-  | Forms.InboxChange
-  | (Forms.Retention & { previous: RetentionDays })
   | Content.Write
   | Content.Decision
   | Media.MediaUpdate
@@ -331,7 +328,7 @@ function editorPath(path: string, fields: readonly string[]) {
   return path + "?" + params;
 }
 
-function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery | WorkflowQuery) {
+function search(query: Content.DraftQuery | Media.MediaQuery | WorkflowQuery) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && (value !== "" || key === "folder")) params.set(key, String(value));
@@ -375,6 +372,17 @@ export interface JobSchedule {
 
 type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output };
 type DataModule = { handlers?: { staff: DataOperations } };
+/** An editor changes what it reads, so the results are writable. */
+type FormsModule = {
+  handlers?: {
+    staff: {
+      [Name in keyof FormsOperations]: Declares<
+        InputOf<FormsOperations[Name]>,
+        Editable<OutputOf<FormsOperations[Name]>>
+      >;
+    };
+  };
+};
 type JobsModule = {
   handlers?: {
     staff: {
@@ -513,7 +521,15 @@ export function createStaffClient(base: URL) {
     },
     /** Calls the staff operations of any module, typed from its Runtime declaration. */
     module: callModule,
+    /** The address of a module's download, or of anything else it answers without JSON. */
+    moduleUrl(module: string, name: string, query: Readonly<Record<string, string | undefined>>) {
+      const url = new URL("api/" + segment(module) + "/" + segment(name), base);
+      for (const [key, value] of Object.entries(query))
+        if (value !== undefined) url.searchParams.set(key, value);
+      return url.href;
+    },
     data: callModule<DataModule>("data"),
+    forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),
     workflows: {
       list(query: WorkflowQuery = {}) {
@@ -640,62 +656,6 @@ export function createStaffClient(base: URL) {
     },
     async updateMember(id: string, permissions: string[]) {
       await send("team/" + segment(id), "PUT", { permissions });
-    },
-    inbox(query: InboxQuery = {}) {
-      return request<InboxPage>("inbox?" + search(query));
-    },
-    async unreadCount() {
-      const { unread } = await request<Pick<InboxPage, "unread">>("inbox/unread");
-      return unread;
-    },
-    exportUrl(query: Omit<InboxQuery, "cursor"> & { form: string }) {
-      const params = search(query);
-      params.delete("cursor");
-      return new URL("inbox/export?" + params, base).href;
-    },
-    async open(receipt: string) {
-      const detail = await request<SubmissionDetail>("submissions/" + segment(receipt));
-      // Managed Studio can run against a Runtime deployed before file questions.
-      detail.attachments ??= {};
-      return detail;
-    },
-    attachmentUrl(receipt: string, questionId: string) {
-      const url = new URL("attachments/" + segment(receipt), base);
-      url.searchParams.set("question", questionId);
-      return url.href;
-    },
-    async mark(receipt: string, change: Forms.InboxChange) {
-      await send("inbox/" + segment(receipt), "PATCH", change);
-    },
-    async deleteSubmission(receipt: string) {
-      await send("submissions/" + segment(receipt), "DELETE");
-    },
-    retryWebhook(receipt: string) {
-      return request<{ retried: boolean }>(
-        "submissions/" + segment(receipt) + "/retry-webhook",
-        "POST",
-      );
-    },
-    retry(receipt: string) {
-      return request<{ retried: boolean }>("submissions/" + segment(receipt) + "/retry", "POST");
-    },
-    forms() {
-      return request<FormSummary[]>("forms");
-    },
-    retention(form: string) {
-      return request<Editable<Forms.Retention>>("forms/" + segment(form) + "/retention");
-    },
-    async setRetention(form: string, days: RetentionDays, previous: RetentionDays) {
-      await send("forms/" + segment(form) + "/retention", "PUT", { days, previous });
-    },
-    draft(id: string) {
-      return request<Draft>("forms/" + segment(id) + "/draft");
-    },
-    saveDraft(id: string, draft: Draft) {
-      return request<DraftResult>("forms/" + segment(id) + "/draft", "PUT", draft);
-    },
-    publish(id: string, version: number) {
-      return request<PublishResult>("forms/" + segment(id) + "/publish", "POST", { version });
     },
   };
 }

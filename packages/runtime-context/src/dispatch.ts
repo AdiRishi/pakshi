@@ -2,7 +2,9 @@ import {
   InvalidInput,
   type Delivery,
   type InvocationServices,
+  type JobFailure,
   type StaffOperation,
+  type StaffRequest,
 } from "@pakshi/runtime";
 import type { Json, ModuleCall } from "@repo/protocol";
 import * as Effect from "effect/Effect";
@@ -46,17 +48,25 @@ export const receiveWebhook = Effect.fnUntraced(function* (
     : new Response("Not found", { status: 404 });
 });
 
-export interface FoundOperation {
-  readonly permission: string;
-  readonly run: StaffOperation["run"];
-}
+export type FoundOperation = {
+  /** A member needs any one of these. */
+  readonly permissions: readonly string[];
+} & (
+  | { readonly run: StaffOperation["run"]; readonly raw?: never }
+  | { readonly raw: StaffRequest["run"]; readonly run?: never }
+);
 
-/** `/api/<module>/<operation>`, with the permission named as `<module>.<permission>`. */
+/** `/api/<module>/<operation>`, with each permission named as `<module>.<permission>`. */
 export function findStaffOperation(modules: LoadedModules, path: string): FoundOperation | null {
   const [, api, module = "", name = "", ...rest] = path.split("/");
   if (api !== "api" || rest.length) return null;
-  const found = own(modules.get(module)?.handlers.staff, name);
-  return found ? { permission: `${module}.${found.permission}`, run: found.run } : null;
+  const handlers = modules.get(module)?.handlers;
+  const permissions = ({ permission }: Pick<StaffOperation, "permission">) =>
+    [permission].flat().map((id) => `${module}.${id}`);
+  const operation = own(handlers?.staff, name);
+  if (operation) return { permissions: permissions(operation), run: operation.run };
+  const request = own(handlers?.staffHttp, name);
+  return request ? { permissions: permissions(request), raw: request.run } : null;
 }
 
 const ScheduledPayload = Schema.Struct({
@@ -84,4 +94,14 @@ export const runJob = Effect.fnUntraced(function* (
   const handler = handlers?.jobs?.find((entry) => entry.name === name);
   if (!handler) return yield* unknown(`The live release has no ${module} job named ${name}.`);
   return yield* handler.run(payload, delivery);
+});
+
+/** Tells a module that the queue has stopped trying one of its jobs. */
+export const jobGaveUp = Effect.fnUntraced(function* (
+  modules: LoadedModules,
+  { module, name, payload }: { module: string; name: string; payload: Json },
+  failure: JobFailure,
+): Effect.fn.Return<void, Error, InvocationServices> {
+  const handler = modules.get(module)?.handlers.jobs?.find((entry) => entry.name === name);
+  if (handler?.gaveUp) yield* handler.gaveUp(payload, failure);
 });

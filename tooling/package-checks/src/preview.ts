@@ -10,6 +10,7 @@ export async function installPreview(directory: string) {
     "@pakshi/cli",
     "pakshi",
     "@pakshi/auth",
+    "@pakshi/email",
     "@pakshi/forms",
     "@pakshi/content",
     "@pakshi/media",

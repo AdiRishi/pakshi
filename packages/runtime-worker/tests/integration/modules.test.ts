@@ -8,6 +8,7 @@ import {
   operation,
   Site,
   staffOperation,
+  staffRequest,
   type Json,
 } from "@pakshi/runtime";
 import type { SiteCall } from "@repo/protocol";
@@ -59,6 +60,23 @@ const booking = defineModule({
             ),
         }),
       },
+      staffHttp: {
+        ticket: staffRequest({
+          permission: "manage",
+          run: (request) => {
+            const guest = new URL(request.url).searchParams.get("guest");
+            const headers = {
+              "Content-Type": "text/html",
+              "Content-Security-Policy": "default-src 'none'",
+            };
+            return Effect.succeed(new Response(`<h1>${guest}</h1>`, { headers }));
+          },
+        }),
+        map: staffRequest({
+          permission: "manage",
+          run: () => Effect.succeed(Response.redirect("https://maps.example/harbour")),
+        }),
+      },
       webhooks: {
         weather: (request) =>
           Effect.promise(async () => new Response("Received " + (await request.text()))),
@@ -85,6 +103,8 @@ async function start(standalone = true) {
   const jobs = memoryQueue();
   const bindings = {
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: jobs.queue,
     CONFIG: config(8),
     RUN_ID: "walks",
@@ -142,7 +162,20 @@ async function start(standalone = true) {
     });
     return report.parse(await (await staff("/api/jobs/list")).json()).failures;
   };
-  return { runtime, context, site, staff, seats, calls, jobs, outage, begin, failures, settle };
+  return {
+    runtime,
+    context,
+    bindings,
+    site,
+    staff,
+    seats,
+    calls,
+    jobs,
+    outage,
+    begin,
+    failures,
+    settle,
+  };
 }
 
 it("lets staff run a module's operation only with the permission it declares", async () => {
@@ -162,6 +195,27 @@ it("lets staff run a module's operation only with the permission it declares", a
   expect((await staff("/api/booking/reserve", cancel)).status).toBe(404);
   const visitor = new Request("https://staff.example/api/booking/cancel", { method: "POST" });
   expect((await runtime.fetch(visitor)).status).toBe(401);
+});
+
+it("never lets a page from a module run scripts with the staff session", async () => {
+  const { staff } = await start(false);
+  const page = await staff("/api/booking/ticket?guest=<script>alert(1)</script>");
+  expect(await page.text()).toContain("<script>");
+  expect(page.headers.get("Content-Security-Policy")).toBe("default-src 'none', sandbox");
+  expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+it("returns a response whose headers the module could not change, such as a redirect", async () => {
+  const { runtime } = await start(false);
+  const response = await runtime.fetch(
+    new Request("https://staff.example/api/booking/map", {
+      headers: { Authorization: "Bearer private" },
+      redirect: "manual",
+    }),
+  );
+  expect(response.status).toBe(302);
+  expect(response.headers.get("Location")).toBe("https://maps.example/harbour");
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
 });
 
 it("keeps each site build on the options of its own release", async () => {
@@ -236,6 +290,61 @@ it("records a job that failed for good while a release is switching", async () =
   await jobs.deliver(runtime);
   expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
   expect(await failures()).toEqual([]);
+});
+
+it("waits before each retry when the database cannot say which release is live", async () => {
+  const { context, bindings } = await start();
+  const prepare = (): never => {
+    throw new Error("D1 is unavailable.");
+  };
+  const runtime = new Runtime(context, {
+    ...bindings,
+    DB: Object.assign(Object.create(env.DB), { prepare }),
+  });
+  const delays: (number | undefined)[] = [];
+  const message = (attempts: number) => ({
+    body: { environment: "walks", id: "1", module: "booking", name: "announce", payload: null },
+    attempts,
+    ack() {},
+    retry: (options?: QueueRetryOptions) => void delays.push(options?.delaySeconds),
+  });
+  const batch = { queue: "jobs", messages: [message(1), message(3)] };
+  await runtime.queue(Object.assign(Object.create(null), batch));
+  expect(delays).toEqual([20, 80]);
+});
+
+it("lets staff run a job again after a local restart loses its queue", async () => {
+  const { runtime, context, bindings, site, staff, calls, jobs, outage, failures, settle } =
+    await start();
+  outage.active = true;
+  await site().invoke("booking", "reserve", { guest: "Mina", walk: "harbour" });
+  await settle();
+  await jobs.deliver(runtime);
+  outage.active = false;
+  assert((await staff("/initialize")).ok);
+  expect(await failures()).toMatchObject([{ status: "retrying" }]);
+
+  const lost = memoryQueue();
+  const { STAFF_ORIGIN: _, ...settings } = bindings;
+  const local = new Runtime(context, { ...settings, STAFF_PROJECT: "local", JOBS: lost.queue });
+  const call = async (path: string, input: Json = {}) => {
+    const request = new Request("http://127.0.0.1" + path, {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: { Authorization: "Bearer private" },
+    });
+    const response = await local.fetch(request);
+    assert(response.ok);
+    return response;
+  };
+  await call("/initialize");
+  const [failure] = await failures();
+  expect(failure).toMatchObject({ status: "failed" });
+  expect(await (await call("/api/jobs/retry", { id: failure?.id ?? "" })).json()).toEqual({
+    retried: true,
+  });
+  await lost.deliver(local);
+  expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
 });
 
 it("receives a webhook at the module's public address without a staff token", async () => {

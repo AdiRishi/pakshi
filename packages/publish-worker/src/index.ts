@@ -1,12 +1,10 @@
-import { Buffer } from "node:buffer";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { checkEmail, EmailRoute } from "@repo/email-provider";
-import { hasFormFiles } from "@repo/module-plan";
+import { EmailAddress } from "@repo/email-contract";
+import { settingPrefix } from "@repo/protocol";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
-import { parse } from "tldts";
 
 import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
@@ -49,8 +47,8 @@ export type WorkerBinding = { name: string } & (
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
   | { type: "queue"; queue_name: string }
-  | { type: "send_email"; destination_address: string }
-  | { type: "send_email"; allowed_sender_addresses: [string] }
+  | { type: "send_email"; allowed_sender_addresses?: [string] }
+  | { type: "ratelimit"; namespace_id: string; simple: { limit: number; period: 10 | 60 } }
 );
 
 function workerBody(
@@ -174,12 +172,6 @@ export async function installWorkflow(
   });
 }
 
-export interface WebhookSettings {
-  readonly destination: string | undefined;
-  readonly url: string | undefined;
-  readonly secret: string | undefined;
-}
-
 interface Runtime {
   name: string;
   source: string;
@@ -187,57 +179,20 @@ interface Runtime {
   /** Carries background jobs. */
   queueName: string;
   mediaBucketName?: string;
-  formFilesBucketName?: string;
+  filesBucketName: string;
   paymentUrl?: string;
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
   siteOrigin: string;
   mode: "production" | "simulated";
-  email?: EmailRoute;
-  webhook?: WebhookSettings | undefined;
-  formReplaySecret?: string | undefined;
+  /** The operator's settings for modules, by their full names. */
+  settings: Readonly<Record<string, string>>;
   siteAuthSecret?: string | undefined;
   authEmailFrom?: string | undefined;
 }
 
-function publicEndpoint(value: string) {
-  const url = URL.parse(value);
-  if (
-    url?.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    /[#\\\s]/u.test(value) ||
-    !/^https:\/\/[^/@?#]+(?:[/?]|$)/iu.test(value)
-  )
-    return false;
-  const { domain, isIcann, isSpecialUse } = parse(url.hostname, { detectSpecialUse: true });
-  return domain !== null && isIcann && !isSpecialUse;
-}
-
-function signingSecret(value: string) {
-  const bytes = Buffer.from(value.slice("whsec_".length), "base64");
-  return bytes.length === 32 && value === "whsec_" + bytes.toString("base64");
-}
-
-function checkWebhook({ mode, config, webhook }: Pick<Runtime, "mode" | "config" | "webhook">) {
-  const destination = config.forms?.webhook;
-  if (!destination || mode !== "production") return;
-  if (webhook?.destination !== destination)
-    throw new Error("Set PAKSHI_WEBHOOK_DESTINATION to match forms.webhook.");
-  const { url, secret } = webhook;
-  if (!url || !publicEndpoint(url))
-    throw new Error(
-      "Set PAKSHI_WEBHOOK_URL to a public HTTPS URL without credentials or a fragment.",
-    );
-  if (!secret || !signingSecret(secret))
-    throw new Error(
-      "Set PAKSHI_WEBHOOK_SECRET to whsec_ followed by 32 random bytes encoded as base64.",
-    );
-  return { destination: webhook.destination, url, secret };
-}
-
-const isAddress = Schema.is(EmailRoute.fields.from);
+const isAddress = Schema.is(EmailAddress);
 
 function checkAuthSender({
   mode,
@@ -252,51 +207,55 @@ function checkAuthSender({
   return authEmailFrom;
 }
 
-type Providers = Pick<Runtime, "mode" | "email" | "authEmailFrom" | "webhook">;
+type Providers = Pick<Runtime, "mode" | "authEmailFrom" | "settings">;
+
+/** The operator's settings for these modules. A simulated environment uses no real provider. */
+function moduleSettings({ mode, config, settings }: Pick<Runtime, "mode" | "config" | "settings">) {
+  const prefixes = (config.modules ?? []).map(({ id }) => settingPrefix(id));
+  return Object.fromEntries(
+    Object.entries(mode === "simulated" ? {} : settings)
+      .filter(([name]) => prefixes.some((prefix) => name.startsWith(prefix)))
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
 
 export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
-  const email = checkEmail({ ...runtime, notify: runtime.config.forms?.notify });
   if (runtime.config.payments && runtime.mode !== "simulated")
     throw new Error("Connect a merchant account before publishing checkout.");
   if (runtime.config.payments?.presentation === "embedded")
     throw new Error("The simulated merchant requires hosted checkout.");
   return {
     mode: runtime.mode,
-    ...(email && email !== "simulated" && { email }),
     authEmailFrom: checkAuthSender(runtime),
-    webhook: checkWebhook(runtime),
+    settings: moduleSettings(runtime),
   };
 }
 
 export function runtimeFingerprint(
   runtime: Providers & ({ runtimeSource: string } | { staffToken: string }),
 ) {
-  const { mode, email, authEmailFrom, webhook } = runtime;
-  const settings = [mode, email?.from, email?.to, email?.destination];
-  if (authEmailFrom) settings.push(authEmailFrom);
-  if (webhook) settings.push(webhook.destination, webhook.url, webhook.secret);
+  const { mode, authEmailFrom, settings: modules } = runtime;
+  const settings = JSON.stringify([mode, authEmailFrom, modules]);
   if ("runtimeSource" in runtime)
     return createHash("sha256")
-      .update(JSON.stringify([runtime.runtimeSource, ...settings]))
+      .update(JSON.stringify([runtime.runtimeSource, settings]))
       .digest("hex");
   // A managed fingerprint is visible in the Worker settings. Keep addresses private.
-  return createHmac("sha256", runtime.staffToken).update(JSON.stringify(settings)).digest("hex");
+  return createHmac("sha256", runtime.staffToken).update(settings).digest("hex");
 }
 
 function bucketBindings({
   config,
   mediaBucketName,
-  formFilesBucketName,
-}: Pick<Runtime, "config" | "mediaBucketName" | "formFilesBucketName">) {
-  const bindings: Extract<WorkerBinding, { type: "r2_bucket" }>[] = [];
+  filesBucketName,
+}: Pick<Runtime, "config" | "mediaBucketName" | "filesBucketName">) {
+  const bindings: Extract<WorkerBinding, { type: "r2_bucket" }>[] = [
+    { name: "FILES", type: "r2_bucket", bucket_name: filesBucketName },
+  ];
   if (config.media) {
-    if (!mediaBucketName) throw new Error("Media requires a private R2 bucket.");
+    if (!mediaBucketName || mediaBucketName === filesBucketName)
+      throw new Error("Media requires its own private R2 bucket.");
     bindings.push({ name: "MEDIA", type: "r2_bucket", bucket_name: mediaBucketName });
-  }
-  if (hasFormFiles(config)) {
-    if (!formFilesBucketName || formFilesBucketName === mediaBucketName)
-      throw new Error("Forms requires a separate private R2 bucket for attachments.");
-    bindings.push({ name: "FORM_FILES", type: "r2_bucket", bucket_name: formFilesBucketName });
   }
   return bindings;
 }
@@ -304,7 +263,7 @@ function bucketBindings({
 function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
-  const { email, authEmailFrom: sender, webhook } = providers;
+  const { authEmailFrom: sender, settings } = providers;
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
     { name: "JOBS", type: "queue", queue_name: runtime.queueName },
@@ -313,22 +272,22 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },
+    // The key of each count names its environment, so every Runtime can share a namespace.
+    {
+      name: "LIMITER",
+      type: "ratelimit",
+      namespace_id: "7725744",
+      simple: { limit: 20, period: 60 },
+    },
     ...bucketBindings(runtime),
+    ...Object.entries(settings).map(
+      ([name, text]) => ({ name, type: "secret_text", text }) as const,
+    ),
   ];
+  if (mode === "production") bindings.push({ name: "EMAIL", type: "send_email" });
   if (config.payments) {
     if (!runtime.paymentUrl) throw new Error("Missing the trusted checkout endpoint.");
     bindings.push({ name: "PAYMENT_URL", type: "plain_text", text: runtime.paymentUrl });
-  }
-  if (config.forms) {
-    const { formReplaySecret } = runtime;
-    if (
-      !formReplaySecret ||
-      formReplaySecret.length < 32 ||
-      formReplaySecret === staffToken ||
-      formReplaySecret === runtime.siteAuthSecret
-    )
-      throw new Error("Forms requires a separate replay secret.");
-    bindings.push({ name: "FORM_REPLAY_SECRET", type: "secret_text", text: formReplaySecret });
   }
   if (config.auth) {
     if (
@@ -344,21 +303,6 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
         { name: "AUTH_EMAIL_FROM", type: "secret_text", text: sender },
       );
     }
-  }
-  if (email) {
-    bindings.push(
-      { name: "EMAIL", type: "send_email", destination_address: email.to },
-      { name: "EMAIL_FROM", type: "secret_text", text: email.from },
-      { name: "EMAIL_TO", type: "secret_text", text: email.to },
-      { name: "EMAIL_DESTINATION", type: "plain_text", text: email.destination },
-    );
-  }
-  if (webhook) {
-    bindings.push(
-      { name: "WEBHOOK_DESTINATION", type: "secret_text", text: webhook.destination },
-      { name: "WEBHOOK_URL", type: "secret_text", text: webhook.url },
-      { name: "WEBHOOK_SECRET", type: "secret_text", text: webhook.secret },
-    );
   }
   return bindings;
 }
@@ -520,7 +464,6 @@ const hasBindings = Schema.is(
         bucket_name: Schema.optionalKey(Schema.String),
         service: Schema.optionalKey(Schema.String),
         entrypoint: Schema.optionalKey(Schema.NullOr(Schema.String)),
-        destination_address: Schema.optionalKey(Schema.NullOr(Schema.String)),
         allowed_sender_addresses: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
         text: Schema.optionalKey(Schema.String),
         json: Schema.optionalKey(Schema.Json),
@@ -533,7 +476,7 @@ const hasUpload = Schema.is(upload);
 const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
 
 type RuntimeStorage = WorkerTarget &
-  Pick<Runtime, "databaseId" | "mediaBucketName" | "formFilesBucketName" | "runId" | "config">;
+  Pick<Runtime, "databaseId" | "mediaBucketName" | "filesBucketName" | "runId" | "config">;
 
 async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage) {
   const settings = await cloudflare(auth, script(target) + "/settings");
@@ -541,7 +484,7 @@ async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage)
   const get = (name: string) => settings.bindings.find((b) => b.name === name);
   const db = get("DB");
   const expected = bucketBindings(target);
-  const buckets = settings.bindings.filter(({ name }) => name === "MEDIA" || name === "FORM_FILES");
+  const buckets = settings.bindings.filter(({ name }) => name === "MEDIA" || name === "FILES");
   if (
     db?.type !== "d1" ||
     db.id !== target.databaseId ||
@@ -597,15 +540,11 @@ export async function verifyManagedProviders(
   )
     throw new Error("The installed Runtime points at a different workflow host.");
   const sender = get("AUTH_EMAIL");
-  const email = get("EMAIL");
   if (
     get("MODE")?.text !== target.mode ||
     get("SITE_ORIGIN")?.text !== target.siteOrigin ||
     get("PAYMENT_URL")?.text !== (target.config.payments ? target.paymentUrl : undefined) ||
-    get("EMAIL_DESTINATION")?.text !== target.email?.destination ||
-    (target.email
-      ? email?.type !== "send_email" || email.destination_address !== target.email.to
-      : email !== undefined) ||
+    (get("EMAIL")?.type === "send_email") !== (target.mode === "production") ||
     (target.authEmailFrom
       ? sender?.type !== "send_email" ||
         !isDeepStrictEqual(sender.allowed_sender_addresses, [target.authEmailFrom])

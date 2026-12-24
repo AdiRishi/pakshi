@@ -46,11 +46,12 @@ Build the site in its own directory, without deployment credentials, using `pnpm
 
 For a project in `"mode": "production"`, supply the same provider settings on every publish, rollback, Runtime upgrade, and retry. Load them into the operator process from private storage. Keep them out of the build, command line, and logs.
 
-| Enabled capability | Settings                                                                                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Auth               | Set `PAKSHI_AUTH_EMAIL_FROM` to a Cloudflare Email Service sender. The Runtime can send sign-in email only from this address.                                                                                                  |
-| Form email         | Set `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION`. The destination must match `forms.notify`.                                                                                                         |
-| Form webhooks      | Set `PAKSHI_WEBHOOK_DESTINATION` to match `forms.webhook`. Supply the public HTTPS endpoint in `PAKSHI_WEBHOOK_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_WEBHOOK_SECRET`. |
+| Enabled capability | Settings                                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth               | Set `PAKSHI_AUTH_EMAIL_FROM` to a Cloudflare Email Service sender. The Runtime can send sign-in email only from this address.                                                                 |
+| Email              | Set `PAKSHI_EMAIL_FROM` to an address of a domain that is set up in Cloudflare Email Service.                                                                                                 |
+| Form email         | For `notify: "duty"`, set `PAKSHI_FORMS_DUTY_EMAIL` to the address that receives notifications.                                                                                               |
+| Form webhooks      | For `webhook: "crm"`, supply the public HTTPS endpoint in `PAKSHI_FORMS_CRM_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_FORMS_CRM_SECRET`. |
 
 Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. To retrieve unexpired codes, send a GET request to `test-auth-inbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
 

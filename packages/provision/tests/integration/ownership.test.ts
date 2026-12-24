@@ -75,7 +75,7 @@ await test("an existing R2 bucket cannot become another site's media library", a
   );
 });
 
-await test("the host can recover each site's private upload bucket independently of Media", async (t) => {
+await test("the host can recover each site's private buckets", async (t) => {
   using state = mkdtempDisposableSync(join(tmpdir(), "pakshi-"));
   const target = { name, accountId, stateDirectory: state.path };
   const buckets = new Set<string>();
@@ -110,32 +110,15 @@ await test("the host can recover each site's private upload bucket independently
   };
   t.mock.method(globalThis, "fetch", provider);
   const { databaseId } = await provisionDatabase(target);
-  const plain = {
-    forms: {
-      id: "forms",
-      definitions: { contact: { controls: ["text"], required: {}, initialQuestions: [] } },
-    },
-  } as const;
-  assert.deepEqual(await provisionBuckets(target, plain), {});
-  assert.equal(buckets.size, 0);
+  const { filesBucketName } = await provisionBuckets(target, {});
+  assert.deepEqual([...buckets], [filesBucketName]);
   const config = {
     media: { id: "media" },
-    forms: {
-      id: "forms",
-      definitions: {
-        ...plain.forms.definitions,
-        registration: { controls: ["file"], required: {}, initialQuestions: [] },
-      },
-    },
   } as const;
   const storage = await provisionBuckets(target, config);
   assert.ok(storage.mediaBucketName && buckets.has(storage.mediaBucketName));
-  assert.ok(storage.formFilesBucketName && buckets.has(storage.formFilesBucketName));
+  assert.equal(storage.filesBucketName, filesBucketName);
   assert.equal(new Set(Object.values(storage)).size, 2);
   assert.deepEqual(await installedStorage(target, config), { databaseId, ...storage });
-  assert.deepEqual(await installedStorage(target, { forms: config.forms }), {
-    databaseId,
-    formFilesBucketName: storage.formFilesBucketName,
-  });
-  assert.deepEqual(await installedStorage(target, plain), { databaseId });
+  assert.deepEqual(await installedStorage(target, {}), { databaseId, filesBucketName });
 });

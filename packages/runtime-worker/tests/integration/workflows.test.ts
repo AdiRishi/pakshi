@@ -15,6 +15,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
     }
   }
 }
@@ -75,6 +77,8 @@ async function install(environment: { PREVIEW?: boolean } = {}) {
     ...environment,
     CONFIG: config("winter"),
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: memoryQueue().queue,
     RUN_ID: "test",
     MODE: "simulated",
@@ -149,7 +153,7 @@ beforeAll(() => installModule(booking));
 
 it("limits starts and decisions to authorised staff and release selection to the operator", async () => {
   const { runtime, site } = await install();
-  const reader = { ...member, "X-Pakshi-Permissions": '["inbox.read"]' };
+  const reader = { ...member, "X-Pakshi-Permissions": '["orders.read"]' };
   expect((await runtime.fetch(staff("workflows", start, {}))).status).toBe(401);
   expect((await runtime.fetch(staff("workflows", start, reader))).status).toBe(403);
   expect(

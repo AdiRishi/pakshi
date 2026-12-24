@@ -1,4 +1,3 @@
-import type * as Site from "@repo/forms-contract/site";
 import * as Schema from "effect/Schema";
 
 import { fileTypes, maxFileBytes } from "./questions.ts";
@@ -79,13 +78,24 @@ export const FormDefinition = Schema.Struct({
 });
 export type FormDefinition = typeof FormDefinition.Type;
 
-export const FormsConfig = Schema.Struct({
-  id: Schema.Literal("forms"),
-  definitions: Schema.Record(Schema.String, FormDefinition).check(Schema.isMinProperties(1)),
-  notify: Schema.optionalKey(Schema.NonEmptyString),
-  webhook: Schema.optionalKey(Schema.NonEmptyString),
+/** Part of a setting's name, as in `PAKSHI_FORMS_STAFF_EMAIL` for "staff". */
+const destination = Schema.String.check(
+  Schema.isPattern(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, {
+    message: "Expected lowercase letters, digits and hyphens",
+  }),
+);
+
+export const FormsOptions = Schema.Struct({
+  definitions: Schema.Record(
+    Schema.String.check(
+      Schema.isPattern(/^(?!\.{1,2}$).*\S/u, { message: "Expected a form ID other than . or .." }),
+    ),
+    FormDefinition,
+  ).check(Schema.isMinProperties(1)),
+  notify: Schema.optionalKey(destination),
+  webhook: Schema.optionalKey(destination),
 });
-export type FormsConfig = typeof FormsConfig.Type;
+export type FormsOptions = typeof FormsOptions.Type;
 
 export const PublishedForm = Schema.Struct({
   ...capabilities,
@@ -100,8 +110,7 @@ export const FormSummary = Schema.Struct({
   controls: FormDefinition.fields.controls,
   required: FormDefinition.fields.required,
   notification: Schema.NullOr(Schema.NonEmptyString),
-  webhook: Schema.optionalKey(Schema.NonEmptyString),
-  operations: Schema.optionalKey(Schema.Array(Schema.Literals(["export", "retention"]))),
+  webhook: Schema.NullOr(Schema.NonEmptyString),
 });
 export type FormSummary = typeof FormSummary.Type;
 
@@ -127,6 +136,7 @@ const invalid = Schema.Struct({
 
 const changed = Schema.Struct({ status: Schema.Literal("changed"), form: PublishedForm });
 const forbidden = Schema.Struct({ status: Schema.Literal("forbidden") });
+const limited = Schema.Struct({ status: Schema.Literal("limited") });
 const attachment = {
   filename: Schema.NonEmptyString.check(
     Schema.isMaxLength(255),
@@ -145,7 +155,7 @@ export type UploadInput = typeof UploadInput.Type;
 
 export const UploadResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("uploaded"), id: Schema.String.check(Schema.isUUID(4)) }),
-  Schema.Struct({ status: Schema.Literal("limited") }),
+  limited,
   changed,
   invalid,
   forbidden,
@@ -158,24 +168,9 @@ export const SubmitResult = Schema.Union([
   invalid,
   conflict,
   forbidden,
+  limited,
 ]);
 export type SubmitResult = typeof SubmitResult.Type;
-
-export interface SiteApi {
-  guest(credential?: string): Promise<string>;
-  get(formId: string): Promise<Site.PublishedForm | null>;
-  upload(
-    formId: string,
-    input: Site.UploadInput,
-    request: Request,
-    credential: string | undefined,
-  ): Promise<Site.UploadResult>;
-  submit(
-    formId: string,
-    input: Site.SubmitInput,
-    credential: string | undefined,
-  ): Promise<Site.SubmitResult>;
-}
 
 export const Draft = Schema.Struct({
   version: Schema.Natural,
@@ -188,9 +183,6 @@ export const DraftResult = Schema.Union([
   conflict,
 ]);
 export type DraftResult = typeof DraftResult.Type;
-
-export const PublishInput = Schema.Struct({ version: Schema.Natural });
-export type PublishInput = typeof PublishInput.Type;
 
 export const PublishResult = Schema.Union([
   Schema.Struct({ status: Schema.Literal("published"), form: PublishedForm }),
@@ -207,12 +199,6 @@ const submission = {
   locale: Schema.optionalKey(Schema.NonEmptyString),
   submittedAt: Schema.Natural,
 };
-export const Submission = Schema.Struct({
-  ...submission,
-  questions,
-});
-export type Submission = typeof Submission.Type;
-
 export const Notification = Schema.Struct({
   status: Schema.Literals(["pending", "failed", "sent"]),
   attempts: Schema.Natural,
@@ -223,11 +209,12 @@ export type Notification = typeof Notification.Type;
 const flags = { read: Schema.Boolean, archived: Schema.Boolean };
 
 export const SubmissionDetail = Schema.Struct({
-  ...Submission.fields,
+  ...submission,
+  questions,
   attachments: Schema.Record(Schema.String, Schema.Struct(attachment)),
   ...flags,
   notification: Schema.NullOr(Notification),
-  webhook: Schema.optionalKey(Notification),
+  webhook: Schema.NullOr(Notification),
 });
 export type SubmissionDetail = typeof SubmissionDetail.Type;
 
@@ -236,11 +223,8 @@ export const Retention = Schema.Struct({
 });
 export type Retention = typeof Retention.Type;
 
-export const InboxChange = Schema.Struct({
-  read: Schema.optionalKey(Schema.Boolean),
-  archived: Schema.optionalKey(Schema.Boolean),
-}).check(Schema.isMinProperties(1));
-export type InboxChange = typeof InboxChange.Type;
+export const Channel = Schema.Literals(["notification", "webhook"]);
+export type Channel = typeof Channel.Type;
 
 const cursor = Schema.String.check(Schema.isUUID(4));
 export const InboxQuery = Schema.Struct({
@@ -255,7 +239,7 @@ export const InboxItem = Schema.Struct({
   ...submission,
   ...flags,
   notification: Schema.NullOr(Notification.fields.status),
-  webhook: Schema.optionalKey(Notification.fields.status),
+  webhook: Schema.NullOr(Notification.fields.status),
 });
 export type InboxItem = typeof InboxItem.Type;
 
@@ -265,5 +249,12 @@ export const InboxPage = Schema.Struct({
   unread: Schema.Natural,
 });
 export type InboxPage = typeof InboxPage.Type;
+
+export const ExportQuery = Schema.Struct({
+  form: Schema.NonEmptyString,
+  status: InboxQuery.fields.status,
+  q: InboxQuery.fields.q,
+});
+export type ExportQuery = typeof ExportQuery.Type;
 
 export { initialQuestions, validateQuestions } from "./questions.ts";

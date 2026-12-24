@@ -1,49 +1,83 @@
-import type { FormsConfig, InboxChange, UploadInput } from "@repo/forms-contract";
+import email from "@pakshi/email-runtime";
+import forms from "@pakshi/forms-runtime";
+import type { FormDefinition, UploadInput } from "@repo/forms-contract";
+import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { Webhook } from "standardwebhooks";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
-import Runtime, { SiteApi } from "../../src/index.ts";
+import Runtime, { install, SiteApi } from "../../src/index.ts";
 import { memoryQueue, siteClient } from "../client.ts";
 
 declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
-      FORM_FILES: R2Bucket;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
     }
   }
 }
 
-const config: FormsConfig = {
-  id: "forms",
-  definitions: {
-    enquiry: {
-      controls: ["integer"],
-      required: { places: "integer" },
-      initialQuestions: [{ id: "places", label: "How many places?", control: "integer" }],
-    },
-  },
+beforeAll(() => {
+  install(email);
+  install(forms);
+});
+
+const enquiry: FormDefinition = {
+  controls: ["integer", "file"],
+  required: { places: "integer" },
+  initialQuestions: [
+    { id: "places", label: "How many places?", control: "integer" },
+    { id: "photo", label: "Photo", control: "file", accept: ["image/png"], maxBytes: 1024 },
+  ],
 };
+
+const release = (options: JsonObject = {}) => ({
+  modules: [
+    { id: "email", runtime: "@pakshi/email-runtime", options: {} },
+    {
+      id: "forms",
+      runtime: "@pakshi/forms-runtime",
+      options: { definitions: { enquiry: { ...enquiry } }, ...options },
+    },
+  ],
+});
 
 const defaults = {
   DB: env.DB,
+  FILES: env.FILES,
+  LIMITER: env.LIMITER,
   JOBS: memoryQueue().queue,
-  CONFIG: { forms: config },
+  CONFIG: release(),
   RUN_ID: "walks",
   STAFF_TOKEN: "test-staff",
-  FORM_REPLAY_SECRET: crypto.randomUUID(),
   MODE: "simulated",
 };
 
-function staff(path: string, method = "GET", body?: InboxChange | { email: string }) {
+const credential = { Authorization: "Bearer test-staff", "Content-Type": "application/json" };
+
+function staff(path: string, method = "GET", body?: { email: string }) {
   return new Request(`https://staff/${path}`, {
     method,
-    headers: { Authorization: "Bearer test-staff", "Content-Type": "application/json" },
+    headers: credential,
     body: body === undefined ? null : JSON.stringify(body),
   });
 }
+
+/** A module's staff operation, as the operator or as a member with these permissions. */
+function call(path: string, input: JsonObject | null = {}, permissions?: string[]) {
+  return new Request(`https://staff/api/${path}`, {
+    method: "POST",
+    headers: { ...credential, ...(permissions && member(permissions)) },
+    body: JSON.stringify(input),
+  });
+}
+
+const member = (permissions: string[]) => ({
+  "X-Pakshi-Staff": "coordinator",
+  "X-Pakshi-Permissions": JSON.stringify(permissions),
+});
 
 async function start(bindings: ConstructorParameters<typeof Runtime>[1] = defaults) {
   const context = createExecutionContext();
@@ -53,8 +87,15 @@ async function start(bindings: ConstructorParameters<typeof Runtime>[1] = defaul
   const binding = new SiteApi(context, bindings);
   return { runtime, context, binding, site: siteClient(binding) };
 }
+type Site = Awaited<ReturnType<typeof start>>["site"];
 
 const input = { revision: 1, idempotencyKey: "first", answers: { places: 5 } };
+
+async function submit(site: Site, answers: Record<string, string | number> = input.answers) {
+  const saved = await site.submit("enquiry", { ...input, answers }, await site.guest());
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  return saved.receipt;
+}
 
 const photo = Uint8Array.fromBase64(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
@@ -66,26 +107,9 @@ const upload = {
   type: "image/png",
   size: photo.length,
 } satisfies UploadInput;
-const attachments: FormsConfig = {
-  id: "forms",
-  definitions: {
-    enquiry: {
-      controls: ["file"],
-      required: { photo: "file" },
-      initialQuestions: [
-        { id: "photo", label: "Photo", control: "file", accept: ["image/png"], maxBytes: 1024 },
-      ],
-    },
-  },
-};
-const withFiles = { ...defaults, CONFIG: { forms: attachments }, FORM_FILES: env.FORM_FILES };
-
-function photoRequest() {
-  return new Request("https://site/upload", { method: "POST", body: photo });
-}
 
 it("rejects unauthorized uploads and malformed metadata before reading the file", async () => {
-  const { site } = await start(withFiles);
+  const { site } = await start();
   let read = false;
   function unread() {
     const body = new ReadableStream<Uint8Array>(
@@ -100,16 +124,9 @@ it("rejects unauthorized uploads and malformed metadata before reading the file"
     );
     return new Request("https://site/upload", { method: "POST", body });
   }
-  for (const credential of [undefined, crypto.randomUUID()]) {
-    expect(await site.upload("enquiry", upload, unread(), credential)).toEqual({
-      status: "forbidden",
-    });
-  }
+  for (const guest of [undefined, crypto.randomUUID()])
+    expect(await site.upload("enquiry", upload, unread(), guest)).toEqual({ status: "forbidden" });
   const guest = await site.guest();
-  const disabled = siteClient(new SiteApi(createExecutionContext(), defaults));
-  expect(await disabled.upload("enquiry", upload, unread(), guest)).toEqual({
-    status: "forbidden",
-  });
   expect(
     await site.upload("enquiry", { ...upload, filename: "../trail.png" }, unread(), guest),
   ).toEqual({ status: "invalid", errors: { form: "file" } });
@@ -119,107 +136,63 @@ it("rejects unauthorized uploads and malformed metadata before reading the file"
   });
 });
 
-it("only the uploading guest can attach a file and only staff can download it", async () => {
-  const { runtime, site, binding } = await start(withFiles);
+it("lets only staff who read the inbox download a visitor's file", async () => {
+  const { runtime, site, binding } = await start();
   const guest = await site.guest();
-  const file = await site.upload("enquiry", upload, photoRequest(), guest);
+  const request = new Request("https://site/upload", { method: "POST", body: photo });
+  const file = await site.upload("enquiry", upload, request, guest);
   if (file.status !== "uploaded") throw new Error(file.status);
-  const submission = { ...input, answers: { photo: file.id } };
-  expect(await site.submit("enquiry", submission, await site.guest())).toEqual({
-    status: "invalid",
-    errors: { photo: "file" },
-  });
-  const result = await site.submit("enquiry", submission, guest);
-  if (result.status !== "accepted") throw new Error(result.status);
-  const path = `attachments/${result.receipt}?question=photo`;
+  const answers = { places: 5, photo: file.id };
+  const saved = await site.submit("enquiry", { ...input, answers }, guest);
+  if (saved.status !== "accepted") throw new Error(saved.status);
+  const path = `api/forms/attachment?receipt=${saved.receipt}&question=photo`;
   expect((await binding.fetch(staff(path))).status).toBe(404);
   expect((await runtime.fetch(new Request(`https://staff/${path}`))).status).toBe(401);
-  const request = staff(path);
-  request.headers.set("X-Pakshi-Staff", "editor");
-  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["content.edit"]));
-  expect((await runtime.fetch(request)).status).toBe(403);
-  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read"]));
-  const download = await runtime.fetch(request);
+  const as = (...permissions: string[]) =>
+    runtime.fetch(
+      new Request(`https://staff/${path}`, { headers: { ...credential, ...member(permissions) } }),
+    );
+  expect((await as("forms.edit", "content.edit")).status).toBe(403);
+  const download = await as("forms.inbox.read");
   expect(download.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await download.bytes()).toEqual(photo);
 });
 
-it("scheduled cleanup removes an abandoned file after its reservation expires", async () => {
-  const { runtime, site } = await start(withFiles);
-  const file = await site.upload("enquiry", upload, photoRequest(), await site.guest());
-  expect(file.status).toBe("uploaded");
-  await runtime.scheduled();
-  expect((await env.FORM_FILES.list()).objects).toHaveLength(1);
-  await env.DB.prepare("UPDATE forms_uploads SET expires_at = 0").run();
-  await runtime.scheduled();
-  expect((await env.FORM_FILES.list()).objects).toEqual([]);
-});
-
-it("requires a credential issued by this Runtime before accepting the first attempt", async () => {
+it("requires a credential issued by this Runtime, and knows it again after a restart", async () => {
   const { site } = await start();
   const stale = crypto.randomUUID();
   expect(await site.submit("enquiry", input, stale)).toEqual({ status: "forbidden" });
   const guest = await site.guest(stale);
-  expect(await site.submit("enquiry", input, guest)).toMatchObject({ status: "accepted" });
-});
-
-it("recognizes the same guest after reinitialization and returns the original receipt", async () => {
-  const { site } = await start();
-  const guest = await site.guest();
   const accepted = await site.submit("enquiry", input, guest);
   expect(accepted).toMatchObject({ status: "accepted" });
   const restarted = await start();
-  const credential = await restarted.site.guest(guest);
-  expect(await restarted.site.submit("enquiry", input, credential)).toEqual(accepted);
-});
-
-it("erases the file and answers while preserving the receipt across a restart", async () => {
-  const { runtime, site } = await start(withFiles);
-  const guest = await site.guest();
-  const photo = await site.upload("enquiry", upload, photoRequest(), guest);
-  if (photo.status !== "uploaded") throw new Error(photo.status);
-  const submission = { ...input, answers: { photo: photo.id } };
-  const saved = await site.submit("enquiry", submission, guest);
-  if (saved.status !== "accepted") throw new Error(saved.status);
-  const path = "submissions/" + saved.receipt;
-  const request = staff(path, "DELETE");
-  request.headers.set("X-Pakshi-Staff", "coordinator");
-  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read", "inbox.manage"]));
-  expect((await runtime.fetch(request)).status).toBe(403);
-  expect((await runtime.fetch(staff(path, "DELETE"))).status).toBe(204);
-  expect((await runtime.fetch(staff(path))).status).toBe(404);
-  expect((await runtime.fetch(staff(`attachments/${saved.receipt}?question=photo`))).status).toBe(
-    404,
-  );
-  const restarted = await start(withFiles);
-  await restarted.runtime.scheduled();
-  expect((await env.FORM_FILES.list()).objects).toEqual([]);
-  expect(await restarted.site.submit("enquiry", submission, guest)).toEqual(saved);
-  expect(await (await restarted.runtime.fetch(staff("submissions"))).json()).toEqual([]);
+  expect(await restarted.site.guest(guest)).toBe(guest);
+  expect(await restarted.site.submit("enquiry", input, guest)).toEqual(accepted);
 });
 
 it("keeps the staff inbox off the Site Worker binding even with a staff token", async () => {
   const { runtime, binding } = await start();
-  const request = staff("submissions");
-  expect((await runtime.fetch(request)).status).toBe(200);
-  expect((await binding.fetch(request)).status).toBe(404);
+  expect((await runtime.fetch(call("forms/inbox"))).status).toBe(200);
+  expect((await binding.fetch(call("forms/inbox"))).status).toBe(404);
+  await expect(siteClient(binding).invoke("forms", "inbox", {})).rejects.toThrow(
+    "This site has no forms.inbox operation.",
+  );
 });
 
-it("only inbox readers can fetch the unread count without request details", async () => {
-  const { runtime, site, binding } = await start();
-  const saved = await site.submit("enquiry", input, await site.guest());
-  if (saved.status !== "accepted") throw new Error(saved.status);
-  const request = staff("inbox/unread");
-  expect((await binding.fetch(request)).status).toBe(404);
-  expect((await runtime.fetch(new Request(request.url))).status).toBe(401);
-  request.headers.set("X-Pakshi-Staff", "coordinator");
-  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["forms.edit"]));
-  expect((await runtime.fetch(request)).status).toBe(403);
-  request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read"]));
-  const response = await runtime.fetch(request);
-  expect(response.status).toBe(200);
-  expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(await response.json()).toEqual({ unread: 1 });
+it("checks each operation against the member's own permissions", async () => {
+  const { runtime, site } = await start();
+  const receipt = await submit(site);
+  const status = async (path: string, body: JsonObject | null, ...permissions: string[]) =>
+    (await runtime.fetch(call("forms/" + path, body, permissions))).status;
+  expect(await status("unread", null, "forms.edit")).toBe(403);
+  expect(await status("draft", { form: "enquiry" }, "forms.inbox.read")).toBe(403);
+  expect(await status("delete", { receipt }, "forms.inbox.read", "forms.inbox.manage")).toBe(403);
+  // Editors and inbox readers both need the list of forms.
+  for (const permission of ["forms.edit", "forms.publish", "forms.inbox.read"])
+    expect(await status("list", null, permission)).toBe(200);
+  const unread = await runtime.fetch(call("forms/unread", null, ["forms.inbox.read"]));
+  expect(unread.headers.get("Cache-Control")).toBe("no-store");
+  expect(await unread.json()).toEqual({ unread: 1 });
 });
 
 const standalone = {
@@ -232,8 +205,7 @@ const owner = { email: "ada@walks.example" };
 
 it("lets the first standalone owner archive a submission in Studio", async () => {
   const { runtime, site } = await start(standalone);
-  const saved = await site.submit("enquiry", input, await site.guest());
-  if (saved.status !== "accepted") throw new Error(saved.status);
+  const receipt = await submit(site);
   const bootstrap = await runtime.fetch(staff("bootstrap", "POST", owner));
   expect(bootstrap.ok).toBe(true);
   const { token } = await bootstrap.json<{ token: string }>();
@@ -249,23 +221,20 @@ it("lets the first standalone owner archive a submission in Studio", async () =>
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ");
-  const headers = { cookie, origin: standalone.STAFF_ORIGIN, "Content-Type": "application/json" };
-  const get = (path: string) => runtime.fetch(new Request(`https://staff/${path}`, { headers }));
-  expect(await (await get("forms")).json()).toMatchObject([{ id: "enquiry", revision: 1 }]);
-  const inbox = await get("inbox?status=unread");
-  expect(inbox.headers.get("Cache-Control")).toBe("no-store");
-  expect(await inbox.json()).toMatchObject({ unread: 1, items: [{ receipt: saved.receipt }] });
-  const archive = await runtime.fetch(
-    new Request(`https://staff/inbox/${saved.receipt}`, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ archived: true }),
-    }),
-  );
-  expect(archive.status).toBe(204);
-  expect(await (await get("inbox")).json()).toMatchObject({ unread: 0, items: [] });
-  expect(await (await get("inbox?status=archived")).json()).toMatchObject({
-    items: [{ receipt: saved.receipt, archived: true }],
+  const post = (operation: string, body: JsonObject | null, origin = standalone.STAFF_ORIGIN) =>
+    runtime.fetch(
+      new Request("https://staff/api/forms/" + operation, {
+        method: "POST",
+        headers: { cookie, origin, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  expect(await (await post("list", null)).json()).toMatchObject([{ id: "enquiry", revision: 1 }]);
+  expect((await post("mark", { receipt, archived: true }, "https://site")).status).toBe(403);
+  expect(await (await post("mark", { receipt, archived: true })).json()).toEqual({ marked: true });
+  expect(await (await post("inbox", {})).json()).toMatchObject({ unread: 0, items: [] });
+  expect(await (await post("inbox", { status: "archived" })).json()).toMatchObject({
+    items: [{ receipt, archived: true }],
   });
 });
 
@@ -317,7 +286,7 @@ it("rejects cross-origin sign-in while keeping CLI access available", async () =
     body: JSON.stringify({ ...owner, password: "the mountain trail" }),
   });
   expect((await runtime.fetch(attempt)).status).toBe(403);
-  expect((await runtime.fetch(staff("submissions"))).status).toBe(200);
+  expect((await runtime.fetch(call("forms/inbox"))).status).toBe(200);
 });
 
 it("serves Studio only on its own hostname, separate from the public site", async () => {
@@ -351,34 +320,22 @@ it("keeps accounts and Studio on the control plane for managed projects", async 
   expect((await runtime.fetch(new Request("https://staff/session"))).status).toBe(401);
 });
 
-it("rechecks the delegated staff permissions before executing managed module requests", async () => {
+it("rejects invalid inbox filters and empty changes with a reason", async () => {
   const { runtime } = await start();
-  function read(path: string) {
-    const request = staff(path);
-    request.headers.set("X-Pakshi-Staff", "coordinator");
-    request.headers.set("X-Pakshi-Permissions", JSON.stringify(["inbox.read"]));
-    return runtime.fetch(request);
+  for (const [path, body, reason] of [
+    ["inbox", { status: "unknown" }, "status"],
+    ["inbox", { cursor: "invalid" }, "cursor"],
+    ["mark", { receipt: "missing" }, "2"],
+  ] as const) {
+    const response = await runtime.fetch(call("forms/" + path, body));
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(reason);
   }
-  expect((await read("submissions")).status).toBe(200);
-  expect((await read("forms/enquiry/draft")).status).toBe(403);
-});
-
-it("rejects invalid inbox filters and empty changes", async () => {
-  const { runtime } = await start();
-  expect((await runtime.fetch(staff("inbox?status=unknown"))).status).toBe(400);
-  expect((await runtime.fetch(staff("inbox?cursor=invalid"))).status).toBe(400);
-  expect((await runtime.fetch(staff("inbox/missing", "PATCH", {}))).status).toBe(400);
-  expect((await runtime.fetch(staff("inbox/missing", "PATCH", { read: true }))).status).toBe(404);
 });
 
 it("fails closed if the host omitted the staff credential", async () => {
-  const runtime = new Runtime(createExecutionContext(), {
-    DB: env.DB,
-    JOBS: defaults.JOBS,
-    CONFIG: { forms: config },
-    RUN_ID: "walks",
-    MODE: "production",
-  });
+  const { STAFF_TOKEN: _, ...bindings } = defaults;
+  const runtime = new Runtime(createExecutionContext(), bindings);
   const request = new Request("https://staff/initialize", {
     method: "POST",
     headers: { Authorization: "Bearer undefined" },
@@ -386,178 +343,59 @@ it("fails closed if the host omitted the staff credential", async () => {
   expect((await runtime.fetch(request)).status).toBe(401);
 });
 
-const withNotifications = { forms: { ...config, notify: "duty" } };
-
-it("keeps the delivery status of an earlier enquiry after notifications are disabled", async () => {
-  const { site, context } = await start({ ...defaults, CONFIG: withNotifications });
-  const saved = await site.submit("enquiry", input, await site.guest());
-  if (saved.status !== "accepted") throw new Error(saved.status);
-  await waitOnExecutionContext(context);
-
-  const { runtime } = await start();
-  const result = await runtime.fetch(staff(`submissions/${saved.receipt}`));
-  expect(await result.json()).toMatchObject({ notification: { status: "sent" } });
-});
-
 const production = {
   ...defaults,
   MODE: "production",
-  CONFIG: withNotifications,
-  EMAIL_FROM: "alerts@walks.example",
-  EMAIL_TO: "organiser@walks.example",
-  EMAIL_DESTINATION: "duty",
+  CONFIG: release({ notify: "duty" }),
+  PAKSHI_EMAIL_FROM: "alerts@walks.example",
+  PAKSHI_FORMS_DUTY_EMAIL: "organiser@walks.example",
 };
 
-const connected = { ...production, EMAIL: { send: async () => ({ messageId: "sent" }) } };
-
 it.each([
-  ["an unknown deployment mode", { ...connected, MODE: "unknown" }],
-  ["a missing email binding", production],
-  ["a wrong destination", { ...connected, EMAIL_DESTINATION: "marketing" }],
-  ["an invalid sender", { ...connected, EMAIL_FROM: "invalid" }],
-  ["a missing recipient", { ...connected, EMAIL_TO: "" }],
-])("blocks initialization with %s", async (_, bindings) => {
-  const runtime = new Runtime(createExecutionContext(), bindings);
+  ["PAKSHI_EMAIL_FROM", { ...production, PAKSHI_EMAIL_FROM: "private-sender" }],
+  ["PAKSHI_FORMS_DUTY_EMAIL", { ...production, PAKSHI_FORMS_DUTY_EMAIL: "" }],
+])("stops initialization when %s is unusable, without repeating its value", async (name, env) => {
+  const runtime = new Runtime(createExecutionContext(), env);
   const response = await runtime.fetch(staff("initialize", "POST"));
   expect(response.status).toBe(400);
-  expect(await response.text()).not.toContain("@walks.example");
+  const message = await response.text();
+  expect(message).toContain(`Set ${name} to`);
+  expect(message).not.toContain("private-sender");
 });
 
-it("sends the receipt to the host's recipient and hides the test inbox in production", async () => {
-  const messages: (EmailMessageBuilder | EmailMessage)[] = [];
+it("stops a release that starts to notify an address the operator has not set", async () => {
+  const { PAKSHI_FORMS_DUTY_EMAIL: _, ...bindings } = production;
+  const { runtime } = await start({
+    ...bindings,
+    CONFIG: release(),
+    STAFF_PROJECT: "walks",
+    STAFF_ORIGIN: "https://staff",
+    STAFF_SECRET: crypto.randomUUID(),
+  });
+  const response = await runtime.fetch(
+    new Request("https://staff/schema/prepare", {
+      method: "POST",
+      headers: credential,
+      body: JSON.stringify(release({ notify: "duty" })),
+    }),
+  );
+  expect(response.status).toBe(400);
+  expect(await response.text()).toContain("Set PAKSHI_FORMS_DUTY_EMAIL to");
+});
+
+it("emails staff through the queue and shows the outcome in the inbox", async () => {
+  const jobs = memoryQueue();
   const { runtime, site, context } = await start({
-    ...production,
-    EMAIL: {
-      async send(message) {
-        messages.push(message);
-        return { messageId: "sent" };
-      },
-    },
+    ...defaults,
+    JOBS: jobs.queue,
+    CONFIG: release({ notify: "duty" }),
   });
-  const saved = await site.submit("enquiry", input, await site.guest());
-  if (saved.status !== "accepted") throw new Error(saved.status);
+  const receipt = await submit(site);
   await waitOnExecutionContext(context);
-
-  expect(messages).toMatchObject([
-    {
-      from: "alerts@walks.example",
-      to: "organiser@walks.example",
-      text: expect.stringContaining(saved.receipt),
-    },
-  ]);
-  const result = await runtime.fetch(staff(`submissions/${saved.receipt}`));
-  expect(await result.json()).toMatchObject({ notification: { status: "sent" } });
-  expect((await runtime.fetch(staff("test-inbox"))).status).toBe(404);
-});
-
-async function pendingSubmission() {
-  const { site, runtime, context } = await start({
-    ...production,
-    EMAIL: {
-      async send() {
-        throw new Error("Could not deliver to organiser@walks.example");
-      },
-    },
-  });
-  const saved = await site.submit("enquiry", input, await site.guest());
-  if (saved.status !== "accepted") throw new Error(saved.status);
-  await waitOnExecutionContext(context);
-  return { runtime, receipt: saved.receipt };
-}
-
-it("keeps the submission readable without exposing a provider's error details", async () => {
-  const { runtime, receipt } = await pendingSubmission();
-  const result = await runtime.fetch(staff(`submissions/${receipt}`));
-  const detail = await result.json();
-  expect(detail).toMatchObject({
-    answers: { places: 5 },
-    notification: { status: "pending", attempts: 1, error: expect.any(String) },
-  });
-  expect(JSON.stringify(detail)).not.toContain("organiser@walks.example");
-});
-
-it("retries a queued receipt only through its original destination", async ({ onTestFinished }) => {
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  const { receipt } = await pendingSubmission();
-  const other = await start({
-    ...connected,
-    CONFIG: { forms: { ...config, notify: "marketing" } },
-    EMAIL_DESTINATION: "marketing",
-    EMAIL_TO: "marketing@walks.example",
-  });
-  vi.setSystemTime(Date.now() + 60_000);
-  await other.runtime.drain();
-  const pending = await other.runtime.fetch(staff(`submissions/${receipt}`));
-  expect(await pending.json()).toMatchObject({ notification: { status: "pending", attempts: 2 } });
-
-  const restored = await start(connected);
-  vi.setSystemTime(Date.now() + 60_000);
-  await restored.runtime.scheduled();
-  const sent = await restored.runtime.fetch(staff(`submissions/${receipt}`));
-  expect(await sent.json()).toMatchObject({ notification: { status: "sent", attempts: 3 } });
-});
-
-it("retries a signed webhook with the same identifier without exposing file IDs or receiver errors", async ({
-  onTestFinished,
-}) => {
-  const secret = "whsec_" + crypto.getRandomValues(new Uint8Array(32)).toBase64();
-  const receiver = new Webhook(secret);
-  const deliveries: Request[] = [];
-  const endpoint = "https://receiver.example/forms";
-  let available = false;
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    deliveries.push(new Request(url, init));
-    return available
-      ? new Response(null, { status: 204 })
-      : new Response("private detail", { status: 503 });
-  });
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
-  const { site, runtime, context } = await start({
-    ...withFiles,
-    MODE: "production",
-    CONFIG: { forms: { ...attachments, webhook: "crm" } },
-    WEBHOOK_DESTINATION: "crm",
-    WEBHOOK_URL: endpoint,
-    WEBHOOK_SECRET: secret,
-  });
-  const guest = await site.guest();
-  const file = await site.upload("enquiry", upload, photoRequest(), guest);
-  if (file.status !== "uploaded") throw new Error(file.status);
-  const submission = { ...input, answers: { photo: file.id } };
-  const saved = await site.submit("enquiry", submission, guest);
-  if (saved.status !== "accepted") throw new Error(saved.status);
-  await waitOnExecutionContext(context);
-  const status = async () => (await runtime.fetch(staff("submissions/" + saved.receipt))).json();
-  expect(await status()).toMatchObject({
-    webhook: { status: "pending", error: "Webhook receiver returned HTTP 503." },
-  });
-  const original = deliveries.shift();
-  if (!original) throw new Error("No webhook");
-  const body = await original.text();
-  expect(original.url).toBe(endpoint);
-  expect(original.redirect).toBe("manual");
-  expect(body).not.toContain(file.id);
-  expect(receiver.verify(body, Object.fromEntries(original.headers))).toMatchObject({
-    type: "form.submitted",
-    data: {
-      form: "enquiry",
-      receipt: saved.receipt,
-      revision: 1,
-      answers: { photo: "trail.png" },
-      attachments: { photo: { filename: "trail.png", type: "image/png", size: photo.length } },
-    },
-  });
-  available = true;
-  vi.setSystemTime(Date.now() + 61_000);
-  await runtime.scheduled();
-  const retry = deliveries.shift();
-  if (!retry) throw new Error("No redelivery");
-  expect(retry.headers.get("webhook-id")).toBe(original.headers.get("webhook-id"));
-  expect(await retry.text()).toBe(body);
-  expect(await status()).toMatchObject({ webhook: { status: "sent", error: null } });
+  const opened = async () => (await runtime.fetch(call("forms/open", { receipt }))).json();
+  expect(await opened()).toMatchObject({ notification: { status: "pending" } });
+  await jobs.deliver(runtime);
+  expect(await opened()).toMatchObject({ notification: { status: "sent", attempts: 1 } });
+  const sent = await runtime.fetch(call("email/testInbox", null));
+  expect(await sent.json()).toMatchObject([{ text: expect.stringContaining(receipt) }]);
 });

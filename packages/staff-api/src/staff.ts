@@ -1,14 +1,10 @@
 import type { makeContent } from "@pakshi/content-runtime";
-import type { makeEmail } from "@pakshi/email-runtime";
-import type { makeForms } from "@pakshi/forms-runtime";
 import type { makeMedia } from "@pakshi/media-runtime";
-import type { StaffMember } from "@pakshi/runtime";
-import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/forms-contract";
+import type { InvocationServices, StaffMember, StaffRequest } from "@pakshi/runtime";
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { isModuleOperation, requestGrants, type ModulePermission } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import { authorize, isOperatorLink } from "@repo/staff-directory";
-import type { makeTestInbox } from "@repo/test-inbox";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -28,13 +24,25 @@ export interface StaffBindings {
   readonly WORKFLOW_ENVIRONMENT?: string;
 }
 
+type FoundOperation = {
+  /** A member needs any one of these. */
+  readonly permissions: readonly string[];
+} & (
+  | {
+      readonly run: (input: Schema.Json) => Effect.Effect<Schema.Json, Error, InvocationServices>;
+      readonly raw?: never;
+    }
+  | { readonly raw: StaffRequest["run"]; readonly run?: never }
+);
+
 /** What the release's modules declare for staff. */
 export interface ModuleOperations {
   readonly permissions: readonly ModulePermission[];
-  readonly find: (path: string) => {
-    readonly permission: string;
-    readonly run: (input: Schema.Json, staff: StaffMember) => Effect.Effect<Schema.Json, Error>;
-  } | null;
+  readonly find: (path: string) => FoundOperation | null;
+  readonly run: <A>(
+    effect: Effect.Effect<A, Error, InvocationServices>,
+    staff: StaffMember,
+  ) => Effect.Effect<A, Error>;
 }
 
 function enabledModules(env: StaffBindings, request: Request, config: RuntimeConfig) {
@@ -61,62 +69,10 @@ export interface StaffServices extends ShopServices {
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly content: ReturnType<typeof makeContent> | undefined;
   readonly media: ReturnType<typeof makeMedia> | undefined;
-  readonly forms:
-    | Pick<
-        ReturnType<typeof makeForms>,
-        | "overview"
-        | "draft"
-        | "saveDraft"
-        | "publish"
-        | "list"
-        | "open"
-        | "download"
-        | "inbox"
-        | "unreadCount"
-        | "exportCsv"
-        | "mark"
-        | "remove"
-        | "retention"
-        | "setRetention"
-        | "retryWebhook"
-      >
-    | undefined;
-  readonly notifications:
-    | {
-        readonly email: Pick<ReturnType<typeof makeEmail>, "retry">;
-        readonly inbox: Pick<ReturnType<typeof makeTestInbox>, "setAvailable" | "list"> | undefined;
-      }
-    | undefined;
 }
 
-const decodeDraft = Schema.decodeEffect(Schema.fromJsonString(Draft), {
-  onExcessProperty: "error",
-});
-const decodePublish = Schema.decodeEffect(Schema.fromJsonString(PublishInput));
-const decodeQuery = Schema.decodeUnknownEffect(InboxQuery, { onExcessProperty: "error" });
-const decodeExport = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    form: Schema.requiredKey(InboxQuery.fields.form),
-    status: InboxQuery.fields.status,
-    q: InboxQuery.fields.q,
-  }),
-  { onExcessProperty: "error" },
-);
-const decodeRetention = Schema.decodeEffect(
-  Schema.fromJsonString(Schema.Struct({ ...Retention.fields, previous: Retention.fields.days })),
-  {
-    onExcessProperty: "error",
-  },
-);
-const decodeChange = Schema.decodeEffect(Schema.fromJsonString(InboxChange), {
-  onExcessProperty: "error",
-});
-const decodeAvailability = Schema.decodeEffect(
-  Schema.fromJsonString(Schema.Struct({ available: Schema.Boolean })),
-);
-const decodeId = Schema.decodeEffect(Schema.StringFromUriComponent);
-
-function validBearer(request: Request, token: string) {
+/** Whether the operator sent this, from outside a browser. */
+export function validBearer(request: Request, token: string) {
   if (request.headers.has("Origin") || request.headers.has("Sec-Fetch-Site")) return false;
   const encoder = new TextEncoder();
   const expected = encoder.encode(`Bearer ${token}`);
@@ -175,27 +131,42 @@ async function authenticate(
   };
 }
 
-/** `POST /api/<module>/<operation>`, with JSON in and out. */
+/** A page on this origin could use the member's session, so a module's response never runs scripts. */
+function sandboxed(response: Response) {
+  const copy = new Response(response.body, response);
+  // Browsers enforce every policy, so this one adds to the handler's own.
+  copy.headers.append("Content-Security-Policy", "sandbox");
+  copy.headers.set("X-Content-Type-Options", "nosniff");
+  return copy;
+}
+
+/** `/api/<module>/<operation>`. An operation is a POST with JSON in and out. */
 const callModule = Effect.fnUntraced(function* (
   request: Request,
-  { find }: ModuleOperations,
+  { find, run }: ModuleOperations,
   actor: Actor | "operator",
 ) {
-  const operation = find(new URL(request.url).pathname);
+  const { pathname } = new URL(request.url);
+  const operation = find(pathname);
   if (!operation) return notFound();
-  if (request.method !== "POST")
+  if (operation.run && request.method !== "POST")
     return new Response("Use POST for this operation.", { status: 405 });
   const staff =
     actor === "operator" ? { id: actor, email: null, owner: true, permissions: [] } : actor;
-  if (!staff.owner && !staff.permissions.includes(operation.permission))
+  if (!staff.owner && !operation.permissions.some((id) => staff.permissions.includes(id)))
     return new Response("Forbidden", { status: 403 });
-  const input = yield* decodeInput(yield* Effect.promise(() => request.text()));
+  const work = operation.run
+    ? Effect.map(
+        operation.run(yield* decodeInput(yield* Effect.promise(() => request.text()))),
+        (output) => Response.json(output),
+      )
+    : Effect.map(operation.raw(request), sandboxed);
   const { id, email, owner } = staff;
-  return yield* Effect.match(operation.run(input, { id, email, owner }), {
-    onSuccess: (output) => Response.json(output),
+  return yield* Effect.match(run(work, { id, email, owner }), {
+    onSuccess: (response) => response,
     onFailure: (error) => {
       if (isInvalidInput(error)) return new Response(error.message, { status: 400 });
-      console.error(`${new URL(request.url).pathname} failed: ${error.message}`);
+      console.error(`${pathname} failed: ${error.message}`);
       return new Response("The operation failed.", { status: 500 });
     },
   });
@@ -203,36 +174,17 @@ const callModule = Effect.fnUntraced(function* (
 
 const notFound = () => new Response("Not found", { status: 404 });
 
-function result<A>(value: A | null) {
-  return value === null ? notFound() : Response.json(value);
-}
-
-function mutation(changed: boolean) {
-  return changed ? new Response(null, { status: 204 }) : notFound();
-}
-
 const route = Effect.fnUntraced(function* (
   request: Request,
   services: StaffServices,
   env: StaffBindings,
   actor: Actor | "operator",
 ) {
-  const {
-    config,
-    operations,
-    initialize,
-    forms,
-    content,
-    media,
-    notifications,
-    testCodes,
-    handleSchema,
-    workflows,
-  } = services;
+  const { config, operations, initialize, content, media, testCodes, handleSchema, workflows } =
+    services;
   const { method } = request;
-  const { pathname, searchParams } = new URL(request.url);
-  const [, resource, id, action, extra] = pathname.split("/");
-  const body = Effect.promise(() => request.text());
+  const { pathname } = new URL(request.url);
+  const [, resource] = pathname.split("/");
   const version = request.headers.get("X-Pakshi-Version");
   if (
     (pathname === "/initialize" ||
@@ -297,79 +249,12 @@ const route = Effect.fnUntraced(function* (
       siteOrigin: env.SITE_ORIGIN,
     });
   }
-  if (!forms) return notFound();
-  if (pathname === "/submissions" && method === "GET") {
-    return Response.json(yield* forms.list());
-  }
-  if (pathname === "/forms" && method === "GET") return Response.json(yield* forms.overview());
-  if (pathname === "/inbox" && method === "GET") {
-    const query = yield* decodeQuery(Object.fromEntries(searchParams));
-    return Response.json(yield* forms.inbox(query));
-  }
-  if (pathname === "/inbox/unread" && method === "GET") {
-    return Response.json({ unread: yield* forms.unreadCount() });
-  }
-  if (pathname === "/inbox/export" && method === "GET") {
-    const query = yield* decodeExport(Object.fromEntries(searchParams));
-    return (yield* forms.exportCsv(query)) ?? notFound();
-  }
-  if (pathname === "/test-inbox" && notifications?.inbox) {
-    if (method === "GET") return Response.json(yield* notifications.inbox.list());
-    if (method === "PUT") {
-      const settings = yield* decodeAvailability(yield* body);
-      yield* notifications.inbox.setAvailable(settings.available);
-      return Response.json(settings);
-    }
-  }
-
-  if (!id || extra !== undefined) return notFound();
-  if (resource === "inbox" && action === undefined && method === "PATCH") {
-    const receipt = yield* decodeId(id);
-    const change = yield* decodeChange(yield* body);
-    return mutation(yield* forms.mark(receipt, change));
-  }
-  if (resource === "attachments" && action === undefined && method === "GET") {
-    const question = searchParams.get("question");
-    if (!question || searchParams.size !== 1) return notFound();
-    const receipt = yield* decodeId(id);
-    return (yield* forms.download(receipt, question)) ?? notFound();
-  }
-  if (resource === "submissions") {
-    const receipt = yield* decodeId(id);
-    if (action === undefined && method === "GET") return result(yield* forms.open(receipt));
-    if (action === undefined && method === "DELETE") return mutation(yield* forms.remove(receipt));
-    if (action === "retry-webhook" && method === "POST" && config.forms?.webhook) {
-      return Response.json({ retried: yield* forms.retryWebhook(receipt) });
-    }
-    if (action === "retry" && method === "POST" && notifications) {
-      return Response.json({ retried: yield* notifications.email.retry(receipt) });
-    }
-  }
-  if (resource === "forms") {
-    const name = yield* decodeId(id);
-    if (action === "retention" && method === "GET") return result(yield* forms.retention(name));
-    if (action === "retention" && method === "PUT") {
-      const { days, previous } = yield* decodeRetention(yield* body);
-      const saved = yield* forms.setRetention(name, days, previous);
-      if (saved === false) return new Response(null, { status: 409 });
-      return mutation(saved === true);
-    }
-    if (action === "draft" && method === "GET") return result(yield* forms.draft(name));
-    if (action === "draft" && method === "PUT") {
-      const draft = yield* decodeDraft(yield* body);
-      return result(yield* forms.saveDraft(name, draft));
-    }
-    if (action === "publish" && method === "POST") {
-      const input = yield* decodePublish(yield* body);
-      return result(yield* forms.publish(name, input));
-    }
-  }
   return notFound();
 });
 
 export async function handleStaff(request: Request, env: StaffBindings, services: StaffServices) {
   const access = await authenticate(request, env, services);
-  const response =
+  const answer =
     access instanceof Response
       ? access
       : await Effect.runPromise(
@@ -378,6 +263,8 @@ export async function handleStaff(request: Request, env: StaffBindings, services
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),
         );
+  // The headers of a redirect or a fetched response cannot change.
+  const response = new Response(answer.body, answer);
   if (!response.headers.has("Cache-Control")) response.headers.set("Cache-Control", "no-store");
   return response;
 }
