@@ -722,6 +722,7 @@ export const en = {
     emptySearch: "No orders match",
     emptySearchHelp: "Try different words or clear the filters.",
     name: "Order {{number}}",
+    number: "#{{number}}",
     customer: "Customer",
     copyEmail: "Copy email address",
     copyPhone: "Copy phone number",

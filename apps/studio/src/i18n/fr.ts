@@ -741,6 +741,7 @@ export const fr: typeof en = {
     emptySearch: "Aucune commande ne correspond",
     emptySearchHelp: "Essayez d'autres mots ou effacez les filtres.",
     name: "Commande {{number}}",
+    number: "nº {{number}}",
     customer: "Client",
     copyEmail: "Copier l'adresse e-mail",
     copyPhone: "Copier le numéro de téléphone",

@@ -276,7 +276,7 @@ function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
         <span className="text-muted flex min-w-0 flex-1 items-center gap-1.5">
           <Icon aria-hidden className="size-3.5 shrink-0" />
           <span className="sr-only">{t(`orders.delivery.${delivery}`)}</span>
-          <span className="tabular-nums">{number}</span>
+          <span className="shrink-0 tabular-nums">{t("orders.number", { number })}</span>
           <span className="truncate">{contact.name}</span>
         </span>
       </Row>
