@@ -69,10 +69,10 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
   const describe = useTimetableText();
   const [running, setRunning] = useState(false);
   const session = useSession();
-  const { cron, timezone } = schedule;
+  const { cron, timeZone } = schedule;
   const nextAt = schedule.nextAt === null ? null : Date.parse(schedule.nextAt);
   const timetable = readTimetable(cron);
-  const inZone = (options: Intl.DateTimeFormatOptions, zone: string | undefined = timezone) =>
+  const inZone = (options: Intl.DateTimeFormatOptions, zone: string | undefined = timeZone) =>
     nextAt === null ? "" : new Date(nextAt).toLocaleString(locale, { ...options, timeZone: zone });
   const day = { weekday: "short", day: "numeric", month: "short" } as const;
 
@@ -95,9 +95,9 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
         <h2 className="text-base wrap-anywhere">{jobLabel(schedule)}</h2>
         <p className="mt-0.5">{describe(timetable)}</p>
         <p className="text-muted first-letter:uppercase">
-          {timeZoneName(locale, timezone)}
-          {nextAt !== null && !sameClock(nextAt, timezone) && (
-            <>, {t("activity.jobs.local", { time: localTime(nextAt, timezone, locale) })}</>
+          {timeZoneName(locale, timeZone)}
+          {nextAt !== null && !sameClock(nextAt, timeZone) && (
+            <>, {t("activity.jobs.local", { time: localTime(nextAt, timeZone, locale) })}</>
           )}
         </p>
         {nextAt === null && (
@@ -107,7 +107,7 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
         <div className="mt-2">
           <Technical>
             <Fact label={t("activity.jobs.cron")}>{cron}</Fact>
-            <Fact label={t("activity.jobs.timezone")}>{timezone}</Fact>
+            <Fact label={t("activity.jobs.timeZone")}>{timeZone}</Fact>
           </Technical>
         </div>
       </div>
@@ -122,7 +122,7 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
           next={
             nextAt === null
               ? undefined
-              : `${inZone({ dateStyle: "long", timeStyle: "short" })}, ${timeZoneName(locale, timezone)}`
+              : `${inZone({ dateStyle: "long", timeStyle: "short" })}, ${timeZoneName(locale, timeZone)}`
           }
           onClose={() => setRunning(false)}
         />

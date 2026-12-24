@@ -69,10 +69,10 @@ const decodeSchedules = Schema.decodeUnknownEffect(SiteOptions.fields.schedules)
 const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules, preview: boolean) {
   const owned: OwnedSchedule[] = [];
   for (const [module, { handlers }] of modules) {
-    const declared = (handlers.schedules ?? []).map(({ name, cron, timezone }) => ({
+    const declared = (handlers.schedules ?? []).map(({ name, cron, timeZone }) => ({
       name,
       cron,
-      timezone,
+      timeZone,
     }));
     const schedules = yield* decodeSchedules(declared).pipe(
       Effect.mapError(

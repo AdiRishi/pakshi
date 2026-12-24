@@ -33,9 +33,9 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
           /\}\);\s*$/u,
           `}, [
       schedule({
-        name: "weekly", cron: "0 9 * * MON", timezone: "Europe/London",
-        async run({ site, manual, attempt, timezone, deliveryId }) {
-          if (!manual || timezone !== "Europe/London") throw new Error("Unexpected time");
+        name: "weekly", cron: "0 9 * * MON", timeZone: "Europe/London",
+        async run({ site, manual, attempt, timeZone, deliveryId }) {
+          if (!manual || timeZone !== "Europe/London") throw new Error("Unexpected time");
           if (await site.accounts.currentUser()) throw new Error("Visitor leaked");
           await site.content.services.list();
           const earlier = await site.data.reports.count();
@@ -74,7 +74,7 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
     });
     const jobs = async () => (await first.staff.post("api/jobs/list", { data: {} })).json();
     await expect.poll(jobs).toMatchObject({
-      schedules: [{ module: "site", name: "weekly", timezone: "Europe/London" }],
+      schedules: [{ module: "site", name: "weekly", timeZone: "Europe/London" }],
       failures: [{ status: "retrying", attempts: 1, error: "The mail server is busy." }],
     });
     const again = { data: { ...weekly.data, id: crypto.randomUUID() } };
@@ -133,7 +133,7 @@ test("every email arrives when the configuration changes while they wait", async
   const starter = await readFile(config, "utf8");
   const mailing = `}, [
     schedule({
-      name: "mailing", cron: "0 9 * * MON", timezone: "Europe/London",
+      name: "mailing", cron: "0 9 * * MON", timeZone: "Europe/London",
       async run({ site }) {
         for (let member = 0; member < 150; member++)
           await site.email.send({

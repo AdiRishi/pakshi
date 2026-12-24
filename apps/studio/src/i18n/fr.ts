@@ -1412,7 +1412,7 @@ export const fr: typeof en = {
       preview:
         "Les aperçus ne lancent pas cette tâche automatiquement. Vous pouvez toujours la lancer à la main.",
       cron: "Expression cron",
-      timezone: "Fuseau horaire",
+      timeZone: "Fuseau horaire",
       run: "Lancer",
       runTitle: "Lancer {{job}} maintenant ?",
       runHelp:

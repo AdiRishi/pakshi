@@ -86,7 +86,7 @@ const config = defineSite(
     schedule({
       name: "weekly",
       cron: "0 9 * * MON",
-      timezone: "Europe/London",
+      timeZone: "Europe/London",
       async run({ site, scheduledAt }) {
         await site.data.slots.count({ startsAt: { gte: scheduledAt } });
       },
@@ -181,7 +181,7 @@ const texting = defineSite(
     schedule({
       name: "texts",
       cron: "0 9 * * *",
-      timezone: "Europe/London",
+      timeZone: "Europe/London",
       async run({ site }) {
         const limit: number = site.settings.SMS_LIMIT;
         await site.data.texts.create({ sent: limit });

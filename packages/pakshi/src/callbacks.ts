@@ -10,7 +10,7 @@ type Awaitable<T> = T | Promise<T>;
 /** Site code the Runtime can run. `handler` is its permanent name. */
 export interface Callback<Site> {
   readonly handler: string;
-  readonly schedule?: { readonly name: string; readonly cron: string; readonly timezone: string };
+  readonly schedule?: { readonly name: string; readonly cron: string; readonly timeZone: string };
   readonly action?: {
     readonly collection: string;
     readonly name: string;
@@ -66,7 +66,7 @@ export function on<Site>(
 
 export interface ScheduledRun {
   readonly name: string;
-  readonly timezone: string;
+  readonly timeZone: string;
   /** The time this run was due, which can be earlier than now after an outage. */
   readonly scheduledAt: Date;
   /** Staff started this run by hand. */
@@ -79,10 +79,10 @@ export function schedule<Site>({
 }: {
   readonly name: string;
   readonly cron: string;
-  readonly timezone: string;
+  readonly timeZone: string;
   readonly run: (input: Delivery & ScheduledRun & { readonly site: Site }) => Awaitable<void>;
 }): Callback<Site> {
-  const { name, timezone } = declared;
+  const { name, timeZone } = declared;
   return {
     handler: "schedule:" + name,
     schedule: declared,
@@ -95,7 +95,7 @@ export function schedule<Site>({
       await run({
         site,
         name,
-        timezone,
+        timeZone,
         deliveryId: id,
         attempt,
         scheduledAt: new Date(scheduledAt),

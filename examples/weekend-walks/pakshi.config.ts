@@ -64,7 +64,7 @@ export default defineSite(
     schedule({
       name: "check-calendar",
       cron: "0 9 * * MON",
-      timezone: "Europe/London",
+      timeZone: "Europe/London",
       async run({ site, scheduledAt }) {
         for (const locale of locales) {
           const { items } = await site.content.walks.list({

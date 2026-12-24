@@ -81,7 +81,7 @@ export default defineModule({
         {
           name: "discard-unfinished-uploads",
           cron: "17 * * * *",
-          timezone: "UTC",
+          timeZone: "UTC",
           run: library.discardUnfinished,
           runInPreviews: true,
         },

@@ -100,7 +100,7 @@ export default defineSite({ collections, modules }, [
 	schedule({
 		name: "check-calendar",
 		cron: "0 9 * * MON",
-		timezone: "Europe/London",
+		timeZone: "Europe/London",
 		run: ({ site, scheduledAt }) => checkCalendar(site, scheduledAt),
 	}),
 ])
@@ -159,7 +159,7 @@ Every Monday, the organisers review the week's confirmed groups. The agent can r
 schedule({
 	name: "weekly-groups",
 	cron: "0 9 * * MON",
-	timezone: "Europe/London",
+	timeZone: "Europe/London",
 	run: sendBookingReport,
 })
 ```

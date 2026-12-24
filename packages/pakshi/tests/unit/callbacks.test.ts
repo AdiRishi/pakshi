@@ -21,7 +21,7 @@ const config = defineSite(
     schedule({
       name: "weekly",
       cron: "0 9 * * MON",
-      timezone: "Europe/London",
+      timeZone: "Europe/London",
       run({ scheduledAt, manual }) {
         seen.push({ scheduledAt, manual });
       },

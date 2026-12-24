@@ -74,7 +74,7 @@ export default defineModule({
         {
           name: "delete-expired-reports",
           cron: "0 * * * *",
-          timezone: "UTC",
+          timeZone: "UTC",
           runInPreviews: true,
           run: Effect.fnUntraced(function* () {
             const now = yield* Clock.currentTimeMillis;

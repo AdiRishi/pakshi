@@ -339,7 +339,7 @@ export const callbacksGuide = `Staff actions, jobs and discounts
       },
     }),
     schedule({
-      name: "weekly", cron: "0 9 * * MON", timezone: "Europe/London",
+      name: "weekly", cron: "0 9 * * MON", timeZone: "Europe/London",
       run: ({ site, scheduledAt, deliveryId }) => sendReport(site, scheduledAt, deliveryId),
     }),
     on("checkout.paid", ({ site, checkout }) => startJournal(site, checkout)),

@@ -73,7 +73,7 @@ await test("publishing and rolling back the only schedule keeps the Runtime and 
     ...config,
     site: {
       handlers: [],
-      schedules: [{ name: "groups", cron: "0 9 * * MON", timezone: "Europe/London" }],
+      schedules: [{ name: "groups", cron: "0 9 * * MON", timeZone: "Europe/London" }],
     },
   });
   const second = await deploy(publish(planned), host);
@@ -88,7 +88,7 @@ await test("publishing and rolling back the only schedule keeps the Runtime and 
   assert.ok(delivered);
   assert.partialDeepStrictEqual(await call("list", {}), {
     failures: [],
-    schedules: [{ module: "site", name: "groups", timezone: "Europe/London" }],
+    schedules: [{ module: "site", name: "groups", timeZone: "Europe/London" }],
   });
   const restored = await rollback(target, host);
   assert.equal(restored.runtimeVersion, first.runtimeVersion);
