@@ -45,6 +45,9 @@ export const refunds = sqliteTable("payments_refunds", {
   createdAt: integer("created_at").notNull(),
   refundId: text("refund_id"),
   status: text("status", { enum: ["pending", "succeeded", "failed"] }).notNull(),
+  /** Whoever holds this is asking the provider about the refund. Nobody else may until it ends. */
+  lease: text("lease"),
+  leaseEndsAt: integer("lease_ends_at"),
   /** The change of the checkout's total that first included this refund. */
   countedIn: integer("counted_in"),
 });
@@ -109,7 +112,7 @@ export const migrations = [
       idempotency_key TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount >= 0),
       created_at INTEGER NOT NULL, refund_id TEXT,
       status TEXT NOT NULL CHECK (status IN ('pending', 'succeeded', 'failed')),
-      counted_in INTEGER,
+      lease TEXT, lease_ends_at INTEGER, counted_in INTEGER,
       UNIQUE (checkout_id, idempotency_key), UNIQUE (checkout_id, refund_id),
       CHECK (status != 'succeeded' OR refund_id IS NOT NULL)
     ) STRICT`,

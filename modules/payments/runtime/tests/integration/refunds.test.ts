@@ -1,7 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import { Merchant } from "@repo/store-fixture";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
+import { vi } from "vitest";
 
 import { access, buyer, ready, recording, storefront } from "../storefront.ts";
 
@@ -183,5 +184,70 @@ it.effect("staff can try again after the merchant refuses a refund", () =>
       full: true,
       unconfirmed: false,
     });
+  }),
+);
+
+it.effect("the merchant gets one request at a time for a refund", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, request, checkoutId } = yield* paid;
+    const asked = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    const { start } = merchant.refunds;
+    const requests = vi.spyOn(merchant.refunds, "start").mockImplementation(async (sent) => {
+      asked.resolve();
+      await reply.promise;
+      return start(sent);
+    });
+    const first = yield* Effect.forkChild(checkout.refund(request));
+    yield* Effect.promise(() => asked.promise);
+    expect(yield* checkout.refund(request)).toEqual({ status: "pending", refunded: 0 });
+    yield* checkout.checkRefundsNow(checkoutId);
+    expect(requests).toHaveBeenCalledTimes(1);
+    reply.resolve();
+    expect(yield* Fiber.join(first)).toEqual({ status: "succeeded", refunded: 800 });
+  }),
+);
+
+it.effect("a refund that worked counts, even if a repeat was refused first", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, request, checkoutId } = yield* paid;
+    const asked = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    const { start } = merchant.refunds;
+    vi.spyOn(merchant.refunds, "start")
+      .mockImplementationOnce(async (sent) => {
+        asked.resolve();
+        await reply.promise;
+        return start(sent);
+      })
+      .mockResolvedValueOnce({ status: "rejected" });
+    const first = yield* Effect.forkChild(checkout.refund(request));
+    yield* Effect.promise(() => asked.promise);
+    yield* TestClock.adjust("31 seconds");
+    expect(yield* checkout.refund(request)).toEqual({ status: "failed", refunded: 0 });
+    reply.resolve();
+    expect(yield* Fiber.join(first)).toEqual({ status: "succeeded", refunded: 800 });
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({
+      full: true,
+      failed: false,
+      unconfirmed: false,
+    });
+  }),
+);
+
+it.effect("a refund whose request died is sent again half a minute later", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, request, checkoutId } = yield* paid;
+    const asked = Promise.withResolvers<void>();
+    vi.spyOn(merchant.refunds, "start").mockImplementationOnce(async () => {
+      asked.resolve();
+      return new Promise<never>(() => {});
+    });
+    const died = yield* Effect.forkChild(checkout.refund(request));
+    yield* Effect.promise(() => asked.promise);
+    yield* Fiber.interrupt(died);
+    yield* TestClock.adjust("30 seconds");
+    yield* checkout.drain();
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, applying: false });
   }),
 );

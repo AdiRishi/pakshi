@@ -1,7 +1,7 @@
 import type { PaymentProvider, PaymentRefund, RefundRequest } from "@pakshi/payment-service";
 import type { Database, Jobs, Statement } from "@pakshi/runtime";
 import type { RefundInput, RefundResult } from "@repo/payments-contract";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -140,13 +140,46 @@ export function openRefunds(
       value.status === "rejected"
         ? { refundId: null, status: "failed" as const }
         : { refundId: value.id, status: value.status };
+    const open = eq(refunds.status, "pending");
+    // A slow request can lose its lease. The refund it made counts, even if a repeat was refused.
+    const refused = and(eq(refunds.status, "failed"), isNull(refunds.refundId));
     yield* batch([
       db
         .update(refunds)
         .set(outcome)
-        .where(and(eq(refunds.reference, refund.reference), eq(refunds.status, "pending"))),
+        .where(
+          and(eq(refunds.reference, refund.reference), outcome.refundId ? or(open, refused) : open),
+        ),
       ...(yield* recount(row.checkoutId)),
     ]);
+  });
+
+  /**
+   * Asks the provider about these unsettled refunds, one request at a time for each. A caller
+   * that finds another at work leaves the refund to it.
+   */
+  const ask = Effect.fnUntraced(function* (row: Paid, unsettled: readonly Refund[]) {
+    const now = yield* Clock.currentTimeMillis;
+    const lease = crypto.randomUUID();
+    const references = unsettled.map(({ reference }) => reference);
+    const claimed = yield* run(
+      db
+        .update(refunds)
+        .set({ lease, leaseEndsAt: now + leaseMillis })
+        .where(
+          and(
+            inArray(refunds.reference, references),
+            eq(refunds.status, "pending"),
+            or(isNull(refunds.lease), lte(refunds.leaseEndsAt, now)),
+          ),
+        )
+        .returning(),
+    );
+    for (const refund of claimed) if (!refund.refundId) yield* issue(row, refund);
+    if (claimed.some(({ refundId }) => refundId)) yield* sync(row, row.paymentId);
+    yield* run(
+      db.update(refunds).set({ lease: null, leaseEndsAt: null }).where(eq(refunds.lease, lease)),
+    );
   });
 
   const pending = (checkoutId: string) =>
@@ -162,8 +195,8 @@ export function openRefunds(
     const row = yield* find(checkoutId);
     if (!isPaid(row)) return;
     const unsettled = yield* pending(checkoutId);
-    for (const refund of unsettled) if (!refund.refundId) yield* issue(row, refund);
-    if (unsettled.some(({ refundId }) => refundId)) yield* sync(row, row.paymentId);
+    if (!unsettled.length) return;
+    yield* ask(row, unsettled);
     const left = yield* pending(checkoutId);
     if (!left.length) return;
     const now = yield* Clock.currentTimeMillis;
@@ -210,8 +243,7 @@ export function openRefunds(
     const entry = yield* get(input);
     if (!entry) return { status: amount === 0 || account(row)?.refunds ? "excess" : "unsupported" };
     if (entry.amount !== amount) return { status: "conflict" };
-    if (entry.status === "pending")
-      yield* entry.refundId ? sync(row, row.paymentId) : issue(row, entry);
+    if (entry.status === "pending") yield* ask(row, [entry]);
     const current = entry.status === "pending" ? yield* get(input) : entry;
     return { status: current?.status ?? "pending", refunded: yield* total(checkoutId) };
   });
