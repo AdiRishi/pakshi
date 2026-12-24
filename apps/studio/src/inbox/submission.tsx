@@ -225,14 +225,14 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
           <Fact label={t("inbox.notification.label")}>
             <DeliveryStatus
               channel="notification"
-              status={notification.status}
+              delivery={notification}
               destination={form?.notification}
             />
           </Fact>
         )}
         {webhook && webhook.status !== "failed" && (
           <Fact label={t("inbox.webhook.label")}>
-            <DeliveryStatus channel="webhook" status={webhook.status} destination={form?.webhook} />
+            <DeliveryStatus channel="webhook" delivery={webhook} destination={form?.webhook} />
           </Fact>
         )}
         <Fact label={t("inbox.reference")}>
@@ -388,16 +388,34 @@ type Delivery = NonNullable<SubmissionDetail["notification"]>;
 
 interface DeliveryStatusProps {
   channel: Channel;
-  status: Exclude<Delivery["status"], "failed">;
+  delivery: Delivery;
   destination: string | null | undefined;
 }
 
-function DeliveryStatus({ channel, status, destination }: DeliveryStatusProps) {
+function DeliveryStatus({ channel, delivery, destination }: DeliveryStatusProps) {
   const { t } = useTranslation();
-  if (status === "pending") return t("inbox.pending");
+  if (delivery.status === "pending" && delivery.error)
+    return (
+      <div className="min-w-0 py-1.5">
+        <p>{t("inbox.retrying")}</p>
+        <DeliveryReason channel={channel} error={delivery.error} />
+      </div>
+    );
+  if (delivery.status === "pending") return t("inbox.pending");
   return destination
     ? t(`inbox.${channel}.sent`, { destination })
     : t(`inbox.${channel}.sentPlain`);
+}
+
+function DeliveryReason({ channel, error }: { channel: Channel; error: string }) {
+  const { t } = useTranslation();
+  return (
+    <p className="text-muted mt-2 wrap-anywhere">
+      {t(`inbox.${channel}.failedReason`)}
+      <br />
+      {error}
+    </p>
+  );
 }
 
 interface FailedDeliveryProps {
@@ -419,13 +437,7 @@ function FailedDelivery({ receipt, channel, title, delivery }: FailedDeliveryPro
           {title}
         </h2>
         <p className="mt-1 text-pretty">{t("inbox.failedHelp", { count: delivery.attempts })}</p>
-        {delivery.error && (
-          <p className="text-muted mt-2 wrap-anywhere">
-            {t(`inbox.${channel}.failedReason`)}
-            <br />
-            {delivery.error}
-          </p>
-        )}
+        {delivery.error && <DeliveryReason channel={channel} error={delivery.error} />}
       </div>
       {can(session, "forms.inbox.manage") && (
         <Button

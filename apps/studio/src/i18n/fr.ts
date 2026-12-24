@@ -152,6 +152,7 @@ export const fr: typeof en = {
     reference: "Référence",
     copyReference: "Copier la référence",
     pending: "Envoi en cours",
+    retrying: "Pas encore envoyé. Pakshi continue d'essayer.",
     failedHelp_one: "Pakshi a essayé {{count}} fois. La demande est bien enregistrée.",
     failedHelp_other: "Pakshi a essayé {{count}} fois. La demande est bien enregistrée.",
     resend: "Renvoyer",

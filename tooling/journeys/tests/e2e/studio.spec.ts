@@ -10,6 +10,7 @@ import {
   answers,
   callStaff,
   fillEnquiry,
+  openEnquiry,
   publishQuestions,
   readReceipt,
   send,
@@ -78,6 +79,27 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await owner.getByRole("button", { name: "Sign in" }).click();
   await enquiry.click();
   await expect(reference).toBeVisible();
+});
+
+test("a request says why its email has not arrived while the site keeps trying", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await callStaff(run.staff, "email/setTestInbox", { available: false });
+  await fillEnquiry(page, run.site);
+  await send(page);
+  const receipt = await readReceipt(page);
+  await expect
+    .poll(() => openEnquiry(run.staff, receipt))
+    .toMatchObject({ notification: { status: "pending", error: expect.any(String) } });
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: answers.email }).click();
+  const enquiry = owner.getByRole("article");
+  await expect(enquiry.getByText("Not sent yet. Pakshi keeps trying.")).toBeVisible();
+  await expect(enquiry.getByText("The test inbox is unavailable.")).toBeVisible();
 });
 
 test("an owner can export a request and erase it without a visitor retry restoring it", async ({

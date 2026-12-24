@@ -150,6 +150,7 @@ export const en = {
     reference: "Reference",
     copyReference: "Copy reference",
     pending: "Sending",
+    retrying: "Not sent yet. Pakshi keeps trying.",
     failedHelp_one: "Pakshi tried {{count}} time. The request itself is saved.",
     failedHelp_other: "Pakshi tried {{count}} times. The request itself is saved.",
     resend: "Send again",
