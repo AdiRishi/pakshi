@@ -47,6 +47,7 @@ import { openEditor, PublishScheduled, siteActor } from "./editor.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
 import { prepareContent, settleContent } from "./release.js";
+import { openStorage } from "./storage.js";
 import { images, migrations, openTables } from "./tables.js";
 import { fieldsVersion } from "./values.js";
 
@@ -107,10 +108,11 @@ export default defineModule({
           .where(and(eq(images.image, image))),
       ),
     );
-    const editor = openEditor(database, yield* Jobs, yield* Staff, media, options);
+    const storage = openStorage(database, tables);
+    const editor = openEditor(database, storage, yield* Jobs, yield* Staff, media, options);
     const published = openQueries(database, tables, options);
-    const previews = openPreviews(database, yield* Environment, editor, published, media);
-    const remove = openDeletion(database, editor, options);
+    const previews = openPreviews(database, storage, yield* Environment, editor, published, media);
+    const remove = openDeletion(database, storage, editor, options);
     const versions = new Map<string, string>();
     for (const [name, { fields }] of Object.entries(collections))
       versions.set(name, yield* fieldsVersion(fields));
@@ -128,7 +130,7 @@ export default defineModule({
       ...query
     }: DraftQuery & { readonly collection: string }) {
       const fields = yield* editor.find(collection, query.locale);
-      return yield* listDrafts(database, collection, fields, query);
+      return yield* listDrafts(database, storage, collection, fields, query);
     });
 
     interface Shown {

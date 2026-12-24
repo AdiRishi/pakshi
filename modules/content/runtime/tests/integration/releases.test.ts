@@ -2,7 +2,7 @@ import type { Fields } from "@repo/content-contract";
 import { env } from "cloudflare:workers";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
-import { forgetJobs, open, publishNew, saved, watch } from "../site.ts";
+import { forgetJobs, open, publishNew, saved, watch, type Site } from "../site.ts";
 
 const title = { type: "text", localized: true, required: true } as const;
 const text = { type: "text" } as const;
@@ -607,6 +607,64 @@ it("cancels a schedule that lacks a value the site now requires, and says why", 
     expect.objectContaining({ action: "cancel", problems: { distance: "required" } }),
   );
   expect((await next.draft("walks", planned.id))?.scheduledAt).toBeNull();
+});
+
+async function translate(site: Site, id: string) {
+  const draft = await site.draft("walks", id, "fr");
+  assert(draft);
+  return saved(site.save("walks", { ...draft, data: { ...draft.data, title: "Jetée" } }));
+}
+
+it("fills a default into what staff scheduled before the site required the field", async () => {
+  const at = Date.now() + 60_000;
+  const fields = { title, note: text, distance: number };
+  const older = await walks(fields);
+  const english = await saved(older.save("walks", { locale: "en", data: { title: "Pier" } }));
+  await saved(older.schedule("walks", { ...english, at }));
+  const french = await translate(older, english.id);
+  await saved(older.schedule("walks", { ...french, at: at + 60_000 }));
+
+  const required = { ...fields, note: { ...text, required: true, default: "x" } } as const;
+  const next = await walks({ ...required, route: { ...text, required: true, default: "coast" } });
+  vi.setSystemTime(at);
+  await next.minute();
+  const shown = { title: "Pier", note: "x", route: "coast" };
+  expect((await next.get("walks", english.id))?.data).toEqual(shown);
+  // The other language was approved with the same values, so its schedule stands.
+  expect((await next.draft("walks", english.id, "fr"))?.scheduledAt).toBe(at + 60_000);
+
+  // It was published with the defaults of that time, so a later change does not reach it.
+  const later = { ...text, required: true, default: "y" } as const;
+  const last = await walks({ ...fields, note: later, route: later });
+  expect((await last.get("walks", english.id))?.data).toEqual(shown);
+});
+
+it("publishes a schedule with a hidden field that an abandoned release requires", async () => {
+  const at = Date.now() + 60_000;
+  const newer = await walks({ title, note: text });
+  const draft = await saved(newer.save("walks", { locale: "en", data: { title: "Pier" } }));
+  await saved(newer.schedule("walks", { ...draft, at }));
+  const live = await walks({ title }, [], true);
+  await open(
+    { walks: { fields: { title, note: { ...text, required: true } } } },
+    { abandoned: true },
+  );
+  vi.setSystemTime(at);
+  await live.minute();
+  expect((await live.get("walks", draft.id))?.data).toEqual({ title: "Pier" });
+});
+
+it("adds no history to other languages for a default that is not stored yet", async () => {
+  const older = await walks({ title });
+  const english = await publishNew(older, "walks", { title: "Pier" });
+  await saved(older.publish("walks", await translate(older, english.id)));
+  const before = await older.history("walks", english.id, "fr");
+  const preset = { ...text, required: true, default: "x" } as const;
+  const next = await open({ walks: { fields: { title, note: preset } } }, { abandoned: true });
+  const draft = await next.draft("walks", english.id);
+  assert(draft);
+  await saved(next.publish("walks", draft));
+  expect(await next.history("walks", english.id, "fr")).toEqual(before);
 });
 
 it("compares the default language with the release visitors see, not one that never went live", async () => {

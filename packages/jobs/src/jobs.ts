@@ -284,6 +284,18 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     );
     const found = (table: string) =>
       rows.some(({ module, name }) => module === null && name === table);
+    // First, because an unreachable queue ends this check.
+    if (chore && found("chore"))
+      yield* chore.run.pipe(
+        // The next check tries again.
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            const error = Cause.squash(cause);
+            console.error(error instanceof Error ? error.message : String(error));
+          }),
+        ),
+      );
+
     const stored = new Map<string, Omit<OwnedSchedule, "automatic"> & { readonly at: string }>();
     for (const { module, ...row } of rows)
       if (module !== null) stored.set(scheduleKey({ module, name: row.name }), { module, ...row });
@@ -319,16 +331,6 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     if (change) yield* batch([change, ...others]);
     if (started.length || found("saved"))
       yield* flush(or(isSaved(started), lte(saved.dueAt, iso(now))));
-    if (chore && found("chore"))
-      yield* chore.run.pipe(
-        // The next check tries again.
-        Effect.catchCause((cause) =>
-          Effect.sync(() => {
-            const error = Cause.squash(cause);
-            console.error(error instanceof Error ? error.message : String(error));
-          }),
-        ),
-      );
   });
 
   const recordFailure = Effect.fnUntraced(function* (

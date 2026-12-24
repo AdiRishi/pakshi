@@ -372,6 +372,17 @@ function withHiddenParts(before: Field | undefined, after: Field): Field {
   return { ...after, blocks: Object.fromEntries(blocks) };
 }
 
+/**
+ * What a stored field means to the release that is running. Its own definition counts, with the
+ * parts that it hides. A prepared release can already have added a unique rule, and the live site
+ * follows that one too. A field that the running release lacks may be missing.
+ */
+export function runningDefinition(stored: Field, own: Field | undefined): Field {
+  if (!own) return hiddenPart(stored);
+  const field = withHiddenParts(stored, own);
+  return stored.unique ? { ...field, unique: true } : field;
+}
+
 interface Shown {
   readonly value: Value;
   readonly hidden: ReadonlySet<string>;
@@ -589,7 +600,12 @@ const settleTable = Effect.fnUntraced(function* (
   installed: readonly Installed[],
 ) {
   const { db, run, batch } = database;
-  const { tableName, columns, links } = target;
+  const { collection, tableName, columns, links } = target;
+  const { storedFields } = layout;
+  const known = yield* run(
+    db.select().from(storedFields).where(eq(storedFields.collection, collection)),
+  );
+  const stored = new Map(known.map(({ key, definition }) => [key, definition]));
   const rules = yield* collectRules(target, layout);
   const indexes = createIndexes(target, rules, layout);
   const owned = new Set([tableName, ...[...links.values()].map((link) => link.tableName)]);
@@ -607,7 +623,9 @@ const settleTable = Effect.fnUntraced(function* (
           ),
         ],
   );
-  const [first, ...rest] = [...drops, ...fills];
+  // An abandoned release leaves its definitions behind, together with its indexes.
+  const definitions = saveDefinitions(database, target, stored, layout);
+  const [first, ...rest] = [...drops, ...fills, ...definitions];
   if (first) yield* batch([first, ...rest]);
   const present = new Set(installed.map(({ name }) => name));
   for (const [name, create] of indexes) {
@@ -625,6 +643,28 @@ const settleTable = Effect.fnUntraced(function* (
     yield* run(db.run(create));
   }
 });
+
+function saveDefinitions(
+  { db }: Pick<Database["Service"], "db">,
+  { collection, columns, links }: CollectionTable,
+  stored: ReadonlyMap<string, Field>,
+  { storedFields, keepsNested }: Layout,
+) {
+  return [...columns.values(), ...links.values()].flatMap(({ key, field: current }) => {
+    const before = stored.get(key);
+    const field = keepsNested ? withHiddenParts(before, current) : current;
+    if (JSON.stringify(before) === JSON.stringify(field)) return [];
+    return [
+      db
+        .insert(storedFields)
+        .values({ collection, key, definition: field })
+        .onConflictDoUpdate({
+          target: [storedFields.collection, storedFields.key],
+          set: { definition: field },
+        }),
+    ];
+  });
+}
 
 /** Compares the release with what is stored and returns the additive change to make. */
 export const prepareSchema = Effect.fnUntraced(function* (
@@ -716,20 +756,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
         yield* checkUnique(database, target, rule, stored, filled, layout.record);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);
 
-    for (const { key, field: current } of [...columns.values(), ...links.values()]) {
-      const before = stored.get(key);
-      const field = layout.keepsNested ? withHiddenParts(before, current) : current;
-      if (JSON.stringify(before) !== JSON.stringify(field))
-        statements.push(
-          db
-            .insert(storedFields)
-            .values({ collection, key, definition: field })
-            .onConflictDoUpdate({
-              target: [storedFields.collection, storedFields.key],
-              set: { definition: field },
-            }),
-        );
-    }
+    statements.push(...saveDefinitions(database, target, stored, layout));
   }
   const [first, ...rest] = statements;
   return first ? Effect.asVoid(batch([first, ...rest])) : Effect.void;

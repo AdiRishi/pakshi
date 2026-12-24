@@ -16,9 +16,12 @@ export function markRan(db: D1Database, release: string) {
   return db.prepare("UPDATE runtime_releases SET ran=1 WHERE id=?").bind(release).run();
 }
 
-/** Notes that the modules have removed whatever this release, now live, does not need. */
+/**
+ * Notes that the modules have settled this release, now live. The data suits no other one from
+ * here, so if this comes late, the next check settles the release that has replaced it.
+ */
 export function markSettled(db: D1Database, release: string) {
-  return db.prepare("UPDATE runtime_releases SET settled=1 WHERE id=?").bind(release).run();
+  return db.prepare("UPDATE runtime_releases SET settled=(id=?)").bind(release).run();
 }
 
 /** Whether visitors have ever seen this release. One that was only prepared does not count. */

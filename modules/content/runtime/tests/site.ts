@@ -51,6 +51,8 @@ interface Options {
   /** The settings of the release that visitors see now. */
   readonly live?: JsonObject;
   readonly withMedia?: boolean;
+  /** Prepares the release and leaves it there, as a deployment that stops does. */
+  readonly abandoned?: boolean;
 }
 
 const sent: JobMessage[] = [];
@@ -65,6 +67,7 @@ export async function open(
     locales = ["en", "fr"],
     defaultLocale = "en",
     withMedia = true,
+    abandoned = false,
     live,
   }: Options = {},
 ) {
@@ -109,7 +112,7 @@ export async function open(
   await Effect.runPromise(
     release.prepare({ hides, live: (module) => (module === "content" ? live : undefined) }),
   );
-  await Effect.runPromise(release.settle());
+  if (!abandoned) await Effect.runPromise(release.settle());
 
   const visit = { waitUntil: () => {}, callSite: null };
   const invoke = async <Result>(module: string, operation: string, input: Json) => {
