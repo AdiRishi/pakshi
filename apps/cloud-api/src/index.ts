@@ -1,4 +1,10 @@
-import { cliStaff, cloudError, initializeCloud, projectAccess } from "@repo/cloud-staff";
+import {
+  authorizeProject,
+  cliStaff,
+  cloudError,
+  initializeCloud,
+  projectAccess,
+} from "@repo/cloud-staff";
 import {
   customHostnameSchema,
   domainChangeSchema,
@@ -8,6 +14,7 @@ import {
   projectSecret,
   readDomain,
   readRoute,
+  releaseKey,
   servedDomains,
   setDomain,
   siteHostname,
@@ -217,6 +224,30 @@ async function reachRuntime(request: Request, env: Bindings, project: string, re
   return env.RUNTIMES.get(name).fetch(new Request(url, { method, body, headers }));
 }
 
+/** What a developer reads of the live site, each with a permission of its own. */
+async function readLive(request: Request, env: Bindings) {
+  const { pathname } = new URL(request.url);
+  const [, project, detail] = /^\/cloud\/projects\/([^/]+)\/(build|status)$/u.exec(pathname) ?? [];
+  if (project === undefined || request.method !== "GET") return;
+  await authorizeProject(request, env, project, detail === "build" ? "source.read" : "diagnose");
+  const route = await readRoute(env.RELEASES, project);
+  if (!route) return new Response("Deploy the project first.", { status: 409 });
+  if (detail === "build") {
+    const build = await env.RELEASES.get(releaseKey(project, "builds/" + route.buildId));
+    if (!build) throw new Error(`The live build of ${project} is missing.`);
+    return new Response(build.body, { headers: { "Content-Type": "application/octet-stream" } });
+  }
+  // Without a member's session, the messages name what to change in the deployment.
+  const health = new Request("https://staff/api/jobs/health", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "null",
+  });
+  const answer = await proxyStaff(health, env, project);
+  if (!answer.ok) throw new Error(`The Runtime of ${project} could not report its health.`);
+  return Response.json({ problems: await answer.json() });
+}
+
 async function isRegistered(db: D1Database, project: string) {
   const found = await db
     .prepare("SELECT 1 FROM cloud_project WHERE project = ?")
@@ -284,7 +315,7 @@ async function handle(request: Request, env: Bindings) {
       return new Response(env.VERSION.id);
     }
     const response = await accounts(request, env, operator, (name) => readSiteAccess(env, name));
-    return response ?? notFound();
+    return response ?? (await readLive(request, env)) ?? notFound();
   }
   if (resource !== "projects" || !projectSchema.safeParse(project).success) return notFound();
   if (rest[0] === "staff") {

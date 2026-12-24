@@ -18,6 +18,8 @@ import {
   visibleProjectSchema,
 } from "@repo/cloud-contract";
 import { operatorSchema, projectSchema } from "@repo/domains";
+import { HealthProblem } from "@repo/studio-contract";
+import * as Schema from "effect/Schema";
 import { z } from "zod";
 
 import { cloudOrigin, ControlError } from "./http.ts";
@@ -26,6 +28,10 @@ const invitation = z.strictObject({
   token: z.string().regex(/^[a-f0-9]{64}$/u),
   expiresAt: z.int().positive(),
 });
+
+const decodeStatus = Schema.decodeUnknownSync(
+  Schema.Struct({ problems: Schema.Array(HealthProblem) }),
+);
 
 async function result<S extends z.ZodType>(response: Response, schema: S) {
   const parsed = schema.safeParse(await response.json().catch(() => null));
@@ -139,6 +145,16 @@ export function createAccounts(
         body: JSON.stringify(projectInputSchema.parse(input)),
       });
       return result(response, cloudProjectSchema);
+    },
+    /** The build that visitors have, with its source. */
+    async liveBuild(project: string) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/build`);
+      return response.bytes();
+    },
+    /** What needs a person on the live site, with the messages for whoever deploys it. */
+    async status(project: string) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/status`);
+      return decodeStatus(await response.json());
     },
     async grants(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/grants`);

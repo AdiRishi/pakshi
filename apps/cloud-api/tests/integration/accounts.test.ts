@@ -31,6 +31,10 @@ async function cloud() {
         async managedStaff(_live: { readonly site: CallSite }, request: Request) {
           if (new URL(request.url).pathname === "/modules")
             return Response.json({ modules: ["forms", "booking"], permissions: declared });
+          if (new URL(request.url).pathname === "/api/jobs/health")
+            return Response.json([
+              { module: "payments", for: "operator", message: "Set STRIPE_KEY." },
+            ]);
           return Response.json({
             id: request.headers.get("X-Pakshi-Staff"),
             email: request.headers.get("X-Pakshi-Email"),
@@ -145,6 +149,25 @@ it("ends an invitation that is withdrawn before somebody accepts it", async () =
   );
   const accept = { token, password, name: "Guide" };
   expect((await send("/cloud/auth/accept", { Origin: origin }, accept)).status).toBe(410);
+});
+
+it("gives the live build and its health only to a login with the permission for each", async () => {
+  const { join, login, create, send } = await cloud();
+  const { headers, organization } = await join(admin);
+  const other = await join(editor);
+  await create(project, { headers, organization });
+  await env.RELEASES.put(`projects/walks/builds/${"b".repeat(64)}`, "the live build");
+  const read = (detail: string, actor: Headers) => send(`/cloud/projects/walks/${detail}`, actor);
+  const source = await login(headers, organization, ["source.read"]);
+  const investigator = await login(headers, organization, ["diagnose"]);
+  const build = await (await read("build", source)).arrayBuffer();
+  expect(new TextDecoder().decode(build)).toBe("the live build");
+  expect((await read("build", investigator)).status).toBe(403);
+  expect(await (await read("status", investigator)).json()).toEqual({
+    problems: [{ module: "payments", for: "operator", message: "Set STRIPE_KEY." }],
+  });
+  expect((await read("status", source)).status).toBe(403);
+  expect((await read("build", other.headers)).status).toBe(403);
 });
 
 it("issues a credential for no more than the login may do, until it is revoked", async () => {
