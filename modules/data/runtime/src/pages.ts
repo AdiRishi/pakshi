@@ -53,13 +53,14 @@ function toRow(fields: Fields, record: StoredRecord): Row {
   return { ...record, ...Object.fromEntries(references) };
 }
 
-function saved(result: CommitResult): SaveResult {
+function saved(fields: Fields, result: CommitResult): SaveResult {
   switch (result.status) {
     case "saved":
-      return { status: "saved", ...(result.record && { id: result.record.id }) };
+      return { status: "saved", ...(result.record && { row: toRow(fields, result.record) }) };
     case "exists": {
-      const { id, createdAt, updatedAt } = result.record;
-      return { status: "exists", id, changed: createdAt !== updatedAt };
+      const { createdAt, updatedAt } = result.record;
+      const row = toRow(fields, result.record);
+      return { status: "exists", row, changed: createdAt !== updatedAt };
     }
     case "invalid":
       return { status: "invalid", errors: result.errors };
@@ -180,11 +181,14 @@ export function recordPages({ collections, published: entries }: DataOptions, re
       create: ({ key, values }) =>
         Effect.map(
           records.commit({ type: "create", collection, id: crypto.randomUUID(), key, values }),
-          saved,
+          (result) => saved(fields, result),
         ),
       update: Effect.fnUntraced(function* ({ id, version, changes }) {
         const ifVersion = yield* needsVersion(version);
-        return saved(yield* records.commit({ type: "update", collection, id, ifVersion, changes }));
+        return saved(
+          fields,
+          yield* records.commit({ type: "update", collection, id, ifVersion, changes }),
+        );
       }),
       delete: {
         permission: "delete",

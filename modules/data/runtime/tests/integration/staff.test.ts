@@ -22,17 +22,19 @@ it("lets staff add a record, and change or delete the version they saw, but not 
     key: "form-1",
     values: { patient: "Asha" },
   });
-  if (saved.status !== "saved" || !saved.id) throw new Error("The record was not saved.");
-  const { id } = saved;
-  const { items } = await staff<RowPage>("visits.list", {});
-  expect(items).toMatchObject([{ id, patient: "Asha", status: "booked" }]);
-  const [{ version = "" } = {}] = items;
+  if (saved.status !== "saved" || !saved.row) throw new Error("The record was not saved.");
+  const { id, version = "" } = saved.row;
+  expect(saved.row).toMatchObject({ patient: "Asha", status: "booked" });
+  expect((await staff<RowPage>("visits.list", {})).items).toEqual([saved.row]);
   const update = (changes: Json) => staff<SaveResult>("visits.update", { id, version, changes });
   expect(await update({ status: "cancelled" })).toEqual({
     status: "invalid",
     errors: { status: "invalid" },
   });
-  expect(await update({ patient: "Asha Rao" })).toEqual({ status: "saved", id });
+  expect(await update({ patient: "Asha Rao" })).toMatchObject({
+    status: "saved",
+    row: { id, patient: "Asha Rao" },
+  });
   expect(await update({ patient: "Ben" })).toEqual({ status: "conflict" });
 
   const remove = (seen: string) => staff<DeleteResult>("visits.delete", { id, version: seen });

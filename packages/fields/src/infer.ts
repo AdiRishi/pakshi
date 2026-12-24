@@ -62,3 +62,19 @@ export type DataOf<F extends Fields, Draft extends boolean = false> = {
 };
 
 export type AtLeastOne<T> = { [K in keyof T]-?: Required<Pick<T, K>> & Partial<T> }[keyof T];
+
+/** The value of a field as JSON, so a `datetime` is ISO 8601 text. */
+export type JsonOf<F extends Field> = F extends { type: "datetime" }
+  ? string
+  : F extends { type: "list"; of: { type: "datetime" } }
+    ? readonly string[]
+    : F extends { type: "group" | "blocks" }
+      ? Values[string]
+      : ValueOf<F>;
+
+/** What staff filled in, once the Runtime has checked it against the fields. */
+export type Filled<F extends Fields> = string extends keyof F
+  ? Values
+  : { readonly [K in RequiredKeys<F>]: JsonOf<F[K]> } & {
+      readonly [K in Exclude<keyof F, RequiredKeys<F>>]?: JsonOf<F[K]> | null;
+    };

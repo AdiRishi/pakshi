@@ -1,4 +1,14 @@
-import type { Fields, Filters, Label, Problems, Values, When } from "@repo/fields/site";
+import type {
+  Fields,
+  Filled,
+  Filters,
+  JsonOf,
+  Label,
+  NeededKeys,
+  Problems,
+  Values,
+  When,
+} from "@repo/fields/site";
 
 export type { Filters, Label };
 
@@ -100,8 +110,8 @@ export type PageQuery = {
   readonly limit?: number;
 };
 
-export type RowPage = {
-  readonly items: readonly Row[];
+export type RowPage<Listed extends Row = Row> = {
+  readonly items: readonly Listed[];
   /** Pass this as `cursor` with the same query to read on. */
   readonly nextCursor: string | null;
 };
@@ -123,20 +133,21 @@ type Stopped = { readonly status: "missing" | "conflict" };
 type Refused = { readonly status: "refused"; readonly message: string };
 type Invalid = { readonly status: "invalid"; readonly errors: Problems };
 
-export type CreateInput = {
+export type CreateInput<Sent = Values> = {
   /** The same when a save is repeated after a lost reply, and new for every other row. */
   readonly key: string;
-  readonly values: Values;
+  readonly values: Sent;
 };
-export type UpdateInput = {
+export type UpdateInput<Sent = Values> = {
   readonly id: string;
   readonly version?: string;
-  readonly changes: Values;
+  readonly changes: Sent;
 };
-export type SaveResult =
-  | { readonly status: "saved"; readonly id?: string }
+/** `row` is what `list` returns for it from now on, if the module says so. */
+export type SaveResult<Saved = { readonly row?: Row }> =
+  | ({ readonly status: "saved" } & Saved)
   /** An earlier save with this key added the row. `changed` means someone has edited it since. */
-  | { readonly status: "exists"; readonly id?: string; readonly changed: boolean }
+  | ({ readonly status: "exists"; readonly changed: boolean } & Saved)
   /** Another row has the same values in these fields. */
   | { readonly status: "duplicate"; readonly fields: readonly string[] }
   | Invalid
@@ -178,3 +189,37 @@ export type HealthProblem = {
   /** Only the person who runs the site can fix it, so nobody else gets the message. */
   | { readonly for: "operator"; readonly message?: Label }
 );
+
+/** The fields of a collection that staff see. */
+type Seen<F extends Fields> = {
+  readonly [K in keyof F as F[K] extends { internal: true } ? never : K]: F[K];
+};
+/** The fields that staff can fill in. */
+type Writable<F extends Fields> = {
+  readonly [K in keyof F as F[K] extends { internal: true } | { readOnly: true } ? never : K]: F[K];
+};
+type AlwaysThere<F extends Fields> = {
+  [K in keyof F]: F[K] extends { required: true } | { type: "reference" } ? K : never;
+}[keyof F];
+
+/** One record as staff read it. A `datetime` is ISO 8601 text, and a reference is an ID. */
+export type RecordRow<F extends Fields> = {
+  readonly id: string;
+  readonly version: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+} & {
+  readonly [K in AlwaysThere<Seen<F>>]: F[K] extends { many: true } | { required: true }
+    ? JsonOf<F[K]>
+    : JsonOf<F[K]> | null;
+} & {
+  /** Left out while it is empty. */
+  readonly [K in Exclude<keyof Seen<F>, AlwaysThere<Seen<F>>>]?: JsonOf<F[K]>;
+};
+
+type Needed<F extends Fields> = Extract<NeededKeys<F>, keyof F>;
+/** What staff send for a new record. */
+export type RecordValues<F extends Fields> = Pick<Filled<Writable<F>>, Needed<Writable<F>>> &
+  Partial<Filled<Writable<F>>>;
+/** What staff send to change one. `null` clears a field. */
+export type RecordChanges<F extends Fields> = Partial<Filled<Writable<F>>>;

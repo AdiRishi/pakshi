@@ -193,19 +193,21 @@ export interface SiteConfig {
   readonly callbacks: readonly Callback<never>[];
 }
 
-export interface Site<
+export type Site<
   C extends AnyCollections,
   M extends Modules,
   W extends Workflows,
   S extends SiteSettings,
-> extends SiteConfig {
+> = Omit<SiteConfig, "collections"> & {
+  /** Records the Data module stores. */
+  readonly collections: Private<C>;
   readonly [contract]?: {
     readonly collections: C;
     readonly modules: M;
     readonly workflows: W;
     readonly settings: S;
   };
-}
+};
 
 type ClientOf<
   C extends AnyCollections,

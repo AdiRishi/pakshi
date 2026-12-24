@@ -37,7 +37,7 @@ call data/treatments.list '{"where":{"minutes":"60"},"orderBy":{"name":"asc"},"l
 
 The address is `data/`, the collection and what to do. `key` is any text of yours. A second `create` with the same key changes nothing and answers `exists`, so you can repeat the command.
 
-To change or delete a record, send the `id` and `version` that `list` shows.
+To change or delete a record, send the `id` and `version` that `create` and `list` answer with.
 
 ```sh
 call data/treatments.update '{"id":"RECORD_ID","version":"VERSION","changes":{"name":"White filling"}}'
