@@ -331,6 +331,12 @@ test("staff can upload a photo and see why another file is refused", async ({
   await expect(waiting).toHaveCount(2);
   await expect(waiting.nth(1).locator("img")).toHaveJSProperty("naturalWidth", 1440);
   await waiting.nth(1).getByRole("textbox").fill("The west jetty");
+  // The site fails for a moment. Both files wait, with the text that staff typed.
+  await page.route("**/api/media/upload", (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await page.getByRole("button", { name: "Upload 2 images" }).click();
+  await expect(page.getByRole("alert")).toContainText("couldn't process this image just now");
+  await expect(waiting).toHaveCount(2);
+  await expect(waiting.nth(1).getByRole("textbox")).toHaveValue("The west jetty");
   await page.getByRole("button", { name: "Upload 2 images" }).click();
   await expect(waiting).toHaveCount(1);
   await expect(page.getByRole("alert")).toHaveText(/accepts still JPEG, PNG and WebP/u);
