@@ -58,7 +58,15 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await enquiry.click();
   await expect(reference).toBeVisible();
   await expect(owner.getByRole("article").getByText("5", { exact: true })).toBeVisible();
-  await owner.getByRole("button", { name: "Archive", exact: true }).click();
+  const archive = owner.getByRole("button", { name: "Archive", exact: true });
+  await owner.context().setOffline(true);
+  await archive.click();
+  await expect(owner.getByText("Studio couldn't reach the server")).toBeVisible();
+  await expect(owner.getByText("Request archived")).toBeHidden();
+  await expect(enquiry).toBeVisible();
+  await owner.context().setOffline(false);
+  await enquiry.click();
+  await archive.click();
   await expect(owner.getByText("No requests yet")).toBeVisible();
   await owner.getByRole("radio", { name: "Archived" }).click();
   await expect(enquiry).toBeVisible();
