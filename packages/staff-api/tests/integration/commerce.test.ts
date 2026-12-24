@@ -17,7 +17,7 @@ const product = {
 const market = { market: "uk", currency: "GBP", revision: null };
 
 async function shop() {
-  const commerce = makeCommerce({ db: env.DB, database: openDatabase(env.DB) });
+  const commerce = makeCommerce({ database: openDatabase(env.DB) });
   await Effect.runPromise(commerce.initialize());
   return (await studio({ commerce }, ["commerce.manage"])).commerce;
 }

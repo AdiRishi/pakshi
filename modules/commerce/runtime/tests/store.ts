@@ -15,7 +15,7 @@ declare global {
 
 export const database = openDatabase(env.DB);
 export const commerce = (discounts: Commerce.CommerceOptions["discounts"] = {}) =>
-  Commerce.makeCommerce({ db: env.DB, database, discounts });
+  Commerce.makeCommerce({ database, discounts });
 
 export const uk = { market: "uk", currency: "GBP" };
 export const create = (idempotencyKey: string) => ({ revision: null, idempotencyKey });
@@ -73,7 +73,9 @@ export const gift = {
   currency: "GBP",
 };
 
-export const saved = Effect.fnUntraced(function* (action: Effect.Effect<Commerce.SaveResult>) {
+export const saved = Effect.fnUntraced(function* (
+  action: Effect.Effect<Commerce.SaveResult, Error>,
+) {
   const result = yield* action;
   if (result.status !== "saved") throw new Error(result.status);
   return result.revision;
@@ -152,7 +154,9 @@ export const withAudio = Effect.fnUntraced(function* (
   );
 });
 
-export const ready = Effect.fnUntraced(function* (action: Effect.Effect<Commerce.PrepareResult>) {
+export const ready = Effect.fnUntraced(function* (
+  action: Effect.Effect<Commerce.PrepareResult, Error>,
+) {
   const result = yield* action;
   if (result.status !== "ready") throw new Error(JSON.stringify(result));
   return result.quote;

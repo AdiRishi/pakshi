@@ -12,7 +12,7 @@ import {
 import { portion, price } from "@repo/quotes";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 
-import type { Offer, terms } from "./catalogue.js";
+import type { Offer, Terms } from "./catalogue.js";
 import { delivery } from "./delivery.js";
 
 export type DiscountHook = (input: DiscountInput) => DiscountProposal | Promise<DiscountProposal>;
@@ -32,7 +32,7 @@ interface Calculation {
   readonly cart: Cart;
   readonly recipientId: string | null;
   readonly customerId: string | null;
-  readonly catalogue: Awaited<ReturnType<typeof terms>>;
+  readonly catalogue: Terms;
   readonly gift: GiftCard | null;
   readonly hooks: ReadonlyMap<string, DiscountHook>;
   readonly id: string;

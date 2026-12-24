@@ -165,7 +165,6 @@ export const openSite = Effect.fnUntraced(function* (
     replacement,
   } = settings;
   const commerce = Commerce.makeCommerce({
-    db,
     database: openDatabase(db),
     discounts: settings.discounts ?? {},
   });

@@ -5,6 +5,7 @@ import { Clock, Effect, Option, Schema } from "effect";
 
 import { movements } from "./balances.js";
 import { buyer, cartClaimed, customers, quoteTerms } from "./carts.js";
+import { rowsOf } from "./writes.js";
 
 const Claim = Schema.Struct({ buyer, ...Accept.fields });
 const Acceptance = Schema.Struct({ ...Claim.fields, ...customers });
@@ -42,10 +43,6 @@ const inStock = sql`NOT EXISTS (
 const inCredit = sql`(json_extract(q.terms,'$.giftCard')=0 OR EXISTS (
     SELECT 1 FROM commerce_gift_cards WHERE id=q.gift_card_id AND active=1
       AND balance-held>=json_extract(q.terms,'$.giftCard')))`;
-
-const decodeRows = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown));
-/** The rows of a batch's last statement, which reads what the batch left. */
-const rowsOf = (replies: readonly unknown[]) => decodeRows(replies.at(-1));
 
 interface Hold {
   readonly buyer: string;
@@ -119,7 +116,7 @@ export function purchaseOperations(database: Database["Service"]) {
       ...movements(database, transition, "hold", now),
       ...open(held),
       db.all(sql`SELECT q.terms,q.customer_id AS customerId,s.state,c.revision,
-          ${sql.raw(cartClaimed)} AS claimed
+          ${cartClaimed} AS claimed
         FROM commerce_quotes q JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
         LEFT JOIN commerce_purchases s ON s.quote_id=q.id
         WHERE q.id=${quoteId} AND q.buyer=${buyer}`),

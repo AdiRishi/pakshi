@@ -25,7 +25,7 @@ const readStore = Schema.decodeUnknownSync(
 
 export async function seedStore(db: D1Database, file: string) {
   const data = readStore(await readFile(file, "utf8"));
-  const { staff } = makeCommerce({ db, database: openDatabase(db) });
+  const { staff } = makeCommerce({ database: openDatabase(db) });
   const writes = [
     ...data.products.map(staff.saveProduct),
     ...data.variants.map(staff.saveVariant),

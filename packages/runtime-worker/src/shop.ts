@@ -34,7 +34,7 @@ export interface ShopBindings {
 type Discounts = NonNullable<CommerceOptions["discounts"]>;
 
 const open = (db: D1Database, discounts: Discounts = {}) =>
-  makeCommerce({ db, database: openDatabase(db), discounts });
+  makeCommerce({ database: openDatabase(db), discounts });
 
 const none = Schema.Struct({});
 const denied = { status: "forbidden" } as const;

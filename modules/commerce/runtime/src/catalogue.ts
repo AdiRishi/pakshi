@@ -1,192 +1,156 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import {
-  CatalogueItem,
-  Discount,
-  Fulfilment,
-  Price,
-  Product,
-  ShippingRule,
-  TaxRule,
-  Variant,
-  type Cart,
-  type CatalogueQuery,
-} from "@repo/commerce-contract";
-import { Schema } from "effect";
+import type { Database } from "@pakshi/runtime";
+import type { Cart, CatalogueQuery, Discount, ShippingRule } from "@repo/commerce-contract";
+import { and, asc, eq, sql, type InferSelectModel } from "drizzle-orm";
+import { Effect } from "effect";
 
-export const tables = [
-  `CREATE TABLE IF NOT EXISTS commerce_products (
-    id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
-    active INTEGER NOT NULL, revision TEXT NOT NULL
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_variants (
-    id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
-    title TEXT NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_prices (
-    variant_id TEXT NOT NULL REFERENCES commerce_variants(id),
-    market TEXT NOT NULL, currency TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
-    active INTEGER NOT NULL, revision TEXT NOT NULL,
-    PRIMARY KEY(market,currency,variant_id)
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_tax (
-    market TEXT NOT NULL, currency TEXT NOT NULL, country TEXT NOT NULL, mode TEXT NOT NULL,
-    rates TEXT NOT NULL, tax_shipping INTEGER NOT NULL, revision TEXT NOT NULL,
-    PRIMARY KEY(market,currency)
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_shipping (
-    market TEXT NOT NULL, currency TEXT NOT NULL, id TEXT NOT NULL,
-    kind TEXT NOT NULL, label TEXT NOT NULL, amount INTEGER NOT NULL, free_above INTEGER,
-    active INTEGER NOT NULL, revision TEXT NOT NULL,
-    PRIMARY KEY(market,currency,id)
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_discounts (
-    market TEXT NOT NULL, currency TEXT NOT NULL, code TEXT NOT NULL, label TEXT NOT NULL,
-    minimum_subtotal INTEGER NOT NULL, benefit TEXT NOT NULL, starts_at INTEGER, ends_at INTEGER,
-    active INTEGER NOT NULL, revision TEXT NOT NULL,
-    PRIMARY KEY(market,currency,code)
-  ) STRICT`,
-];
+import { discounts, prices, products, shipping, stock, tax, variants } from "./tables.js";
 
-const active = Schema.BooleanFromBit;
-const fulfilment = Schema.fromJsonString(Fulfilment);
-const benefit = Schema.fromJsonString(Discount.fields.benefit);
-const rates = Schema.fromJsonString(TaxRule.fields.rates);
-export const encodeRates = Schema.encodeSync(rates);
-export const encodeFulfilment = Schema.encodeSync(fulfilment);
-export const encodeBenefit = Schema.encodeSync(benefit);
+type Core = Database["Service"];
 
-const products = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...Product.fields, active })),
-);
-const variants = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...Variant.fields, active, fulfilment })),
-);
-const prices = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ ...Price.fields, active })));
-const taxes = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...TaxRule.fields, rates, taxShipping: active })),
-);
-const shippingRows = Schema.decodeUnknownSync(
-  Schema.Array(
-    Schema.Struct({
-      ...ShippingRule.fields,
-      active,
-      freeAbove: Schema.NullOr(Schema.Natural),
-    }),
-  ),
-);
-const discountRows = Schema.decodeUnknownSync(
-  Schema.Array(
-    Schema.Struct({
-      ...Discount.fields,
-      active,
-      benefit,
-      startsAt: Schema.NullOr(Schema.Natural),
-      endsAt: Schema.NullOr(Schema.Natural),
-    }),
-  ),
-);
-
-function shipping(rows: ReturnType<typeof shippingRows>): ShippingRule[] {
-  return rows.map(({ freeAbove, ...method }) =>
-    freeAbove === null ? method : { ...method, freeAbove },
-  );
+function method({ freeAbove, ...rule }: InferSelectModel<typeof shipping>): ShippingRule {
+  return freeAbove === null ? rule : { ...rule, freeAbove };
 }
 
-function discounts(rows: ReturnType<typeof discountRows>): Discount[] {
-  return rows.map(({ startsAt, endsAt, ...rule }) => {
-    const timed = startsAt === null ? rule : { ...rule, startsAt };
-    return endsAt === null ? timed : { ...timed, endsAt };
-  });
-}
-
-const taxQuery = `SELECT market,currency,country,mode,rates,tax_shipping AS taxShipping,revision FROM commerce_tax`;
-const shippingQuery = `SELECT market,currency,id,kind,label,amount,free_above AS freeAbove,active,revision FROM commerce_shipping`;
-const discountQuery = `SELECT market,currency,code,label,minimum_subtotal AS minimumSubtotal,benefit,
-  starts_at AS startsAt,ends_at AS endsAt,active,revision FROM commerce_discounts`;
-type Database = Pick<D1Database, "prepare" | "batch">;
-
-export async function overview(db: Database) {
-  const [product, variant, price, tax, method, discount] = await db.batch([
-    db.prepare("SELECT * FROM commerce_products ORDER BY id"),
-    db.prepare(
-      "SELECT id,product_id AS productId,title,fulfilment,tax_class AS taxClass,active,revision FROM commerce_variants ORDER BY id",
-    ),
-    db.prepare(
-      "SELECT variant_id AS variantId,market,currency,amount,active,revision FROM commerce_prices ORDER BY market,currency,variant_id",
-    ),
-    db.prepare(taxQuery + " ORDER BY market,currency"),
-    db.prepare(shippingQuery + " ORDER BY market,currency,id"),
-    db.prepare(discountQuery + " ORDER BY market,currency,code"),
-  ]);
+function discount({ startsAt, endsAt, ...rule }: InferSelectModel<typeof discounts>): Discount {
   return {
-    products: products(product?.results),
-    variants: variants(variant?.results),
-    prices: prices(price?.results),
-    taxes: taxes(tax?.results),
-    shipping: shipping(shippingRows(method?.results)),
-    discounts: discounts(discountRows(discount?.results)),
+    ...rule,
+    ...(startsAt !== null && { startsAt }),
+    ...(endsAt !== null && { endsAt }),
   };
 }
 
-const item = Schema.Struct({ ...CatalogueItem.fields, fulfilment });
-const items = Schema.decodeUnknownSync(Schema.Array(item));
-const offers = Schema.decodeUnknownSync(
-  Schema.Array(
-    Schema.Struct({
-      ...item.fields,
-      variantRevision: Variant.fields.revision,
-    }),
-  ),
-);
-export type Offer = ReturnType<typeof offers>[number];
-
-const listing = `SELECT p.id AS productId,v.id AS variantId,p.title,v.title AS variantTitle,
-    p.description,v.fulfilment,v.tax_class AS taxClass,v.revision AS variantRevision,r.amount AS unitPrice,
-    CASE WHEN json_extract(v.fulfilment,'$.kind')='physical'
-      THEN COALESCE(s.on_hand-s.held,0) END AS available
-  FROM commerce_prices r
-  JOIN commerce_variants v ON v.id=r.variant_id
-  JOIN commerce_products p ON p.id=v.product_id
-  LEFT JOIN commerce_stock s ON s.variant_id=v.id
-  WHERE r.market=? AND r.currency=? AND r.active=1 AND v.active=1 AND p.active=1`;
-
-export async function catalogue(db: Database, { market, currency }: CatalogueQuery) {
-  const [products, tax, methods] = await db.batch([
-    db.prepare(listing + " ORDER BY p.id,v.id").bind(market, currency),
-    db.prepare(taxQuery + " WHERE market=? AND currency=?").bind(market, currency),
+/** Everything staff have entered, whether it is on sale or not. */
+export const overview = Effect.fnUntraced(function* ({ db, batch }: Core) {
+  const [product, variant, price, taxes, methods, rules] = yield* batch([
+    db.select().from(products).orderBy(asc(products.id)),
+    db.select().from(variants).orderBy(asc(variants.id)),
     db
-      .prepare(shippingQuery + " WHERE market=? AND currency=? AND active=1 ORDER BY id")
-      .bind(market, currency),
+      .select()
+      .from(prices)
+      .orderBy(asc(prices.market), asc(prices.currency), asc(prices.variantId)),
+    db.select().from(tax).orderBy(asc(tax.market), asc(tax.currency)),
+    db
+      .select()
+      .from(shipping)
+      .orderBy(asc(shipping.market), asc(shipping.currency), asc(shipping.id)),
+    db
+      .select()
+      .from(discounts)
+      .orderBy(asc(discounts.market), asc(discounts.currency), asc(discounts.code)),
   ]);
   return {
-    market,
-    currency,
-    items: items(products?.results),
-    tax: taxes(tax?.results)[0] ?? null,
-    shipping: shipping(shippingRows(methods?.results)),
+    products: product,
+    variants: variant,
+    prices: price,
+    taxes,
+    shipping: methods.map(method),
+    discounts: rules.map(discount),
   };
-}
+});
 
-export async function terms(
-  db: Database,
+/** What the shop sells in one market. In a batch, two columns with the same name need an alias. */
+const listing = ({ db }: Core, { market, currency }: CatalogueQuery, only?: readonly string[]) =>
+  db
+    .select({
+      productId: variants.productId,
+      variantId: prices.variantId,
+      title: products.title,
+      variantTitle: sql<string>`${variants.title}`.as("variant_title"),
+      description: products.description,
+      fulfilment: variants.fulfilment,
+      taxClass: variants.taxClass,
+      variantRevision: variants.revision,
+      unitPrice: prices.amount,
+      available: sql<
+        number | null
+      >`CASE WHEN json_extract(${variants.fulfilment},'$.kind')='physical'
+        THEN COALESCE(${stock.onHand}-${stock.held},0) END`.as("available"),
+    })
+    .from(prices)
+    .innerJoin(variants, eq(variants.id, prices.variantId))
+    .innerJoin(products, eq(products.id, variants.productId))
+    .leftJoin(stock, eq(stock.variantId, variants.id))
+    .where(
+      and(
+        eq(prices.market, market),
+        eq(prices.currency, currency),
+        eq(prices.active, true),
+        eq(variants.active, true),
+        eq(products.active, true),
+        // D1 allows 100 bound values, and a cart can have 100 lines.
+        only && sql`${variants.id} IN (SELECT value FROM json_each(${JSON.stringify(only)}))`,
+      ),
+    )
+    .orderBy(asc(products.id), asc(variants.id));
+
+const taxFor = ({ db }: Core, { market, currency }: CatalogueQuery) =>
+  db
+    .select()
+    .from(tax)
+    .where(and(eq(tax.market, market), eq(tax.currency, currency)));
+
+export const catalogue = Effect.fnUntraced(function* (
+  database: Core,
+  { market, currency }: CatalogueQuery,
+) {
+  const { db, batch } = database;
+  const [items, taxes, methods] = yield* batch([
+    listing(database, { market, currency }),
+    taxFor(database, { market, currency }),
+    db
+      .select()
+      .from(shipping)
+      .where(
+        and(
+          eq(shipping.market, market),
+          eq(shipping.currency, currency),
+          eq(shipping.active, true),
+        ),
+      )
+      .orderBy(asc(shipping.id)),
+  ]);
+  return { market, currency, items, tax: taxes[0] ?? null, shipping: methods.map(method) };
+});
+
+/** What a cart's price depends on, as it is now. */
+export const terms = Effect.fnUntraced(function* (
+  database: Core,
   { market, currency, lines, discountCode, delivery }: Cart,
 ) {
-  const [products, tax, methods, rules] = await db.batch([
+  const { db, batch } = database;
+  const ids = lines.map((line) => line.variantId);
+  const [items, taxes, methods, rules] = yield* batch([
+    listing(database, { market, currency }, ids),
+    taxFor(database, { market, currency }),
     db
-      .prepare(listing + " AND v.id IN (SELECT value FROM json_each(?))")
-      .bind(market, currency, JSON.stringify(lines.map((line) => line.variantId))),
-    db.prepare(taxQuery + " WHERE market=? AND currency=?").bind(market, currency),
+      .select()
+      .from(shipping)
+      .where(
+        and(
+          eq(shipping.market, market),
+          eq(shipping.currency, currency),
+          eq(shipping.active, true),
+          sql`${shipping.id} = ${delivery?.methodId ?? null}`,
+        ),
+      ),
     db
-      .prepare(shippingQuery + " WHERE market=? AND currency=? AND active=1 AND id=?")
-      .bind(market, currency, delivery?.methodId ?? null),
-    db
-      .prepare(discountQuery + " WHERE market=? AND currency=? AND active=1 AND code=?")
-      .bind(market, currency, discountCode ?? null),
+      .select()
+      .from(discounts)
+      .where(
+        and(
+          eq(discounts.market, market),
+          eq(discounts.currency, currency),
+          eq(discounts.active, true),
+          sql`${discounts.code} = ${discountCode ?? null}`,
+        ),
+      ),
   ]);
   return {
-    offers: new Map(offers(products?.results).map((offer) => [offer.variantId, offer])),
-    tax: taxes(tax?.results)[0],
-    method: shipping(shippingRows(methods?.results))[0],
-    discount: discounts(discountRows(rules?.results))[0],
+    offers: new Map(items.map((offer) => [offer.variantId, offer])),
+    tax: taxes[0],
+    method: methods.map(method)[0],
+    discount: rules.map(discount)[0],
   };
-}
+});
+export type Terms = Effect.Success<ReturnType<typeof terms>>;
+export type Offer = Terms["offers"] extends Map<string, infer Item> ? Item : never;

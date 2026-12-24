@@ -1,0 +1,226 @@
+import type { Cart, Discount, Fulfilment, Quote, TaxRule } from "@repo/commerce-contract";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const products = sqliteTable("commerce_products", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const variants = sqliteTable("commerce_variants", {
+  id: text("id").primaryKey(),
+  productId: text("product_id").notNull(),
+  title: text("title").notNull(),
+  fulfilment: text("fulfilment", { mode: "json" }).$type<Fulfilment>().notNull(),
+  taxClass: text("tax_class").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const prices = sqliteTable("commerce_prices", {
+  variantId: text("variant_id").notNull(),
+  market: text("market").notNull(),
+  currency: text("currency").notNull(),
+  amount: integer("amount").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const tax = sqliteTable("commerce_tax", {
+  market: text("market").notNull(),
+  currency: text("currency").notNull(),
+  country: text("country").notNull(),
+  mode: text("mode", { enum: ["inclusive", "exclusive"] }).notNull(),
+  rates: text("rates", { mode: "json" }).$type<TaxRule["rates"]>().notNull(),
+  taxShipping: integer("tax_shipping", { mode: "boolean" }).notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const shipping = sqliteTable("commerce_shipping", {
+  market: text("market").notNull(),
+  currency: text("currency").notNull(),
+  id: text("id").notNull(),
+  kind: text("kind", { enum: ["collection", "shipping"] }).notNull(),
+  label: text("label").notNull(),
+  amount: integer("amount").notNull(),
+  freeAbove: integer("free_above"),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const discounts = sqliteTable("commerce_discounts", {
+  market: text("market").notNull(),
+  currency: text("currency").notNull(),
+  code: text("code").notNull(),
+  label: text("label").notNull(),
+  minimumSubtotal: integer("minimum_subtotal").notNull(),
+  benefit: text("benefit", { mode: "json" }).$type<Discount["benefit"]>().notNull(),
+  startsAt: integer("starts_at"),
+  endsAt: integer("ends_at"),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const stock = sqliteTable("commerce_stock", {
+  variantId: text("variant_id").primaryKey(),
+  onHand: integer("on_hand").notNull().default(0),
+  held: integer("held").notNull().default(0),
+  revision: text("revision").notNull(),
+});
+
+const change = {
+  revision: text("revision").notNull(),
+  kind: text("kind", {
+    enum: ["adjustment", "issue", "hold", "sale", "release", "refund", "return"],
+  }).notNull(),
+  reason: text("reason"),
+  quoteId: text("quote_id"),
+  delta: integer("delta").notNull(),
+  heldDelta: integer("held_delta").notNull(),
+  createdAt: integer("created_at").notNull(),
+};
+export const stockChanges = sqliteTable("commerce_stock_changes", {
+  variantId: text("variant_id").notNull(),
+  ...change,
+});
+
+export const giftCards = sqliteTable("commerce_gift_cards", {
+  id: text("id").primaryKey(),
+  /** Commerce never saves the code, which is worth money to whoever knows it. */
+  codeHash: text("code_hash").notNull(),
+  currency: text("currency").notNull(),
+  balance: integer("balance").notNull().default(0),
+  held: integer("held").notNull().default(0),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  expiresAt: integer("expires_at"),
+  revision: text("revision").notNull(),
+});
+export const giftChanges = sqliteTable("commerce_gift_changes", {
+  giftCardId: text("gift_card_id").notNull(),
+  ...change,
+});
+
+export type CartDetails = Pick<Cart, "market" | "currency" | "lines" | "delivery" | "discountCode">;
+export const carts = sqliteTable("commerce_carts", {
+  buyer: text("buyer").notNull(),
+  id: text("id").notNull(),
+  revision: text("revision").notNull(),
+  details: text("details", { mode: "json" }).$type<CartDetails>().notNull(),
+  giftHash: text("gift_hash"),
+});
+
+export const quotes = sqliteTable("commerce_quotes", {
+  id: text("id").primaryKey(),
+  buyer: text("buyer").notNull(),
+  cartId: text("cart_id").notNull(),
+  idempotencyKey: text("idempotency_key"),
+  customerId: text("customer_id"),
+  terms: text("terms", { mode: "json" }).$type<Quote>().notNull(),
+  giftCardId: text("gift_card_id"),
+});
+
+export const purchases = sqliteTable("commerce_purchases", {
+  quoteId: text("quote_id").primaryKey(),
+  buyer: text("buyer").notNull(),
+  cartId: text("cart_id").notNull(),
+  /** The cart's revision when the buyer accepted the quote. */
+  revision: text("revision").notNull(),
+  checkoutId: text("checkout_id"),
+  state: text("state", { enum: ["held", "paid", "released"] }).notNull(),
+  /** Changes with the state. The balance changes that go with it have this as their revision. */
+  transition: text("transition").notNull(),
+});
+
+const receipts = `CREATE TABLE IF NOT EXISTS commerce_writes (
+  operation TEXT NOT NULL, owner TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+  fingerprint TEXT NOT NULL, revision TEXT UNIQUE NOT NULL,
+  PRIMARY KEY(operation,owner,idempotency_key)
+) STRICT`;
+
+export const tables = [
+  receipts,
+  `CREATE TABLE IF NOT EXISTS commerce_products (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
+    active INTEGER NOT NULL, revision TEXT NOT NULL
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_variants (
+    id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
+    title TEXT NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_prices (
+    variant_id TEXT NOT NULL REFERENCES commerce_variants(id),
+    market TEXT NOT NULL, currency TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+    active INTEGER NOT NULL, revision TEXT NOT NULL,
+    PRIMARY KEY(market,currency,variant_id)
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_tax (
+    market TEXT NOT NULL, currency TEXT NOT NULL, country TEXT NOT NULL, mode TEXT NOT NULL,
+    rates TEXT NOT NULL, tax_shipping INTEGER NOT NULL, revision TEXT NOT NULL,
+    PRIMARY KEY(market,currency)
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_shipping (
+    market TEXT NOT NULL, currency TEXT NOT NULL, id TEXT NOT NULL,
+    kind TEXT NOT NULL, label TEXT NOT NULL, amount INTEGER NOT NULL, free_above INTEGER,
+    active INTEGER NOT NULL, revision TEXT NOT NULL,
+    PRIMARY KEY(market,currency,id)
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_discounts (
+    market TEXT NOT NULL, currency TEXT NOT NULL, code TEXT NOT NULL, label TEXT NOT NULL,
+    minimum_subtotal INTEGER NOT NULL, benefit TEXT NOT NULL, starts_at INTEGER, ends_at INTEGER,
+    active INTEGER NOT NULL, revision TEXT NOT NULL,
+    PRIMARY KEY(market,currency,code)
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_stock (
+    variant_id TEXT PRIMARY KEY REFERENCES commerce_variants(id),
+    on_hand INTEGER NOT NULL DEFAULT 0 CHECK (on_hand BETWEEN 0 AND 9007199254740991),
+    held INTEGER NOT NULL DEFAULT 0 CHECK (held BETWEEN 0 AND on_hand),
+    revision TEXT NOT NULL
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_stock_changes (
+    variant_id TEXT NOT NULL REFERENCES commerce_stock(variant_id),
+    revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
+    delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY(variant_id,revision)
+  ) STRICT`,
+  `CREATE INDEX IF NOT EXISTS commerce_stock_returns ON commerce_stock_changes(quote_id,variant_id,kind)`,
+  `CREATE TRIGGER IF NOT EXISTS commerce_apply_stock AFTER INSERT ON commerce_stock_changes
+    BEGIN UPDATE commerce_stock SET on_hand=on_hand+NEW.delta, held=held+NEW.held_delta,
+      revision=NEW.revision WHERE variant_id=NEW.variant_id; END`,
+  `CREATE TABLE IF NOT EXISTS commerce_gift_cards (
+    id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, currency TEXT NOT NULL,
+    balance INTEGER NOT NULL DEFAULT 0 CHECK (balance BETWEEN 0 AND 9007199254740991),
+    held INTEGER NOT NULL DEFAULT 0 CHECK (held BETWEEN 0 AND balance),
+    active INTEGER NOT NULL DEFAULT 1, expires_at INTEGER, revision TEXT NOT NULL
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_gift_changes (
+    gift_card_id TEXT NOT NULL REFERENCES commerce_gift_cards(id),
+    revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
+    delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY(gift_card_id,revision)
+  ) STRICT`,
+  `CREATE INDEX IF NOT EXISTS commerce_gift_refunds ON commerce_gift_changes(quote_id,kind)`,
+  `CREATE TRIGGER IF NOT EXISTS commerce_apply_gift AFTER INSERT ON commerce_gift_changes
+    BEGIN UPDATE commerce_gift_cards SET balance=balance+NEW.delta, held=held+NEW.held_delta,
+      revision=NEW.revision WHERE id=NEW.gift_card_id; END`,
+  `CREATE TABLE IF NOT EXISTS commerce_carts (
+    buyer TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL,
+    details TEXT NOT NULL, gift_hash TEXT,
+    PRIMARY KEY(buyer,id)
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_quotes (
+    id TEXT PRIMARY KEY, buyer TEXT NOT NULL, cart_id TEXT NOT NULL, idempotency_key TEXT,
+    customer_id TEXT, terms TEXT NOT NULL, gift_card_id TEXT REFERENCES commerce_gift_cards(id),
+    FOREIGN KEY(buyer,cart_id) REFERENCES commerce_carts(buyer,id),
+    UNIQUE(buyer,idempotency_key)
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS commerce_purchases (
+    quote_id TEXT PRIMARY KEY REFERENCES commerce_quotes(id),
+    buyer TEXT NOT NULL, cart_id TEXT NOT NULL, revision TEXT NOT NULL, checkout_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('held','paid','released')), transition TEXT UNIQUE NOT NULL,
+    FOREIGN KEY(buyer,cart_id) REFERENCES commerce_carts(buyer,id),
+    UNIQUE(buyer,cart_id,revision),
+    CHECK ((state='paid')=(checkout_id IS NOT NULL))
+  ) STRICT`,
+];

@@ -1,5 +1,4 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
 import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -238,7 +237,6 @@ it.effect(
         }),
       );
       const { site } = makeCommerce({
-        db: env.DB,
         database,
         discounts: {
           folded: async ({ quantity, customerId }) =>
@@ -296,7 +294,6 @@ it.effect("a failed or invalid discount never charges full price and the buyer c
     const { site } = yield* setup();
     yield* saved(site.saveCart(cart));
     const broken = makeCommerce({
-      db: env.DB,
       database,
       discounts: {
         folded: () => {
@@ -305,14 +302,12 @@ it.effect("a failed or invalid discount never charges full price and the buyer c
       },
     });
     const invalid = makeCommerce({
-      db: env.DB,
       database,
       discounts: { folded: () => ({ label: "Group rate", percentOff: 101 }) },
     });
     for (const shop of [broken, invalid])
       expect(yield* shop.site.prepare(owner)).toEqual({ status: "blocked", reason: "hook" });
     const retry = makeCommerce({
-      db: env.DB,
       database,
       discounts: { folded: () => ({ label: "Group rate", percentOff: 15 }) },
     });
@@ -439,7 +434,6 @@ it.effect("a personal discount follows the verified buyer when the listener is s
     const { staff } = yield* setup();
     yield* withAudio(staff);
     const { site } = makeCommerce({
-      db: env.DB,
       database,
       discounts: {
         audio: ({ customerId }) =>
@@ -471,7 +465,6 @@ function pauseDiscount() {
   const calculating = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   const { site } = makeCommerce({
-    db: env.DB,
     database,
     discounts: {
       folded: async () => {

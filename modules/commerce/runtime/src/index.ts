@@ -1,56 +1,49 @@
 import { QuoteSource } from "@pakshi/payment-service";
-import type { Database as Core } from "@pakshi/runtime";
+import type { Database } from "@pakshi/runtime";
 import { CatalogueQuery, type SaveResult } from "@repo/commerce-contract";
+import { sql } from "drizzle-orm";
 import { Effect, Layer, Option, Schema } from "effect";
 
-import * as Inventory from "./balances.js";
 import * as Carts from "./carts.js";
 import * as Catalogue from "./catalogue.js";
 import type { DiscountHook } from "./pricing.js";
 import { purchaseOperations } from "./purchases.js";
 import { reversalOperations } from "./reversals.js";
 import { staffOperations } from "./staff.js";
-import { table, type Database } from "./writes.js";
+import { tables } from "./tables.js";
 
 export type { DiscountHook } from "./pricing.js";
 export type { Settlement } from "./purchases.js";
 export type * from "@repo/commerce-contract/site";
 
 export interface CommerceOptions {
-  readonly db: Database;
-  readonly database: Core["Service"];
+  readonly database: Database["Service"];
   readonly discounts?: Readonly<Record<string, DiscountHook>>;
 }
 
 const query = Schema.decodeUnknownOption(CatalogueQuery, { onExcessProperty: "error" });
 
-export function makeCommerce({ db, database, discounts = {} }: CommerceOptions) {
+export function makeCommerce({ database, discounts = {} }: CommerceOptions) {
   const initialize = () =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        db.batch(
-          [table, ...Catalogue.tables, ...Inventory.tables, ...Carts.tables].map((sql) =>
-            db.prepare(sql),
-          ),
-        ),
-      ),
-    );
+    Effect.forEach(tables, (ddl) => database.run(database.db.run(sql.raw(ddl))), {
+      discard: true,
+    });
   const catalogue = Effect.fnUntraced(function* (input: CatalogueQuery) {
     const data = query(input);
     if (Option.isNone(data)) return null;
-    return yield* Effect.promise(() => Catalogue.catalogue(db, data.value));
+    return yield* Catalogue.catalogue(database, data.value);
   });
 
   return {
     initialize,
-    site: { catalogue, ...Carts.cartOperations(db, new Map(Object.entries(discounts))) },
-    staff: staffOperations(db),
+    site: { catalogue, ...Carts.cartOperations(database, new Map(Object.entries(discounts))) },
+    staff: staffOperations(database),
     ...purchaseOperations(database),
-    ...reversalOperations(db),
+    ...reversalOperations(database),
   };
 }
 
-const saved = Effect.fnUntraced(function* (result: Effect.Effect<SaveResult>) {
+const saved = Effect.fnUntraced(function* (result: Effect.Effect<SaveResult, Error>) {
   const { status } = yield* result;
   if (status !== "saved") return yield* Effect.fail(new Error(status));
 });

@@ -25,7 +25,7 @@ const variants = [
   },
 ] as const;
 
-const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveResult>) {
+const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveResult, Error>) {
   const { status } = yield* effect;
   if (status !== "saved") throw new Error(status);
 });

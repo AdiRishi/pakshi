@@ -1,97 +1,72 @@
-import type { D1Database } from "@cloudflare/workers-types";
 import type { Database, Statement } from "@pakshi/runtime";
-import { BalanceChange, GiftCard, Stock } from "@repo/commerce-contract";
-import { sql } from "drizzle-orm";
-import { Schema } from "effect";
+import { asc, eq, sql } from "drizzle-orm";
+import { Effect } from "effect";
 
-export const tables = [
-  `CREATE TABLE IF NOT EXISTS commerce_stock (
-    variant_id TEXT PRIMARY KEY REFERENCES commerce_variants(id),
-    on_hand INTEGER NOT NULL DEFAULT 0 CHECK (on_hand BETWEEN 0 AND 9007199254740991),
-    held INTEGER NOT NULL DEFAULT 0 CHECK (held BETWEEN 0 AND on_hand),
-    revision TEXT NOT NULL
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_stock_changes (
-    variant_id TEXT NOT NULL REFERENCES commerce_stock(variant_id),
-    revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
-    delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
-    PRIMARY KEY(variant_id,revision)
-  ) STRICT`,
-  `CREATE INDEX IF NOT EXISTS commerce_stock_returns ON commerce_stock_changes(quote_id,variant_id,kind)`,
-  `CREATE TRIGGER IF NOT EXISTS commerce_apply_stock AFTER INSERT ON commerce_stock_changes
-    BEGIN UPDATE commerce_stock SET on_hand=on_hand+NEW.delta, held=held+NEW.held_delta,
-      revision=NEW.revision WHERE variant_id=NEW.variant_id; END`,
-  `CREATE TABLE IF NOT EXISTS commerce_gift_cards (
-    id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, currency TEXT NOT NULL,
-    balance INTEGER NOT NULL DEFAULT 0 CHECK (balance BETWEEN 0 AND 9007199254740991),
-    held INTEGER NOT NULL DEFAULT 0 CHECK (held BETWEEN 0 AND balance),
-    active INTEGER NOT NULL DEFAULT 1, expires_at INTEGER, revision TEXT NOT NULL
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_gift_changes (
-    gift_card_id TEXT NOT NULL REFERENCES commerce_gift_cards(id),
-    revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
-    delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
-    PRIMARY KEY(gift_card_id,revision)
-  ) STRICT`,
-  `CREATE INDEX IF NOT EXISTS commerce_gift_refunds ON commerce_gift_changes(quote_id,kind)`,
-  `CREATE TRIGGER IF NOT EXISTS commerce_apply_gift AFTER INSERT ON commerce_gift_changes
-    BEGIN UPDATE commerce_gift_cards SET balance=balance+NEW.delta, held=held+NEW.held_delta,
-      revision=NEW.revision WHERE id=NEW.gift_card_id; END`,
-];
+import { giftCards, giftChanges, stock, stockChanges } from "./tables.js";
 
-type Client = Pick<D1Database, "prepare" | "batch">;
-const stock = Schema.decodeUnknownSync(Schema.Array(Stock));
-const card = Schema.Struct({ ...GiftCard.fields, active: Schema.BooleanFromBit });
-const giftCards = Schema.decodeUnknownSync(Schema.Array(card));
-const giftCard = Schema.decodeUnknownSync(Schema.NullOr(card));
-const changes = Schema.decodeUnknownSync(Schema.Array(BalanceChange));
-const cards = `SELECT id,currency,balance,held,balance-held AS available,
-  active,expires_at AS expiresAt,revision FROM commerce_gift_cards`;
+type Core = Database["Service"];
 
-export async function balances(db: Client) {
-  const [units, credit] = await db.batch([
-    db.prepare(`SELECT variant_id AS variantId,on_hand AS onHand,held,on_hand-held AS available,revision
-      FROM commerce_stock ORDER BY variant_id`),
-    db.prepare(cards + " ORDER BY id"),
+const cards = ({ db }: Core) =>
+  db
+    .select({
+      id: giftCards.id,
+      currency: giftCards.currency,
+      balance: giftCards.balance,
+      held: giftCards.held,
+      available: sql<number>`${giftCards.balance}-${giftCards.held}`.as("available"),
+      active: giftCards.active,
+      expiresAt: giftCards.expiresAt,
+      revision: giftCards.revision,
+    })
+    .from(giftCards);
+
+export const balances = Effect.fnUntraced(function* (database: Core) {
+  const { db, batch } = database;
+  const [units, credit] = yield* batch([
+    db
+      .select({
+        variantId: stock.variantId,
+        onHand: stock.onHand,
+        held: stock.held,
+        available: sql<number>`${stock.onHand}-${stock.held}`.as("available"),
+        revision: stock.revision,
+      })
+      .from(stock)
+      .orderBy(asc(stock.variantId)),
+    cards(database).orderBy(asc(giftCards.id)),
   ]);
-  return { stock: stock(units?.results), giftCards: giftCards(credit?.results) };
-}
+  return { stock: units, giftCards: credit };
+});
 
-export async function findCard(db: Client, hash: string) {
-  return giftCard(
-    await db
-      .prepare(cards + " WHERE code_hash=?")
-      .bind(hash)
-      .first(),
-  );
-}
+export const findCard = Effect.fnUntraced(function* (database: Core, hash: string) {
+  const [card] = yield* database.run(cards(database).where(eq(giftCards.codeHash, hash)));
+  return card ?? null;
+});
 
-const history =
-  "SELECT kind,reason,quote_id AS quoteId,delta,held_delta AS heldDelta,created_at AS createdAt";
-export async function stockChanges(db: Client, id: string) {
-  return changes(
-    (
-      await db
-        .prepare(history + " FROM commerce_stock_changes WHERE variant_id=? ORDER BY rowid DESC")
-        .bind(id)
-        .all()
-    ).results,
+/** The newest change first. */
+const history = (
+  { db }: Core,
+  { kind, reason, quoteId, delta, heldDelta, createdAt }: typeof stockChanges | typeof giftChanges,
+) => db.select({ kind, reason, quoteId, delta, heldDelta, createdAt });
+
+export const stockHistory = (database: Core, variantId: string) =>
+  database.run(
+    history(database, stockChanges)
+      .from(stockChanges)
+      .where(eq(stockChanges.variantId, variantId))
+      .orderBy(sql`rowid DESC`),
   );
-}
-export async function giftChanges(db: Client, id: string) {
-  return changes(
-    (
-      await db
-        .prepare(history + " FROM commerce_gift_changes WHERE gift_card_id=? ORDER BY rowid DESC")
-        .bind(id)
-        .all()
-    ).results,
+export const giftHistory = (database: Core, giftCardId: string) =>
+  database.run(
+    history(database, giftChanges)
+      .from(giftChanges)
+      .where(eq(giftChanges.giftCardId, giftCardId))
+      .orderBy(sql`rowid DESC`),
   );
-}
 
 /** Moves the stock and gift credit of the purchase that this transition changed, if any. */
 export function movements(
-  { db }: Database["Service"],
+  { db }: Core,
   transition: string,
   kind: "hold" | "sale" | "release",
   now: number,
