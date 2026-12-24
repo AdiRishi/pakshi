@@ -174,7 +174,7 @@ export function attachChecks(target: Target, scriptName: string) {
       yield* Cloudflare.Queues.Consumer("check", {
         queueId,
         scriptName,
-        settings: { batchSize: 1, maxRetries: 0 },
+        settings: { batchSize: 100, maxWaitTimeMs: 1000, maxRetries: 0 },
       });
     }),
   );

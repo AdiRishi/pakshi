@@ -168,21 +168,27 @@ it("answers whether the person who started a job may still do it", async () => {
   expect(await may("walks")).toEqual(["operator:sam"]);
 });
 
-it("asks each live project to do its due work with a message of its own", async () => {
+it("checks every live project, also while another one hangs or fails", async () => {
+  await env.ROUTES.put(routeKey("broken"), JSON.stringify(release("broken")));
   const drained: string[] = [];
+  const hanging = Promise.withResolvers<void>();
   const { bindings, checks } = installation((name) => ({
     async drain() {
-      if (name.startsWith("walks")) throw new Error("The database is overloaded.");
+      if (name.startsWith("broken")) throw new Error("The database is overloaded.");
+      if (name.startsWith("rides")) await hanging.promise;
       drained.push(name);
     },
   }));
   await background.scheduled(createScheduledController(), bindings);
-  expect(checks.toSorted()).toEqual(["rides", "walks"]);
-  const check = (project: string) =>
-    background.queue(batchOf("club-checks", [{ project }]).batch, bindings);
-  await expect(check("walks")).rejects.toThrow("overloaded");
-  await check("rides");
-  expect(drained).toEqual(["rides-runtime-000000000001"]);
+  expect(checks.toSorted()).toEqual(["broken", "rides", "walks"]);
+  const { batch } = batchOf(
+    "club-checks",
+    ["rides", "broken", "walks"].map((project) => ({ project })),
+  );
+  const checking = background.queue(batch, bindings);
+  await expect.poll(() => drained).toEqual(["walks-runtime-000000000001"]);
+  hanging.resolve();
+  await checking;
 });
 
 it("passes a provider's notice to the live release of the project in the address", async () => {

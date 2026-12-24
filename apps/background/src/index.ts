@@ -65,12 +65,26 @@ async function runJobs(batch: MessageBatch<JobMessage>, env: Bindings) {
   });
 }
 
-/** Cloudflare drops a check that fails, because the next one comes within a minute. */
+const checkTime = 30_000;
+
+/**
+ * Starts every check at once, and waits for none longer than that. One that fails is not repeated,
+ * because the next one comes within a minute.
+ */
 async function runChecks({ messages }: MessageBatch<Check>, env: Bindings) {
-  for (const { body } of messages) {
-    const route = await readRoute(env.ROUTES, body.project);
-    if (route) await env.RUNTIMES.get(route.runtime).drain();
+  async function check(project: string) {
+    const route = await readRoute(env.ROUTES, project);
+    if (!route) return;
+    const late = scheduler.wait(checkTime).then(() => {
+      throw new Error("It took too long.");
+    });
+    await Promise.race([env.RUNTIMES.get(route.runtime).drain(), late]);
   }
+  await Promise.all(
+    messages.map(({ body: { project } }) =>
+      check(project).catch((error) => console.error(`The check of ${project}: ${String(error)}`)),
+    ),
+  );
 }
 
 type Batch = MessageBatch<JobMessage> | MessageBatch<Check>;
@@ -80,7 +94,6 @@ const isChecks = (batch: Batch, { INSTALLATION }: Bindings): batch is MessageBat
 
 export default {
   fetch: webhook,
-  /** A slow or broken project only delays its own message. */
   async scheduled(_event: ScheduledController, { ROUTES, CHECKS }: Bindings) {
     for await (const projects of deployedProjects(ROUTES))
       await CHECKS.sendBatch(projects.map((project) => ({ body: { project } })));
