@@ -5,8 +5,8 @@ import type { ModuleOperations } from "@repo/media-contract/staff";
 import type { Json } from "@repo/protocol";
 import { openRelease, type JobMessage } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
-import { eq, exists } from "drizzle-orm";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { and, eq, exists } from "drizzle-orm";
+import { integer, sqliteTable, text, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -22,25 +22,44 @@ declare global {
   }
 }
 
-const pinned = sqliteTable("posters_pinned", { image: text("image").notNull() });
+const pinned = sqliteTable("posters_pinned", {
+  image: text("image").notNull(),
+  /** Not hanging yet, so nobody outside may see it. */
+  planned: integer("planned", { mode: "boolean" }).notNull(),
+});
 
 /** Another module, whose posters make an image public for as long as they hang. */
 const posters = defineModule({
   name: "posters",
   options: Schema.Struct({}),
   needs: [Media],
-  migrations: [["CREATE TABLE posters_pinned (image TEXT NOT NULL) STRICT"]],
+  migrations: [
+    ["CREATE TABLE posters_pinned (image TEXT NOT NULL, planned INTEGER NOT NULL) STRICT"],
+  ],
   make: Effect.fnUntraced(function* () {
     const { db, run } = yield* Database;
-    const { showWhile } = yield* Media;
-    showWhile((image) =>
-      exists(db.select({ image: pinned.image }).from(pinned).where(eq(pinned.image, image))),
-    );
+    const media = yield* Media;
+    const holds = (image: SQLiteColumn, planned: boolean) =>
+      exists(
+        db
+          .select({ image: pinned.image })
+          .from(pinned)
+          .where(and(eq(pinned.image, image), eq(pinned.planned, planned))),
+      );
+    media.uses({
+      public: (image) => holds(image, false),
+      needed: (image) => holds(image, true),
+      find: () =>
+        Effect.succeed([{ label: "Posters", title: "Regatta", open: "/posters/regatta" }]),
+    });
+    const pin = (planned: boolean) =>
+      operation(Schema.String, Schema.Null, (image) =>
+        Effect.as(run(db.insert(pinned).values({ image, planned })), null),
+      );
     return {
       site: {
-        pin: operation(Schema.String, Schema.Null, (image) =>
-          Effect.as(run(db.insert(pinned).values({ image })), null),
-        ),
+        pin: pin(false),
+        plan: pin(true),
         unpin: operation(Schema.String, Schema.Null, (image) =>
           Effect.as(run(db.delete(pinned).where(eq(pinned.image, image))), null),
         ),
@@ -153,6 +172,7 @@ export async function open(images: ImagesBinding = env.IMAGES) {
         release.request("media", new Request(`https://runtime/${id}/${size}`, { headers }), visit),
       ),
     pin: (id: string) => invoke("posters", "pin", id),
+    plan: (id: string) => invoke("posters", "plan", id),
     unpin: (id: string) => invoke("posters", "unpin", id),
   };
 }

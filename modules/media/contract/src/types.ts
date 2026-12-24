@@ -1,3 +1,5 @@
+import type { Label } from "@repo/fields/site";
+
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type MediaSize = "small" | "large";
 
@@ -57,6 +59,23 @@ export type MediaUpdate = {
 export type MediaUpdated =
   | { readonly status: "saved"; readonly image: MediaAsset }
   | { readonly status: "conflict" };
+
+export type MediaDelete = Pick<MediaUpdate, "id" | "version">;
+
+/** A place that needs an image, such as the draft of an entry. */
+export type ImageUse = {
+  /** What kind of thing it is, such as the name of its collection. */
+  readonly label: Label;
+  /** Empty if it has none. */
+  readonly title: string;
+  /** Studio's address for it. */
+  readonly open: string;
+};
+
+export type MediaDeleted =
+  | { readonly status: "deleted" | "missing" | "conflict" }
+  /** Nothing was deleted. `by` names up to ten of the places that need the image. */
+  | { readonly status: "used"; readonly by: readonly ImageUse[] };
 
 export type MediaUpload = {
   /** A still JPEG, PNG or WebP image. */

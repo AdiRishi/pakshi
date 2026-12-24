@@ -8,6 +8,7 @@ import {
   type RuntimeModule,
   type StaffMember,
   type StaffOperation,
+  type StaffRequest,
   type StudioEntry as Declared,
   type StudioGroup,
   type StudioPage,
@@ -36,14 +37,18 @@ export interface Place {
 const addressOf = ({ module, item }: Owned) =>
   item.type === "page" ? `/pages/${module}/${item.name}` : item.address;
 
-/** The operations of a module's pages, by the names the router looks up. */
-export function pageOperations(studio: readonly Declared[]) {
-  const operations: Record<string, StaffOperation> = {};
-  for (const entry of studio.flatMap((item) => (item.type === "group" ? item.entries : [item])))
-    if (entry.type === "page")
-      for (const [name, operation] of Object.entries(entry.operations))
-        operations[`${entry.name}.${name}`] = operation;
-  return operations;
+/** What a module's pages answer, by the names the router looks up. */
+export function pageHandlers(studio: readonly Declared[]) {
+  const staff: Record<string, StaffOperation> = {};
+  const staffHttp: Record<string, StaffRequest> = {};
+  for (const entry of studio.flatMap((item) => (item.type === "group" ? item.entries : [item]))) {
+    if (entry.type !== "page") continue;
+    for (const [name, operation] of Object.entries(entry.operations))
+      staff[`${entry.name}.${name}`] = operation;
+    for (const [name, download] of Object.entries(entry.downloads))
+      staffHttp[`${entry.name}.${name}`] = download;
+  }
+  return { staff, staffHttp };
 }
 
 const decodeEntry = Schema.decodeUnknownEffect(StudioEntry);

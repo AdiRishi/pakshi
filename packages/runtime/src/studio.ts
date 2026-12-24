@@ -12,6 +12,7 @@ import {
   CreateInput,
   DeleteInput,
   DeleteResult,
+  ExportQuery,
   PageQuery,
   RowPage,
   SaveResult,
@@ -22,9 +23,17 @@ import {
 import type * as Studio from "@repo/studio-contract/site";
 import * as Effect from "effect/Effect";
 
-import { InvalidInput } from "./input.js";
+import { exportRows } from "./export.js";
+import { decodeQuery, InvalidInput } from "./input.js";
 import type { InvocationServices } from "./invocation.js";
-import { staffOperation, type Allowed, type Named, type StaffOperation } from "./operation.js";
+import {
+  staffOperation,
+  staffRequest,
+  type Allowed,
+  type Named,
+  type StaffOperation,
+  type StaffRequest,
+} from "./operation.js";
 
 type Work<A> = Effect.Effect<A, Error, InvocationServices>;
 type Run<Input, Output> = (input: Input) => Work<Output>;
@@ -96,7 +105,10 @@ export interface PageDefinition<
   readonly sorts?: readonly ((keyof F & string) | "createdAt" | "updatedAt")[];
   /** The order of the list until staff choose another. Name one of `sorts`. */
   readonly orderBy?: Studio.PageEntry["orderBy"];
-  /** Returns at most `limit` rows and where to read on. Undeclared fields stay behind. */
+  /**
+   * Returns at most `limit` rows and where to read on. Undeclared fields stay behind. Studio also
+   * reads it from start to end for a CSV file, with a `limit` of up to 250.
+   */
   readonly list: Run<ListQuery, Studio.RowPage>;
   /** Names the rows that reference fields point at. A page without such fields needs none. */
   readonly titles?: Run<Studio.TitlesQuery, readonly Studio.Title[]>;
@@ -133,6 +145,8 @@ export interface StudioPage<Permission extends string = string> extends Shown<Pe
   readonly actions: readonly Studio.PageAction[];
   /** The Runtime serves each at `/api/<module>/<page>.<operation>`. */
   readonly operations: Readonly<Record<string, StaffOperation<Permission>>>;
+  /** The same, for what a browser downloads. */
+  readonly downloads: Readonly<Record<string, StaffRequest<Permission>>>;
 }
 
 export interface StudioGroup<Permission extends string = string> {
@@ -183,6 +197,7 @@ export function pageByOffset(
   });
 }
 
+const decodeExport = decodeQuery(ExportQuery);
 const pageSize = 25;
 const rowDetails = ["id", "version", "createdAt", "updatedAt"];
 
@@ -271,27 +286,25 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
   const update = definition.update && guard(definition.update, permission);
   const remove = definition.delete && guard(definition.delete, permission);
   const actions = Object.entries(definition.actions ?? {});
+  const read = Effect.fnUntraced(function* (query: ListQuery) {
+    const { where = {}, orderBy = usual ?? {}, limit } = query;
+    yield* refuseUnknown(Object.keys(where), filters, "filter by");
+    yield* refuseUnknown(Object.keys(orderBy), sorts, "order by");
+    const { items, nextCursor } = yield* list({ ...query, orderBy });
+    if (items.length > limit)
+      return yield* Effect.fail(
+        new Error(
+          `The list of ${name} returned ${items.length} rows. Return at most \`limit\` and a \`nextCursor\`.`,
+        ),
+      );
+    return { items: items.map((row) => shownRow(shown, row)), nextCursor };
+  });
   const operations = {
     list: staffOperation({
       permission,
       input: PageQuery,
       output: RowPage,
-      run: Effect.fnUntraced(function* (query) {
-        const { where = {}, orderBy = usual ?? {}, limit = pageSize } = query;
-        yield* refuseUnknown(Object.keys(where), filters, "filter by");
-        yield* refuseUnknown(Object.keys(orderBy), sorts, "order by");
-        const { items, nextCursor } = yield* list({ ...query, orderBy, limit });
-        if (items.length > limit)
-          return yield* Effect.fail(
-            new Error(
-              `The list of ${name} returned ${items.length} rows. Return at most \`limit\` and a \`nextCursor\`.`,
-            ),
-          );
-        return {
-          items: items.map((row) => shownRow(shown, row)),
-          nextCursor,
-        };
-      }),
+      run: ({ limit = pageSize, ...query }) => read({ ...query, limit }),
     }),
     ...(titles && {
       titles: staffOperation({ permission, input: TitlesQuery, output: Titles, run: titles }),
@@ -339,6 +352,24 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     ),
   };
 
+  const downloads = {
+    export: staffRequest({
+      permission,
+      run: Effect.fnUntraced(function* (request) {
+        const { language, timeZone, ...query } = yield* decodeExport(request);
+        return yield* exportRows(
+          {
+            name,
+            fields,
+            list: (part) => read({ ...query, ...part }),
+            ...(titles && { titles }),
+          },
+          { language, timeZone },
+        );
+      }),
+    }),
+  };
+
   const { label, icon, empty } = definition;
   const confirmDelete = definition.delete?.confirm;
   return {
@@ -363,5 +394,6 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
       ...(when && { when }),
     })),
     operations,
+    downloads,
   };
 }

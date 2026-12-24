@@ -6,8 +6,10 @@ const image = { type: "media" } as const;
 const collections = {
   walks: {
     fields: {
+      title: { type: "text" },
       note: { type: "text" },
       map: image,
+      poster: { ...image, localized: true },
       body: { type: "blocks", blocks: { stop: { details: { type: "group", fields: { image } } } } },
     },
   },
@@ -49,4 +51,58 @@ it("shows a draft's own images in its preview without making them public", async
     [included]: { src: expect.stringMatching(/^data:image\/webp;base64,/u), alt: "Harbour" },
   });
   expect((await site.readImage(included)).status).toBe(404);
+});
+
+it("keeps an image that a draft, a schedule or a live page needs, and says where it is", async () => {
+  const photo = await site.upload();
+  const body = [{ type: "stop", data: { details: { image: photo } } }];
+  const live = await publishNew(site, "walks", { title: "Loop", body });
+  await saved(site.save("walks", { ...live, data: { title: "Loop" } }));
+  const planned = await saved(
+    site.save("walks", { locale: "en", data: { title: "Quay", map: photo } }),
+  );
+  const at = Date.now() + 60_000;
+  const scheduled = await saved(site.schedule("walks", { ...planned, at }));
+  await saved(site.save("walks", { ...scheduled, data: { title: "Quay" } }));
+  const pier = await saved(site.save("walks", { locale: "en", data: { title: "Pier" } }));
+  const french = await site.draft("walks", pier.id, "fr");
+  assert(french);
+  await saved(site.save("walks", { ...french, data: { title: "Pier", poster: photo } }));
+
+  const result = await site.deleteImage(photo);
+  assert(result.status === "used");
+  const place = (title: string, id: string, locale: string) => ({
+    label: "Walks",
+    title,
+    open: `/content/walks/${id}?locale=${locale}`,
+  });
+  expect(result.by.toSorted((a, b) => (a.title < b.title ? -1 : 1))).toEqual([
+    place("Loop", live.id, "en"),
+    place("Pier", pier.id, "fr"),
+    place("Quay", planned.id, "en"),
+  ]);
+  expect(await site.shownImages([photo])).toEqual([photo]);
+});
+
+it("deletes an image that only the history shows, and restores the rest of that revision", async () => {
+  const [photo, other] = [await site.upload(), await site.upload()];
+  const stop = (image: string) => ({ type: "stop", data: { details: { image } } });
+  const data = { title: "Loop", map: photo, body: [stop(photo), stop(other)] };
+  const first = await saved(site.save("walks", { locale: "en", data }));
+  const edited = await saved(site.save("walks", { ...first, data: { title: "Ring" } }));
+  expect(await site.deleteImage(photo)).toEqual({ status: "deleted" });
+  expect(await site.save("walks", { ...edited, data: { map: photo } })).toEqual({
+    status: "invalid",
+    errors: { map: "media" },
+  });
+
+  const revision = (await site.history("walks", first.id)).at(-1);
+  assert(revision);
+  const restored = await saved(site.restore("walks", { ...edited, revision: revision.id }));
+  expect(restored.data).toMatchObject({
+    title: "Loop",
+    body: [{ data: { details: {} } }, { data: { details: { image: other } } }],
+  });
+  expect(restored.data).not.toHaveProperty("map");
+  expect(JSON.stringify(restored.data)).not.toContain(photo);
 });

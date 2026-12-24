@@ -2,6 +2,7 @@ import type {
   Fields,
   Filters,
   Label,
+  OrderBy,
   Problems,
   UniqueRule,
   Value,
@@ -55,7 +56,7 @@ export type CountInput = {
 };
 
 export type ListInput = CountInput & {
-  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly orderBy?: OrderBy;
   readonly include?: readonly string[];
   readonly limit?: number;
   readonly cursor?: string;

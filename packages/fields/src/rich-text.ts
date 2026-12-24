@@ -67,10 +67,13 @@ const blockNode = Schema.Union([
   Schema.Struct({ type: Schema.Literal("horizontalRule") }),
 ]);
 
-const decode = Schema.decodeUnknownOption(
-  Schema.Struct({ type: Schema.Literal("doc"), content: Schema.NonEmptyArray(block) }),
-  { onExcessProperty: "error" },
-);
+const document = Schema.Struct({
+  type: Schema.Literal("doc"),
+  content: Schema.NonEmptyArray(block),
+});
+const decode = Schema.decodeUnknownOption(document, { onExcessProperty: "error" });
+/** Reads the value of a `richText` field that has been checked before. */
+export const richTextIn = Schema.decodeUnknownSync(document);
 
 function hasText(node: Node): boolean {
   return Boolean(node.text?.trim() || node.content?.some(hasText));

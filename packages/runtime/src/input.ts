@@ -43,3 +43,9 @@ export function decodeInput<Input>(schema: Schema.Decoder<Input>) {
   return (value: Json | Parts): Effect.Effect<Input, InvalidInput> =>
     Effect.mapError(decode(value), ({ issue }) => new InvalidInput({ message: describe(issue) }));
 }
+
+/** Reads the JSON in a download's `query` parameter, and checks it like any other input. */
+export function decodeQuery<Input>(schema: Schema.Codec<Input, Json>) {
+  const decode = decodeInput(Schema.fromJsonString(schema));
+  return (request: Request) => decode(new URL(request.url).searchParams.get("query") ?? "");
+}

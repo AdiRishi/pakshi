@@ -13,6 +13,7 @@ export const label = Schema.optionalKey(Label);
 const options = {
   key: Schema.optionalKey(Schema.NonEmptyString),
   label,
+  description: label,
   required: flag,
   unique: flag,
   localized: flag,
@@ -21,6 +22,7 @@ const options = {
 };
 const plain = Schema.optionalKey(Schema.String);
 const amount = Schema.optionalKey(Schema.Finite);
+const length = Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0)));
 const choices = Schema.NonEmptyArray(Schema.NonEmptyString).check(Schema.isUnique());
 const select = { type: Schema.Literal("select"), options: choices };
 const item = Schema.Union([
@@ -34,16 +36,37 @@ export const Fields = Schema.Record(
 ).check(Schema.isBetweenProperties(1, 80));
 
 export const Field = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag, default: plain }),
-  Schema.Struct({ type: Schema.Literals(["integer", "number"]), ...options, default: amount }),
+  Schema.Struct({
+    type: Schema.Literal("text"),
+    ...options,
+    multiline: flag,
+    minLength: length,
+    maxLength: length,
+    default: plain,
+  }),
+  Schema.Struct({
+    type: Schema.Literals(["integer", "number"]),
+    ...options,
+    min: amount,
+    max: amount,
+    default: amount,
+  }),
   Schema.Struct({ type: Schema.Literal("boolean"), ...options, default: flag }),
-  Schema.Struct({ type: Schema.Literals(["date", "datetime"]), ...options, default: plain }),
+  Schema.Struct({
+    type: Schema.Literals(["date", "datetime"]),
+    ...options,
+    min: plain,
+    max: plain,
+    default: plain,
+  }),
   Schema.Struct({ type: Schema.Literals(["media", "richText"]), ...options }),
   Schema.Struct({ ...options, ...select, default: plain }),
   Schema.Struct({
     type: Schema.Literal("money"),
     ...options,
     currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
+    min: amount,
+    max: amount,
     default: amount,
   }),
   Schema.Struct({
@@ -69,6 +92,29 @@ export const When = Schema.Record(
   Schema.String,
   Schema.Union([scalar, Schema.Record(Schema.String, Schema.Boolean)]),
 ).check(Schema.isMinProperties(1)) satisfies Schema.Codec<Query.When>;
+
+const bound = Schema.optionalKey(scalar);
+export const Filters = Schema.Record(
+  Schema.String,
+  Schema.NullOr(
+    Schema.Union([
+      scalar,
+      Schema.Struct({
+        gt: bound,
+        gte: bound,
+        lt: bound,
+        lte: bound,
+        in: Schema.optionalKey(Schema.Array(scalar)),
+        contains: Schema.optionalKey(Schema.NonEmptyString),
+        empty: Schema.optionalKey(Schema.Literal(true)),
+      }).check(Schema.isMinProperties(1)),
+    ]),
+  ),
+).check(Schema.isMaxProperties(15)) satisfies Schema.Codec<Query.Filters>;
+
+export const OrderBy = Schema.Record(Schema.String, Schema.Literals(["asc", "desc"])).check(
+  Schema.isMaxProperties(5),
+) satisfies Schema.Codec<Query.OrderBy>;
 
 /** Groups of field names that share an index or a rule. */
 export const FieldGroups = Schema.Array(

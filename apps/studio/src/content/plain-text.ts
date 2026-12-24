@@ -1,10 +1,10 @@
+import { richTextToPlain } from "@repo/fields/site";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { useClock, type Clock } from "../clock.ts";
 import { formatDate, formatMoment } from "../format.ts";
 import { formatMoney, parseMoney } from "../money.ts";
-import { richTextToPlain } from "./document.ts";
 import { fieldLabel } from "./entries.ts";
 import type { Input, Inputs } from "./inputs.ts";
 

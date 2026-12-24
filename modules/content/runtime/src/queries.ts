@@ -11,7 +11,7 @@ import {
 } from "@repo/collections";
 import type { ContentOptions, Entry, Page, PublishedEntries, Query } from "@repo/content-contract";
 import { titleField, type Value } from "@repo/fields";
-import { and, desc, eq, exists, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, notExists, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -69,31 +69,21 @@ export function openQueries(
     );
   }
 
-  /** A filter must not find an entry through a reference that visitors cannot see. */
-  const referencesVisible = Effect.fnUntraced(function* (
-    { fields, collection }: Live,
-    where: NonNullable<Query["where"]>,
-    shown: readonly string[],
-  ) {
-    const conditions: SQL[] = [];
-    for (const [name, value] of Object.entries(where)) {
-      const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
-      if (field?.type !== "reference") continue;
-      if (!Predicate.isString(value))
-        return yield* invalid(`Filter ${collection}.${name} by the ID of one entry.`);
-      const other = yield* find(field.collection);
-      const target = alias(other.table, "target");
-      conditions.push(
-        exists(
-          db
-            .select({ found: sql`1` })
-            .from(target)
-            .where(and(eq(target._entry, value), visible(other, target, shown))),
-        ),
-      );
-    }
-    return and(...conditions);
-  });
+  /**
+   * Whether visitors can see the entry behind a reference. A filter must not find anything through
+   * one they cannot see.
+   */
+  const leadsFor = (shown: readonly string[]) => (collection: string, id: SQLWrapper) => {
+    const other = tables.get(collection);
+    if (!other) return sql`0`;
+    const target = alias(other.table, "target");
+    return exists(
+      db
+        .select({ found: sql`1` })
+        .from(target)
+        .where(and(eq(target._entry, id), visible(other, target, shown))),
+    );
+  };
 
   const toEntries = Effect.fnUntraced(function* (target: Live, rows: readonly Row[]) {
     const { fields = {} } = collections[target.collection] ?? {};
@@ -174,7 +164,7 @@ export function openQueries(
 
   const list = Effect.fnUntraced(function* (
     collection: string,
-    { locale, fallback, where = {}, orderBy = {}, include, limit = 25, cursor }: Query,
+    { locale, fallback, where, orderBy = {}, include, limit = 25, cursor }: Query,
   ): Effect.fn.Return<Page, Error> {
     const target = yield* find(collection);
     yield* checkIncludes(target, include);
@@ -183,6 +173,7 @@ export function openQueries(
     const source = {
       target,
       system: { id: { column: table._entry, field: { type: "text" } } },
+      leads: leadsFor(shown),
     } as const;
     const matches = yield* filterBy(database, source, where);
     for (const name of Object.keys(orderBy))
@@ -191,7 +182,6 @@ export function openQueries(
         return yield* invalid(`Cannot sort by ${collection}.${name}.`);
     const order = yield* ordering(source, orderBy);
     const query = [collection, shown, sorted(where), Object.entries(orderBy)];
-    const reachable = yield* referencesVisible(target, where, shown);
     const { rows, nextCursor } = yield* readPage(
       database,
       { order, query, cursor, limit },
@@ -199,7 +189,7 @@ export function openQueries(
         db
           .select()
           .from(table)
-          .where(and(visible(target, table, shown), matches, reachable, part.where))
+          .where(and(visible(target, table, shown), matches, part.where))
           .orderBy(...part.orderBy)
           .limit(part.limit),
       (row) => ({ ...row, id: row._entry }),

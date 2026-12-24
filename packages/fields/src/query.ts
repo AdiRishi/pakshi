@@ -16,6 +16,8 @@ export type Comparison = {
 /** `null` finds records whose value was never set or was cleared. */
 export type Filters = Readonly<Record<string, Scalar | null | Comparison>>;
 
+export type OrderBy = Readonly<Record<string, "asc" | "desc">>;
+
 /** Matches records that meet every condition. A select says yes or no for each option. */
 export type When = Readonly<Record<string, Scalar | Readonly<Record<string, boolean>>>>;
 

@@ -12,6 +12,7 @@ export const en = {
     clearSearch: "Clear search",
     yes: "Yes",
     no: "No",
+    export: "Download as CSV",
   },
   error: {
     network: "Studio couldn't reach the server. Check your connection and try again.",
@@ -694,6 +695,17 @@ export const en = {
     theirsBlank: "They cleared this. Saving keeps yours.",
     missing: "This image doesn't exist",
     missingHelp: "The link may be incomplete.",
+    delete: {
+      action: "Delete image",
+      title: "Delete “{{name}}”?",
+      help: "This deletes the image and all its sizes for good. You can't undo it. Older backups may still contain it.",
+      confirm: "Delete permanently",
+      done: "Image deleted",
+      conflict: "Someone else changed this image. Close it, open it again and check it first.",
+      refused: "This image is still in use",
+      used: "Replace or remove it in these places first. A draft or a scheduled publication counts too. If the site shows it, publish the change.",
+      more: "There may be more. Change these, then try again to see the rest.",
+    },
   },
   orders: {
     title: "Orders",
@@ -1580,5 +1592,15 @@ export const en = {
     removeTitle: "Remove {{name}} from the team?",
     removeHelp: "They lose access to Studio immediately.",
     removed: "{{name}} was removed",
+  },
+  limit: {
+    min: "Enter {{limit}} or more.",
+    max: "Enter {{limit}} or less.",
+    minTime: "Choose {{limit}} or later.",
+    maxTime: "Choose {{limit}} or earlier.",
+    minLength_one: "Write at least {{count}} character.",
+    minLength_other: "Write at least {{count}} characters.",
+    maxLength_one: "Shorten this to {{count}} character.",
+    maxLength_other: "Shorten this to {{count}} characters.",
   },
 };

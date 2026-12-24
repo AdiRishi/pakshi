@@ -16,6 +16,7 @@ description: "Choose a photo for a walk, review it privately, and control when v
 | Caller | Access |
 | --- | --- |
 | Staff with `media.manage` | Upload, search, organise, download originals, edit descriptions, archive and restore. |
+| Staff with `media.delete` | [Delete an image](#delete-an-image) that nothing uses. |
 | Staff with `media.browse` | Search the library and open its images, including originals. `content.edit` and `content.publish` include this, so editors can select existing images. |
 | A draft preview | Small copies of the images referenced by that draft. The site receives them with the single-use preview response. |
 | A public page | Resized copies and public metadata while at least one published entry references the image. |
@@ -24,9 +25,17 @@ description: "Choose a photo for a walk, review it privately, and control when v
 
 The Runtime checks each request against live references, so the image URL returns 404 on the first request after the last one goes. A browser keeps its copy but asks each time whether it may still show it. If it may, the answer is a 304 without the file. A page that is already open keeps showing the image, and Pakshi cannot recall a copy that a visitor saved.
 
+## Delete an image
+
+Open the image under **Images** and choose **Delete image**. The Runtime deletes the original and its copies from the bucket, and nothing brings them back except a [backup](/operations/recovery). If the bucket can't be reached, the image is gone from the library at once and the Runtime tries the files again within an hour.
+
+Studio refuses while something needs the image, and lists up to ten places with a link to each. An entry needs it in a draft, in a scheduled publication or on the site, in any language. Take it out there and publish the change first.
+
+The history of an entry doesn't count. If staff restore an older revision that had the image, that field comes back empty.
+
 ## Files and storage
 
-Images are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Pakshi retains archived files so editors can restore older revisions. The Runtime cleans up uploads that stopped partway after 24 hours, and never shows them before that.
+Images are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Archived files stay until someone deletes them, so editors can restore older revisions. The Runtime cleans up uploads that stopped partway after 24 hours, and never shows them before that.
 
 The original must be a still JPEG, PNG or WebP image of at most 8 MiB and 24 million pixels, with no side over 12,000 pixels. The Runtime reads the real file type and size from its contents.
 

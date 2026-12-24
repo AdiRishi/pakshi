@@ -1,7 +1,7 @@
 import type { MediaAsset } from "@pakshi/staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, Download } from "lucide-react";
+import { Archive, ArchiveRestore, Download, Trash2 } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -16,6 +16,7 @@ import { toasts } from "../components/toasts.tsx";
 import { formatBytes } from "../format.ts";
 import { useSession } from "../session.ts";
 import { imageQuery, imageUrl, refreshImages, rememberImage } from "./data.ts";
+import { DeleteDialog } from "./delete-dialog.tsx";
 import { FolderField } from "./folder-field.tsx";
 import { cleanFolder, folderLabel } from "./folders.ts";
 import { Photo } from "./photo.tsx";
@@ -67,7 +68,9 @@ interface DetailsProps {
 function Details({ asset, onClose }: DetailsProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const canManage = can(useSession(), "media.manage");
+  const session = useSession();
+  const canManage = can(session, "media.manage");
+  const [deleting, setDeleting] = useState(false);
   const [base, setBase] = useState(asset);
   const [edits, setEdits] = useState<Partial<Text>>({});
   /** What a colleague changed since these details were opened. */
@@ -203,6 +206,13 @@ function Details({ asset, onClose }: DetailsProps) {
           </dl>
         )}
         <File asset={base} />
+        {can(session, "media.delete") && (
+          <div>
+            <Button icon={<Trash2 aria-hidden />} onClick={() => setDeleting(true)}>
+              {t("images.delete.action")}
+            </Button>
+          </div>
+        )}
         <div className="mt-auto">
           <DialogActions>
             {canManage && (
@@ -232,6 +242,13 @@ function Details({ asset, onClose }: DetailsProps) {
         </div>
       </div>
       <LeaveGuard dirty={dirty} help={t("images.leaveHelp")} />
+      {deleting && (
+        <DeleteDialog
+          asset={base}
+          onDeleted={() => onClose(true)}
+          onClose={() => setDeleting(false)}
+        />
+      )}
     </form>
   );
 }

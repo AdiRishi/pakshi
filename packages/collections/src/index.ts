@@ -6,7 +6,6 @@ export {
   readPage,
   sorted,
   valuesOf,
-  type OrderBy,
   type Queryable,
 } from "./queries.js";
 export {

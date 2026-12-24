@@ -34,13 +34,13 @@ export function contentClient(
         : result;
     };
     async function list(query: Request = {}) {
-      const input = { collection, query: encodeQuery(query) };
+      const input = { collection, query: encodeQuery(collection, query) };
       const page = await connection.invoke<Page>("list", input);
       return { ...page, items: page.items.map((entry) => decodeEntry(collections, entry)) };
     }
     return {
       async get(id: string, query: Request = {}) {
-        const input = { collection, id, query: encodeQuery(query) };
+        const input = { collection, id, query: encodeQuery(collection, query) };
         const entry = await connection.invoke<Entry | null>("get", input);
         return entry && decodeEntry(collections, entry);
       },

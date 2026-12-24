@@ -16,6 +16,7 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@repo/fields": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

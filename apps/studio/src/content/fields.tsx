@@ -9,6 +9,7 @@ import { Select } from "../components/select.tsx";
 import { useTimeZoneNote } from "../components/time-zone-note.tsx";
 import { UnitField } from "../components/unit-field.tsx";
 import { fromLocalInput, toLocalInput } from "../format.ts";
+import { readLabel } from "../i18n/index.ts";
 import { BlocksField } from "./blocks-field.tsx";
 import { fieldLabel } from "./entries.ts";
 import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
@@ -21,6 +22,9 @@ const RichTextField = lazy(async () => ({
 }));
 
 const textClass = clsx(controlClass, "read-only:bg-mist");
+
+const joined = (...notes: readonly (string | undefined)[]) =>
+  notes.filter(Boolean).join(" ") || undefined;
 
 interface FieldListProps {
   inputs: Inputs;
@@ -71,14 +75,16 @@ interface InputFieldProps {
 export function InputField({ label, path, input, onChange }: InputFieldProps) {
   const { t } = useTranslation();
   const { locale, readOnly, Reference } = useScope();
-  const error = useProblem(path);
+  const error = useProblem(path, input.field);
+  const { description } = input.field;
+  const help = description && readLabel(description);
   const tag = input.field.required && input.type !== "boolean" ? t("content.required") : undefined;
   const writing = { lang: locale, dir: "auto", readOnly } as const;
 
   switch (input.type) {
     case "text":
       return (
-        <Field label={label} tag={tag} error={error}>
+        <Field label={label} tag={tag} help={help} error={error}>
           {(control) =>
             input.field.multiline ? (
               <textarea
@@ -109,11 +115,12 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
           label={label}
           tag={tag}
           error={error}
-          help={
+          help={joined(
+            help,
             of.type === "select"
               ? t("content.listOptions", { options: of.options.join(", ") })
-              : t("content.list")
-          }
+              : t("content.list"),
+          )}
         >
           {(control) => (
             <textarea
@@ -130,7 +137,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
     }
     case "select":
       return (
-        <Field label={label} tag={tag} error={error}>
+        <Field label={label} tag={tag} help={help} error={error}>
           {(control) => (
             <Select
               {...control}
@@ -153,6 +160,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
         <UnitField
           label={label}
           tag={tag}
+          help={help}
           error={error}
           unit={input.field.currency}
           readOnly={readOnly}
@@ -162,7 +170,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
       );
     case "date":
       return (
-        <Field label={label} tag={tag} error={error}>
+        <Field label={label} tag={tag} help={help} error={error}>
           {(control) => (
             <input
               {...control}
@@ -178,7 +186,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
     case "number":
     case "integer":
       return (
-        <Field label={label} tag={tag} error={error}>
+        <Field label={label} tag={tag} help={help} error={error}>
           {(control) => (
             <input
               {...control}
@@ -197,6 +205,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
         <DateField
           label={label}
           tag={tag}
+          help={help}
           error={error}
           value={input.value}
           readOnly={readOnly}
@@ -207,6 +216,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
       return (
         <Checkbox
           label={label}
+          help={help}
           checked={input.value}
           disabled={readOnly}
           onChange={(value) => onChange(() => ({ ...input, value }))}
@@ -214,13 +224,13 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
       );
     case "media":
       return (
-        <Cluster label={label} tag={tag} path={path}>
+        <Cluster label={label} tag={tag} help={help} path={path}>
           {() => <MediaField label={label} input={input} onChange={onChange} />}
         </Cluster>
       );
     case "richText":
       return (
-        <Cluster label={label} tag={tag} path={path}>
+        <Cluster label={label} tag={tag} help={help} path={path}>
           {(labelId) => (
             <Suspense fallback={<div className="ring-line h-32 rounded-lg ring-1 ring-inset" />}>
               <RichTextField
@@ -235,13 +245,13 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
       );
     case "reference":
       return (
-        <Cluster label={label} tag={tag} path={path}>
+        <Cluster label={label} tag={tag} help={help} path={path}>
           {() => <Reference label={label} input={input} onChange={onChange} />}
         </Cluster>
       );
     case "group":
       return (
-        <Cluster label={label} tag={tag} path={path}>
+        <Cluster label={label} tag={tag} help={help} path={path}>
           {() => (
             <div className="border-line border-l pl-4 sm:pl-5">
               <FieldList
@@ -263,7 +273,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
       );
     case "blocks":
       return (
-        <Cluster label={label} tag={tag} path={path}>
+        <Cluster label={label} tag={tag} help={help} path={path}>
           {() => <BlocksField path={path} input={input} onChange={onChange} />}
         </Cluster>
       );
@@ -273,13 +283,14 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
 interface DateFieldProps {
   label: string;
   tag?: string | undefined;
+  help?: string | undefined;
   error: string | undefined;
   value: string;
   readOnly?: boolean;
   onChange: (value: string) => void;
 }
 
-export function DateField({ label, tag, error, value, readOnly, onChange }: DateFieldProps) {
+export function DateField({ label, tag, help, error, value, readOnly, onChange }: DateFieldProps) {
   const clock = useClock();
   const note = useTimeZoneNote();
   return (
@@ -287,7 +298,7 @@ export function DateField({ label, tag, error, value, readOnly, onChange }: Date
       label={label}
       tag={tag}
       error={error}
-      help={note([value ? Date.parse(value) : undefined])}
+      help={joined(help, note([value ? Date.parse(value) : undefined]))}
     >
       {(control) => (
         <input

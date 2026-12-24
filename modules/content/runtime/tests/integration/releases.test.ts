@@ -115,6 +115,10 @@ it("stops a release whose fields would lose or misread stored values", async () 
       { ...fields, length: { type: "select", options: ["short"] } },
       /walks\.length no longer accepts every stored value.*: 1/u,
     ],
+    [
+      { ...fields, distance: { ...number, max: 4 } },
+      /walks\.distance no longer accepts every stored value.*: 1/u,
+    ],
   ];
   for (const [changed, message] of refusals) await expect(walks(changed)).rejects.toThrow(message);
   await expect(open({ trails: { fields: { title } } })).rejects.toThrow(

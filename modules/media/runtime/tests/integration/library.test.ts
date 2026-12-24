@@ -93,6 +93,36 @@ it("removes the files of an interrupted upload after a day, and no others", asyn
   expect((await site.file(complete.id, "small")).status).toBe(200);
 });
 
+it("deletes an image and its files for good, once nothing needs it", async () => {
+  const image = await add();
+  const remove = () => site.staff("delete", { id: image.id, version: image.version });
+  const used = {
+    status: "used",
+    by: [{ label: "Posters", title: "Regatta", open: "/posters/regatta" }],
+  };
+  await site.pin(image.id);
+  expect(await remove()).toEqual(used);
+  await site.unpin(image.id);
+  await site.plan(image.id);
+  expect((await site.read(image.id, "small")).status).toBe(404);
+  expect(await remove()).toEqual(used);
+  expect((await site.file(image.id, "original")).status).toBe(200);
+  await site.unpin(image.id);
+
+  vi.spyOn(env.FILES, "delete").mockRejectedValueOnce(new Error("The bucket is away"));
+  await expect(remove()).rejects.toThrow("The bucket is away");
+  expect(await remove()).toEqual({ status: "missing" });
+  expect((await site.library()).items).toEqual([]);
+  await site.runSchedule("discard-unfinished-uploads");
+  expect((await env.FILES.list()).objects).toEqual([]);
+
+  const other = await add();
+  expect(await site.staff("delete", { id: other.id, version: other.version })).toEqual({
+    status: "deleted",
+  });
+  expect((await env.FILES.list()).objects).toEqual([]);
+});
+
 it("names every file that a backup has to contain", async () => {
   await add();
   vi.spyOn(env.FILES, "put").mockRejectedValueOnce(new Error("Interrupted"));
@@ -111,4 +141,5 @@ it("lets staff who only see images browse, but not change, the library", () => {
     expect(site.permissionsOf(name)).toEqual(["media.browse", "media.manage"]);
   for (const name of ["upload", "update"])
     expect(site.permissionsOf(name)).toEqual(["media.manage"]);
+  expect(site.permissionsOf("delete")).toEqual(["media.delete"]);
 });

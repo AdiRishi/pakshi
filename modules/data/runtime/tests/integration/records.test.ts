@@ -179,6 +179,20 @@ it("gives the last place to one of two people who book at once", async () => {
   expect(await invoke("get", { collection: "classes", id: "yoga" })).toMatchObject({ places: 0 });
 });
 
+it("keeps a number within its limits when several people change it at once", async () => {
+  const { commit, save, invoke } = await open({
+    classes: { fields: { places: { type: "integer", required: true, min: 0, max: 2 } } },
+  });
+  await save({ ...yoga, values: { places: 2 } });
+  const change = (places: number) =>
+    commit({ type: "update", collection: "classes", id: "yoga", by: { places } });
+  const results = await Promise.all([change(-1), change(-1), change(-1)]);
+  expect(results.map(({ status }) => status).sort()).toEqual(["invalid", "saved", "saved"]);
+  expect(await change(-1)).toEqual({ status: "invalid", operation: 0, errors: { places: "min" } });
+  expect(await change(3)).toMatchObject({ errors: { places: "max" } });
+  expect(await invoke("get", { collection: "classes", id: "yoga" })).toMatchObject({ places: 0 });
+});
+
 it("tells a guest who retries after taking the last place that they have it", async () => {
   const { commit, save, invoke } = await open(classes);
   await save(yoga);

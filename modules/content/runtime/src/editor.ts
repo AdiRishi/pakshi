@@ -18,6 +18,7 @@ import type {
 } from "@repo/content-contract";
 import {
   mediaReferences,
+  titleField,
   validateValues,
   withDefaults,
   type Fields,
@@ -53,6 +54,7 @@ import {
   replaceWhole,
   storedNames,
   toStored,
+  withoutImages,
   type Replace,
 } from "./values.js";
 
@@ -91,7 +93,7 @@ const problem = (name: string, code: string): Change => ({
   errors: { [name]: code },
 });
 
-const isId = Schema.is(Schema.String);
+const isText = Schema.is(Schema.String);
 
 /** Recorded as the author of a change that the site's own code made. */
 export const siteActor = "site";
@@ -102,7 +104,7 @@ function references(fields: Fields, values: Values) {
     if (field.type !== "reference" || value == null) return [];
     return [value]
       .flat()
-      .flatMap((id) => (isId(id) ? [{ name, collection: field.collection, id }] : []));
+      .flatMap((id) => (isText(id) ? [{ name, collection: field.collection, id }] : []));
   });
 }
 
@@ -179,15 +181,21 @@ export function openEditor(
     );
   });
 
-  /** An older revision can point at entries that staff have deleted since. */
+  const imagesIn = (fields: Fields, values: Values) =>
+    [...mediaReferences(fields, values)].map(([path, id]) => ({ path, id }));
+
+  /** An older revision can point at entries and images that staff have deleted since. */
   const withoutDeleted = Effect.fnUntraced(function* (fields: Fields, values: Values) {
     const deleted = Map.groupBy(yield* dangling(fields, values), ({ name }) => name);
+    const shown = imagesIn(fields, values);
+    const gone = shown.length && media ? yield* media.missing(shown) : new Set<string>();
+    const present = gone.size ? withoutImages(fields, values, gone) : values;
     return Object.fromEntries(
-      Object.entries(values).flatMap(([name, value]): [string, Value][] => {
-        const gone = deleted.get(name);
-        if (!gone) return [[name, value]];
+      Object.entries(present).flatMap(([name, value]): [string, Value][] => {
+        const entries = deleted.get(name);
+        if (!entries) return [[name, value]];
         if (!Array.isArray(value)) return [];
-        return [[name, value.filter((item) => !gone.some(({ id }) => id === item))]];
+        return [[name, value.filter((item) => !entries.some(({ id }) => id === item))]];
       }),
     );
   });
@@ -196,10 +204,10 @@ export function openEditor(
   const missing = Effect.fnUntraced(function* (fields: Fields, values: Values) {
     const errors = new Map<string, string>();
     for (const { name } of yield* dangling(fields, values)) errors.set(name, "reference");
-    const shown = mediaReferences(fields, values);
-    if (shown.size && media) {
-      const unknown = yield* media.missing([...shown.values()]);
-      for (const [path, id] of shown) if (unknown.has(id)) errors.set(path, "media");
+    const shown = imagesIn(fields, values);
+    if (shown.length && media) {
+      const unknown = yield* media.missing(shown);
+      for (const { path, id } of shown) if (unknown.has(id)) errors.set(path, "media");
     }
     return Object.fromEntries(errors);
   });
@@ -378,8 +386,11 @@ export function openEditor(
       actor,
       now,
     });
-    if (edits || publishes || action === "schedule")
+    if (edits || publishes || action === "schedule") {
       change.pointAt(references(fields, values).map((target) => target.id));
+      const shown = imagesIn(fields, values);
+      if (shown.length && media) change.requires(media.present(shown));
+    }
     const jobsToSave = [];
     if (edits) change.saveDraft(locale, translated ?? {}, action);
     else if (current) {
@@ -429,6 +440,36 @@ export function openEditor(
     const stored = yield* storage.find(collection);
     const found = stored && (yield* loadSnapshots(database, stored, [id], locale)).get(id);
     return found ? yield* toDraft(collection, fields, locale, found) : null;
+  });
+
+  /** What staff call these entries. One without a title in the default language is left out. */
+  const titles = Effect.fnUntraced(function* ({
+    collection,
+    ids,
+  }: {
+    readonly collection: string;
+    readonly ids: readonly string[];
+  }) {
+    const fields = fieldsNow(collection);
+    const name = titleField(fields);
+    const stored = yield* storage.find(collection);
+    if (name === undefined || !stored) return [];
+    const found = yield* loadSnapshots(database, stored, ids, options.defaultLocale);
+    return [...found].flatMap(([id, snapshot]) => {
+      const title = shownValues(fields, snapshot)[name];
+      return isText(title) ? [{ id, title }] : [];
+    });
+  });
+
+  /** Adds the titles, for the people who have to change these entries. */
+  const describe = Effect.fnUntraced(function* (
+    found: readonly { readonly collection: string; readonly id: string }[],
+  ) {
+    const named = new Map<string, string>();
+    for (const [collection, entries] of Map.groupBy(found, (entry) => entry.collection))
+      for (const { id, title } of yield* titles({ collection, ids: entries.map(({ id }) => id) }))
+        named.set(id, title);
+    return found.map(({ collection, id }) => ({ collection, id, title: named.get(id) ?? "" }));
   });
 
   /** Site code sends only what changes, and its own key keeps a repeated import from adding twice. */
@@ -481,6 +522,6 @@ export function openEditor(
     return yield* Effect.fail(new Error("The entry kept changing while it was being published."));
   });
 
-  return { find, mutate, draft, saveForSite, runScheduled };
+  return { find, mutate, draft, titles, describe, saveForSite, runScheduled };
 }
 export type Editor = ReturnType<typeof openEditor>;

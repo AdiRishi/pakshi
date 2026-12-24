@@ -69,6 +69,32 @@ it("gives each listed entry its own references, without those that were withdraw
   expect((await site.list("walks", { where: { guides: lee.id } })).items).toEqual([]);
 });
 
+it("filters by any condition, and never through an entry that visitors cannot see", async () => {
+  const lee = await publish("leaders", { name: "Lee" });
+  const kim = await publish("leaders", { name: "Kim" });
+  await publish("walks", { title: "Harbour loop", places: 3, leader: lee.id, guides: [lee.id] });
+  await publish("walks", { title: "Hill climb", places: 8, leader: kim.id, guides: [kim.id] });
+  await publish("walks", { title: "Old harbour", places: 12 });
+  const titles = async (where: NonNullable<Query["where"]>) =>
+    (await site.list("walks", { where, orderBy: { title: "asc" } })).items.map(
+      ({ data }) => data.title,
+    );
+  expect(await titles({ title: { contains: "HARBOUR" } })).toEqual(["Harbour loop", "Old harbour"]);
+  expect(await titles({ places: { gt: 3, lt: 12 } })).toEqual(["Hill climb"]);
+  expect(await titles({ places: { in: [3, 12] } })).toEqual(["Harbour loop", "Old harbour"]);
+  expect(await titles({ leader: { in: [lee.id, kim.id] } })).toEqual([
+    "Harbour loop",
+    "Hill climb",
+  ]);
+  expect(await titles({ leader: null })).toEqual(["Old harbour"]);
+
+  await saved(site.withdraw("leaders", lee));
+  expect(await titles({ leader: { in: [lee.id, kim.id] } })).toEqual(["Hill climb"]);
+  expect(await titles({ guides: { in: [lee.id, kim.id] } })).toEqual(["Hill climb"]);
+  expect(await titles({ leader: null })).toEqual(["Harbour loop", "Old harbour"]);
+  expect(await titles({ guides: { empty: true } })).toEqual(["Harbour loop", "Old harbour"]);
+});
+
 it("pages through every entry once across ties and missing values", async () => {
   const morning = "2027-03-18T10:00:00.000Z";
   const afternoon = "2027-03-18T13:00:00.000Z";
@@ -87,4 +113,29 @@ it("pages through every entry once across ties and missing values", async () => 
     ids.push(...page.items.map(({ id }) => id));
   }
   expect(ids).toEqual([...tied, third.id, unknown.id]);
+});
+
+it("exports the drafts that a search finds, with the names of what they point at", async () => {
+  const draft = (collection: string, data: Parameters<typeof publishNew>[2]) =>
+    saved(site.save(collection, { locale: "en", data }));
+  const lee = await draft("leaders", { name: "Lee" });
+  const live = await publish("walks", { title: "Harbour loop", places: 3 });
+  await saved(site.save("walks", { ...live, data: { title: "Harbour loop", places: 8 } }));
+  await draft("walks", { title: "Old harbour", leader: lee.id });
+  await draft("walks", { title: "Hill climb" });
+  const csv = await site.download({
+    collection: "walks",
+    locale: "en",
+    q: "harbour",
+    language: "en",
+    timeZone: "UTC",
+  });
+  const [heading, ...rows] = csv.trimEnd().split("\r\n");
+  expect(heading).toBe(
+    '"Title","Starts at (UTC)","Places","Leader","Guides","Published","Last changed (UTC)","ID"',
+  );
+  expect(rows.toSorted().map((row) => row.split(",").slice(0, 6))).toEqual([
+    ['"Harbour loop"', "", "8", "", "", "true"],
+    ['"Old harbour"', "", "", '"Lee"', "", "false"],
+  ]);
 });

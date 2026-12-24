@@ -242,10 +242,11 @@ interface PlainValueProps {
 function PlainValue({ name, field, value, onChange }: PlainValueProps) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const { description: _description, ...plain } = field;
   // The address holds a finished value, so what staff are still typing stays here.
   const [input, setInput] = useState<Input | undefined>(
     () =>
-      decode({ [name]: { ...field, required: false } }, value === "" ? {} : { [name]: value })[
+      decode({ [name]: { ...plain, required: false } }, value === "" ? {} : { [name]: value })[
         name
       ],
   );
