@@ -1,8 +1,11 @@
 ---
 "@pakshi/cli": minor
 "@pakshi/data-runtime": minor
+"@pakshi/content-runtime": minor
 "@pakshi/forms-runtime": minor
+"@pakshi/media-runtime": minor
 "@pakshi/email-runtime": patch
+"@pakshi/payments-runtime": patch
 "@pakshi/runtime": minor
 "@pakshi/staff": minor
 "pakshi": minor
@@ -15,3 +18,9 @@ Studio's navigation, permissions and counts now come from the site's modules, in
 Labels can be text or text by language, as in `{ en: "Seats", fr: "Places" }`. The team page now shows every permission in the reader's language.
 
 A staff action can set `confirm`, which staff read before they agree.
+
+A module can report what needs a person. Studio lists it under Activity and counts it in the navigation. `pakshi status` lists it for the operator of a standalone site, and a deployment prints the same list.
+
+Staff can delete a workflow run that has ended. Its input, decisions and result go, and its reference can't start another run.
+
+The staff operations of the Data module are now part of each collection's page. `POST /api/data/list` with a collection became `POST /api/data/bookings.list`.

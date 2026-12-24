@@ -3,6 +3,14 @@ title: "Diagnostics and recovery"
 description: "Operators need enough evidence to diagnose a failure, choose a repair, and restore data without repeating payments or reviving revoked access."
 ---
 
+## See what needs attention
+
+```sh
+pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+```
+
+The command asks the live Runtime of a standalone site [what needs a person](/architecture/modules#report-what-needs-a-person). It lists what you have to fix and what staff can fix in Studio, and exits with 1 if there is anything. `pakshi deploy` and `pakshi publish` print the same list once the site is live. Staff see the problems under **Activity**, where yours only say that you are needed. Pakshi Cloud has no such command yet.
+
 ## Inspect a form receipt
 
 Run these commands on the machine that holds the deployment state. Standalone operators need the original site directory, its saved builds and its private deployment ledger. Managed operators need the host state and the project owner's identity. Both need Cloudflare access to read Workers and query D1.

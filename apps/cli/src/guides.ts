@@ -384,4 +384,5 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   You can add collections, optional fields and languages. A release is refused if entries still
   use the language or field it takes away, and the message says what to do first.
   Run pakshi upgrade before you publish a site with another module.
+  pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" lists what needs you or the staff.
   Keep offers, tax rates and provider settings unchanged.`;

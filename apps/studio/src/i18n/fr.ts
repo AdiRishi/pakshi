@@ -440,7 +440,6 @@ export const fr: typeof en = {
     leaveHelp: "Vos modifications de ce formulaire seront perdues.",
   },
   content: {
-    collections: "Collections",
     collection: "Collection",
     language: "Langue du contenu",
     languages: "Langues",

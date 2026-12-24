@@ -174,7 +174,7 @@ On managed hosting, one shared scheduler checks every site, because a Cloudflare
 
 ### See and retry jobs
 
-In Studio, **Activity** shows each schedule with its next run, and the jobs that failed. Staff with `jobs.read` can see them. Staff with `jobs.manage` can run a schedule now, try a failed job again, or dismiss it. A failed job keeps its data so that it can run again. Dismissing it deletes that data, and the Runtime does the same 30 days after the last attempt. The Runtime does not keep a history of jobs that succeeded.
+In Studio, **Activity** shows each schedule with its next run, and the jobs that failed. Staff with `jobs.read` can see them. Staff with `jobs.manage` can run a schedule now, try a failed job again, or dismiss it. A failed job keeps its data so that it can run again. Dismissing it deletes that data, and the Runtime does the same 30 days after the last attempt. The Runtime does not keep a history of jobs that succeeded. Above the failed jobs, **Activity** lists other [problems that need a person](/architecture/modules#report-what-needs-a-person).
 
 | Request | Result |
 | --- | --- |

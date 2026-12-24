@@ -427,7 +427,6 @@ export const en = {
     leaveHelp: "Your changes to this form will be lost.",
   },
   content: {
-    collections: "Collections",
     collection: "Collection",
     language: "Content language",
     languages: "Languages",

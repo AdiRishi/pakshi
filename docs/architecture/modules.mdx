@@ -207,6 +207,23 @@ A label is text, or text in several languages, such as `{ en: "Seats", fr: "Plac
 
 The Runtime checks an operation's input against its schema and refuses properties that the schema does not have. The answer has one line for each wrong property and lists the accepted ones, as in `city: Unknown property. Accepted: town.` A handler that receives the whole request can check what it reads the same way with `decodeInput(schema)`.
 
+### Report what needs a person
+
+A webhook that nobody received should not wait until someone happens to look. A module can return `health`, an Effect with the problems it finds in its own tables.
+
+```ts title="Webhooks that nobody received"
+health: Effect.map(countFailedWebhooks, (count) =>
+	count ? [{ for: "staff", message: `Webhooks that failed: ${count}`, open: "/inbox" }] : [],
+)
+```
+
+- **`for: "staff"`** is something staff can fix. `open` leads them to the place.
+- **`for: "operator"`** is something only the person who runs the site can fix. The message may name a setting, but never its value. Staff only read that they should ask that person.
+- **Keep it to one small query.** It runs every minute for each member who sees **Activity**, so don't call a provider. Leave `health` out if nothing can go wrong.
+- **The Runtime reports failed jobs** of every module without `health`. A module that has it reports its own.
+
+Studio lists the problems under **Activity** and counts them in the navigation, also on a phone. The operator reads them with [`pakshi status`](/operations/recovery#see-what-needs-attention).
+
 ## How the SDK gets its types
 
 The SDK infers its types directly from the site's configuration. The starter contains this file, and the author never has to edit it.
