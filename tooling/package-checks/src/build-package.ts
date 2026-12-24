@@ -9,14 +9,16 @@ import { publicManifest } from "./manifest.ts";
 
 const pkg = await publicManifest(process.cwd());
 const files = Object.values({ ...pkg.bin, ...pkg.exports });
+const source = (file: string) => `src/${basename(file, ".js")}.ts`;
+const typed = Object.values(pkg.exports ?? {}).map(source);
 
 await build({
-  entry: files.map((file) => `src/${basename(file, ".js")}.ts`),
+  entry: files.map(source),
   platform: pkg.bin ? "node" : "neutral",
   target: "esnext",
   fixedExtension: false,
   clean: true,
-  dts: !pkg.bin,
+  dts: typed.length > 0 && { entry: typed },
   deps: { alwaysBundle: [/^@repo\//u] },
 });
 

@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 const workspace: { packageManager: string; engines: { node: string } } = JSON.parse(
@@ -32,7 +32,7 @@ function template(name: string) {
     "scripts",
     "src",
     "public",
-    ...(site.scripts.test ? ["tests"] : []),
+    ...(existsSync(join(example, "tests")) ? ["tests"] : []),
     "cloudflare.config.ts",
     "pakshi.config.ts",
     "tsconfig.json",

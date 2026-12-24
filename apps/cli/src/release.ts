@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-import { captureBuild, loadBuild } from "@repo/site-build";
+import { captureBuild, describeLeftOut, loadBuild } from "@repo/site-build";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -24,7 +24,10 @@ async function compile() {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
-  return captureBuild(files.trimEnd().split(/\r?\n/u), settings);
+  const release = await captureBuild(files.trimEnd().split(/\r?\n/u), settings);
+  const leftOut = describeLeftOut();
+  if (leftOut) console.warn(leftOut);
+  return release;
 }
 
 export const build = Command.make("build", {}, () =>

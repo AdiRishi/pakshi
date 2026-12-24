@@ -216,8 +216,8 @@ type StaffInput =
 export class StaffError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
-    super(`Studio request failed (HTTP ${status}).`);
+  constructor(status: number, reply = "") {
+    super(`Studio request failed (HTTP ${status}). ${reply}`.trimEnd());
     this.status = status;
   }
 }
@@ -303,18 +303,28 @@ type JobsModule = {
   };
 };
 
-export function createStaffClient(base: URL) {
-  async function send(path: string, method: string, body?: StaffInput) {
+/**
+ * Calls the staff API. In a browser, the staff member's session goes along by itself. Outside
+ * one, pass the operator's `Authorization` header.
+ */
+export function createStaffClient(base: URL, headers: Readonly<Record<string, string>> = {}) {
+  async function fetchStaff(path: string, method: string, body: string | FormData | null) {
     const response = await fetch(new URL(path, base), {
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
       method,
-      headers: { "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : null,
+      // The browser writes the type of a form, because it holds the boundary between the parts.
+      headers:
+        body instanceof FormData ? headers : { ...headers, "Content-Type": "application/json" },
+      body,
     });
-    if (!response.ok) throw new StaffError(response.status);
+    if (!response.ok) throw new StaffError(response.status, await response.text());
     return response;
+  }
+
+  function send(path: string, method: string, body?: StaffInput) {
+    return fetchStaff(path, method, body ? JSON.stringify(body) : null);
   }
 
   async function request<T>(path: string, method = "GET", body?: StaffInput): Promise<T> {
@@ -325,16 +335,7 @@ export function createStaffClient(base: URL) {
   function callModule(module: string) {
     return async (operation: string, input: Json) => {
       const path = "api/" + segment(module) + "/" + segment(operation);
-      const response = await fetch(new URL(path, base), {
-        method: "POST",
-        credentials: "same-origin",
-        redirect: "error",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      if (!response.ok) throw new StaffError(response.status);
-      return response.json();
+      return (await fetchStaff(path, "POST", JSON.stringify(input))).json();
     };
   }
 
@@ -408,15 +409,7 @@ export function createStaffClient(base: URL) {
       body.set("original", original);
       body.set("alt", alt);
       body.set("folder", folder);
-      const response = await fetch(new URL("api/media/upload", base), {
-        method: "POST",
-        credentials: "same-origin",
-        redirect: "error",
-        cache: "no-store",
-        body,
-      });
-      if (!response.ok) throw new StaffError(response.status);
-      return response.json();
+      return (await fetchStaff("api/media/upload", "POST", body)).json();
     },
     forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),

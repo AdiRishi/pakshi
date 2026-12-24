@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
 import {
   captureBuild,
+  describeLeftOut,
   loadBuild,
   loadPreview,
   localSettings,
@@ -246,6 +247,26 @@ it("refuses a damaged build in the local cache", async () => {
   await expect(loadBuild(id)).rejects.toThrow(Error);
 });
 
+it("names the files that a saved build leaves out, but not generated or hidden ones", async () => {
+  expect(describeLeftOut()).toBeNull();
+  await mkdir("tests");
+  await mkdir("samples/photos", { recursive: true });
+  await mkdir("src/node_modules");
+  for (const file of [
+    ".dev.vars",
+    "samples/photos/tom.png",
+    "src/.env",
+    "src/node_modules/index.js",
+    "src/routeTree.gen.ts",
+    "src/secrets.ts",
+    "tests/booking.test.ts",
+  ])
+    await writeFile(file, "");
+  const [, ...lines] = describeLeftOut()?.split("\n") ?? [];
+  expect(lines.filter((line) => line.startsWith("  "))).toEqual(["  samples/", "  src/secrets.ts"]);
+  expect(lines.at(-1)).toContain("src/, lib/, public/, migrations/, tests/, scripts/");
+});
+
 it("rejects traversal in a source snapshot", async () => {
   const build = await captureBuild();
   const source = [...build.source, { path: "src/../../outside", bytes: Buffer.from("unsafe") }];
@@ -435,5 +456,5 @@ it("rejects a workflow that depends on code outside the recovered source", async
   await mkdir("src/workflows");
   await writeFile("private.ts", "export default () => 48;");
   await writeFile("src/workflows/booking.ts", 'export { default } from "../../private.ts";');
-  await expect(captureBuild()).rejects.toThrow("excludes private.ts");
+  await expect(captureBuild()).rejects.toThrow("The site needs private.ts");
 });
