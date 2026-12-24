@@ -1487,6 +1487,9 @@ importers:
       '@pakshi/customer-service':
         specifier: workspace:*
         version: link:../../customers/service
+      '@pakshi/payment-service':
+        specifier: workspace:*
+        version: link:../../payments/service
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
@@ -1515,6 +1518,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../../packages/studio-contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -1952,6 +1958,12 @@ importers:
 
   modules/customers/service:
     dependencies:
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -4301,6 +4313,9 @@ importers:
       '@repo/runtime-context':
         specifier: workspace:*
         version: link:../../packages/runtime-context
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       effect:
         specifier: 4.2.1
         version: 4.2.1

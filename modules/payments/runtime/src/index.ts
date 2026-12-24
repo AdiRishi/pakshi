@@ -158,7 +158,18 @@ export default defineModule({
       Option.getOrNull(Context.getOption(services, QuoteSource(module)));
     const customers = Option.getOrNull(yield* Effect.serviceOption(Customers));
     const passes = Option.getOrNull(yield* Effect.serviceOption(Passes));
-    const grantsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
+    const purchases = Option.getOrNull(yield* Effect.serviceOption(Purchases));
+    const grantsAccess = purchases !== null;
+    const sold = Object.values(offers);
+    purchases?.names(
+      Effect.succeed(
+        sold.flatMap(({ title, fulfilment }) => {
+          if (fulfilment.kind === "access") return [{ resource: fulfilment.resource, title }];
+          if (fulfilment.kind === "order") return [];
+          return fulfilment.resources.map((resource) => ({ resource, title: resource }));
+        }),
+      ),
+    );
     const completes = new Map([
       ["access", grantsAccess],
       ["subscriptions", passes !== null],

@@ -1,4 +1,4 @@
-import { activeGrants } from "@repo/access-contract";
+import { openGrants } from "@repo/access-contract";
 import { z } from "zod";
 
 import type { databaseQuery } from "./cloudflare.ts";
@@ -61,7 +61,7 @@ export async function inspectPurchase(
         END AS resource,
         ${tables.access ? "(SELECT id FROM customers_records WHERE user_id = attempt.user_id)" : "NULL"} AS listener
       FROM attempt
-    )${tables.access ? `, active AS NOT MATERIALIZED (${activeGrants})` : ""}
+    )${tables.access ? `, active AS NOT MATERIALIZED (${openGrants})` : ""}
     SELECT
       CASE WHEN requested IS NOT NULL AND resource IS NULL THEN 'unknown'
         WHEN status = 'paid' AND amount = 0 THEN 'covered'
@@ -80,11 +80,9 @@ const noAccessFacts = `'unknown' AS grant, 'unknown' AS recipientAccess,
   'unknown' AS listenerAccess, 'unknown' AS accountAtReport`;
 const accessFacts = `CASE WHEN resource IS NULL OR recipient IS NULL THEN 'unknown'
         WHEN EXISTS (SELECT 1 FROM active a WHERE a.customer_id = recipient
-          AND a.resource = target.resource AND a.checkout_id = target.checkout_id) THEN 'granted'
-        WHEN EXISTS (SELECT 1 FROM access_purchases p WHERE p.checkout_id = target.checkout_id
-          AND p.resource = target.resource AND p.customer_id = recipient)
-          OR EXISTS (SELECT 1 FROM access_memberships m WHERE m.checkout_id = target.checkout_id
-          AND m.resource = target.resource AND m.customer_id = recipient) THEN 'inactive'
+          AND a.resource = target.resource AND a.source = target.checkout_id) THEN 'granted'
+        WHEN EXISTS (SELECT 1 FROM access_grants g WHERE g.source = target.checkout_id
+          AND g.resource = target.resource AND g.customer_id = recipient) THEN 'inactive'
         ELSE 'missing' END AS grant,
       CASE WHEN resource IS NULL OR recipient IS NULL THEN 'unknown'
         WHEN EXISTS (SELECT 1 FROM active a WHERE a.customer_id = recipient

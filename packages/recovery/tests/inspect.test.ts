@@ -56,10 +56,9 @@ const purchases = `
 const access = `
   CREATE TABLE customers_records(id TEXT PRIMARY KEY, user_id TEXT UNIQUE);
   CREATE TABLE access_reports(reference TEXT PRIMARY KEY, user_id TEXT, resource TEXT, checkout_id TEXT, granted INTEGER, expires_at INTEGER);
-  CREATE TABLE access_purchases(checkout_id TEXT, customer_id TEXT, resource TEXT, refunded_at INTEGER);
-  CREATE TABLE access_memberships(checkout_id TEXT, customer_id TEXT, resource TEXT, starts_at INTEGER, ends_at INTEGER, revoked_at INTEGER);
+  CREATE TABLE access_grants(source TEXT, customer_id TEXT, resource TEXT, starts_at INTEGER, ends_at INTEGER, ended_at INTEGER);
   INSERT INTO customers_records VALUES ('recipient','private');
-  INSERT INTO access_memberships VALUES ('pass','recipient','harbour',0,9999999999999,NULL);
+  INSERT INTO access_grants VALUES ('pass','recipient','harbour',0,9999999999999,NULL);
   INSERT INTO access_reports VALUES ('pk_4cd92f81f3a744a0','private','harbour','${reference}',1,9999999999999);
 `;
 

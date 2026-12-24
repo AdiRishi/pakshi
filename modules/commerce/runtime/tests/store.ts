@@ -100,6 +100,7 @@ const access = defineModule({
   provides: [Purchases],
   layer: () =>
     Layer.succeed(Purchases, {
+      names: () => {},
       fulfil: () => Effect.die("Nothing is delivered here."),
       refund: () => Effect.die("Nothing is delivered here."),
     }),
@@ -116,7 +117,8 @@ const customers = (customerId: string) =>
       Layer.succeed(Customers, {
         resolve: () => Effect.succeed(customerId),
         lookup: () => Effect.succeed(customerId),
-        userId: () => Effect.succeed(null),
+        find: () => Effect.succeed([]),
+        behind: (accounts) => accounts,
       }),
     make: () => Effect.succeed({}),
   });

@@ -47,7 +47,7 @@ Keep the file private. For a standalone site, anyone who has it can use the whol
 
 ## Explain a problem before changing anything
 
-A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Ask them to [report the locked walk](/audio-walks#report-a-locked-walk) while signed in. Set `REFERENCE` to the code they give you, such as `pk_8f3221e9b70cb843`.
+A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Staff can usually answer this [in Studio](/capabilities/checkout#help-someone-who-cant-open-what-they-bought). Without Studio, ask them to [report the locked walk](/audio-walks#report-a-locked-walk) while signed in. Set `REFERENCE` to the code they give you, such as `pk_8f3221e9b70cb843`.
 
 Use the same permissions as for a [form receipt](#inspect-a-form-receipt). A reference grants no access to the site, the purchase or the report.
 
@@ -81,7 +81,7 @@ The payment cleared and the recipient has access. Ask the listener to sign in wi
 | `reportedVisit` | Did Access grant or deny playback when the listener asked for help? Ordinary playback checks leave no support record. |
 | `accountAtReport` | The listener's account matches the `recipient`, is `different` or is `unknown`. |
 
-If the listener omitted the checkout ID or the checkout did not include this recording, the visit still has its own result. The purchase and account comparison stay `unknown`. References expire after 24 hours. An expired reference or a reference from another environment returns `unknown` for every field. A schedule deletes expired reports every hour.
+If the listener omitted the checkout ID or the checkout did not include this recording, the visit still has its own result. The purchase and account comparison stay `unknown`. References expire after 30 days. An expired reference or a reference from another environment returns `unknown` for every field. A schedule deletes expired reports every hour.
 
 You can also set `REFERENCE` to the checkout UUID. The visit, listener and account comparison stay `unknown`. A checkout for several recordings needs a report to identify which recording to check. A UUID with a Forms record still returns the form receipt.
 
@@ -134,7 +134,7 @@ A backup includes the tables of every module that the site has used, even after 
 | Check | Where to look |
 | --- | --- |
 | Original buyer, agreed terms, merchant and payment status | Match `payments_checkouts` and `payments_refunds` by checkout ID. A pending attempt can still be payable. |
-| Recipient and access | Follow `customers_records` to `access_purchases` and `access_memberships`. Check revocations, `subscriptions_agreements` and `subscriptions_periods`. |
+| Recipient and access | Follow `customers_records` to `access_grants`, whose `kind` is `purchase`, `pass` or `gift`. Check `ended_at`, and compare passes with `subscriptions_agreements` and `subscriptions_periods`. |
 | Order and physical handover | Compare `orders_records` and `orders_actions` with the latest dispatches, collections and returns. A row in `orders_actions` with `restore` but no `restored_at` holds goods that are not back in stock yet. |
 | Price and reservation | Check `commerce_carts`, `commerce_quotes` and `commerce_purchases` against the saved catalogue, tax, shipping and discount rules. Use the accepted quote for fulfilment. |
 | Stock and gift credit | Compare balances and holds in `commerce_stock` and `commerce_gift_cards` with `commerce_stock_changes` and `commerce_gift_changes`. Keep `commerce_writes` so retries recognise earlier adjustments. |

@@ -1,5 +1,6 @@
 export const en = {
   common: {
+    search: "Search",
     cancel: "Cancel",
     goBack: "Go back",
     close: "Close",
@@ -1356,6 +1357,9 @@ export const en = {
     },
   },
   records: {
+    choose: "Choose",
+    chooseAnother: "Choose another",
+    addChoice: "Add",
     more: "Load more",
     empty: "Nothing here yet",
     emptyHelp: "New records from your site appear here.",

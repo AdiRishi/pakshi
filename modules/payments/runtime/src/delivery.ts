@@ -113,6 +113,8 @@ export const openDelivery = Effect.fnUntraced(function* (
   ) {
     const { recipientId: customerId, contact, lines } = terms.quote;
     const offered = terms.source === null;
+    const [recipient] = customerId && customers ? yield* customers.find({ ids: [customerId] }) : [];
+    const recipientId = recipient?.userId ?? null;
     return yield* site.event(
       "event:checkout.paid",
       {
@@ -121,7 +123,7 @@ export const openDelivery = Effect.fnUntraced(function* (
           items: lines.map(({ variantId, quantity }) =>
             offered ? { offer: variantId, quantity } : { variantId, quantity },
           ),
-          recipientId: customerId && customers ? yield* customers.userId(customerId) : null,
+          recipientId,
           contact,
           order,
           resources: resourcesIn(terms.quote),

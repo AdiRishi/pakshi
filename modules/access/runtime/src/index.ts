@@ -1,38 +1,83 @@
-import { Memberships, Purchases } from "@pakshi/access-service";
-import { Customers } from "@pakshi/customer-service";
-import { Caller, Database, defineModule, operation, Users } from "@pakshi/runtime";
+import { Memberships, Openings, Purchases } from "@pakshi/access-service";
+import { Customers, openPeople } from "@pakshi/customer-service";
+import { Payments } from "@pakshi/payment-service";
+import { Caller, Database, defineModule, group, operation, Users } from "@pakshi/runtime";
 import { AccessProblem, ProblemReport } from "@repo/access-contract";
-import { lte } from "drizzle-orm";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { openLibrary, openMemberships, openPurchases } from "./grants.js";
-import { migrations, reports } from "./tables.js";
+import { openMemberships, openNow, openPurchases, Shelf } from "./grants.js";
+import { peoplePage } from "./people-page.js";
+import { openReports } from "./reports.js";
+import { openResources } from "./resources.js";
+import { migrations } from "./tables.js";
 
-const reportLifetime = 24 * 60 * 60 * 1000;
 const decodeProblem = Schema.decodeUnknownOption(AccessProblem, { onExcessProperty: "error" });
 
 export default defineModule({
   name: "access",
   options: Schema.Struct({}),
   needs: [Users, Customers],
-  provides: [Purchases, Memberships],
+  provides: [Shelf, Purchases, Memberships, Openings],
   migrations,
+  permissions: {
+    read: {
+      label: { en: "See who can open what", fr: "Voir qui a accès à quoi" },
+      help: {
+        en: "Everyone's paid and given access with their email address, and the problems that visitors reported.",
+        fr: "Les accès achetés ou offerts de chacun avec son adresse e-mail, et les problèmes signalés par les visiteurs.",
+      },
+    },
+    manage: {
+      label: { en: "Give and end access", fr: "Donner et retirer des accès" },
+      help: {
+        en: "Ending something that was bought refunds nothing.",
+        fr: "Mettre fin à un accès acheté ne rembourse rien.",
+      },
+      needs: "read",
+    },
+  },
   layer: () =>
-    Layer.merge(
-      Layer.effect(Purchases, Effect.map(Database, openPurchases)),
+    Layer.mergeAll(
+      Layer.effect(
+        Purchases,
+        Effect.gen(function* () {
+          return openPurchases(yield* Database, yield* Shelf);
+        }),
+      ),
       Layer.effect(Memberships, Effect.map(Database, openMemberships)),
-    ),
+      Layer.effect(
+        Openings,
+        Effect.map(Database, (database) => ({ open: openNow(database) })),
+      ),
+    ).pipe(Layer.provideMerge(Layer.sync(Shelf, () => ({ goods: [] })))),
   make: Effect.fnUntraced(function* () {
     const database = yield* Database;
-    const { db, run } = database;
-    const library = openLibrary(database, yield* Customers);
+    const customers = yield* Customers;
+    const people = openPeople(yield* Users, customers);
+    const read = openNow(database);
+    /** What this account can open now, out of `requested` or out of all there is. */
+    const library = Effect.fnUntraced(function* (
+      userId: string,
+      requested: readonly string[] | null,
+    ) {
+      const customerId = yield* customers.lookup(userId);
+      return customerId === null ? new Set<string>() : yield* read(customerId, requested);
+    });
+    const resources = openResources(database, yield* Shelf);
+    const payments = Option.getOrNull(yield* Effect.serviceOption(Payments));
+    const reports = openReports(database, { customers, people, library, resources, payments });
     const signedIn = Effect.flatMap(Caller, ({ user }) => user);
 
     return {
+      studio: [
+        group("access", { label: { en: "Access", fr: "Accès" }, icon: "ticket" }, [
+          peoplePage(database, people, resources),
+          reports.studio,
+        ]),
+      ],
       site: {
         /** Everything the visitor can open, or whichever of the named resources they can. */
         resources: operation(
@@ -40,7 +85,7 @@ export default defineModule({
           Schema.Array(Schema.String),
           Effect.fnUntraced(function* (requested) {
             const user = yield* signedIn;
-            return user ? yield* library(user.id, requested) : [];
+            return user ? [...(yield* library(user.id, requested))] : [];
           }),
         ),
         reportProblem: operation(
@@ -52,21 +97,10 @@ export default defineModule({
             // The site passes on what the browser sent, so this is a visitor's mistake.
             const problem = decodeProblem(input);
             if (Option.isNone(problem)) return { status: "invalid" } as const;
-            const { resource, checkoutId = null } = problem.value;
-            const granted = (yield* library(user.id, [resource])).length > 0;
-            const reference = "pk_" + crypto.getRandomValues(new Uint8Array(8)).toHex();
-            const expiresAt = (yield* Clock.currentTimeMillis) + reportLifetime;
-            yield* run(
-              db.insert(reports).values({
-                reference,
-                userId: user.id,
-                resource,
-                checkoutId: checkoutId?.toLowerCase(),
-                granted,
-                expiresAt,
-              }),
-            );
-            return { status: "reported", reference, expiresAt } as const;
+            const report = yield* reports.save(user.id, problem.value);
+            return report
+              ? ({ status: "reported", ...report } as const)
+              : ({ status: "invalid" } as const);
           }),
         ),
       },
@@ -75,10 +109,7 @@ export default defineModule({
           name: "delete-expired-reports",
           cron: "0 * * * *",
           timeZone: "UTC",
-          run: Effect.fnUntraced(function* () {
-            const now = yield* Clock.currentTimeMillis;
-            yield* run(db.delete(reports).where(lte(reports.expiresAt, now)));
-          }),
+          run: () => reports.cleanUp,
         },
       ],
     };

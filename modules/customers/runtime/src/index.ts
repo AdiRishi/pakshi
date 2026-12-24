@@ -1,6 +1,6 @@
 import { Customers } from "@pakshi/customer-service";
 import { Database, defineModule } from "@pakshi/runtime";
-import { eq } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,11 +27,18 @@ const customers = Effect.gen(function* () {
     const [customer] = yield* run(byUser(userId));
     return customer?.id ?? null;
   });
-  const userId = Effect.fnUntraced(function* (customerId: string) {
-    const [customer] = yield* run(db.select().from(records).where(eq(records.id, customerId)));
-    return customer?.userId ?? null;
+  const find: Customers["Service"]["find"] = Effect.fnUntraced(function* (which) {
+    const [column, wanted] =
+      "ids" in which ? [records.id, which.ids] : [records.userId, which.userIds];
+    return yield* run(
+      db
+        .select()
+        .from(records)
+        .where(sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(wanted)}))`),
+    );
   });
-  return { resolve, lookup, userId };
+  const behind = (accounts: SQL) => sql`SELECT id FROM ${records} WHERE user_id IN (${accounts})`;
+  return { resolve, lookup, find, behind };
 });
 
 export default defineModule({

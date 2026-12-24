@@ -229,7 +229,7 @@ When the payment is verified, the Runtime saves the payment and the work needed 
 Each module then does its part.
 
 - **Orders** records an order for physical goods. The order ID is different from the checkout ID, because a checkout is an attempt and may never lead to an order.
-- **Access** records permission to view something, together with the reason for it. When a [library pass expires](/audio-walks#offer-the-whole-library), the customer keeps any audio walks they bought separately.
+- **Access** records permission to view something, together with the reason for it. [Staff can see it, give it and end it](#help-someone-who-cant-open-what-they-bought). When a [library pass expires](/audio-walks#offer-the-whole-library), the customer keeps any audio walks they bought separately.
 - **Subscriptions** tracks recurring payments, and changes only the access that comes from them. Before a site can remove this module, its active subscriptions have to be cancelled or moved, because customers would otherwise keep paying for something they can no longer use.
 
 A site can also run code after payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) traces how the club creates a journal for the listener and recovers from a lost reply.
@@ -308,6 +308,28 @@ Each line's `total` is what the buyer paid for it, after discounts and with tax.
 A gift card can leave a small provider charge on a large order. If the suggestion would use up that charge, the refund would [reverse the whole purchase](#refunds-returns-and-shipping) although the customer kept some of it. Studio then shows what the returned goods cost, leaves the amount empty and warns staff. They can refund less and add the difference to the gift card.
 
 Pakshi has no built-in tax tables.
+
+## Help someone who can't open what they bought
+
+A listener writes, "I paid for Harbour Loop, but it's still locked." Staff open **Access** in Studio.
+
+| List | What it answers |
+| --- | --- |
+| **Who can open what** | Everything that a person can open or could, and why: they bought it, a pass opens it, or staff gave it. Filter by part of the address. |
+| **Problem reports** | What visitors sent with [`site.access.reportProblem`](/audio-walks#report-a-locked-walk). It shows whether they could open it then and can now, whether the purchase they named was paid and delivered, and whose account it was bought for. |
+
+If the purchase was paid but not delivered, [staff try again in Payments](/capabilities/payments#find-a-sale-that-was-not-delivered). If it went to another account, the listener has to sign in with that one.
+
+- **Give access** opens one or more things for a person, for good or until a date. Staff choose from what the site sells and what somebody already has.
+- **End access** takes effect at once and refunds nothing. If the payment is reported again, it doesn't open anything. A refund in Payments ends access by itself. A pass isn't ended here, because it ends as a whole.
+
+The list keeps who gave or ended something, when, and the note they wrote. Pakshi doesn't tell the visitor, so write to them.
+
+A person needs an account before staff can give them anything. They get one by signing in once.
+
+These lists show email addresses. They need `access.read`, and the buttons need `access.manage`. Giving and ending need a person who is signed in to Studio, because the list names them.
+
+For free access by a rule of its own, such as for every member of a club, a site checks its own record beside `site.access.has()`.
 
 ## Refunds, returns, and shipping
 

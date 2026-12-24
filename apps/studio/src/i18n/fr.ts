@@ -2,6 +2,7 @@ import type { en } from "./en.ts";
 
 export const fr: typeof en = {
   common: {
+    search: "Rechercher",
     cancel: "Annuler",
     goBack: "Revenir",
     close: "Fermer",
@@ -1389,6 +1390,9 @@ export const fr: typeof en = {
     },
   },
   records: {
+    choose: "Choisir",
+    chooseAnother: "Changer",
+    addChoice: "Ajouter",
     more: "Afficher plus",
     empty: "Rien pour l'instant",
     emptyHelp: "Les nouveaux dossiers de votre site s'affichent ici.",

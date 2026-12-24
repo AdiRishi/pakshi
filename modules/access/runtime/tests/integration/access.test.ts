@@ -1,6 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import type { Purchase } from "@pakshi/access-service";
-import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { assert } from "vitest";
@@ -99,35 +98,134 @@ it.effect("a bundle is granted and refunded whole, to the customer who bought it
   }),
 );
 
-it.effect("a support reference records what the listener could open, for one day", () =>
+it.effect("staff see why someone can open something, and give or end it", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.UTC(2027, 0, 1));
+    const { read, purchases, purchase, customer, staff } = yield* setup;
+    yield* customer("other");
+    yield* purchases.fulfil(purchase);
+    const until = "2027-02-01T00:00:00.000Z";
+    const gift = { person: "listener", what: ["harbour-loop"], until, note: "Broken player" };
+    // The reply got lost, so staff pressed again.
+    for (const _ of [1, 2]) expect(yield* staff.give("gift-1", gift)).toEqual({ status: "done" });
+    const rows = yield* staff.people("listener@");
+    const row = (reason: string) => rows.find(({ why }) => why === reason);
+    expect(rows).toHaveLength(2);
+    expect(row("bought")).toMatchObject({
+      person: "listener@walks.example",
+      what: ["harbour-loop"],
+      state: "open",
+    });
+    expect(row("given")).toMatchObject({
+      state: "open",
+      until,
+      givenBy: "priya",
+      note: "Broken player",
+    });
+    expect(yield* staff.people("other")).toEqual([]);
+
+    expect(yield* staff.end(row("bought")?.id ?? "")).toEqual({ status: "done" });
+    // The payment is reported again, which must not open what staff ended.
+    yield* purchases.fulfil(purchase);
+    expect(yield* read.has("listener", "harbour-loop")).toBe(true);
+    yield* TestClock.setTime(Date.parse(until));
+    expect(yield* read.has("listener", "harbour-loop")).toBe(false);
+    const ended = (yield* staff.people("listener")).find(({ why }) => why === "bought");
+    expect(ended).toMatchObject({ state: "ended", endedBy: "priya" });
+  }),
+);
+
+it.effect("staff can give a whole library at once", () =>
+  Effect.gen(function* () {
+    const { read, purchases, purchase, staff } = yield* setup;
+    const first = "walk-0";
+    const others = Array.from({ length: 119 }, (_, index) => `walk-${index + 1}`);
+    yield* purchases.fulfil({ ...purchase, resources: [first, ...others] });
+    const gift = { person: "newcomer", what: [first, ...others] };
+    expect(yield* staff.give("gift-1", gift)).toEqual({ status: "done" });
+    expect((yield* read.resources("newcomer")).size).toBe(120);
+  }),
+);
+
+it.effect(
+  "a pass was over when its last period ran out, whatever was refunded before or since",
+  () =>
+    Effect.gen(function* () {
+      const day = (month: number, date: number) => Date.UTC(2027, month, date);
+      yield* TestClock.setTime(day(0, 1));
+      const { passes, customer, staff } = yield* setup;
+      const customerId = yield* customer("listener");
+      const january = { checkoutId: "january", startsAt: day(0, 1), endsAt: day(1, 1) };
+      const february = { checkoutId: "february", startsAt: day(1, 1), endsAt: day(2, 1) };
+      const [first, second] = [january, february].map((period) => ({
+        ...period,
+        agreementId: "january",
+        customerId,
+        happened: true,
+      }));
+      assert(first && second);
+      yield* passes.open(first);
+      yield* passes.open(second);
+      yield* passes.close(second, day(0, 10));
+      yield* TestClock.setTime(day(2, 5));
+      const until = "2027-02-01T00:00:00.000Z";
+      expect(yield* staff.people("listener")).toMatchObject([{ state: "ended", until }]);
+      yield* passes.close(first, day(2, 5));
+      expect(yield* staff.people("listener")).toMatchObject([{ state: "ended", until }]);
+    }),
+);
+
+it.effect("staff can only give what is on sale or what somebody already has", () =>
+  Effect.gen(function* () {
+    const { purchases, purchase, staff } = yield* setup;
+    yield* purchases.fulfil({ ...purchase, resources: ["old-walk"] });
+    expect(yield* staff.choices("")).toEqual([
+      { id: "harbour-loop", title: "Harbour Loop" },
+      { id: "old-walk", title: "old-walk" },
+    ]);
+    expect(
+      yield* staff.give("gift-1", { person: "listener", what: ["harbour-lop"] }),
+    ).toMatchObject({ status: "invalid" });
+  }),
+);
+
+it.effect("staff see what a visitor reported for 30 days, or until they have dealt with it", () =>
   Effect.gen(function* () {
     const now = 1_735_689_600_000;
     yield* TestClock.setTime(now);
-    const { purchases, purchase, report, runSchedule } = yield* setup;
-    const { checkoutId, resource } = { checkoutId: crypto.randomUUID(), resource: "harbour-loop" };
-    expect(yield* report(null, { resource })).toEqual({ status: "forbidden" });
-    const denied = yield* report("listener", { resource, checkoutId });
+    const { purchases, purchase, customer, report, runSchedule, staff } = yield* setup;
+    const checkoutId = crypto.randomUUID();
+    const problem = { resource: "harbour-loop", checkoutId };
+    expect(yield* report(null, problem)).toEqual({ status: "forbidden" });
+    const denied = yield* report("listener", problem);
+    assert(denied.status === "reported");
+    // A repeat without the purchase keeps the one that they named.
+    expect(yield* report("listener", { resource: "harbour-loop" })).toEqual(denied);
+    expect(yield* report("listener", { resource: "nonsense" })).toEqual({ status: "invalid" });
+    // They bought it with another account, and then got it on this one too.
+    yield* purchases.fulfil({ ...purchase, checkoutId, customerId: yield* customer("other") });
     yield* purchases.fulfil(purchase);
-    const granted = yield* report("listener", { resource });
-    assert(denied.status === "reported" && granted.status === "reported");
-    expect(denied.expiresAt).toBe(now + 24 * 60 * 60 * 1000);
-    const saved = Effect.promise(async () => {
-      const { results } = await env.DB.prepare(
-        "SELECT reference, user_id, resource, checkout_id, granted FROM access_reports ORDER BY granted",
-      ).all();
-      return results;
-    });
-    const row = { user_id: "listener", resource };
-    expect(yield* saved).toEqual([
-      { ...row, reference: denied.reference, checkout_id: checkoutId, granted: 0 },
-      { ...row, reference: granted.reference, checkout_id: null, granted: 1 },
+    expect(yield* staff.reports()).toMatchObject([
+      {
+        id: denied.reference,
+        person: "listener@walks.example",
+        what: "harbour-loop",
+        couldOpen: false,
+        canOpen: true,
+        recipient: "other@walks.example",
+        checkoutId,
+      },
     ]);
-
-    yield* TestClock.setTime(denied.expiresAt - 1);
+    yield* TestClock.setTime(now + 30 * 24 * 60 * 60 * 1000 - 1);
     yield* runSchedule("access", "delete-expired-reports");
-    expect(yield* saved).toHaveLength(2);
+    expect(yield* staff.reports()).toHaveLength(1);
     yield* TestClock.setTime(denied.expiresAt);
     yield* runSchedule("access", "delete-expired-reports");
-    expect(yield* saved).toEqual([]);
+    expect(yield* staff.reports()).toEqual([]);
+
+    const again = yield* report("listener", problem);
+    assert(again.status === "reported");
+    yield* staff.dismiss(again.reference);
+    expect(yield* staff.reports()).toEqual([]);
   }),
 );
