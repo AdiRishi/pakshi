@@ -215,6 +215,30 @@ it.each([
   expect(error).not.toContain(value);
 });
 
+// Once Pakshi is published, never make this file again. Every live site has a build like it.
+const firstBuild = new URL("../fixtures/first-build.pakshi", import.meta.url);
+
+it("reads, saves and hands over a build that the first version of Pakshi made", async () => {
+  const id = "17334b4fb7a891b0f17057f1fa2547b08525b9cd7229ad15face1d612714bb7b";
+  const build = decodeBuild(await readFile(firstBuild));
+  expect(build).toMatchObject({ id, compatibilityDate: "2026-12-01", workerFirst: ["/*.mp4"] });
+  // A rollback saves it again.
+  expect(decodeBuild(encodeBuild(build)).id).toBe(id);
+  await restoreSource(build, "checkout");
+  expect(await readFile("checkout/AGENTS.md", "utf8")).toBe("Keep the form ID.\n");
+});
+
+it("still reads a build with a file that new builds refuse as private", async () => {
+  const build = await captureBuild();
+  const file = (path: string) => ({ path, bytes: Buffer.from("KEY=old") });
+  const old = sealBuild({
+    ...build,
+    assets: [file("production.env")],
+    source: [...build.source, file("public/production.env")],
+  });
+  expect(decodeBuild(encodeBuild(old)).id).toBe(old.id);
+});
+
 it("does not follow source symlinks into private files", async () => {
   await writeFile(".env", "SECRET=private");
   await symlink("../.env", "src/credentials.ts");

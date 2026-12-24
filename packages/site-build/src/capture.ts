@@ -3,7 +3,9 @@ import { basename, extname, join, relative, sep } from "node:path";
 
 import { settingPrefix, siteSettingName, type SiteSettings } from "@repo/protocol";
 import {
+  CompatibilityDate,
   countHeaderRules,
+  looksPrivate,
   pathProblem,
   refuseExposedSettings,
   sealBuild,
@@ -30,7 +32,7 @@ const workerConfig = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
       name: Schema.NonEmptyString,
-      compatibilityDate: Schema.Literal("2026-12-01"),
+      compatibilityDate: CompatibilityDate,
       compatibilityFlags: Schema.Tuple([Schema.Literal("nodejs_compat")]),
       env: Schema.StructWithRest(
         Schema.Struct({
@@ -82,7 +84,7 @@ function find(root: string, kind: Kind) {
         continue;
       }
       if (!entry.isFile()) throw new Error(`Expected a regular file at ${path}.`);
-      if (kind === "source" && !sourcePath(path)) {
+      if (kind === "source" && (!sourcePath(path) || looksPrivate(path))) {
         leftOut.push(path);
         continue;
       }
@@ -124,6 +126,7 @@ function reachesWorker(path: string, rules: readonly string[]) {
 function assetProblem({ path, bytes }: BuildFile, workerFirst: readonly string[]) {
   const problem = pathProblem(path);
   if (problem) return `${problem}.`;
+  if (looksPrivate(path)) return "has a name that looks private.";
   // A site keeps its migrations in such files, so only public ones are refused.
   if (/\.sql$/iu.test(path)) return "may be a copy of a database.";
   if (bytes.byteLength > largestAsset) return "is larger than 25 MiB, the most Cloudflare serves.";
@@ -173,7 +176,7 @@ Keep the site's files in ${folders}. ${names}`;
 function readOutput(settings: SiteSettings = {}) {
   const file = join(output, "worker.config.json");
   rejectLinks(file);
-  const { manifest, env, assets } = workerConfig(readFileSync(file, "utf8"));
+  const { manifest, env, assets, compatibilityDate } = workerConfig(readFileSync(file, "utf8"));
   const workerFirst = assets?.runWorkerFirst ?? [];
   const bound = new Set(Object.keys(env).filter((name) => name !== "PAKSHI" && name !== "ASSETS"));
   const declared = new Set(Object.keys(settings).map(siteSettingName));
@@ -194,6 +197,7 @@ function readOutput(settings: SiteSettings = {}) {
       `cloudflare.config.ts lists settings that pakshi.config.ts does not declare. Remove them, or add them to settings in defineSite:\n${unknown.map((name) => `  ${name.slice(prefix.length)}: "text",`).join("\n")}`,
     );
   return {
+    compatibilityDate,
     mainModule: manifest.mainModule,
     modules: collect(join(output, "bundle"), "bundle"),
     assets: collectAssets(workerFirst),

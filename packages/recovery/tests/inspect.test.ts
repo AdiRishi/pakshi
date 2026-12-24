@@ -25,6 +25,7 @@ function release(config: ReleaseBuild["config"]) {
   const file = (path: string) => ({ path, bytes: Buffer.from("private") });
   return sealBuild({
     config,
+    compatibilityDate: "2026-12-01",
     mainModule: "site.js",
     modules: [file("site.js")],
     assets: [],

@@ -21,6 +21,12 @@ export type WorkflowRun = WorkflowRevision & {
   id: string;
 };
 
+/**
+ * The compatibility date that Cloudflare runs workflow code with. A run keeps the code it started
+ * with, so a later date has to come with a new `sdk`, and this one stays for the runs of the old.
+ */
+export const workflowCompatibilityDate = "2026-12-01";
+
 export const workflowRunSchema = revisionSchema.extend({
   environment: environmentSchema,
   id: z.uuidv4(),

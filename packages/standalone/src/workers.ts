@@ -13,7 +13,11 @@ import {
   writeFiles,
 } from "@repo/deploy";
 import { jobConsumers, jobQueues } from "@repo/provision";
-import { workflowBindingName, workflowRevisions } from "@repo/workflow-protocol";
+import {
+  workflowBindingName,
+  workflowCompatibilityDate,
+  workflowRevisions,
+} from "@repo/workflow-protocol";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
@@ -134,6 +138,7 @@ export function standaloneWorkers({
       yield* attempt(() => writeFiles(code, [{ path: "worker.mjs", bytes }]));
       const { env } = yield* Cloudflare.Worker("Workflow-" + revision, {
         ...uploads,
+        compatibility: { ...uploads.compatibility, date: workflowCompatibilityDate },
         main: join(code, "worker.mjs"),
         workersDev: false,
         env: {

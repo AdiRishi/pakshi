@@ -13,12 +13,22 @@ const projectFiles = new Set([
 const privateName =
   /^(?:node_modules|secrets?|credentials|id_(?:rsa|dsa|ecdsa|ed25519))(?:\.|$)|\.local(?:\.|$)|\.(?:env|crt|pem|key|p8|p12|pfx|jks|kdbx|cer|der|sqlite3?|db|map)$/iu;
 
-/** Says why a build can't hold a file with this path, if it can't. */
+/**
+ * Whether a new build leaves this file out. A stored build is never checked for it, so that a name
+ * can join this list without making the builds of existing sites unreadable.
+ */
+export function looksPrivate(path: string) {
+  return path.split("/").some((part) => privateName.test(part));
+}
+
+/**
+ * Says why no build can hold a file with this path, if so. It also applies to stored builds, so it
+ * may only become more permissive.
+ */
 export function pathProblem(path: string) {
   for (const part of path.split("/")) {
     if (part === ".well-known") continue;
     if (part.startsWith(".")) return "is hidden, so it may be private";
-    if (privateName.test(part)) return "has a name that looks private";
     if (!/^[\w$@()+[\]. -]+$/u.test(part) || /^ |[. ]$/u.test(part))
       return "has a name with a character other than a-z, 0-9, space and . _ - + @ $ ( ) [ ]";
   }
