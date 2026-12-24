@@ -275,7 +275,7 @@ test("previewing a new walk preserves its identity and shared fields when starti
   const previewButton = page.getByRole("button", { name: "Preview", exact: true });
   const finishPreview = Promise.withResolvers<void>();
   await page.route(
-    "**/content/walks?*",
+    "**/api/content/save",
     async (route) => {
       await finishPreview.promise;
       await route.continue();
@@ -297,7 +297,7 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await page.getByLabel("Title", { exact: true }).fill("Le bac");
   const finishSave = Promise.withResolvers<void>();
   await page.route(
-    "**/content/walks?*",
+    "**/api/content/save",
     async (route) => {
       await finishSave.promise;
       await route.continue();
@@ -337,7 +337,9 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
     source.replace("fields: {", 'fields: { turnaround: text({ label: "Turnaround" }),'),
   );
   await expect(async () => {
-    const config = await authenticatedResponse(run.staff.get("content"));
+    const config = await authenticatedResponse(
+      run.staff.post("api/content/config", { data: "null" }),
+    );
     expect(await config.text()).toContain('"turnaround"');
   }).toPass({ timeout: 20_000 });
   await using author = await context.newPage();
@@ -382,7 +384,9 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
   await fresh.getByLabel("Turnaround").fill("Ready on Saturday");
   await writeFile(collection, source);
   await expect(async () => {
-    const config = await authenticatedResponse(run.staff.get("content"));
+    const config = await authenticatedResponse(
+      run.staff.post("api/content/config", { data: "null" }),
+    );
     expect(await config.text()).not.toContain('"turnaround"');
   }).toPass({ timeout: 20_000 });
   await context.clearCookies();

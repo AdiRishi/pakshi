@@ -1,11 +1,11 @@
-import type { Collection, ContentConfig, ContentDraft } from "@pakshi/staff";
+import type { Collection, ContentDraft, ContentOptions } from "@pakshi/staff";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { createContext, use } from "react";
 
 import { api } from "../api.ts";
 
-const ConfigContext = createContext<ContentConfig | undefined>(undefined);
+const ConfigContext = createContext<ContentOptions | undefined>(undefined);
 export const ConfigProvider = ConfigContext;
 
 export function useConfig() {
@@ -19,13 +19,13 @@ export const collectionKey = (collection: string) => ["content", collection] as 
 export const entryQuery = (collection: string, id: string, locale: string) =>
   queryOptions({
     queryKey: [...collectionKey(collection), "entry", id, locale],
-    queryFn: () => api.content.draft(collection, id, locale),
+    queryFn: () => api.content("get", { collection, id, locale }),
   });
 
 export const historyQuery = (collection: string, id: string, locale: string) =>
   queryOptions({
     queryKey: [...collectionKey(collection), "history", id, locale],
-    queryFn: () => api.content.history(collection, id, locale),
+    queryFn: () => api.content("history", { collection, id, locale }),
   });
 
 /** One save moves the version of every language, so everything else about the collection is stale. */

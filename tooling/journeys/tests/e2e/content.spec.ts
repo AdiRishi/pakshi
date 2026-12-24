@@ -1,5 +1,8 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
-import { ContentConfig, Decision, type Write } from "@repo/content-contract";
+import { ContentOptions, Decision, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
 import { authenticatedResponse } from "../http.ts";
@@ -27,28 +30,24 @@ async function saved(pending: Promise<APIResponse>) {
 }
 
 async function editor(staff: APIRequestContext, collection: string) {
-  const response = await authenticatedResponse(staff.get("content"));
-  const config = Schema.decodeUnknownSync(ContentConfig)(await response.json());
-  const definition = config.collections[collection];
+  const send = (operation: string, data: Schema.Json) =>
+    staff.post("api/content/" + operation, { data: JSON.stringify(data) });
+  const response = await authenticatedResponse(send("config", null));
+  const { collections } = Schema.decodeUnknownSync(ContentOptions)(await response.json());
+  const definition = collections[collection];
   if (!definition) throw new Error(`Missing collection ${collection}`);
-  const params = new URLSearchParams();
-  for (const field of Object.keys(definition.fields)) params.append("field", field);
-  const path = "content/" + encodeURIComponent(collection);
-
-  function action(name: "publish" | "withdraw" | "preview", data: Decision) {
-    return staff.post(`${path}/${encodeURIComponent(data.id)}/${name}`, { data, params });
-  }
-
-  function save(data: Write) {
-    return saved(staff.post(path, { data, params }));
-  }
+  const shown = { collection, fields: Object.keys(definition.fields) };
+  const action = (name: "publish" | "withdraw" | "preview", { id, locale, version }: Decision) =>
+    send(name, { ...shown, id, locale, version });
+  const save = (data: Write) => saved(send("save", { ...shown, ...data }));
+  const read = (id: string, locale: string) => send("get", { collection, id, locale });
 
   async function grant(draft: Decision) {
     const response = await authenticatedResponse(action("preview", draft));
     return readGrant(await response.json());
   }
 
-  return { action, save, grant };
+  return { action, save, read, grant };
 }
 
 test("running a demo leaves a workshop's saved service list alone", async ({
@@ -111,6 +110,79 @@ test("the default site publishes a service without installing the club's other m
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+const fillSummaries = `import { defineWorkflow } from "pakshi/workflow";
+import config from "../../pakshi.config";
+
+export default defineWorkflow({
+  site: config,
+  input: { parse: () => null },
+  async run({ step, site }) {
+    const left: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const filled = await step.do("Page", async () => {
+        const { items, nextCursor } = await site.content.services.drafts.list({ limit: 1, cursor });
+        const skipped: string[] = [];
+        for (const { id, version, data } of items) {
+          if (!data.description) {
+            skipped.push(id);
+            continue;
+          }
+          const changes = { summary: data.description.slice(0, 11) };
+          await site.content.services.drafts.update(id, { version, changes });
+        }
+        return { skipped, nextCursor };
+      });
+      left.push(...filled.skipped);
+      cursor = filled.nextCursor ?? undefined;
+    } while (cursor);
+    return { left };
+  },
+});
+`;
+
+test("a workflow fills a new field on a site that already has entries", async ({ createSite }) => {
+  const cwd = await createSite("summaries");
+  const prices = { name: "Gallery frames", price: 48 };
+  let empty: Decision;
+  let live: Decision;
+  {
+    await using run = await launch(cwd);
+    const { save, action } = await editor(run.staff, "services");
+    empty = await save({ locale: "en", data: prices });
+    const data = { ...prices, description: "Solid oak, cut to size" };
+    live = await saved(action("publish", await save({ locale: "en", data })));
+  }
+  const collection = join(cwd, "src/collections/services.ts");
+  const fields = await readFile(collection, "utf8");
+  await writeFile(collection, fields.replace("fields: {", "fields: { summary: text(),"));
+  const config = join(cwd, "pakshi.config.ts");
+  const settings = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    settings
+      .replace("defineSite }", "defineSite, workflow }")
+      .replace("  modules: {", "  workflows: { summaries: workflow<null>() },\n  modules: {"),
+  );
+  await mkdir(join(cwd, "src/workflows"));
+  await writeFile(join(cwd, "src/workflows/summaries.ts"), fillSummaries);
+
+  await using run = await launch(cwd);
+  const started = await run.staff.post("workflows", {
+    data: { name: "summaries", key: "first", input: null },
+  });
+  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(
+    await started.json(),
+  );
+  await expect
+    .poll(async () => (await run.staff.get("workflows/" + id)).json())
+    .toMatchObject({ status: "complete", output: { left: [empty.id] } });
+  const { read } = await editor(run.staff, "services");
+  const draft = await (await read(live.id, "en")).json();
+  expect(draft.data).toMatchObject({ summary: "Solid oak, " });
+  expect(draft.live.data).toEqual({ ...prices, description: "Solid oak, cut to size" });
+});
+
 test("a stale publication leaves the draft private and its current preview works once", async ({
   weekendWalks,
   request,
@@ -148,12 +220,10 @@ test("withdrawing a French walk removes it from that calendar and keeps English 
 }) => {
   await using run = await launch(weekendWalks, "--fresh", "--built");
   const { site, staff } = run;
-  const { save, action } = await editor(staff, "walks");
+  const { save, read, action } = await editor(staff, "walks");
   const first = await save({ locale: "en", data: walk });
   const english = await saved(action("publish", first));
-  const frenchDraft = await authenticatedResponse(
-    staff.get(`content/walks/${english.id}?locale=fr`),
-  );
+  const frenchDraft = await authenticatedResponse(read(english.id, "fr"));
   const translation = await save({
     ...Schema.decodeUnknownSync(Decision)(await frenchDraft.json()),
     data: { ...walk, title: "Circuit du phare", meetingPoint: "Jetée ouest" },
@@ -188,7 +258,7 @@ test("a walk photo appears in private preview and is public only while the walk 
 
   const small = await photo(page, 640);
   const uploaded = await authenticatedResponse(
-    staff.post("media", {
+    staff.post("api/media/upload", {
       multipart: {
         original: await photo(page, 1440),
         small,
@@ -204,9 +274,12 @@ test("a walk photo appears in private preview and is public only while the walk 
   const alt = "The west jetty at dawn";
   const draft = await save({ locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
   const photoURL = new URL(`/__pakshi/media/${id}/small`, site).href;
-  const privateDraft = new URL(`content/walks/${draft.id}?locale=en`, staffURL);
-  expect((await page.request.get(privateDraft.href)).status()).toBe(401);
-  expect((await page.request.get(new URL(`media/${id}/small`, staffURL).href)).status()).toBe(401);
+  const privateDraft = new URL("api/content/get", staffURL).href;
+  const input = { collection: "walks", id: draft.id, locale: "en" };
+  const headers = { origin: new URL(staffURL).origin };
+  expect((await page.request.post(privateDraft, { data: input, headers })).status()).toBe(401);
+  const privatePhoto = new URL(`api/media/file?id=${id}&size=small`, staffURL).href;
+  expect((await page.request.get(privatePhoto)).status()).toBe(401);
   expect((await page.request.get(photoURL)).status()).toBe(404);
 
   const preview = await grant(draft);

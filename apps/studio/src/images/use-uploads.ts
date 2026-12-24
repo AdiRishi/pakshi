@@ -29,7 +29,7 @@ export function useUploads(
   const [progress, setProgress] = useState<{ key: string; position: number; total: number }>();
   const preparing = useRef(Promise.resolve());
   const run = useRef(0);
-  const send = useMutation({ mutationFn: (input: MediaUpload) => api.media.upload(input) });
+  const send = useMutation({ mutationFn: (input: MediaUpload) => api.uploadImage(input) });
 
   useEffect(
     () => () => {

@@ -1,4 +1,4 @@
-import type { ContentConfig, ContentDraft, Fields, Values } from "@pakshi/staff";
+import type { ContentDraft, ContentOptions, Fields, Values } from "@pakshi/staff";
 import { titleField } from "@repo/fields/site";
 import { z } from "zod/mini";
 
@@ -12,7 +12,7 @@ export function fieldLabel(name: string, field?: { label?: string }) {
   return displayName(name.replaceAll(/(?<=[a-z0-9])(?=[A-Z])/g, " ").toLowerCase());
 }
 
-export function collectionLabel(config: ContentConfig, collection: string) {
+export function collectionLabel(config: ContentOptions, collection: string) {
   return fieldLabel(collection, config.collections[collection]);
 }
 

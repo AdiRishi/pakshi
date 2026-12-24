@@ -575,7 +575,6 @@ export const fr: typeof en = {
       opening: "Ouverture de l'aperçu",
       blocked: "Votre navigateur a bloqué l'onglet d'aperçu",
       blockedHelp: "Autorisez les fenêtres pop-up pour Studio, puis réessayez.",
-      unavailable: "Ce site ne peut pas encore afficher d'aperçu",
     },
     publish: {
       title: "Publier « {{entry}} » ?",
@@ -612,6 +611,7 @@ export const fr: typeof en = {
       unsaved: "Rétablir cette version remplace vos modifications non enregistrées.",
       you: "Vous",
       colleague: "Un membre de l'équipe",
+      site: "Le code du site",
       action: {
         save: "Enregistrement",
         publish: "Publication",
@@ -1544,6 +1544,7 @@ export const fr: typeof en = {
       formsPublish: "Publier les formulaires",
       contentEdit: "Modifier le contenu",
       contentPublish: "Publier le contenu",
+      mediaBrowse: "Voir les images",
       mediaManage: "Gérer les images",
       commerceManage: "Gérer la boutique",
       ordersRead: "Consulter les commandes",
@@ -1561,6 +1562,7 @@ export const fr: typeof en = {
       formsPublish: "Mettre en ligne un brouillon enregistré.",
       contentEdit: "Écrire des fiches et des traductions, et enregistrer des brouillons.",
       contentPublish: "Mettre des fiches en ligne, les programmer et les retirer.",
+      mediaBrowse: "Parcourir la bibliothèque d'images. La modification du contenu l'inclut.",
       mediaManage: "Importer, décrire et archiver des images.",
       commerceManage:
         "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",

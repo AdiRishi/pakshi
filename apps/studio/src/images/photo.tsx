@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { ImageOff } from "lucide-react";
 import { useState } from "react";
 
-import { api } from "../api.ts";
+import { imageUrl } from "./data.ts";
 
 interface PhotoProps {
   image: MediaView;
@@ -20,9 +20,9 @@ export function Photo({ image, sizes, alt, className }: PhotoProps) {
   if (failed) return <Missing className={className} />;
   return (
     <img
-      src={api.media.url(id, "small")}
+      src={imageUrl(id, "small")}
       srcSet={variants
-        .map((variant) => `${api.media.url(id, variant.size)} ${variant.width}w`)
+        .map((variant) => `${imageUrl(id, variant.size)} ${variant.width}w`)
         .join(", ")}
       sizes={sizes}
       width={width}
@@ -43,7 +43,7 @@ export function Thumbnail({ id, className }: { id: string; className: string }) 
   if (failed === id) return <Missing className={className} />;
   return (
     <img
-      src={api.media.url(id, "small")}
+      src={imageUrl(id, "small")}
       alt=""
       loading="lazy"
       decoding="async"

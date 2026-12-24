@@ -70,6 +70,7 @@ function useActorName() {
   const { data: team } = useQuery({ ...teamQuery, enabled: can(session, "team.manage") });
   return (actor: string) => {
     if (actor === session.id) return t("content.history.you");
+    if (actor === "site") return t("content.history.site");
     return team?.members.find(({ id }) => id === actor)?.name ?? t("content.history.colleague");
   };
 }

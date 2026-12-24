@@ -74,7 +74,7 @@ const areas: readonly Area[] = [
     label: "images",
     icon: Images,
     module: "media",
-    any: ["media.manage", "content.edit", "content.publish"],
+    any: ["media.browse", "media.manage", "content.edit", "content.publish"],
   },
   {
     to: "/forms",

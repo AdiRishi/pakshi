@@ -560,7 +560,6 @@ export const en = {
       opening: "Opening the preview",
       blocked: "Your browser blocked the preview tab",
       blockedHelp: "Allow pop-ups for Studio, then try again.",
-      unavailable: "This site can't show previews yet",
     },
     publish: {
       title: "Publish “{{entry}}”?",
@@ -597,6 +596,7 @@ export const en = {
       unsaved: "Restoring replaces your unsaved changes.",
       you: "You",
       colleague: "Someone on the team",
+      site: "The website's own code",
       action: {
         save: "Saved",
         publish: "Published",
@@ -1508,6 +1508,7 @@ export const en = {
       formsPublish: "Publish forms",
       contentEdit: "Edit content",
       contentPublish: "Publish content",
+      mediaBrowse: "See images",
       mediaManage: "Manage images",
       commerceManage: "Manage the store",
       ordersRead: "View orders",
@@ -1524,6 +1525,7 @@ export const en = {
       formsPublish: "Put a saved draft live on the site.",
       contentEdit: "Write entries and translations, and save drafts.",
       contentPublish: "Put entries live, schedule them and withdraw them.",
+      mediaBrowse: "Look through the image library. Editing content includes this.",
       mediaManage: "Upload images, describe them and archive them.",
       commerceManage: "Edit products, stock, prices, taxes, shipping, discounts and gift cards.",
       ordersRead: "Search orders and see customer and delivery details.",

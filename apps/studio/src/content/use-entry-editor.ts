@@ -1,4 +1,4 @@
-import { StaffError, type Change, type ContentDraft, type Fields } from "@pakshi/staff";
+import type { Change, ContentDraft, Fields } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,9 @@ interface Subject {
 
 const none: Problems = new Map();
 
+/** The site's fields are different now, so this tab can no longer save or publish. */
+class OutdatedForm extends Error {}
+
 /** The chosen time can pass between opening the dialog and the server's answer. */
 export function isTooLate(change: Change) {
   return change.status === "invalid" && change.errors["at"] === "schedule";
@@ -57,18 +60,16 @@ function decide(
   { id, locale, version }: ContentDraft,
   inputs: Inputs,
 ) {
-  const decision = { id, locale, version, fields: Object.keys(inputs) };
+  const decision = { collection, fields: Object.keys(inputs), id, locale, version };
   switch (step.kind) {
     case "publish":
-      return api.content.publish(collection, decision);
     case "withdraw":
-      return api.content.withdraw(collection, decision);
     case "cancel":
-      return api.content.cancel(collection, decision);
+      return api.content(step.kind, decision);
     case "schedule":
-      return api.content.schedule(collection, { ...decision, at: step.at });
+      return api.content("schedule", { ...decision, at: step.at });
     case "restore":
-      return api.content.restore(collection, { ...decision, revision: step.revision });
+      return api.content("restore", { ...decision, revision: step.revision });
     case "save":
     case "merge":
       return undefined;
@@ -141,12 +142,14 @@ export function useEntryEditor({
     mine: Inputs,
     { publishing = false, retried = false } = {},
   ): Promise<Change> {
-    const change = await api.content.save(collection, {
+    const change = await api.content("save", {
+      collection,
       ...(target && { id: target.id, version: target.version }),
       locale,
       fields: Object.keys(mine),
       data: encode(mine),
     });
+    if (change.status === "changed") throw new OutdatedForm();
     if (change.status === "saved") {
       await rememberDraft(client, change.draft);
       advance(change.draft);
@@ -209,6 +212,7 @@ export function useEntryEditor({
       }
       const decided = await decide(collection, step, target, inputs);
       if (!decided) return { status: "saved", draft: target };
+      if (decided.status === "changed") throw new OutdatedForm();
       if (decided.status === "saved") {
         await rememberDraft(client, decided.draft);
         if (step.kind === "restore") replace(decided.draft);
@@ -244,7 +248,7 @@ export function useEntryEditor({
   }
 
   function fail(error: Error) {
-    if (error instanceof StaffError && error.status === 412) {
+    if (error instanceof OutdatedForm) {
       setConflict(undefined);
       setNeedsReload(true);
       return;
@@ -270,20 +274,20 @@ export function useEntryEditor({
         target = saved.draft;
       }
       const { id, version } = target;
-      tab.show(
-        await api.content.preview(collection, { id, locale, version, fields: Object.keys(inputs) }),
-      );
+      const fields = Object.keys(inputs);
+      const grant = await api.content("preview", { collection, id, locale, version, fields });
+      if (grant.status === "changed") throw new OutdatedForm();
+      if (grant.status === "issued") {
+        tab.show(grant);
+        return;
+      }
+      tab.close();
+      toasts.add({ type: "error", title: t("content.superseded") });
+      await readLatest(target);
     },
     onError: (error, { tab }) => {
       tab.close();
-      if (error instanceof StaffError && error.status === 409) {
-        toasts.add({ type: "error", title: t("content.superseded") });
-        if (base.draft) readLatest(base.draft).catch(fail);
-      } else if (error instanceof StaffError && error.status === 503) {
-        toasts.add({ type: "error", title: t("content.preview.unavailable") });
-      } else {
-        fail(error);
-      }
+      fail(error);
     },
   });
 

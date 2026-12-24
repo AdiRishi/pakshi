@@ -41,7 +41,8 @@ function Entries({ collection, definition, locale }: Place) {
   const drafts = useInfiniteQuery({
     queryKey: [...collectionKey(collection), "list", locale, q],
     queryFn: ({ pageParam }) =>
-      api.content.drafts(collection, {
+      api.content("list", {
+        collection,
         locale,
         ...(q && { q }),
         ...(pageParam && { cursor: pageParam }),
