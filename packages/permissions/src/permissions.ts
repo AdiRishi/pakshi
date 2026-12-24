@@ -35,6 +35,14 @@ export interface Session extends Member {
   available: readonly ModulePermission[];
 }
 
+/** What Studio can know before anyone has signed in. */
+export interface Accounts {
+  /** On Pakshi Cloud, one account can open the Studios of several projects. */
+  readonly host: "site" | "cloud";
+  /** Whether somebody who forgot their password can ask for a link by email. */
+  readonly recovery: boolean;
+}
+
 export interface Invitation {
   id: string;
   email: string;

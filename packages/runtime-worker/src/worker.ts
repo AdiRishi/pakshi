@@ -359,6 +359,8 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const { ctx } = this;
     const current = live ?? (await newestRelease(this.env));
     const { config, env, release } = current;
+    // A test site only pretends to send email.
+    const email = env.MODE === "simulated" ? undefined : release.email;
     const during = visit(ctx, connection);
     return handleStaff(request, env, {
       config,
@@ -368,6 +370,10 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         run: (effect, staff) => release.runStaff(effect, { ...during, staff }),
       },
       workflows: workflows(env, ctx),
+      recovery: email && {
+        send: (message) => Effect.runPromise(email(message)),
+        waitUntil: (work) => ctx.waitUntil(work),
+      },
       initialize: Effect.tryPromise({
         try: () => this.#initialize(),
         catch(error) {

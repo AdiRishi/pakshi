@@ -263,7 +263,7 @@ async function operate(
 
 /** Requests that anyone can send, and that check a password or save something. */
 const opensAccess =
-  /^\/(?:cloud\/auth\/(?:device|session|accept)|projects\/[^/]+\/staff\/(?:session|invitations\/accept|password-resets\/complete))$/u;
+  /^\/(?:cloud\/auth\/(?:device|session|accept)|projects\/[^/]+\/staff\/(?:session|password|invitations\/accept|password-resets\/complete))$/u;
 
 async function handle(request: Request, env: Bindings) {
   const { pathname } = new URL(request.url);

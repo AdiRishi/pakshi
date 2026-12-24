@@ -2,7 +2,7 @@ import type { InvocationServices, StaffMember, StaffRequest } from "@pakshi/runt
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { isModuleOperation, requestGrants, type ModulePermission } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
-import { authorize, isOperatorLink } from "@repo/staff-directory";
+import { authorize, isOperatorLink, type Recovery } from "@repo/staff-directory";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -45,6 +45,8 @@ export interface StaffServices {
     | undefined;
   /** Prepares and switches releases for the deployment host. */
   readonly handleSchema: (request: Request) => Promise<Response>;
+  /** How to send a reset link. Missing if the site has no email. */
+  readonly recovery: Recovery | undefined;
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
 }
 
@@ -88,6 +90,7 @@ async function authenticate(
       secret,
       project,
       trusted,
+      recovery: services.recovery,
       site: async () => siteAccess(services),
     });
   }

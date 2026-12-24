@@ -51,13 +51,22 @@ export const en = {
     password: "Password",
     signIn: "Sign in",
     wrong: "That email and password don't match a staff account on this site.",
-    forgot: "Forgot your password? Ask the person who hosts Studio for a private reset link.",
+    forgot: "Forgot your password?",
+    forgotSite: "Forgot your password? Ask the person who hosts Studio for a private reset link.",
+    forgotCloud:
+      "Forgot your password? Ask whoever runs this Pakshi Cloud for a private reset link.",
+    linkEmail: "Your staff email",
+    sendLink: "Email me a link",
+    linkSent:
+      "If this address has a staff account here, a link is on its way. It works once, for 30 minutes.",
+    linkLimited:
+      "Someone has asked for several links for this address. Look for one in the mailbox, or try again in half an hour.",
     resetTitle: "Reset your Studio password",
     resetHelp:
       "Enter your staff email. Changing your password signs you out of Studio on every device.",
     reset: "Reset password",
     resetInvalid:
-      "Check your email address. If the link has expired or was already used, ask the person who hosts Studio for a new one.",
+      "Check your email address. If the link has expired or was already used, ask for a new one.",
     changed: "Password changed. Sign in with your new password.",
     inviteTitle: "Accept your invitation",
     inviteHelp: "Create your staff account for this site.",
@@ -83,6 +92,15 @@ export const en = {
       "That password doesn't match an account for the invited email. If you're new here, switch to a new account.",
     removed: "This account no longer has access to this site.",
     toSignIn: "Go to sign in",
+  },
+  password: {
+    title: "Change password",
+    help: "You stay signed in here. Every other device is signed out.",
+    helpCloud:
+      "This is the password of your whole Pakshi Cloud account. Every other device is signed out, and so are your terminals. CI credentials and invitations you sent stop working.",
+    new: "New password",
+    wrong: "That isn't your current password.",
+    changed: "Password changed",
   },
   shell: {
     skip: "Skip to content",
@@ -1596,6 +1614,13 @@ export const en = {
     removeTitle: "Remove {{name}} from the team?",
     removeHelp: "They lose access to Studio immediately.",
     removed: "{{name}} was removed",
+    handOver: "Make owner",
+    handOverTitle: "Make {{name}} the owner?",
+    handOverHelp:
+      "{{name}} gets full access and can change or remove everyone, including you. You keep your access until then. Only the new owner can give it back.",
+    handedOver: "{{name}} is the owner now",
+    ownerOnCloud:
+      "On Pakshi Cloud, Studio belongs to an admin of the project. If you stop being an admin, another admin takes over.",
   },
   limit: {
     min: "Enter {{limit}} or more.",

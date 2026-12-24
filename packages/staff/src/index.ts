@@ -9,7 +9,7 @@ import type { ModuleOperations as MediaOperations } from "@repo/media-contract/s
 import type { ModuleOperations as OrdersOperations } from "@repo/orders-contract/operations";
 import type { ModuleOperations as PaymentsOperations } from "@repo/payments-contract/operations";
 import type * as Payments from "@repo/payments-contract/site";
-import type { Invitation, Member, Session } from "@repo/permissions";
+import type { Accounts, Invitation, Member, Session } from "@repo/permissions";
 import type { Json } from "@repo/protocol";
 import type * as Studio from "@repo/studio-contract/site";
 import type { WorkflowSignal } from "@repo/workflow-protocol";
@@ -147,6 +147,7 @@ export type {
 } from "@repo/media-contract/site";
 
 export {
+  type Accounts,
   type Invitation,
   type Member,
   type ModulePermission,
@@ -185,11 +186,16 @@ export function projectForm(questions: readonly Question[], answers: Answers, lo
 
 type SignIn = { email: string; password: string };
 type ResetPassword = SignIn & { token: string };
+type ResetRequest = { email: string; locale: "en" | "fr" };
+type NewPassword = { current: string; password: string };
 type AcceptInvitation = { token: string; name: string; password: string };
 type Invite = { email: string; permissions: string[] };
 type StaffInput =
   | SignIn
   | ResetPassword
+  | ResetRequest
+  | NewPassword
+  | Pick<SignIn, "password">
   | AcceptInvitation
   | Invite
   | Pick<Invite, "permissions">
@@ -452,6 +458,18 @@ export function createStaffClient<Site extends SiteDefinition = SiteDefinition>(
     signIn(input: SignIn) {
       return request<Session>("session", "POST", input);
     },
+    /** Who keeps the staff accounts. Needs no sign-in. */
+    accounts() {
+      return request<Accounts>("accounts");
+    },
+    /** Emails a reset link, if the address has an account. The answer never says whether it has. */
+    async requestPasswordReset(input: ResetRequest) {
+      await send("password-resets/request", "POST", input);
+    },
+    /** Ends this person's other sessions. */
+    async changePassword(input: NewPassword) {
+      await send("password", "PUT", input);
+    },
     async resetPassword(input: ResetPassword) {
       await send("password-resets/complete", "POST", input);
     },
@@ -472,6 +490,10 @@ export function createStaffClient<Site extends SiteDefinition = SiteDefinition>(
     },
     async removeMember(id: string) {
       await send("team/" + segment(id), "DELETE");
+    },
+    /** Makes this member the owner. The present owner confirms it with their password. */
+    async handOver(id: string, password: string) {
+      await send("team/" + segment(id) + "/owner", "PUT", { password });
     },
     async updateMember(id: string, permissions: string[]) {
       await send("team/" + segment(id), "PUT", { permissions });

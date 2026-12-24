@@ -3468,6 +3468,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/email-service':
+        specifier: workspace:*
+        version: link:../../modules/email/service
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime

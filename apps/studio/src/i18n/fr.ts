@@ -53,13 +53,23 @@ export const fr: typeof en = {
     password: "Mot de passe",
     signIn: "Se connecter",
     wrong: "Cet e-mail et ce mot de passe ne correspondent à aucun compte de l'équipe.",
-    forgot: "Mot de passe oublié ? Demandez un lien de réinitialisation privé à votre hébergeur.",
+    forgot: "Mot de passe oublié ?",
+    forgotSite:
+      "Mot de passe oublié ? Demandez un lien de réinitialisation privé à votre hébergeur.",
+    forgotCloud:
+      "Mot de passe oublié ? Demandez un lien de réinitialisation privé à la personne qui gère ce Pakshi Cloud.",
+    linkEmail: "Votre e-mail d'équipe",
+    sendLink: "M'envoyer un lien",
+    linkSent:
+      "Si cette adresse a un compte d'équipe ici, un lien arrive par e-mail. Il fonctionne une seule fois, pendant 30 minutes.",
+    linkLimited:
+      "Plusieurs liens ont été demandés pour cette adresse. Cherchez-en un dans la boîte de réception, ou réessayez dans une demi-heure.",
     resetTitle: "Réinitialiser votre mot de passe Studio",
     resetHelp:
       "Saisissez l'adresse e-mail associée à ce lien. Le changement de mot de passe vous déconnectera de Studio sur tous vos appareils.",
     reset: "Réinitialiser le mot de passe",
     resetInvalid:
-      "Vérifiez votre adresse e-mail. Si ce lien a expiré ou a déjà servi, demandez-en un nouveau à votre hébergeur.",
+      "Vérifiez votre adresse e-mail. Si ce lien a expiré ou a déjà servi, demandez-en un nouveau.",
     changed: "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.",
     inviteTitle: "Accepter votre invitation",
     inviteHelp: "Créez votre compte d'équipe pour ce site.",
@@ -85,6 +95,15 @@ export const fr: typeof en = {
       "Ce mot de passe ne correspond à aucun compte pour l'e-mail invité. Si vous êtes ici pour la première fois, choisissez un nouveau compte.",
     removed: "Ce compte n'a plus accès à ce site.",
     toSignIn: "Aller à la connexion",
+  },
+  password: {
+    title: "Changer le mot de passe",
+    help: "Vous restez connecté ici. Tous vos autres appareils sont déconnectés.",
+    helpCloud:
+      "C'est le mot de passe de tout votre compte Pakshi Cloud. Tous vos autres appareils et vos terminaux sont déconnectés. Vos identifiants CI et les invitations que vous avez envoyées ne fonctionnent plus.",
+    new: "Nouveau mot de passe",
+    wrong: "Ce n'est pas votre mot de passe actuel.",
+    changed: "Mot de passe modifié",
   },
   shell: {
     skip: "Aller au contenu",
@@ -1634,6 +1653,13 @@ export const fr: typeof en = {
     removeTitle: "Retirer {{name}} de l'équipe ?",
     removeHelp: "Cette personne perd immédiatement l'accès à Studio.",
     removed: "{{name}} ne fait plus partie de l'équipe",
+    handOver: "Rendre propriétaire",
+    handOverTitle: "Rendre {{name}} propriétaire ?",
+    handOverHelp:
+      "{{name}} obtient un accès complet et peut modifier ou retirer tout le monde, vous compris. Vous gardez vos accès d'ici là. Seule la personne propriétaire peut vous rendre ce rôle.",
+    handedOver: "{{name}} est maintenant propriétaire",
+    ownerOnCloud:
+      "Sur Pakshi Cloud, Studio appartient à un administrateur du projet. Si vous n'êtes plus administrateur, un autre prend le relais.",
   },
   limit: {
     min: "Indiquez {{limit}} ou plus.",

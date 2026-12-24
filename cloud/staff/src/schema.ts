@@ -58,15 +58,22 @@ export async function initializeCloud(db: D1Database) {
       DELETE FROM cloud_invitation WHERE project = OLD.project AND invited_by = OLD.account;
     END`,
     ),
-    ...["INSERT", "UPDATE OF role"].map(
-      (event, index) => `CREATE TRIGGER cloud_studio_owner_${index}
-      AFTER ${event} ON cloud_grant WHEN NEW.role = 'admin' AND NOT EXISTS (
+    `CREATE TRIGGER cloud_studio_owner AFTER INSERT ON cloud_grant
+      WHEN NEW.role = 'admin' AND NOT EXISTS (
         SELECT 1 FROM staff_member WHERE project = NEW.project AND owner = 1) BEGIN
       INSERT INTO staff_member (id, project, user_id, owner, permissions)
         VALUES (lower(hex(randomblob(16))), NEW.project, NEW.account, 1, '[]')
         ON CONFLICT(project, user_id) DO UPDATE SET owner = 1;
     END`,
-    ),
+    // An owner who stops being an admin leaves the Studio to another one, if there is any.
+    `CREATE TRIGGER cloud_studio_passed_on AFTER DELETE ON staff_member WHEN OLD.owner = 1 BEGIN
+      INSERT INTO staff_member (id, project, user_id, owner, permissions)
+        SELECT lower(hex(randomblob(16))), a.project, a.account, 1, '[]' FROM cloud_access a
+        LEFT JOIN cloud_grant g USING (project, account)
+        WHERE a.project = OLD.project AND a.role = 'admin' AND a.account <> OLD.user_id
+        ORDER BY ifnull(g.role, '') <> 'admin', g.rowid LIMIT 1
+        ON CONFLICT(project, user_id) DO UPDATE SET owner = 1;
+    END`,
     `CREATE TRIGGER cloud_studio_member AFTER INSERT ON staff_member
       WHEN NOT EXISTS (SELECT 1 FROM cloud_access
         WHERE project = NEW.project AND account = NEW.user_id) BEGIN

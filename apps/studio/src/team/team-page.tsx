@@ -1,16 +1,17 @@
-import type { Invitation, Member } from "@pakshi/staff";
+import { StaffError, type Invitation, type Member } from "@pakshi/staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, UserPlus, X } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, can, describeError, teamQuery } from "../api.ts";
+import { accountsQuery, api, can, describeError, sessionQuery, teamQuery } from "../api.ts";
 import { Avatar } from "../components/avatar.tsx";
 import { Button, IconButton } from "../components/button.tsx";
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
+import { PasswordField } from "../components/field.tsx";
 import { keepFocus } from "../components/keep-focus.ts";
-import { Loading, LoadFailed } from "../components/states.tsx";
+import { Alert, Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { formatRelative } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
@@ -21,6 +22,8 @@ import { PermissionFields, usePermissionText } from "./permission-fields.tsx";
 export function TeamPage() {
   const { t } = useTranslation();
   const team = useQuery(teamQuery);
+  const { data: accounts } = useQuery(accountsQuery);
+  const { owner } = useSession();
   const [inviting, setInviting] = useState(false);
 
   return (
@@ -37,6 +40,9 @@ export function TeamPage() {
             {t("team.invite")}
           </Button>
         </header>
+        {owner && accounts?.host === "cloud" && (
+          <p className="text-muted mt-3 text-pretty">{t("team.ownerOnCloud")}</p>
+        )}
         {team.isPending && <Loading rows={3} />}
         {team.isError && !team.data && (
           <LoadFailed error={team.error} retry={() => team.refetch()} />
@@ -128,7 +134,9 @@ function MemberRow({ member }: { member: Member }) {
 function MemberDialog({ member, onClose }: { member: Member; onClose: () => void }) {
   const { t } = useTranslation();
   const [permissions, setPermissions] = useState(member.permissions);
-  const [removing, setRemoving] = useState(false);
+  const [step, setStep] = useState<"access" | "remove" | "handOver">("access");
+  const { data: accounts } = useQuery(accountsQuery);
+  const { owner } = useSession();
   const { name } = member;
 
   const update = useTeamChange(
@@ -151,17 +159,19 @@ function MemberDialog({ member, onClose }: { member: Member; onClose: () => void
     update.mutate(permissions);
   }
 
-  if (removing) {
+  if (step === "handOver")
+    return <HandOver member={member} onClose={onClose} onBack={() => setStep("access")} />;
+  if (step === "remove") {
     return (
       <Dialog
         open
         modal="alert"
-        onClose={() => setRemoving(false)}
+        onClose={() => setStep("access")}
         title={t("team.removeTitle", { name })}
         description={t("team.removeHelp")}
       >
         <DialogActions>
-          <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
+          <Button onClick={() => setStep("access")}>{t("common.cancel")}</Button>
           <Button variant="danger" pending={remove.isPending} onClick={() => remove.mutate()}>
             {t("team.remove")}
           </Button>
@@ -173,15 +183,87 @@ function MemberDialog({ member, onClose }: { member: Member; onClose: () => void
     <Dialog open onClose={onClose} title={t("team.editTitle", { name })} description={member.email}>
       <form onSubmit={submit} className="mt-5">
         <PermissionFields value={permissions} onChange={setPermissions} error={undefined} />
-        <DialogActions>
-          <div className="sm:mr-auto">
-            <Button variant="quiet" onClick={() => setRemoving(true)}>
-              {t("team.remove")}
+        <div className="border-line -mx-3 mt-5 flex flex-wrap gap-2 border-t pt-3">
+          {owner && accounts?.host === "site" && (
+            <Button variant="quiet" onClick={() => setStep("handOver")}>
+              {t("team.handOver")}
             </Button>
-          </div>
+          )}
+          <Button variant="quiet" onClick={() => setStep("remove")}>
+            {t("team.remove")}
+          </Button>
+        </div>
+        <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" pending={update.isPending}>
             {t("team.save")}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
+
+interface HandOverProps {
+  member: Member;
+  onClose: () => void;
+  onBack: () => void;
+}
+
+function HandOver({ member: { id, name }, onClose, onBack }: HandOverProps) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const [password, setPassword] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const handOver = useMutation({
+    mutationFn: () => api.handOver(id, password),
+    meta: { signIn: true },
+    gcTime: 0,
+    onSuccess: () => {
+      toasts.add({ title: t("team.handedOver", { name }) });
+      onClose();
+    },
+    // The session may have ended, which has the same status as a wrong password.
+    onSettled: () =>
+      Promise.all(
+        [sessionQuery, teamQuery].map(({ queryKey }) => client.invalidateQueries({ queryKey })),
+      ),
+  });
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (password) handOver.mutate();
+  }
+
+  function failure(error: Error) {
+    return error instanceof StaffError && error.status === 401
+      ? t("password.wrong")
+      : describeError(t, error);
+  }
+
+  return (
+    <Dialog
+      open
+      modal="alert"
+      onClose={onBack}
+      title={t("team.handOverTitle", { name })}
+      description={t("team.handOverHelp", { name })}
+    >
+      <form noValidate onSubmit={submit} className="mt-5 grid gap-5">
+        {handOver.isError && <Alert>{failure(handOver.error)}</Alert>}
+        <PasswordField
+          label={t("auth.currentPassword")}
+          autoComplete="current-password"
+          maxLength={128}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          error={submitted && !password ? t("auth.passwordRequired") : undefined}
+        />
+        <DialogActions>
+          <Button onClick={onBack}>{t("common.cancel")}</Button>
+          <Button type="submit" variant="danger" pending={handOver.isPending}>
+            {t("team.handOver")}
           </Button>
         </DialogActions>
       </form>

@@ -3,6 +3,7 @@ export {
   permissions,
   permitsTeam,
   requestGrants,
+  type Accounts,
   type Permission,
   type ModulePermission,
   type Member,
