@@ -2,8 +2,10 @@ import type { Json, ModuleBinding, ModuleCall } from "@repo/protocol";
 import { z } from "zod";
 
 import {
+  deleted,
   environmentSchema,
   MissingWorkflowBinding,
+  openRun,
   terminalStatuses,
   revisionSchema,
   workflowRunSchema,
@@ -129,11 +131,8 @@ function encode(value: Json) {
   return text;
 }
 
-/** What is left of a run that staff deleted, so that its reference cannot start another. */
-const deleted = "deleted";
-const open = `status NOT IN ('${[...terminalStatuses, deleted].join("', '")}')`;
 const kept = `status <> '${deleted}'`;
-const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sdk = ? AND ${open}`;
+const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sdk = ? AND ${openRun}`;
 const columns =
   "environment, id, name, business_key AS key, revision, sdk, status, issue, started_at AS startedAt";
 
@@ -153,7 +152,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
         started_at INTEGER NOT NULL, release TEXT, PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)
       ) STRICT`),
       db.prepare(`CREATE INDEX IF NOT EXISTS workflow_recovery
-        ON workflow_runs (environment, checked_at) WHERE ${open}`),
+        ON workflow_runs (environment, checked_at) WHERE ${openRun}`),
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_outputs (
         environment TEXT NOT NULL, run_id TEXT NOT NULL, output TEXT NOT NULL,
         PRIMARY KEY (environment, run_id),
@@ -184,7 +183,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     const result = await db
       .prepare(`INSERT INTO workflow_catalogue (environment, active, deployment, release)
       SELECT ?1, ?2, coalesce(?4, 0), ?5 WHERE NOT EXISTS (
-        SELECT 1 FROM workflow_runs r WHERE r.environment = ?1 AND ${open} AND NOT EXISTS (
+        SELECT 1 FROM workflow_runs r WHERE r.environment = ?1 AND ${openRun} AND NOT EXISTS (
           SELECT 1 FROM json_each(?3) pin
           WHERE pin.value ->> 'name' = r.name AND pin.value ->> 'revision' = r.revision
             AND pin.value ->> 'sdk' = r.sdk
@@ -220,7 +219,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
   async function requiredRevisions() {
     const { results } = await db
       .prepare(`SELECT DISTINCT name, revision, sdk FROM workflow_runs
-        WHERE environment = ? AND ${open} ORDER BY name, revision, sdk`)
+        WHERE environment = ? AND ${openRun} ORDER BY name, revision, sdk`)
       .bind(environment)
       .all<WorkflowRevision>();
     return results;
@@ -294,13 +293,13 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
       await db
         .prepare(`INSERT OR IGNORE INTO workflow_outputs (environment, run_id, output)
       SELECT environment, id, ?3 FROM workflow_runs
-      WHERE environment = ?1 AND id = ?2 AND ${open}`)
+      WHERE environment = ?1 AND id = ?2 AND ${openRun}`)
         .bind(environment, id, output)
         .run();
     const updated = await db
       .prepare(`UPDATE workflow_runs SET
       status = CASE WHEN ?1 = 'pending' THEN status ELSE ?1 END, issue = ?2, checked_at = coalesce(?3, checked_at)
-      WHERE environment = ?4 AND id = ?5 AND ${open} RETURNING ${columns}`)
+      WHERE environment = ?4 AND id = ?5 AND ${openRun} RETURNING ${columns}`)
       .bind(status, issue, mode === "recover" ? Date.now() : null, environment, id)
       .first<WorkflowReport>();
     return updated ?? (await read(id));
@@ -346,7 +345,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     const [, found] = await db.batch<{ payload: string }>([
       db
         .prepare(`INSERT INTO workflow_signals (environment, run_id, type, payload)
-        SELECT ?1, ?2, ?3, ?4 FROM workflow_runs WHERE environment = ?1 AND id = ?2 AND ${open}
+        SELECT ?1, ?2, ?3, ?4 FROM workflow_runs WHERE environment = ?1 AND id = ?2 AND ${openRun}
         ON CONFLICT (environment, run_id, type) DO NOTHING`)
         .bind(environment, id, type, value),
       db
@@ -368,7 +367,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     const [runs, inputs] = await Promise.all([
       db
         .prepare(`SELECT ${columns} FROM workflow_runs
-        WHERE environment = ?1 AND ${kept} AND (?2 IS NULL OR (${open}) = ?2)
+        WHERE environment = ?1 AND ${kept} AND (?2 IS NULL OR (${openRun}) = ?2)
           AND (?3 IS NULL OR rowid < (SELECT rowid FROM workflow_runs
             WHERE environment = ?1 AND id = ?3))
         ORDER BY rowid DESC LIMIT 50`)
@@ -466,7 +465,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
   async function recover(limit = 10) {
     const { results } = await db
       .prepare(`SELECT ${columns} FROM workflow_runs
-      WHERE environment = ? AND ${open} ORDER BY checked_at, rowid LIMIT ?`)
+      WHERE environment = ? AND ${openRun} ORDER BY checked_at, rowid LIMIT ?`)
       .bind(environment, z.int().min(1).max(100).parse(limit))
       .all<WorkflowReport>();
     for (const report of results) await refresh(report, "recover");

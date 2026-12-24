@@ -2,6 +2,8 @@ import { codeLifetimeSeconds, makeAuth, type SignInEmail } from "@pakshi/auth-ru
 import type { BuiltinConfig } from "@repo/module-plan";
 import { waitUntil } from "cloudflare:workers";
 
+import { servesSite } from "./deployments.ts";
+
 export interface AuthBindings {
   readonly DB: D1Database;
   readonly SITE_ORIGIN?: string;
@@ -9,6 +11,7 @@ export interface AuthBindings {
   readonly AUTH_EMAIL?: SendEmail;
   readonly AUTH_EMAIL_FROM?: string;
   readonly MODE?: string;
+  readonly STAFF_ORIGIN?: string;
 }
 
 function testMailbox(db: D1Database) {
@@ -59,6 +62,7 @@ export function siteAuth(env: AuthBindings, { auth: config }: BuiltinConfig) {
     secret,
     send: mailbox?.send ?? sender(env.AUTH_EMAIL, env.AUTH_EMAIL_FROM),
     waitUntil,
+    ...(env.STAFF_ORIGIN && { serves: (address: string) => servesSite(db, address) }),
   });
   return { auth, mailbox };
 }

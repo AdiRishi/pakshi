@@ -2,6 +2,7 @@ import {
   Database,
   defineJob,
   defineModule,
+  Environment,
   handleJob,
   InvalidRelease,
   Jobs,
@@ -33,8 +34,10 @@ const booking = defineModule({
     const { db, run, batch } = yield* Database;
     const jobs = yield* Jobs;
     const site = yield* Site;
+    const { siteOrigin } = yield* Environment;
     return {
       site: {
+        address: operation(Schema.Null, Schema.String, () => Effect.succeed(siteOrigin)),
         places: operation(Schema.Null, Schema.Int, () => Effect.succeed(places)),
         reserve: operation(
           Schema.Struct({ guest: Schema.String, walk: Schema.String }),
@@ -90,7 +93,27 @@ const booking = defineModule({
   }),
 });
 
-beforeAll(() => install(booking));
+/** Installed for an earlier release that no longer selects it. */
+const archive = defineModule({
+  name: "archive",
+  options: Schema.Struct({}),
+  migrations: [["CREATE TABLE archive_walks (name TEXT PRIMARY KEY) STRICT"]],
+  make: () => Effect.succeed({}),
+});
+
+const repairs = defineModule({
+  name: "repairs",
+  options: Schema.Struct({}),
+  migrations: [["CREATE TABLE repairs_open (ticket TEXT PRIMARY KEY) STRICT"]],
+  unfinished: "SELECT ticket FROM repairs_open",
+  make: () => Effect.succeed({}),
+});
+
+beforeAll(() => {
+  install(booking);
+  install(archive);
+  install(repairs);
+});
 
 const config = (places: number, id = "booking") => ({
   modules: [{ id, runtime: "@walks/booking", options: { places } }],
@@ -202,6 +225,47 @@ it("lets staff run a module's operation only with the permission it declares", a
   expect(await empty.text()).toBe("Send the operation's input as JSON.");
   const visitor = new Request("https://staff.example/api/booking/cancel", { method: "POST" });
   expect((await runtime.fetch(visitor)).status).toBe(401);
+});
+
+it("migrates every module it contains, because an earlier release can still use one", async () => {
+  await start();
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE name IN ('archive_walks', 'booking_seats') ORDER BY name",
+  ).all();
+  expect(results).toEqual([{ name: "archive_walks" }, { name: "booking_seats" }]);
+});
+
+it("refuses a request that is meant for another version before doing anything with it", async () => {
+  const { bindings } = await start();
+  const runtime = new Runtime(createExecutionContext(), {
+    ...bindings,
+    PAKSHI_VERSION: { id: "live", tag: "", timestamp: "" },
+  });
+  const ask = (version: string) =>
+    runtime.fetch(
+      new Request("https://staff.example/modules", {
+        headers: { Authorization: "Bearer private", "X-Pakshi-Version": version },
+      }),
+    );
+  expect((await ask("next")).status).toBe(409);
+  expect((await ask("live")).status).toBe(200);
+});
+
+it("gives modules the main address that the operator chose", async () => {
+  const { site, begin } = await start();
+  await (
+    await begin(8)
+  )();
+  const { release } = await env.DB.prepare("SELECT release FROM runtime_deployments")
+    .first<{
+      release: string;
+    }>()
+    .then((row) => row ?? assert.fail());
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO runtime_addresses VALUES ('https://walks.team.workers.dev', 0)"),
+    env.DB.prepare("INSERT INTO runtime_addresses VALUES ('https://walks.example', 1)"),
+  ]);
+  expect(await site(release).invoke("booking", "address", null)).toBe("https://walks.example");
 });
 
 it("never lets a page from a module run scripts with the staff session", async () => {
@@ -386,4 +450,14 @@ it("receives a webhook at the module's public address without a staff token", as
     );
   expect(await (await send("booking/weather")).text()).toBe("Received rain");
   expect((await send("booking/tides")).status).toBe(404);
+});
+
+it("refuses a release that drops a module with unfinished work", async () => {
+  const { staff } = await start();
+  await env.DB.prepare("INSERT INTO repairs_open VALUES ('R-7')").run();
+  const refused = await staff("/schema/prepare", config(8));
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toBe("Keep repairs until its open work is finished: R-7.");
+  await env.DB.prepare("DELETE FROM repairs_open").run();
+  expect((await staff("/schema/prepare", config(8))).status).toBe(200);
 });

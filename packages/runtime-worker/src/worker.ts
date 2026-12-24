@@ -15,6 +15,7 @@ import { siteAuth } from "./auth.ts";
 import {
   decodeConfig,
   liveRelease,
+  migrateInstalled,
   open,
   prepare,
   settleNow,
@@ -22,6 +23,7 @@ import {
   isLocal,
   localJobs,
   siteCaller,
+  siteOrigin,
   switchRelease,
   tick,
   type Bindings as ReleaseBindings,
@@ -120,7 +122,10 @@ export class SiteApi extends WorkerEntrypoint<Bindings> implements ModuleBinding
   override async fetch(request: Request): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/ready") {
       await open(this.env, this.#connection());
-      return new Response(this.env.RUN_ID, { headers: { "Cache-Control": "no-store" } });
+      const { RUN_ID, PAKSHI_VERSION } = this.env;
+      return new Response(PAKSHI_VERSION ? `${RUN_ID}:${PAKSHI_VERSION.id}` : RUN_ID, {
+        headers: { "Cache-Control": "no-store" },
+      });
     }
     return new Response("Not found", { status: 404 });
   }
@@ -272,6 +277,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   async #initialize() {
     const { env, ctx } = this;
     if (env.STAFF_PROJECT) await initializeStaff(env.DB);
+    await migrateInstalled(env);
     const prepared = await prepare(env, env.CONFIG);
     if (isLocal(env) && !env.CANDIDATE) {
       // Nothing waits for a switch here, because the Runtime starts again with each change.
@@ -326,9 +332,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     live: OpenRelease | undefined,
     managed: ManagedRelease | undefined,
   ) {
-    const { env, ctx } = this;
-    const current = live ?? (await open(env));
-    const { config, release } = current;
+    const { ctx } = this;
+    const current = live ?? (await open(this.env));
+    const { config, env, release } = current;
     const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
     return handleStaff(request, env, {
@@ -353,6 +359,10 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
 
   override async fetch(request: Request) {
     const { env, ctx } = this;
+    // A deployment prepares one version while another serves the site.
+    const version = request.headers.get("X-Pakshi-Version");
+    if (version && version !== env.PAKSHI_VERSION?.id)
+      return new Response("Waiting for the requested Runtime version.", { status: 409 });
     try {
       const url = new URL(request.url);
       const { STAFF_PROJECT: project, STAFF_ORIGIN: origin } = env;
@@ -362,7 +372,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
           : project === "local" && url.hostname === "127.0.0.1" && url.protocol === "http:";
         if (!allowed) return new Response("Forbidden", { status: 403 });
         if (url.pathname === "/studio" || url.pathname.startsWith("/studio/")) {
-          const asset = serveStudio(request, env.SITE_ORIGIN);
+          const asset = serveStudio(request, await siteOrigin(env));
           if (asset) return asset;
         }
       }

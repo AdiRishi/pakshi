@@ -60,6 +60,21 @@ export type WorkflowStatus =
   | "waiting"
   | "paused"
   | (typeof terminal)[number];
+/** What is left of a run that staff deleted, so that its reference cannot start another. */
+export const deleted = "deleted";
+
+/** Selects the runs that still need their code and the release they started with. */
+export const openRun = `status NOT IN ('${[...terminal, deleted].join("', '")}')`;
+
+/**
+ * What an environment's Runtime must keep: the workflows that can start and the runs that are
+ * open. A host reads it from the database, because the installed Runtime may not answer.
+ */
+export const requiredWorkflows = `SELECT pin.value ->> 'name' AS name, pin.value ->> 'revision' AS revision,
+    pin.value ->> 'sdk' AS sdk, release
+  FROM workflow_catalogue, json_each(active) pin WHERE environment = ?1
+  UNION SELECT name, revision, sdk, release FROM workflow_runs WHERE environment = ?1 AND ${openRun}`;
+
 export const terminalStatuses: ReadonlySet<"pending" | WorkflowStatus> = new Set(terminal);
 
 export class MissingWorkflowBinding extends Error {}

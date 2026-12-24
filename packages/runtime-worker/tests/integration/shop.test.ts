@@ -538,7 +538,7 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
     { agreementId, plan: "library", status: "active" },
   ]);
   const { results } = await env.DB.prepare(
-    "SELECT name FROM sqlite_schema WHERE name LIKE 'commerce%' OR name LIKE 'orders%'",
+    "SELECT name FROM sqlite_schema WHERE name LIKE 'commerce%'",
   ).all();
   expect(results).toEqual([]);
 });

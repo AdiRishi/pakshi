@@ -11,6 +11,10 @@ export async function initializeReleases(db: D1Database) {
       version TEXT PRIMARY KEY, number INTEGER NOT NULL, release TEXT NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'active', 'cancelled'))
     ) STRICT`),
+    // A standalone host lists the site's hostnames here.
+    db.prepare(`CREATE TABLE IF NOT EXISTS runtime_addresses (
+      origin TEXT PRIMARY KEY, main INTEGER NOT NULL
+    ) STRICT`),
   ]);
 }
 
@@ -73,4 +77,16 @@ export function currentDeployment(db: D1Database, activeOnly = false) {
       WHERE ${activeOnly ? "status='active'" : "status<>'cancelled'"}
       ORDER BY number DESC LIMIT 1`)
     .first<Deployment>();
+}
+
+/** The address that payments return to and that links in email use. */
+export function mainAddress(db: D1Database) {
+  return db.prepare("SELECT origin FROM runtime_addresses WHERE main=1").first<string>("origin");
+}
+
+export async function servesSite(db: D1Database, origin: string) {
+  return (
+    (await db.prepare("SELECT 1 FROM runtime_addresses WHERE origin=?").bind(origin).first()) !==
+    null
+  );
 }
