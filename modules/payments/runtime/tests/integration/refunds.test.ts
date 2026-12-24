@@ -175,5 +175,9 @@ it.effect("staff can try again after the merchant refuses a refund", () =>
     if (!last) throw new Error("Refund unavailable");
     const rest = { checkoutId, amount: 700, idempotencyKey: last };
     expect(yield* checkout.refund(rest)).toEqual({ status: "succeeded", refunded: 800 });
+    expect((yield* checkout.staff.get({ checkoutId }))?.balance).toMatchObject({
+      full: true,
+      unconfirmed: false,
+    });
   }),
 );

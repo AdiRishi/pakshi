@@ -825,7 +825,7 @@ export const en = {
       check: "Check this refund",
       unconfirmedLabel: "Refund not confirmed",
       unconfirmed:
-        "The payment provider refused this refund or has no record of it. Check the payment in the provider's dashboard before you refund again, because the refund may still have gone through.",
+        "The payment provider refused an earlier refund or has no record of it. Check the payment in the provider's dashboard before you refund again, because the refund may still have gone through.",
       dispute: {
         pending: "Disputed",
         succeeded: "Dispute lost",

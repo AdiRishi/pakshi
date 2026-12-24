@@ -112,7 +112,7 @@ export interface RefundBalance {
   readonly full: boolean;
   /** The latest refund failed. */
   readonly failed: boolean;
-  /** A failed refund has no provider ID, so the provider may still have made it. */
+  /** A failed refund has no provider ID, so check with the provider before refunding the rest. */
   readonly unconfirmed: boolean;
 }
 

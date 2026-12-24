@@ -78,7 +78,8 @@ function balance({ attempts, terms }: Row) {
   }
   const refunds = attempts.filter(({ kind }) => kind === "refund");
   const failed = refunds.at(-1)?.status === "failed";
-  const unconfirmed = refunds.some(({ status, refundId }) => status === "failed" && !refundId);
+  const unconfirmed =
+    !full && refunds.some(({ status, refundId }) => status === "failed" && !refundId);
   overturned &&= !full;
   return { refunded, pending, applying, disputed, overturned, full, failed, unconfirmed };
 }
