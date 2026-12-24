@@ -1,12 +1,4 @@
-import {
-  attempt,
-  DeploymentError,
-  openSession,
-  run,
-  syncAddresses,
-  type Host,
-  type Target,
-} from "@repo/deploy";
+import { DeploymentError, openSession, run, type Host, type Target } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 const openDeployed = Effect.fnUntraced(function* (target: Target, host: Host) {
@@ -26,15 +18,5 @@ export function projectStorage(target: Target, host: Host) {
       databaseId,
       filesBucketName,
     })),
-  );
-}
-
-/** Tells the Runtime which custom domains the project has now. */
-export function syncDomains(target: Target, host: Host) {
-  return run(
-    Effect.gen(function* () {
-      const { output, hold } = yield* openDeployed(target, host);
-      yield* attempt(() => syncAddresses(host, host.query(output.databaseId), hold));
-    }),
   );
 }

@@ -19,7 +19,8 @@ test("a customer's domain needs the project's own TXT record, even if its CNAME 
   const send: typeof fetch = async (url, init) => {
     const request = new Request(url, init);
     const { pathname, searchParams } = new URL(request.url);
-    const result = (value: unknown) => Response.json({ success: true, result: value });
+    const result = (found: Record<string, string>[]) =>
+      Response.json({ success: true, result: found });
     if (pathname.endsWith("/zones"))
       return result(
         searchParams.get("name") === "sites.example"

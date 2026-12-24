@@ -25,6 +25,14 @@ export const siteAddressSchema = z
   .string()
   .regex(/^\*[a-z0-9-]*(?:\.[a-z0-9-]+)+$/u, "Use a pattern such as *.sites.example.");
 
+/**
+ * The zone that has nothing but this installation's projects, or null if they share one with other
+ * sites. Only such a zone can take in customers' own domains, because it needs a route for all.
+ */
+export function ownZone(address: string) {
+  return address.startsWith("*.") ? address.slice(2) : null;
+}
+
 /** A project's own address. The pattern has a `*` where the name goes, such as `*.sites.example`. */
 export function siteHostname(address: string, project: string) {
   return address.replace("*", project);

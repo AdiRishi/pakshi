@@ -1,11 +1,11 @@
 ---
-title: "Connect a standalone domain"
-description: "Serve a standalone site on a root domain or subdomain in the same Cloudflare account, and disconnect it without losing the workers.dev address."
+title: "Connect a domain"
+description: "Serve a site on a domain of its own, choose its main address, and disconnect the domain again."
 ---
 
-Use these commands for a [standalone deployment](/operations/hosting#standalone-hosting). For a managed project, ask the host operator to [verify the hostname](/operations/hosting#connect-a-custom-domain).
+The commands are the same on both hosts. The examples are for a [standalone deployment](/operations/hosting#standalone-hosting). [On Pakshi Cloud](#on-pakshi-cloud), leave out `--account-id` and `--name`.
 
-Choose root domains such as `example.com` or subdomains such as `www.example.com`. Their zones must be active in the Cloudflare account that hosts the site. A site can have several hostnames.
+For a standalone site, choose root domains such as `example.com` or subdomains such as `www.example.com`. Their zones must be active in the Cloudflare account that hosts the site. A site can have several hostnames.
 
 ## Connect a hostname
 
@@ -44,3 +44,21 @@ pnpm exec pakshi domain detach example.com --account-id "$CLOUDFLARE_ACCOUNT_ID"
 The command detaches only the hostname you name, and visitors can no longer sign in there. It refuses to detach the main address. Choose another one first, which can be the `workers.dev` address.
 
 **Keep the hostname for seven days after you detach it.** Don't let its registration lapse and don't give it to anyone else before then. A visitor's sign-in lasts that long, and their browser still sends it to the old hostname. A new owner could use it on your main address.
+
+## On Pakshi Cloud
+
+Run the commands in a folder that is linked to the project, or add `--project`. You need the `manage` permission, which project admins have.
+
+1. **Ask for the records.** The domain can be with any DNS provider.
+
+   ```sh
+   pnpm exec pakshi domain attach www.example.com
+   ```
+
+   The command prints a CNAME and a TXT record, and `pending`.
+2. **Set both records** where the domain is managed. If the domain shows another site now, set the TXT record first and the CNAME last. Visitors can get an error between the CNAME and the certificate.
+3. **Run the same command again.** It connects the domain and waits up to a minute for its certificate. If it still says `pending`, run it again later.
+
+A root domain such as `example.com` works only if its DNS provider can point one at another name. Some call this ALIAS, ANAME or CNAME flattening. Otherwise use `www.example.com`, and have the provider redirect the root domain to it.
+
+A domain belongs to one project at a time. Detach it there before you attach it to another. The new project gets a TXT record of its own.

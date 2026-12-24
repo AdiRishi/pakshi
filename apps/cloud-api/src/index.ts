@@ -7,19 +7,16 @@ import {
 } from "@repo/cloud-staff";
 import {
   customHostnameSchema,
-  domainChangeSchema,
   isWorkerOf,
   projectAt,
   projectSchema,
   projectSecret,
-  readDomain,
   readRoute,
   releaseKey,
-  servedDomains,
-  setDomain,
   siteHostname,
 } from "@repo/domains";
 import { isModuleOperation, requestGrants } from "@repo/permissions";
+import { customDomains } from "@repo/projects";
 import { siteCaller, type SiteNamespace, type SiteWorker } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
 import { authorize, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
@@ -176,26 +173,6 @@ async function staff(
 const forbidden = () => new Response("Forbidden", { status: 403 });
 const notFound = () => new Response("Not found", { status: 404 });
 
-const domainConflict = () =>
-  new Response("Domain is unavailable or its assignment changed", { status: 409 });
-
-async function domain(request: Request, bucket: R2Bucket, project: string, hostname: string) {
-  if (!(await readRoute(bucket, project)))
-    return new Response("Publish the project before connecting a domain", { status: 409 });
-  if (request.method === "GET") {
-    const claim = await readDomain(bucket, hostname);
-    if (!claim) return Response.json(null);
-    if (claim.state === "detached")
-      return Response.json({ state: claim.state, generation: claim.generation });
-    return claim.project === project ? Response.json(claim) : domainConflict();
-  }
-  const change = domainChangeSchema.safeParse(await request.json().catch(() => null));
-  if (!change.success || change.data.hostname !== hostname)
-    return new Response("Invalid domain change", { status: 400 });
-  const claim = await setDomain(bucket, project, change.data);
-  return claim ? Response.json(claim) : domainConflict();
-}
-
 /** What a deployment asks a Runtime. The rest of its API reads and changes the site's data. */
 const deploymentPaths = new Set([
   "/initialize",
@@ -288,13 +265,22 @@ async function operate(
     const route = await readRoute(bucket, project);
     return Response.json({ hostname: siteHostname(env.SITE_ADDRESS, project), route });
   }
-  if (operation === "domains" && !rest.length && method === "GET")
-    return Response.json(await servedDomains(bucket, project));
-  if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
-    const hostname = customHostnameSchema.safeParse(rest[0]);
-    if (!hostname.success) return new Response("Invalid custom hostname", { status: 400 });
-    if (projectAt(env.SITE_ADDRESS, hostname.data)) return domainConflict();
-    return domain(request, bucket, project, hostname.data);
+  if (operation === "domains") {
+    const domains = customDomains(env.STAFF_DB, bucket);
+    if (!rest.length && method === "GET") return Response.json(await domains.list(project));
+    const hostname = customHostnameSchema.safeParse(rest.join("/"));
+    if (!hostname.success || projectAt(env.SITE_ADDRESS, hostname.data))
+      return new Response("This is not a customer's own domain.", { status: 400 });
+    if (method === "PUT")
+      return (await domains.claim(project, hostname.data))
+        ? new Response(null, { status: 204 })
+        : new Response(`Another project has ${hostname.data}. Detach it there first.`, {
+            status: 409,
+          });
+    if (method === "DELETE") {
+      await domains.release(project, hostname.data);
+      return new Response(null, { status: 204 });
+    }
   }
   if (operation === "runtimes" && rest.length > 1 && method === "POST")
     return reachRuntime(request, env, project, rest);

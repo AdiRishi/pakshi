@@ -1058,6 +1058,9 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../domains
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../../packages/hostnames
       '@repo/provision':
         specifier: workspace:*
         version: link:../../packages/provision
