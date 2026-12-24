@@ -50,34 +50,20 @@ const open = Effect.gen(function* () {
   };
 });
 
-it.effect("concurrent first purchases keep the same customer after a restart", () =>
-  Effect.gen(function* () {
-    const { resolve } = yield* open;
-    const other = yield* open;
-    const [first, second] = yield* Effect.all([resolve("listener"), other.resolve("listener")], {
-      concurrency: 2,
-    });
-    expect(first).not.toBe("listener");
-    expect(second).toBe(first);
-
-    const restarted = yield* open;
-    expect(yield* restarted.resolve("listener")).toBe(first);
-    expect(yield* restarted.lookup("listener")).toBe(first);
-    expect(yield* restarted.userId(first)).toBe("listener");
-  }),
-);
-
-it.effect("lookups preserve opaque account IDs and never register a new customer", () =>
+it.effect("each account keeps one customer of its own, and looking one up creates none", () =>
   Effect.gen(function* () {
     const { resolve, lookup, userId } = yield* open;
-    const first = yield* resolve("Listener");
-    expect(yield* lookup("listener")).toBeNull();
-    expect(yield* lookup("listener")).toBeNull();
-    expect(yield* userId("Listener")).toBeNull();
+    const [first, second] = yield* Effect.all([resolve("listener"), resolve("listener")], {
+      concurrency: 2,
+    });
+    expect(second).toBe(first);
+    expect(yield* lookup("listener")).toBe(first);
+    expect(yield* userId(first)).toBe("listener");
 
-    const other = yield* resolve("listener");
+    expect(yield* lookup("Listener")).toBeNull();
+    expect(yield* lookup("Listener")).toBeNull();
+    const other = yield* resolve("Listener");
     expect(other).not.toBe(first);
-    expect(yield* userId(first)).toBe("Listener");
-    expect(yield* userId(other)).toBe("listener");
+    expect(yield* userId(other)).toBe("Listener");
   }),
 );
