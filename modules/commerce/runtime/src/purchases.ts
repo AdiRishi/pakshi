@@ -113,7 +113,7 @@ export function purchaseOperations(database: Database["Service"]) {
     const hold = { buyer, quoteId, recipientId, customerId };
     const replies = yield* batch([
       db.run(reserve(transition, hold, now)),
-      ...movements(database, transition, "hold", now),
+      ...movements(database, { revision: transition, kind: "hold", quoteId, now }),
       ...open(held),
       db.all(sql`SELECT q.terms,q.customer_id AS customerId,s.state,c.revision,
           ${cartClaimed} AS claimed
@@ -150,11 +150,11 @@ export function purchaseOperations(database: Database["Service"]) {
       db.run(sql`UPDATE commerce_purchases AS p SET state='held',transition=${hold}
         FROM commerce_quotes q WHERE ${reclaim ? 1 : 0} AND p.state='released' AND ${matches}
           AND ${inStock} AND ${inCredit}`),
-      ...movements(database, hold, "hold", now),
+      ...movements(database, { revision: hold, kind: "hold", quoteId, now }),
       db.run(sql`UPDATE commerce_purchases AS p SET state='paid',checkout_id=${checkoutId},
           transition=${sale}
         FROM commerce_quotes q WHERE p.state='held' AND ${matches}`),
-      ...movements(database, sale, "sale", now),
+      ...movements(database, { revision: sale, kind: "sale", quoteId, now }),
       db.all(sql`SELECT q.terms FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
         WHERE p.quote_id=${quoteId} AND p.buyer=${buyer} AND p.checkout_id=${checkoutId}
           AND p.state='paid'`),
@@ -170,10 +170,11 @@ export function purchaseOperations(database: Database["Service"]) {
     closed: SQL,
   ): Effect.fn.Return<readonly Statement[]> {
     const transition = crypto.randomUUID();
+    const now = yield* Clock.currentTimeMillis;
     return [
       db.run(sql`UPDATE commerce_purchases SET state='released',transition=${transition}
         WHERE quote_id=${quoteId} AND buyer=${buyer} AND state='held' AND (${closed})`),
-      ...movements(database, transition, "release", yield* Clock.currentTimeMillis),
+      ...movements(database, { revision: transition, kind: "release", quoteId, now }),
       db.run(sql`UPDATE commerce_carts SET revision=${crypto.randomUUID()} WHERE buyer=${buyer} AND id=(
         SELECT cart_id FROM commerce_purchases WHERE transition=${transition})`),
     ];

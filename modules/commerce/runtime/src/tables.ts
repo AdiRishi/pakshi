@@ -182,12 +182,10 @@ export const tables = [
     variant_id TEXT NOT NULL REFERENCES commerce_stock(variant_id),
     revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
     delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
-    PRIMARY KEY(variant_id,revision)
+    PRIMARY KEY(revision,variant_id)
   ) STRICT`,
+  `CREATE INDEX IF NOT EXISTS commerce_stock_history ON commerce_stock_changes(variant_id)`,
   `CREATE INDEX IF NOT EXISTS commerce_stock_returns ON commerce_stock_changes(quote_id,variant_id,kind)`,
-  `CREATE TRIGGER IF NOT EXISTS commerce_apply_stock AFTER INSERT ON commerce_stock_changes
-    BEGIN UPDATE commerce_stock SET on_hand=on_hand+NEW.delta, held=held+NEW.held_delta,
-      revision=NEW.revision WHERE variant_id=NEW.variant_id; END`,
   `CREATE TABLE IF NOT EXISTS commerce_gift_cards (
     id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, currency TEXT NOT NULL,
     balance INTEGER NOT NULL DEFAULT 0 CHECK (balance BETWEEN 0 AND 9007199254740991),
@@ -198,12 +196,10 @@ export const tables = [
     gift_card_id TEXT NOT NULL REFERENCES commerce_gift_cards(id),
     revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
     delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
-    PRIMARY KEY(gift_card_id,revision)
+    PRIMARY KEY(revision,gift_card_id)
   ) STRICT`,
+  `CREATE INDEX IF NOT EXISTS commerce_gift_history ON commerce_gift_changes(gift_card_id)`,
   `CREATE INDEX IF NOT EXISTS commerce_gift_refunds ON commerce_gift_changes(quote_id,kind)`,
-  `CREATE TRIGGER IF NOT EXISTS commerce_apply_gift AFTER INSERT ON commerce_gift_changes
-    BEGIN UPDATE commerce_gift_cards SET balance=balance+NEW.delta, held=held+NEW.held_delta,
-      revision=NEW.revision WHERE id=NEW.gift_card_id; END`,
   `CREATE TABLE IF NOT EXISTS commerce_carts (
     buyer TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL,
     details TEXT NOT NULL, gift_hash TEXT,

@@ -3,11 +3,11 @@ import { RefundGift, Restock } from "@repo/commerce-contract";
 import { sql } from "drizzle-orm";
 import { Effect } from "effect";
 
+import { moveCredit, moveStock } from "./balances.js";
 import { distinct } from "./pricing.js";
 import { command, write } from "./writes.js";
 
 export function reversalOperations(database: Database["Service"]) {
-  const { db } = database;
   const restock = command(Restock, (data, now) => {
     if (!distinct(data.lines)) return Effect.succeed({ status: "invalid" });
     const { quoteId, reason } = data;
@@ -23,13 +23,13 @@ export function reversalOperations(database: Database["Service"]) {
           AND json_extract(line.value,'$.quantity')<=(
             SELECT -SUM(delta) FROM commerce_stock_changes
             WHERE variant_id=s.variant_id AND quote_id=${quoteId} AND kind IN ('sale','return','refund'))))`,
-      statements: (revision, saved) => [
-        db.run(sql`INSERT INTO commerce_stock_changes
-            (variant_id,revision,kind,quote_id,delta,held_delta,created_at)
-          SELECT json_extract(value,'$.variantId'),${revision},${reason},${quoteId},
-            json_extract(value,'$.quantity'),0,${now}
-          FROM json_each(${lines}) WHERE ${saved}`),
-      ],
+      statements: (revision, saved) =>
+        moveStock(
+          database,
+          { revision, kind: reason, quoteId, now },
+          sql`SELECT json_extract(value,'$.variantId'),json_extract(value,'$.quantity'),0
+            FROM json_each(${lines}) WHERE ${saved}`,
+        ),
     });
   });
 
@@ -42,12 +42,13 @@ export function reversalOperations(database: Database["Service"]) {
       condition: sql`EXISTS (SELECT 1 FROM commerce_quotes q JOIN commerce_gift_cards g ON g.id=q.gift_card_id
         WHERE q.id=${quoteId} AND g.balance+${amount}<=9007199254740991 AND ${amount}<=(
           SELECT -SUM(delta) FROM commerce_gift_changes WHERE quote_id=q.id AND kind IN ('sale','refund')))`,
-      statements: (revision, saved) => [
-        db.run(sql`INSERT INTO commerce_gift_changes
-            (gift_card_id,revision,kind,quote_id,delta,held_delta,created_at)
-          SELECT gift_card_id,${revision},'refund',id,${amount},0,${now}
-          FROM commerce_quotes WHERE id=${quoteId} AND ${saved}`),
-      ],
+      statements: (revision, saved) =>
+        moveCredit(
+          database,
+          { revision, kind: "refund", quoteId, now },
+          sql`SELECT gift_card_id,${amount},0
+            FROM commerce_quotes WHERE id=${quoteId} AND ${saved}`,
+        ),
     });
   });
 

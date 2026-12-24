@@ -1,10 +1,19 @@
 import type { Database, Statement } from "@pakshi/runtime";
-import { asc, eq, sql } from "drizzle-orm";
+import type { BalanceChange } from "@repo/commerce-contract";
+import { asc, eq, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
 import { giftCards, giftChanges, stock, stockChanges } from "./tables.js";
 
 type Core = Database["Service"];
+
+interface Move {
+  readonly revision: string;
+  readonly kind: BalanceChange["kind"];
+  readonly reason?: string;
+  readonly quoteId?: string;
+  readonly now: number;
+}
 
 const cards = ({ db }: Core) =>
   db
@@ -64,28 +73,60 @@ export const giftHistory = (database: Core, giftCardId: string) =>
       .orderBy(sql`rowid DESC`),
   );
 
-/** Moves the stock and gift credit of the purchase that this transition changed, if any. */
-export function movements(
+/**
+ * Records stock changes and adds them to the counts. `changes` selects a variant, the change of
+ * the count and the change of what is held. Each variant can appear once for each revision.
+ */
+export const moveStock = (
   { db }: Core,
-  transition: string,
-  kind: "hold" | "sale" | "release",
-  now: number,
-): readonly [Statement, Statement] {
-  const units = kind === "sale" ? -1 : 0;
-  const held = kind === "hold" ? 1 : -1;
+  { revision, kind, reason, quoteId, now }: Move,
+  changes: SQL,
+): readonly Statement[] => [
+  db.run(sql`INSERT INTO commerce_stock_changes
+      (variant_id,delta,held_delta,revision,kind,reason,quote_id,created_at)
+    SELECT *,${revision},${kind},${reason ?? null},${quoteId ?? null},${now} FROM (${changes})`),
+  db.run(sql`UPDATE commerce_stock AS s
+    SET on_hand=s.on_hand+c.delta,held=s.held+c.held_delta,revision=c.revision
+    FROM commerce_stock_changes c WHERE c.revision=${revision} AND c.variant_id=s.variant_id`),
+];
+
+/** The same for gift credit. `changes` selects a card. */
+export const moveCredit = (
+  { db }: Core,
+  { revision, kind, reason, quoteId, now }: Move,
+  changes: SQL,
+): readonly Statement[] => [
+  db.run(sql`INSERT INTO commerce_gift_changes
+      (gift_card_id,delta,held_delta,revision,kind,reason,quote_id,created_at)
+    SELECT *,${revision},${kind},${reason ?? null},${quoteId ?? null},${now} FROM (${changes})`),
+  db.run(sql`UPDATE commerce_gift_cards AS g
+    SET balance=g.balance+c.delta,held=g.held+c.held_delta,revision=c.revision
+    FROM commerce_gift_changes c WHERE c.revision=${revision} AND c.gift_card_id=g.id`),
+];
+
+/** Moves the goods and the gift credit of the purchase whose transition is `revision`, if any. */
+export function movements(
+  database: Core,
+  move: Move & { readonly kind: "hold" | "sale" | "release"; readonly quoteId: string },
+): readonly Statement[] {
+  const units = move.kind === "sale" ? -1 : 0;
+  const held = move.kind === "hold" ? 1 : -1;
+  const purchase = sql`commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id`;
+  const quantity = sql`json_extract(line.value,'$.quantity')`;
+  const credit = sql`json_extract(q.terms,'$.giftCard')`;
   return [
-    db.run(sql`INSERT INTO commerce_stock_changes
-        (variant_id,revision,kind,quote_id,delta,held_delta,created_at)
-      SELECT json_extract(line.value,'$.variantId'),p.transition,${kind},p.quote_id,
-        ${units}*json_extract(line.value,'$.quantity'),${held}*json_extract(line.value,'$.quantity'),${now}
-      FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id,
-        json_each(q.terms,'$.lines') line
-      WHERE p.transition=${transition} AND json_extract(line.value,'$.fulfilment.kind')='physical'`),
-    db.run(sql`INSERT INTO commerce_gift_changes
-        (gift_card_id,revision,kind,quote_id,delta,held_delta,created_at)
-      SELECT q.gift_card_id,p.transition,${kind},p.quote_id,
-        ${units}*json_extract(q.terms,'$.giftCard'),${held}*json_extract(q.terms,'$.giftCard'),${now}
-      FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
-      WHERE p.transition=${transition} AND json_extract(q.terms,'$.giftCard')>0`),
+    ...moveStock(
+      database,
+      move,
+      sql`SELECT json_extract(line.value,'$.variantId'),${units}*${quantity},${held}*${quantity}
+        FROM ${purchase},json_each(q.terms,'$.lines') line
+        WHERE p.transition=${move.revision} AND json_extract(line.value,'$.fulfilment.kind')='physical'`,
+    ),
+    ...moveCredit(
+      database,
+      move,
+      sql`SELECT q.gift_card_id,${units}*${credit},${held}*${credit}
+        FROM ${purchase} WHERE p.transition=${move.revision} AND ${credit}>0`,
+    ),
   ];
 }

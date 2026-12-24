@@ -153,8 +153,11 @@ export function staffOperations(database: Database["Service"]) {
       statements: (revision, saved) => [
         db.run(sql`INSERT INTO commerce_stock(variant_id,revision)
           SELECT ${variantId},${revision} WHERE ${saved} ON CONFLICT(variant_id) DO NOTHING`),
-        db.run(sql`INSERT INTO commerce_stock_changes(variant_id,revision,kind,reason,delta,held_delta,created_at)
-          SELECT ${variantId},${revision},'adjustment',${reason},${delta},0,${now} WHERE ${saved}`),
+        ...Balances.moveStock(
+          database,
+          { revision, kind: "adjustment", reason, now },
+          sql`SELECT ${variantId},${delta},0 WHERE ${saved}`,
+        ),
       ],
     });
   });
@@ -173,8 +176,11 @@ export function staffOperations(database: Database["Service"]) {
         statements: (revision, saved) => [
           db.run(sql`INSERT INTO commerce_gift_cards(id,code_hash,currency,expires_at,revision)
             SELECT ${id},${hash},${currency},${expiresAt},${revision} WHERE ${saved}`),
-          db.run(sql`INSERT INTO commerce_gift_changes(gift_card_id,revision,kind,delta,held_delta,created_at)
-            SELECT ${id},${revision},'issue',${amount},0,${now} WHERE ${saved}`),
+          ...Balances.moveCredit(
+            database,
+            { revision, kind: "issue", now },
+            sql`SELECT ${id},${amount},0 WHERE ${saved}`,
+          ),
         ],
       });
     }),
@@ -190,8 +196,11 @@ export function staffOperations(database: Database["Service"]) {
       statements: (revision, saved) => [
         db.run(sql`UPDATE commerce_gift_cards SET active=${Number(data.active)}
           WHERE id=${giftCardId} AND ${saved}`),
-        db.run(sql`INSERT INTO commerce_gift_changes(gift_card_id,revision,kind,reason,delta,held_delta,created_at)
-          SELECT ${giftCardId},${revision},'adjustment',${reason},${delta},0,${now} WHERE ${saved}`),
+        ...Balances.moveCredit(
+          database,
+          { revision, kind: "adjustment", reason, now },
+          sql`SELECT ${giftCardId},${delta},0 WHERE ${saved}`,
+        ),
       ],
     });
   });
