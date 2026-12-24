@@ -39,7 +39,7 @@ it.effect("a guest collects an offer under the terms they bought, after a releas
     yield* later.drain();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({
       status: "placed",
-      stockPending: false,
+      stockReturn: null,
       amount: 550,
       terms: {
         delivery: { kind: "collection", label: "Clock tower" },
@@ -55,7 +55,7 @@ it.effect("a guest collects an offer under the terms they bought, after a releas
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({
       status: "cancelled",
       refunded: 550,
-      stockPending: false,
+      stockReturn: null,
     });
   }),
 );
@@ -160,7 +160,7 @@ it.effect("an offer sold beside a shop never touches the shop's stock", () =>
     yield* checkout.drain();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({
       status: "cancelled",
-      stockPending: false,
+      stockReturn: null,
     });
     expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 0 }]);
   }),

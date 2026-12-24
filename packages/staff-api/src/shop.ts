@@ -1,34 +1,17 @@
 import type { makeCommerce } from "@pakshi/commerce-runtime";
-import type { makeOrders } from "@pakshi/orders-runtime";
-import type { Sale } from "@pakshi/payment-service";
 import * as Commerce from "@repo/commerce-contract";
-import * as Orders from "@repo/orders-contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export interface ShopServices {
-  readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff" | "review"> | undefined;
-  readonly orders?: Pick<ReturnType<typeof makeOrders>, "staff"> | undefined;
-  /** What Payments knows about these checkouts. */
-  readonly sales: (
-    checkoutIds: readonly string[],
-  ) => Effect.Effect<ReadonlyMap<string, Sale>, Error>;
-  /** Absolute customer order page on the site's trusted origin. */
-  readonly orderUrl?: string | undefined;
+  readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff"> | undefined;
 }
 
 const notFound = () => new Response("Not found", { status: 404 });
 
-function orderPage(orderUrl: string | undefined) {
-  if (!orderUrl) return null;
-  const page = URL.parse(orderUrl);
-  if (!page || (page.protocol !== "https:" && page.protocol !== "http:")) return null;
-  return page.username || page.password || page.search || page.hash ? null : page;
-}
-
 export const routeShop = Effect.fnUntraced(function* (
   request: Request,
-  { commerce, orders, sales, orderUrl }: ShopServices,
+  { commerce }: ShopServices,
 ) {
   const { pathname, search } = new URL(request.url);
   if (search) return new Response("Invalid request", { status: 400 });
@@ -73,65 +56,6 @@ export const routeShop = Effect.fnUntraced(function* (
         return yield* post(Commerce.StockQuery, staff.stockChanges);
       case "/commerce/gift-changes":
         return yield* post(Commerce.GiftQuery, staff.giftChanges);
-    }
-  }
-  if (orders) {
-    const { staff } = orders;
-    const page = orderPage(orderUrl);
-    const detail = Effect.fnUntraced(function* (order: Orders.StaffOrder) {
-      const sale = (yield* sales([order.checkoutId])).get(order.checkoutId);
-      const { buyer, terms } = order;
-      const priced =
-        terms.stockedBy === "commerce" && commerce
-          ? yield* commerce.review({ buyer, quoteId: terms.reference })
-          : null;
-      return {
-        ...order,
-        linkAvailable: page !== null,
-        giftReturned: priced?.giftReturned ?? 0,
-        balance: sale?.balance ?? null,
-        delivery: sale?.delivery ?? null,
-        needs: sale?.needs ?? [],
-      };
-    });
-    const list = Effect.fnUntraced(function* (input: Orders.OrderList) {
-      const { items, nextCursor } = yield* staff.list(input);
-      const known = yield* sales(items.map((item) => item.checkoutId));
-      return {
-        nextCursor,
-        items: items.map((item) => ({
-          ...item,
-          balance: known.get(item.checkoutId)?.balance ?? null,
-        })),
-      };
-    });
-    const get = Effect.fnUntraced(function* (input: Orders.OrderLookup) {
-      const order = yield* staff.get(input);
-      return order && (yield* detail(order));
-    });
-    const update = Effect.fnUntraced(function* (input: Orders.OrderChange) {
-      const result = yield* staff.update(input);
-      return result.status === "updated"
-        ? { ...result, order: yield* detail(result.order) }
-        : result;
-    });
-    switch (pathname) {
-      case "/orders/list":
-        return yield* post(Orders.OrderList, list);
-      case "/orders/get":
-        return yield* post(Orders.OrderLookup, get);
-      case "/orders/update":
-        return yield* post(Orders.OrderChange, update);
-      case "/orders/issue-link":
-        if (!page) return notFound();
-        return yield* post(Orders.OrderLookup, (input) =>
-          Effect.map(staff.issueLink(input), (link) => {
-            if (!link) return null;
-            const { orderId, token, expiresAt } = link;
-            page.hash = new URLSearchParams({ order: orderId, token }).toString();
-            return { orderId, url: page.href, expiresAt };
-          }),
-        );
     }
   }
   return notFound();

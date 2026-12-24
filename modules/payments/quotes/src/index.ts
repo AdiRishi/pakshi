@@ -17,9 +17,9 @@ export const TaxRates = Schema.Record(taxClass, rateBps);
 export const Address = Schema.Struct({
   name,
   line1: name,
-  line2: Schema.optional(name),
+  line2: Schema.optionalKey(name),
   city: name,
-  region: Schema.optional(name),
+  region: Schema.optionalKey(name),
   postalCode: name,
   country,
 });

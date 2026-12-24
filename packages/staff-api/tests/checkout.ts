@@ -49,13 +49,10 @@ export async function shop(permissions: string[]) {
       },
     ),
   );
-  const { release, commerce, orders, sales } = checkout;
+  const { release, commerce } = checkout;
   const visit = { waitUntil: () => {}, callSite: null };
   const services = {
     commerce,
-    orders,
-    sales,
-    orderUrl: "https://walks.example/my-order",
     operations: {
       permissions: [...release.permissions, { id: "notes.read", label: "Read notes" }],
       find: release.findStaffOperation,

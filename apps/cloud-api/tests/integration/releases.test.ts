@@ -773,7 +773,7 @@ it("uses current project grants and sends only verified staff details to the Run
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,
-    "X-Pakshi-Permissions": '["orders.manage"]',
+    "X-Pakshi-Permissions": '["commerce.manage"]',
   };
   const inbox = () => new Request(staffBase + "api/content/config?q=hill", { headers });
   expect(await (await send(inbox())).json()).toMatchObject({
@@ -784,7 +784,7 @@ it("uses current project grants and sends only verified staff details to the Run
     permissions: '["content.edit"]',
     cookie: null,
   });
-  expect((await post("orders/list", headers, {})).status).toBe(403);
+  expect((await post("commerce/stock-changes", headers, {})).status).toBe(403);
   expect(
     (
       await send(
@@ -813,7 +813,7 @@ it("uses current project grants and sends only verified staff details to the Run
 
 it("keeps new grants off requests to older Runtimes", async () => {
   const { admin } = await inviteEditor();
-  expect(admin.session.permissions).toContain("orders.manage");
+  expect(admin.session.permissions).toContain("workflows.manage");
   const inbox = await send(new Request(staffBase + "commerce", { headers: admin.headers }));
   expect(await inbox.json()).toMatchObject({ permissions: '["commerce.manage"]' });
 });
@@ -828,11 +828,11 @@ it("requires a staff session for shop access even when the operator owns the pro
     {
       ...reader.headers,
       "X-Pakshi-Staff": admin.session.id,
-      "X-Pakshi-Permissions": '["commerce.manage","orders.manage","payments.refund"]',
+      "X-Pakshi-Permissions": '["commerce.manage","payments.refund"]',
     },
   ]) {
     expect((await overview(headers)).status).toBe(403);
-    expect((await post("orders/list", headers, {})).status).toBe(403);
+    expect((await post("commerce/stock-changes", headers, {})).status).toBe(403);
   }
   expect(await (await overview(admin.headers)).json()).toMatchObject({
     staff: admin.session.id,
@@ -843,7 +843,7 @@ it("requires a staff session for shop access even when the operator owns the pro
   expect((await forwarded.json<{ permissions: string }>()).permissions).not.toContain("payments");
 });
 
-it("forwards only the current member's order grants for the requested operation", async () => {
+it("forwards only the current member's grants for the requested operation", async () => {
   const { admin, reader } = await inviteEditor();
   const grant = (permissions: string[]) =>
     send(
@@ -853,20 +853,14 @@ it("forwards only the current member's order grants for the requested operation"
         body: JSON.stringify({ permissions }),
       }),
     );
-  const lookup = { orderId: "ord_0123456789abcdef0123456789abcdef" };
-  const get = () => post("orders/get", reader.headers, lookup);
-  const issueLink = () => post("orders/issue-link", reader.headers, lookup);
-  expect((await grant(["orders.manage", "commerce.manage"])).ok).toBe(true);
-  expect(await (await get()).json()).toMatchObject({ permissions: '["orders.manage"]' });
-  expect(await (await issueLink()).json()).toMatchObject({
+  const history = () => post("commerce/stock-changes", reader.headers, { variantId: "map" });
+  expect((await grant(["workflows.manage", "commerce.manage"])).ok).toBe(true);
+  expect(await (await history()).json()).toMatchObject({
     staff: reader.session.id,
-    permissions: '["orders.manage"]',
+    permissions: '["commerce.manage"]',
   });
-  expect((await grant(["orders.read"])).ok).toBe(true);
-  expect(await (await get()).json()).toMatchObject({ permissions: '["orders.read"]' });
-  expect((await issueLink()).status).toBe(403);
-  expect((await grant(["commerce.manage"])).ok).toBe(true);
-  expect((await get()).status).toBe(403);
+  expect((await grant(["workflows.manage"])).ok).toBe(true);
+  expect((await history()).status).toBe(403);
 });
 
 it("passes a module's raw requests on with only the member's own grants", async () => {
@@ -1137,7 +1131,7 @@ it("forwards an upload with the member's own grants and the original multipart b
     bytes: [0, 42, 255],
     alt: "Île aux Aigrettes",
     cookie: null,
-    permissions: expect.stringContaining('"orders.read"'),
+    permissions: expect.stringContaining('"workflows.manage"'),
   });
   const file = new Request(staffBase + "api/media/file?id=harbour&size=small", {
     headers: editor.headers,

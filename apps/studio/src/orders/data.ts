@@ -22,10 +22,13 @@ const paymentsRoute = getRouteApi("/payments");
 export const orderQuery = (orderId: string) =>
   queryOptions({
     queryKey: ["orders", "order", orderId],
-    queryFn: () => api.orders.get({ orderId }),
+    queryFn: () => api.orders("get", { orderId }),
     staleTime: 0,
     refetchInterval: ({ state: { data } }) =>
-      data && (refundOutstanding(data.balance) || data.stockPending || data.delivery === "pending")
+      data &&
+      (refundOutstanding(data.balance) ||
+        data.stockReturn === "pending" ||
+        data.delivery === "pending")
         ? 5_000
         : 60_000,
   });
@@ -65,7 +68,7 @@ export function useSales({ area, search }: ListFilter) {
     queryFn: ({ pageParam }): Promise<Page> => {
       const page = { ...(search.q && { q: search.q }), ...(pageParam && { cursor: pageParam }) };
       return area === "orders"
-        ? api.orders.list({ ...page, ...(search.status && { status: search.status }) })
+        ? api.orders("list", { ...page, ...(search.status && { status: search.status }) })
         : api.payments("list", { ...page, ...(search.status && { status: search.status }) });
     },
     initialPageParam: "",
@@ -86,7 +89,7 @@ export function useOrderChange(orderId: string, onDone: () => void) {
   const { t } = useTranslation();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (change: OrderChange) => api.orders.update(change),
+    mutationFn: (change: OrderChange) => api.orders("update", change),
     onSuccess: async (result, change) => {
       if (result.status === "updated") {
         client.setQueryData(orderQuery(orderId).queryKey, result.order);

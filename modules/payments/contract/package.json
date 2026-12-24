@@ -18,7 +18,6 @@
   },
   "dependencies": {
     "@repo/commerce-contract": "workspace:*",
-    "@repo/orders-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/quotes": "workspace:*",
     "effect": "catalog:"

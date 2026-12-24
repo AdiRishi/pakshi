@@ -5,6 +5,7 @@ import {
   missingModules,
   refundWarnings,
   saleTotals,
+  stockProblem,
   suggestedRefund,
   waitingHelp,
 } from "../../../src/orders/refunds.ts";
@@ -206,6 +207,14 @@ const order = {
     stockedBy: "commerce",
   },
 } satisfies Parameters<typeof suggestedRefund>[0];
+
+it("offers another try at a return to stock only while the shop can take the goods", () => {
+  const { terms } = order;
+  expect(stockProblem({ stockReturn: "failed", terms }, ["orders", "commerce"])).toBe("failed");
+  expect(stockProblem({ stockReturn: "pending", terms }, ["orders", "commerce"])).toBe("pending");
+  expect(stockProblem({ stockReturn: "failed", terms }, ["orders"])).toBe("waiting");
+  expect(stockProblem({ stockReturn: null, terms }, ["orders"])).toBeNull();
+});
 
 it("suggests what the returned goods cost, less what staff already refunded", () => {
   expect(suggestedRefund(order)).toBe(550);

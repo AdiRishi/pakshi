@@ -448,6 +448,9 @@ importers:
       '@pakshi/mips-runtime':
         specifier: workspace:*
         version: link:../../modules/mips/runtime
+      '@pakshi/orders-runtime':
+        specifier: workspace:*
+        version: link:../../modules/orders/runtime
       '@pakshi/payments-runtime':
         specifier: workspace:*
         version: link:../../modules/payments/runtime
@@ -512,6 +515,9 @@ importers:
       '@repo/local-dev':
         specifier: workspace:*
         version: link:../../packages/local-dev
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
@@ -2694,6 +2700,9 @@ importers:
 
   modules/orders/contract:
     dependencies:
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2719,6 +2728,12 @@ importers:
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../payments/service
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2729,12 +2744,18 @@ importers:
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/module-fixture':
+        specifier: workspace:*
+        version: link:../../../tooling/module-fixture
       '@repo/orders-contract':
         specifier: workspace:*
         version: link:../contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/payments-contract':
+        specifier: workspace:*
+        version: link:../../payments/contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2752,6 +2773,9 @@ importers:
 
   modules/orders/service:
     dependencies:
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2783,9 +2807,6 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../payments/contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
@@ -2800,9 +2821,6 @@ importers:
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../../commerce/contract
-      '@repo/orders-contract':
-        specifier: workspace:*
-        version: link:../../orders/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../../packages/protocol
@@ -3798,6 +3816,9 @@ importers:
       '@pakshi/mips-runtime':
         specifier: workspace:*
         version: link:../../modules/mips/runtime
+      '@pakshi/orders-runtime':
+        specifier: workspace:*
+        version: link:../../modules/orders/runtime
       '@pakshi/payments-runtime':
         specifier: workspace:*
         version: link:../../modules/payments/runtime
@@ -3939,9 +3960,6 @@ importers:
       '@pakshi/order-service':
         specifier: workspace:*
         version: link:../../modules/orders/service
-      '@pakshi/orders-runtime':
-        specifier: workspace:*
-        version: link:../../modules/orders/runtime
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../modules/payments/service
@@ -4015,6 +4033,9 @@ importers:
       '@pakshi/forms-runtime':
         specifier: workspace:*
         version: link:../../modules/forms/runtime
+      '@pakshi/orders-runtime':
+        specifier: workspace:*
+        version: link:../../modules/orders/runtime
       '@pakshi/payments':
         specifier: workspace:*
         version: link:../../modules/payments/site
@@ -4036,6 +4057,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
@@ -4260,12 +4284,6 @@ importers:
       '@pakshi/commerce-runtime':
         specifier: workspace:*
         version: link:../../modules/commerce/runtime
-      '@pakshi/orders-runtime':
-        specifier: workspace:*
-        version: link:../../modules/orders/runtime
-      '@pakshi/payment-service':
-        specifier: workspace:*
-        version: link:../../modules/payments/service
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
@@ -4275,9 +4293,6 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
-      '@repo/orders-contract':
-        specifier: workspace:*
-        version: link:../../modules/orders/contract
       '@repo/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -4851,9 +4866,6 @@ importers:
       '@pakshi/customers-runtime':
         specifier: workspace:*
         version: link:../../modules/customers/runtime
-      '@pakshi/order-service':
-        specifier: workspace:*
-        version: link:../../modules/orders/service
       '@pakshi/orders-runtime':
         specifier: workspace:*
         version: link:../../modules/orders/runtime
@@ -4869,6 +4881,9 @@ importers:
       '@repo/module-fixture':
         specifier: workspace:*
         version: link:../module-fixture
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/payments-contract':
         specifier: workspace:*
         version: link:../../modules/payments/contract

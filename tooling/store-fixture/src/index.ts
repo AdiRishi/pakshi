@@ -2,12 +2,20 @@ import access from "@pakshi/access-runtime";
 import * as Commerce from "@pakshi/commerce-runtime";
 import { Customers } from "@pakshi/customer-service";
 import customers from "@pakshi/customers-runtime";
-import { Orders } from "@pakshi/order-service";
-import { makeOrders, orders as orderService } from "@pakshi/orders-runtime";
+import ordersModule from "@pakshi/orders-runtime";
 import { PaymentProvider, Payments, QuoteSource, type Sale } from "@pakshi/payment-service";
 import { defineModule, type Json, type JsonObject, type RuntimeModule } from "@pakshi/runtime";
 import subscriptions from "@pakshi/subscriptions-runtime";
 import * as Modules from "@repo/module-fixture";
+import type {
+  Order,
+  OrderByCheckout,
+  OrderChange,
+  OrderList,
+  OrderLookup,
+  OrderQuery,
+} from "@repo/orders-contract";
+import type { ModuleOperations as OrdersOperations } from "@repo/orders-contract/operations";
 import type {
   CheckoutResult,
   CheckoutStatus,
@@ -160,23 +168,11 @@ export const openSite = Effect.fnUntraced(function* (
     database: openDatabase(db),
     discounts: settings.discounts ?? {},
   });
-  const orders = makeOrders({
-    db,
-    restoreStock: Effect.fnUntraced(function* ({
-      reference: quoteId,
-      idempotencyKey,
-      lines,
-      reason,
-    }) {
-      const { status } = yield* commerce.restock({ quoteId, idempotencyKey, lines, reason });
-      if (status !== "saved") return yield* Effect.fail(status);
-    }),
-  });
   const modules = {
     customers,
     access,
     subscriptions,
-    orders: feature("orders", Orders, orderService(orders), orders.initialize),
+    orders: { module: ordersModule, options: { path: "/order" } },
     commerce: feature(
       "commerce",
       QuoteSource("commerce"),
@@ -224,6 +220,34 @@ export const openSite = Effect.fnUntraced(function* (
     operation: Name,
     input: InputOf<ModuleOperations[Name]>,
   ) => open.staff<OutputOf<ModuleOperations[Name]>>("payments", operation, json(input));
+
+  const order = <Name extends keyof OrdersOperations>(
+    operation: Name,
+    input: InputOf<OrdersOperations[Name]>,
+  ) => open.staff<OutputOf<OrdersOperations[Name]>>("orders", operation, json(input));
+  /** Orders as the buyer and staff see them. Without a buyer, a stranger asks. */
+  const orders = {
+    site: {
+      get: ({ orderId, token }: OrderQuery, who: string | null) =>
+        call<Order | null>("orders", "get", who ?? "guest:stranger", {
+          orderId,
+          ...(token !== undefined && { token }),
+        }),
+      byCheckout: ({ checkoutId }: OrderByCheckout, who: string | null) =>
+        call<Order | null>("orders", "byCheckout", who ?? "guest:stranger", { checkoutId }),
+    },
+    staff: {
+      list: (query: OrderList = {}) => order("list", query),
+      get: ({ orderId }: OrderLookup) => order("get", { orderId }),
+      update: (change: OrderChange) => order("update", change),
+      issueLink: Effect.fnUntraced(function* ({ orderId }: OrderLookup) {
+        const link = yield* order("issueLink", { orderId });
+        const token = link && new URLSearchParams(new URL(link.url).hash.slice(1)).get("token");
+        return token ? { orderId, token } : null;
+      }),
+      restock: ({ orderId }: OrderLookup) => order("restock", { orderId }),
+    },
+  };
 
   const check = (checkoutId: string, dead: boolean, name = "check") => {
     const job = { environment: "walks", id: name, module: "payments", name };

@@ -28,7 +28,7 @@ import {
   type OpenRelease,
   type Selection,
 } from "./release.ts";
-import { drainOrders, shopStaff } from "./shop.ts";
+import { shopStaff } from "./shop.ts";
 import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends ReleaseBindings, WorkflowBindings {
@@ -333,7 +333,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
     return handleStaff(request, env, {
-      ...shopStaff(env, config, release, during),
+      ...shopStaff(env, config),
       config,
       operations: {
         permissions: release.permissions,
@@ -392,11 +392,6 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   async drain(managed?: ManagedRelease) {
     const { env, ctx } = this;
     const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
-    const current = live ?? (await open(env));
-    await Promise.all([
-      live && tick(env, live),
-      Effect.runPromise(drainOrders(env, current.config)),
-      workflows(env, ctx)?.recover(),
-    ]);
+    await Promise.all([live && tick(env, live), workflows(env, ctx)?.recover()]);
   }
 }

@@ -1,11 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { edit, map, parcel, place, setup, update, withStock } from "../orders.ts";
+import { edit, map, open, parcel, place, Stock, update } from "../orders.ts";
 
 it.effect("a guest can collect a packed map and return it without a shop", () =>
   Effect.gen(function* () {
-    const orders = yield* setup;
+    const orders = yield* open();
     const placed = yield* place(orders, map);
     expect(yield* orders.staff.update({ ...edit(placed), action: "collect" })).toEqual({
       status: "invalid",
@@ -24,9 +24,9 @@ it.effect("a guest can collect a packed map and return it without a shop", () =>
       action: "return",
       lines: [{ variantId: "map", quantity: 1 }],
     });
-    expect(returned).toMatchObject({ status: "returned", refunded: 0, stockPending: false });
+    expect(returned).toMatchObject({ status: "returned", refunded: 0, stockReturn: null });
     expect(yield* orders.fulfil(map)).toBe(placed.orderId);
-    expect(yield* orders.site.get({ orderId: placed.orderId }, map.buyer)).toMatchObject({
+    expect(yield* orders.get({ orderId: placed.orderId }, map.buyer)).toMatchObject({
       status: "returned",
       returned: [{ variantId: "map", quantity: 1 }],
     });
@@ -35,7 +35,8 @@ it.effect("a guest can collect a packed map and return it without a shop", () =>
 
 it.effect("only one operator can act on a revision and either can retry the winning change", () =>
   Effect.gen(function* () {
-    const orders = yield* setup;
+    const stock = new Stock();
+    const orders = yield* open({ stock });
     const placed = yield* place(orders, parcel);
     const pack = orders.staff.update({ ...edit(placed), action: "pack" });
     const cancel = orders.staff.update({ ...edit(placed), action: "cancel" });
@@ -43,12 +44,18 @@ it.effect("only one operator can act on a revision and either can retry the winn
     expect([a.status, b.status].sort()).toEqual(["conflict", "updated"]);
     expect(yield* pack).toEqual(a);
     expect(yield* cancel).toEqual(b);
+    const packed = a.status === "updated";
+    expect(yield* orders.staff.get(placed)).toMatchObject({
+      status: packed ? "packed" : "cancelled",
+    });
+    yield* orders.work();
+    expect(stock.restored()).toHaveLength(packed ? 0 : 1);
   }),
 );
 
 it.effect("only a packed shipment can be dispatched, tracked and delivered", () =>
   Effect.gen(function* () {
-    const orders = yield* setup;
+    const orders = yield* open();
     const placed = yield* place(orders, parcel);
     const packed = yield* update(orders, { ...edit(placed), action: "pack" });
     for (const action of ["collect", "deliver"] as const) {
@@ -71,7 +78,7 @@ it.effect("only a packed shipment can be dispatched, tracked and delivered", () 
       tracking: "GB2",
     });
     const delivered = yield* update(orders, { ...edit(tracked), action: "deliver" });
-    expect(yield* orders.site.get({ orderId: delivered.orderId }, parcel.buyer)).toMatchObject({
+    expect(yield* orders.get({ orderId: delivered.orderId }, parcel.buyer)).toMatchObject({
       status: "delivered",
       tracking: "GB2",
     });
@@ -88,7 +95,8 @@ it.effect("only a packed shipment can be dispatched, tracked and delivered", () 
 
 it.effect("returns restock only the physical quantities received, once per accepted revision", () =>
   Effect.gen(function* () {
-    const { orders, restored } = yield* withStock;
+    const stock = new Stock();
+    const orders = yield* open({ stock });
     const placed = yield* place(orders, parcel);
     const packed = yield* update(orders, { ...edit(placed), action: "pack" });
     const sent = yield* update(orders, { ...edit(packed), action: "dispatch" });
@@ -106,10 +114,13 @@ it.effect("returns restock only the physical quantities received, once per accep
       returned: one,
       returnedValue: 769,
     });
+    const none = [{ variantId: "guide", quantity: 0 }];
+    expect(
+      yield* Effect.flip(orders.staff.update({ ...edit(partial), action: "return", lines: none })),
+    ).toMatchObject({ _tag: "InvalidInput" });
     for (const lines of [
       [{ variantId: "audio", quantity: 1 }],
       [{ variantId: "map", quantity: 2 }],
-      [{ variantId: "guide", quantity: 0 }],
       [...one, ...one],
     ]) {
       expect(yield* orders.staff.update({ ...edit(partial), action: "return", lines })).toEqual({
@@ -127,43 +138,38 @@ it.effect("returns restock only the physical quantities received, once per accep
         { variantId: "guide", quantity: 1 },
       ],
     });
-    expect(restored()).toMatchObject([
-      { reference: "quote-7", reason: "return", lines: one },
-      { reference: "quote-7", reason: "return", lines: rest },
+    expect(stock.restored()).toMatchObject([
+      { quoteId: "quote-7", reason: "return", lines: one },
+      { quoteId: "quote-7", reason: "return", lines: rest },
     ]);
   }),
 );
 
-it.effect(
-  "goods that come back while the shop is switched off return to stock once it is back",
-  () =>
-    Effect.gen(function* () {
-      const { orders, restored } = yield* withStock;
-      const placed = yield* place(orders, parcel);
-      const without = yield* setup;
-      const cancelled = yield* update(without, { ...edit(placed), action: "cancel" });
-      expect(cancelled).toMatchObject({ status: "cancelled", stockPending: true });
-      yield* orders.drain();
-      expect(restored()).toMatchObject([
-        {
-          reference: "quote-7",
-          lines: [
-            { variantId: "map", quantity: 2 },
-            { variantId: "guide", quantity: 1 },
-          ],
-        },
-      ]);
-    }),
-);
-
-it.effect("a full refund while the shop is switched off returns the goods once it is back", () =>
+it.effect("goods that come back while the shop is switched off go to stock once it is back", () =>
   Effect.gen(function* () {
-    const { orders, restored } = yield* withStock;
-    const without = yield* setup;
-    yield* place(without, parcel);
-    const { terms: _, ...payment } = parcel;
-    yield* without.onRefund({ ...payment, refunded: parcel.amount, change: 1 });
-    yield* orders.drain();
-    expect(restored()).toHaveLength(1);
+    const without = yield* open();
+    const cancelled = yield* place(without, parcel);
+    yield* update(without, { ...edit(cancelled), action: "cancel" });
+    const refunded = { ...parcel, checkoutId: "checkout-3", paymentId: "pay-3" };
+    const second = yield* place(without, refunded);
+    yield* without.refund({ ...refunded, refunded: refunded.amount, change: 1 });
+    yield* without.work();
+    for (const order of [cancelled, second])
+      expect(yield* without.staff.get(order)).toMatchObject({
+        status: "cancelled",
+        stockReturn: "pending",
+      });
+
+    const stock = new Stock();
+    const orders = yield* open({ stock });
+    yield* orders.resume();
+    const lines = [
+      { variantId: "map", quantity: 2 },
+      { variantId: "guide", quantity: 1 },
+    ];
+    const returned = { quoteId: "quote-7", reason: "refund", lines };
+    expect(stock.restored()).toMatchObject([returned, returned]);
+    for (const order of [cancelled, second])
+      expect(yield* orders.staff.get(order)).toMatchObject({ stockReturn: null });
   }),
 );

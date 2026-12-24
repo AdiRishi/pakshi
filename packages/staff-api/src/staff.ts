@@ -197,7 +197,7 @@ const route = Effect.fnUntraced(function* (
   }
   if (pathname === "/modules" && method === "GET") return Response.json(siteAccess(services));
   if (isModuleOperation(request)) return yield* callModule(request, operations, actor);
-  if (resource === "commerce" || resource === "orders") {
+  if (resource === "commerce") {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
       return new Response("Forbidden", { status: 403 });
     }

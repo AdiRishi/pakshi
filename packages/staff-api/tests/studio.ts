@@ -24,18 +24,17 @@ export const standalone: StaffBindings = {
   STAFF_ORIGIN: origin,
 };
 
-type Shop = Partial<
-  Pick<StaffServices, "commerce" | "orders" | "sales" | "orderUrl" | "operations">
->;
+type Shop = Partial<Pick<StaffServices, "commerce" | "operations">>;
 
 export function staff(shop: Shop, bindings = runtime) {
   return (request: Request) =>
     handleStaff(request, bindings, {
-      sales: () => Effect.succeed(new Map()),
       operations: {
         permissions: [
           { id: "notes.read", label: "Read notes" },
           { id: "payments.refund", label: "Refund payments" },
+          { id: "orders.read", label: "View orders" },
+          { id: "orders.manage", label: "Manage orders" },
         ],
         find: () => null,
         run: () => Effect.die("No operation was found."),
@@ -43,8 +42,11 @@ export function staff(shop: Shop, bindings = runtime) {
       ...shop,
       config: {
         commerce: { id: "commerce" },
-        orders: { id: "orders", path: "/orders" },
-        modules: [{ id: "payments", runtime: "@pakshi/payments-runtime", options: {} }],
+        modules: ["payments", "orders"].map((id) => ({
+          id,
+          runtime: `@pakshi/${id}-runtime`,
+          options: {},
+        })),
       },
       workflows: undefined,
       initialize: Effect.succeed("walks"),

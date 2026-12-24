@@ -12,12 +12,9 @@
   },
   "dependencies": {
     "@pakshi/commerce-runtime": "workspace:*",
-    "@pakshi/orders-runtime": "workspace:*",
-    "@pakshi/payment-service": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
-    "@repo/orders-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "effect": "catalog:"

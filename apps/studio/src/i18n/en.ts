@@ -874,7 +874,18 @@ export const en = {
     owed: "{{amount}} hasn't been refunded",
     owedHelp: "The goods are back with you, but the customer's money isn't back with them.",
     owedNoAccess: "Ask someone who can refund payments to return the customer's money.",
-    stockPending: "The goods are still being added back to stock. This finishes by itself.",
+    stock: {
+      pending: "The goods are still being added back to stock. This finishes by itself.",
+      waiting: "The goods can't go back to stock while {{module}} is switched off",
+      waitingHelp:
+        "Ask the site's developer to switch it back on. The stock is then corrected within an hour.",
+      waitingRetry: "Ask the site's developer to switch it back on, then try again here.",
+      failed: "The goods from this order could not go back to stock",
+      failedHelp:
+        "Pakshi stopped after several hours of trying. Try again. If it fails again, check that the shop still has these items.",
+      noAccess: "Ask someone who can manage orders to try it again.",
+      started: "Adding the goods back to stock",
+    },
     items: "Items",
     times: "{{quantity}} ×",
     each: "{{price}} each",

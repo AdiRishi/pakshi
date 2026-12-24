@@ -7,7 +7,6 @@ const evidence = ["content_schedules"];
 
 // Each initializer installs its tables together. A rollback can leave the whole group behind.
 const checkoutModules = [
-  ["orders", "orders_actions"],
   [
     "commerce_writes",
     "commerce_products",
@@ -31,7 +30,7 @@ const allowed = new Set([...checkoutTables, "site_user", "site_two_factor"]);
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
-const unported = new Set(["commerce", "orders"]);
+const unported = new Set(["commerce"]);
 
 /** The module a table belongs to, unless the module keeps the table out of backups. */
 function owner(table: string) {

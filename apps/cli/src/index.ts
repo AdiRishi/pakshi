@@ -8,6 +8,7 @@ import { ContentOptions } from "@repo/content-contract";
 import { DataOptions } from "@repo/data-contract";
 import { FormsOptions } from "@repo/forms-contract";
 import { launch } from "@repo/local-dev";
+import { OrdersOptions } from "@repo/orders-contract";
 import { PaymentsOptions } from "@repo/payments-contract";
 import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
@@ -33,6 +34,7 @@ import {
   emailGuide,
   formsGuide,
   membershipsGuide,
+  ordersGuide,
   mediaGuide,
   recordsGuide,
   settingsGuide,
@@ -152,6 +154,7 @@ const check = Command.make("check", {}, () =>
 const decodeContent = Schema.decodeUnknownSync(ContentOptions);
 const decodeData = Schema.decodeUnknownSync(DataOptions);
 const decodeForms = Schema.decodeUnknownSync(FormsOptions);
+const decodeOrders = Schema.decodeUnknownSync(OrdersOptions);
 const decodePayments = Schema.decodeUnknownSync(PaymentsOptions);
 
 const docs = Command.make("docs", {}, () =>
@@ -178,6 +181,8 @@ const docs = Command.make("docs", {}, () =>
           yield* Console.log(accessGuide(operation));
         } else if (module.id === "subscriptions") {
           yield* Console.log(membershipsGuide(operation));
+        } else if (module.id === "orders") {
+          yield* Console.log(ordersGuide(operation, decodeOrders(module.options)));
         } else if (module.id === "payments") {
           const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
           const options = decodePayments(module.options);
@@ -197,13 +202,6 @@ const docs = Command.make("docs", {}, () =>
   After the buyer accepts a ready quote, pass plan.quote to the checkout's confirm.
   Name a saved quote again with ${operation}.quote(quoteId).
   Use ${operation}.saveCart with all lines, the last revision and a fresh key for each edit.`);
-        continue;
-      }
-      if (module.id === "orders") {
-        yield* Console.log(`Orders
-  const order = await ${operation}.byCheckout({ checkoutId })
-  Handle private links on ${module.path} with ${operation}.get({ orderId, token }).
-  Clear the fragment after reading the order and token. Keep them out of logs.`);
         continue;
       }
     }

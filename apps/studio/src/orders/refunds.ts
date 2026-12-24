@@ -8,6 +8,8 @@ export function refundOutstanding(balance: RefundBalance | null) {
   return !!balance && (balance.pending > 0 || balance.applying);
 }
 
+export const moduleName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+
 /** Modules that a paid sale still needs and the site has switched off. */
 export function missingModules(
   { delivery, balance, needs }: Pick<Sale, "delivery" | "balance" | "needs">,
@@ -15,9 +17,16 @@ export function missingModules(
 ) {
   const unfinished = delivery === "pending" || delivery === "failed" || balance?.applying;
   if (!unfinished) return [];
-  return needs
-    .filter((name) => !installed.includes(name))
-    .map((name) => name.charAt(0).toUpperCase() + name.slice(1));
+  return needs.filter((name) => !installed.includes(name)).map(moduleName);
+}
+
+/** Why goods that came back are not in stock yet, or null if they are. */
+export function stockProblem(
+  { stockReturn, terms }: Pick<StaffOrder, "stockReturn" | "terms">,
+  installed: readonly string[],
+) {
+  if (!stockReturn) return null;
+  return terms.stockedBy !== null && !installed.includes(terms.stockedBy) ? "waiting" : stockReturn;
 }
 
 /** What to expect once the missing modules are back. */

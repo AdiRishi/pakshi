@@ -17,7 +17,7 @@ const run = Effect.runPromise;
 export const buyer = "user:kim";
 const build = siteBuild({
   auth: { id: "auth" },
-  modules: ["payments", "customers", "access", "subscriptions"].map((id) => ({
+  modules: ["payments", "customers", "access", "subscriptions", "orders"].map((id) => ({
     id,
     runtime: `@pakshi/${id}-runtime`,
     options: {},
