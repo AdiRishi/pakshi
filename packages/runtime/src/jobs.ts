@@ -48,15 +48,18 @@ export class Jobs extends Context.Service<
     readonly send: <Payload>(job: Job<Payload>, payload: Payload) => Effect.Effect<void, JobError>;
     /**
      * Returns a statement for the batch that commits the change this job follows.
-     * The Runtime sends the job once that batch commits.
+     * The Runtime sends the job once that batch commits, or in the first minute after `at`.
+     * A later job cannot be recalled, so its handler must check that the work is still wanted.
      *
-     * Pass a key when the same work may be saved again, such as an order's ID, and it stays one
-     * job. Other modules and other jobs of this module can use the same key.
+     * Pass a key when the same work may be saved again, such as an order's ID. A new save then
+     * replaces the payload and the time of one that has not been sent yet. The queue can still
+     * deliver an older one last, so a handler reads the current record and does not rely on the
+     * payload. Other modules and other jobs of this module can use the same key.
      */
     readonly save: <Payload>(
       job: Job<Payload>,
       payload: Payload,
-      key?: string,
+      options?: { readonly key?: string | undefined; readonly at?: Date | undefined },
     ) => Effect.Effect<Statement, JobError, Invocation>;
     /**
      * Runs a job the queue gave up on again, under the same ID. That also works after staff have

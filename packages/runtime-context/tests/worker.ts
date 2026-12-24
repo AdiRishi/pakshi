@@ -59,6 +59,18 @@ export const kitchen = defineModule({
             return null;
           }),
         ),
+        prepare: operation(
+          Schema.Struct({
+            order: Schema.String,
+            at: Schema.optionalKey(Schema.DateFromString),
+            key: Schema.optionalKey(Schema.String),
+          }),
+          Schema.Null,
+          Effect.fnUntraced(function* ({ order, ...options }) {
+            yield* batch([yield* jobs.save(Notify, { order, failures: 0 }, options)]);
+            return null;
+          }),
+        ),
         weigh: operation(place, Schema.Null, (input) => Effect.as(jobs.send(Weigh, input), null)),
         again: operation(Schema.String, Schema.Boolean, (id) =>
           jobs.retry(id, Weigh, { order: "flour", failures: 0 }),

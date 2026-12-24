@@ -19,7 +19,10 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@pakshi/payments-runtime": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/store-fixture": "workspace:*",
     "@repo/test-payments": "workspace:*",
     "@repo/typescript-config": "workspace:*",
