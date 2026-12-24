@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/instrument-sans/index.css";
 @import "./theme.css";
 
 @layer components {
