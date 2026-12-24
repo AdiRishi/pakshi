@@ -324,7 +324,8 @@ export async function account(context: TestContext) {
   function openLocalDatabase(id: string) {
     const files = globSync(join(directory.path, "alchemy/local/**/*.sqlite"));
     for (const file of files) {
-      const db = new DatabaseSync(file);
+      // The running Worker writes to it too.
+      const db = new DatabaseSync(file, { timeout: 5000 });
       if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'runtime_releases'").get())
         return db;
       db.close();
