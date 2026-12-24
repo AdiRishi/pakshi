@@ -8,8 +8,8 @@ export interface SiteNamespace<Worker = SiteWorker> {
   get(...args: Parameters<DispatchNamespace["get"]>): Worker;
 }
 
-/** What one request, job or workflow step may use of the site's own code. */
-export const siteLimits = { cpuMs: 100, subRequests: 50 };
+/** What a site's own code may use in one request, job or workflow step. */
+export const siteLimits = { cpuMs: 10_000, subRequests: 10_000 };
 
 export function dispatchSite<Worker>(sites: SiteNamespace<Worker>, name: string) {
   return sites.get(name, {}, { limits: siteLimits });
