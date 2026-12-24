@@ -52,9 +52,9 @@ type StaffCheck = (member: string, permission: string) => Promise<boolean>;
 const decodeNames = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
 
-/** What a managed host says about the environment it routes to. */
-export interface ManagedRelease extends Connection {
-  readonly deployment: number;
+/** How Pakshi Cloud reaches the live Site Worker. A standalone Runtime has a binding to it. */
+interface CloudSite {
+  readonly site: CallSite;
 }
 
 function siteWorker({ SITE }: Bindings): CallSite | undefined {
@@ -134,9 +134,9 @@ export class SiteApi extends WorkerEntrypoint<Bindings> implements ModuleBinding
   }
 }
 
-function workflows(env: Bindings, context: ExecutionContext, deployment?: number) {
+function workflows(env: Bindings, context: ExecutionContext) {
   const site = siteWorker(env);
-  return workflowService(env, (id) => connect(env, context, { id, site }), deployment);
+  return workflowService(env, (id) => connect(env, context, { id, site }));
 }
 
 function workflowConnection(env: Bindings, context: ExecutionContext, allowed: boolean) {
@@ -231,26 +231,46 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     return connect(this.env, this.ctx, connection).request(module, request, credentials);
   }
 
-  managedStaff(release: ManagedRelease, request: Request) {
+  managedStaff({ site }: CloudSite, request: Request) {
     this.#requireManaged();
-    return this.#staff(request, release);
+    return this.#staff(request, { site });
   }
 
   /** A public address of one of the release's modules, which verifies the sender itself. */
-  async managedWebhook(connection: ManagedRelease, request: Request) {
+  managedWebhook({ site }: CloudSite, request: Request) {
     this.#requireManaged();
-    const current = await open(this.env, connection);
-    return receive(this.ctx, connection, current, request);
+    return this.#webhook(request, { site });
   }
 
   /** The managed host owns the queue. `false` asks it to deliver the job again. */
-  async managedJob(connection: ManagedRelease, job: QueuedJob, allows: StaffCheck) {
+  async managedJob({ site }: CloudSite, job: QueuedJob, allows: StaffCheck) {
     this.#requireManaged();
-    return this.#deliver(await open(this.env, connection), { ...connection, allows }, job);
+    return this.#deliver(await this.#openForJobs(), { site, allows }, job);
   }
 
-  #deliver({ release }: OpenRelease, connection: Connection, job: QueuedJob) {
-    return Effect.runPromise(release.deliver(job, visit(this.ctx, connection)));
+  async #openForJobs() {
+    const live = await liveRelease(this.env);
+    return { live, current: live ?? (await newestRelease(this.env)) };
+  }
+
+  async #deliver(
+    { live, current: { release } }: { live: OpenRelease | undefined; current: OpenRelease },
+    connection: Connection,
+    job: QueuedJob,
+  ) {
+    // Recording a failure needs no handler, so any release can do it.
+    if (live || job.dead)
+      return Effect.runPromise(release.deliver(job, visit(this.ctx, connection)));
+    // The pending release may be the only one that knows this job.
+    await Effect.runPromise(release.hold(job.body));
+    return true;
+  }
+
+  async #webhook(request: Request, connection: Connection) {
+    const live = await liveRelease(this.env);
+    // Providers send a webhook again after a failure.
+    if (!live) return new Response("A release is in progress.", { status: 503 });
+    return receive(this.ctx, connection, live, request);
   }
 
   override async queue(batch: MessageBatch<JobMessage>) {
@@ -262,19 +282,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         allows: (member, permission) => memberAllows(DB, project, member, permission),
       }),
     };
-    const opening = liveRelease(env).then(async (live) => ({
-      live,
-      current: live ?? (await newestRelease(env)),
-    }));
-    await consumeJobs(batch, async (job) => {
-      // Awaited here, so that each message gets its own delay if the database is unavailable.
-      const { live, current } = await opening;
-      // Recording a failure needs no handler, so any release can do it.
-      if (live || job.dead) return this.#deliver(current, connection, job);
-      // The pending release may be the only one that knows this job.
-      await Effect.runPromise(current.release.hold(job.body));
-      return true;
-    });
+    const opening = this.#openForJobs();
+    // Awaited for each message, so that each gets its own delay if the database is unavailable.
+    await consumeJobs(batch, async (job) => this.#deliver(await opening, connection, job));
   }
 
   /** Leaves collections and their rules to `/schema/prepare`, because another release may be live. */
@@ -330,7 +340,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     return switchRelease(env, action, await request.text());
   }
 
-  async #staff(request: Request, managed?: ManagedRelease) {
+  async #staff(request: Request, connection: Connection = { site: siteWorker(this.env) }) {
     const { env } = this;
     const { pathname } = new URL(request.url);
     if (pathname === "/runtime-only-settings" && env.STAFF_TOKEN)
@@ -338,22 +348,17 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         ? Response.json(runtimeOnlySettings())
         : new Response("Unauthorized", { status: 401 });
     // The first request creates the tables that record releases.
-    if (pathname === "/initialize") return this.#answerStaff(request, await open(env), managed);
-    const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
+    if (pathname === "/initialize") return this.#answerStaff(request, await open(env), connection);
+    const live = await liveRelease(env);
     if (!live && pathname.startsWith("/api/"))
       return new Response("A release is in progress.", { status: 503 });
-    return this.#answerStaff(request, live, managed);
+    return this.#answerStaff(request, live, connection);
   }
 
-  async #answerStaff(
-    request: Request,
-    live: OpenRelease | undefined,
-    managed: ManagedRelease | undefined,
-  ) {
+  async #answerStaff(request: Request, live: OpenRelease | undefined, connection: Connection) {
     const { ctx } = this;
     const current = live ?? (await newestRelease(this.env));
     const { config, env, release } = current;
-    const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
     return handleStaff(request, env, {
       config,
@@ -362,7 +367,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         find: (path) => release.findStaffOperation(path),
         run: (effect, staff) => release.runStaff(effect, { ...during, staff }),
       },
-      workflows: workflows(env, ctx, managed?.deployment),
+      workflows: workflows(env, ctx),
       initialize: Effect.tryPromise({
         try: () => this.#initialize(),
         catch(error) {
@@ -375,7 +380,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   }
 
   override async fetch(request: Request) {
-    const { env, ctx } = this;
+    const { env } = this;
     // A deployment prepares one version while another serves the site.
     const version = request.headers.get("X-Pakshi-Version");
     if (version && version !== env.PAKSHI_VERSION?.id)
@@ -393,12 +398,8 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
           if (asset) return asset;
         }
       }
-      if (url.pathname.startsWith("/webhooks/")) {
-        const live = await liveRelease(env);
-        // Providers send a webhook again after a failure.
-        if (!live) return new Response("A release is in progress.", { status: 503 });
-        return await receive(ctx, { site: siteWorker(env) }, live, request);
-      }
+      if (url.pathname.startsWith("/webhooks/"))
+        return await this.#webhook(request, { site: siteWorker(env) });
       return await this.#staff(request);
     } catch (error) {
       // A release that cannot be built never reaches the staff API, which explains other refusals.
@@ -413,10 +414,10 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     return this.drain();
   }
 
-  /** Cron runs this every minute, for the environment's own Worker or for a managed host. */
-  async drain(managed?: ManagedRelease) {
+  /** Cron runs this every minute, for a standalone Runtime or for Pakshi Cloud. */
+  async drain() {
     const { env, ctx } = this;
-    const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
+    const live = await liveRelease(env);
     await Promise.all([live && tick(env, live), workflows(env, ctx)?.recover()]);
   }
 }

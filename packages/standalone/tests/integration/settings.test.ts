@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { bundle, email, forms, media, seal } from "@repo/cloudflare-account";
 import { rollback } from "@repo/standalone";
 
-import { account, bundle, email, forms, media, refuse, seal } from "./host.ts";
+import { account, refuse } from "./host.ts";
 
 const sender = { PAKSHI_EMAIL_FROM: "walks@example.com" };
 const desk = { PAKSHI_FORMS_FRONT_DESK_EMAIL: "desk@example.com" };

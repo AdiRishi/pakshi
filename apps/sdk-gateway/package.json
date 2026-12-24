@@ -8,7 +8,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@repo/domains": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/site-callbacks": "workspace:*"
   },

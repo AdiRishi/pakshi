@@ -1,7 +1,6 @@
 export { originOf, syncAddresses, type Addresses } from "./addresses.ts";
 export { attempt, DeploymentError } from "./attempt.ts";
 export { loadBuild } from "./builds.ts";
-export { checkCompatibility, prepareRelease } from "./compatibility.ts";
 export {
   secrets,
   storage,
@@ -11,12 +10,13 @@ export {
   type RuntimeProps,
   type SiteProps,
 } from "./environment.ts";
-export type { Host, OpenHost } from "./host.ts";
+export type { Host, OpenHost, Uploaded } from "./host.ts";
 export type { RuntimeBundle } from "./modules.ts";
 export { probe, verifyAssets } from "./probes.ts";
 export { askSite, deployRelease, type Change } from "./release.ts";
 export { openSession, run, taken } from "./session.ts";
 export type { OperatorSettings } from "./settings.ts";
-export type { Query } from "./store.ts";
+export { bucketObjects, siteDatabases } from "./storage.ts";
+export { sealing, type Query } from "./store.ts";
 export { inviteOwner, issuePasswordReset } from "./studio.ts";
 export { checkTarget, type Target } from "./target.ts";

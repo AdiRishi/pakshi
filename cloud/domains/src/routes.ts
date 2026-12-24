@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-import { revisionSchema } from "@repo/workflow-protocol";
 import { z } from "zod";
 
 export const projectSchema = z
@@ -17,78 +16,42 @@ export const targetSchema = z.object({
 });
 export type Target = z.infer<typeof targetSchema>;
 
-export function runtimeName({ project, environment }: Target, attempt?: string) {
-  if (attempt === undefined) return `runtime-${environment}-${project}`;
-  const id = createHash("sha256")
-    .update(JSON.stringify([project, environment, attempt]))
-    .digest("hex");
-  return "runtime-" + id.slice(0, 40);
+/** Names a project's data, jobs and workflow runs. Every installation in an account has its own. */
+export function siteId(installation: string, { project }: Pick<Target, "project">) {
+  return installation + "-" + project;
 }
 
-const runtimeBinding = targetSchema.extend({
-  runtime: z.string(),
-  runtimeAttempt: z.uuidv4().optional(),
-  /** The prepared release this site was built for. */
-  schema: digestSchema,
-});
+/** Each attempt to deploy a project gets a new one. */
+const attempt = "[0-9a-f]{12}";
 
-function matchesRuntime(binding: z.infer<typeof runtimeBinding>) {
-  return binding.runtime === runtimeName(binding, binding.runtimeAttempt);
+/**
+ * Names a Worker of one deployment attempt. A new name is needed because a used one can serve its
+ * old code for a while. No two projects can get the same name.
+ */
+export function workerName(project: string, kind: "site" | "runtime", id: string) {
+  return `${project}-${kind}-${id}`;
 }
 
-export const gatewayPropsSchema = runtimeBinding
-  .extend({
-    nonce: digestSchema,
-    deployment: z.int().positive(),
-    /** The Site Worker itself, so the Runtime can call the code of the same release. */
-    site: z.string().regex(/^site-[a-f0-9]{12}-[a-z0-9]+-[a-f0-9]{32}$/u),
-  })
-  .strict()
-  .refine(matchesRuntime, "Unexpected Runtime");
-
-interface Identity {
-  readonly nonce: string;
-  readonly runId: string;
-  readonly runtimeAttempt?: string | undefined;
-  readonly schema: string;
-  readonly site: string;
+export function isWorkerOf(project: string, kind: "site" | "runtime", name: string) {
+  return new RegExp(`^${workerName(project, kind, attempt)}$`, "u").test(name);
 }
 
-export function readinessProof({ nonce, runId, runtimeAttempt, schema, site }: Identity) {
-  const identity = [nonce, runId, runtimeAttempt ?? null, schema, site];
-  return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
-}
-
-const releaseSchema = targetSchema.extend({
+/** The uploaded pair that visitors get from one deployment. */
+export const pairSchema = z.strictObject({
   buildId: digestSchema,
   deployment: z.int().positive(),
-  attempt: z.uuid(),
+  site: z.string(),
+  runtime: z.string(),
 });
-
-export function siteName({
-  project,
-  environment,
-  buildId,
-  deployment,
-  attempt,
-}: z.infer<typeof releaseSchema>) {
-  const id = createHash("sha256")
-    .update(JSON.stringify([project, environment, buildId, deployment, attempt]))
-    .digest("hex");
-  return `site-${buildId.slice(0, 12)}-${deployment.toString(36)}-${id.slice(0, 32)}`;
-}
+export type Pair = z.infer<typeof pairSchema>;
 
 export function routeKey(hostname: string) {
   return `routes/${hostname}`;
 }
 
-const route = releaseSchema.extend({
-  ...runtimeBinding.shape,
-  previousBuildId: digestSchema.optional(),
-  installationBuild: digestSchema,
-  workflows: z.array(revisionSchema).optional(),
+const route = targetSchema.extend({
+  ...pairSchema.shape,
   hostname: hostnameSchema,
-  site: z.string(),
   owner: operatorSchema,
   activatedBy: operatorSchema,
   accessDigest: digestSchema,
@@ -99,8 +62,11 @@ export const routeSchema = z
     route.extend({ environment: z.literal("production") }).strict(),
     route.extend({ environment: z.literal("preview"), expiresAt: z.int().positive() }).strict(),
   ])
-  .refine(matchesRuntime, "Unexpected Runtime")
-  .refine((record) => record.site === siteName(record), "Unexpected Site Worker");
+  .refine(
+    ({ project, site, runtime }) =>
+      isWorkerOf(project, "site", site) && isWorkerOf(project, "runtime", runtime),
+    "The Workers belong to another project.",
+  );
 export type Route = z.infer<typeof routeSchema>;
 
 export function previewKey(route: Route, token: string) {

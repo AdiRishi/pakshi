@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { controlConfigSchema, projectAccessSchema } from "@repo/cloud-client";
-import { projectSchema } from "@repo/domains";
+import { projectSchema, siteId } from "@repo/domains";
 import {
   attachQueues,
   cloudflareToken,
@@ -22,7 +22,7 @@ import {
 import { build } from "esbuild";
 import { z } from "zod";
 
-import { installDispatch } from "./dispatch.ts";
+import { installDispatch, workflowHostName } from "./dispatch.ts";
 
 const settings = z.strictObject({
   accountId: z.string().regex(/^[0-9a-f]{32}$/u),
@@ -46,7 +46,7 @@ function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export async function bundle(entry: string) {
+export async function bundle(entry: string, external: readonly string[] = []) {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../../../" + entry, import.meta.url))],
     platform: "neutral",
@@ -54,7 +54,7 @@ export async function bundle(entry: string) {
     bundle: true,
     write: false,
     conditions: ["workerd", "worker", "import"],
-    external: ["cloudflare:*", "node:*"],
+    external: ["cloudflare:*", "node:*", ...external],
     format: "esm",
     target: "es2023",
   });
@@ -66,55 +66,57 @@ export async function bundle(entry: string) {
 const provider = { cloudflareToken, getSubdomain, activeDeployment, cloudflare, provisionControl };
 
 type Resources = Awaited<ReturnType<typeof provisionControl>>;
-type Installed = Omit<Resources, "workflowCode"> & Partial<Pick<Resources, "workflowCode">>;
+const deployedBindings = z.object({
+  bindings: z.array(
+    z.object({
+      name: z.string(),
+      type: z.string(),
+      namespace: z.string().nullish(),
+      bucket_name: z.string().nullish(),
+    }),
+  ),
+});
 
+/** Reads the names of the shared resources from the Workers that use them. */
 async function installedControl(
   client: typeof provider,
   auth: CloudflareAuth,
-  api: string,
   owner: string,
-): Promise<Installed> {
-  const live = await client.activeDeployment(auth, api, owner);
-  if (!live) throw new Error("No active control Worker. Run setup first.");
-  const version = await client.cloudflare(
-    auth,
-    `/workers/workers/${encodeURIComponent(api)}/versions/${encodeURIComponent(live.versionId)}`,
-  );
-  const { bindings } = z
-    .object({
-      bindings: z.array(
-        z.object({
-          name: z.string(),
-          type: z.string(),
-          namespace: z.string().nullish(),
-          bucket_name: z.string().nullish(),
-        }),
+): Promise<Resources> {
+  async function installed(worker: string) {
+    const live = await client.activeDeployment(auth, worker, owner);
+    if (!live) throw new Error(`No active ${worker} Worker. Run setup first.`);
+    const { bindings } = deployedBindings.parse(
+      await client.cloudflare(
+        auth,
+        `/workers/workers/${encodeURIComponent(worker)}/versions/${encodeURIComponent(live.versionId)}`,
       ),
-    })
-    .parse(version);
-  function resource(name: string, type: "dispatch_namespace" | "r2_bucket") {
-    const matches = bindings.filter((binding) => binding.name === name);
-    const [binding] = matches;
-    const value = type === "r2_bucket" ? binding?.bucket_name : binding?.namespace;
-    if (matches.length !== 1 || binding?.type !== type || !value)
-      throw new Error(`Missing or invalid ${name} on the control Worker.`);
-    return value;
-  }
-  function namespaces(stage: "PREVIEW" | "PRODUCTION") {
-    return {
-      sites: resource(stage + "_SITES", "dispatch_namespace"),
-      runtimes: resource(stage + "_RUNTIMES", "dispatch_namespace"),
+    );
+    return (name: string, type: "dispatch_namespace" | "r2_bucket") => {
+      const matches = bindings.filter((binding) => binding.name === name);
+      const [binding] = matches;
+      const value = type === "r2_bucket" ? binding?.bucket_name : binding?.namespace;
+      if (matches.length !== 1 || binding?.type !== type || !value)
+        throw new Error(`Missing or invalid ${name} on ${worker}.`);
+      return value;
     };
   }
+  const [control, production, preview] = await Promise.all([
+    installed(owner + "-api"),
+    installed(workflowHostName(owner, "production")),
+    installed(workflowHostName(owner, "preview")),
+  ]);
+  const namespaces = (stage: "PREVIEW" | "PRODUCTION") => ({
+    sites: control(stage + "_SITES", "dispatch_namespace"),
+    runtimes: control(stage + "_RUNTIMES", "dispatch_namespace"),
+  });
   return {
-    bucketName: resource("RELEASES", "r2_bucket"),
-    ticketBucketName: resource("DRAFT_PREVIEWS", "r2_bucket"),
-    ...(bindings.some((binding) => binding.name.endsWith("_WORKFLOW_CODE")) && {
-      workflowCode: {
-        production: resource("PRODUCTION_WORKFLOW_CODE", "r2_bucket"),
-        preview: resource("PREVIEW_WORKFLOW_CODE", "r2_bucket"),
-      },
-    }),
+    bucketName: control("RELEASES", "r2_bucket"),
+    ticketBucketName: control("DRAFT_PREVIEWS", "r2_bucket"),
+    workflowCode: {
+      production: production("WORKFLOW_CODE", "r2_bucket"),
+      preview: preview("WORKFLOW_CODE", "r2_bucket"),
+    },
     production: namespaces("PRODUCTION"),
     preview: namespaces("PREVIEW"),
   };
@@ -159,16 +161,16 @@ export async function openHost(directory: string, action: string, client = provi
       accessDigest: hash(secret("access-" + project)),
     })),
   });
-  if (control.projects.some((p) => p.hostname.slice(0, p.hostname.indexOf(".")).length > 63))
+  // The longest name of a project's own resources adds ten characters to this one.
+  if (control.projects.some((project) => siteId(host, project).length > 53))
     throw new Error("Shorten the installation or project name.");
   const api = host + "-api";
   const url = "https://" + api + suffix;
   const provisioned = setup
     ? await client.provisionControl({ accountId, name, stateDirectory })
     : undefined;
-  const resources = provisioned ?? (await installedControl(client, auth, api, host));
+  const resources = provisioned ?? (await installedControl(client, auth, host));
   if (
-    resources.workflowCode &&
     new Set([
       resources.workflowCode.production,
       resources.workflowCode.preview,
@@ -188,6 +190,8 @@ export async function openHost(directory: string, action: string, client = provi
   );
   const queueName = host + "-jobs";
   if (provisioned) {
+    // Seals each project's deployment record.
+    for (const { project } of control.projects) secret("record-" + project);
     await provisionQueues({ accountId, name: host, stateDirectory });
     const { databaseId } = await provisionDatabase({
       accountId,
@@ -218,16 +222,6 @@ export async function openHost(directory: string, action: string, client = provi
       bindings: [
         { name: "RELEASES", type: "r2_bucket", bucket_name: resources.bucketName },
         { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: resources.ticketBucketName },
-        {
-          name: "PRODUCTION_WORKFLOW_CODE",
-          type: "r2_bucket",
-          bucket_name: provisioned.workflowCode.production,
-        },
-        {
-          name: "PREVIEW_WORKFLOW_CODE",
-          type: "r2_bucket",
-          bucket_name: provisioned.workflowCode.preview,
-        },
         {
           name: "PRODUCTION_SITES",
           type: "dispatch_namespace",

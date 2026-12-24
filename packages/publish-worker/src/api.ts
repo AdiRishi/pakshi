@@ -9,10 +9,6 @@ export class CloudflareError extends Error {
   readonly status: number;
   readonly codes: readonly number[];
 
-  get rejected() {
-    return this.status >= 400 && this.status < 500 && this.status !== 408 && this.status !== 499;
-  }
-
   constructor(status: number, codes: readonly number[]) {
     const detail = codes.length ? ` (codes ${codes.join(", ")})` : "";
     super(status ? `Cloudflare returned HTTP ${status}${detail}.` : "Cloudflare did not respond.");
@@ -56,13 +52,6 @@ export function json(method: "POST" | "PUT", body: Schema.Json) {
   };
 }
 
-export interface WorkerTarget {
-  readonly name: string;
-  readonly namespace?: string;
-}
-
-export function script({ name, namespace }: WorkerTarget) {
-  const prefix =
-    namespace === undefined ? "" : `/dispatch/namespaces/${encodeURIComponent(namespace)}`;
-  return `/workers${prefix}/scripts/${encodeURIComponent(name)}`;
+export function script({ name }: { readonly name: string }) {
+  return `/workers/scripts/${encodeURIComponent(name)}`;
 }

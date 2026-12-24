@@ -29,11 +29,9 @@ export const workflowRunSchema = revisionSchema.extend({
 export const workflowSelectionSchema = z.strictObject({
   deployment: z.int().positive(),
   active: z.array(revisionSchema),
-  /** The managed release that new runs belong to. A standalone Runtime reads its own. */
-  release: z.string().min(1).optional(),
 });
 
-export const workflowCatalogueSchema = workflowSelectionSchema.omit({ release: true }).extend({
+export const workflowCatalogueSchema = workflowSelectionSchema.extend({
   environment: environmentSchema,
   deployment: z.int().nonnegative(),
   required: z.array(revisionSchema),
@@ -102,11 +100,8 @@ export interface WorkflowHost {
 }
 
 export interface ManagedWorkflowHost extends WorkflowHost {
-  verify(
-    environment: string,
-    revisions: readonly WorkflowRevision[],
-    runtime?: string,
-  ): Promise<boolean>;
+  /** Whether the host still has the code of each revision. */
+  verify(environment: string, revisions: readonly WorkflowRevision[]): Promise<boolean>;
 }
 
 export function workflowBindingName({ revision }: Pick<WorkflowRevision, "revision">) {

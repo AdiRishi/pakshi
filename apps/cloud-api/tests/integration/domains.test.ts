@@ -1,6 +1,6 @@
 import { createControl } from "@repo/cloud-client";
 import type { Project } from "@repo/cloud-contract";
-import { routeKey, runtimeName, siteName } from "@repo/domains";
+import { routeKey, workerName } from "@repo/domains";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -39,8 +39,6 @@ function send(request: Request) {
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
-    PRODUCTION_WORKFLOW_CODE: env.PRODUCTION_WORKFLOW_CODE,
-    PREVIEW_WORKFLOW_CODE: env.PREVIEW_WORKFLOW_CODE,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
@@ -63,17 +61,12 @@ async function publish(target: Project) {
     environment: target.environment,
     accessDigest: target.accessDigest,
     deployment: 1,
-    attempt: crypto.randomUUID(),
     buildId: "b".repeat(64),
-    installationBuild: "b".repeat(64),
-    schema: "c".repeat(64),
     activatedBy: target.owner,
-    runtime: runtimeName(target),
+    site: workerName(target.project, "site", "0".repeat(12)),
+    runtime: workerName(target.project, "runtime", "0".repeat(12)),
   };
-  await env.RELEASES.put(
-    routeKey(target.hostname),
-    JSON.stringify({ ...route, site: siteName(route) }),
-  );
+  await env.RELEASES.put(routeKey(target.hostname), JSON.stringify(route));
 }
 
 const hostname = "www.walks.example.com";
@@ -95,6 +88,7 @@ it("gives a connected domain to another project only after its owner detaches it
   await publish(walks);
   await publish(tours);
   await owner.setDomain("walks", change, "host");
+  expect(await owner.domains("walks")).toEqual([hostname]);
   const detach = { ...change, action: "detach" } as const;
   await expect(other.readDomain("tours", hostname, "host")).rejects.toMatchObject({ status: 409 });
   await expect(other.setDomain("tours", detach, "host")).rejects.toMatchObject({ status: 409 });
@@ -111,5 +105,6 @@ it("gives a connected domain to another project only after its owner detaches it
     "host",
   );
   expect(assigned).toMatchObject({ state: "active", owner: "kim", project: "tours" });
+  expect([await owner.domains("walks"), await other.domains("tours")]).toEqual([[], [hostname]]);
   await expect(owner.setDomain("walks", detach, "host")).rejects.toMatchObject({ status: 409 });
 });

@@ -1,0 +1,229 @@
+import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import { ControlError, type createControl } from "@repo/cloud-client";
+import {
+  bucketObjects,
+  sealing,
+  secrets,
+  siteDatabases,
+  type Host,
+  type OperatorSettings,
+} from "@repo/deploy";
+import { pairSchema, siteId, workerName, type Target } from "@repo/domains";
+import type { CloudflareAuth } from "@repo/publish-worker";
+import { workflowCodeKey, workflowRevisions } from "@repo/workflow-protocol";
+import * as Output from "alchemy/Output";
+import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+/** What every project of one Pakshi Cloud shares. */
+export interface Installation {
+  /** Starts the name of everything it owns. */
+  readonly name: string;
+  readonly auth: CloudflareAuth;
+  /** The address of the control Worker. */
+  readonly url: string;
+  readonly control: ReturnType<typeof createControl>;
+  /** Proves to the control Worker that a deployment sends the request. */
+  readonly activationToken: string;
+  readonly queue: string;
+  readonly releases: string;
+}
+
+export interface CloudProject extends Target {
+  readonly hostname: string;
+  /** The dispatch namespaces, the workflow host and its code, all for this kind of environment. */
+  readonly sites: string;
+  readonly runtimes: string;
+  readonly gateway: string;
+  readonly workflowHost: string;
+  readonly workflowCode: string;
+  readonly staffToken: string;
+  /** Opens the site, which is still private. */
+  readonly accessCode: string;
+  /** Seals the deployment record. */
+  readonly passphrase: string;
+}
+
+const rows = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ value: Schema.String })));
+const decodeSettings = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+);
+
+/**
+ * A project on Pakshi Cloud. Cloudflare keeps no versions of a Worker in a dispatch namespace, so
+ * each deployment uploads a pair with new names. One route says which pair people reach.
+ */
+export function cloudHost(cloud: Installation, target: CloudProject): Host {
+  const { auth, control, activationToken } = cloud;
+  const { project, hostname } = target;
+  const environment = siteId(cloud.name, target);
+  const staff = `${cloud.url}/projects/${project}/staff`;
+  // The old pair has to stay until visitors have the new one, so Alchemy must see two others.
+  const attempt = randomBytes(6).toString("hex");
+  const runtimeName = workerName(project, "runtime", attempt);
+  const siteName = workerName(project, "site", attempt);
+  const databases = siteDatabases(auth, environment);
+  const encryption = passphraseEncryption({ passphrase: Redacted.make(target.passphrase) });
+  const liveRoute = async () => (await control.current(project)).route;
+  /** The settings that only the next Runtime will have. */
+  let staged: OperatorSettings = {};
+
+  const releases = bucketObjects(auth, cloud.releases);
+  const workflowCode = bucketObjects(auth, target.workflowCode);
+  /** The workflow host reads its code from a bucket of its own. */
+  function object(key: string) {
+    const [kind, revision] = key.split("/");
+    return kind === "workflows" && revision
+      ? { bucket: workflowCode, key: workflowCodeKey({ environment, revision }) }
+      : { bucket: releases, key: `projects/${project}/${key}` };
+  }
+
+  /**
+   * A Runtime with a new name inherits nothing, so the database keeps the Runtime-only settings of
+   * each Runtime under its name, sealed. A refused setting goes with the Runtime that got it.
+   */
+  async function runtimeSettings() {
+    const query = await databases.openDatabase(false);
+    if (!query) throw new Error(`There is no deployment record of ${project}.`);
+    await query(
+      "CREATE TABLE IF NOT EXISTS runtime_settings (runtime TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+    );
+    const { seal, open } = await Effect.runPromise(
+      Effect.provide(sealing(environment), encryption),
+    );
+    const live = (await liveRoute())?.runtime ?? "";
+    return {
+      async held() {
+        const [saved] = rows(
+          await query("SELECT value FROM runtime_settings WHERE runtime = ?", live),
+        );
+        return saved ? decodeSettings(await open(saved.value)) : {};
+      },
+      async save(settings: OperatorSettings) {
+        await query(
+          "INSERT INTO runtime_settings VALUES (?1, ?2) ON CONFLICT DO UPDATE SET value = ?2",
+          runtimeName,
+          await seal(JSON.stringify(settings)),
+        );
+        await query("DELETE FROM runtime_settings WHERE runtime NOT IN (?, ?)", live, runtimeName);
+      },
+    };
+  }
+
+  const runtimeWorker: Host["runtimeWorker"] = Effect.fnUntraced(function* (
+    { workflows, deployment, revision },
+    props,
+  ) {
+    const worker = yield* Cloudflare.Worker("Runtime-" + attempt, {
+      ...props,
+      name: runtimeName,
+      namespace: target.runtimes,
+      workersDev: false,
+      env: {
+        ...props.env,
+        ...secrets(staged),
+        STAFF_ORIGIN: new URL(cloud.url).origin,
+        PAKSHI_VERSION: { id: runtimeName },
+        WORKFLOW_REVISIONS: workflowRevisions(workflows.pins),
+        ...(target.environment === "preview" && { PREVIEW: true }),
+      },
+    });
+    yield* worker.bind("Shared", {
+      bindings: [
+        { type: "queue", name: "JOBS", queueName: cloud.queue },
+        {
+          type: "service",
+          name: "WORKFLOW_HOST",
+          service: target.workflowHost,
+          props: { environment, hostname },
+        },
+      ],
+    });
+    return {
+      id: Output.map(worker.workerId, () => runtimeName),
+      site: Effect.fnUntraced(function* ({ release, worker: siteProps }) {
+        const site = yield* Cloudflare.Worker("Site-" + attempt, {
+          ...siteProps,
+          name: siteName,
+          namespace: target.sites,
+          workersDev: false,
+        });
+        yield* site.bind("Gateway", {
+          bindings: [
+            {
+              type: "service",
+              name: "PAKSHI",
+              service: target.gateway,
+              props: {
+                runtime: runtimeName,
+                site: siteName,
+                release,
+                schema: revision,
+                deployment,
+              },
+            },
+          ],
+        });
+        return { id: Output.map(site.workerId, () => siteName) };
+      }),
+    };
+  });
+
+  return {
+    ...databases,
+    site: "https://" + hostname,
+    staff,
+    environment,
+    providers: Cloudflare.providers(),
+    encryption,
+    staffToken: Redacted.make(target.staffToken),
+    access: { "X-Pakshi-Access": target.accessCode },
+    readObject(name) {
+      const { bucket, key } = object(name);
+      return bucket.readObject(key);
+    },
+    writeObject(name, bytes) {
+      const { bucket, key } = object(name);
+      return bucket.writeObject(key, bytes);
+    },
+    hostnames: { list: () => control.domains(project) },
+    async siteRelease() {
+      const route = await liveRoute();
+      return route ? `${route.buildId}:${route.deployment}` : undefined;
+    },
+    runtimeWorker,
+    runtimeOnly: {
+      list: async () => Object.keys(await (await runtimeSettings()).held()),
+      async stage(given, kept) {
+        const settings = await runtimeSettings();
+        const held = Object.entries(await settings.held());
+        staged = { ...Object.fromEntries(held.filter(([name]) => kept.includes(name))), ...given };
+        await settings.save(staged);
+      },
+    },
+    // Only another Worker can reach one in a namespace.
+    connect:
+      async (runtime = runtimeName) =>
+      (path, init) =>
+        control.runtime(project, { name: runtime, path, activationToken }, init),
+    async switchTo(next, hold) {
+      const pair = pairSchema.parse(next);
+      for (let tries = 1; ; tries++) {
+        await hold();
+        try {
+          await control.switchTo(project, pair, activationToken);
+          return;
+        } catch (error) {
+          // The new Workers take time to reach every location. Repeating the same switch is safe.
+          if (tries === 60 || (error instanceof ControlError && error.status < 500)) throw error;
+          await sleep(1000);
+        }
+      }
+    },
+  };
+}

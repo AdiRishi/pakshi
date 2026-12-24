@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
+import {
+  bundle,
+  cloudflareAccount,
+  records,
+  seal,
+  target,
+  vault,
+  writeVault,
+} from "@repo/cloudflare-account";
 import { workflowBundle, type ReleaseBuild } from "@repo/release-format";
 import {
   addresses,
@@ -14,9 +23,6 @@ import {
   rollback,
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
-
-import { cloudflareAccount } from "./cloudflare.ts";
-import { bundle, records, seal, target, vault, writeVault } from "./host.ts";
 
 /** A definition of 20 kB, which is four times what one variable can hold. */
 const fields = Object.fromEntries(

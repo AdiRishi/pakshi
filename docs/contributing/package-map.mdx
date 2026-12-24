@@ -46,6 +46,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="client" openable={false} />
       <Tree.Folder name="contract" openable={false} />
       <Tree.Folder name="domains" openable={false} />
+      <Tree.Folder name="host" openable={false} />
       <Tree.Folder name="projects" openable={false} />
       <Tree.Folder name="staff" openable={false} />
     </Tree.Folder>
@@ -169,6 +170,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="workflow-protocol" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="tooling">
+      <Tree.Folder name="cloudflare-account" openable={false} />
       <Tree.Folder name="journeys" openable={false} />
       <Tree.Folder name="module-fixture" openable={false} />
       <Tree.Folder name="package-checks" openable={false} />
@@ -291,8 +293,8 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/cli-session` | `@repo/cli-session` | Login, named profiles, project linking, scopes and credential storage. |
 | `packages/local-dev` | `@repo/local-dev` | Start local Workers, reload definitions and expose the test inbox. |
 | `packages/runtime-assembly` | `@repo/runtime-assembly` | Assemble the Worker using only the selected modules and adapters. |
-| `packages/provision` | `@repo/provision` | Apply the Alchemy environment stack and preserve durable resources. |
-| `packages/publish-worker` | `@repo/publish-worker` | Check provider settings, select release assets and upload Pakshi Cloud's Workers. |
+| `packages/provision` | `@repo/provision` | Check Cloudflare credentials, and create the resources that a Pakshi Cloud installation shares. |
+| `packages/publish-worker` | `@repo/publish-worker` | Call Cloudflare's API, check provider settings and upload Pakshi Cloud's own Workers. |
 | `packages/deploy` | `@repo/deploy` | Deploy a release or an earlier one again, the same way on every host. Keep its history, settings and builds. |
 | `packages/standalone` | `@repo/standalone` | Supply the owner's Cloudflare account as a host, and run the commands for a deployed site. |
 | `packages/hostnames` | `@repo/hostnames` | Canonical hostnames, deterministic script naming and preview expiry. |
@@ -304,6 +306,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | --- | --- | --- |
 | `cloud/contract` | `@repo/cloud-contract` | Typed control plane operations, login permissions and release status. |
 | `cloud/client` | `@repo/cloud-client` | Network client for managed CLI commands. |
+| `cloud/host` | `@repo/cloud-host` | Deploy a release to Pakshi Cloud with the shared procedure. |
 | `cloud/projects` | `@repo/projects` | Organizations, project IDs, memberships, project grants and environment ownership. |
 | `cloud/staff` | `@repo/cloud-staff` | Cloud login, invitation lifecycle and authenticated staff dispatch. |
 | `cloud/domains` | `@repo/domains` | Domain verification, certificates, aliases and safe reassignment. |
@@ -316,6 +319,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `tooling/typescript-config` | `@repo/typescript-config` | TypeScript presets for Workers, Node, browser code and tests. |
 | `tooling/module-fixture` | `@repo/module-fixture` | Run a release of a few modules in a test, as its visitors, staff and queue do. |
 | `tooling/store-fixture` | `@repo/store-fixture` | Open a test shop with every module that can price or deliver a sale. |
+| `tooling/cloudflare-account` | `@repo/cloudflare-account` | A stand-in for the part of Cloudflare's API that a deployment uses, and builds to deploy to it. |
 | `tooling/testing` | `@repo/testing` | Shared in-process fixtures and test utilities with multiple callers. |
 | `tooling/package-checks` | `@repo/package-checks` | Prepare public archives, inspect exports and run isolated consumer checks. |
 | `tooling/journeys` | `@repo/journeys` | Run scenarios against built artifacts in independent test environments. |

@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js",
-    "./runtime-secrets": "./dist/runtime-secrets.js"
+    ".": "./dist/index.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",

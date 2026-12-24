@@ -11,7 +11,7 @@ export async function initializeReleases(db: D1Database) {
       version TEXT PRIMARY KEY, number INTEGER NOT NULL, release TEXT NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'active', 'cancelled'))
     ) STRICT`),
-    // A standalone host lists the site's hostnames here.
+    // Each deployment lists the site's hostnames here.
     db.prepare(`CREATE TABLE IF NOT EXISTS runtime_addresses (
       origin TEXT PRIMARY KEY, main INTEGER NOT NULL
     ) STRICT`),
@@ -19,8 +19,8 @@ export async function initializeReleases(db: D1Database) {
 }
 
 /**
- * A managed host keeps its own deployments, so the Runtime numbers each release that it finds live.
- * An earlier definition that was deployed again gets a new number, but a rollback keeps the old one.
+ * Numbers each release once it is found live, so that a later one can tell what came before it. An
+ * earlier definition that was deployed again gets a new number, but a rollback keeps the old one.
  * Returns false for one that was never prepared, which only a new Runtime can have.
  */
 export async function markRan(db: D1Database, release: string) {

@@ -13,6 +13,8 @@ import { z } from "zod";
 interface Bindings {
   DB: D1Database;
   ID: string;
+  /** The name that this Runtime was uploaded with. */
+  NAME: string;
   ORIGINAL: WorkflowRevision;
   UPDATED: WorkflowRevision;
   HOST?: WorkflowHost;
@@ -161,7 +163,7 @@ export default class Runtime extends WorkflowOperations {
 // Miniflare's dispatch namespace needs a remote account. Use a private local service at that seam.
 export class Namespace extends WorkerEntrypoint<Bindings> {
   get(name: string) {
-    if (name !== this.env.ID) throw new Error("Unknown Runtime.");
+    if (name !== this.env.NAME) throw new Error("Unknown Runtime.");
     return this.env.RUNTIME;
   }
 }

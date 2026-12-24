@@ -155,9 +155,10 @@ async function selectWorkflows(
 }
 
 /** What the site says about itself. It asks the Runtime, so this also tests their connection. */
-export async function askSite(site: string) {
+export async function askSite(site: string, headers: Host["access"] = {}) {
   const response = await fetch(new URL("/api/ready", site), {
     cache: "no-store",
+    headers,
     signal: AbortSignal.timeout(10_000),
   }).catch(() => undefined);
   if (!response?.ok) return;
@@ -166,11 +167,11 @@ export async function askSite(site: string) {
 }
 
 /** Waits until visitors get this build and it reaches this Runtime. */
-async function confirmSite(site: string, build: string, runtime: RuntimeId) {
+async function confirmSite({ site, access }: Host, build: string, runtime: RuntimeId) {
   const started = Date.now();
   // Cloudflare can keep sending visitors to the old pages for more than a minute.
   while (Date.now() - started < 120_000) {
-    const answer = await askSite(site);
+    const answer = await askSite(site, access);
     if (answer?.build === build && (!runtime || answer.runtime === runtime)) return;
     await sleep(1000);
   }
@@ -359,17 +360,18 @@ const release = Effect.fnUntraced(function* (
       await session.hold();
       progress("Replacing the pages.");
     },
-    async confirm(output: Output) {
+    async confirm(output: Output, site?: string) {
       created = output;
       progress("Checking that visitors get the new release.");
       const runtime = begun ?? (await connect(output));
-      if (host.switchTo) {
-        await session.hold();
-        await host.switchTo(label);
-      }
-      await verifyAssets({ site: host.site, build });
-      await confirmSite(host.site, build.id, output.runtime);
-      await probe(fetch, new URL(host.site), {});
+      await host.switchTo?.(
+        { buildId: build.id, deployment, site, runtime: output.runtime },
+        session.hold,
+      );
+      const headers = { ...host.access };
+      await verifyAssets({ site: host.site, build, headers });
+      await confirmSite(host, build.id, output.runtime);
+      await probe(fetch, new URL(host.site), { headers });
       await runtime.confirm(toSwitch(record));
       await runtime.selectWorkflows(build.workflows ?? [], deployment);
     },

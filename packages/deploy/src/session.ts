@@ -113,7 +113,7 @@ export const openSession = Effect.fnUntraced(function* <H extends Host>(
   const host = yield* attempt(() => openHost(target));
   const query = yield* attempt(() => host.openDatabase(mode === "create"));
   if (!query) return yield* new DeploymentError({ message: `No deployed site named ${name}.` });
-  const { state, hold, history } = yield* openStore(name, query, mode);
+  const { state, hold, history } = yield* openStore(name, query, mode, host.encryption);
   const directory = yield* Effect.acquireRelease(
     attempt(() => mkdtemp(join(tmpdir(), "pakshi-release-"))),
     // A Worker on this machine serves its files from here.

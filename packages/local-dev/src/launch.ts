@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import type { SiteSettings } from "@repo/protocol";
-import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import type { WorkflowBundle } from "@repo/release-format";
 import {
   bundleModules,
@@ -29,6 +28,7 @@ import {
   type MiniflareOptions,
 } from "miniflare";
 
+import { moduleSecret } from "./secret.ts";
 import { startSession } from "./session.ts";
 import { seedStore } from "./store.ts";
 import { isWorkflowWorker, localWorkflows } from "./workflows.ts";
@@ -121,7 +121,7 @@ export async function launch({
 
   function worker({ config, contents }: typeof current) {
     return simulatedWorker(contents, config, {
-      ...runtimeSecrets(storage),
+      moduleSecret: moduleSecret(storage),
       site: needsSite(config) && siteOrigin ? siteWorkerName() : undefined,
       siteOrigin: siteOrigin ?? "http://localhost",
       publicUrl,

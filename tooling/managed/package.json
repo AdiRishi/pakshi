@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@repo/cloud-client": "workspace:*",
+    "@repo/cloud-host": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/hostnames": "workspace:*",
@@ -23,8 +24,8 @@
   },
   "devDependencies": {
     "@repo/cloud-api": "workspace:*",
+    "@repo/cloudflare-account": "workspace:*",
     "@repo/dispatch": "workspace:*",
-    "@repo/module-plan": "workspace:*",
     "@repo/outbound": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/sdk-gateway": "workspace:*",
@@ -32,7 +33,6 @@
     "@repo/workflow-host": "workspace:*",
     "@types/node": "catalog:",
     "miniflare": "catalog:",
-    "pakshi": "workspace:*",
     "typescript": "catalog:"
   }
 }

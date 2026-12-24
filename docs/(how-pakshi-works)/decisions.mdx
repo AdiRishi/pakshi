@@ -83,7 +83,7 @@ A returned RPC object could share one request context across calls. Revisit that
 
 ## Route managed sites by hostname
 
-The private host uses the [conditional R2 route](/operations/hosting#the-fallback-route-records-in-r2). The dispatcher looks up a hostname in R2 and calls an immutable Site Worker. A late upload cannot change the active route. We accepted the extra read because the Workers for Platforms upload alone cannot provide the conditional switch. The control API is outside the request path.
+The private host uses the [conditional R2 route](/operations/hosting#route-records-in-r2). The dispatcher looks up a hostname in R2 and calls an immutable Site Worker. A late upload cannot change the active route. We accepted the extra read because the Workers for Platforms upload alone cannot provide the conditional switch. The control API is outside the request path.
 
 We also considered these alternatives.
 

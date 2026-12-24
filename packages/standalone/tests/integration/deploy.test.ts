@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
+import { forms, members, records, seal } from "@repo/cloudflare-account";
 import * as Schema from "effect/Schema";
 
-import { account, forms, members, records, seal } from "./host.ts";
+import { account } from "./host.ts";
 
 await test("another checkout deploys with only the account's credentials, and visitors stay signed in", async (context) => {
   const { publish, page, site, call, operate, staffApi } = await account(context);
