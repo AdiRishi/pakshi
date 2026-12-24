@@ -1,6 +1,6 @@
 import type { Category, CommerceOverview as Overview } from "@pakshi/staff";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
@@ -14,7 +14,7 @@ import { maxName, newId } from "./catalogue.ts";
 import { useEdits, useSave, type Input } from "./data.ts";
 import { StorePage } from "./store-page.tsx";
 
-type Opened = { kind: "edit"; id?: string } | { kind: "delete"; id: string };
+type Opened = { kind: "edit"; category?: Category } | { kind: "delete"; category: Category };
 
 export function CategoriesPage() {
   const { t } = useTranslation();
@@ -35,7 +35,7 @@ export function CategoriesPage() {
     >
       {(overview) => {
         const { categories } = overview;
-        const chosen = categories.find(({ id }) => id === opened?.id);
+        const chosen = categories.find(({ id }) => id === opened?.category?.id);
         return (
           <>
             {categories.length ? (
@@ -44,17 +44,17 @@ export function CategoriesPage() {
                 <ArrangeList
                   kind="categories"
                   items={categories}
-                  action={({ id, title }) => (
+                  action={(category) => (
                     <>
                       <IconButton
-                        label={t("store.category.rename", { title })}
-                        onClick={() => setOpened({ kind: "edit", id })}
+                        label={t("store.category.rename", { title: category.title })}
+                        onClick={() => setOpened({ kind: "edit", category })}
                       >
                         <Pencil aria-hidden />
                       </IconButton>
                       <IconButton
-                        label={t("store.category.deleteNamed", { title })}
-                        onClick={() => setOpened({ kind: "delete", id })}
+                        label={t("store.category.deleteNamed", { title: category.title })}
+                        onClick={() => setOpened({ kind: "delete", category })}
                       >
                         <Trash2 aria-hidden />
                       </IconButton>
@@ -66,7 +66,12 @@ export function CategoriesPage() {
               <Empty title={t("store.category.none")} help={t("store.category.noneHelp")} />
             )}
             {opened?.kind === "edit" && (
-              <CategoryDialog overview={overview} category={chosen} onClose={close} />
+              <CategoryDialog
+                overview={overview}
+                category={chosen ?? opened.category}
+                gone={opened.category !== undefined && !chosen}
+                onClose={close}
+              />
             )}
             {opened?.kind === "delete" && chosen && (
               <DeleteDialog category={chosen} onClose={close} />
@@ -82,10 +87,12 @@ interface CategoryDialogProps {
   overview: Overview;
   /** Missing for a new category. */
   category: Category | undefined;
+  /** A colleague deleted it while this was open. */
+  gone: boolean;
   onClose: () => void;
 }
 
-function CategoryDialog({ overview, category, onClose }: CategoryDialogProps) {
+function CategoryDialog({ overview, category, gone, onClose }: CategoryDialogProps) {
   const { t } = useTranslation();
   const save = useSave({
     operation: "saveCategory",
@@ -104,11 +111,12 @@ function CategoryDialog({ overview, category, onClose }: CategoryDialogProps) {
       title={category ? t("store.category.edit") : t("store.category.add")}
       action={t(category ? "store.save" : "store.category.add")}
       pending={save.isPending}
-      problem={save.problem}
+      problem={gone ? t("store.category.gone") : save.problem}
       onClose={onClose}
+      finalFocus={() => !gone || document.getElementById("content")}
       onSubmit={() => {
         check();
-        if (title)
+        if (title && !gone)
           save.mutate({ id: category?.id ?? newId(title, overview.categories), title, revision });
       }}
     >
@@ -127,12 +135,16 @@ function CategoryDialog({ overview, category, onClose }: CategoryDialogProps) {
 function DeleteDialog({ category, onClose }: { category: Category; onClose: () => void }) {
   const { t } = useTranslation();
   const { id, title, revision } = category;
+  const deleted = useRef(false);
   const remove = useSave({
     operation: "deleteCategory",
     send: (input: Input<"deleteCategory">, idempotencyKey) =>
       api.commerce("deleteCategory", { ...input, idempotencyKey }),
     done: t("store.category.deleted"),
-    onSaved: onClose,
+    onSaved() {
+      deleted.current = true;
+      onClose();
+    },
   });
   return (
     <ConfirmDialog
@@ -145,7 +157,7 @@ function DeleteDialog({ category, onClose }: { category: Category; onClose: () =
       onCancel={onClose}
       onConfirm={() => remove.mutate({ id, revision })}
       // The button that opened this goes with the category.
-      finalFocus={() => remove.data?.status !== "saved" || document.getElementById("content")}
+      finalFocus={() => !deleted.current || document.getElementById("content")}
     />
   );
 }

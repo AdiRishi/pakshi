@@ -179,7 +179,8 @@ export const migrations = [
     `CREATE INDEX commerce_category_products ON commerce_product_categories(category_id)`,
     `CREATE TABLE commerce_variants (
     id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
-    title TEXT NOT NULL, sku TEXT UNIQUE COLLATE NOCASE, position INTEGER NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
+    title TEXT NOT NULL, sku TEXT, sku_key TEXT UNIQUE, position INTEGER NOT NULL,
+    fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
   ) STRICT`,
     `CREATE TABLE commerce_prices (
     variant_id TEXT NOT NULL REFERENCES commerce_variants(id),

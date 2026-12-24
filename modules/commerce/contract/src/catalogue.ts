@@ -47,10 +47,10 @@ export type Variant = typeof Variant.Type;
 export const SaveVariant = Schema.Struct({ ...variant, ...edit });
 export type SaveVariant = typeof SaveVariant.Type;
 
-/** Puts these in this order. One that is left out keeps its place. */
+/** The whole list in its new order. One that is left out can end up anywhere in it. */
 export const Arrange = Schema.Struct({
   kind: Schema.Literals(["categories", "products", "variants"]),
-  ids: Schema.NonEmptyArray(name).check(Schema.isUnique()),
+  ids: Schema.Array(name).check(Schema.isUnique()),
 });
 export type Arrange = typeof Arrange.Type;
 

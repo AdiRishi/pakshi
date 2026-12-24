@@ -130,6 +130,8 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
         product_id: data.productId,
         title: data.title,
         sku: data.sku ?? null,
+        // SQLite only ignores the capitals of A to Z.
+        sku_key: data.sku?.normalize().toLowerCase() ?? null,
         active: Number(data.active),
         fulfilment: JSON.stringify(data.fulfilment),
         tax_class: data.taxClass,

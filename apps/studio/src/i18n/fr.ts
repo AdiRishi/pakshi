@@ -1128,6 +1128,7 @@ export const fr: typeof en = {
       deleteTitle: "Supprimer « {{title}} » ?",
       deleteHelp: "Ses produits restent dans la boutique.",
       deleted: "Catégorie supprimée",
+      gone: "Quelqu'un d'autre a supprimé cette catégorie. Vous ne pouvez plus la renommer.",
     },
     product: {
       add: "Ajouter un produit",

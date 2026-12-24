@@ -1099,6 +1099,7 @@ export const en = {
       deleteTitle: "Delete “{{title}}”?",
       deleteHelp: "Its products stay in the shop.",
       deleted: "Category deleted",
+      gone: "Someone else deleted this category, so you can't rename it.",
     },
     product: {
       add: "Add product",

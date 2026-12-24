@@ -46,6 +46,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
   const title = fields.title.trim();
   const sku = fields.sku.trim();
   const resource = fields.resource.trim();
+  const taken = save.data?.status === "duplicate" ? t("store.variant.skuTaken") : undefined;
 
   function submit() {
     check();
@@ -68,7 +69,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
       description={product.title}
       action={t(variant ? "store.save" : "store.variant.create")}
       pending={save.isPending}
-      problem={save.problem}
+      problem={save.problem ?? taken}
       onClose={onClose}
       onSubmit={submit}
     >
@@ -92,7 +93,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
           save.reset();
           edit({ sku: target.value });
         }}
-        error={save.data?.status === "duplicate" ? t("store.variant.skuTaken") : undefined}
+        error={taken}
       />
       <div className="grid gap-1.5">
         <p className="font-medium">{t("store.variant.kind")}</p>

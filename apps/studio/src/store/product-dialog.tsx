@@ -48,6 +48,10 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
     save.mutate({
       ...fields,
       title,
+      // A colleague may have deleted one that this product was in.
+      categories: fields.categories.filter((chosen) =>
+        overview.categories.some(({ id }) => id === chosen),
+      ),
       id: product?.id ?? newId(title, overview.products),
       revision,
     });

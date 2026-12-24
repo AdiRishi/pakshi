@@ -10,6 +10,8 @@ import { SortableList, SortableRow } from "../components/sortable.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { overviewQuery } from "./data.ts";
 
+const mutationKey = ["arrange"];
+
 interface Item {
   id: string;
   title: string;
@@ -31,8 +33,10 @@ export function ArrangeList<Listed extends Item>({
   const { t } = useTranslation();
   const client = useQueryClient();
   const arrange = useMutation({
-    mutationFn: ([first = "", ...others]: readonly string[]) =>
-      api.commerce("arrange", { kind, ids: [first, ...others] }),
+    mutationKey,
+    // The shop must hear of quick moves in the order staff made them.
+    scope: { id: "arrange" },
+    mutationFn: (ids: readonly string[]) => api.commerce("arrange", { kind, ids }),
     async onMutate(ids) {
       await client.cancelQueries({ queryKey: overviewQuery.queryKey });
       client.setQueryData(overviewQuery.queryKey, (overview) => {
@@ -51,7 +55,11 @@ export function ArrangeList<Listed extends Item>({
         title: t("store.arrange.failed"),
         description: describeError(t, error),
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: overviewQuery.queryKey }),
+    async onSettled() {
+      // Before the last move is saved, the shop's own list would undo it on screen.
+      if (client.isMutating({ mutationKey }) === 1)
+        await client.invalidateQueries({ queryKey: overviewQuery.queryKey });
+    },
   });
   return (
     <div className="-ml-2.5">

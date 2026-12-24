@@ -93,7 +93,9 @@ it.effect("a stock code belongs to one variant and stays on what was sold with i
     const revision = yield* saved(staff.saveVariant({ ...coded, idempotencyKey: "code" }));
     const flat = { ...variant, ...create("flat"), id: "flat", title: "Flat", sku: "map-1" };
     expect(yield* staff.saveVariant(flat)).toEqual({ status: "duplicate" });
-    yield* saved(staff.saveVariant({ ...flat, idempotencyKey: "flat-2", sku: "MAP-2" }));
+    yield* saved(staff.saveVariant({ ...flat, idempotencyKey: "flat-2", sku: "ÉTÉ-1" }));
+    const summer = { ...variant, ...create("summer"), id: "summer", sku: "e\u0301te\u0301-1" };
+    expect(yield* staff.saveVariant(summer)).toEqual({ status: "duplicate" });
 
     yield* saved(site.saveCart({ ...cart, contact }));
     const quote = yield* ready(site.prepare(owner));
