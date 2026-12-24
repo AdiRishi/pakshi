@@ -39,13 +39,15 @@ export class Jobs extends Context.Service<
     readonly send: <Payload>(job: Job<Payload>, payload: Payload) => Effect.Effect<void, JobError>;
     /**
      * Returns a statement for the batch that commits the change this job follows.
-     * The Runtime sends the job once that batch commits. Give an ID to a job that may be
-     * saved again, so that it stays one job.
+     * The Runtime sends the job once that batch commits.
+     *
+     * Pass a key when the same work may be saved again, such as an order's ID, and it stays one
+     * job. Other modules and other jobs of this module can use the same key.
      */
     readonly save: <Payload>(
       job: Job<Payload>,
       payload: Payload,
-      id?: string,
+      key?: string,
     ) => Effect.Effect<Statement, JobError, Invocation>;
   }
 >()("runtime/Jobs") {}

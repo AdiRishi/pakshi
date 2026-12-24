@@ -289,7 +289,9 @@ it("runs a purchase's handler under one ID when saving its job is interrupted", 
   await env.DB.exec("DROP TRIGGER stopped");
   await cron();
   await cron();
-  expect(delivered).toMatchObject([{ input: { id: "event:checkout.paid:" + checkoutId } }]);
+  expect(delivered).toMatchObject([
+    { input: { id: JSON.stringify(["site", "event:checkout.paid", checkoutId]) } },
+  ]);
 });
 
 it("leaves a purchase on a managed host for the drain, which knows the live release", async () => {

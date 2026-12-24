@@ -1,10 +1,11 @@
-import type { Json } from "@pakshi/runtime";
+import { Database, defineJob, defineModule, Jobs, operation, type Json } from "@pakshi/runtime";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { JobQueue } from "../../src/index.ts";
+import { openRelease, type JobQueue } from "../../src/index.ts";
 import { openKitchen } from "../worker.ts";
 
 declare global {
@@ -242,3 +243,64 @@ it.each(["0 22 31 2 *", "every evening"])(
     });
   },
 );
+
+it("keeps jobs with the same key apart, whichever module or job they belong to", async () => {
+  const shop = (name: string) =>
+    defineModule({
+      name,
+      options: Schema.Struct({}),
+      make: Effect.fnUntraced(function* () {
+        const { batch } = yield* Database;
+        const jobs = yield* Jobs;
+        const receipt = defineJob("receipt", Schema.String);
+        const ledger = defineJob("ledger", Schema.String);
+        return {
+          site: {
+            sell: operation(
+              Schema.String,
+              Schema.Null,
+              Effect.fnUntraced(function* (order) {
+                yield* batch([
+                  yield* jobs.save(receipt, order, order),
+                  yield* jobs.save(ledger, order, order),
+                ]);
+                return null;
+              }),
+            ),
+          },
+        };
+      }),
+    });
+  const offline = async () => {
+    throw new Error("Queue unavailable");
+  };
+  const release = await Effect.runPromise(
+    openRelease({
+      db: env.DB,
+      queue: { send: offline, sendBatch: offline },
+      environment: { id: "walks", siteOrigin: "", mode: "live", preview: false, release: null },
+      site: { handlers: [], schedules: [] },
+      modules: ["cafe", "kiosk"].map((name) => ({ module: shop(name), options: {} })),
+    }),
+  );
+  await Effect.runPromise(release.prepare({ hides: false }));
+  const sell = async (module: string) => {
+    const context = createExecutionContext();
+    const visit = {
+      waitUntil: (work: Promise<unknown>) => context.waitUntil(work),
+      callSite: null,
+    };
+    await Effect.runPromise(release.invoke({ module, operation: "sell", input: "order-1" }, visit));
+    await waitOnExecutionContext(context);
+  };
+  await sell("cafe");
+  await sell("kiosk");
+  await sell("kiosk");
+  const saved = "SELECT module, name FROM jobs_saved ORDER BY module, name";
+  expect(await rows(saved)).toEqual([
+    { module: "cafe", name: "ledger" },
+    { module: "cafe", name: "receipt" },
+    { module: "kiosk", name: "ledger" },
+    { module: "kiosk", name: "receipt" },
+  ]);
+});

@@ -200,10 +200,7 @@ export function coreServices({ database, jobs, environment, site }: CoreOptions)
         : Effect.fail(new SiteError({ message: `The site has no ${handler} handler.` })),
     event: (handler, payload, key) =>
       handlers.has(handler)
-        ? Effect.map(
-            siteJobs.save(siteEvent(handler), payload, `${handler}:${key}`),
-            (statement) => [statement],
-          )
+        ? Effect.map(siteJobs.save(siteEvent(handler), payload, key), (statement) => [statement])
         : Effect.succeed([]),
   };
   return (module: string): Context.Context<CoreServices> =>

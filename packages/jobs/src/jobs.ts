@@ -155,13 +155,10 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
           queue.send({ environment, id: crypto.randomUUID(), module, name, payload: value }),
         ),
       ),
-    save: Effect.fnUntraced(function* (
-      { name, payload: codec },
-      payload,
-      id: string = crypto.randomUUID(),
-    ) {
+    save: Effect.fnUntraced(function* ({ name, payload: codec }, payload, key?: string) {
       const value = yield* encode(name, codec, payload);
       const { after } = yield* Invocation;
+      const id = key === undefined ? crypto.randomUUID() : JSON.stringify([module, name, key]);
       after(sendSaved(id));
       const now = yield* Clock.currentTimeMillis;
       return db
