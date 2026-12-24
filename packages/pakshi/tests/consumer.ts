@@ -204,6 +204,35 @@ export function remind({ settings }: Client<typeof texting>, site: Site) {
   return { key, url, limit, on };
 }
 
+/** Code that the configuration imports gets its type from the definition, not from the result. */
+const definition = {
+  collections: { texts: collection({ fields: { sent: integer({ required: true }) } }) },
+  modules: { places },
+  workflows: { report: workflow<{ sent: number }>() },
+};
+
+async function count(site: Client<typeof definition>) {
+  const sent: number = await site.data.texts.count();
+  const reserved: "reserved" | "full" = await site.places.reserve("asha");
+  await site.workflows.report.start(reserved, { sent });
+  // @ts-expect-error This definition has no such collection.
+  await site.data.bookings.count();
+}
+
+export const counting = defineSite(definition, [
+  action("texts", "count", { label: "Count", run: ({ site }) => count(site) }),
+]);
+
+const literal = { settings: { SMS_ON: "boolean", SMS_LIMIT: "integer" } } as const;
+export const texts = ({ settings }: Client<typeof literal>): boolean => settings.SMS_ON;
+defineSite(literal);
+
+const widened = { settings: { SMS_ON: "boolean" } };
+// @ts-expect-error Without `as const`, TypeScript forgets the type of a setting.
+export const unknown = ({ settings }: Client<typeof widened>): boolean => settings.SMS_ON;
+// @ts-expect-error The same mistake where the site is defined.
+defineSite(widened);
+
 /** The recipe in the docs for appointments of different lengths. */
 export async function reserve(site: Site, dentist: string, startsAt: Date, minutes: number) {
   const batch = site.data.batch();
