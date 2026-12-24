@@ -133,6 +133,21 @@ Every module can use these services.
 | `Environment` | The environment's ID and origin, and whether it is simulated. |
 | `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
 
+Use Drizzle for queries. Put a subquery that you select inside a second `sql` fragment. In a query on one table, and in `returning`, Drizzle removes the table names from columns directly inside a selected fragment. The query still runs, but it can return another row's data.
+
+```ts title="Wrong: this compares uploads.receipt with itself"
+const names = sql`(SELECT group_concat(${uploads.filename}) FROM ${uploads}
+	WHERE ${uploads.receipt} = ${submissions.receipt})`
+
+db.select({ names }).from(submissions)
+```
+
+```ts title="Right: each request gets its own filenames"
+db.select({ names: sql<string | null>`${names}` }).from(submissions)
+```
+
+Drizzle [fixed this](https://github.com/drizzle-team/drizzle-orm/issues/5734) in `1.0.0-rc.5`. Pakshi uses the stable `0.45` release, which still has the problem.
+
 A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS address")`. For a module named `forms`, that is `PAKSHI_FORMS_CRM_URL` on the publisher. The deployment uploads every variable that starts with the prefix of one of the site's modules, and stops if a module cannot read what it needs. A simulated environment has no operator settings. Check that `Environment.mode` is `"live"` before you read one, and use a stand-in for the provider otherwise. Email keeps its messages in a test inbox, for example.
 
 ```text title="A missing setting"
