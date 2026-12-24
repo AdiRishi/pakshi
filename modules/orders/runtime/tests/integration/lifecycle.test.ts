@@ -100,7 +100,12 @@ it.effect("returns restock only the physical quantities received, once per accep
     const first = update(orders, { ...edit(delivered), action: "return", lines: one });
     const [partial, replay] = yield* Effect.all([first, first], { concurrency: 2 });
     expect(replay.revision).toBe(partial.revision);
-    expect(partial).toMatchObject({ status: "partiallyReturned", returned: one });
+    // One of the two maps cost £7.69 of £15.39 after its discounts and tax.
+    expect(partial).toMatchObject({
+      status: "partiallyReturned",
+      returned: one,
+      returnedValue: 769,
+    });
     for (const lines of [
       [{ variantId: "audio", quantity: 1 }],
       [{ variantId: "map", quantity: 2 }],
@@ -116,6 +121,7 @@ it.effect("returns restock only the physical quantities received, once per accep
     expect(returned).toMatchObject({
       status: "returned",
       refunded: 0,
+      returnedValue: 1939,
       returned: [
         { variantId: "map", quantity: 2 },
         { variantId: "guide", quantity: 1 },

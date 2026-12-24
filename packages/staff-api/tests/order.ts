@@ -12,7 +12,21 @@ const sale: PaidOrder = {
   currency: "GBP",
   terms: {
     reference: "folded-map",
-    lines: [{ variantId: "map", kind: "physical", title: "Map", unitPrice: 800, quantity: 1 }],
+    lines: [
+      {
+        variantId: "map",
+        kind: "physical",
+        title: "Map",
+        unitPrice: 800,
+        quantity: 1,
+        discount: 0,
+        discountLabel: null,
+        promotion: 0,
+        rateBps: 0,
+        tax: 0,
+        total: 800,
+      },
+    ],
     delivery: {
       kind: "shipping",
       label: "Standard",
@@ -27,6 +41,7 @@ const sale: PaidOrder = {
     subtotal: 800,
     discount: 0,
     shipping: 0,
+    shippingTax: 0,
     tax: 0,
     taxMode: "inclusive",
     giftCard: 0,

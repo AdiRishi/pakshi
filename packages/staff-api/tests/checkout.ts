@@ -97,6 +97,7 @@ export async function mixedCart(checkout: Checkout, api: StaffClient, credit: nu
       ...product,
       productId: id,
       fulfilment,
+      taxClass: "standard",
     });
     await commerce.savePrice({
       ...create("price-" + id),
@@ -111,7 +112,7 @@ export async function mixedCart(checkout: Checkout, api: StaffClient, credit: nu
     ...market,
     country: "GB",
     mode: "inclusive",
-    rateBps: 0,
+    rates: { standard: 0 },
     taxShipping: false,
   });
   await commerce.saveShipping({

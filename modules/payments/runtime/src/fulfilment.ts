@@ -29,7 +29,7 @@ interface Fulfilment extends CheckoutModules, Pick<PaymentsOptions, "fulfil" | "
 }
 
 function orderTerms(quote: Quote, delivery: NonNullable<Quote["delivery"]>): OrderTerms {
-  const { id, lines, subtotal, discount, shipping, tax, taxRule, giftCard } = quote;
+  const { id, lines, subtotal, discount, shipping, shippingTax, tax, taxRule, giftCard } = quote;
   return {
     reference: id,
     lines: lines.map(({ fulfilment, ...line }) => ({ ...line, kind: fulfilment.kind })),
@@ -37,6 +37,7 @@ function orderTerms(quote: Quote, delivery: NonNullable<Quote["delivery"]>): Ord
     subtotal,
     discount,
     shipping,
+    shippingTax,
     tax,
     taxMode: taxRule.mode,
     giftCard,
@@ -100,11 +101,26 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
           ...purchase,
           terms: {
             reference: item.reference,
-            lines: [{ kind: "physical", title, variantId: offer, quantity: 1, unitPrice: amount }],
+            lines: [
+              {
+                kind: "physical",
+                title,
+                variantId: offer,
+                quantity: 1,
+                unitPrice: amount,
+                discount: 0,
+                discountLabel: null,
+                promotion: 0,
+                rateBps: 0,
+                tax: 0,
+                total: amount,
+              },
+            ],
             delivery: { kind: "collection", label },
             subtotal: amount,
             discount: 0,
             shipping: 0,
+            shippingTax: 0,
             tax: 0,
             taxMode: "inclusive",
             giftCard: 0,

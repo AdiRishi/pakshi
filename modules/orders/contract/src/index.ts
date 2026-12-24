@@ -9,20 +9,27 @@ const payment = { buyer, paymentId, checkoutId, currency, amount };
 
 export const PaidOrder = Schema.Struct({ ...payment, terms: OrderTerms }).check(
   Schema.makeFilter(({ amount, terms }) => {
-    const { lines, subtotal, discount, shipping, taxMode, tax, giftCard } = terms;
+    const { lines, subtotal, discount, shipping, shippingTax, taxMode, tax, giftCard } = terms;
     if (!lines.some((line) => line.kind === "physical")) return false;
     if (new Set(lines.map((line) => line.variantId)).size !== lines.length) return false;
-    let price = 0;
-    let discounts = 0;
+    const added = (amount: number) => (taxMode === "exclusive" ? amount : 0);
+    const sums = { price: 0, savings: 0, tax: shippingTax, total: shipping + added(shippingTax) };
     for (const line of lines) {
       const gross = line.unitPrice * line.quantity;
-      if ((line.discount ?? 0) > gross) return false;
-      price += gross;
-      discounts += line.discount ?? 0;
+      const savings = line.discount + line.promotion;
+      if (line.total !== gross - savings + added(line.tax) || line.tax > line.total) return false;
+      sums.price += gross;
+      sums.savings += savings;
+      sums.tax += line.tax;
+      sums.total += line.total;
     }
-    if (price !== subtotal || discounts > discount || discount > subtotal) return false;
-    const total = subtotal - discount + shipping + (taxMode === "exclusive" ? tax : 0);
-    return Number.isSafeInteger(total) && tax <= total && total - giftCard === amount;
+    return (
+      Number.isSafeInteger(sums.total) &&
+      sums.price === subtotal &&
+      sums.savings === discount &&
+      sums.tax === tax &&
+      sums.total - giftCard === amount
+    );
   }),
 );
 export type PaidOrder = typeof PaidOrder.Type;

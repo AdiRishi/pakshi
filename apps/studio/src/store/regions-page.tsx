@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../components/button.tsx";
 import { Empty } from "../components/states.tsx";
+import { displayName } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { currencyName, formatMoney } from "../money.ts";
 import { countryName, marketName, regionKey, regionsOf, type RegionRules } from "./catalogue.ts";
@@ -131,12 +132,17 @@ function TaxSentence({ tax }: { tax: TaxRule }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const country = countryName(tax.country, locale);
-  const rate = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(
-    tax.rateBps / 10_000,
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
+  const rates = Object.entries(tax.rates);
+  const rate = new Intl.ListFormat(locale, { type: "disjunction" }).format(
+    rates.map(([taxClass, rateBps]) => {
+      const amount = percent.format(rateBps / 10_000);
+      return rates.length === 1 ? amount : `${amount} (${displayName(taxClass)})`;
+    }),
   );
   return (
     <p className="text-muted mt-0.5 max-w-prose text-pretty">
-      {tax.rateBps === 0
+      {rates.every(([, rateBps]) => rateBps === 0)
         ? t("store.tax.zero", { country })
         : `${t(`store.tax.sentence.${tax.mode}`, { rate, country })} ${t(
             tax.taxShipping ? "store.tax.withShipping" : "store.tax.withoutShipping",

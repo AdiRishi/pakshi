@@ -269,7 +269,7 @@ function Lines({ order }: { order: Order }) {
                     {t("orders.each", { price: money(line.unitPrice) })}
                   </span>
                 )}
-                {line.discount !== undefined && line.discount > 0 && (
+                {line.discount > 0 && (
                   <span className="text-muted block">
                     {line.discountLabel ?? t("orders.discount")} {money(-line.discount)}
                   </span>

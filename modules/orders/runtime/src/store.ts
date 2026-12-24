@@ -2,7 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import {
   Order,
   OrderPage,
-  StaffOrder,
+  SavedOrder,
   type OrderList,
   type OrderLookup,
   type OrderByCheckout,
@@ -65,12 +65,22 @@ export const readOrder = Schema.decodeUnknownSync(
     }),
   ),
 );
+/** Rounds down for each part of a line, and the last unit back brings the rest. */
+function returnedValue({ terms, returned }: Pick<Order, "terms" | "returned">) {
+  let value = 0;
+  for (const { variantId, quantity } of returned) {
+    const line = terms.lines.find((item) => item.variantId === variantId);
+    if (line) value += Number((BigInt(line.total) * BigInt(quantity)) / BigInt(line.quantity));
+  }
+  return value;
+}
+
 const readStaff = Schema.decodeUnknownSync(
   Schema.NullOr(
     Schema.Struct({
-      ...StaffOrder.fields,
+      ...SavedOrder.fields,
       ...json,
-      refunds: Schema.fromJsonString(StaffOrder.fields.refunds),
+      refunds: Schema.fromJsonString(SavedOrder.fields.refunds),
       stockPending: Schema.BooleanFromBit,
     }),
   ),
@@ -92,7 +102,7 @@ const stockPending = `EXISTS (SELECT 1 FROM orders_actions a WHERE a.order_id = 
 
 export async function find(db: Database, key: OrderLookup | OrderByCheckout) {
   const byOrder = "orderId" in key;
-  return readStaff(
+  const order = readStaff(
     await db
       .prepare(`SELECT ${detail}, ${stockPending},
     o.buyer, o.payment_id AS paymentId, o.revision,
@@ -102,6 +112,7 @@ export async function find(db: Database, key: OrderLookup | OrderByCheckout) {
       .bind(byOrder ? key.orderId : key.checkoutId)
       .first(),
   );
+  return order && { ...order, returnedValue: returnedValue(order) };
 }
 
 export async function page(

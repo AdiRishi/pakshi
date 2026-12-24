@@ -1,5 +1,7 @@
 import type { RefundBalance, RefundHistory, StaffOrder, StaffPayment } from "@pakshi/staff";
 
+import { returnedOf } from "./workflow.ts";
+
 export type Sale = StaffOrder | StaffPayment;
 
 export function refundOutstanding(balance: RefundBalance | null) {
@@ -14,7 +16,17 @@ export function refundSentBack({ attempts }: RefundHistory) {
 
 type Receipt =
   | Pick<StaffPayment, "amount" | "giftCard" | "giftReturned" | "balance">
-  | Pick<StaffOrder, "amount" | "terms" | "giftReturned" | "balance" | "refunded" | "refunds">;
+  | Pick<
+      StaffOrder,
+      | "amount"
+      | "terms"
+      | "giftReturned"
+      | "balance"
+      | "refunded"
+      | "refunds"
+      | "returned"
+      | "returnedValue"
+    >;
 
 export function saleTotals(sale: Receipt) {
   const { amount, balance, giftReturned } = sale;
@@ -34,4 +46,16 @@ export function saleTotals(sale: Receipt) {
     refundable: amount - refunded - (balance?.pending ?? 0),
     full,
   };
+}
+
+/** Undefined if paying for the goods that came back would also reverse what the customer kept. */
+export function suggestedRefund(sale: Receipt) {
+  const { refunded, refundable } = saleTotals(sale);
+  if (!("returned" in sale) || sale.returned.length === 0) return refundable;
+  const due = Math.max(sale.returnedValue - refunded, 0);
+  const everything = sale.terms.lines.every(
+    (line) => returnedOf(sale, line.variantId) === line.quantity,
+  );
+  if (everything) return Math.min(due || refundable, refundable);
+  return due > 0 && due < refundable ? due : undefined;
 }

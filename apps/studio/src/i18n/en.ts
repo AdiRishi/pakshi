@@ -823,6 +823,9 @@ export const en = {
         "Waiting for the payment provider to confirm a refund of {{amount}}. If this takes long, check the payment with the provider.",
       sentBack:
         "The refund went through, but the customer's bank sent the money back. Refund them again or pay them another way. Anything an earlier full refund reversed stays reversed.",
+      returned: "The returned goods cost {{amount}} after discounts, with tax.",
+      reversesAll:
+        "Refunding all {{amount}} that is left reverses the whole purchase, including what the customer kept. Enter less to leave the rest in place.",
       uncertain: "The refund may have gone through. Check its status before trying again.",
       problem: {
         invalid: "The payment provider can't use this amount. Check it and try again.",
@@ -937,7 +940,7 @@ export const en = {
     state: {
       onSale: "On sale",
       soldOut: "Out of stock",
-      untaxed: "Needs a tax rule",
+      untaxed: "Needs a tax rate",
       unpriced: "No price",
       hidden: "Hidden",
     },
@@ -990,6 +993,8 @@ export const en = {
       resource: "What it unlocks",
       resourceHelp: "Use the exact name your site gives it. Ask your developer if you aren't sure.",
       resourceRequired: "Enter what this unlocks.",
+      taxClass: "Tax",
+      taxClassHelp: "Set the rate for each region under Regions and delivery.",
       active: "Show in the store",
       hidden: "Hidden",
       unlocks: "Unlocks {{resource}}",
@@ -1079,13 +1084,19 @@ export const en = {
       country: "Country",
       countryHelp: "Orders for delivery need an address in this country.",
       countryRequired: "Choose a country.",
-      rate: "Tax rate",
-      rateHelp: "Enter 0 if you don't charge tax.",
+      rates: "Tax rates",
+      ratesHelp:
+        "Add a rate for each kind of product, such as Standard and Zero. Choose one for every variant. Enter 0 if you don't charge tax.",
+      class: "Name",
+      classRequired: "Enter a name you haven't used.",
+      rate: "Rate",
+      addRate: "Add a rate",
+      removeRate: "Remove {{name}}",
       rateRequired: "Enter a rate from 0 to 100.",
       mode: "How tax is charged",
       inclusive: "Included in prices",
       exclusive: "Added at checkout",
-      shipping: "Tax the delivery fee",
+      shipping: "Tax the delivery fee like the goods it delivers",
     },
     shipping: {
       title: "Collection and delivery",

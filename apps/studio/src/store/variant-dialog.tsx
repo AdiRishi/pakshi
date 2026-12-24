@@ -3,10 +3,12 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { Checkbox } from "../components/checkbox.tsx";
-import { TextField } from "../components/field.tsx";
+import { Field, TextField } from "../components/field.tsx";
 import { FormDialog } from "../components/form-dialog.tsx";
 import { Segments } from "../components/segments.tsx";
-import { maxName, newId } from "./catalogue.ts";
+import { Select } from "../components/select.tsx";
+import { displayName } from "../format.ts";
+import { maxName, newId, standardTax, taxClasses } from "./catalogue.ts";
 import { useEdits, useSave, type Input } from "./data.ts";
 
 interface VariantDialogProps {
@@ -32,13 +34,14 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
         title: variant?.title ?? "",
         kind: variant?.fulfilment.kind ?? "physical",
         resource: variant?.fulfilment.kind === "access" ? variant.fulfilment.resource : "",
+        taxClass: variant?.taxClass ?? standardTax,
         active: variant?.active ?? true,
       },
       revision: variant?.revision ?? null,
     },
     save.conflicted,
   );
-  const { kind, active } = fields;
+  const { kind, taxClass, active } = fields;
   const title = fields.title.trim();
   const resource = fields.resource.trim();
 
@@ -50,6 +53,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
       productId: product.id,
       title,
       active,
+      taxClass,
       fulfilment: kind === "access" ? { kind, resource } : { kind },
       revision,
     });
@@ -101,6 +105,21 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
           error={checked && !resource ? t("store.variant.resourceRequired") : undefined}
         />
       )}
+      <Field label={t("store.variant.taxClass")} help={t("store.variant.taxClassHelp")}>
+        {(control) => (
+          <Select
+            {...control}
+            value={taxClass}
+            onChange={({ target }) => edit({ taxClass: target.value })}
+          >
+            {taxClasses(overview).map((name) => (
+              <option key={name} value={name}>
+                {displayName(name)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       <Checkbox
         label={t("store.variant.active")}
         checked={active}

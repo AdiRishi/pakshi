@@ -73,6 +73,7 @@ export function staffOperations(db: Database) {
         title: data.title,
         active: Number(data.active),
         fulfilment: Catalogue.encodeFulfilment(data.fulfilment),
+        tax_class: data.taxClass,
       },
       { sql: "EXISTS (SELECT 1 FROM commerce_products WHERE id=?)", param: data.productId },
     ),
@@ -100,7 +101,7 @@ export function staffOperations(db: Database) {
       {
         country: data.country,
         mode: data.mode,
-        rate_bps: data.rateBps,
+        rates: Catalogue.encodeRates(data.rates),
         tax_shipping: Number(data.taxShipping),
       },
     ),
