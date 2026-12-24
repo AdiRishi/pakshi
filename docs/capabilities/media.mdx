@@ -28,16 +28,103 @@ The Runtime checks each request against live references, so the image URL return
 
 Images are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Pakshi retains archived files so editors can restore older revisions. The Runtime cleans up uploads that stopped partway after 24 hours, and never shows them before that.
 
-The original must be a still image of at most 8 MiB and 24 million pixels, with no side over 12,000 pixels. The Runtime reads the real file type and size from its contents.
+The original must be a still JPEG, PNG or WebP image of at most 8 MiB and 24 million pixels, with no side over 12,000 pixels. The Runtime reads the real file type and size from its contents.
 
-At upload, the Runtime asks [Cloudflare Images](https://developers.cloudflare.com/images/) for a WebP copy up to 640 pixels wide and, for wider originals, a second one up to 1280 pixels wide. The copies are upright and have no camera details such as the location. The bucket keeps them, so a public request never converts an image. If a copy cannot be made, nothing is stored and Studio says why.
+iPhones save photos as HEIC unless **Settings**, **Camera**, **Formats** is set to **Most Compatible**. Studio refuses a HEIC file and says how to get a JPEG.
+
+At upload, the Runtime asks [Cloudflare Images](https://developers.cloudflare.com/images/) for a WebP copy up to 640 pixels wide and, for wider originals, a second one up to 1280 pixels wide. The copies are upright and have no camera details such as the location. The bucket keeps them, so a public request never converts an image. If a copy cannot be made, nothing is stored. Studio says why and keeps the file and its alt text, so staff can try again.
 
 Cloudflare counts each copy as one [transformation](https://developers.cloudflare.com/images/pricing/). Its free plan allows 5,000 a month, which is 2,500 wide photos. After that, uploads are refused until the next month or until the account has a paid plan, at $0.50 for each further 1,000. Images already in the library are not affected. `pakshi dev` makes the copies offline and uses none of the allowance.
 
 A draft preview includes at most 24 small images and 2 MiB of image data before base64 encoding. It omits images beyond that budget. The public page loads its images separately.
 
-## Use Media in a site
+## Show images on a page
 
-Enable `media()` from `@pakshi/media` in the site's module configuration. Use the `media()` field from `@pakshi/content` for references. A media field holds the image ID. Group and block fields can also contain media references.
+Weekend Walks already does this. To add images to a site from the default starter, install `@pakshi/media` and follow these steps. They use a `photo` on each service.
 
-Use `site.media.getMany(ids)` to request at most 80 IDs. The result omits unpublished images. Serve a copy with `site.media.read(id, "small", request)` or `site.media.read(id, "large", request)`. Pass the visitor's request, or their browser loads the whole image again each time. The starter uses `/__pakshi/media/:id/:size` and includes the available widths in the image's `srcset`. No public route serves originals.
+1. Enable the module and add the field. The value of the field is an image ID.
+
+```ts title="pakshi.config.ts"
+modules: {
+	content: content({ locales: ["en"], defaultLocale: "en" }),
+	media: media(),
+}
+```
+
+```ts title="In the fields of src/collections/services.ts"
+photo: media({ label: "Photo" }),
+```
+
+Import `media` from `@pakshi/media` in `pakshi.config.ts`, and from `pakshi` in the collection.
+
+2. Add the address that images are served from. Pass on the visitor's request, or their browser loads the whole image again each time.
+
+```ts title="src/photos.ts"
+import type { MediaView } from "@pakshi/media"
+import type { Client } from "pakshi"
+import type config from "../pakshi.config"
+
+const path = "/__pakshi/media/"
+
+/** The attributes of an `<img>` for a published image. */
+export function photoProps({ id, width, height, alt, variants }: MediaView) {
+	const srcSet = variants.map((copy) => `${path}${id}/${copy.size} ${copy.width}w`).join(", ")
+	return { src: `${path}${id}/small`, srcSet, width, height, alt }
+}
+
+/** Answers a request for an image, and ignores every other request. */
+export function servePhoto(request: Request, media: Client<typeof config>["media"]) {
+	const { pathname } = new URL(request.url)
+	if (request.method !== "GET" || !pathname.startsWith(path)) return undefined
+	const [id = "", size] = pathname.slice(path.length).split("/")
+	if (size !== "small" && size !== "large") return undefined
+	return media.read(id, size, request)
+}
+```
+
+```ts title="In src/worker.ts, after createClient"
+// import { servePhoto } from "./photos"
+const photo = servePhoto(request, site.media)
+if (photo) return photo
+```
+
+3. Load the images with the entries. `getMany` takes up to 80 IDs and leaves out images that no published entry shows.
+
+```ts title="src/services.ts"
+import { createServerFn } from "@tanstack/react-start"
+import { photoProps } from "./photos"
+
+export const listServices = createServerFn().handler(async ({ context }) => {
+	const { content, media } = context.site
+	const { items } = await content.services.list({ orderBy: { price: "asc" }, limit: 80 })
+	const images = await media.getMany(items.flatMap(({ data }) => data.photo ?? []))
+	const photos = new Map(images.map((image) => [image.id, photoProps(image)]))
+	return items.map((item) => ({ ...item, photo: photos.get(item.data.photo ?? "") }))
+})
+```
+
+4. Show the photo in the component that both the page and the preview use.
+
+```tsx title="In src/components/service-list.tsx"
+import type { ComponentProps } from "react"
+
+type Listed = Pick<Service, "id" | "data"> & { photo?: ComponentProps<"img"> | undefined }
+```
+
+Give `services` the type `readonly Listed[]`, take `photo` beside `id` and `data`, and add the image to the list item.
+
+```tsx title="In the list item"
+{photo && <img {...photo} sizes="(min-width: 40rem) 36rem, 100vw" />}
+```
+
+5. In a draft preview, use the copies that come with the draft. The image addresses only serve what is published.
+
+```tsx title="In src/preview.tsx, where the page shows the draft"
+const photo = draft.data.photo ? draft.previewImages?.[draft.data.photo] : undefined
+const service = { ...draft, photo }
+// Then <ServiceList services={[service]} />
+```
+
+The preview's `Content-Security-Policy` needs `img-src data:`, which the starters set.
+
+A group or a block can also hold an image. No address serves an original to visitors.

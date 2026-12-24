@@ -1,13 +1,17 @@
+import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
-import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
 import { Decision, StaffConfig, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
 import { authenticatedResponse } from "../http.ts";
 import { launch, launchDemo, test } from "../installed-site.ts";
 import { photo } from "./photo.ts";
+
+const run = promisify(execFile);
 
 const walk = {
   title: "Lighthouse Circuit",
@@ -23,6 +27,27 @@ const readSaved = Schema.decodeUnknownSync(
 const readGrant = Schema.decodeUnknownSync(
   Schema.Struct({ url: Schema.NonEmptyString, token: Schema.NonEmptyString }),
 );
+
+const readImage = Schema.decodeUnknownSync(
+  Schema.Struct({ image: Schema.Struct({ id: Schema.NonEmptyString }) }),
+);
+
+/** Opens a preview the way Studio does. */
+async function openPreview(page: Page, grant: ReturnType<typeof readGrant>) {
+  await page.evaluate(({ url, token }) => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = url;
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "token";
+    input.value = token;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+  }, grant);
+  await page.waitForURL(grant.url);
+}
 
 async function saved(pending: Promise<APIResponse>) {
   const response = await authenticatedResponse(pending);
@@ -183,6 +208,74 @@ test("a workflow fills a new field on a site that already has entries", async ({
   expect(draft.live.data).toEqual({ ...prices, description: "Solid oak, cut to size" });
 });
 
+/** Follows the steps in the documentation, so a step that stops working fails here. */
+async function addPhotos(cwd: string) {
+  const guide = new URL("../../../../docs/capabilities/media.mdx", import.meta.url);
+  const page = await readFile(guide, "utf8");
+  const example = (title: string) => {
+    const [, rest] = page.split(`title="${title}"\n`);
+    if (!rest) throw new Error(`The guide has no example called ${title}`);
+    return rest.slice(0, rest.indexOf("\n```"));
+  };
+  const change = async (file: string, from: string | RegExp, to: string) => {
+    const source = await readFile(join(cwd, file), "utf8");
+    const changed = source.replace(from, () => to);
+    expect(changed, `${from} is not in ${file}`).not.toBe(source);
+    await writeFile(join(cwd, file), changed);
+  };
+  const addImport = (file: string, line: string) => change(file, /^/u, line + "\n");
+
+  await addImport("pakshi.config.ts", 'import { media } from "@pakshi/media";');
+  await change("pakshi.config.ts", /modules: \{[^]*?\n {2}\}/u, example("pakshi.config.ts"));
+  const services = "src/collections/services.ts";
+  await addImport(services, 'import { media } from "pakshi";');
+  const field = example("In the fields of src/collections/services.ts");
+  await change(services, "fields: {", "fields: {\n" + field);
+  await writeFile(join(cwd, "src/photos.ts"), example("src/photos.ts"));
+  await writeFile(join(cwd, "src/services.ts"), example("src/services.ts"));
+  await addImport("src/worker.ts", 'import { servePhoto } from "./photos";');
+  const client = "const site = createClient(config, PAKSHI);";
+  const serve = example("In src/worker.ts, after createClient");
+  await change("src/worker.ts", client, client + "\n" + serve);
+  const list = "src/components/service-list.tsx";
+  const [imported = "", , listed = ""] = example("In " + list).split("\n");
+  await addImport(list, imported);
+  await change(list, "export function ServiceList", listed + "\n\nexport function ServiceList");
+  await change(list, 'readonly Pick<Service, "id" | "data">[]', "readonly Listed[]");
+  await change(list, "map(({ id,", "map(({ id, photo,");
+  await change(list, "</h3>", "</h3>\n" + example("In the list item"));
+  const preview = example("In src/preview.tsx, where the page shows the draft");
+  const shown = "  return page(\n    `${draft.data.name";
+  await change("src/preview.tsx", shown, preview + "\n" + shown);
+  await change("src/preview.tsx", "services={[draft]}", "services={[service]}");
+}
+
+test("the media guide adds photos to the default site", async ({ createSite, page }) => {
+  const cwd = await createSite("photos");
+  await run("pnpm", ["add", "--prefer-offline", "@pakshi/media"], { cwd });
+  await addPhotos(cwd);
+  await run("pnpm", ["check"], { cwd });
+  await using site = await launch(cwd, "--fresh", "--built");
+  const uploaded = await authenticatedResponse(
+    site.staff.post("api/media/upload", {
+      multipart: { original: await photo(page, 1440), folder: "", alt: "A gilded frame" },
+    }),
+  );
+  const { image } = readImage(await uploaded.json());
+  const { save, grant, action } = await editor(site.staff, "services");
+  const data = { name: "Gilding", price: 90, photo: image.id };
+  const draft = await save({ locale: "en", data });
+
+  await openPreview(page, await grant(draft));
+  const shown = page.getByRole("img", { name: "A gilded frame" });
+  await expect(shown).toHaveJSProperty("naturalWidth", 640);
+
+  await saved(action("publish", draft));
+  await page.goto(site.site);
+  await expect(shown).toHaveAttribute("srcset", /small 640w, .*large 1280w/u);
+  await shown.evaluate((photo: HTMLImageElement) => photo.decode());
+});
+
 test("a stale publication leaves the draft private and its current preview works once", async ({
   weekendWalks,
   request,
@@ -265,10 +358,7 @@ test("a walk photo appears in private preview and is public only while the walk 
       },
     }),
   );
-  const { image: stored } = Schema.decodeUnknownSync(
-    Schema.Struct({ image: Schema.Struct({ id: Schema.NonEmptyString }) }),
-  )(await uploaded.json());
-  const { id } = stored;
+  const { id } = readImage(await uploaded.json()).image;
   const alt = "The west jetty at dawn";
   const draft = await save({ locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
   const photoURL = new URL(`/__pakshi/media/${id}/small`, site).href;
@@ -282,19 +372,7 @@ test("a walk photo appears in private preview and is public only while the walk 
 
   const preview = await grant(draft);
   expect(preview.url).toBe(new URL("/__pakshi/preview", site).href);
-  await page.evaluate(({ url, token }) => {
-    const form = document.createElement("form");
-    form.method = "post";
-    form.action = url;
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = "token";
-    input.value = token;
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-  }, preview);
-  await page.waitForURL(preview.url);
+  await openPreview(page, preview);
   const image = page.getByRole("img", { name: alt });
   await expect(image).toHaveAttribute("src", /^data:image\/webp;base64,/u);
   await expect(image).toHaveJSProperty("naturalWidth", 640);

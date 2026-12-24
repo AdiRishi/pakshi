@@ -34,7 +34,7 @@ The Runtime checks every module before switching configurations. It compares eac
 - A `select` can drop an option that no record uses, and a `group` can change shape if every stored value still fits.
 - A collection that holds records cannot be renamed. A name that only differs in capital letters or underscores, such as `Bookings` and `bookings`, is refused even while the collection is empty, because both would use one table.
 - A field cannot start storing a different kind of value, such as a number in place of text. A stored field cannot start or stop being `localized`. Give the new field its own `key`.
-- The default language of published collections can change once every entry that is live in the old one is also live in the new one. A language can go once nothing is live in it. Otherwise pages would disappear from the site.
+- The default language of published collections can change once every entry that is live in the old one is also live in the new one. A language can go once nothing is live or scheduled in it. The message gives the count, and staff withdraw those entries or cancel their schedules in Studio first. Otherwise pages would disappear from the site.
 
 The message names the field or language and how many records are in the way. For a removed option, it also names the option, so staff can filter by it in Studio. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
 
@@ -101,7 +101,7 @@ Removing a field, or disabling a module, only hides its data. Actually deleting 
 
 ### Check physical limits before deployment
 
-[D1 limits each table to 100 columns](https://developers.cloudflare.com/d1/platform/limits/). A field hidden from the SDK still counts if its column remains in storage. The migration planner checks the physical schema at each step, including system columns, retired fields, and old and new representations that must coexist. If a step would exceed the limit, it blocks the release and identifies the table. The operator must plan any cleanup separately.
+[D1 limits each table to 100 columns](https://developers.cloudflare.com/d1/platform/limits/). Pakshi stops at 95 and names the table, because the same D1 limit applies to the values in one query. A field hidden from the SDK still counts if its column remains in storage. The migration planner checks the physical schema at each step, including system columns, retired fields, and old and new representations that must coexist. If a step would exceed the limit, it blocks the release and identifies the table. The operator must plan any cleanup separately.
 
 ## Fill a new field on a live site
 

@@ -245,6 +245,8 @@ ${guides.join("\n")}
   const result = await collection.drafts.update(id, { version, changes })
   Handle saved, invalid, conflict and missing. Then await collection.publish(id, { version }).
   Pass the version of the draft you read. Never show a draft to visitors.
+  publish shows the whole draft, with anything staff have not finished. After createIfAbsent,
+  publish only if result.created is true, because a repeat returns the draft as it is now.
   delete(id, { version }) works once the entry is withdrawn and nothing refers to it.`;
 }
 
@@ -252,6 +254,10 @@ export function mediaGuide(client: string) {
   return `Media
   const images = await ${client}.getMany(ids)
   const response = await ${client}.read(id, "small", request)
+  Serve that response at an address of your own, such as /__pakshi/media/<id>/small, from
+  src/worker.ts. An image has variants with a size and a width for srcset.
+  In src/preview.tsx, draft.previewImages[id] has src and alt for an image in the draft.
+  Its Content-Security-Policy needs img-src data:.
   Visitors can only read an image while a published entry shows it. Originals stay private.`;
 }
 
@@ -302,5 +308,7 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --owner "$OWNER_EMAIL"
   Use --simulate-email only for a dedicated test site. Keep the owner invitation private.
   Store .pakshi/builds and .pakshi/deployments together in private persistent storage.
-  You can add collections and optional fields.
-  Keep the installed modules, locales and provider settings unchanged.`;
+  You can add collections, optional fields and languages. A release is refused if entries still
+  use the language or field it takes away, and the message says what to do first.
+  Run pakshi upgrade before you publish a site with another module.
+  Keep offers, tax rates and provider settings unchanged.`;
