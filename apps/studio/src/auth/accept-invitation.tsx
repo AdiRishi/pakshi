@@ -8,6 +8,7 @@ import { Button } from "../components/button.tsx";
 import { minimumPassword, PasswordField, TextField } from "../components/field.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Alert } from "../components/states.tsx";
+import { Forgot } from "./forgot.tsx";
 import { AuthFrame } from "./frame.tsx";
 
 interface AcceptInvitationProps {
@@ -108,11 +109,11 @@ export function AcceptInvitation({ token, onDone }: AcceptInvitationProps) {
           {t(isNew ? "auth.join" : "auth.accept")}
         </Button>
       </form>
-      {!isNew && <p className="text-muted mt-6 text-pretty">{t("auth.forgot")}</p>}
+      {!isNew && <Forgot />}
       <button
         type="button"
         onClick={onDone}
-        className="text-muted decoration-control hover:text-ink mt-6 underline underline-offset-4"
+        className="text-muted decoration-control hover:text-ink mt-6 block underline underline-offset-4"
       >
         {t("auth.toSignIn")}
       </button>

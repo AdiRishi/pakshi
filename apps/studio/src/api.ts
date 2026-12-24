@@ -16,6 +16,13 @@ export const sessionQuery = queryOptions({
   staleTime: 60_000,
 });
 
+/** Who keeps the staff accounts. It never changes while a page is open. */
+export const accountsQuery = queryOptions({
+  queryKey: ["accounts"],
+  queryFn: () => api.accounts(),
+  staleTime: Infinity,
+});
+
 /** What the site's modules offer this member. */
 export const entriesQuery = queryOptions({
   queryKey: ["studio", "entries"],

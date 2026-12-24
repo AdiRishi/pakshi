@@ -38,6 +38,7 @@ export function staff(operations: Operations, bindings = runtime) {
         })),
       },
       workflows: undefined,
+      recovery: undefined,
       initialize: Effect.succeed("walks"),
       handleSchema: async () => new Response(null, { status: 404 }),
     });

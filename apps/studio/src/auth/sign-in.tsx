@@ -8,6 +8,7 @@ import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
 import { minimumPassword, PasswordField, TextField } from "../components/field.tsx";
 import { Alert } from "../components/states.tsx";
+import { Forgot } from "./forgot.tsx";
 import { AuthFrame } from "./frame.tsx";
 
 export function SignIn({ resetEmail }: { resetEmail: string | undefined }) {
@@ -26,7 +27,7 @@ export function SignIn({ resetEmail }: { resetEmail: string | undefined }) {
           client.setQueryData(sessionQuery.queryKey, session);
         }}
       />
-      <p className="text-muted mt-6 text-pretty">{t("auth.forgot")}</p>
+      <Forgot email={resetEmail} />
     </AuthFrame>
   );
 }
@@ -79,7 +80,7 @@ export function SignInAgain({ member }: { member: Session }) {
       description={t("auth.signInAgainHelp")}
     >
       <CredentialsForm email={member.email} onSignedIn={(session) => resume(session)} />
-      <p className="text-muted mt-6 text-pretty">{t("auth.forgot")}</p>
+      <Forgot email={member.email} />
     </Dialog>
   );
 }

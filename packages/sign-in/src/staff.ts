@@ -92,6 +92,25 @@ export function makeSignIn(directory: Directory) {
       const session = await api.getSession({ headers });
       return session ? identity(session.user) : null;
     },
+    /** Ends every other session. A wrong current password gives `null`. */
+    async changePassword(headers: Headers, currentPassword: string, newPassword: string) {
+      try {
+        const body = { currentPassword, newPassword, revokeOtherSessions: true };
+        return await api.changePassword({ body, headers, returnHeaders: true });
+      } catch (error) {
+        if (isAPIError(error) && error.body?.code === codes.INVALID_PASSWORD.code) return null;
+        throw error;
+      }
+    },
+    /** Whether this is the password of the person who is signed in. A wrong one gives `null`. */
+    async confirmPassword(headers: Headers, password: string) {
+      try {
+        return await api.verifyPassword({ body: { password }, headers });
+      } catch (error) {
+        if (isAPIError(error) && error.body?.code === codes.INVALID_PASSWORD.code) return null;
+        throw error;
+      }
+    },
     async signOut(headers: Headers) {
       const result = await api.signOut({ headers, returnHeaders: true });
       return result.headers;

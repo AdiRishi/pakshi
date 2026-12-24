@@ -159,12 +159,10 @@ it("makes a project's creator the owner of its Studio, and gives people from the
   await projects.setMember({ account, organization, member: editor.account, role: "owner" });
   await projects.setMember({ account, organization, member: account, role: null });
   expect(await staff.session(account)).toBeNull();
-  const [{ revision } = { revision: 0 }] = await projects.list(editor.account);
-  await projects.grant({ ...editor, project, member: editor.account, revision, role: "admin" });
   expect(await staff.session(editor.account)).toMatchObject({ owner: true });
 });
 
-it("takes the Studio away from an admin who becomes staff", async () => {
+it("passes the Studio of an admin who becomes staff on to another admin", async () => {
   const { account, organization } = await join();
   const kim = await join("kim@example.com");
   await projects.setMember({ account, organization, member: kim.account, role: "member" });
@@ -173,6 +171,8 @@ it("takes the Studio away from an admin who becomes staff", async () => {
   expect(await studio.session(kim.account)).toMatchObject({ owner: true });
   await projects.grant({ account, project, member: kim.account, revision, role: "staff" });
   expect(await studio.session(kim.account)).toBeNull();
+  // The organization's owner is an admin of every project, so the Studio is never without one.
+  expect(await studio.session(account)).toMatchObject({ owner: true });
 });
 
 it("refuses an invitation that is too old, and keeps one that would change nothing", async () => {

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/email-service": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/protocol": "workspace:*",

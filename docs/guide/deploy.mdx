@@ -56,9 +56,13 @@ pnpm check
 pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental --owner owner@clinic.example
 ```
 
-`--prebuilt` puts online exactly what `pnpm check` tested. The last line that it prints has the address of the `site` and of `studio`, and an `inviteFile`. Give the owner the link in that file privately. It creates their account, and stops working after 48 hours. For a new one, run the same command again. If the owner has an account but forgot the password, `pnpm exec pakshi reset-password owner@clinic.example` with the same `--account-id` and `--name` makes a link that works for 30 minutes.
+`--prebuilt` puts online exactly what `pnpm check` tested. The last line that it prints has the address of the `site` and of `studio`, and an `inviteFile`. Give the owner the link in that file privately. It creates their account, and stops working after 48 hours. For a new one, run the same command again.
 
-Studio has one owner. Ask them to invite a second person under **Team** with every permission, so that a lost password doesn't stop the work.
+Tell the owner three things about their account:
+
+- **They can change the password** in the menu with their name.
+- **If they forget it,** they choose **Forgot your password?** where they sign in, and get a link by email. That needs the [Email](/guide/email) module. Without it, `pnpm exec pakshi reset-password owner@clinic.example` with the same `--account-id` and `--name` makes a link that works for 30 minutes.
+- **Studio has one owner.** They can make somebody else the owner under **Team**. Ask them to invite a second person there with every permission, so that the work goes on when they're away.
 
 The live site starts empty. Records, entries and photos on your computer stay there. Staff add the real ones in Studio, or you do with the [Staff API](/guide/staff-api) and the `headerFile` that the command printed.
 
