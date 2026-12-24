@@ -80,6 +80,7 @@ export const disputes = Schema.Struct({
         amount: Schema.Natural,
         currency: Schema.NonEmptyString,
         status: Schema.NonEmptyString,
+        phase: Schema.NonEmptyString,
       }),
     ),
   ),

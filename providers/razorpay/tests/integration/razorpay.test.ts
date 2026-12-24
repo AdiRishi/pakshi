@@ -640,7 +640,13 @@ it("lists every refund and dispute of a payment, whoever started it", async () =
   const { provider, routes } = testAccount();
   const disputes = "GET /v1/disputes?from=1770000000&count=100&skip=";
   const request = { ...embedded, createdAt: 1_770_000_000_900 };
-  const dispute = { id: "disp_Walks", payment_id: "pay_Walks", amount: 75000, currency: "INR" };
+  const dispute = {
+    id: "disp_Walks",
+    payment_id: "pay_Walks",
+    amount: 75000,
+    currency: "INR",
+    phase: "chargeback",
+  };
   routes.set(
     "GET /v1/payments/pay_Walks/refunds?count=100",
     Response.json({
@@ -672,6 +678,29 @@ it("lists every refund and dispute of a payment, whoever started it", async () =
   routes.set(disputes + "0", Response.json({ entity: "collection" }));
   expect(await provider.reversals(request, "pay_Walks")).toHaveLength(1);
 });
+
+it.each(["fraud", "retrieval"])(
+  "ignores a bank's %s query unless the merchant loses money",
+  async (phase) => {
+    const { provider, routes } = testAccount();
+    routes.set("GET /v1/payments/pay_Walks/refunds?count=100", Response.json({ items: [] }));
+    const query = { id: "disp_Walks", payment_id: "pay_Walks", amount: 75000, currency: "INR" };
+    const report = (status: string) =>
+      routes.set(
+        "GET /v1/disputes?from=1770000000&count=100&skip=0",
+        Response.json({ has_more: false, items: [{ ...query, phase, status }] }),
+      );
+    const request = { ...embedded, createdAt: 1_770_000_000_900 };
+    for (const status of ["open", "under_review", "closed"]) {
+      report(status);
+      expect(await provider.reversals(request, "pay_Walks")).toEqual([]);
+    }
+    report("lost");
+    expect(await provider.reversals(request, "pay_Walks")).toMatchObject([
+      { id: "disp_Walks", kind: "dispute", status: "succeeded" },
+    ]);
+  },
+);
 
 it("points refund and dispute events at the payment to read again", async () => {
   const { provider } = testAccount();

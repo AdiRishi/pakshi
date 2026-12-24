@@ -44,6 +44,11 @@ function disputeStatus(status: string): PaymentRefund["status"] {
   return status === "won" || status === "closed" ? "failed" : "pending";
 }
 
+/** A bank's early query takes no money, and a refund can still settle it. */
+function isQuery({ phase, status }: { phase: string; status: string }) {
+  return (phase === "fraud" || phase === "retrieval") && status !== "lost";
+}
+
 /** A declined card leaves the order open. Razorpay returns an authorised payment that isn't captured. */
 function inFlight(payments: readonly (typeof api.payment.Type)[]) {
   return payments.some(({ status }) => status === "authorized" || status === "captured");
@@ -220,7 +225,8 @@ export function razorpayProvider({
     for (let skip = 0, more = true; more; skip += 100) {
       const from = Math.floor(createdAt / 1000);
       const page = await request(`disputes?from=${from}&count=100&skip=${skip}`, api.disputes);
-      disputes.push(...(page.items ?? []).filter((item) => item.payment_id === paymentId));
+      const items = page.items ?? [];
+      disputes.push(...items.filter((item) => item.payment_id === paymentId && !isQuery(item)));
       more = page.has_more ?? false;
     }
     if ([...refunds, ...disputes].some((item) => item.currency !== currency))
