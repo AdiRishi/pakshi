@@ -21,14 +21,37 @@ function attempt<A>(run: () => Promise<A>) {
   });
 }
 
-export type Bucket = Pick<R2Bucket, "put" | "get" | "delete">;
+export type Bucket = Pick<
+  R2Bucket,
+  "put" | "get" | "delete" | "createMultipartUpload" | "resumeMultipartUpload"
+>;
 
 export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
   const path = (key: string) => `${module}/${key}`;
   return {
     put: (key, body) => Effect.asVoid(attempt(() => bucket.put(path(key), body))),
-    get: (key) => attempt(() => bucket.get(path(key))),
+    get: (key, range) => attempt(() => bucket.get(path(key), range && { range })),
     delete: (keys) => attempt(() => bucket.delete(keys.map(path))),
+    multipart: {
+      start: (key) => attempt(async () => (await bucket.createMultipartUpload(path(key))).uploadId),
+      put: (key, upload, part, body) =>
+        attempt(async () => {
+          const { etag } = await bucket
+            .resumeMultipartUpload(path(key), upload)
+            .uploadPart(part, body);
+          return etag;
+        }),
+      finish: (key, upload, tags) =>
+        Effect.asVoid(
+          attempt(() =>
+            bucket
+              .resumeMultipartUpload(path(key), upload)
+              .complete(tags.map((etag, index) => ({ partNumber: index + 1, etag }))),
+          ),
+        ),
+      cancel: (key, upload) =>
+        attempt(() => bucket.resumeMultipartUpload(path(key), upload).abort()),
+    },
   };
 }
 
