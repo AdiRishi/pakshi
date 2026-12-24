@@ -568,6 +568,7 @@ export const fr: typeof en = {
       unlink: "Retirer le lien",
     },
     noOption: "Aucun",
+    chooseOption: "Choisir…",
     list: "Un élément par ligne.",
     listOptions: "Un élément par ligne : {{options}}.",
     problem: {

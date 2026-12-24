@@ -552,6 +552,7 @@ export const en = {
       unlink: "Remove link",
     },
     noOption: "None",
+    chooseOption: "Choose…",
     list: "One item on each line.",
     listOptions: "One item on each line: {{options}}.",
     problem: {
