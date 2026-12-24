@@ -80,7 +80,8 @@ async function populate({ site, staff, headerFile }: z.infer<typeof ready>) {
     return id;
   }
 
-  return seed(publish, site);
+  const demo = { publish, site, staff: { url: staff, authorization } };
+  return seed(demo);
 }
 
 const cwd = resolve(import.meta.dirname, "..");

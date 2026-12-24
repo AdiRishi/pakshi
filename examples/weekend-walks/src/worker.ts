@@ -122,7 +122,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       address,
       cookie: request.headers.get("Cookie") ?? undefined,
     });
-    if (url.pathname.startsWith("/api/audio/")) return recording(request, site.access);
+    if (url.pathname.startsWith("/api/audio/")) return recording(request, site);
     if (url.pathname === "/api/bookings") return bookingRequest(request, site);
     if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (!["/api/guest", "/api/group-enquiry", "/api/group-enquiry/upload"].includes(url.pathname)) {

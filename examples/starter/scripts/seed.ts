@@ -4,10 +4,13 @@ import type { services } from "../src/collections/services.ts";
 
 type Service = DataOf<typeof services.fields>;
 
-export async function seed(
-  publish: (collection: "services", data: Service) => Promise<string>,
-  site: string,
-) {
+export async function seed({
+  publish,
+  site,
+}: {
+  publish: (collection: "services", data: Service) => Promise<string>;
+  site: string;
+}) {
   await publish("services", {
     name: "Mount cutting",
     price: 16,

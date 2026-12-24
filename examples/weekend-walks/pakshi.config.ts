@@ -15,6 +15,7 @@ import { walkIds } from "./src/audio-walks.ts";
 import { bookings } from "./src/collections/bookings.ts";
 import { journals } from "./src/collections/journals.ts";
 import { leaders } from "./src/collections/leaders.ts";
+import { recordings } from "./src/collections/recordings.ts";
 import { walks } from "./src/collections/walks.ts";
 import { confirmBooking } from "./src/confirm-booking.ts";
 import { timeZone } from "./src/dates.ts";
@@ -27,7 +28,7 @@ import { offers, tax } from "./src/offers.ts";
 export default defineSite(
   {
     timeZone,
-    collections: { walks, leaders, bookings, journals },
+    collections: { walks, leaders, bookings, journals, recordings },
     modules: {
       auth: auth({
         codeEmails: {
