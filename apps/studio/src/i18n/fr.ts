@@ -782,6 +782,8 @@ export const fr: typeof en = {
     emptySearchHelp: "Essayez d'autres mots ou effacez les filtres.",
     name: "Commande {{number}}",
     number: "nº {{number}}",
+    others_one: "+ {{count}} autre",
+    others_other: "+ {{count}} autres",
     customer: "Client",
     copyEmail: "Copier l'adresse e-mail",
     copyPhone: "Copier le numéro de téléphone",

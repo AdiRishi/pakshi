@@ -145,7 +145,9 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
               value={input.value}
               onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
             >
-              <option value="">{t("content.noOption")}</option>
+              <option value="">
+                {input.field.emptyLabel ? readLabel(input.field.emptyLabel) : t("content.noOption")}
+              </option>
               {input.field.options.map((option) => (
                 <option key={option} value={option}>
                   {optionName(input.field, option)}

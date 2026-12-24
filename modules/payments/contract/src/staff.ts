@@ -79,6 +79,8 @@ const summary = {
   checkoutId: Attempt.fields.checkoutId,
   createdAt: Schema.Natural,
   title: Schema.String,
+  /** How many other lines the sale has. */
+  others: Schema.Natural,
   contact: Quote.fields.contact,
   amount: Quote.fields.amount,
   currency: Quote.fields.currency,

@@ -236,7 +236,7 @@ function refuseUnfillable(fields: Fields, collection: string) {
       ? "Leave out required: true"
       : "Give it a default, or leave out required: true";
     throw new Error(
-      `Staff can add to ${collection}, but they cannot fill in ${collection}.${name}, because it is internal. ${remedy}. If only the site's code adds these records, set internal: true on ${collection} instead.`,
+      `${collection}.${name} is required, but it is internal, so staff never see it and cannot fill it in. ${remedy}. If only the site's code adds these records, set internal: true on ${collection} instead.`,
     );
   }
 }

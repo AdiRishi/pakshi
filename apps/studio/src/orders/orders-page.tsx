@@ -225,7 +225,7 @@ function Row({ item, children }: { item: OrderItem | PaymentSummary; children: R
   const { t } = useTranslation();
   const locale = useLocale();
   const clock = useClock();
-  const { title, amount, currency, createdAt, status, balance } = item;
+  const { title, others, amount, currency, createdAt, status, balance } = item;
   const money = (value: number) => formatMoney(value, currency, locale);
   const physical = "orderId" in item;
   function price() {
@@ -236,8 +236,15 @@ function Row({ item, children }: { item: OrderItem | PaymentSummary; children: R
   return (
     <>
       <span className="flex items-baseline gap-3">
-        <span className={clsx("min-w-0 flex-1 truncate", status === "placed" && "font-semibold")}>
-          {title}
+        <span
+          className={clsx("flex min-w-0 flex-1 gap-1.5", status === "placed" && "font-semibold")}
+        >
+          <span className="truncate">{title}</span>
+          {others > 0 && (
+            <span className="text-muted shrink-0 font-normal">
+              {t("orders.others", { count: others })}
+            </span>
+          )}
         </span>
         <span className="tabular-nums">{price()}</span>
       </span>

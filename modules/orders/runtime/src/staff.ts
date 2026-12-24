@@ -89,6 +89,7 @@ export function openStaff(
         currency: order.currency,
         refunded: order.refunded,
         title: terms.lines.find(({ kind }) => kind === "physical")?.title ?? "",
+        others: terms.lines.length - 1,
         giftCard: terms.giftCard,
         delivery: terms.delivery.kind,
         stockReturn: order.stockReturn,

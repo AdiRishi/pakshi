@@ -761,6 +761,8 @@ export const en = {
     emptySearchHelp: "Try different words or clear the filters.",
     name: "Order {{number}}",
     number: "#{{number}}",
+    others_one: "+ {{count}} more",
+    others_other: "+ {{count}} more",
     customer: "Customer",
     copyEmail: "Copy email address",
     copyPhone: "Copy phone number",

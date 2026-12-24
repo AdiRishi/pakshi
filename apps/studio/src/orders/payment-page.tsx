@@ -58,6 +58,7 @@ function Details({ payment }: { payment: StaffPayment }) {
   const {
     checkoutId,
     title,
+    others,
     status,
     createdAt,
     paidAt,
@@ -104,7 +105,15 @@ function Details({ payment }: { payment: StaffPayment }) {
       <section className="mt-8">
         <div className="border-line flex items-baseline justify-between gap-4 border-y py-4">
           <div className="min-w-0">
-            <h2 className="text-base wrap-anywhere">{title}</h2>
+            <h2 className="text-base wrap-anywhere">
+              {title}
+              {others > 0 && (
+                <span className="text-muted font-normal">
+                  {" "}
+                  {t("orders.others", { count: others })}
+                </span>
+              )}
+            </h2>
             {paidAt !== null && (
               <p className="text-muted mt-1">
                 {t("payments.paidOn", { date: formatMoment(paidAt, clock, "medium") })}

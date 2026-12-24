@@ -122,7 +122,10 @@ export const exportRows = Effect.fnUntraced(function* (
   const titleKey = (collection: string, id: string) => JSON.stringify([collection, id]);
 
   function write(field: Field | ListItem, value: Value | undefined): Cell {
-    if (value === undefined || value === null) return undefined;
+    if (value === undefined || value === null)
+      return "emptyLabel" in field && field.emptyLabel
+        ? inLanguage(field.emptyLabel, view.language)
+        : undefined;
     if (field.type === "reference")
       return idsIn(value)
         .map((id) => titles.get(titleKey(field.collection, id)) ?? id)

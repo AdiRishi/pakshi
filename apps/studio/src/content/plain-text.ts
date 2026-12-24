@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useClock, type Clock } from "../clock.ts";
 import { formatDate, formatMoment } from "../format.ts";
+import { readLabel } from "../i18n/index.ts";
 import { formatMoney, parseMoney } from "../money.ts";
 import { fieldLabel, optionName } from "./entries.ts";
 import type { Input, Inputs } from "./inputs.ts";
@@ -33,7 +34,8 @@ function toPlainText(input: Input, reading: Reading): string {
     case "list":
       return input.value.trim();
     case "select":
-      return input.value && optionName(input.field, input.value);
+      if (input.value) return optionName(input.field, input.value);
+      return input.field.emptyLabel ? readLabel(input.field.emptyLabel) : "";
     case "media":
       return input.value && imageName(input.value);
     case "number":

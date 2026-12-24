@@ -183,6 +183,8 @@ export const OrderPage = Schema.Struct({
     Schema.Struct({
       ...summary,
       title: name,
+      /** How many other lines the order has. */
+      others: Schema.Natural,
       giftCard: OrderTerms.fields.giftCard,
       delivery: Schema.Literals(["collection", "shipping"]),
       stockReturn: StockReturn,

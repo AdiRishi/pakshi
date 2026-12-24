@@ -245,9 +245,10 @@ export function priceListPages(
         audience: fields.select([first, ...others], {
           label: { en: "Only for", fr: "Seulement pour" },
           description: {
-            en: "Leave it empty for everyone. Staff add people to a group under Access.",
-            fr: "Laissez vide pour tout le monde. L'équipe ajoute des personnes à un groupe sous Accès.",
+            en: "Staff add people to a group under Access.",
+            fr: "L'équipe ajoute des personnes à un groupe sous Accès.",
           },
+          emptyLabel: { en: "Everyone", fr: "Tout le monde" },
           optionLabels: groups,
         }),
       }),
