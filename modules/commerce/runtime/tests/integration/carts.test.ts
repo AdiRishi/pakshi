@@ -541,6 +541,53 @@ it.effect("a delayed discount cannot issue a quote for a cart that has just been
   }),
 );
 
+it.effect(
+  "a code that staff switched off, or that belongs to another market, takes nothing off",
+  () =>
+    Effect.gen(function* () {
+      const { site, staff } = yield* setup();
+      const code = {
+        ...uk,
+        ...create("walkers"),
+        code: "CLUB",
+        label: "Walkers",
+        active: true,
+        minimumSubtotal: 0,
+        benefit: { kind: "fixed", amount: 75 },
+      } as const;
+      const revision = yield* saved(staff.saveDiscount(code));
+      yield* saved(
+        staff.saveDiscount({ ...code, ...create("abroad"), market: "channel", code: "ABROAD" }),
+      );
+      const first = yield* saved(site.saveCart({ ...cart, discountCode: "CLUB" }));
+      expect((yield* ready(site.prepare(owner))).amount).toBe(425);
+      yield* saved(staff.saveDiscount({ ...code, revision, idempotencyKey: "off", active: false }));
+      expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "discount" });
+      yield* saved(
+        site.saveCart({
+          ...cart,
+          revision: first,
+          idempotencyKey: "abroad",
+          discountCode: "ABROAD",
+        }),
+      );
+      expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "discount" });
+    }),
+);
+
+it.effect("a quote ends with the gift card that helps to pay for it", () =>
+  Effect.gen(function* () {
+    const { accept, site, staff } = yield* setup();
+    yield* saved(staff.issueGiftCard({ ...gift, expiresAt: 5 * 60_000 }));
+    yield* saved(site.saveCart({ ...cart, giftCardCode: gift.code }));
+    const quote = yield* ready(site.prepare(owner));
+    yield* TestClock.adjust("6 minutes");
+    expect(yield* accept({ buyer: owner.buyer, quoteId: quote.id })).toEqual({
+      status: "expired",
+    });
+  }),
+);
+
 it.effect("a gift card that expires during calculation cannot fund a new quote", () =>
   Effect.gen(function* () {
     const { staff, site } = yield* setup();

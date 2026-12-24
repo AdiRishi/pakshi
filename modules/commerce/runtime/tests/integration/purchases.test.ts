@@ -181,6 +181,14 @@ it.effect("a mixed sale and a partial return preserve the quantity of each physi
       yield* shop.settle({ ...claim, amount: 2000, currency: "GBP", checkoutId: "sale" }),
     ).toEqual(quote);
     const returned = { quoteId: quote.id, idempotencyKey: "return-both", lines: [map, roll] };
+    expect(
+      yield* shop.restock({
+        ...returned,
+        idempotencyKey: "two-rolls",
+        reason: "return",
+        lines: [{ ...roll, quantity: 2 }],
+      }),
+    ).toEqual({ status: "conflict" });
     expect(yield* shop.restock({ ...returned, reason: "return" })).toEqual({ status: "saved" });
     expect((yield* shop.staff.overview()).stock).toMatchObject([
       { variantId: "folded", onHand: 3, held: 0 },
@@ -346,6 +354,24 @@ it.effect("a quote stops working once staff change its tax or withdraw what it s
     yield* saved(staff.adjustGiftCard({ ...lost, ...hidden }));
     expect(yield* accept(funded)).toEqual({ status: "unavailable" });
     expect((yield* staff.overview()).stock).toMatchObject([{ held: 0 }]);
+  }),
+);
+
+it.effect("a price that staff withdraw in one market doesn't sell there at another's", () =>
+  Effect.gen(function* () {
+    const { staff, site, accept, priceRevision } = yield* setup();
+    yield* saved(staff.savePrice({ ...price, ...create("regional"), market: "channel" }));
+    yield* saved(site.saveCart(cart));
+    const { id: quoteId } = yield* ready(site.prepare(owner));
+    yield* saved(
+      staff.savePrice({
+        ...price,
+        revision: priceRevision,
+        idempotencyKey: "withdraw",
+        active: false,
+      }),
+    );
+    expect(yield* accept({ buyer: owner.buyer, quoteId })).toEqual({ status: "unavailable" });
   }),
 );
 

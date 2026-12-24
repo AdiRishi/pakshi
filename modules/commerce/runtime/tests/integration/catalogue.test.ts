@@ -52,6 +52,22 @@ it.effect("only active offers with an exact market and currency appear in the sh
   }),
 );
 
+it.effect("goods that staff withdraw leave the shop, by product or by price", () =>
+  Effect.gen(function* () {
+    const { site, staff, productRevision, priceRevision } = yield* setup();
+    const items = Effect.map(site.catalogue(uk), (shop) => shop?.items.length);
+    const hidden = { idempotencyKey: "hide", active: false };
+    const revision = yield* saved(
+      staff.saveProduct({ ...product, ...hidden, revision: productRevision }),
+    );
+    expect(yield* items).toBe(0);
+    yield* saved(staff.saveProduct({ ...product, revision, idempotencyKey: "show" }));
+    expect(yield* items).toBe(1);
+    yield* saved(staff.savePrice({ ...price, ...hidden, revision: priceRevision }));
+    expect(yield* items).toBe(0);
+  }),
+);
+
 it.effect("a retried edit returns its receipt and cannot overwrite a later price", () =>
   Effect.gen(function* () {
     const { staff, site, priceRevision } = yield* setup();
