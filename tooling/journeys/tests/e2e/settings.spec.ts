@@ -3,9 +3,10 @@ import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 
-import { expect } from "@playwright/test";
+import { errors, expect } from "@playwright/test";
 
 import { launch, test } from "../installed-site.ts";
 
@@ -196,12 +197,33 @@ test("a clinic's own provider key works in server code and never leaves it", asy
       .replace("plugins: [", `plugins: [${savesWhileClosing},`),
   );
   await using live = await launch(cwd);
-  const usesKey = (used: string) =>
-    expect(async () => {
-      await live.staff.post("api/jobs/run", job());
-      expect(sms.texts).toContain(received("job", used));
-      expect(sms.texts).toContain(received("workflow", used));
-    }).toPass({ timeout: 20_000 });
+  /** Runs the job until both texts use the key. A request without an answer fails the test at once. */
+  async function usesKey(used: string) {
+    const start = Date.now();
+    const answers: string[] = [];
+    const missing = () =>
+      ["job", "workflow"].filter((from) => !sms.texts.includes(received(from, used)));
+    while (missing().length) {
+      const report = () => `The staff API answered:\n${answers.join("\n")}`;
+      if (Date.now() - start > 20_000)
+        throw new Error(`No text from the ${missing().join(" or ")} used ${used}. ${report()}`);
+      const sent = Date.now();
+      const answer = await live.staff
+        .post("api/jobs/run", { ...job(), timeout: 5_000, failOnStatusCode: false })
+        .then(
+          (response) => String(response.status()),
+          (error: Error) => {
+            if (error instanceof errors.TimeoutError)
+              throw new Error(`A staff request hung for 5 seconds. ${report()}`, { cause: error });
+            return error.message.replace(/\n[^]*$/u, "");
+          },
+        );
+      answers.push(
+        `after ${sent - start} ms: ${answer}, in ${Date.now() - sent} ms, ${sms.texts.length} texts so far`,
+      );
+      await setTimeout(Math.min(answers.length * 200, 1_000));
+    }
+  }
   for (const rotated of ["clinic-key-77c2", "clinic-key-80d1", "clinic-key-91e4"]) {
     await values(rotated);
     await usesKey(rotated);
