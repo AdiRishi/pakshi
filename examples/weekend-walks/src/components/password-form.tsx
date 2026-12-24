@@ -11,21 +11,12 @@ import { Stop } from "./stop";
 interface PasswordFormProps {
   email: string;
   locale: Locale;
-  /** The account already has a password, so saving ends every session. */
-  replaces: boolean;
   onSaved: () => void;
   onCancel: () => void;
   onSignedOut: () => void;
 }
 
-export function PasswordForm({
-  email,
-  locale,
-  replaces,
-  onSaved,
-  onCancel,
-  onSignedOut,
-}: PasswordFormProps) {
+export function PasswordForm({ email, locale, onSaved, onCancel, onSignedOut }: PasswordFormProps) {
   const t = accountMessages[locale];
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
@@ -47,7 +38,7 @@ export function PasswordForm({
       },
       async () => {
         await savePassword({ email, otp: code, password });
-        if (!replaces) return onSaved();
+        // Saving a password ends every session, including this one.
         const reached = await signInWithPassword(email, password).catch(() => null);
         if (reached === "signed-in") onSaved();
         else onSignedOut();

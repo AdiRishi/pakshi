@@ -391,11 +391,12 @@ it("keeps codes for one purpose from working for another", async () => {
   expect(response.status).toBe(400);
 });
 
-it("revokes every session when a password changes and accepts only the new one", async () => {
+it("revokes every session when a password is set or changed and accepts only the new one", async () => {
   const visitor = browser();
   const user = await visitor.signIn();
   await visitor.setPassword();
-  expect(await visitor.currentUser()).toEqual(user);
+  expect(await visitor.currentUser()).toBeNull();
+  await visitor.signInWithPassword();
   await visitor.setPassword(replacement);
   expect(await visitor.currentUser()).toBeNull();
   expect((await visitor.signInWithPassword(password)).status).toBe(401);

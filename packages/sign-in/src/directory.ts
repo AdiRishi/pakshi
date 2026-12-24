@@ -33,13 +33,16 @@ export async function initializeDirectory(
   if (plan.schemaProblems.length) throw new Error(plan.schemaProblems.join("\n"));
   await plan.runMigrations();
   // Better Auth revokes before the password write. D1 can admit a sign-in between the two.
-  await database
-    .prepare(`CREATE TRIGGER IF NOT EXISTS ${name}_revoke_sessions
-      AFTER UPDATE OF password ON ${name}_account
+  const revokeSessions = (trigger: string, event: string) =>
+    database.prepare(`CREATE TRIGGER IF NOT EXISTS ${name}_${trigger}
+      AFTER ${event} ON ${name}_account
       BEGIN
         DELETE FROM ${name}_session WHERE userId = NEW.userId;
-      END`)
-    .run();
+      END`);
+  await database.batch([
+    revokeSessions("password_set", "INSERT"),
+    revokeSessions("password_changed", "UPDATE OF password"),
+  ]);
 }
 
 /** Withholds a session when the password changed after Better Auth checked it. */

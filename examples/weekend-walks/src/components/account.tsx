@@ -178,7 +178,6 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
               <PasswordForm
                 {...shared}
                 email={visitor.email}
-                replaces={security.passwordEnabled}
                 onSaved={() => finish("passwordSaved", { passwordEnabled: true })}
               />
             )}

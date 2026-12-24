@@ -40,8 +40,7 @@ const en = {
   choosePassword: "Choose a password",
   savePassword: "Save password",
   saving: "Saving…",
-  passwordSaved:
-    "Password saved. If you replaced an old one, we signed you out on your other devices.",
+  passwordSaved: "Password saved. We signed you out on your other devices.",
 
   twoStep: "Two-step sign-in",
   twoStepIsOn: "On",
@@ -153,8 +152,7 @@ const fr: AccountMessages = {
   choosePassword: "Choisissez un mot de passe",
   savePassword: "Enregistrer le mot de passe",
   saving: "Enregistrement…",
-  passwordSaved:
-    "Mot de passe enregistré. S'il en remplace un ancien, vos autres appareils ont été déconnectés.",
+  passwordSaved: "Mot de passe enregistré. Vos autres appareils ont été déconnectés.",
 
   twoStep: "Validation en deux étapes",
   twoStepIsOn: "Activée",
