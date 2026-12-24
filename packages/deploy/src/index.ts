@@ -1,3 +1,15 @@
+export { originOf, syncAddresses, type Addresses } from "./addresses.ts";
+export { attempt, DeploymentError } from "./attempt.ts";
+export { loadBuild } from "./builds.ts";
 export { checkCompatibility, prepareRelease } from "./compatibility.ts";
+export { storage } from "./environment.ts";
+export type { Host, OpenHost } from "./host.ts";
+export type { RuntimeBundle } from "./modules.ts";
 export { probe, verifyAssets } from "./probes.ts";
+export { deployRelease, type Change } from "./release.ts";
+export { runtimeClient } from "./runtime.ts";
+export { openSession, run } from "./session.ts";
+export type { OperatorSettings } from "./settings.ts";
+export type { Query } from "./store.ts";
 export { inviteOwner, issuePasswordReset } from "./studio.ts";
+export { buildsBucket, checkTarget, runtimeName, type Target } from "./target.ts";

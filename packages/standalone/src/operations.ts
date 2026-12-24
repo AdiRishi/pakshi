@@ -1,6 +1,20 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { issuePasswordReset } from "@repo/deploy";
+import {
+  attempt,
+  checkTarget,
+  DeploymentError,
+  issuePasswordReset,
+  loadBuild,
+  openSession,
+  originOf,
+  run,
+  runtimeClient,
+  runtimeName,
+  storage,
+  syncAddresses,
+  type Target,
+} from "@repo/deploy";
 import { normalizeDomain } from "@repo/hostnames";
 import { readDeployment, type Operation } from "@repo/recovery-kit";
 import { restoreSource } from "@repo/site-build";
@@ -10,15 +24,8 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { originOf, syncAddresses } from "./addresses.ts";
-import { attempt, DeploymentError } from "./attempt.ts";
-import { loadBuild } from "./builds.ts";
-import { storage } from "./environment.ts";
-import { cloudflareHost, type Host, type OpenHost } from "./host.ts";
-import { runtimeClient } from "./runtime.ts";
-import { openSession, run } from "./session.ts";
+import { cloudflareHost, type OpenHost, type StandaloneHost } from "./host.ts";
 import { saveStaffHeader } from "./staff.ts";
-import { checkTarget, runtimeName, type Target } from "./target.ts";
 
 const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openHost: OpenHost) {
   const session = yield* openSession({ accountId, name }, openHost, "existing");
@@ -154,7 +161,7 @@ const openHostnames = Effect.fnUntraced(function* (target: Target, openHost: Ope
 });
 
 /** A new hostname needs a DNS record and a certificate before it answers. */
-async function answers({ hostnames }: Host, hostname: string, seconds: number) {
+async function answers({ hostnames }: StandaloneHost, hostname: string, seconds: number) {
   const reach = () =>
     fetch(originOf(hostname) + "/api/ready", {
       cache: "no-store",

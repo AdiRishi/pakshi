@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import type { Target } from "./target.ts";
+import type { Target } from "@repo/deploy";
 
 /** Writes the header that lets this checkout call the staff API. */
 export async function saveStaffHeader({ accountId, name }: Target, token: string) {

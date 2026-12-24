@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { buildsBucket, runtimeName, type Host, type Query, type Target } from "@repo/deploy";
 import { workerDomains } from "@repo/hostnames";
 import { cloudflareToken } from "@repo/provision";
 import {
@@ -9,46 +10,18 @@ import {
   getSubdomain,
   type CloudflareAuth,
 } from "@repo/publish-worker";
-import type * as Alchemy from "alchemy";
-import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import type { Query } from "./store.ts";
-import { buildsBucket, runtimeName, type Target } from "./target.ts";
-
-export interface Host {
+/** What standalone's other commands need beside a release. */
+export interface StandaloneHost extends Host {
   readonly auth: CloudflareAuth;
-  readonly site: string;
-  readonly staff: string;
-  /** Returns undefined if the site has no deployment database and `create` is false. */
-  openDatabase(create: boolean): Promise<Query | undefined>;
   deleteDatabase(): Promise<void>;
-  /** Reads and writes the site's own data. */
-  query(databaseId: string): Query;
-  workerExists(worker: string): Promise<boolean>;
-  /**
-   * Names the build and the deployment that visitors have, as the Site Worker's own settings do.
-   * Pages can't tell, because a cache or a slow location can still answer with an older one.
-   * Undefined if there is no site yet.
-   */
-  siteRelease(): Promise<string | undefined>;
-  /**
-   * Adds a Runtime version to the deployment without any traffic. Requests that ask for it can
-   * reach it, while visitors, jobs and staff stay on the live version.
-   */
-  stageRuntime(version: string): Promise<void>;
-  promoteRuntime(version: string): Promise<void>;
   readonly hostnames: Pick<
     ReturnType<typeof workerDomains>,
     "list" | "attach" | "detach" | "published"
   >;
-  readObject(key: string): Promise<Uint8Array>;
-  writeObject(key: string, bytes: Uint8Array): Promise<void>;
-  readonly providers: Layer.Layer<Cloudflare.Providers, never, Alchemy.StackServices>;
-  /** Runs the Workers, database and buckets on this machine. */
-  readonly local?: true;
 }
-export type OpenHost = (target: Target) => Promise<Host>;
+export type OpenHost = (target: Target) => Promise<StandaloneHost>;
 
 const database = Schema.Struct({ uuid: Schema.NonEmptyString, name: Schema.NonEmptyString });
 const readDatabase = Schema.decodeUnknownSync(database);
@@ -76,7 +49,7 @@ const readDeployments = Schema.decodeUnknownSync(
 );
 const existingDatabase = 7502;
 
-export async function cloudflareHost({ accountId, name }: Target): Promise<Host> {
+export async function cloudflareHost({ accountId, name }: Target): Promise<StandaloneHost> {
   const auth = { accountId, token: await cloudflareToken(accountId) };
   const subdomain = await getSubdomain(auth);
   const databaseName = name + "-deploy";

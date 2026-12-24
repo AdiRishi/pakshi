@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
 import { attempt, DeploymentError } from "./attempt.ts";
-import type { OpenHost } from "./host.ts";
+import type { Host, OpenHost } from "./host.ts";
 import { openStore, stage } from "./store.ts";
 import { checkTarget, runtimeName, type Target } from "./target.ts";
 
@@ -39,9 +39,9 @@ type Resources<A> = Effect.Effect<
 >;
 
 /** Opens a site's deployment record and keeps other deployments out until the scope closes. */
-export const openSession = Effect.fnUntraced(function* (
+export const openSession = Effect.fnUntraced(function* <H extends Host>(
   target: Target,
-  openHost: OpenHost,
+  openHost: OpenHost<H>,
   mode: "create" | "existing",
 ) {
   const { accountId, name } = target;
