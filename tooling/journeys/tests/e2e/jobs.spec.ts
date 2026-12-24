@@ -82,8 +82,41 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
     const saved = async () => (await first.staff.post("api/data/list", reports)).json();
     await expect.poll(saved).toMatchObject({ items: [{}, {}] });
   }
-  await using restarted = await launch(cwd, "--built");
+  const working = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    working.replace(
+      'if (earlier === 0) throw new Error("The mail server is busy.");',
+      'throw new Error("The mail server moved.");',
+    ),
+  );
+  await using restarted = await launch(cwd);
   expect(await (await restarted.staff.post("api/data/list", reports)).json()).toMatchObject({
     items: [{ attempt: 1 }, { attempt: 1 }],
   });
+
+  // A local queue is empty after a restart or a reload, so its waiting jobs become failures.
+  const failures = async () => {
+    const response = await restarted.staff.post("api/jobs/list", { data: {} });
+    return (await response.json()).failures;
+  };
+  const retry = async () => {
+    const lost = { data: { id: weekly.data.id } };
+    const response = await restarted.staff.post("api/jobs/retry", lost);
+    expect(await response.json()).toEqual({ retried: true });
+  };
+  expect(await failures()).toMatchObject([
+    { status: "failed", attempts: 1, error: "The mail server is busy." },
+  ]);
+  await retry();
+  await expect
+    .poll(failures)
+    .toMatchObject([{ status: "retrying", error: "The mail server moved." }]);
+  await writeFile(config, working);
+  // The reload drops connections while the Runtime restarts.
+  await expect(async () => {
+    expect(await failures()).toMatchObject([{ status: "failed" }]);
+  }).toPass({ timeout: 15_000 });
+  await retry();
+  await expect.poll(failures).toEqual([]);
 });

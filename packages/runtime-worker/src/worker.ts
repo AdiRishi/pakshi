@@ -21,6 +21,7 @@ import {
   open,
   prepare,
   isInvalidRelease,
+  isLocal,
   siteCaller,
   switchRelease,
   type Bindings as ReleaseBindings,
@@ -227,10 +228,14 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
 
   override async queue(batch: MessageBatch<JobMessage>) {
     const { env } = this;
-    const live = await liveRelease(env);
-    const current = live ?? (await open(env));
     const connection = { site: siteWorker(env) };
+    const opening = liveRelease(env).then(async (live) => ({
+      live,
+      current: live ?? (await open(env)),
+    }));
     await consumeJobs(batch, async (job) => {
+      // Awaited here, so that each message gets its own delay if the database is unavailable.
+      const { live, current } = await opening;
       // Recording a failure needs no handler, so any release can do it.
       if (live || job.dead) return this.#deliver(current, connection, job);
       // The pending release may be the only one that knows this job.
@@ -240,9 +245,12 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   }
 
   async #initialize() {
-    const { env } = this;
+    const { env, ctx } = this;
     if (env.STAFF_PROJECT) await initializeStaff(env.DB);
-    await prepare(env, env.CONFIG);
+    const { release } = await prepare(env, env.CONFIG);
+    // A local queue lives in memory, so it is empty whenever the Runtime starts.
+    if (isLocal(env))
+      await Effect.runPromise(release.abandonRetries(visit(ctx, { site: siteWorker(env) })));
     return env.RUN_ID;
   }
 

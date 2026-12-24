@@ -162,7 +162,20 @@ async function start(standalone = true) {
     });
     return report.parse(await (await staff("/api/jobs/list")).json()).failures;
   };
-  return { runtime, context, site, staff, seats, calls, jobs, outage, begin, failures, settle };
+  return {
+    runtime,
+    context,
+    bindings,
+    site,
+    staff,
+    seats,
+    calls,
+    jobs,
+    outage,
+    begin,
+    failures,
+    settle,
+  };
 }
 
 it("lets staff run a module's operation only with the permission it declares", async () => {
@@ -277,6 +290,61 @@ it("records a job that failed for good while a release is switching", async () =
   await jobs.deliver(runtime);
   expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
   expect(await failures()).toEqual([]);
+});
+
+it("waits before each retry when the database cannot say which release is live", async () => {
+  const { context, bindings } = await start();
+  const prepare = (): never => {
+    throw new Error("D1 is unavailable.");
+  };
+  const runtime = new Runtime(context, {
+    ...bindings,
+    DB: Object.assign(Object.create(env.DB), { prepare }),
+  });
+  const delays: (number | undefined)[] = [];
+  const message = (attempts: number) => ({
+    body: { environment: "walks", id: "1", module: "booking", name: "announce", payload: null },
+    attempts,
+    ack() {},
+    retry: (options?: QueueRetryOptions) => void delays.push(options?.delaySeconds),
+  });
+  const batch = { queue: "jobs", messages: [message(1), message(3)] };
+  await runtime.queue(Object.assign(Object.create(null), batch));
+  expect(delays).toEqual([20, 80]);
+});
+
+it("lets staff run a job again after a local restart loses its queue", async () => {
+  const { runtime, context, bindings, site, staff, calls, jobs, outage, failures, settle } =
+    await start();
+  outage.active = true;
+  await site().invoke("booking", "reserve", { guest: "Mina", walk: "harbour" });
+  await settle();
+  await jobs.deliver(runtime);
+  outage.active = false;
+  assert((await staff("/initialize")).ok);
+  expect(await failures()).toMatchObject([{ status: "retrying" }]);
+
+  const lost = memoryQueue();
+  const { STAFF_ORIGIN: _, ...settings } = bindings;
+  const local = new Runtime(context, { ...settings, STAFF_PROJECT: "local", JOBS: lost.queue });
+  const call = async (path: string, input: Json = {}) => {
+    const request = new Request("http://127.0.0.1" + path, {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: { Authorization: "Bearer private" },
+    });
+    const response = await local.fetch(request);
+    assert(response.ok);
+    return response;
+  };
+  await call("/initialize");
+  const [failure] = await failures();
+  expect(failure).toMatchObject({ status: "failed" });
+  expect(await (await call("/api/jobs/retry", { id: failure?.id ?? "" })).json()).toEqual({
+    retried: true,
+  });
+  await lost.deliver(local);
+  expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
 });
 
 it("receives a webhook at the module's public address without a staff token", async () => {

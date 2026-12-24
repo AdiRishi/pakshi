@@ -53,7 +53,7 @@ export function install(module: RuntimeModule) {
   installed.set(module.name, module);
 }
 
-function isLocal(env: Bindings) {
+export function isLocal(env: Bindings) {
   return env.STAFF_PROJECT === "local" && !env.STAFF_ORIGIN;
 }
 

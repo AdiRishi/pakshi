@@ -198,7 +198,9 @@ export function attachQueues(target: Target, scriptName: string) {
         queueId,
         scriptName,
         deadLetterQueue: deadLetterQueue(queueName),
-        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: jobRetries },
+        // The Runtime sets a longer delay after each failure. This one is for a Runtime that stops
+        // before it can, which would otherwise use up every retry at once.
+        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
       });
       yield* Cloudflare.Queues.Consumer("bury", {
         queueId: deadLetterQueueId,

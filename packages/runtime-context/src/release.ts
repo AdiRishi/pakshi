@@ -107,6 +107,13 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     core,
   );
   const schedules = yield* ownedSchedules(modules, environment.preview);
+  const deliver = (job: QueuedJob, visit: Visit) =>
+    jobs.deliver(
+      job,
+      (message, attempt) =>
+        arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
+      (message, failure) => arrive(jobGaveUp(modules, message, failure), database, services, visit),
+    );
 
   return {
     permissions: [...modules.values()].flatMap(({ module }) =>
@@ -146,13 +153,12 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     /** Keeps a job until a release is live to run it. */
     hold: jobs.hold,
     /** `false` asks the queue to try again. */
-    deliver: (job: QueuedJob, visit: Visit) =>
-      jobs.deliver(
-        job,
-        (message, attempt) =>
-          arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
-        (message, failure) =>
-          arrive(jobGaveUp(modules, message, failure), database, services, visit),
+    deliver,
+    /** For a queue that has lost its messages. Staff can then run each job again. */
+    abandonRetries: (visit: Visit) =>
+      Effect.flatMap(
+        jobs.retrying,
+        Effect.forEach((job) => deliver(job, visit), { discard: true }),
       ),
   };
 });

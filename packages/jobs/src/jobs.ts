@@ -388,6 +388,16 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     return true;
   });
 
+  /** The jobs waiting for a retry, as a queue hands them over when it has given up on them. */
+  const retrying = Effect.map(
+    Effect.suspend(() => run(db.select().from(failures).where(eq(failures.status, "retrying")))),
+    (rows) =>
+      rows.map(({ id, module, name, payload, attempts }): QueuedJob => {
+        const body = { environment, id, module, name, payload: JSON.parse(payload) };
+        return { body, attempts, dead: true };
+      }),
+  );
+
   /** Runs a schedule now and leaves its next automatic time alone. */
   const runNow = Effect.fnUntraced(function* (module: string, name: string, id: string) {
     if (!owned().some((schedule) => schedule.module === module && schedule.name === name))
@@ -405,7 +415,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     return true;
   });
 
-  return { forModule, tick, hold, deliver, report, retry, runNow };
+  return { forModule, tick, hold, deliver, report, retry, retrying, runNow };
 }
 
 export type JobsRuntime = ReturnType<typeof makeJobs>;

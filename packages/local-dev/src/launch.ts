@@ -117,11 +117,15 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   const staff = (await runtime.ready).href;
   paymentUrl = staff;
 
+  /** Restarts the Runtime. Its queue starts empty, so the Runtime then gives up on the lost jobs. */
+  async function restart(config: typeof current) {
+    await runtime.setOptions(options(config));
+    await initializeRuntime(runtime, token, runId);
+  }
+
   async function activate(config: typeof current) {
     if (config.workflows.enabled)
-      await config.workflows.select(runtime, authorization, () =>
-        runtime.setOptions(options(config)),
-      );
+      await config.workflows.select(runtime, authorization, () => restart(config));
   }
 
   await initializeRuntime(runtime, token, runId);
@@ -140,13 +144,11 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
       // The site and Studio keep the working configuration until the database is ready.
       await runtime.setOptions(options(current, updated));
       await initializeRuntime(runtime, token, runId, candidate);
-      await runtime.setOptions(options(updated));
-      if (updated.workflows.enabled && !current.workflows.enabled)
-        await initializeRuntime(runtime, token, runId);
+      await restart(updated);
       await activate(updated);
       current = updated;
     } catch (error) {
-      await runtime.setOptions(options(current));
+      await restart(current);
       throw error;
     }
   }
@@ -182,8 +184,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
               async handler(server) {
                 server.watcher.on("all", configChanged);
                 // Cloudflare restarts Vite when the Worker configuration changes.
-                if (siteOrigin && needsSite(current.config))
-                  await runtime.setOptions(options(current));
+                if (siteOrigin && needsSite(current.config)) await restart(current);
               },
             },
           },
@@ -220,7 +221,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
     throw new Error("The site failed to read from this run's Runtime.");
   }
   siteOrigin = new URL(site).origin;
-  await runtime.setOptions(options(current));
+  await restart(current);
 
   /** Checks that the Runtime can run the site's own handlers. */
   async function checkSiteCalls() {

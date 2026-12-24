@@ -147,7 +147,7 @@ In Studio, **Activity** shows each schedule with its next run, and the jobs that
 | `POST /api/jobs/run` | Send `{"module":"site","name":"weekly-groups","id":"<new UUID>"}`. The schedule keeps its next automatic time. After a lost reply, send the same ID so the handler can recognise the repeat. |
 | `POST /api/jobs/retry` | Send `{"id":"<job>"}` after fixing the cause. |
 
-A local run keeps its queue in memory. A job that was waiting for a retry is lost when you stop `pakshi dev`, and its last failure stays in the list as `retrying`.
+A local run keeps its queue in memory, so the queue is empty after you restart `pakshi dev` or change `pakshi.config.ts`. A job that was waiting for a retry then becomes `failed` with its last error, and you can run it again.
 
 ## Use a workflow for a process that waits
 
