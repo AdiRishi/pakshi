@@ -17,8 +17,8 @@ interface ConfirmDialogProps {
   /** What the button that changes nothing says. "Cancel" unless given. */
   dismiss?: string;
   onConfirm: () => void;
-  /** Where the focus goes on closing. `true` is what opened the dialog. */
-  finalFocus?: () => HTMLElement | null | true;
+  /** Where the focus goes on closing. `true` is what opened the dialog, `false` leaves it to the caller. */
+  finalFocus?: () => HTMLElement | null | boolean;
 }
 
 /** Asks before something that can't be undone. */

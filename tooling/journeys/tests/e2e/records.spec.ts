@@ -131,6 +131,8 @@ test("staff choose a published entry and never overwrite a change they have not 
   await rota.getByRole("button", { name: "Announce" }).click();
   await announcing.getByLabel("Message").fill("No walk today");
   await submitOffline(owner, announcing, "Announce");
+  // The action's button can go with a refresh, so the focus is on the record's name.
+  await expect(rota.getByText("Saturday", { exact: true })).toBeFocused();
 
   const add = owner.getByRole("button", { name: "Add record" });
   async function fillRota(day: string) {
@@ -196,6 +198,17 @@ test("staff choose a published entry and never overwrite a change they have not 
   await expect(owner.getByRole("alert")).toContainText("This didn't load");
   await owner.context().setOffline(false);
   await expect(owner.getByRole("list", { name: "Members" })).toBeVisible();
+  await owner.getByRole("button", { name: "Invite someone" }).click();
+  await owner.getByLabel("Their email").fill("priya@example.com");
+  await owner.getByRole("dialog").getByRole("checkbox").first().check();
+  await owner.getByRole("button", { name: "Create invitation link" }).click();
+  await owner.getByRole("button", { name: "Done" }).click();
+  await owner.getByRole("button", { name: "Cancel invitation" }).click();
+  // The invitation goes with the button that has the focus again.
+  const withdrawing = owner.getByRole("alertdialog");
+  await withdrawing.getByRole("button", { name: "Cancel invitation" }).click();
+  await expect(owner.getByText("priya@example.com")).toHaveCount(0);
+  await expect(owner.locator("#content:focus-within")).toBeVisible();
 
   const { items: left } = await data("shifts.list", { limit: 100 });
   await Promise.all(

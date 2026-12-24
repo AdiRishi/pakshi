@@ -16,8 +16,8 @@ interface FormDialogProps {
   onClose: () => void;
   /** What the button that changes nothing says. "Cancel" unless given. */
   dismiss?: string;
-  /** Where the focus goes on closing. `true` is what opened the dialog. */
-  finalFocus?: () => HTMLElement | null | true;
+  /** Where the focus goes on closing. `true` is what opened the dialog, `false` leaves it to the caller. */
+  finalFocus?: () => HTMLElement | null | boolean;
   /** Sends the form, or marks the fields that need attention. */
   onSubmit: () => void;
   children?: ReactNode;

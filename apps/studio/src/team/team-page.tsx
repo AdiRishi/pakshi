@@ -7,7 +7,9 @@ import { useTranslation } from "react-i18next";
 import { api, can, describeError, teamQuery } from "../api.ts";
 import { Avatar } from "../components/avatar.tsx";
 import { Button, IconButton } from "../components/button.tsx";
+import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
+import { keepFocus } from "../components/keep-focus.ts";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { formatRelative } from "../format.ts";
@@ -100,7 +102,7 @@ function MemberRow({ member }: { member: Member }) {
     !self && !member.owner && member.permissions.every((permission) => can(session, permission));
 
   return (
-    <li className="flex items-start gap-3 py-4">
+    <li ref={keepFocus} className="flex items-start gap-3 py-4">
       <Avatar name={member.name} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2">
@@ -202,7 +204,7 @@ function InvitationRow({ invitation }: { invitation: Invitation }) {
   );
 
   return (
-    <li className="flex items-start gap-3 py-4">
+    <li ref={keepFocus} className="flex items-start gap-3 py-4">
       <div className="min-w-0 flex-1">
         <p className="font-medium wrap-anywhere">{email}</p>
         <p className="mt-0.5 text-pretty">
@@ -217,20 +219,19 @@ function InvitationRow({ invitation }: { invitation: Invitation }) {
           <X aria-hidden />
         </IconButton>
       )}
-      <Dialog
-        open={confirming}
-        modal="alert"
-        onClose={() => setConfirming(false)}
-        title={t("team.cancelInviteTitle", { email })}
-        description={t("team.cancelInviteHelp")}
-      >
-        <DialogActions>
-          <Button onClick={() => setConfirming(false)}>{t("team.keepInvite")}</Button>
-          <Button variant="danger" pending={cancel.isPending} onClick={() => cancel.mutate()}>
-            {t("team.cancelInvite")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {confirming && (
+        <ConfirmDialog
+          danger
+          title={t("team.cancelInviteTitle", { email })}
+          description={t("team.cancelInviteHelp")}
+          action={t("team.cancelInvite")}
+          dismiss={t("team.keepInvite")}
+          pending={cancel.isPending}
+          problem={undefined}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => cancel.mutate()}
+        />
+      )}
     </li>
   );
 }
