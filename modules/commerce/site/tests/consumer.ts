@@ -13,7 +13,7 @@ const config = defineSite({
 });
 
 export async function review(binding: RuntimeBinding, guest: string) {
-  const site = createClient(config, binding, { guest });
+  const site = createClient(config, { PAKSHI: binding }, { guest });
   const saved = await site.store.saveCart({
     market: "UK",
     currency: "GBP",
@@ -31,7 +31,7 @@ export async function review(binding: RuntimeBinding, guest: string) {
 }
 
 export async function confirm(binding: RuntimeBinding, quoteId: string, guest: string) {
-  const site = createClient(config, binding, { guest });
+  const site = createClient(config, { PAKSHI: binding }, { guest });
   const sale = await site.checkout.confirm({ quoteId });
   if (sale.status !== "paid") return sale.status;
   const order = await site.purchases.byCheckout({ checkoutId: sale.checkoutId });

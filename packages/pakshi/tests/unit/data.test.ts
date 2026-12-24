@@ -25,7 +25,7 @@ function connect(answer: (call: Call) => Awaited<ReturnType<RuntimeBinding["invo
     },
     request: async () => new Response(null, { status: 404 }),
   };
-  return { calls, site: createClient(config, binding) };
+  return { calls, site: createClient(config, { PAKSHI: binding }) };
 }
 
 const stored = {

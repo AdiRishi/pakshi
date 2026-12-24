@@ -1,6 +1,6 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
 import type { Fields, Keys, References, ValueOf } from "@repo/fields/site";
-import type { Json } from "@repo/protocol";
+import { settingPattern, type Json, type SettingValue, type SiteSettings } from "@repo/protocol";
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
 import type { Callback } from "./callbacks.js";
@@ -162,6 +162,8 @@ type WorkflowClient<W> =
     : never;
 
 export interface SiteConfig {
+  /** The names and types of the values that the site's own code needs. Never the values. */
+  readonly settings: SiteSettings;
   /** Records the Data module stores. */
   readonly collections: Collections;
   /** Collections with `publishing: true`, which records can point at. */
@@ -175,19 +177,27 @@ export interface Site<
   C extends AnyCollections,
   M extends Modules,
   W extends Workflows,
+  S extends SiteSettings,
 > extends SiteConfig {
-  readonly [contract]?: { readonly collections: C; readonly modules: M; readonly workflows: W };
+  readonly [contract]?: {
+    readonly collections: C;
+    readonly modules: M;
+    readonly workflows: W;
+    readonly settings: S;
+  };
 }
 
 /** Everything server code can do with this site. */
 export type Client<Config> =
-  Config extends Site<infer C, infer M, infer W>
+  Config extends Site<infer C, infer M, infer W, infer S>
     ? {
-        readonly [Name in keyof M]: ModuleClient<M[Name], C>;
+        readonly [Name in keyof M & string]: ModuleClient<M[Name], C>;
       } & {
         /** Records the site owns. Your code decides who may see each one. */
         readonly data: DataClient<Private<C>, EntriesOf<M, C>>;
         readonly workflows: { readonly [Name in keyof W]: WorkflowClient<W[Name]> };
+        /** The operator's values. Keep them on the server and out of anything a page receives. */
+        readonly settings: { readonly [Name in keyof S]: SettingValue<S[Name]> };
       }
     : never;
 
@@ -244,27 +254,35 @@ export function defineSite<
   const M extends Modules = {},
   const C extends AnyCollections = {},
   const W extends Workflows = {},
+  const S extends SiteSettings = {},
 >(
   definition: {
     readonly collections?: C & Valid<C>;
     /** Your name for each module in the SDK, such as `site.forms`. */
     readonly modules?: M;
     readonly workflows?: W;
+    /** What this site's own code needs from its operator, such as `{ SMS_KEY: "text" }`. */
+    readonly settings?: S;
   },
-  callbacks?: readonly Callback<Client<Site<NoInfer<C>, NoInfer<M>, NoInfer<W>>>>[],
-): Site<C, M, W>;
+  callbacks?: readonly Callback<Client<Site<NoInfer<C>, NoInfer<M>, NoInfer<W>, NoInfer<S>>>>[],
+): Site<C, M, W, S>;
 export function defineSite(
   {
     collections = {},
     modules = {},
     workflows = {},
+    settings = {},
   }: {
     readonly collections?: AnyCollections;
     readonly modules?: Modules;
     readonly workflows?: Workflows;
+    readonly settings?: SiteSettings;
   },
   callbacks: readonly Callback<never>[] = [],
 ): SiteConfig {
+  for (const name of Object.keys(settings))
+    if (!settingPattern.test(name))
+      throw new Error(`Write settings.${name} in capitals, such as SMS_KEY.`);
   const published: Record<string, PublishedCollection> = {};
   const records: Record<string, Collections[string]> = {};
   for (const [name, entry] of Object.entries(collections)) {
@@ -274,7 +292,7 @@ export function defineSite(
   const actions = declaredActions(callbacks, records);
   const installed: Record<string, SiteModule> = {};
   for (const [name, module] of Object.entries(modules)) {
-    if (name === "data" || name === "workflows")
+    if (name === "data" || name === "workflows" || name === "settings")
       throw new Error(`Choose another name for modules.${name}. The SDK uses it.`);
     installed[name] = "publishes" in module ? module.withCollections(published) : module;
   }
@@ -297,5 +315,6 @@ export function defineSite(
     modules: installed,
     workflows: Object.keys(workflows),
     callbacks,
+    settings,
   };
 }

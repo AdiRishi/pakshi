@@ -5,7 +5,7 @@ import { createClient, type RuntimeBinding } from "pakshi/server";
 const config = defineSite({ modules: { access: access() } });
 
 export async function report(binding: RuntimeBinding, cookie: string) {
-  const site = createClient(config, binding, { cookie });
+  const site = createClient(config, { PAKSHI: binding }, { cookie });
   const resource = "harbour-loop";
   const report = await site.access.reportProblem({ resource, checkoutId: crypto.randomUUID() });
   if (report.status === "reported")

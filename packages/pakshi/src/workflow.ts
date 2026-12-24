@@ -21,5 +21,9 @@ export function defineWorkflow<const Config extends SiteConfig, Input>({
   readonly input: { parse(value: Json): Input };
   readonly run: (context: WorkflowContext<Client<Config>, Input>) => Promise<Json | void>;
 }): WorkflowDefinition {
-  return createWorkflow({ connect: (binding) => createClient(config, binding), input, run });
+  return createWorkflow({
+    connect: (PAKSHI, env) => createClient(config, { ...env, PAKSHI }),
+    input,
+    run,
+  });
 }
