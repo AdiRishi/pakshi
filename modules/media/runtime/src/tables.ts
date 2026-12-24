@@ -3,7 +3,7 @@ import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const assets = sqliteTable("media_assets", {
   id: text("id").primaryKey(),
-  /** An upload is `staging` until every file is stored. */
+  /** `staging` until every file is stored, and `discarding` once its files may be deleted. */
   status: text("status", { enum: ["staging", "ready", "discarding"] }).notNull(),
   name: text("name").notNull(),
   type: text("type").notNull(),

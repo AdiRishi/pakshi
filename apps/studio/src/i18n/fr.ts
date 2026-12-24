@@ -713,6 +713,18 @@ export const fr: typeof en = {
     theirsBlank: "L'autre personne a vidé ce champ. Enregistrer garde votre version.",
     missing: "Cette image n'existe pas",
     missingHelp: "Le lien est peut-être incomplet.",
+    delete: {
+      action: "Supprimer l'image",
+      title: "Supprimer « {{name}} » ?",
+      help: "L'image et toutes ses tailles sont supprimées définitivement. Cette action est irréversible. D'anciennes sauvegardes peuvent encore la contenir.",
+      confirm: "Supprimer définitivement",
+      done: "Image supprimée",
+      conflict:
+        "Quelqu'un d'autre a modifié cette image. Fermez-la, rouvrez-la et vérifiez-la d'abord.",
+      refused: "Cette image est encore utilisée",
+      used: "Remplacez-la ou retirez-la d'abord à ces endroits. Un brouillon ou une publication programmée compte aussi. Si le site l'affiche, publiez la modification.",
+      more: "Il peut y en avoir d'autres. Modifiez ceux-ci, puis réessayez pour voir la suite.",
+    },
   },
   orders: {
     title: "Commandes",

@@ -104,6 +104,22 @@ function fromStoredValue(field: Field, value: Value | undefined): Value | undefi
   return onlyHidden ? undefined : shown;
 }
 
+/** Leaves out these images, also inside a group or a block. */
+export const withoutImages = (
+  fields: Fields,
+  values: Values,
+  gone: ReadonlySet<Value | undefined>,
+): Values =>
+  Object.fromEntries(
+    Object.entries(values).flatMap(([name, value]) => {
+      const field = fields[name];
+      if (!field) return [[name, value]];
+      if (field.type === "media" && gone.has(value)) return [];
+      const convert: Convert = (parts, inner) => withoutImages(parts, inner, gone);
+      return [[name, convertParts(field, value, convert)]];
+    }),
+  );
+
 export const storedNames = (fields: Fields) =>
   Object.entries(fields).map(([name, field]) => storedName(name, field));
 

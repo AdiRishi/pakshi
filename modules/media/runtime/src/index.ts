@@ -9,6 +9,8 @@ import {
 } from "@pakshi/runtime";
 import {
   MediaAsset,
+  MediaDelete,
+  MediaDeleted,
   MediaId,
   MediaIds,
   MediaPage,
@@ -59,11 +61,24 @@ export default defineModule({
         fr: "Importer, décrire et archiver des images.",
       },
     },
+    delete: {
+      label: { en: "Delete images", fr: "Supprimer les images" },
+      help: {
+        en: "Delete an image that nothing uses for good, as when someone asks to have their photo removed.",
+        fr: "Supprimer définitivement une image inutilisée, par exemple quand une personne demande le retrait de sa photo.",
+      },
+      needs: "manage",
+    },
   },
   layer: () =>
     Layer.effect(
       Media,
-      Effect.map(Library, ({ missing, preview, showWhile }) => ({ missing, preview, showWhile })),
+      Effect.map(Library, ({ missing, present, preview, uses }) => ({
+        missing,
+        present,
+        preview,
+        uses,
+      })),
     ).pipe(Layer.provideMerge(Layer.effect(Library, openLibrary))),
   make: Effect.fnUntraced(function* () {
     const library = yield* Library;
@@ -104,6 +119,12 @@ export default defineModule({
           input: MediaUpdate,
           output: MediaUpdated,
           run: library.update,
+        }),
+        delete: staffOperation({
+          permission: "delete",
+          input: MediaDelete,
+          output: MediaDeleted,
+          run: library.remove,
         }),
       },
       staffHttp: {

@@ -1,10 +1,9 @@
 import type { Database, Statement } from "@pakshi/runtime";
 import { readPage, valuesOf } from "@repo/collections";
 import type { Draft, DraftPage, DraftQuery, Revision } from "@repo/content-contract";
-import { titleField, type Fields, type Values } from "@repo/fields";
+import type { Fields, Values } from "@repo/fields";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
 import type { Storage } from "./storage.js";
 import { entries, isLive, revisions, schedules, translations, type Live } from "./tables.js";
@@ -233,22 +232,6 @@ export const listDrafts = Effect.fnUntraced(function* (
     ),
     nextCursor,
   };
-});
-
-/** What staff call these entries. One without a title in this language is left out. */
-export const titlesOf = Effect.fnUntraced(function* (
-  database: Database["Service"],
-  stored: Live,
-  fields: Fields,
-  ids: readonly string[],
-  locale: string,
-) {
-  const name = titleField(fields);
-  const found = name === undefined ? [] : yield* loadSnapshots(database, stored, ids, locale);
-  return [...found].flatMap(([id, snapshot]) => {
-    const title = shownValues(fields, snapshot)[name ?? ""];
-    return Predicate.isString(title) ? [{ id, title }] : [];
-  });
 });
 
 export const listRevisions = Effect.fnUntraced(function* (

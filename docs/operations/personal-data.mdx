@@ -18,6 +18,15 @@ The list says why an email failed but not who it was for, so that people who onl
 
 Staff can't see the records of an [internal collection](/architecture/data#define-a-collection), so they can't delete them either. Keep a reference to the person's record there instead of a name or an address. If that isn't possible, the site needs an action that deletes them.
 
+### Remove someone's photo
+
+1. Open the photo under **Images** and choose **Delete image**. This needs `media.delete`.
+2. If it is still in use, Studio lists the entries. Open each one, remove or replace the photo and publish the change. Cancel a scheduled publication that contains it.
+3. Choose **Delete image** again. The original and every copy leave the site's storage, and the public address answers `404`.
+4. Check the text too. A caption or a name in an entry stays, also in its history. Only [deleting the entry](/capabilities/content#delete-an-entry) removes that.
+
+Someone may have uploaded the same photo twice. Search for its name and look through the folder. Archiving is not enough, because an archived image stays in storage and pages that use it keep showing it.
+
 A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
 
 ## What a deletion doesn't cover
@@ -25,6 +34,8 @@ A site with several collections about one person can offer its own [staff action
 | What stays | What the operator can do |
 | --- | --- |
 | **Backups and D1 Time Travel.** An archive keeps the data as it was. Cloudflare can restore the database to any minute of the last 30 days, or 7 on the free plan. Time Travel can't be turned off. | Delete archives when you no longer need them. Keep a list of the record IDs and receipts you deleted, and delete them again after a [restore](/operations/recovery#restore-a-database). |
+| **Photos in backups.** An archive made before the deletion still holds the original and its copies. Time Travel brings back only the photo's name, alt text and size, because the bucket has no earlier versions. Studio then lists an image without a picture. | Delete those archives. After a restore, delete the image again. |
+| **Photos that were seen or saved.** A page that is already open keeps showing the photo, and a visitor or a search engine may have a copy. | Ask the search engine to remove it. |
 | **Emails that were sent, or still wait on the queue.** Nobody can recall a sent email. One that Cloudflare can't deliver yet keeps trying for almost six hours, and only then shows up as failed. | Check **Activity** again the next day. Cloudflare Email Service has [logs of its own](https://developers.cloudflare.com/email-service/observability/logs/). |
 | **The reference of a deleted workflow run.** It stays, so that the same reference can't start another run. | Use a record's ID as the reference, not a name or an address. |
 | **The visitor's account.** | The visitor can [delete it](/capabilities/identity#delete-an-account), or staff with `auth.delete` can in Studio, under **Visitors**. Orders stay, with any delivery address. Ask your accountant how long to keep them. |

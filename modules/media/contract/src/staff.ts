@@ -1,4 +1,12 @@
-import type { MediaAsset, MediaPage, MediaQuery, MediaUpdate, MediaUpdated } from "./types.ts";
+import type {
+  MediaAsset,
+  MediaDelete,
+  MediaDeleted,
+  MediaPage,
+  MediaQuery,
+  MediaUpdate,
+  MediaUpdated,
+} from "./types.ts";
 
 type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output };
 
@@ -10,4 +18,6 @@ export type ModuleOperations = {
   list: Declares<MediaQuery, MediaPage>;
   get: Declares<{ readonly id: string }, MediaAsset | null>;
   update: Declares<MediaUpdate, MediaUpdated>;
+  /** Deletes the image and its files for good, unless something needs it. */
+  delete: Declares<MediaDelete, MediaDeleted>;
 };

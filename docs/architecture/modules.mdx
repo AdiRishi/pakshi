@@ -315,7 +315,9 @@ For each request, the Runtime then creates a new context that holds the caller a
 
 Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. Access supplies a writer restricted to membership grants. Expiring a pass leaves the customer's separate purchase of Harbour Loop intact.
 
-Media's `Media` service lets another module decide which images visitors can see. The module passes `showWhile` a condition over its own tables, and Media adds it to every query that serves a public image. Content keeps a row for each image in a live translation and changes those rows in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. An image therefore stops being public [when its last page is withdrawn](/capabilities/media#who-can-see-a-file), even if Media is off at that moment.
+Media's `Media` service lets another module decide which images visitors can see. The module passes `uses` a `public` condition over its own tables, and Media adds it to every query that serves a public image. Content keeps a row for each image in a live translation and changes those rows in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. An image therefore stops being public [when its last page is withdrawn](/capabilities/media#who-can-see-a-file), even if Media is off at that moment.
+
+A second condition, `needed`, covers images that the module needs but doesn't show, as in a draft. Media deletes an image in one statement that checks both conditions of every module. `find` then tells staff where the image is used. In the other direction, the module adds `present` to the batch that saves a reference. An image deleted in the same moment then stops the save.
 
 ## Offer operations that work on lists
 

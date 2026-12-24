@@ -43,20 +43,20 @@ import {
 } from "@repo/content-contract";
 import { readableName, type Field } from "@repo/fields";
 import { ExportView } from "@repo/studio-contract";
-import { and, eq, exists, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { openDeletion } from "./deletion.js";
-import { listDrafts, listRevisions, titlesOf } from "./drafts.js";
+import { listDrafts, listRevisions } from "./drafts.js";
 import { openEditor, PublishScheduled, siteActor } from "./editor.js";
+import { imageUses } from "./images.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
 import { prepareContent, settleContent } from "./release.js";
 import { openStorage } from "./storage.js";
-import { images, migrations, openTables } from "./tables.js";
+import { migrations, openTables } from "./tables.js";
 import { fieldsVersion } from "./values.js";
 
 const In = { collection: Schema.String };
@@ -128,26 +128,18 @@ export default defineModule({
     ),
   make: Effect.fnUntraced(function* (options) {
     const database = yield* Database;
-    const { db } = database;
     const media = Option.getOrUndefined(yield* Effect.serviceOption(Media));
     const { collections } = options;
     const tables = yield* refusing(() => {
       checkContent(options, media !== undefined);
       return openTables(collections);
     });
-    media?.showWhile((image) =>
-      exists(
-        db
-          .select({ found: sql`1` })
-          .from(images)
-          .where(and(eq(images.image, image))),
-      ),
-    );
     const storage = openStorage(database, tables);
     const editor = openEditor(database, storage, yield* Jobs, yield* Staff, media, options);
+    media?.uses(imageUses(database, editor, options));
     const published = openQueries(database, tables, options);
     const previews = openPreviews(database, storage, yield* Environment, editor, published, media);
-    const remove = openDeletion(database, storage, editor, options);
+    const remove = openDeletion(database, storage, editor);
     const versions = new Map<string, string>();
     for (const [name, { fields }] of Object.entries(collections))
       versions.set(name, yield* fieldsVersion(fields));
@@ -168,17 +160,6 @@ export default defineModule({
       return yield* listDrafts(database, storage, collection, fields, query);
     });
 
-    const titles = Effect.fnUntraced(function* ({
-      collection,
-      ids,
-    }: {
-      readonly collection: string;
-      readonly ids: readonly string[];
-    }) {
-      const stored = yield* storage.find(collection);
-      const fields = yield* editor.find(collection);
-      return stored ? yield* titlesOf(database, stored, fields, ids, options.defaultLocale) : [];
-    });
     /** The drafts as staff see them, and whether visitors see something of each. */
     const exportDrafts = Effect.fnUntraced(function* (request: Request) {
       const { collection, locale, q = "", language, timeZone } = yield* decodeExport(request);
@@ -196,7 +177,7 @@ export default defineModule({
             })),
             nextCursor,
           })),
-        titles,
+        titles: editor.titles,
       };
       return yield* exportRows(list, { language, timeZone });
     });
