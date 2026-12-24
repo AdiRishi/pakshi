@@ -141,11 +141,9 @@ export type {
 } from "@repo/media-contract/site";
 
 export {
-  permissions,
   type Invitation,
   type Member,
   type ModulePermission,
-  type Permission,
   type Session,
 } from "@repo/permissions";
 

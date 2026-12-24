@@ -92,9 +92,6 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
-  // Whoever held a lease is gone, so the first check after a restore may ask the provider.
-  if (tables.includes("payments_checkouts"))
-    db.exec("UPDATE payments_checkouts SET lease=NULL, lease_ends_at=NULL WHERE lease IS NOT NULL");
   for (const name of evidence) {
     if (tables.includes(name)) db.exec(`ALTER TABLE ${name} RENAME TO evidence_${name}`);
   }

@@ -714,21 +714,9 @@ importers:
 
   apps/sdk-gateway:
     dependencies:
-      '@repo/content-contract':
-        specifier: workspace:*
-        version: link:../../modules/content/contract
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
-      '@repo/forms-contract':
-        specifier: workspace:*
-        version: link:../../modules/forms/contract
-      '@repo/media-contract':
-        specifier: workspace:*
-        version: link:../../modules/media/contract
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../modules/payments/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -1272,9 +1260,6 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@repo/bindings':
-        specifier: workspace:*
-        version: link:../packages/bindings
       '@repo/hostnames':
         specifier: workspace:*
         version: link:../packages/hostnames
@@ -2005,12 +1990,6 @@ importers:
 
   modules/forms/contract:
     dependencies:
-      '@repo/fields':
-        specifier: workspace:*
-        version: link:../../../packages/fields
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2354,9 +2333,6 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../payments/contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2419,9 +2395,6 @@ importers:
 
   modules/payments/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       '@repo/quotes':
         specifier: workspace:*
         version: link:../quotes
@@ -2819,34 +2792,6 @@ importers:
     linkDirectory: false
     publishDirectory: dist
 
-  packages/agent-guides:
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  packages/bindings:
-    dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
   packages/cli-session:
     dependencies:
       '@repo/cloud-client':
@@ -2919,20 +2864,8 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
-  packages/database:
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
   packages/deploy:
     dependencies:
-      '@repo/deployment-plan':
-        specifier: workspace:*
-        version: link:../deployment-plan
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -2955,25 +2888,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  packages/deployment-plan:
-    dependencies:
-      '@repo/bindings':
-        specifier: workspace:*
-        version: link:../bindings
-      '@repo/module-plan':
-        specifier: workspace:*
-        version: link:../module-plan
-      '@repo/release-format':
-        specifier: workspace:*
-        version: link:../release-format
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3185,19 +3099,6 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
-  packages/postgres:
-    dependencies:
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../database
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
   packages/protocol:
     devDependencies:
       '@repo/typescript-config':
@@ -3274,9 +3175,6 @@ importers:
       '@repo/access-contract':
         specifier: workspace:*
         version: link:../../modules/access/contract
-      '@repo/module-plan':
-        specifier: workspace:*
-        version: link:../module-plan
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3435,9 +3333,6 @@ importers:
       '@pakshi/subscriptions-runtime':
         specifier: workspace:*
         version: link:../../modules/subscriptions/runtime
-      '@repo/bindings':
-        specifier: workspace:*
-        version: link:../bindings
       '@repo/jobs':
         specifier: workspace:*
         version: link:../jobs
@@ -3466,9 +3361,6 @@ importers:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
-      '@repo/postgres':
-        specifier: workspace:*
-        version: link:../postgres
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -3524,25 +3416,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/runtime-packages:
-    dependencies:
-      '@repo/module-plan':
-        specifier: workspace:*
-        version: link:../module-plan
-      '@repo/release-format':
-        specifier: workspace:*
-        version: link:../release-format
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
 
   packages/runtime-worker:
     dependencies:
@@ -4059,42 +3932,6 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
-  packages/ui:
-    dependencies:
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  packages/vite:
-    devDependencies:
-      '@repo/package-checks':
-        specifier: workspace:*
-        version: link:../../tooling/package-checks
-      '@repo/site-build':
-        specifier: workspace:*
-        version: link:../site-build
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-    linkDirectory: false
-    publishDirectory: dist
-
   packages/workflow-protocol:
     dependencies:
       '@cloudflare/workers-types':
@@ -4141,119 +3978,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  studio/commerce:
-    dependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  studio/content:
-    dependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
-      '@repo/studio-records':
-        specifier: workspace:*
-        version: link:../records
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  studio/inbox:
-    dependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  studio/records:
-    dependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  studio/shell:
-    dependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -4431,9 +4155,6 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
-      '@pakshi/access-service':
-        specifier: workspace:*
-        version: link:../../modules/access/service
       '@pakshi/commerce-runtime':
         specifier: workspace:*
         version: link:../../modules/commerce/runtime

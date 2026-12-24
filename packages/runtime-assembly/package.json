@@ -27,7 +27,6 @@
     "@pakshi/runtime": "workspace:*",
     "@pakshi/stripe-runtime": "workspace:*",
     "@pakshi/subscriptions-runtime": "workspace:*",
-    "@repo/bindings": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/protocol": "workspace:*",
@@ -39,7 +38,6 @@
     "miniflare": "catalog:"
   },
   "devDependencies": {
-    "@repo/postgres": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:"
