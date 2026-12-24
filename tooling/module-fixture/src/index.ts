@@ -14,6 +14,7 @@ export const auth = defineModule({
     Layer.succeed(Users, {
       current: (cookie) =>
         Effect.succeed({ id: cookie, name: cookie, email: cookie + "@walks.example" }),
+      exists: () => Effect.succeed(true),
     }),
   make: () => Effect.succeed({}),
 });

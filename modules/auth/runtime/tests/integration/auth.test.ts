@@ -1,6 +1,7 @@
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import emailModule from "@pakshi/email-runtime";
+import { defineModule, operation, Users } from "@pakshi/runtime";
 import type { AuthOptions, SiteUser } from "@repo/auth-contract/site";
 import type { Json } from "@repo/protocol";
 import { openRelease } from "@repo/runtime-context";
@@ -46,6 +47,17 @@ interface Settings extends AuthOptions {
   readonly send?: (message: SignInEmail) => Promise<void>;
   readonly simulated?: boolean;
 }
+
+/** Stands in for a module that delivers something to an account. */
+const shop = defineModule({
+  name: "shop",
+  options: Schema.Struct({}),
+  needs: [Users],
+  make: Effect.fnUntraced(function* () {
+    const { exists } = yield* Users;
+    return { site: { exists: operation(Schema.String, Schema.Boolean, exists) } };
+  }),
+});
 
 let opening: Promise<unknown> = Promise.resolve();
 /** The addresses that the host lists beside the site's own. */
@@ -94,6 +106,7 @@ function openSite(
             options: codeEmails ? { codeEmails: JSON.parse(JSON.stringify(codeEmails)) } : {},
           },
           { module: emailModule, options: {} },
+          { module: shop, options: {} },
         ],
       }),
     );
@@ -773,6 +786,26 @@ it("requires a recent sign-in to change or reveal the second factor", async () =
   await visitor.signInWithCode(await visitor.requestCode());
   await visitor.send("/two-factor/verify-totp", { code: await factor.code() });
   expect((await visitor.send("/two-factor/disable", {})).status).toBe(200);
+});
+
+it("tells other modules whether an account still exists", async () => {
+  const visitor = browser();
+  const { id } = await visitor.signIn();
+  const exists = async (user: string) =>
+    Effect.runPromise(
+      (await visitor.ready).invoke(
+        { module: "shop", operation: "exists", input: user },
+        { waitUntil: () => {}, callSite: null },
+      ),
+    );
+  expect(await exists(id)).toBe(true);
+  const failing = vi.spyOn(env.DB, "prepare").mockImplementation(() => {
+    throw new Error("D1 is unavailable.");
+  });
+  onTestFinished(() => failing.mockRestore());
+  await expect(exists(id)).rejects.toThrow("D1 is unavailable.");
+  failing.mockRestore();
+  expect(await exists("someone-else")).toBe(false);
 });
 
 it("creates every table and column that Better Auth expects", async () => {

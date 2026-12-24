@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { accountExists } from "./accounts.js";
 import { openEmailFailures } from "./email-failures.js";
 import { openSignIn } from "./sign-in.js";
 import { migrations, privateMigrations } from "./tables.js";
@@ -75,9 +76,13 @@ export default defineModule({
   layer: (options) =>
     Layer.effect(
       Users,
-      Effect.map(signInFor(options), (signIn) => ({
-        current: (cookie) => Effect.promise(() => signIn.currentUser(cookie)),
-      })),
+      Effect.gen(function* () {
+        const signIn = yield* signInFor(options);
+        return {
+          current: (cookie) => Effect.promise(() => signIn.currentUser(cookie)),
+          exists: accountExists(yield* Database),
+        };
+      }),
     ),
   make: Effect.fnUntraced(function* (options) {
     const signIn = yield* signInFor(options);
