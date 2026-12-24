@@ -1,4 +1,4 @@
-import { Email } from "@pakshi/email-service";
+import { Email, EmailError } from "@pakshi/email-service";
 import {
   Database,
   defineJob,
@@ -16,11 +16,29 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 
 import { sendWithCloudflare } from "./cloudflare.js";
 import { openTestInbox, migrations } from "./test-inbox.js";
 
 const Deliver = defineJob("deliver", EmailMessage);
+
+const decode = Schema.decodeUnknownEffect(EmailMessage, { onExcessProperty: "error" });
+const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+
+/** Names the fields only, because the message of an issue can repeat an address. */
+function refuse({ issue }: Schema.SchemaError) {
+  const fields = new Set(
+    formatIssue(issue).issues.flatMap(({ path }) =>
+      (path ?? []).slice(0, 1).map((field) => String(field instanceof Object ? field.key : field)),
+    ),
+  );
+  const check = fields.size ? ` Check ${[...fields].join(", ")}.` : "";
+  return new EmailError({
+    message: "Email does not accept this message." + check,
+    permanent: true,
+  });
+}
 
 const makeDeliver = Effect.gen(function* () {
   const { mode } = yield* Environment;
@@ -44,10 +62,12 @@ export default defineModule({
       Email,
       Effect.gen(function* () {
         const jobs = yield* Jobs;
+        const deliver = yield* makeDeliver;
         return {
           send: (message) => jobs.send(Deliver, message),
           save: (message) => jobs.save(Deliver, message),
-          deliver: yield* makeDeliver,
+          deliver: (message) =>
+            decode(message).pipe(Effect.mapError(refuse), Effect.flatMap(deliver)),
         };
       }),
     ),

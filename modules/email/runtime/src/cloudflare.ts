@@ -50,7 +50,7 @@ export const sendWithCloudflare =
   ({ to, ...message }: EmailMessage) =>
     Effect.asVoid(
       Effect.tryPromise({
-        try: () => binding.send({ from, to: [to].flat(), ...message }),
+        try: () => binding.send({ ...message, to: [to].flat(), from }),
         catch: describe,
       }),
     );

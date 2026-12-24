@@ -56,6 +56,13 @@ const visits = defineModule({
             null,
           ),
         ),
+        // A module in plain JavaScript, or one that spreads a visitor's input, can pass anything.
+        now: operation(Schema.Any, Schema.Json, (message) =>
+          mail.deliver(message).pipe(
+            Effect.as("sent"),
+            Effect.catch(({ message, permanent }) => Effect.succeed({ message, permanent })),
+          ),
+        ),
       },
     };
   }),
@@ -200,6 +207,39 @@ it("sends a module's email only if the change it follows was committed", async (
   await expect(site.invoke("visits", "book", "monday")).rejects.toThrow("UNIQUE");
   await site.attempt();
   expect(await site.inbox()).toEqual([confirmation]);
+});
+
+it.each([
+  { problem: "two addresses in one", change: { to: "ada@a.example, bob@b.example" }, field: "to" },
+  { problem: "no recipient", change: { to: [] }, field: "to" },
+  {
+    problem: "an extra header",
+    change: { subject: "Code\r\nBcc: eve@e.example" },
+    field: "subject",
+  },
+  { problem: "another sender", change: { from: "eve@e.example" }, field: "from" },
+  { problem: "a hidden recipient", change: { bcc: "eve@e.example" }, field: "bcc" },
+])("refuses a direct message with $problem and repeats no address", async ({ change, field }) => {
+  const sent = cloudflare();
+  const refusal = {
+    message: `Email does not accept this message. Check ${field}.`,
+    permanent: true,
+  };
+  for (const live of [true, false]) {
+    const site = await open({ live });
+    const code = { to: "sam@example.com", subject: "Your code", text: "904512" };
+    expect(await site.invoke("visits", "now", { ...code, ...change })).toEqual(refusal);
+    expect(await site.inbox()).toEqual([]);
+  }
+  expect(sent).toEqual([]);
+});
+
+it.each([null, "x"])("refuses %j, which has no fields to check", async (message) => {
+  const site = await open({ live: true });
+  expect(await site.invoke("visits", "now", message)).toEqual({
+    message: "Email does not accept this message.",
+    permanent: true,
+  });
 });
 
 it("delivers a code before it answers and leaves no copy of it behind", async () => {

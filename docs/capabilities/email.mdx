@@ -49,4 +49,4 @@ A module lists the `Email` service from `@pakshi/email-service` in `needs`.
 | `email.save(message)` | The email follows a change. The method returns a statement for the same batch, and nothing is sent unless the batch commits. |
 | `email.deliver(message)` | The email must go now, or its content must not be stored, as with a sign-in code. The method sends once and reports a failure to the caller. |
 
-A failure from `deliver` says whether it is `permanent`. Forms uses `deliver` in a [job of its own](/capabilities/forms#let-staff-read-submissions), because it shows the outcome beside each submission.
+All three accept the same message as `site.email.send`. `deliver` refuses an invalid address or an unknown field with a `permanent` failure that names the field but not the address. After any other failure, `permanent` says whether another attempt would fail too. Forms uses `deliver` in a [job of its own](/capabilities/forms#let-staff-read-submissions), because it shows the outcome beside each submission.
