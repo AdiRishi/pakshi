@@ -48,6 +48,7 @@ const reading = new Map([
   ["forms.inbox.delete", "forms.inbox.read"],
   ["orders.manage", "orders.read"],
   ["jobs.manage", "jobs.read"],
+  ["data.delete", "data.manage"],
 ]);
 
 /** Acting on requests or orders is useless without reading them, so these move together. */
