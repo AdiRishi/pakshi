@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, freshSessionMiddleware } from "better-a
 import { makeSignature } from "better-auth/crypto";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import { z } from "zod";
 
 import { codeEmail, codeLifetimeSeconds } from "./code-email.js";
 import { consume, initializeLimits } from "./limits.js";
@@ -28,6 +29,8 @@ interface AuthOptions {
 }
 
 const recentSignInSeconds = 10 * 60;
+
+const emailAddress = z.string().trim().toLowerCase().pipe(z.email());
 
 const resetPath = "/email-otp/request-password-reset";
 
@@ -93,7 +96,13 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           // Answer before looking for the account, so neither the reply nor its timing reveals one.
           matcher: ({ path, request }) => request !== undefined && path === resetPath,
           handler: createAuthMiddleware(async ({ body, headers, json }) => {
-            sendReset(String(body?.email), headers);
+            const email = emailAddress.safeParse(body?.email);
+            if (!email.success)
+              throw new APIError("BAD_REQUEST", {
+                code: "INVALID_EMAIL",
+                message: "Invalid email",
+              });
+            sendReset(email.data, headers);
             return json({ success: true });
           }),
         },
@@ -126,6 +135,19 @@ export function makeAuth({ config, send, waitUntil, ...directory }: AuthOptions)
   const mfa = secondFactor(canonical.host);
   const undelivered = new WeakSet<Request>();
 
+  function sendCode(to: string, code: string, headers?: Headers) {
+    const languages = headers?.get("Accept-Language") ?? "";
+    return send({ to, ...codeEmail(code, languages, config.codeEmails) });
+  }
+
+  async function sendReset(origin: string, email: string, headers?: Headers) {
+    const { api, $context } = signIn(origin);
+    // Every address gets a code, so wrong guesses are counted the same without an account.
+    const code = await api.createVerificationOTP({ body: { email, type: "forget-password" } });
+    const { internalAdapter } = await $context;
+    if (await internalAdapter.findUserByEmail(email)) await sendCode(email, code, headers);
+  }
+
   function signIn(origin: string) {
     return betterAuth({
       ...settings,
@@ -146,17 +168,15 @@ export function makeAuth({ config, send, waitUntil, ...directory }: AuthOptions)
       },
       plugins: [
         protections(db, (email, headers) => {
-          const { api } = signIn(origin);
-          waitUntil(api.requestPasswordResetEmailOTP({ body: { email }, headers }));
+          waitUntil(sendReset(origin, email, headers).catch(() => {}));
         }),
         emailOTP({
           expiresIn: codeLifetimeSeconds,
           rateLimit: { window: 60, max: 10 },
           storeOTP: { hash: (code) => makeSignature(`site-otp:${code}`, secret) },
           async sendVerificationOTP({ email, otp }, ctx) {
-            const languages = ctx?.headers?.get("Accept-Language") ?? "";
             try {
-              await send({ to: email, ...codeEmail(otp, languages, config.codeEmails) });
+              await sendCode(email, otp, ctx?.headers);
             } catch {
               if (ctx?.request) undelivered.add(ctx.request);
             }

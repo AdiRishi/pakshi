@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "better-auth": "catalog:"
+    "better-auth": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",

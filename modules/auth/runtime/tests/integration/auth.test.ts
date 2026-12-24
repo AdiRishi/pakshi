@@ -234,6 +234,43 @@ it("answers a reset request before it looks for the account", async () => {
   }
 });
 
+it("treats wrong reset codes the same whether or not the address has an account", async () => {
+  const started = Date.now();
+  await browser().signIn();
+  async function guess(to: string, address: string) {
+    vi.setSystemTime(started);
+    const work: Promise<unknown>[] = [];
+    const visitor = browser({ waitUntil: (task) => void work.push(task) }, address);
+    const reset = (otp: string) =>
+      visitor.send("/email-otp/reset-password", { email: to, otp, password });
+    const replies: [number, unknown][] = [];
+    async function wrong() {
+      const response = await reset("not-it");
+      replies.push([response.status, await response.json()]);
+    }
+    await visitor.send("/email-otp/request-password-reset", { email: to });
+    await Promise.all(work.splice(0));
+    for (let attempt = 0; attempt < 4; attempt++) await wrong();
+    await visitor.send("/email-otp/request-password-reset", { email: to });
+    await Promise.all(work);
+    wait(6 * minute);
+    await wrong();
+    return replies;
+  }
+  const known = await guess(email, "198.51.100.1");
+  expect(known.map(([status]) => status)).toEqual([400, 400, 400, 403, 400]);
+  expect(await guess("stranger@walks.example", "198.51.100.2")).toEqual(known);
+});
+
+it("rejects a reset request without an email address", async () => {
+  const work: Promise<unknown>[] = [];
+  const visitor = browser({ waitUntil: (task) => void work.push(task) });
+  for (const body of [{}, { email: "walks.example" }]) {
+    expect((await visitor.send("/email-otp/request-password-reset", body)).status).toBe(400);
+  }
+  expect(work).toEqual([]);
+});
+
 it("serves none of the code types and password checks that sign-in does not use", async () => {
   const visitor = browser();
   await visitor.signIn();
