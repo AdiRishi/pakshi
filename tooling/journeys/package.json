@@ -11,6 +11,7 @@
     "@playwright/test": "catalog:",
     "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
+    "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/site-build": "workspace:*",
