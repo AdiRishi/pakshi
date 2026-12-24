@@ -12,8 +12,10 @@ export {
 export {
   changesMeaning,
   collectionDisappeared,
+  definitionsOf,
   disappeared,
   indexRules,
+  lostParts,
   prepareSchema,
   refuse,
   refusesStored,

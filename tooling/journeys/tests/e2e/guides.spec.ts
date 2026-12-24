@@ -116,10 +116,11 @@ test("Bookings, Testing, Visitor accounts, and Staff API: a patient books, signs
     );
   };
   await follow("call data/dentists.create");
-  const { id } = await follow("call data/treatments.create");
-  const read = async () => (await follow("call data/treatments.list")).items[0];
-  await follow("call data/treatments.update", { RECORD_ID: id, VERSION: (await read()).version });
-  expect(await read()).toMatchObject({ id, name: "White filling" });
+  const { row } = await follow("call data/treatments.create");
+  const { id, version } = row;
+  await follow("call data/treatments.update", { RECORD_ID: id, VERSION: version });
+  const { items } = await follow("call data/treatments.list");
+  expect(items[0]).toMatchObject({ id, name: "White filling" });
   const byPhone = await follow("call data/appointments.run.book", { TREATMENT_ID: id });
   expect(byPhone.status).toBe("done");
 

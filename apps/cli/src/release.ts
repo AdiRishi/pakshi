@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
+import { deploymentRuntime, MissingModule } from "@repo/runtime-assembly";
 import { captureBuild, describeLeftOut, loadBuild } from "@repo/site-build";
+import { loadSiteConfig } from "@repo/site-config";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -32,8 +34,20 @@ async function compile() {
   return release;
 }
 
+/** Refuses what the Runtime refuses. A module that only the host has is left to its deployment. */
+async function checkDefinition() {
+  const { runtime } = await loadSiteConfig("build");
+  const { runtimeSource, catalogue } = await runtimeBundle();
+  const providers = { mode: "simulated", settings: {} } as const;
+  await deploymentRuntime(runtimeSource, runtime, providers, { catalogue }).catch((error) => {
+    if (!(error instanceof MissingModule)) throw error;
+    console.warn(`This build was not checked with the Runtime. ${error.message}`);
+  });
+}
+
 export const build = Command.make("build", {}, () =>
   Effect.tryPromise(async () => {
+    await checkDefinition();
     const release = await compile();
     console.log(JSON.stringify({ buildId: release.id }));
   }),

@@ -17,7 +17,8 @@
   "dependencies": {
     "@manypkg/get-packages": "catalog:",
     "effect": "catalog:",
-    "tsdown": "catalog:"
+    "tsdown": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

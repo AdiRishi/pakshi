@@ -188,7 +188,7 @@ In Studio, **Activity** shows each schedule with its next run, and the jobs that
 | `POST /api/jobs/retry` | Send `{"id":"<job>"}` after fixing the cause. |
 | `POST /api/jobs/dismiss` | Send `{"id":"<job>"}` to delete a `failed` job and its data. |
 
-A local run keeps its queue in memory, so the queue is empty after you restart `pakshi dev` or change `pakshi.config.ts`. A job that had not run yet is sent again. A job that was waiting for a retry becomes `failed` with its last error, and you can run it again.
+A local run keeps its queue in memory, so the queue is empty after you restart `pakshi dev` or change what `pakshi.config.ts` defines, such as a field or a schedule. That also cuts off requests that are running. A change to the code of a job or an action does neither. A job that had not run yet is sent again. A job that was waiting for a retry becomes `failed` with its last error, and you can run it again.
 
 ## Use a workflow for a process that waits
 

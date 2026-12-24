@@ -59,7 +59,7 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
 - `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
 - `readOnly: true` means staff can see the field but only the site's code can change it. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
-- `internal: true` leaves a field to the site's code. Studio and the staff API neither show nor accept it. If the field is also `required`, it needs a `default`. A collection with `publishing: true` can't have one.
+- `internal: true` leaves a field to the site's code. Studio and the staff API neither show nor accept it. If the field is also `required`, it needs a `default`, because staff could add no record without one. A `unique` field can't have a default, so leave out `required` there. Neither applies if the whole collection is internal. A collection with `publishing: true` can't have an internal field.
 
 `orderBy: { requestedBy: "asc" }` on a collection without `publishing` sets the order in which Studio opens the list. It takes one field with a plain value, or `createdAt` or `updatedAt`. Without it, Studio shows the newest record first. Staff can choose another order, and a query in the site's code always names its own.
 
@@ -165,7 +165,7 @@ const today = site.data.appointments.all({
 const names = await Array.fromAsync(today, ({ patient, dentist }) => [patient, dentist?.data.name])
 ```
 
-A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change.
+A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change. Studio then shows the title the entry was last published with, and says that it is withdrawn.
 
 An included entry is `null` once staff withdraw it, even if the reference is `required`. With `many: true`, the list leaves it out. `dentistId` stays on the record. For another language, read the entry through `site.content`.
 

@@ -5,7 +5,7 @@ import type { Entry } from "./types.ts";
 
 /**
  * Provided by the Content module, for modules whose records point at published entries.
- * It leaves out whatever a visitor could not see.
+ * It leaves out whatever a visitor could not see, except where it says so.
  */
 export class PublishedEntries extends Context.Service<
   PublishedEntries,
@@ -20,10 +20,16 @@ export class PublishedEntries extends Context.Service<
       collection: string,
       ids: readonly string[],
     ) => Effect.Effect<readonly Entry[], Error>;
-    /** Up to 50 titles in the default language and in order, for the given IDs or for entries whose title has the text. */
+    /**
+     * Up to 50 titles in the default language and in order, for staff. A search finds what is
+     * published. By ID, a withdrawn entry has the title it was last published with.
+     */
     readonly titles: (
       collection: string,
       choice: { readonly ids: readonly string[] } | { readonly search: string },
-    ) => Effect.Effect<readonly { readonly id: string; readonly title: string }[], Error>;
+    ) => Effect.Effect<
+      readonly { readonly id: string; readonly title: string; readonly withdrawn?: boolean }[],
+      Error
+    >;
   }
 >()("content/PublishedEntries") {}

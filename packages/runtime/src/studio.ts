@@ -1,12 +1,11 @@
 import {
   validateValues,
   withDefaults,
-  type Field,
   type Fields,
   type Problems,
   type Values,
 } from "@repo/fields";
-import type { Label, RequiredKeys, ValueOf, When } from "@repo/fields/site";
+import type { Filled, Label, When } from "@repo/fields/site";
 import {
   ActionInput,
   ActionResult,
@@ -34,22 +33,6 @@ type Run<Input, Output> = (input: Input) => Work<Output>;
 type Guarded<Permission extends string, Input, Output> =
   | Run<Input, Output>
   | { readonly permission?: Allowed<Permission>; readonly run: Run<Input, Output> };
-
-/** The value of a field as JSON, so a `datetime` is ISO 8601 text. */
-type JsonOf<F extends Field> = F extends { type: "datetime" }
-  ? string
-  : F extends { type: "list"; of: { type: "datetime" } }
-    ? readonly string[]
-    : F extends { type: "group" | "blocks" }
-      ? Values[string]
-      : ValueOf<F>;
-
-/** What staff filled in, once the Runtime has checked it against the fields. */
-type Filled<F extends Fields> = string extends keyof F
-  ? Values
-  : { readonly [K in RequiredKeys<F>]: JsonOf<F[K]> } & {
-      readonly [K in Exclude<keyof F, RequiredKeys<F>>]?: JsonOf<F[K]> | null;
-    };
 
 interface Shown<Permission extends string> {
   readonly label: Label;
@@ -203,6 +186,20 @@ export function pageByOffset(
 const pageSize = 25;
 const rowDetails = ["id", "version", "createdAt", "updatedAt"];
 
+/** Leaves out whatever the page does not declare. */
+function shownRow(shown: readonly string[], row: Studio.Row): Studio.Row {
+  const values = shown.flatMap((name) => {
+    const value = row[name];
+    return value === undefined ? [] : [[name, value] as const];
+  });
+  return { ...Object.fromEntries(values), id: row.id };
+}
+
+const shownSave =
+  (shown: readonly string[]) =>
+  (result: Studio.SaveResult): Studio.SaveResult =>
+    "row" in result && result.row ? { ...result, row: shownRow(shown, result.row) } : result;
+
 function refuseUnknown(names: readonly string[], known: readonly string[], use: string) {
   const unknown = names.find((name) => !known.includes(name));
   return unknown === undefined
@@ -291,15 +288,7 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
             ),
           );
         return {
-          items: items.map((row) => ({
-            ...Object.fromEntries(
-              shown.flatMap((field) => {
-                const value = row[field];
-                return value === undefined ? [] : [[field, value]];
-              }),
-            ),
-            id: row.id,
-          })),
+          items: items.map((row) => shownRow(shown, row)),
           nextCursor,
         };
       }),
@@ -315,7 +304,9 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
         run({ key, values: sent }) {
           const values = withDefaults(writable, sent);
           const refused = invalid(validateValues(writable, values, true));
-          return refused ? Effect.succeed(refused) : create.run({ key, values });
+          return refused
+            ? Effect.succeed(refused)
+            : Effect.map(create.run({ key, values }), shownSave(shown));
         },
       }),
     }),
@@ -326,7 +317,9 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
         output: SaveResult,
         run(input) {
           const refused = invalid(changeProblems(writable, input.changes));
-          return refused ? Effect.succeed(refused) : update.run(input);
+          return refused
+            ? Effect.succeed(refused)
+            : Effect.map(update.run(input), shownSave(shown));
         },
       }),
     }),

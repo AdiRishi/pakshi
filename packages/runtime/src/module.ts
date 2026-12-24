@@ -63,8 +63,9 @@ export interface ModuleHandlers<Permission extends string = string> {
   /**
    * Checks that stored data suits this release and returns the additive change to make.
    * The Runtime installs every module's migrations, then runs every check, and only then
-   * applies the changes the checks returned. `hides` is true
-   * when stored data may disappear from view, because this release has run here before.
+   * applies the changes the checks returned. `hides` is true when stored data may disappear from
+   * view, because this release has run here before. Whatever a release in `shown` shows has to stay
+   * even then, because people may have written it since. `shown` holds the module's options in each.
    * `live` holds the module's options in the release that visitors see now, if there is one.
    * `given` holds the full names of the settings that the operator sets with this deployment,
    * such as `PAKSHI_VAULT_TOKEN`, so a module can try a new key while the old one is still live.
@@ -72,6 +73,7 @@ export interface ModuleHandlers<Permission extends string = string> {
    */
   readonly prepare?: (release: {
     readonly hides: boolean;
+    readonly shown: readonly JsonObject[];
     readonly live: JsonObject | undefined;
     readonly given: readonly string[] | null;
   }) => Effect.Effect<Effect.Effect<void, Error>, Error>;
@@ -150,6 +152,11 @@ interface ModuleDefinition<
    * as an open payment. A release that drops the module is refused while there is any.
    */
   readonly unfinished?: string;
+  /**
+   * The options that a release without this module stands for. `prepare` then checks the stored
+   * data against them when a release drops the module. Without this, the data stays unchecked.
+   */
+  readonly whenDropped?: JsonObject;
   /** Runs once for each release in a Worker isolate, so it must not do any I/O. */
   readonly make: (
     options: Options,
@@ -198,6 +205,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly requiredFiles: string | null;
   readonly unfinished: string | null;
   readonly runtimeOnlySettings: boolean;
+  readonly whenDropped: JsonObject | null;
   readonly configure: (
     options: JsonObject,
   ) => Effect.Effect<ConfiguredModule<Handlers>, InvalidRelease>;
@@ -268,6 +276,7 @@ export function defineModule<
     requiredFiles: requiredFiles ?? null,
     unfinished: definition.unfinished ?? null,
     runtimeOnlySettings: definition.runtimeOnlySettings ?? false,
+    whenDropped: definition.whenDropped ?? null,
     configure: (input) =>
       decode(input).pipe(
         Effect.mapError(

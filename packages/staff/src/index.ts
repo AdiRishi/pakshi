@@ -38,6 +38,9 @@ export type {
   PageAction,
   PageEntry,
   PageQuery,
+  RecordChanges,
+  RecordRow,
+  RecordValues,
   Row,
   RowPage,
   SaveResult,
@@ -248,15 +251,52 @@ export interface JobSchedule {
 
 type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output };
 /** What a page can offer. Its entry says which of these this member may use. */
-type PageOperations = {
-  list: Declares<Studio.PageQuery, Studio.RowPage>;
+type PageOperations<
+  Listed extends Studio.Row = Studio.Row,
+  Added = Studio.CreateInput["values"],
+  Changed = Studio.UpdateInput["changes"],
+  Saved = { readonly row?: Studio.Row },
+> = {
+  list: Declares<Studio.PageQuery, Studio.RowPage<Listed>>;
   titles: Declares<Studio.TitlesQuery, readonly Studio.Title[]>;
-  create: Declares<Studio.CreateInput, Studio.SaveResult>;
-  update: Declares<Studio.UpdateInput, Studio.SaveResult>;
+  create: Declares<Studio.CreateInput<Added>, Studio.SaveResult<Saved>>;
+  update: Declares<Studio.UpdateInput<Changed>, Studio.SaveResult<Saved>>;
   delete: Declares<Studio.DeleteInput, Studio.DeleteResult>;
   [action: `run.${string}`]: Declares<Studio.ActionInput, Studio.ActionResult>;
 };
 type Page = { handlers?: { staff: PageOperations } };
+
+type RecordFields = Readonly<
+  Record<string, { readonly fields: Studio.PageEntry["fields"]; readonly internal?: boolean }>
+>;
+/** The part of a site's definition that says what its records hold. */
+export interface SiteDefinition {
+  readonly collections: RecordFields;
+}
+type Shown<C extends RecordFields> = {
+  [Name in keyof C & string]: C[Name] extends { internal: true } ? never : Name;
+}[keyof C & string];
+/** The names of a module's pages. Only the site's own collections are known in advance. */
+type PageName<C extends RecordFields, Module extends string> = Module extends "data"
+  ? Shown<C>
+  : string;
+type PageOf<C extends RecordFields, Module extends string, Name> = string extends keyof C
+  ? Page
+  : Module extends "data"
+    ? Name extends keyof C
+      ? RecordsPage<C[Name]["fields"]>
+      : never
+    : Page;
+type RecordsPage<F extends Studio.PageEntry["fields"]> = {
+  handlers?: {
+    staff: PageOperations<
+      Studio.RecordRow<F>,
+      Studio.RecordValues<F>,
+      Studio.RecordChanges<F>,
+      { readonly row: Studio.RecordRow<F> }
+    >;
+  };
+};
 type AuthModule = { handlers?: { staff: AuthOperations } };
 type CommerceModule = { handlers?: { staff: CommerceOperations } };
 type ContentModule = { handlers?: { staff: ContentOperations } };
@@ -305,9 +345,13 @@ type JobsModule = {
 
 /**
  * Calls the staff API. In a browser, the staff member's session goes along by itself. Outside
- * one, pass the operator's `Authorization` header.
+ * one, pass the operator's `Authorization` header. `createStaffClient<typeof config>` types the
+ * rows of the site's own collections.
  */
-export function createStaffClient(base: URL, headers: Readonly<Record<string, string>> = {}) {
+export function createStaffClient<Site extends SiteDefinition = SiteDefinition>(
+  base: URL,
+  headers: Readonly<Record<string, string>> = {},
+) {
   async function fetchStaff(path: string, method: string, body: string | FormData | null) {
     const response = await fetch(new URL(path, base), {
       credentials: "same-origin",
@@ -351,7 +395,10 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
       return url.href;
     },
     /** A page of any module, as in `staff.page("data", "bookings")("list", {})`. */
-    page: (module: string, page: string) => callModule<Page>(module, page),
+    page: <Module extends string, Name extends PageName<Site["collections"], Module>>(
+      module: Module,
+      page: Name,
+    ) => callModule<PageOf<Site["collections"], Module, Name>>(module, page),
     auth: callModule<AuthModule>("auth"),
     commerce: callModule<CommerceModule>("commerce"),
     content: callModule<ContentModule>("content"),
@@ -429,4 +476,6 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
   };
 }
 
-export type StaffClient = ReturnType<typeof createStaffClient>;
+export type StaffClient<Site extends SiteDefinition = SiteDefinition> = ReturnType<
+  typeof createStaffClient<Site>
+>;

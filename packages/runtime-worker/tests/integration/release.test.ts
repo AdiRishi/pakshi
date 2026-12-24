@@ -79,8 +79,8 @@ async function start() {
   }
   assert((await staff("/initialize", {})).ok);
   /** Prepares a release and makes it live, as a deployment does. */
-  async function deploy(config: JsonObject, deployment: number) {
-    const prepared = await staff("/schema/prepare", config);
+  async function deploy(config: JsonObject, deployment: number, change = "") {
+    const prepared = await staff("/schema/prepare" + change, config);
     const revision = await prepared.text();
     assert(prepared.ok, revision);
     const next = { version: "version-" + deployment, deployment, revision };
@@ -133,8 +133,75 @@ it("rejects a release that drops a stored value and accepts a rollback to a conf
   const refused = await staff("/schema/prepare", withCollections(changed));
   expect(refused.status).toBe(400);
   expect(await refused.text()).toContain("duration");
-  await deploy(withCollections(expanded), 4);
+  await deploy(withCollections(expanded), 4, "?rollback");
   expect(await offered()).toEqual({ ...calendar, collections: expanded });
+});
+
+/** A site whose published walks and own visits both have these optional fields. */
+const holding = (fields: JsonObject) => ({
+  modules: [
+    ...withCollections({ walks: { ...walks, fields: { title, ...fields } } }).modules,
+    {
+      id: "data",
+      runtime: "@pakshi/data-runtime",
+      options: {
+        collections: { visits: { fields: { name: { type: "text" }, ...fields } } },
+        published: [],
+      },
+    },
+  ],
+});
+const bare = holding({});
+const noted = holding({ note: { type: "text" } });
+
+it("lets only a rollback hide what people wrote, whichever definitions were live before", async () => {
+  const { staff, deploy } = await launch();
+  await deploy(noted, 2);
+  await deploy(bare, 3);
+  await deploy(noted, 4);
+  const visit = { key: "asha", values: { note: "Allergic to latex" } };
+  assert((await staff("/api/data/visits.create", visit)).ok);
+
+  const refused = await staff("/schema/prepare", bare);
+  expect(refused.status).toBe(400);
+  expect(await refused.text()).toContain("visits.note disappeared. Records with a value: 1.");
+  await deploy(bare, 5, "?rollback");
+  // The live release hides the value already, so new code for it can go out.
+  await deploy(bare, 6);
+});
+
+it("refuses to go forward past a rollback while a removed field has values again", async () => {
+  const { staff, form, deploy } = await launch();
+  const newest = holding({ other: { type: "text" } });
+  await deploy(bare, 2);
+  await deploy(noted, 3);
+  await deploy(newest, 4);
+  await deploy(noted, 5, "?rollback");
+  const draft = { ...(await form()), locale: "en" };
+  const saved = await (
+    await staff("/api/content/save", { ...draft, data: { note: "Allergic to latex" } })
+  ).json<Change>();
+  assert(saved.status === "saved");
+  const visit = { key: "asha", values: { note: "Allergic to latex" } };
+  const added = await staff("/api/data/visits.create", visit);
+  const { row } = await added.json<{ row: { id: string; version: string } }>();
+
+  const refusal = async () => {
+    const response = await staff("/schema/prepare?rollback", newest);
+    return `${response.status} ${await response.text()}`;
+  };
+  expect(await refusal()).toMatch(/^400 .*walks\.note disappeared/u);
+  // The first release never had the field, but its values still matter to the newest one.
+  await deploy(bare, 6, "?rollback");
+  expect(await refusal()).toMatch(/^400 .*walks\.note disappeared/u);
+
+  await deploy(noted, 7);
+  const { id, version } = saved.draft;
+  await staff("/api/content/save", { ...draft, id, version, data: { note: null } });
+  expect(await refusal()).toMatch(/^400 .*visits\.note disappeared/u);
+  const cleared = { id: row.id, version: row.version, changes: { note: null } };
+  assert((await staff("/api/data/visits.update", cleared)).ok);
+  await deploy(newest, 8);
 });
 
 const bookings = (rules: JsonObject = {}) => ({
@@ -210,7 +277,7 @@ it("keeps the live release's unique rule while another Runtime version starts", 
 it("lets a managed host return to a release that ran, but not to one it only prepared", async () => {
   const { managed } = await launch();
   const prepare = (live: string | undefined, collections: JsonObject) =>
-    managed(live, "/schema/prepare", withCollections(collections));
+    managed(live, "/schema/prepare?rollback", withCollections(collections));
   const note = { type: "text" } as const;
   const abandoned = { walks: { ...walks, fields: { title, note } } };
   expect((await prepare(undefined, abandoned)).status).toBe(200);

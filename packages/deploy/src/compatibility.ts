@@ -11,15 +11,18 @@ export function checkCompatibility(current: ReleaseBuild, next: ReleaseBuild) {
   }
 }
 
-/** Has the Runtime check, migrate for and save this release. Returns its ID. */
+/**
+ * Has the Runtime check, migrate for and save this release. Returns its ID. Only a rollback may
+ * hide values that the live release shows.
+ */
 export async function prepareRelease(
   send: typeof fetch,
   staff: string,
   headers: Record<string, string>,
-  build: ReleaseBuild,
+  { build, rollback }: { build: ReleaseBuild; rollback: boolean },
 ) {
   const { id, definition } = await releaseId(build.config);
-  const response = await send(new URL("schema/prepare", staff), {
+  const response = await send(new URL("schema/prepare" + (rollback ? "?rollback" : ""), staff), {
     method: "POST",
     headers,
     body: definition,

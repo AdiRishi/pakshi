@@ -197,3 +197,53 @@ export async function approveOldest({ workflows }: StaffClient, before?: string)
   await workflows.signal(run.id, { payload: { approved: true } });
   return workflows.signal(run.id, { type: "staff-decision", payload: { approved: true } });
 }
+
+interface Clinic {
+  readonly collections: {
+    readonly dentists: { readonly fields: { readonly name: { type: "text"; required: true } } };
+    readonly appointments: {
+      readonly fields: {
+        readonly patient: { type: "text"; required: true };
+        readonly startsAt: { type: "datetime"; required: true };
+        readonly dentist: { type: "reference"; collection: "dentists" };
+        readonly note: { type: "text" };
+        readonly status: {
+          type: "select";
+          options: readonly ["booked", "cancelled"];
+          required: true;
+          readOnly: true;
+          default: "booked";
+        };
+        readonly key: { type: "text"; internal: true };
+      };
+    };
+    readonly bookedTimes: { readonly internal: true; readonly fields: {} };
+  };
+}
+
+export async function book(staff: StaffClient<Clinic>, dentist: string) {
+  const appointments = staff.page("data", "appointments");
+  const values = { patient: "Asha", startsAt: "2027-03-01T09:00:00.000Z", dentist };
+  const added = await appointments("create", { key: "first-call", values });
+  if (added.status !== "saved") return added.status;
+  const { id, version, note, startsAt } = added.row;
+  const moment: string = startsAt;
+  const text: string | undefined = note;
+  await appointments("update", { id, version, changes: { note: null } });
+  const { items } = await appointments("list", { where: { status: "booked" } });
+  const chosen: (string | null)[] = items.map((row) => row.dentist);
+  const states: ("booked" | "cancelled")[] = items.map(({ status }) => status);
+
+  // @ts-expect-error A new appointment needs a time.
+  await appointments("create", { key: "second-call", values: { patient: "Asha" } });
+  // @ts-expect-error Only the site's code changes the status.
+  await appointments("update", { id, version, changes: { status: "cancelled" } });
+  // @ts-expect-error Staff never see the key.
+  items.map(({ key }) => key);
+  // @ts-expect-error The site has no such records.
+  staff.page("data", "patients");
+  // @ts-expect-error Staff cannot see these records.
+  staff.page("data", "bookedTimes");
+  await staff.page("kennel", "dogs")("list", {});
+  return { moment, text, chosen, states };
+}

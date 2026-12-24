@@ -32,12 +32,15 @@ export function isOwnModule({ runtime }: Module) {
   return runtime.startsWith("@pakshi/");
 }
 
+/** The project does not have the module's code. A host can still supply it. */
+export class MissingModule extends Error {}
+
 function projectModule({ id, runtime }: Module, project: string) {
   if (runtime.startsWith(".")) return resolve(project, runtime);
   try {
     return createRequire(resolve(project, "package.json")).resolve(runtime);
   } catch (cause) {
-    throw new Error(`Install ${runtime} in this project. It implements the ${id} module.`, {
+    throw new MissingModule(`Install ${runtime} in this project. It implements the ${id} module.`, {
       cause,
     });
   }

@@ -1,4 +1,11 @@
-import { Database, defineModule, InvalidRelease, operation, Site } from "@pakshi/runtime";
+import {
+  Database,
+  defineModule,
+  InvalidRelease,
+  operation,
+  Site,
+  type JsonObject,
+} from "@pakshi/runtime";
 import { prepareSchema, settleSchema } from "@repo/collections";
 import { PublishedEntries } from "@repo/content-contract";
 import {
@@ -27,6 +34,8 @@ export default defineModule({
   name: "data",
   options: DataOptions,
   migrations,
+  // A site that deletes its last collection no longer has this module.
+  whenDropped: { collections: {}, published: [] },
   permissions: {
     manage: {
       label: { en: "Manage records", fr: "Gérer les dossiers" },
@@ -73,11 +82,14 @@ export default defineModule({
     const list = (input: ListInput) => listRecords(database, tables, input, published);
 
     return {
-      prepare({ hides, live }) {
-        const running = Option.map(Schema.decodeUnknownOption(DataOptions)(live), openTables);
+      prepare({ hides, live, shown }) {
+        const read = (earlier: JsonObject | undefined) =>
+          Option.toArray(Option.map(Schema.decodeUnknownOption(DataOptions)(earlier), openTables));
+        const [running] = read(live);
         return prepareSchema(database, tables, layout(tables), {
           hides,
-          live: Option.getOrUndefined(running),
+          live: running,
+          shown: shown.flatMap(read),
         });
       },
       settle: Effect.fnUntraced(function* () {

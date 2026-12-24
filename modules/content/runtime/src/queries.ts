@@ -11,13 +11,13 @@ import {
 } from "@repo/collections";
 import type { ContentOptions, Entry, Page, PublishedEntries, Query } from "@repo/content-contract";
 import { titleField, type Value } from "@repo/fields";
-import { and, eq, exists, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, notExists, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { isLive, type Live, type LiveTables } from "./tables.js";
-import { fromLive, liveValues, requiredDefaults } from "./values.js";
+import { isLive, revisions, type Live, type LiveTables } from "./tables.js";
+import { fromLive, liveValues, requiredDefaults, storedName } from "./values.js";
 
 type Row = Live["table"]["$inferSelect"];
 
@@ -266,22 +266,57 @@ export function openQueries(
     titles: Effect.fnUntraced(function* (collection, choice) {
       const target = yield* find(collection);
       const { table, columns, fields } = target;
-      const named = columns.get(titleField(fields) ?? "");
+      const name = titleField(fields) ?? "";
+      const named = columns.get(name);
       const title = named
         ? sql<string>`coalesce(${orDefault(named.column, named.fallback)}, '')`
         : sql<string>`''`;
-      const chosen =
-        "ids" in choice
-          ? sql`${table._entry} IN ${valuesOf(choice.ids)}`
-          : sql`instr(lower(${title}), lower(${choice.search})) > 0`;
-      return yield* run(
+      if ("search" in choice)
+        return yield* run(
+          db
+            .select({ id: table._entry, title })
+            .from(table)
+            .where(
+              and(
+                sql`instr(lower(${title}), lower(${choice.search})) > 0`,
+                visible(target, table, [defaultLocale]),
+              ),
+            )
+            .orderBy(title, table._entry)
+            .limit(50),
+        );
+      const last = alias(revisions, "last");
+      const key = named ? storedName(name, named.field) : "";
+      const before = db
+        .select({ title: sql`last.data ->> ${key}` })
+        .from(last)
+        .where(
+          and(
+            eq(last.entry, table._entry),
+            eq(last.locale, table._locale),
+            eq(last.action, "publish"),
+          ),
+        )
+        .orderBy(desc(last.createdAt))
+        .limit(1);
+      const rows = yield* run(
         db
-          .select({ id: table._entry, title })
+          .select({
+            id: table._entry,
+            title:
+              sql<string>`CASE ${table._withdrawn} WHEN 0 THEN ${title} ELSE coalesce((${before}), '') END`.as(
+                "title",
+              ),
+            withdrawn: table._withdrawn,
+          })
           .from(table)
-          .where(and(chosen, visible(target, table, [defaultLocale])))
-          .orderBy(title, table._entry)
+          .where(
+            and(sql`${table._entry} IN ${valuesOf(choice.ids)}`, eq(table._locale, defaultLocale)),
+          )
+          .orderBy(sql`title`, table._entry)
           .limit(50),
       );
+      return rows.map(({ withdrawn, ...found }) => (withdrawn ? { ...found, withdrawn } : found));
     }),
   };
 
