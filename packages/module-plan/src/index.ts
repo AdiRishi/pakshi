@@ -1,4 +1,5 @@
 import { SiteOptions } from "@repo/site-callbacks";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
 import { BuiltinConfig, builtinNames, BuiltinSettings, validateBuiltins } from "./builtin.ts";
@@ -14,15 +15,30 @@ const Module = Schema.Struct({
 });
 export type Module = typeof Module.Type;
 
+type Settings = Module | (typeof BuiltinSettings)["Type"];
+
 /** What `pakshi.config.ts` declares, without its functions. */
-export const SiteConfig = Schema.Struct({
-  modules: Schema.Record(
-    Schema.NonEmptyString,
-    Schema.Union([Module, ...BuiltinSettings.members]),
-  ).check(Schema.isMinProperties(1)),
-  site: Schema.optionalKey(SiteOptions),
-});
-export type SiteConfig = typeof SiteConfig.Type;
+export interface SiteConfig {
+  readonly modules: Readonly<Record<string, Settings>>;
+  readonly site?: SiteOptions;
+}
+
+interface Declared {
+  readonly modules: Readonly<Record<string, object>>;
+  readonly site?: object;
+}
+
+/** Reads each module by the shape it claims, so an error names only the values that are wrong. */
+export function readSite(declared: Declared): SiteConfig {
+  const modules = Record.map(declared.modules, (module) =>
+    "runtime" in module ? Module : BuiltinSettings,
+  );
+  const Site = Schema.Struct({
+    modules: Schema.Struct(modules),
+    site: Schema.optionalKey(SiteOptions),
+  });
+  return Schema.decodeUnknownSync(Site, { errors: "all", onExcessProperty: "error" })(declared);
+}
 
 /** Everything a release tells the Runtime. It is saved with the release and never edited. */
 export const RuntimeConfig = Schema.Struct({
@@ -44,7 +60,7 @@ export function validateModules(config: RuntimeConfig) {
 export function planModules({ modules, site }: SiteConfig): RuntimeConfig {
   const names = new Set<string>();
   const generic: Module[] = [];
-  const builtin: [string, (typeof BuiltinSettings)["Type"]][] = [];
+  const builtin: [string, Settings][] = [];
   for (const module of Object.values(modules)) {
     if (names.has(module.id)) throw new Error(`Add the ${module.id} module only once.`);
     names.add(module.id);

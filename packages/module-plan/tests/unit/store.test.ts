@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { planModules, type SiteConfig } from "@repo/module-plan";
+import { planModules, readSite, type SiteConfig } from "@repo/module-plan";
 
 const offer = { title: "Harbour Loop", amount: 800, currency: "GBP", taxClass: "standard" };
 const recording = { ...offer, fulfilment: { kind: "access", resource: "harbour-loop" } } as const;
@@ -85,4 +85,15 @@ for (const [mistake, modules, message] of refused) {
 
 await test("a site with Commerce needs no offers", () => {
   assert.ok(planModules({ modules: { orders, commerce, checkout: selling({}) } }).commerce);
+});
+
+await test("a settings error names every wrong value and nothing else", () => {
+  const checkout = selling({ "printed-map": { ...map, amount: 8.5 } });
+  const places = { id: "Places!", runtime: "@example/places", options: {} };
+  assert.throws(() => readSite({ modules: { orders, checkout, places } }), {
+    message: `Expected an integer
+  at ["modules"]["checkout"]["offers"]["printed-map"]["amount"]
+Expected a string matching the RegExp ^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$
+  at ["modules"]["places"]["id"]`,
+  });
 });
