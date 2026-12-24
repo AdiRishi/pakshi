@@ -269,7 +269,6 @@ export default defineModule({
           name: "delete-old-baskets",
           cron: "0 3 * * *",
           timeZone: "UTC",
-          runInPreviews: true,
           run: () => forget,
         },
       ],

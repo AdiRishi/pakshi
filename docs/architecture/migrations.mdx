@@ -5,21 +5,19 @@ description: "Site authors change collections independently of Runtime upgrades.
 
 Adding an optional distance to each walk changes the site's schema. Upgrading the Auth module changes Pakshi's tables. The site author must be able to ship the field without waiting for a Pakshi upgrade, and the operator must be able to upgrade Pakshi without rebuilding the site.
 
-## Track three versions
+## What changes on its own
 
-The deployment plan tracks three independent versions for each environment.
+- **The site's collections and fields.** The site author changes them, and they go live with a release.
+- **The Runtime.** This is Pakshi's own code with the migrations of its modules. It comes from the CLI that deploys the site.
+- **The SDK contract.** Each build names the contract between the site and the Runtime that it was made for. There is one so far, `modules-v2`.
 
-- **The site's schema revision.** This is the set of collections and fields that the site currently uses. The site author controls it.
-- **The SDK contract.** This is the version of the SDK operations that the site was built against. A newer Runtime can keep supporting an older contract, so a site doesn't have to be rebuilt for every Pakshi upgrade.
-- **The Runtime version.** This is the exact Pakshi code and module migrations installed in the environment.
-
-The publisher prepares each plan against the environment's current [deployment number](/glossary#projects-and-releases). If another deployment changes that number, the publisher must recalculate the plan before applying it.
+Each deployment gets a new [deployment number](/glossary#projects-and-releases). If another deployment has gone out in the meantime, the older one stops.
 
 ## During development, change the local database freely
 
-An agent might change a collection hundreds of times while building a feature. That must not produce hundreds of production migrations.
+An agent might change a collection hundreds of times while building a feature. None of that reaches a live site before a release.
 
-Locally, the Runtime applies simple additions straight away. When a field disappears from the code, it keeps the stored values, because the author may bring the field back. If a change cannot be applied to the existing local data, it offers a fresh database with sample data. An invalid edit must never damage the last working local database.
+Locally, the Runtime applies simple additions straight away. When a field disappears from the code, it keeps the stored values, because the author may bring the field back. If a change doesn't suit the local data, the terminal says why, and the last working configuration keeps running. The data stays as it was.
 
 ### What you can change in a local run
 
@@ -54,11 +52,7 @@ The Runtime checks the stored records before a rollback too. It refuses a releas
 
 If a collection or storage key disappears and the requested schema is unknown, the publisher and the Runtime stop the release. This also applies when you add Content or Records back after removing the module. To change only the text staff see in Studio, edit the label.
 
-At release time, only the difference between the deployed schema and the final version matters. A field that was added and removed during development never reaches production. Any data transformations the author wrote since the last release still have to run, in order, because comparing the two schemas does not reveal them.
-
-Release checks exercise a clean installation and an upgrade from the deployed version using realistic sample data. The upgrade test continues to save records with the old code to expose incompatibilities during rollout.
-
-The project's source includes a snapshot of the deployed schema and the author's transformations. Together these are the site's migrations.
+At release time, only the difference between the deployed schema and the final version matters. A field that was added and removed during development never reaches production. The Runtime works out the difference from the release that is live. A site has no migration files. To change stored values, write [a workflow](#fill-a-new-field-on-a-live-site).
 
 ## Ask before guessing at a rename
 
@@ -74,14 +68,7 @@ While redesigning the calendar, the new agent adds a distance field and renames 
 
 This might be a rename, or it might be one field removed and an unrelated one added. The code alone does not say which. A wrong guess could hide 286 meeting points, including the correction to Harbour Loop.
 
-```text title="Schema changes for Weekend Walks"
-Walks, 286 records
-  distanceKm      New optional field
-  meetingPoint    Removed field with 286 stored values
-  startLocation   New field
-```
-
-Existing walks can omit `distanceKm`, so that addition needs no decision. The publisher stops before the new calendar goes live and names the missing key.
+Existing walks can omit `distanceKm`, so that addition needs no decision. The deployment stops before the new calendar goes live and names the missing key.
 
 ```text title="Release check"
 walks.meeting_point disappeared. Records with a value: 286. If you
@@ -112,11 +99,11 @@ A live site can't drop a field while records still have a value for it. In a col
 
 In a collection with `publishing: true`, a field can't be `internal`. Keep it with `readOnly: true` until it is empty.
 
-Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
+Removing a field, or disabling a module, only hides its data. Pakshi has no command that deletes a column or a table.
 
 ### Check physical limits before deployment
 
-[D1 limits each table to 100 columns](https://developers.cloudflare.com/d1/platform/limits/). Pakshi stops at 95 and names the table, because the same D1 limit applies to the values in one query. A field hidden from the SDK still counts if its column remains in storage. The migration planner checks the physical schema at each step, including system columns, retired fields, and old and new representations that must coexist. If a step would exceed the limit, it blocks the release and identifies the table. The operator must plan any cleanup separately.
+[D1 limits each table to 100 columns](https://developers.cloudflare.com/d1/platform/limits/). Pakshi stops at 95 and names the table, because the same D1 limit applies to the values in one query. System columns count, and so does a field that is hidden or removed, because its column stays in the table.
 
 ## Fill a new field on a live site
 
@@ -211,11 +198,10 @@ Never edit a migration after it has run somewhere. Fix a mistake with a new migr
 
 ## Upgrade Pakshi itself
 
-An ordinary site deployment must never move the site to a new major version of Pakshi. The operator has to choose that.
+A deployment installs the Runtime of the CLI that runs it. To upgrade, [install a newer CLI in the project and deploy](/operations/releases#install-a-newer-version-of-pakshi). `pakshi publish <build-id>` does the same and keeps the site's own build unchanged. On Pakshi Cloud, the Runtime comes from the installation. Its operator updates that, and each site gets the new Runtime with its next deployment.
 
-A new Runtime can change its internal tables and still answer calls from sites built with the previous SDK. Each major release states how long that support lasts. If a new Runtime cannot support a site, block the upgrade and name what is in the way, such as an old SDK contract, a running workflow, or an intermediate version that has to be installed first.
+A new Runtime can change its own tables, and it has to keep answering the live site until its pages are replaced. A module can also refuse the options of an older release. The CLI starts the new Runtime with the live release first, and stops with the reason if that fails. [Keep existing sites working](/contributing/development#keep-existing-sites-working) has the rules for a new version of Pakshi.
 
-- **Standalone.** The operator [installs a newer CLI and deploys](/operations/releases#install-a-newer-version-of-pakshi). `pakshi publish <build-id>` keeps the site's own code unchanged. The CLI needs no connection to Pakshi Cloud.
-- **Managed.** Pakshi Cloud upgrades environments in small groups. It can pause one site without holding up the rest, and it stops the rollout if failures repeat. Pakshi Cloud's own database for projects and accounts has a separate history. The [EmDash fleet tooling proposal](https://github.com/emdash-cms/emdash/blob/main/proposals/fleet-tooling.md) is a reference for coordinating upgrades across independently deployed sites.
+On 25 December 2026 we moved a live site to a next version that we had made for the purpose. It had an open workflow run, and something requested a page the whole time. None of 122 requests failed, the run finished, and a rollback to the old build worked. The old CLI then stopped without harm.
 
 [Rolling back a release](/operations/releases#roll-back) changes the code and leaves the data as it is. That is why a migration has to work with every release you might roll back to, unless you have planned a cutover.

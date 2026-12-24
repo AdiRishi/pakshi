@@ -46,7 +46,7 @@ const checkout = await site.checkout.start({
 
 Selecting `harbour-audio` tells TypeScript that this offer needs a recipient. If the agent leaves out `recipient`, the editor can suggest `site.auth.requireUser()`. Checkout still verifies the session and saves the recipient before contacting the payment provider.
 
-The club connects its merchant account privately. In a preview the same button opens a simulated checkout. For a live purchase the [payment adapter](/capabilities/payments) supplies either a hosted payment page or the details for an embedded payment form. The club can switch to another provider that supports the same offer without changing the server function.
+The club connects its merchant account privately. On a test site, the same button opens a simulated checkout. For a live purchase the [payment adapter](/capabilities/payments) supplies either a hosted payment page or the details for an embedded payment form. The club can switch to another provider that supports the same offer without changing the server function.
 
 If the Runtime never receives the provider's reply, Checkout can return `pending`. The site shows **Checking payment** and keeps the same purchase ID. Opening a second checkout could charge the listener twice.
 
@@ -153,13 +153,9 @@ Only when visitors want to buy a map and the audio together does the club need a
 
 ## A different agent takes over
 
-By the next season, the original developer has left. The club asks a new agent to redesign the calendar and add an optional distance to each walk. On Pakshi Cloud, an authorised developer can retrieve the exact source snapshot associated with the live build.
+By the next season, the original developer has left. The club asks a new agent to redesign the calendar and add an optional distance to each walk. The live build contains its own source. Anyone with access to the club's Cloudflare account can [get it back](/operations/ownership#get-the-source-of-a-standalone-site).
 
-```sh
-pakshi pull weekend-walks
-```
-
-The new agent finds the lockfile, project instructions, and migrations in the recovered source. The [release check](/architecture/migrations#ask-before-guessing-at-a-rename) catches a change that would hide the meeting points staff have already entered. A standalone team supplies the same files from its own repository.
+The new agent finds the lockfile and the project instructions in the recovered source. The [release check](/architecture/migrations#ask-before-guessing-at-a-rename) catches a change that would hide the meeting points staff have already entered.
 
 After the redesign, Harbour Loop must still start at the clock tower. The group must still see Friday's booking. The listener must still have access and find the same two stops in the journal. If the club rolls back the calendar, today's map orders must survive.
 

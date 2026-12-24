@@ -23,19 +23,6 @@ Check the staff inboxes to confirm where submissions actually went. If uploaded 
 
 **One site can't hurt another.** Give one project code that loops, throws, answers slowly and fills its queue. The pages and jobs of the other project must stay as fast as before.
 
-## Before opening previews
-
-- A preview cannot reach production through the network or through a private binding. Check this for scheduled jobs and workflows as well as for pages.
-- Previews stop when they expire or are revoked, and their temporary data is deleted.
-- If someone claims a project at the same moment it expires, the project is either completely saved or completely deleted.
-- Limits on storage, builds, and computing time work. When one project reaches its limit, other projects carry on normally.
-
-## Before caching public pages
-
-Cache the public calendar, then open it as an editor, a signed-in walker, and a visitor to a different project. None of them may see another person's version.
-
-Next, correct a meeting point and withdraw a walk. Check the Runtime immediately after commit, then confirm that [the caching entrypoint](/capabilities/content#refresh-pages-after-publishing) clears both pages and their underlying data. Simulate a missed purge and verify that expiry removes the stale content. A route that requires immediate withdrawal must bypass shared caching.
-
 ## Before promising speed or cost
 
 Measure complete requests from India, Mauritius, and the UK. Test a page with many images and scripts, a library that checks access for a list of audio walks, and a checkout with a discount hook. For each, record the following.
@@ -47,7 +34,7 @@ Measure complete requests from India, Mauritius, and the UK. Test a page with ma
 
 Include the shared dispatcher in the cost, because on managed hosting it runs even for an image that never reaches the Site Worker.
 
-If pages are slow, use list operations and improve the queries before moving any Workers. When testing [Smart Placement](/operations/hosting#placement-and-identity), verify that the gateway selects the Runtime before the remote call and that isolation holds when the destination receives an empty `ctx.props`.
+If pages are slow, use list operations and improve the queries before moving any Workers.
 
 ## Before accepting live payments
 
@@ -82,7 +69,7 @@ Still unproven: a real charge, a move between two real Stripe accounts, and a ke
 
 ## Before rolling out an upgrade
 
-Take a site that uses the previous version of the SDK and has a workflow in progress. Upgrade the Runtime first and then the site. Repeat with a second site in the opposite order.
+Take a deployed site that was made with the previous version of Pakshi and has a workflow in progress. Upgrade the CLI in it, deploy, and roll back. Then get its source with `pakshi pull`.
 
 During a data migration, stop the job partway through and edit one of the records before resuming it. The edit, the running workflow, and all earlier bookings must survive. If the upgrade is incompatible, it must stop before it goes live.
 
@@ -106,7 +93,7 @@ A site can't fake a visitor's address at another site. In the same zone, its req
 
 The next test connected temporary subdomains in the host account to standalone and managed Weekend Walks installations. The managed project required a new TXT proof and denied anonymous access. On each domain the test retried an enquiry with the original guest cookie and key, received the same receipt, then checked acceptance and simulated delivery through the operator. Both bindings and the TXT proof were removed.
 
-Both installations exported D1 and private R2 images. The restored directories matched the archives byte for byte. Each recovered database contained one submission and one notification record. External SaaS domains, production email delivery, in-place recovery, payment hooks, anonymous previews and fleet costs still need live verification.
+Both installations exported D1 and private R2 images. The restored directories matched the archives byte for byte. Each recovered database contained one submission and one notification record. External SaaS domains, production email delivery, in-place recovery, payment hooks and fleet costs still need live verification.
 
 ### Collection changes and rollback
 

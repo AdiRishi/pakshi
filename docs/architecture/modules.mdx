@@ -49,7 +49,7 @@ The site author selects modules in code. Each operation declares the capabilitie
 | [Payments](/capabilities/payments) | Checkout, quotes, payment attempts, and verification | The offer determines the fulfilment modules and provider capabilities required. A live site also needs a provider's module, such as Stripe. |
 | Access | Grants, access checks and support references | Auth and Customers. A purchase or a membership can supply a grant for the same customer. |
 | Orders | The order and the agreed terms for physical goods | A guest order needs no site login. |
-| Subscriptions | Billing agreements and paid periods | Renewals require recurring billing through Payments. Plans that grant access use Access. |
+| Subscriptions | Prepaid passes and their paid periods | Customers and Access. A visitor pays for each period through Payments. Nothing renews by itself. |
 | [Commerce](/capabilities/checkout#sell-a-cart) | Catalogue, prices, stock, carts, and shipping | A storefront uses Payments for checkout and Orders for physical goods. |
 
 The [audio walk](/audio-walks) combines Payments and Access. The club uses Auth and Customers to identify the listener. It can add Subscriptions without Commerce, then add Commerce when people want to order a map and an audio walk together.
@@ -215,7 +215,7 @@ A label is text, or text in several languages, such as `{ en: "Seats", fr: "Plac
 
 `group("activity", { label: "Activity" }, [...])` puts several pages under one heading. Modules that use the same group name share it. Studio's navigation follows `pakshi.config.ts` from top to bottom, and staff land on the first entry they may use. A page that you add to **Activity** comes after Jobs and Workflows.
 
-**If a page isn't enough,** build your own screen on the staff API. `POST /api/studio/entries` returns the pages and operations that the signed-in member may use, and [`@pakshi/staff`](/capabilities/identity#staff-use-a-separate-api) calls them. A module can't add React code to Studio, because a script there could act as the member. `screen("/inbox", { ... })` only opens screens that Studio itself ships.
+**A module can't add React code to Studio,** because a script there could act as the member. `screen("/inbox", { ... })` only opens screens that Studio itself ships. A script or a server of your own can call the same operations with [`@pakshi/staff`](/capabilities/identity#staff-actions-in-site-code) and the operator's header. `POST /api/studio/entries` lists them.
 
 The Runtime checks an operation's input against its schema and refuses properties that the schema does not have. The answer has one line for each wrong property and lists the accepted ones, as in `city: Unknown property. Accepted: town.` A handler that receives the whole request can check what it reads the same way with `decodeInput(schema)`.
 
@@ -304,7 +304,7 @@ Some helpers, such as `requireUser()`, stop the current action if the visitor is
 The host performs these steps when it prepares a deployment.
 
 1. **Check the configuration.** Find duplicate names, circular dependencies, invalid settings, and missing dependencies.
-2. **Match every requirement to something that can meet it.** Check the actual account and not only the type of provider. Subscriptions need recurring billing, and a merchant account that accepts one-off payments may not support that.
+2. **Try the settings that came with the release.** Payments, for example, asks each provider whether the new key works and which account it belongs to.
 3. **Assemble the Runtime** from the selected modules and adapters.
 
 The Runtime's code decides which modules exist. Each release's saved configuration decides what they do. Preparing a release checks the whole configuration, applies additive changes, and saves it under the hash of its contents. A saved release never changes, so the Runtime builds its modules once and reuses them.
@@ -373,18 +373,14 @@ Anyone must be able to write a module or adapter with the same public tools that
 
 Modules can also call back into the site in two ways. A [hook](/capabilities/checkout#apply-a-custom-discount) asks the site a question during an operation, such as whether the group qualifies for a discount. An [event](/architecture/execution#follow-one-delivery) reports something that has already happened, such as a verified payment. An event handler cannot prevent or undo what it reports. Each module decides which hooks and events it offers.
 
-Code that runs in the Runtime has access to everything the Runtime holds, so it has to be trusted. In standalone hosting, the operator decides which modules to install and pins their versions. Pakshi Cloud only runs versions from its own reviewed list. A site can request one of those by name, but it can never upload code into the Runtime.
-
-<Callout type="info" title="Not built yet">
-  Nobody can submit a module for that list. The first version of Pakshi Cloud will run only Pakshi's own modules, and refuse a site with any other before it uploads.
-</Callout>
+Code that runs in the Runtime has access to everything the Runtime holds, so it has to be trusted. In standalone hosting, the operator decides which modules to install and pins their versions. Pakshi Cloud runs only Pakshi's own modules, and refuses a site with any other before it uploads anything.
 
 ## Install an independent module
 
 1. The site package calls `defineSiteModule` from `pakshi`. It gives the module's permanent `id`, the package that implements it in the Runtime, the JSON options, and a typed client. Installing it does not install Effect.
 2. The Runtime package exports the result of `defineModule`. The two halves share the same `id` and `name`.
 3. In a standalone project, add both packages to `package.json`. The CLI bundles the Runtime half of each module the site selects, with one shared copy of Effect, Drizzle and `@pakshi/runtime`.
-4. An operator who hosts other people's sites sets `PAKSHI_CATALOGUE` to a JSON file that maps each approved module ID to its trusted file, such as `{ "reservations": "./src/runtime.ts" }`. Only those modules can then run. The operator of a Pakshi Cloud installation lists them in a `modules.json` of its own.
+4. An operator who hosts other people's sites sets `PAKSHI_CATALOGUE` to a JSON file that maps each approved module ID to its trusted file, such as `{ "reservations": "./src/runtime.ts" }`. Only those modules can then run.
 
 Before it deploys a Runtime with independent modules, the CLI starts it once against temporary storage. A module that cannot load stops the deployment. On standalone hosting, deploying the site again installs a new module with the release that uses it.
 

@@ -3,9 +3,9 @@ title: "Build, publish, and roll back"
 description: "The publisher deploys the exact build a team selects. A rollback restores compatible site code while preserving production data."
 ---
 
-The club reviews the [redesigned calendar](/audio-walks#a-different-agent-takes-over) in build 42. The agent then changes the layout and the preview link advances to build 43. Publishing build 42 must still deploy the files the team reviewed. If those files have expired, the publisher must stop and request a new review.
+The club reviews the [redesigned calendar](/audio-walks#a-different-agent-takes-over) in build 42. The agent then changes the layout and makes build 43. Publishing build 42 must still deploy the files that the team reviewed.
 
-Review is optional. An authorised caller can also deploy directly.
+Review is optional. Anyone who may deploy can also deploy directly.
 
 ## Source, build, and deployment number
 
@@ -17,21 +17,13 @@ A rollback reuses a build but always gets a new deployment number.
 | Build ID | The compiled code, the browser files, and the manifest | Which environment it runs in, and which providers are connected |
 | Deployment number | One switch of one environment to a particular build and Runtime | Content edits, submissions, and purchases |
 
-The deployment number goes up with every switch, including rollbacks. The publisher uses it to reject stale plans. Suppose a deployment job starts while build 42 is live and then crashes. Build 43 goes out, and is rolled back to 42. If the old job now restarts, the live build matches what it expects, but the deployment number does not, so the job stops.
+The deployment number goes up with every switch, including rollbacks. A deployment that was paused uses it to notice that it is too old. Suppose a deployment starts while build 42 is live and then sleeps on a closed laptop. Build 43 goes out, and is rolled back to 42. If the first deployment now wakes up, the live build matches what it expects, but the deployment number does not, so it stops.
 
-## Build once, in any of three places
+## Build once and deploy it
 
-| Where the build runs | How to deploy it |
-| --- | --- |
-| On the developer's machine | `pakshi deploy` builds the site and submits the result. |
-| In the team's own CI | `pakshi deploy --prebuilt` submits a build that already exists. |
-| In Pakshi Cloud's CI | Pushing to the project's repository starts a build. |
-
-All three produce the same format, and each can go to a preview or to production. `pakshi publish <build-id>` releases a saved build exactly as it is. It never compiles the site again, because a second build could produce something that nobody reviewed.
+`pakshi deploy` builds the site and submits the result, on a developer's machine or in the team's own CI. `pakshi deploy --prebuilt` submits the last build of the folder. `pakshi publish <build-id>` releases a saved build exactly as it is. It never compiles the site again, because a second build could produce something that nobody reviewed.
 
 The same source and lockfile give the same build ID in any folder. Every template adds the `pakshi()` plugin from `pakshi/vite` to `vite.config.ts` for this. Without it, the build contains the folder's full path.
-
-For managed projects, the builder captures a source snapshot with each build, including eligible uncommitted files from a developer's machine. A prebuilt upload must include the snapshot captured by that build job. Pakshi Cloud records who supplied it so [another agent can recover the source](/operations/ownership#recover-the-source-for-a-new-agent). Matching file checksums cannot prove that an uploaded build came from the supplied source.
 
 Keep site code in `src/` or `lib/`. The CLI also saves the project configuration, lockfile, instructions, and eligible files under `public/`, `migrations/`, `tests/`, and `scripts/`. For local distributions it includes the Pakshi archives in `pakshi-packages/`. Keep secrets outside those directories. Git ignore rules do not determine what the CLI saves. The build lists the files it leaves out, except hidden and generated ones.
 
@@ -41,17 +33,15 @@ After compiling, the CLI checks the TypeScript project's file list and the depen
 
 Standalone teams keep their source in their own systems. Each deployment saves its sealed build in the site's private R2 bucket, so a [rollback](#roll-back) works from any checkout. The build contains its source, so another developer can [get the source of the live site](/operations/ownership#get-the-source-of-a-standalone-site).
 
-The manifest lists the source revision, a checksum for each file, the build tools, the compatibility settings, the SDK contract, the modules, the event handlers, the workflow versions, and the schema changes.
+The manifest lists a checksum for each file, the compatibility date, the SDK contract, the modules with their options, the event handlers, the workflow versions, and the names and types of the site's own settings.
 
-The Runtime supplies settings that differ between environments. If a value is compiled into the browser files or into a prerendered page, it cannot change without a new build. A test key in a preview build would then end up in production.
+The Runtime supplies settings that differ between environments. If a value is compiled into the browser files or into a prerendered page, it cannot change without a new build. A test key in one build would then end up in production.
 
 ## Do not trust the build
 
 Installing packages and running build plugins executes code that Pakshi did not write. Whatever comes out of a build may have been tampered with.
 
-Pakshi Cloud therefore separates two jobs. The **builder** runs in isolation and has no deployment credentials. The **publisher** has the credentials, and never runs the site's build scripts or configuration. The publisher checks the uploaded files and decides for itself which database, Runtime, and secrets the site is connected to. If a build asks for a particular database or for another site's Runtime, the publisher rejects it.
-
-Both hosts use the same release procedure. The standalone CLI runs it with the operator's own Cloudflare access. On Pakshi Cloud, [a container for each project](/operations/hosting#where-a-customers-deployment-runs) runs it.
+A build therefore can't choose what it is connected to. The host decides which database, Runtime and secrets the site gets, and refuses a build that asks for any other binding. Both hosts use the same release procedure, and neither runs the site's build scripts or its configuration to deploy a finished build. The standalone CLI uses the operator's own Cloudflare access. On Pakshi Cloud, [a container for each project](/operations/hosting#where-a-customers-deployment-runs) does the work.
 
 ## Check for unfinished payments
 
@@ -69,31 +59,11 @@ A shop can stop selling at once and remove its modules later. In Studio, turn of
 
 A buyer can still start a checkout in the seconds between this check and the switch. Its data stays in the database. Deploy a build with the removed modules to finish it.
 
-The check does not cover active subscriptions yet. Before a host can [connect a real provider account](/operations/hosting#connect-a-provider), changing that account needs the same check. The Runtime must keep verifying webhooks from the original merchant account until its purchases are finished.
+The check doesn't cover active passes. A release that removes Subscriptions goes out, and members can't renew or cancel. A release that removes Access goes out too, and then nobody can open what they bought until the module is back.
 
 ## Put a build live
 
-The publisher executes the same deployment plan on both hosts. It serialises changes to each environment.
-
-<Steps>
-  <Step title="Check the target">
-    The publisher verifies the project, environment, caller's permissions, current deployment number, and file checksums. It checks provider capabilities and compatibility with running code, pending jobs, and unfinished purchases.
-  </Step>
-  <Step title="Create any missing resources">
-    Alchemy manages databases, storage buckets, and other lasting resources. If a site disables media, the publisher removes the binding and preserves the bucket. A retry continues with the resources that the first attempt created.
-  </Step>
-  <Step title="Prepare the Runtime">
-    The publisher runs [compatible migrations](/architecture/migrations#apply-migrations-safely) and assembles the Runtime with the selected modules and adapters. The current release keeps serving visitors during a compatible migration. An incompatible migration requires a [planned interruption](/architecture/migrations#tighten-rules-last).
-  </Step>
-  <Step title="Keep the browser files from both releases">
-    An open page can request an older script after deployment. The builder names public assets by content hash. The publisher uploads both sets before switching and excludes private files, drafts, and source maps. Release checks must also exercise the new server functions from an old page.
-  </Step>
-  <Step title="Switch and confirm">
-    The publisher rechecks the caller's permission, the project's owner, and the deployment number before switching builds. It records the new release as live only after confirming that it serves visitor requests.
-  </Step>
-</Steps>
-
-Publishing code never copies data from a preview into production. Staff publish content [separately](/capabilities/content#publish-the-revision-that-was-reviewed), and that needs no deployment.
+Both hosts deploy a build [in the same steps](#change-what-the-site-uses), and only one deployment of a site runs at a time. Publishing code never copies data from a test site into production. Staff publish content [separately](/capabilities/content#publish-the-revision-that-was-reviewed), and that needs no deployment.
 
 ## Change what the site uses
 
@@ -164,7 +134,7 @@ The CLI generates the staff credential and the module secret, which protects vis
 
 ### Install a newer version of Pakshi
 
-Update the CLI in the site project and deploy. The new Runtime runs its own migrations before the site changes. There is no separate upgrade command.
+Update the packages in the site project and deploy. [Change a live site](/guide/live-site#move-to-a-newer-version-of-pakshi) has the steps. The new Runtime runs its own migrations before the site changes. There is no separate upgrade command.
 
 A build keeps the `compatibilityDate` that `cloudflare.config.ts` had when it was made. The date tells Cloudflare which version of its platform to imitate. The CLI accepts every date that any version of Pakshi has used, so a newer one can deploy over an existing site, roll it back and hand over its source. Change the date in `cloudflare.config.ts` when you want to, and test the site before you deploy it. The Runtime takes its date from the CLI.
 
@@ -188,7 +158,7 @@ On managed hosting, `pakshi status` shows an interrupted deployment as failed. A
 
 ## Roll back
 
-A rollback deploys an earlier sealed build again. The database, published content, submissions, and provider connections stay in place. Undoing a Pakshi upgrade is a separate operation, because older module code may not work with the upgraded tables.
+A rollback deploys an earlier sealed build again. The database, published content, submissions, and provider connections stay in place. A rollback also works after an upgrade of Pakshi. It then runs the earlier build with the new Runtime. Nothing takes the Runtime itself back to an older version, because older module code may not work with the upgraded tables, and an older CLI refuses to deploy.
 
 ```sh
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"

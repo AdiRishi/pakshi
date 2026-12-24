@@ -133,7 +133,7 @@ For `uploaded`, put `result.id` in `answers.waiver` when submitting. For `change
 
 The guest has one hour to submit the file with that question and revision. Keep the same upload ID when retrying a submission after a lost reply. A successful submission claims the file in the same transaction as the receipt. Scheduled cleanup deletes expired, unclaimed uploads. Each guest can stage eight files totalling 24 MiB. Each environment can stage 256 files totalling 256 MiB.
 
-Staff can search the inbox by filename. Open the receipt to download the file. A custom staff client can read `submission.attachments.waiver` for the filename, type and size, and use `staff.moduleUrl("forms", "attachment", { receipt, question: "waiver" })` for the download. The request needs an authenticated staff session with `forms.inbox.read`.
+Staff can search the inbox by filename. Open the receipt to download the file. A script with the operator's header can read `submission.attachments.waiver` for the filename, type and size, and use `staff.moduleUrl("forms", "attachment", { receipt, question: "waiver" })` for the download. Staff need `forms.inbox.read`.
 
 ## Show the form and submit it
 

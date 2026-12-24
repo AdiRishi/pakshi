@@ -29,13 +29,12 @@ sidebar:
 | **Site Worker** | The Cloudflare Worker that runs the site author's code, including its server logic. |
 | **Runtime** | The Worker that runs Pakshi's own code for one environment. It has access to the database and credentials for the providers Pakshi manages. |
 | **SDK** | The typed client that site code uses to call the Runtime. |
-| **Staff API** | The authenticated API for admin operations. It is separate from the SDK. Studio, the CLI, and custom admin apps all use it. |
+| **Staff API** | The authenticated API for admin operations. It is separate from the SDK. Studio, the CLI, and a team's own scripts use it. |
 | **Studio** | Pakshi's optional admin app. |
 | **Host** | Whoever deploys and operates a site's two Workers. The host is either the team, for a standalone site, or Pakshi Cloud. |
 | **Standalone** | Hosted in the team's own Cloudflare account. |
 | **Managed** | Hosted by Pakshi Cloud. |
 | **Pakshi Cloud** | The optional managed host for Pakshi sites. |
-| **Console** | The planned Pakshi Cloud web app for managing organizations, projects, and hosting. It isn't built yet. Staff use Studio for day-to-day work on a site. |
 | **Control plane** | The part of Pakshi Cloud that manages accounts, projects, and deployments. Requests from visitors do not go through it. |
 | **Dispatcher** | The shared Worker in Pakshi Cloud that sends each visitor to the right Site Worker. |
 | **SDK gateway** | The private Worker in Pakshi Cloud that connects each Site Worker to its own Runtime. |
@@ -70,9 +69,9 @@ sidebar:
 | --- | --- |
 | **Account** | One person's sign-in for Pakshi Cloud. |
 | **Organization** | The owner of a set of projects in Pakshi Cloud. Every account starts with a personal one. |
-| **Project** | The source and settings for one site, together with its environments and release history. |
-| **Environment** | One running copy of a project, such as production or a preview, with its own data and credentials. |
-| **Preview** | A temporary environment for reviewing a build with test data and simulated services. A draft preview renders unpublished content for authorised staff. |
+| **Project** | One site on Pakshi Cloud, with its source, settings and release history. |
+| **Environment** | One running site with its own data and credentials. A real site and its test site are two environments, with a name each. |
+| **Preview** | One draft, shown on the site's own page to staff who may edit it. |
 | **Build** | The compiled output of one version of the source. A build never changes after it is created. |
 | **Release** | The build that an environment is running, together with the Runtime it was deployed with. |
 | **Deployment number** | A counter for each environment. It goes up every time the environment switches release, including for a rollback. |

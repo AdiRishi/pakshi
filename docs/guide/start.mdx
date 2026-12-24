@@ -48,7 +48,7 @@ Never put the header, an invitation or a password in code, logs or chat.
 
 ## Add public files
 
-Everyone can read what you put in `public/`. A menu at `public/menu.pdf` is online at `/menu.pdf`, and `public/.well-known/security.txt` at the same path. Keep files that visitors pay for or sign in for out of it.
+Everyone can read what you put in `public/`. A menu at `public/menu.pdf` is online at `/menu.pdf`, and `public/.well-known/security.txt` at the same path. Keep files that visitors pay for or sign in for out of it. [Files and downloads](/guide/files) has a place for those, and for files that staff change.
 
 `pnpm build` stops if a file can't go online, and says why:
 
@@ -57,7 +57,7 @@ Everyone can read what you put in `public/`. A menu at `public/menu.pdf` is onli
 - The file is larger than 25 MiB, the most Cloudflare serves.
 - It is a sound or a film of a kind that `assets.runWorkerFirst` in `cloudflare.config.ts` doesn't list. Add the pattern that the message gives you.
 
-A player asks for a sound or a film in parts, and Cloudflare only sends whole files. So the files in that list go through `serveFile` in `src/worker.ts`, which cuts out the part. It reads the whole file into memory each time. Keep files small, and use a video service for long films.
+A player asks for a sound or a film in parts, and Cloudflare only sends whole files. So the files in that list go through `serveFile` in `src/worker.ts`, which cuts out the part. It reads the whole file into memory each time, so keep these files small. Put a long film in the [library](/guide/files) instead, which has no limit of 25 MiB.
 
 To set headers or redirects for files, add Cloudflare's [`_headers`](https://developers.cloudflare.com/workers/static-assets/headers/) or [`_redirects`](https://developers.cloudflare.com/workers/static-assets/redirects/) to `public/`. Cloudflare reads 100 rules in `_headers`, and Pakshi needs one for each kind of file in the site.
 

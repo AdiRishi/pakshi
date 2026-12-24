@@ -400,7 +400,6 @@ export default defineModule({
           name: "delete-unpaid-checkouts",
           cron: "0 3 * * *",
           timeZone: "UTC",
-          runInPreviews: true,
           run: () => forget,
         },
       ],
