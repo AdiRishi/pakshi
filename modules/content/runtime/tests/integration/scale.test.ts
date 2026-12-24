@@ -12,12 +12,13 @@ const collections = {
       status: text,
       // Its index must not take the place of the one for every list.
       language: text,
+      season: text,
       title: { ...text, localized: true },
       slug: { ...text, unique: true },
       path: { ...text, unique: true, localized: true },
       startsAt: { type: "datetime" },
     },
-    indexes: [["startsAt"], ["status"], ["language"]],
+    indexes: [["startsAt"], ["status"], ["language"], ["season", "startsAt"]],
   },
 } as const satisfies Collections;
 const total = 50_000;
@@ -61,6 +62,7 @@ it("reads a few rows for each kind of query, however many entries there are", as
     [{ ...french, where: { path: "en401" } }, 1],
     [{ ...french, where: { status: "open" } }, 25],
     [{ ...french, where: { leader } }, 25],
+    [{ ...french, where: { id: { in: ["e8", "e400"] }, season: null } }, 2],
     [{ ...french, orderBy: { startsAt: "asc" } }, 25],
     [{}, 25],
   ] as const) {
