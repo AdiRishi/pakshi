@@ -19,11 +19,14 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/customer-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
+    "@repo/module-fixture": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

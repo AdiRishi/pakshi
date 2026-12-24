@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@repo/access-contract": "workspace:*",
-    "@repo/diagnostics": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
     "zod": "catalog:"

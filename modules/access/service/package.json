@@ -17,7 +17,8 @@
     "test": "check-package"
   },
   "dependencies": {
-    "@cloudflare/workers-types": "catalog:",
+    "@pakshi/runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -30,7 +30,7 @@ it.effect("a simulated site sells without an account, and returns the buyer to t
     expect(reply.headers.get("referrer-policy")).toBe("no-referrer");
     expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({ status: "paid" });
     yield* checkout.work();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(true);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(true);
 
     expect(yield* checkout.refund({ checkoutId, idempotencyKey: "half", amount: 400 })).toEqual({
       status: "succeeded",
@@ -42,7 +42,7 @@ it.effect("a simulated site sells without an account, and returns the buyer to t
       refunded: 800,
     });
     yield* checkout.work();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(false);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(false);
   }),
 );
 

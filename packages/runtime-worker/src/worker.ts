@@ -12,7 +12,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
-import { drainBuiltins } from "./builtin.ts";
 import {
   decodeConfig,
   liveRelease,
@@ -26,7 +25,7 @@ import {
   type OpenRelease,
   type Selection,
 } from "./release.ts";
-import { shopStaff } from "./shop.ts";
+import { drainOrders, shopStaff } from "./shop.ts";
 import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends ReleaseBindings, WorkflowBindings {
@@ -387,7 +386,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const current = live ?? (await open(env));
     await Promise.all([
       live && Effect.runPromise(live.release.tick()),
-      drainBuiltins(env, current.config),
+      Effect.runPromise(drainOrders(env, current.config)),
       workflows(env, ctx)?.recover(),
     ]);
   }

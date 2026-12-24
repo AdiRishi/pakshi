@@ -20,6 +20,7 @@ import { version } from "../package.json";
 import { auth, login, organizations, projects } from "./cloud.js";
 import { domain } from "./domain.js";
 import {
+  accessGuide,
   addAuthGuide,
   addEmailGuide,
   addRecordsGuide,
@@ -165,6 +166,8 @@ const docs = Command.make("docs", {}, () =>
           yield* Console.log(contentGuide(operation, decodeContent(module.options)));
         } else if (module.id === "media") {
           yield* Console.log(mediaGuide(operation));
+        } else if (module.id === "access") {
+          yield* Console.log(accessGuide(operation));
         } else if (module.id === "payments") {
           const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
           const options = decodePayments(module.options);
@@ -191,15 +194,6 @@ const docs = Command.make("docs", {}, () =>
   const order = await ${operation}.byCheckout({ checkoutId })
   Handle private links on ${module.path} with ${operation}.get({ orderId, token }).
   Clear the fragment after reading the order and token. Keep them out of logs.`);
-        continue;
-      }
-      if (module.id === "access") {
-        yield* Console.log(`Access
-  Check await ${operation}.has(resource) before returning private files.
-  Use ${operation}.hasMany(resources) for a list. Disable shared caching.
-  When a signed-in listener asks for help, call await ${operation}.reportProblem({ resource, checkoutId }).
-  Omit checkoutId if unknown. Give the listener the reference when status is "reported".
-  An authorised operator can look up the reference with pakshi inspect.`);
         continue;
       }
       if (module.id === "subscriptions") {

@@ -1,3 +1,4 @@
+import type { AccessProblem, ProblemReport } from "@repo/access-contract";
 import type { SiteUser } from "@repo/auth-contract/site";
 import type { Entry, Page, Query } from "@repo/content-contract";
 import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
@@ -18,6 +19,8 @@ import type Runtime from "../src/index.ts";
 
 type Find = { input: typeof Recovery.Type; result: CheckoutStatus | null };
 type Shop = Features & {
+  resources: { input: readonly string[] | null; result: string[] };
+  reportProblem: { input: AccessProblem; result: ProblemReport };
   start: { input: typeof Start.Type; result: CheckoutResult };
   status: { input: string; result: CheckoutStatus | null };
   recover: Find;

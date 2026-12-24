@@ -185,8 +185,9 @@ const offers = {
 async function audioShop(context: TestContext) {
   const { login, runtime, host, staff } = await installed(context, {
     auth: { id: "auth" },
-    access: { id: "access" },
     modules: [
+      { id: "customers", runtime: "@pakshi/customers-runtime", options: {} },
+      { id: "access", runtime: "@pakshi/access-runtime", options: {} },
       {
         id: "payments",
         runtime: "@pakshi/payments-runtime",

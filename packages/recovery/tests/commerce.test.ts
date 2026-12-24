@@ -34,7 +34,7 @@ await test("the held cart settles its saved stock and gift credit once after res
     stock: [{ onHand: 4, held: 0 }],
     giftCards: [{ balance: 0, held: 0 }],
   });
-  assert.equal(await run(restored.access.read.has("kim", "harbour")), true);
+  assert.equal(await run(restored.access.has("kim", "harbour")), true);
   assert.equal(delivered.length, 1);
   assert.partialDeepStrictEqual(delivered, [{ payload: { id: checkoutId } }]);
 });
@@ -91,10 +91,7 @@ await test("a later refund reverses the saved sale without reviving order links 
   assert.partialDeepStrictEqual(await run(restored.subscriptions.list("kim")), [
     { agreementId: pass.checkoutId, status: "active" },
   ]);
-  assert.deepEqual(
-    await run(restored.access.read.resources("kim")),
-    new Set(["harbour", "island"]),
-  );
+  assert.deepEqual(await run(restored.access.resources("kim")), new Set(["harbour", "island"]));
   assert.equal(await run(restored.orders.site.get({ orderId, token: link.token }, null)), null);
   assert.partialDeepStrictEqual(await run(restored.orders.staff.get({ orderId })), {
     status: "packed",
@@ -111,7 +108,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     refunded: 1000,
     stockPending: false,
   });
-  assert.deepEqual(await run(restored.access.read.resources("kim")), new Set(["island"]));
+  assert.deepEqual(await run(restored.access.resources("kim")), new Set(["island"]));
   assert.partialDeepStrictEqual(await run(restored.commerce.staff.overview()), {
     stock: [{ onHand: 5, held: 0 }],
     giftCards: [{ balance: 300, held: 0 }],
@@ -137,7 +134,7 @@ await test("a gift-only sale and its reversal survive without a payment session"
     amount: 0,
     terms: { giftCard: 1300 },
   });
-  assert.equal(await run(restored.access.read.has("kim", "harbour")), false);
+  assert.equal(await run(restored.access.has("kim", "harbour")), false);
   const changes = await run(restored.commerce.staff.giftChanges({ giftCardId: "card" }));
   assert.deepEqual(
     changes.map(({ kind, delta }) => [kind, delta]),

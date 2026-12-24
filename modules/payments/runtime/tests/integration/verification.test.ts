@@ -32,10 +32,10 @@ it.effect("only the recorded merchant can verify a late notice for the saved rec
     expect(yield* later.webhook(notice)).toBe(true);
     const paid = { checkoutId, status: "paid", refunded: 0 };
     expect(yield* later.status({ checkoutId, buyer })).toEqual({ ...paid, fulfilment: "pending" });
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
 
     yield* Effect.all([later.drain(), checkout.drain()], { concurrency: "unbounded" });
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
     const session = merchant.session(checkoutId);
     session.current = { ...session.current, status: "pending" };
     expect(yield* later.webhook(notice)).toBe(true);
@@ -65,12 +65,12 @@ it.effect("no route accepts a charge with a mismatched reference or amount", () 
         status: "pending",
       });
       yield* checkout.drain();
-      expect(yield* access.read.resources("kim")).toEqual(new Set());
+      expect(yield* access.resources("kim")).toEqual(new Set());
     }
     session.current = paid;
     expect(yield* checkout.webhook(notice)).toBe(true);
     yield* checkout.drain();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(true);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(true);
   }),
 );
 
@@ -85,7 +85,7 @@ it.effect("one verified charge cannot satisfy two checkouts on the same account"
     expect(yield* checkout.webhook(merchant.notice(checkoutId))).toBe(true);
     expect(yield* checkout.webhook(merchant.notice(second.checkoutId))).toBe(false);
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
     expect(yield* checkout.status({ checkoutId: second.checkoutId, buyer })).toEqual({
       checkoutId: second.checkoutId,
       status: "pending",
@@ -139,7 +139,7 @@ it.effect("the same payment ID on two merchant accounts identifies separate char
     expect(yield* switched.webhook(merchant.notice(checkoutId))).toBe(true);
     expect(yield* switched.webhook(next.notice(second.checkoutId))).toBe(true);
     yield* switched.drain();
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
   }),
 );
 

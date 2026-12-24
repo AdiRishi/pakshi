@@ -16,7 +16,6 @@
     "@pakshi/payment-service": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
-    "@repo/diagnostics": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/permissions": "workspace:*",

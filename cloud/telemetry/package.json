@@ -10,7 +10,6 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/diagnostics": "workspace:*",
     "@repo/releases": "workspace:*"
   },
   "devDependencies": {
