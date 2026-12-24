@@ -41,8 +41,9 @@ export interface BackupSource {
 const identity = z.strictObject({
   host: z.enum(["standalone", "managed"]),
   project: z.string().min(1),
-  databaseId: z.string().min(1),
-  runtimeVersion: z.string().min(1),
+  /** Pakshi Cloud keeps its own names of these to itself. */
+  databaseId: z.string().min(1).optional(),
+  runtimeVersion: z.string().min(1).optional(),
   deployment: z.int().positive(),
 });
 export type BackupIdentity = z.infer<typeof identity>;

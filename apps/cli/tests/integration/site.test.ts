@@ -9,9 +9,10 @@ import { text } from "node:stream/consumers";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { ReleaseLine } from "@repo/cloud-contract";
+import { deploymentHeader, type lineSchema } from "@repo/cloud-contract";
 import { forms, seal, seats } from "@repo/cloudflare-account";
 import { encodeBuild } from "@repo/release-format";
+import type { z } from "zod";
 
 const cli = fileURLToPath(new URL("../../dist/index.js", import.meta.url));
 const credential = "c".repeat(64);
@@ -27,8 +28,10 @@ async function cloud(context: TestContext) {
   const server = createServer((request, response) => {
     const { url, headers } = request;
     if (headers.authorization !== "Bearer " + credential) response.writeHead(401).end();
-    else if (url === "/cloud/projects/walks/build") response.end(encodeBuild(build));
-    else if (url === "/cloud/projects/walks/status")
+    else if (url === "/cloud/projects/walks/build") {
+      response.setHeader(deploymentHeader, "1");
+      response.end(encodeBuild(build));
+    } else if (url === "/cloud/projects/walks/status")
       response.end(
         JSON.stringify({
           problems: [{ module: "email", for: "operator", message: "Set a sender." }],
@@ -84,7 +87,7 @@ async function cloud(context: TestContext) {
     pakshi,
     run,
     deployments,
-    answers: (...lines: ReleaseLine[]) => {
+    answers: (...lines: z.infer<typeof lineSchema>[]) => {
       answer = lines.map((line) => JSON.stringify(line) + "\n").join("");
     },
   };

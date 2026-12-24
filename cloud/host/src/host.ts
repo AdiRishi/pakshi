@@ -6,6 +6,7 @@ import { ControlError, type createControl } from "@repo/cloud-client";
 import {
   bucketObjects,
   originOf,
+  readSettings,
   sealing,
   secrets,
   siteDatabases,
@@ -54,6 +55,13 @@ export interface Installation {
   readonly background: { readonly worker: string; readonly url: string };
 }
 
+/** What the other commands need beside a release. */
+export interface CloudHost extends HostnameHost {
+  findStorage(): Promise<{ readonly databaseId: string; readonly filesBucketName: string }>;
+  /** Whether the site only simulates email, webhooks and checkout. */
+  mode(): Promise<"production" | "simulated" | undefined>;
+}
+
 const rows = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ value: Schema.String })));
 const decodeSettings = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
@@ -63,7 +71,7 @@ const decodeSettings = Schema.decodeUnknownSync(
  * A project on Pakshi Cloud. Cloudflare keeps no versions of a Worker in a dispatch namespace, so
  * each deployment uploads a pair with new names. One route says which pair people reach.
  */
-export function cloudHost(cloud: Installation, project: string): HostnameHost {
+export function cloudHost(cloud: Installation, project: string): CloudHost {
   const { auth, control } = cloud;
   const key = Redacted.value(cloud.projectKey);
   const environment = siteId(cloud.name, project);
@@ -195,6 +203,12 @@ export function cloudHost(cloud: Installation, project: string): HostnameHost {
 
   return {
     ...databases,
+    async mode() {
+      const query = await databases.openDatabase(false);
+      if (!query) return undefined;
+      const sealed = await Effect.runPromise(Effect.provide(sealing(environment), encryption));
+      return (await readSettings(query, sealed))?.mode;
+    },
     site: originOf(site),
     staff,
     publicUrl: `${cloud.background.url}/${project}/`,

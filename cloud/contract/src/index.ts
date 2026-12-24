@@ -4,6 +4,7 @@ import { z } from "zod";
 export * from "./registry.ts";
 export * from "./accounts.ts";
 export * from "./deployments.ts";
+export * from "./operations.ts";
 
 export const currentSchema = z.object({
   hostname: z.hostname(),

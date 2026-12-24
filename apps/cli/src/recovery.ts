@@ -1,13 +1,14 @@
 import { basename, resolve } from "node:path";
 
-import { linkProject } from "@repo/cli-session";
+import { linkProject, saveStaffHeader } from "@repo/cli-session";
+import { createBackup, printReport } from "@repo/recovery-kit";
 import { decodeBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 import { Argument, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { findSite, site, target } from "./target.js";
+import { findSite, site, type Site } from "./target.js";
 
 const directory = Argument.String("directory");
 
@@ -38,7 +39,7 @@ export const pull = Command.make(
         return;
       }
       const { origin, project, client } = found;
-      const build = decodeBuild(await client.liveBuild(project));
+      const build = decodeBuild((await client.liveBuild(project)).bytes);
       await restoreSource(build, folder);
       await linkProject(origin, project, folder);
       console.log(JSON.stringify({ project, buildId: build.id }));
@@ -49,34 +50,59 @@ export const pull = Command.make(
   ),
 );
 
-export const backup = Command.make("backup", { ...target, directory }, ({ directory, ...found }) =>
-  Effect.tryPromise(async () => {
-    const { printReport, readStandalone } = await import("@repo/standalone");
-    printReport(await readStandalone(found, { action: "backup", directory }));
-  }),
+async function backUp(found: Site, directory: string) {
+  if (found.host === "standalone") {
+    const { readStandalone } = await import("@repo/standalone");
+    return readStandalone(found, { action: "backup", directory });
+  }
+  const { project, client } = found;
+  const { bytes, deployment } = await client.liveBuild(project);
+  return createBackup({
+    directory,
+    identity: { host: "managed", project, deployment },
+    build: decodeBuild(bytes),
+    source: client.backup(project),
+  });
+}
+
+export const backup = Command.make("backup", { ...site, directory }, ({ directory, ...options }) =>
+  Effect.tryPromise(async () => printReport(await backUp(await findSite(options), directory))),
 ).pipe(
   Command.withDescription(
     "Save application data, media and the live build in a new directory. D1 export can temporarily block queries.",
   ),
 );
 
+async function inspectSite(found: Site, reference: string | undefined) {
+  if (found.host === "standalone") {
+    const { readStandalone } = await import("@repo/standalone");
+    return readStandalone(found, {
+      action: "inspect",
+      ...(reference !== undefined && { reference }),
+    });
+  }
+  const { project, origin, client } = found;
+  const [session, report] = await Promise.all([
+    client.scopes(),
+    client.inspect(project, reference),
+  ]);
+  const headerFile = session?.scopes.includes("staff") ? await saveStaffHeader(origin) : undefined;
+  return { ...report, headerFile };
+}
+
 export const inspect = Command.make(
   "inspect",
-  { ...target, reference: Argument.String("reference").pipe(Argument.optional) },
-  ({ reference, ...found }) =>
-    Effect.tryPromise(async () => {
-      const { readStandalone } = await import("@repo/standalone");
-      console.log(
-        JSON.stringify(
-          await readStandalone(
-            found,
-            Option.isSome(reference)
-              ? { action: "inspect", reference: reference.value }
-              : { action: "inspect" },
-          ),
-        ),
-      );
-    }),
+  {
+    ...site,
+    reference: Argument.String("reference").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrUndefined),
+    ),
+  },
+  ({ reference, ...options }) =>
+    Effect.tryPromise(async () =>
+      console.log(JSON.stringify(await inspectSite(await findSite(options), reference))),
+    ),
 ).pipe(
   Command.withDescription(
     "Check deployment health, a form receipt, a checkout ID or a support reference",
@@ -88,7 +114,7 @@ export const restore = Command.make(
   { archive: Argument.String("archive"), directory },
   (input) =>
     Effect.tryPromise(async () => {
-      const { printReport, restoreBackup } = await import("@repo/standalone");
+      const { restoreBackup } = await import("@repo/standalone");
       printReport(await restoreBackup(input));
     }),
 ).pipe(

@@ -20,6 +20,6 @@ export { askSite, deployRelease, type Change } from "./release.ts";
 export { openSession, run, taken } from "./session.ts";
 export type { OperatorSettings } from "./settings.ts";
 export { bucketObjects, siteDatabases } from "./storage.ts";
-export { Replaced, sealing, type Query } from "./store.ts";
+export { readSettings, Replaced, sealing, type Query } from "./store.ts";
 export { inviteOwner, issuePasswordReset } from "./studio.ts";
 export { checkTarget, type Target } from "./target.ts";

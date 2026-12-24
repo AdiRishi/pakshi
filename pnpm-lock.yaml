@@ -592,6 +592,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
@@ -622,6 +625,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     linkDirectory: false
     publishDirectory: dist
 
@@ -719,6 +725,9 @@ importers:
       '@repo/cloudflare-account':
         specifier: workspace:*
         version: link:../../tooling/cloudflare-account
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -1067,6 +1076,9 @@ importers:
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../../packages/publish-worker
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/workflow-protocol':
         specifier: workspace:*
         version: link:../../packages/workflow-protocol
@@ -4225,46 +4237,34 @@ importers:
       '@repo/cloud-client':
         specifier: workspace:*
         version: link:../../cloud/client
-      '@repo/cloud-host':
-        specifier: workspace:*
-        version: link:../../cloud/host
       '@repo/cloud-infra':
         specifier: workspace:*
         version: link:../../infra
-      '@repo/deploy':
-        specifier: workspace:*
-        version: link:../../packages/deploy
-      '@repo/domains':
-        specifier: workspace:*
-        version: link:../../cloud/domains
-      '@repo/hostnames':
-        specifier: workspace:*
-        version: link:../../packages/hostnames
-      '@repo/provision':
-        specifier: workspace:*
-        version: link:../../packages/provision
-      '@repo/recovery-kit':
-        specifier: workspace:*
-        version: link:../../packages/recovery
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.6
     devDependencies:
       '@repo/cloud-api':
         specifier: workspace:*
         version: link:../../apps/cloud-api
+      '@repo/cloud-host':
+        specifier: workspace:*
+        version: link:../../cloud/host
       '@repo/cloud-releases':
         specifier: workspace:*
         version: link:../../apps/cloud-releases
       '@repo/cloudflare-account':
         specifier: workspace:*
         version: link:../cloudflare-account
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       '@repo/dispatch':
         specifier: workspace:*
         version: link:../../apps/dispatch
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../../packages/publish-worker

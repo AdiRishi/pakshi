@@ -10,21 +10,17 @@
   "dependencies": {
     "@repo/cli-session": "workspace:*",
     "@repo/cloud-client": "workspace:*",
-    "@repo/cloud-host": "workspace:*",
     "@repo/cloud-infra": "workspace:*",
-    "@repo/deploy": "workspace:*",
-    "@repo/domains": "workspace:*",
-    "@repo/hostnames": "workspace:*",
-    "@repo/provision": "workspace:*",
-    "@repo/recovery-kit": "workspace:*",
-    "effect": "catalog:",
-    "zod": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/cloud-api": "workspace:*",
+    "@repo/cloud-host": "workspace:*",
     "@repo/cloud-releases": "workspace:*",
     "@repo/cloudflare-account": "workspace:*",
+    "@repo/deploy": "workspace:*",
     "@repo/dispatch": "workspace:*",
+    "@repo/domains": "workspace:*",
     "@repo/publish-worker": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-worker": "workspace:*",

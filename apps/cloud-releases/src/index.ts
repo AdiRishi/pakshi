@@ -73,15 +73,18 @@ export class ProjectReleases extends DurableObject<Bindings> {
   }
 
   override async fetch(request: Request) {
+    const { origin, pathname, search } = new URL(request.url);
+    const [, , ...path] = pathname.split("/");
     // Before the container starts again, this also notes that it stopped during a deployment.
     const deployment = await this.follow();
-    if (request.method === "GET") return Response.json(deployment);
-    if (!(await this.start(new URL(request.url).origin)))
+    if (!path.length) return Response.json(deployment);
+    if (!(await this.start(origin)))
       return new Response("The release service did not start. Run the command again.", {
         status: 409,
       });
     await this.ctx.storage.setAlarm(Date.now() + 5000);
-    return this.service.fetch("http://container/", { method: "POST", body: request.body });
+    const { method, body } = request;
+    return this.service.fetch(`http://container/${path.join("/")}${search}`, { method, body });
   }
 
   /** Keeps the record up to date, also if nobody is connected to the deployment any more. */

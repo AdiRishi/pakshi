@@ -115,6 +115,24 @@ await test("nothing asks for a new hostname before its name servers know it", as
   assert.deepEqual(early, []);
 });
 
+await test("a hostname that waits for its owner's DNS records shows them and changes nothing", async (context) => {
+  const { publish, open, site } = await account(context);
+  await publish(seal("calendar", { modules: [forms()] }));
+  const hostname = "www.club.example";
+  const records = [{ type: "CNAME", name: hostname, value: "walks.sites.example" }] as const;
+  const waiting = async (at: typeof target) => {
+    const host = await open(at);
+    const attach = async () => ({ records, waiting: true });
+    return { ...host, hostnames: { ...host.hostnames, attach } };
+  };
+  assert.deepEqual(await attachHostname({ ...target, hostname }, waiting), {
+    main: site,
+    others: [],
+    pending: hostname,
+    records,
+  });
+});
+
 await test("status tells the operator what the live site needs", async (context) => {
   const { publish, open } = await account(context);
   writeVault();

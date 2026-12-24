@@ -15,18 +15,12 @@ The command asks the live Runtime [what needs a person](/architecture/modules#re
 
 ## Inspect a form receipt
 
-Standalone operators need the site's CLI and access to its Cloudflare account. They can run these commands in any checkout. The operator of a Pakshi Cloud installation needs a checkout of Pakshi. Both need Cloudflare access to read Workers and query D1.
+The commands are the same on both hosts. On your own Cloudflare account, you need the site's CLI and access to the account, and can run them in any checkout. On Pakshi Cloud, run them in a folder that is linked to the project, without `--account-id` and `--name`. You need the `diagnose` permission there.
 
 For a standalone site, run the following command in a checkout. Set `RECEIPT` to the UUID on the enquiry confirmation. Omit the receipt to check the whole deployment.
 
 ```sh
 pnpm exec pakshi inspect "$RECEIPT" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
-```
-
-For a managed project named `walks`, run this command in the Pakshi checkout.
-
-```sh
-pnpm operator inspect walks "$RECEIPT"
 ```
 
 Check `receipt.submission` first.
@@ -43,13 +37,13 @@ The report identifies the current build and Runtime. It counts retained requests
 
 ### Use the staff API from a new checkout
 
-For a standalone site, `pakshi inspect` also saves the header for the staff API and prints `staff` and `headerFile`. After a [`pakshi pull`](/operations/ownership#get-the-source-of-a-standalone-site), you can read the site's records without deploying first. Set both variables to the printed values.
+`pakshi inspect` also saves a header for the staff API and prints `staff` and `headerFile`. After a [`pakshi pull`](/operations/ownership#get-the-source-of-a-standalone-site), you can read the site's records without deploying first. Set both variables to the printed values.
 
 ```sh
 curl --fail --silent --header "@$headerFile" "${staff%/}/modules"
 ```
 
-Keep the file private. Anyone who has it can use the whole staff API.
+Keep the file private. For a standalone site, anyone who has it can use the whole staff API. On Pakshi Cloud, it holds your own session, so it allows what you approved at `pakshi login`. The command leaves it out if you have no access to the project's Studio.
 
 ## Explain a problem before changing anything
 
@@ -61,12 +55,6 @@ For standalone hosting, run this command in a checkout.
 
 ```sh
 pnpm exec pakshi inspect "$REFERENCE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
-```
-
-For managed hosting, run this command as the project owner in the Pakshi checkout.
-
-```sh
-pnpm operator inspect walks "$REFERENCE"
 ```
 
 Read the `purchase` field in the JSON report.
@@ -105,15 +93,11 @@ Keep [repairs](#choose-the-smallest-repair) separate from every diagnostic repor
 
 Choose a private destination outside the source tree. Each run needs a new directory. Schedule the export for a quiet period because [D1 can temporarily block queries during export](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/). The operator needs permission to export D1 and read the site's R2 objects.
 
-Use one backup command for your host.
-
 ```sh
 pnpm exec pakshi backup "$ARCHIVE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-```sh
-pnpm operator backup walks "$ARCHIVE"
-```
+On Pakshi Cloud, `pnpm exec pakshi backup "$ARCHIVE"` in the project's folder does the same. It needs the `manage` permission, which project admins have. The archive goes straight to your machine, and Pakshi Cloud keeps no copy.
 
 The operator reads the live release from the host's deployment record. It records the build, D1 bookmark and table counts, then copies the private files of every module that the site has used, including archived images. An upload that no request has claimed yet is included with its row, and the live site deletes both after about an hour. An incomplete export leaves no finished archive.
 

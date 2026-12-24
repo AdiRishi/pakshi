@@ -64,6 +64,7 @@
     "@repo/package-checks": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/recovery-kit": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
@@ -73,6 +74,7 @@
     "@repo/studio-contract": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "zod": "catalog:"
   }
 }
