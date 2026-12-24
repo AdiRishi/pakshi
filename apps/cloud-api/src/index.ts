@@ -57,6 +57,8 @@ interface Bindings {
   RUNTIMES: RuntimeNamespace;
   /** Counts what each visitor tries before they have signed in. */
   LIMITER: RateLimit;
+  /** Runs the deployments. It has the Cloudflare token and trusts this Worker. */
+  DEPLOYMENTS: Pick<Fetcher, "fetch">;
   VERSION: WorkerVersionMetadata;
 }
 
@@ -221,6 +223,17 @@ async function reachRuntime(request: Request, env: Bindings, project: string, re
   return env.RUNTIMES.get(name).fetch(new Request(url, { method, body, headers }));
 }
 
+const deployments = (env: Bindings, project: string) => `${env.STAFF_ORIGIN}/${project}`;
+
+/** Passes a build or a rollback on to the release service, which answers with each step. */
+async function deploy(request: Request, env: Bindings) {
+  const { pathname } = new URL(request.url);
+  const [, project] = /^\/cloud\/projects\/([^/]+)\/deployments$/u.exec(pathname) ?? [];
+  if (project === undefined || request.method !== "POST") return;
+  await authorizeProject(request, env, project, "publish");
+  return env.DEPLOYMENTS.fetch(deployments(env, project), { method: "POST", body: request.body });
+}
+
 /** What a developer reads of the live site, each with a permission of its own. */
 async function readLive(request: Request, env: Bindings) {
   const { pathname } = new URL(request.url);
@@ -228,7 +241,14 @@ async function readLive(request: Request, env: Bindings) {
   if (project === undefined || request.method !== "GET") return;
   await authorizeProject(request, env, project, detail === "build" ? "source.read" : "diagnose");
   const route = await readRoute(env.RELEASES, project);
-  if (!route) return new Response("Deploy the project first.", { status: 409 });
+  const deployment =
+    detail === "status"
+      ? await (await env.DEPLOYMENTS.fetch(deployments(env, project))).json()
+      : null;
+  if (!route)
+    return deployment
+      ? Response.json({ problems: [], deployment })
+      : new Response("Deploy the project first.", { status: 409 });
   if (detail === "build") {
     const build = await env.RELEASES.get(releaseKey(project, "builds/" + route.buildId));
     if (!build) throw new Error(`The live build of ${project} is missing.`);
@@ -242,7 +262,7 @@ async function readLive(request: Request, env: Bindings) {
   });
   const answer = await proxyStaff(health, env, project);
   if (!answer.ok) throw new Error(`The Runtime of ${project} could not report its health.`);
-  return Response.json({ problems: await answer.json() });
+  return Response.json({ problems: await answer.json(), deployment });
 }
 
 async function isRegistered(db: D1Database, project: string) {
@@ -312,7 +332,7 @@ async function handle(request: Request, env: Bindings) {
       return new Response(env.VERSION.id);
     }
     const response = await accounts(request, env, operator, (name) => readSiteAccess(env, name));
-    return response ?? (await readLive(request, env)) ?? notFound();
+    return response ?? (await readLive(request, env)) ?? (await deploy(request, env)) ?? notFound();
   }
   if (resource !== "projects" || !projectSchema.safeParse(project).success) return notFound();
   if (rest[0] === "staff") {

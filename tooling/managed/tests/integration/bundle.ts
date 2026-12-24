@@ -4,7 +4,7 @@ import { build } from "esbuild";
 
 export async function bundle(entry: string, external: readonly string[] = []) {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL("../../../" + entry, import.meta.url))],
+    entryPoints: [fileURLToPath(new URL("../../../../" + entry, import.meta.url))],
     platform: "neutral",
     mainFields: ["module", "main"],
     bundle: true,

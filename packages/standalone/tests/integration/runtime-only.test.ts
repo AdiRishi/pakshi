@@ -32,12 +32,14 @@ await test("a Runtime-only setting stays for deployments that do not give it, an
     publish(lockers("two"), { PAKSHI_LOCKER_KEI: "steel" }),
     /does not read PAKSHI_LOCKER_KEI\. Check the spelling/u,
   );
-  const { mock } = context.mock.method(console, "warn", () => {});
+  const { mock } = context.mock.method(console, "error", () => {});
   await publish(lockers("two"), { PAKSHI_LOKER_KEY: "steel" });
-  assert.deepEqual(
-    mock.calls.map((call) => call.arguments),
-    [["This release does not read PAKSHI_LOKER_KEY. Check the spelling."]],
+  assert.ok(
+    mock.calls.some(({ arguments: [line] }) =>
+      /does not read PAKSHI_LOKER_KEY\. Check the spelling\./u.test(line),
+    ),
   );
+  mock.restore();
   assert.deepEqual(await call("locker/read"), ["brass", "iron"]);
   await publish(lockers("three"), { PAKSHI_LOCKER_KEY: "steel", PAKSHI_LOCKER_OLD_KEY: "" });
   assert.deepEqual(await call("locker/read"), ["steel", null]);

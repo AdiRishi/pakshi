@@ -35,6 +35,25 @@ export function isOwnModule({ runtime }: Module) {
   return /^@pakshi\/[a-z0-9-]+-runtime$/u.test(runtime);
 }
 
+/** Refuses a site that Pakshi Cloud can't run. Its modules share a machine with the host's keys. */
+export function requireOwnModules({ modules = [] }: RuntimeConfig) {
+  const foreign = modules.find((module) => !isOwnModule(module));
+  if (foreign)
+    throw new Error(
+      `Pakshi Cloud only runs Pakshi's own modules, and ${foreign.id} is not one of them. Remove it, or deploy to your own Cloudflare account.`,
+    );
+}
+
+function ownModule({ id, runtime }: Module) {
+  try {
+    return fileURLToPath(import.meta.resolve(runtime));
+  } catch {
+    throw new Error(
+      `The ${id} module needs a newer version of Pakshi than the one that runs this deployment. Update @pakshi/cli. On Pakshi Cloud, ask the operator to update it.`,
+    );
+  }
+}
+
 /** The project does not have the module's code. A host can still supply it. */
 export class MissingModule extends Error {}
 
@@ -55,7 +74,7 @@ async function locate(modules: readonly Module[], { catalogue, project = "." }: 
       ? readCatalogue(await readFile(catalogue, "utf8"))
       : undefined;
   return modules.map((module) => {
-    if (isOwnModule(module)) return fileURLToPath(import.meta.resolve(module.runtime));
+    if (isOwnModule(module)) return ownModule(module);
     if (!approved || !catalogue) return projectModule(module, project);
     const file = Object.hasOwn(approved, module.id) ? approved[module.id] : undefined;
     if (!file) throw new Error(`The host has not approved the ${module.id} module.`);

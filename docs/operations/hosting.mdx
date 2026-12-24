@@ -140,13 +140,14 @@ The Alchemy stack in `infra` creates these resources.
 | --- | --- |
 | Dispatcher | Receives every visitor and finds the project's Site Worker. |
 | Control Worker | Serves accounts, projects, Studio and the staff API, and switches releases. |
+| Release service | Deploys projects, with [a container for each](#where-a-customers-deployment-runs). |
 | Background Worker | Runs jobs and schedules, and receives webhooks. |
 | SDK gateway and workflow host | Connect sites and open workflow runs to their Runtimes. |
 | Two dispatch namespaces | One holds the Site Workers and the other the Runtimes. |
 | Cloud database | Accounts, organizations, projects, roles and Studio members. |
 | Two buckets | Releases with their routes, and the code of workflows. |
 
-The stack makes three secrets. The first is the operator's token, which deploys projects, invites the first person and resets passwords. It can't read a project's data. The second signs the sessions of accounts. The third is a key from which each project's own secrets are derived, so creating a project stores no new secret.
+The stack makes three secrets. The first is the operator's token, which the release service uses to switch releases. It also invites the first person and resets passwords. It can't read a project's data. The second signs the sessions of accounts. The third is a key from which each project's own secrets are derived, so creating a project stores no new secret.
 
 **Anyone who can deploy Workers in the installation's Cloudflare account can read these secrets.** Alchemy keeps the record of the stack in a Worker of its own in that account, and encrypts each entry. The key is in the account's Secrets Store, which every Worker can be bound to. The machine of everyone who has run the command also holds a token that reads the record. So give access to the account only to people who may act as the operator, and keep nothing else there.
 
@@ -154,7 +155,7 @@ The operator can [replace the first two](https://github.com/AdiRishi/pakshi/blob
 
 ### Give each project an address
 
-An installation has one pattern for its projects, such as `*.sites.example`. The project `walks` then has the address `walks.sites.example`. It works as soon as the project is published, without a public Worker or a DNS record of its own.
+An installation has one pattern for its projects, such as `*.sites.example`. The project `walks` then has the address `walks.sites.example`. It works as soon as the project is deployed, without a public Worker or a DNS record of its own.
 
 **Use a domain that serves nothing else, not even Pakshi Cloud's own pages.**
 
@@ -280,6 +281,22 @@ This costs an extra read for each request. If the dispatcher later caches these 
 - Cache lifetime starts when the dispatcher begins the read. A slow read could otherwise keep an old release alive for longer than intended.
 - If the dispatcher cannot refresh an expired record, it stops serving that route.
 - The host waits for every cached copy to expire before it reassigns a hostname.
+
+### Where a customer's deployment runs
+
+Each project has one [Cloudflare Container](https://developers.cloudflare.com/containers/). It runs the release procedure that the CLI runs for a standalone site. It starts for a deployment and stops about a minute after the last one. Nothing on the internet can reach it. The control Worker checks the caller's permission, and then passes only the build and the settings on.
+
+The container holds a Cloudflare token that can change every project of the installation. **It therefore never runs a customer's code.**
+
+- A build is data there. The container checks its checksums and paths, and uploads its files unchanged.
+- It refuses a build with a module that isn't Pakshi's own, because it would have to bundle that module into the Runtime.
+- It starts the new Runtime once to check the settings, in a separate process that can't reach the network.
+- It shows the customer only Pakshi's own messages, and Cloudflare's if it can't start the site's code. Any other error gets an ID, and the operator finds the details in the container's log.
+- If Cloudflare shuts the container down, it finishes the deployment first and takes no new one.
+
+If a customer's code or an independent module ever has to run in the container, the token must leave it first. The Worker in front of the container can add the token to the requests for Cloudflare's API instead.
+
+The control Worker checks the permission once, when the deployment starts. Someone who loses their role a moment later can still finish that deployment. A deployment that takes longer than 30 minutes is stopped.
 
 ### The deployment record on managed hosting
 

@@ -150,7 +150,7 @@ export function sealBuild(build: Omit<ReleaseBuild, "id">): ReleaseBuild {
 }
 
 // A single JSON line indexes the following binary files in manifest order.
-export function encodeBuild(build: ReleaseBuild): Uint8Array {
+export function encodeBuild(build: ReleaseBuild): Uint8Array<ArrayBuffer> {
   const header = headerFor(build);
   if (header.id !== build.id) throw new Error("The build has changed since it was sealed.");
   return Buffer.concat([

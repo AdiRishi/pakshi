@@ -25,6 +25,7 @@
     "@effect/vitest": "catalog:",
     "@repo/background": "workspace:*",
     "@repo/cloud-api": "workspace:*",
+    "@repo/cloud-releases": "workspace:*",
     "@repo/dispatch": "workspace:*",
     "@repo/sdk-gateway": "workspace:*",
     "@repo/typescript-config": "workspace:*",

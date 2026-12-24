@@ -42,6 +42,7 @@ export async function installed(workers: Partial<Bindings> = {}) {
     LIMITER: { limit: async () => ({ success: true }) },
     SITES: missing,
     RUNTIMES: missing,
+    DEPLOYMENTS: { fetch: async () => Response.json(null) },
     ...workers,
   };
 
