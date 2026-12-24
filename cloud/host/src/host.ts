@@ -11,7 +11,7 @@ import {
   type Host,
   type OperatorSettings,
 } from "@repo/deploy";
-import { pairSchema, siteId, workerName } from "@repo/domains";
+import { pairSchema, projectSecret, siteHostname, siteId, workerName } from "@repo/domains";
 import { jobConsumers, jobQueues } from "@repo/provision";
 import type { CloudflareAuth } from "@repo/publish-worker";
 import { workflowCodeKey, workflowRevisions } from "@repo/workflow-protocol";
@@ -26,28 +26,21 @@ export interface Installation {
   /** Starts the name of everything it owns. */
   readonly name: string;
   readonly auth: CloudflareAuth;
+  /** Where the projects are, such as `*.sites.example`. */
+  readonly address: string;
   /** The address of the control Worker. */
   readonly url: string;
   readonly control: ReturnType<typeof createControl>;
-  /** Proves to the control Worker that a deployment sends the request. */
-  readonly activationToken: string;
+  /** Every project's own secrets come from this one. */
+  readonly projectKey: Redacted.Redacted<string>;
   readonly releases: string;
-  /** Runs the jobs of every project and receives their webhooks. */
-  readonly background: { readonly worker: string; readonly url: string };
-}
-
-export interface CloudProject {
-  readonly project: string;
-  readonly hostname: string;
-  /** The dispatch namespaces, the workflow host and its code. */
+  readonly workflowCode: string;
   readonly sites: string;
   readonly runtimes: string;
   readonly gateway: string;
   readonly workflowHost: string;
-  readonly workflowCode: string;
-  readonly staffToken: string;
-  /** Seals the deployment record. */
-  readonly passphrase: string;
+  /** Runs the jobs of every project and receives their webhooks. */
+  readonly background: { readonly worker: string; readonly url: string };
 }
 
 const rows = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ value: Schema.String })));
@@ -59,9 +52,9 @@ const decodeSettings = Schema.decodeUnknownSync(
  * A project on Pakshi Cloud. Cloudflare keeps no versions of a Worker in a dispatch namespace, so
  * each deployment uploads a pair with new names. One route says which pair people reach.
  */
-export function cloudHost(cloud: Installation, target: CloudProject): Host {
-  const { auth, control, activationToken } = cloud;
-  const { project, hostname } = target;
+export function cloudHost(cloud: Installation, project: string): Host {
+  const { auth, control } = cloud;
+  const key = Redacted.value(cloud.projectKey);
   const environment = siteId(cloud.name, project);
   const staff = `${cloud.url}/projects/${project}/staff`;
   // The old pair has to stay until visitors have the new one, so Alchemy must see two others.
@@ -69,13 +62,15 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
   const runtimeName = workerName(project, "runtime", attempt);
   const siteName = workerName(project, "site", attempt);
   const databases = siteDatabases(auth, environment);
-  const encryption = passphraseEncryption({ passphrase: Redacted.make(target.passphrase) });
+  const encryption = passphraseEncryption({
+    passphrase: Redacted.make(projectSecret(key, "record", project)),
+  });
   const liveRoute = async () => (await control.current(project)).route;
   /** The settings that only the next Runtime will have. */
   let staged: OperatorSettings = {};
 
   const releases = bucketObjects(auth, cloud.releases);
-  const workflowCode = bucketObjects(auth, target.workflowCode);
+  const workflowCode = bucketObjects(auth, cloud.workflowCode);
   /** The workflow host reads its code from a bucket of its own. */
   function object(key: string) {
     const [kind, revision] = key.split("/");
@@ -126,7 +121,7 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
     const worker = yield* Cloudflare.Worker("Runtime-" + attempt, {
       ...props,
       name: runtimeName,
-      namespace: target.runtimes,
+      namespace: cloud.runtimes,
       workersDev: false,
       env: {
         ...props.env,
@@ -142,7 +137,7 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
         {
           type: "service",
           name: "WORKFLOW_HOST",
-          service: target.workflowHost,
+          service: cloud.workflowHost,
           props: { environment, project },
         },
       ],
@@ -153,7 +148,7 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
         const site = yield* Cloudflare.Worker("Site-" + attempt, {
           ...siteProps,
           name: siteName,
-          namespace: target.sites,
+          namespace: cloud.sites,
           workersDev: false,
         });
         yield* site.bind("Gateway", {
@@ -161,7 +156,7 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
             {
               type: "service",
               name: "PAKSHI",
-              service: target.gateway,
+              service: cloud.gateway,
               props: {
                 runtime: runtimeName,
                 site: siteName,
@@ -179,13 +174,13 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
 
   return {
     ...databases,
-    site: "https://" + hostname,
+    site: "https://" + siteHostname(cloud.address, project),
     staff,
     publicUrl: `${cloud.background.url}/${project}/`,
     environment,
     providers: Cloudflare.providers(),
     encryption,
-    staffToken: Redacted.make(target.staffToken),
+    staffToken: Redacted.make(projectSecret(key, "runtime", project)),
     readObject(name) {
       const { bucket, key } = object(name);
       return bucket.readObject(key);
@@ -213,13 +208,13 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
     connect:
       async (runtime = runtimeName) =>
       (path, init) =>
-        control.runtime(project, { name: runtime, path, activationToken }, init),
+        control.runtime(project, { name: runtime, path }, init),
     async switchTo(next, hold) {
       const pair = pairSchema.parse(next);
       for (let tries = 1; ; tries++) {
         await hold();
         try {
-          await control.switchTo(project, pair, activationToken);
+          await control.switchTo(project, pair);
           return;
         } catch (error) {
           // The new Workers take time to reach every location. Repeating the same switch is safe.

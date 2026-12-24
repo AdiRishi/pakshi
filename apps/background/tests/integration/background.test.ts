@@ -1,8 +1,9 @@
-import type { ControlConfig } from "@repo/cloud-contract";
+import { initializeCloud } from "@repo/cloud-staff";
 import { routeKey, workerName, type Route } from "@repo/domains";
 import type { JobMessage } from "@repo/jobs";
+import { createProjects } from "@repo/projects";
 import type { Json } from "@repo/protocol";
-import { directory, initializeStaff } from "@repo/staff-directory";
+import { directory } from "@repo/staff-directory";
 import { createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, beforeEach, expect, it } from "vitest";
@@ -29,23 +30,11 @@ const release = (project: string, deployment = 1): Route => ({
   runtime: workerName(project, "runtime", String(deployment).padStart(12, "0")),
 });
 
-const config: ControlConfig = {
-  operators: ["lee", "sam", "jo"].map((id, index) => ({
-    id,
-    tokenHash: String(index).repeat(64),
-  })),
-  projects: [
-    { project: "walks", owner: "lee", grants: [{ operator: "sam", role: "staff" }] },
-    { project: "rides", owner: "jo", grants: [] },
-  ],
-};
-
 /** An installation where each Runtime does its work with `runtime`. */
 function installation(runtime: (name: string) => Partial<Runtime>) {
   const checks: string[] = [];
   const bindings: Bindings = {
     INSTALLATION: "club",
-    CONTROL: config,
     STAFF_DB: env.STAFF_DB,
     ROUTES: env.ROUTES,
     CHECKS: {
@@ -86,7 +75,6 @@ function batchOf<Body>(queue: string, bodies: Body[]) {
   return { batch, settled };
 }
 
-const person = (id: string) => ({ email: id + "@example.com" });
 const job = (name: string): JobMessage => ({ id: name, module: "site", name, payload: null });
 
 beforeEach(async () => {
@@ -131,41 +119,46 @@ it("keeps the jobs of a project that has no live release yet", async () => {
 });
 
 it("answers whether the person who started a job may still do it", async () => {
-  await initializeStaff(env.STAFF_DB);
-  const team = directory(env.STAFF_DB, "production:walks");
-  async function join(id: string, issued: { token: string } | null) {
-    const { email } = person(id);
+  await initializeCloud(env.STAFF_DB);
+  const projects = createProjects(env.STAFF_DB);
+  const account = async (id: string) => {
     await env.STAFF_DB.prepare(
-      "INSERT INTO staff_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, 0, 0)",
+      "INSERT INTO staff_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?1, ?1, ?1 || '@example.com', 1, 0, 0)",
     )
-      .bind(id, id, email)
+      .bind(id)
       .run();
-    const invitation = issued && (await team.invitation(issued.token));
-    const member = invitation && (await team.redeem(invitation.id, id));
-    assert(member);
-    return member;
-  }
-  const lee = await join("lee", await team.bootstrap(person("lee").email));
-  const guide = await join(
-    "guide",
-    await team.invite(lee, person("guide").email, ["content.publish"]),
-  );
-  const may = async (project: string) => {
+    const [personal] = await projects.organizations(id);
+    assert(personal);
+    return { account: id, organization: personal.organization };
+  };
+  const [lee, jo, guide] = [await account("lee"), await account("jo"), await account("guide")];
+  await projects.create({ ...lee, project: "walks" });
+  await projects.create({ ...jo, project: "rides" });
+  const team = directory(env.STAFF_DB, "walks");
+  const owner = await team.session("lee");
+  assert(owner);
+  const issued = await team.invite(owner, "guide@example.com", ["content.publish"]);
+  const invitation = issued && (await team.invitation(issued.token));
+  const member = invitation && (await team.redeem(invitation.id, guide.account));
+  assert(member);
+
+  const may = async (project: string, permission = "content.publish") => {
     const allowed: string[] = [];
     const { bindings } = installation(() => ({
       async managedJob(_live, _job, allows) {
-        for (const member of [guide.id, "operator:sam", "operator:jo", "operator"])
-          if (await allows(member, "content.publish")) allowed.push(member);
+        for (const id of [owner.id, member.id, "operator"])
+          if (await allows(id, permission)) allowed.push(id);
         return true;
       },
     }));
     await background.queue(batchOf(`club-${project}-jobs`, [job("publish")]).batch, bindings);
     return allowed;
   };
-  expect(await may("walks")).toEqual([guide.id, "operator:sam"]);
-  expect(await may("rides")).toEqual(["operator:jo"]);
-  await team.changeMember(lee, guide.id, null);
-  expect(await may("walks")).toEqual(["operator:sam"]);
+  expect(await may("walks")).toEqual([owner.id, member.id]);
+  expect(await may("walks", "workflows.manage")).toEqual([owner.id]);
+  expect(await may("rides")).toEqual([]);
+  await team.changeMember(owner, member.id, null);
+  expect(await may("walks")).toEqual([owner.id]);
 });
 
 it("checks every live project, also while another one hangs or fails", async () => {

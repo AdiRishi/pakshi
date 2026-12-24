@@ -19,7 +19,8 @@ for (const pkg of packages) {
   for (const dependency of dependencies(pkg)) {
     const path = dependency.relativeDir;
     const target = dependency.packageJson.name;
-    if (devDependencies?.[target] && pkg.relativeDir.startsWith("tooling/")) continue;
+    // These build and deploy applications, or test them. They never import one.
+    if (devDependencies?.[target] && /^(?:tooling\/|infra$)/u.test(pkg.relativeDir)) continue;
     assert.ok(!path.startsWith("apps/"), `${name} imports an application at ${path}`);
     if (!dependency.packageJson.private) continue;
     if (!internal) {

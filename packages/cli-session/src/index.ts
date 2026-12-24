@@ -1,2 +1,2 @@
-export { cloudSession, linkProject, savePrivateFile, selectedOrigin } from "./store.ts";
+export { cloudSession, linkProject, savePrivateFile } from "./store.ts";
 export { startLogin, logout } from "./login.ts";

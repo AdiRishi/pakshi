@@ -52,6 +52,10 @@ export function json(method: "POST" | "PUT", body: Schema.Json) {
   };
 }
 
-export function script({ name }: { readonly name: string }) {
-  return `/workers/scripts/${encodeURIComponent(name)}`;
+const isSubdomain = Schema.is(Schema.Struct({ subdomain: Schema.NonEmptyString }));
+
+export async function getSubdomain(auth: CloudflareAuth) {
+  const result = await cloudflare(auth, "/workers/subdomain");
+  if (!isSubdomain(result)) throw new Error("Cloudflare did not return a workers.dev subdomain.");
+  return result.subdomain;
 }

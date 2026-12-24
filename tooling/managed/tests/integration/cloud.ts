@@ -6,6 +6,7 @@ import { bundle as runtime, cloudflareAccount, target } from "@repo/cloudflare-a
 import { deployRelease, type Change } from "@repo/deploy";
 import { siteHostname, siteId } from "@repo/domains";
 import { cloudflare } from "@repo/publish-worker";
+import * as Redacted from "effect/Redacted";
 import {
   Miniflare,
   type MiniflareOptions,
@@ -13,13 +14,10 @@ import {
   Response as LocalResponse,
 } from "miniflare";
 
-import { bundle } from "../../src/host.ts";
+import { bundle } from "../../src/bundle.ts";
 
-/** The operator keeps each credential in a file of this name. */
-export const credential = (name: string) => Buffer.from(name.padEnd(32, ".")).toString("hex");
-export const installation = "club-" + credential("installation").slice(0, 8);
-const hash = async (text: string) =>
-  new Uint8Array(await crypto.subtle.digest("SHA-256", Buffer.from(text))).toHex();
+export const installation = "cloud-aaaaaa";
+const operatorToken = "operator";
 
 /** A dispatch namespace. It hands each request to the Worker that the deployment uploaded. */
 const namespace = `import { RpcTarget, WorkerEntrypoint } from "cloudflare:workers";
@@ -92,38 +90,12 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
       worker("control", api, {
         INSTALLATION: { type: "text", value: installation },
         SITE_ADDRESS: { type: "text", value: address },
-        CONTROL: {
-          type: "json",
-          value: {
-            operators: await Promise.all(
-              ["club", "guide", "helper", "stranger"].map(async (id) => ({
-                id,
-                tokenHash: await hash(credential("operator-" + id)),
-              })),
-            ),
-            projects: await Promise.all(
-              projects.map(async (project) => ({
-                project,
-                owner: "club",
-                grants: [
-                  { operator: "guide", role: "publisher" },
-                  { operator: "helper", role: "reader" },
-                ],
-              })),
-            ),
-          },
-        },
-        ACTIVATION_TOKEN: { type: "text", value: credential("activation") },
+        OPERATOR_TOKEN: { type: "text", value: operatorToken },
+        PROJECT_KEY: { type: "text", value: "project-key" },
+        VERSION: { type: "json", value: { id: "one" } },
         RELEASES: releases,
         STAFF_ORIGIN: { type: "text", value: url },
-        STAFF_TOKENS: {
-          type: "text",
-          value: JSON.stringify(
-            Object.fromEntries(
-              projects.map((project) => [project, credential("runtime-" + project)]),
-            ),
-          ),
-        },
+        STAFF_SECRET: { type: "text", value: "a-secret-of-more-than-32-characters" },
         STAFF_DB: { type: "d1", id: "staff" },
         SITES: sites,
         RUNTIMES: sites,
@@ -166,15 +138,25 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
     return control ? intercept(pathname, forward) : forward();
   }) satisfies typeof fetch);
 
-  const cloud = {
+  /** What the stack in `infra` tells the operator. */
+  const installed = {
+    accountId: target.accountId,
     name: installation,
-    auth: { accountId: target.accountId, token: "token" },
+    address,
     url,
-    control: createControl(url, credential("operator-club")),
-    activationToken: credential("activation"),
+    operatorToken: Redacted.make(operatorToken),
+    projectKey: Redacted.make("project-key"),
     releases: "releases",
+    workflowCode: "workflow-code",
+    sites: "sites",
+    runtimes: "runtimes",
+    gateway: installation + "-gateway",
+    workflowHost: installation + "-workflows",
+    dispatcher: installation + "-dispatch",
     background: { worker: installation + "-background", url: "https://background.example" },
   };
+  const control = createControl(url, operatorToken);
+  const cloud = { ...installed, control, auth: { accountId: target.accountId, token: "token" } };
   const background = new FormData();
   background.set("metadata", JSON.stringify({ main_module: "worker.mjs", bindings: [] }));
   await cloudflare(cloud.auth, "/workers/scripts/" + cloud.background.worker, {
@@ -183,26 +165,30 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
   });
   account.buckets.set("releases", new Map());
   account.buckets.set("workflow-code", new Map());
+  await fetch(url + "/cloud/initialize", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + operatorToken },
+  });
+  // Miniflare refuses a browser's requests from another origin, so nobody can sign up here.
+  const db = await local.getD1Database("STAFF_DB", "control");
+  await db.exec("INSERT INTO cloud_organization VALUES ('club')");
+  for (const project of projects)
+    await db
+      .prepare("INSERT INTO cloud_project (project, organization) VALUES (?, 'club')")
+      .bind(project)
+      .run();
+
   const uploaded = (project: string) =>
     [...account.scripts.keys()].filter((name) => name.startsWith(project + "-"));
   const visit = (project: string, path: string) => fetch(`https://${hostname(project)}${path}`);
 
   return {
     account,
-    control: cloud.control,
+    installed,
+    control,
     deploy: (project: string, change: Change) =>
       deployRelease({ ...runtime, name: siteId(installation, project) }, change, async () =>
-        cloudHost(cloud, {
-          project,
-          hostname: hostname(project),
-          sites: "sites",
-          runtimes: "runtimes",
-          gateway: installation + "-gateway",
-          workflowHost: installation + "-workflows",
-          workflowCode: "workflow-code",
-          staffToken: credential("runtime-" + project),
-          passphrase: credential("record-" + project),
-        }),
+        cloudHost(cloud, project),
       ),
     /** The build and the Runtime that visitors get. */
     live: async (project: string) => {

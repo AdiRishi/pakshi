@@ -1,4 +1,3 @@
-import { controlConfigSchema, type ControlConfig } from "@repo/cloud-contract";
 import { staffCheck, type StaffCheck } from "@repo/cloud-staff";
 import { deployedProjects, projectOf, readRoute } from "@repo/domains";
 import { consumeJobs, queueOwner, type JobMessage, type QueuedJob } from "@repo/jobs";
@@ -18,8 +17,6 @@ interface Check {
 interface Bindings {
   /** Prefixes the ID of every site that this installation owns. */
   INSTALLATION: string;
-  CONTROL: ControlConfig;
-  CLOUD_ACCOUNTS?: boolean;
   STAFF_DB: D1Database;
   ROUTES: R2Bucket;
   CHECKS: Pick<Queue<Check>, "sendBatch">;
@@ -52,15 +49,13 @@ async function webhook(request: Request, env: Bindings) {
 /** Each project has queues of its own, so their names say whose jobs these are. */
 async function runJobs(batch: MessageBatch<JobMessage>, env: Bindings) {
   const project = projectOf(env.INSTALLATION, queueOwner(batch.queue));
-  const { projects } = controlConfigSchema.parse(env.CONTROL);
-  const target = projects.find((entry) => entry.project === project);
   await consumeJobs(batch, async (job) => {
     const route = await readRoute(env.ROUTES, project);
-    if (!route || !target) return false;
+    if (!route) return false;
     return env.RUNTIMES.get(route.runtime).managedJob(
       { site: siteCaller(env.SITES, route.site) },
       job,
-      staffCheck(env, target),
+      staffCheck(env.STAFF_DB, project),
     );
   });
 }

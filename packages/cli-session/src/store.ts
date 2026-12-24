@@ -49,7 +49,7 @@ async function write(path: string, value: string) {
   }
 }
 
-export async function selectedOrigin(origin?: string) {
+async function selectedOrigin(origin?: string) {
   const configured = origin ?? process.env.PAKSHI_CLOUD_ORIGIN;
   if (configured) return cloudOrigin(configured);
   if (!process.env.PAKSHI_CLOUD_TOKEN) {

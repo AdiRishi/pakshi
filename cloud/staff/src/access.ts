@@ -2,11 +2,12 @@ import {
   cliTokenSchema,
   sessionScopeSchema,
   type ProjectActor,
+  type ProjectRole,
   type ProjectScope,
   type SessionScope,
 } from "@repo/cloud-contract";
 import { createProjects, RegistryError } from "@repo/projects";
-import { missingScope, rolesFor, tokenHash } from "@repo/projects/database";
+import { missingScope, roleScopes, tokenHash } from "@repo/projects/database";
 import { makeSignIn } from "@repo/sign-in";
 import { directory, sameOrigin } from "@repo/staff-directory";
 import { z } from "zod";
@@ -65,13 +66,8 @@ export function identity(env: CloudBindings): ReturnType<typeof makeSignIn> {
   });
 }
 
-const staffSnapshot = z.array(
-  z.object({
-    id: z.string(),
-    project: z.string(),
-    permissions: z.array(z.string()),
-  }),
-);
+/** The Studio permissions that somebody approved for a CLI session. */
+const approvedStaff = z.object({ id: z.string(), permissions: z.array(z.string()) }).nullable();
 
 interface SessionRow {
   account: string;
@@ -98,7 +94,7 @@ export async function cliAccount(db: D1Database, token: string) {
     project: row.project,
     organization: row.organization,
     scopes: sessionScopeSchema.array().parse(JSON.parse(row.scopes)),
-    staff: staffSnapshot.parse(JSON.parse(row.staff)),
+    staff: approvedStaff.parse(JSON.parse(row.staff)),
     expiresAt: row.expires_at,
     hash,
   };
@@ -175,30 +171,33 @@ async function accountAccess(
   return { actor, ...access, scopes };
 }
 
-export async function staffAccess(db: D1Database, project: string, account: string) {
-  const row = await db
-    .prepare(`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM cloud_project WHERE project = ?1)
-    OR EXISTS (SELECT 1 FROM cloud_access WHERE project = ?1 AND account = ?2
-      AND role IN (SELECT value FROM json_each(?3)))`)
-    .bind(project, account, JSON.stringify(rolesFor("staff")))
-    .first();
-  return row !== null;
+/** Whether an account's role lets it into the Studio. A Studio invitation gives a role itself. */
+export async function staffAccess(
+  db: D1Database,
+  project: string,
+  account: string,
+  joining = false,
+) {
+  const role = await db
+    .prepare("SELECT role FROM cloud_access WHERE project = ? AND account = ?")
+    .bind(project, account)
+    .first<ProjectRole>("role");
+  return role === null ? joining : roleScopes[role].includes("staff");
 }
 
 export async function cliStaff(request: Request, env: CloudBindings, project: string) {
   const session = await requireAccount(request, env);
   if (session.kind !== "cli") throw new CloudError(401, "Use a CLI session.");
   await accountAccess(env.STAFF_DB, session, project, "staff");
-  const site = "production:" + project;
-  const member = await directory(env.STAFF_DB, site).session(session.account);
-  const consent = session.staff.find((grant) => grant.project === site && grant.id === member?.id);
-  if (!member || !consent) throw missingScope("staff", site);
+  const member = await directory(env.STAFF_DB, project).session(session.account);
+  const approved = session.staff;
+  if (!member || approved?.id !== member.id) throw missingScope("staff", project);
   return {
     id: member.id,
     email: member.email,
     // The approved permissions decide, so an owner's session gains none by itself.
     owner: false,
-    permissions: consent.permissions.filter(
+    permissions: approved.permissions.filter(
       (permission) => member.owner || member.permissions.includes(permission),
     ),
   };

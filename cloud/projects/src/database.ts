@@ -19,6 +19,14 @@ export function missingScope(scope: ProjectScope, project: string) {
   return new RegistryError(403, `Missing ${scope} permission for ${project}.`);
 }
 
+/** A new version of Pakshi Cloud may change a trigger, so installing one replaces it. */
+export function replaceTriggers(statements: readonly string[]) {
+  return statements.flatMap((sql) => {
+    const name = /^CREATE TRIGGER (\w+)/u.exec(sql)?.[1];
+    return name ? [`DROP TRIGGER IF EXISTS ${name}`, sql] : [sql];
+  });
+}
+
 export function token() {
   return crypto.getRandomValues(new Uint8Array(32)).toHex();
 }
@@ -40,12 +48,6 @@ export interface AccessRequest {
   actor: ProjectActor;
   project: string;
   scope: ProjectScope;
-}
-
-export function rolesFor(scope: ProjectScope) {
-  return Object.entries(roleScopes)
-    .filter(([, scopes]) => scopes.includes(scope))
-    .map(([role]) => role);
 }
 
 async function permission({ actor, project }: AccessRequest) {
