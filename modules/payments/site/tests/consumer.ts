@@ -1,6 +1,6 @@
 import { checkout, collectAt, libraryPass, personalAccess } from "@pakshi/payments";
 import { defineSite } from "pakshi";
-import { createClient, type RuntimeBinding } from "pakshi/server";
+import { createClient, issueGuest, type RuntimeBinding } from "pakshi/server";
 
 const config = defineSite({
   modules: {
@@ -29,11 +29,7 @@ const config = defineSite({
   },
 });
 
-export async function buy(
-  binding: RuntimeBinding<typeof config>,
-  visitor: { id: string },
-  key: string,
-) {
+export async function buy(binding: RuntimeBinding, visitor: { id: string }, key: string) {
   const { shop } = createClient(config, binding, { cookie: "session" });
   const audio = await shop.start({ offer: "audio", recipient: visitor, idempotencyKey: key });
   if (audio.status === "ready" && audio.action.kind === "hosted") return audio.action.url;
@@ -42,8 +38,8 @@ export async function buy(
   return shop.recover({ idempotencyKey: key });
 }
 
-export async function offers(binding: RuntimeBinding<typeof config>, key: string) {
-  const site = createClient(config, binding, { guest: await binding.guest() });
+export async function offers(binding: RuntimeBinding, key: string) {
+  const site = createClient(config, binding, { guest: await issueGuest(binding) });
   await site.shop.start({ offer: "map", idempotencyKey: key });
   await site.shop.start({ offer: "pass", subscriber: { id: "walker" }, idempotencyKey: key });
   // @ts-expect-error A recording needs a recipient, even with a guest credential.

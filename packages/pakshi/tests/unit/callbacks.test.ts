@@ -1,67 +1,100 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { defineDiscount, defineSite, on, schedule } from "pakshi";
-import { createClient, runDiscount, runJob, type ClientOptions } from "pakshi/server";
+import { action, collection, date, datetime, defineSite, on, schedule, text } from "pakshi";
+import { runSiteCall, type RuntimeBinding } from "pakshi/server";
 
-const identity = {
-  id: "identity",
-  client(binding: { readonly environment: string }, { cookie, guest }: ClientOptions = {}) {
-    return { environment: binding.environment, cookie, guest, state: new Set<string>() };
+const seen: object[] = [];
+const config = defineSite(
+  {
+    collections: {
+      bookings: collection({
+        fields: { contact: text({ required: true }), visit: datetime(), confirmed: date() },
+      }),
+    },
+    modules: {},
   },
-};
-
-const env = { PAKSHI: { environment: "walks" }, PAKSHI_RELEASE: "walks-1:3" };
-const checkout = { id: "order-1", offer: "walk", recipientId: "ada", resources: [] };
-const job = { kind: "checkout.paid", version: 1, deliveryId: "d1", attempt: 1, checkout } as const;
-const group = {
-  release: "walks-1:3",
-  variantId: "group",
-  market: "UK",
-  currency: "GBP",
-  unitPrice: 1000,
-  productId: "walk",
-  customerId: "ada",
-  quantity: 10,
-};
-
-await test("a delivery gets a fresh client on every attempt without inheriting a visitor", async () => {
-  const config = defineSite({ modules: { identity } }, [
-    on("checkout.paid", async ({ site, checkout, deliveryId, attempt }) => {
-      assert.equal(site.identity.cookie, undefined);
-      assert.equal(site.identity.environment, "walks");
-      assert.equal(site.identity.guest, undefined);
-      assert.equal(site.identity.state.size, 0);
-      site.identity.state.add(checkout.id);
-      assert.equal(deliveryId, "d1");
-      if (attempt === 1) throw new Error("lost reply");
+  [
+    on("checkout.paid", ({ checkout, deliveryId, attempt }) => {
+      seen.push({ checkout, deliveryId, attempt });
     }),
     schedule({
       name: "weekly",
       cron: "0 9 * * MON",
       timezone: "Europe/London",
-      async run() {
-        throw new Error("wrong job");
+      run({ scheduledAt, manual }) {
+        seen.push({ scheduledAt, manual });
       },
     }),
+    action("bookings", "confirm", {
+      label: "Confirm",
+      input: { at: datetime({ required: true }) },
+      run({ record, staff, input }) {
+        seen.push({ visit: record.visit, staff: staff.id, at: input.at });
+        if (!staff.owner) return { status: "refused", message: "Ask the owner." };
+      },
+    }),
+  ],
+);
+
+const env = {
+  PAKSHI_RELEASE: "build:4",
+  PAKSHI: {
+    invoke: async () => null,
+    request: async () => new Response(null, { status: 404 }),
+  } satisfies RuntimeBinding,
+};
+const at = "2027-01-04T09:00:00.000Z";
+
+await test("each handler gets what the Runtime sent, with dates restored", async () => {
+  const checkout = { id: "c1", offer: "walk", recipientId: "mara", resources: ["harbour"] };
+  await runSiteCall(config, env, {
+    handler: "event:checkout.paid",
+    input: { id: "job-1", attempt: 2, payload: checkout },
+  });
+  await runSiteCall(config, env, {
+    handler: "schedule:weekly",
+    input: { id: "job-2", attempt: 1, scheduledAt: at, manual: false },
+  });
+  const act = (owner: boolean) =>
+    runSiteCall(config, env, {
+      handler: "action:bookings.confirm",
+      release: "build:4",
+      input: {
+        staff: { id: "priya", email: null, owner },
+        record: {
+          id: "one",
+          version: "v1",
+          createdAt: at,
+          updatedAt: at,
+          contact: "sam@example.com",
+          visit: at,
+        },
+        input: { at },
+      },
+    });
+  assert.deepEqual(await act(false), { status: "refused", message: "Ask the owner." });
+  assert.deepEqual(await act(true), { status: "done" });
+  assert.deepEqual(seen, [
+    { checkout, deliveryId: "job-1", attempt: 2 },
+    { scheduledAt: new Date(at), manual: false },
+    { visit: new Date(at), staff: "priya", at: new Date(at) },
+    { visit: new Date(at), staff: "priya", at: new Date(at) },
   ]);
-  const visitor = createClient(config, env.PAKSHI, { cookie: "visitor", guest: "guest" });
-  await assert.rejects(runJob(config, env, job), /lost reply/u);
-  await runJob(config, env, { ...job, attempt: 2 });
-  assert.equal(visitor.identity.cookie, "visitor");
-  assert.equal(visitor.identity.state.size, 0);
 });
 
-await test("a quote requires the configured variant and the release that started the calculation", async () => {
-  const config = defineSite({ modules: { identity } }, [
-    defineDiscount("group", ({ site, customerId, quantity }) =>
-      customerId === "ada" && quantity >= 10 && !site.identity.cookie
-        ? { percentOff: 15, label: "Partner" }
-        : null,
-    ),
-  ]);
-  assert.deepEqual(await runDiscount(config, env, group), { percentOff: 15, label: "Partner" });
-  assert.equal(await runDiscount(config, env, { ...group, quantity: 9 }), null);
-  await assert.rejects(runDiscount(config, env, { ...group, variantId: "map" }), /unavailable/u);
-  await assert.rejects(runDiscount(config, env, { ...group, release: "walks-1:1" }), /release/u);
+await test("a call for another release or an unknown handler is refused", async () => {
+  const call = { handler: "event:checkout.paid", input: null };
+  await assert.rejects(runSiteCall(config, env, { ...call, release: "build:5" }), /changed/u);
+  await assert.rejects(runSiteCall(config, env, { ...call, handler: "event:gone" }), /event:gone/u);
+});
+
+await test("mistakes in the configuration explain themselves", () => {
+  const walks = collection({ publishing: true, fields: { title: text() } });
+  assert.throws(() => defineSite({ collections: { walks }, modules: {} }), /Add content\(\)/u);
+  assert.throws(
+    () =>
+      defineSite({ modules: {} }, [action("bookings", "confirm", { label: "Confirm", run() {} })]),
+    /bookings is not in this site's records/u,
+  );
 });

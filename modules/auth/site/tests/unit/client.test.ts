@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { auth, SignInRequired, type AuthBinding } from "@pakshi/auth";
+import { auth, SignInRequired } from "@pakshi/auth";
 import { defineSite } from "pakshi";
-import { createClient } from "pakshi/server";
+import { createClient, type RuntimeBinding } from "pakshi/server";
 
 const config = defineSite({ modules: { members: auth() } });
 const user = { id: "member-1", name: "Jean", email: "jean@example.com" };
 const session = "__Host-pakshi-site.session_token=verified";
-const runtime: AuthBinding = {
-  async authUser(cookie) {
-    return cookie === session ? user : null;
+const runtime: RuntimeBinding = {
+  async invoke({ credentials }) {
+    return credentials?.cookie === session ? user : null;
   },
-  async authHandle(request) {
-    const user = await this.authUser(request.headers.get("Cookie") ?? undefined);
-    return Response.json({ user }, { headers: { "Cache-Control": "private, no-store" } });
+  async request(module, request) {
+    const signedIn = request.headers.get("Cookie") === session ? user : null;
+    return Response.json({ module, user: signedIn }, { headers: { "Cache-Control": "private" } });
   },
 };
 
@@ -30,7 +30,7 @@ await test("each request uses its own site session independently of the guest cr
 await test("requireUser keeps a Runtime outage distinct from a missing session", async () => {
   const site = createClient(config, {
     ...runtime,
-    async authUser() {
+    async invoke() {
       throw new Error("Runtime unavailable");
     },
   });
@@ -43,6 +43,6 @@ await test("the session route uses the incoming request and retains the cache po
     headers: { Cookie: session },
   });
   const response = await site.members.handle(request);
-  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
-  assert.deepEqual(await response.json(), { user });
+  assert.equal(response.headers.get("Cache-Control"), "private");
+  assert.deepEqual(await response.json(), { module: "auth", user });
 });

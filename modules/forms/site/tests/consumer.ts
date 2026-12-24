@@ -8,7 +8,7 @@ import {
   type PublishedForm,
 } from "@pakshi/forms";
 import { defineSite, type Client } from "pakshi";
-import { createClient, type RuntimeBinding } from "pakshi/server";
+import { createClient, issueGuest, type RuntimeBinding } from "pakshi/server";
 
 const booking = defineForm({
   controls: ["integer", "text", "choice"],
@@ -65,9 +65,9 @@ const config = defineSite({
   modules: { enquiries: forms({ definitions: { booking, feedback, preferences, waiver } }) },
 });
 
-export async function submit(binding: RuntimeBinding<typeof config>) {
+export async function submit(binding: RuntimeBinding) {
   const site: Client<typeof config> = createClient(config, binding, {
-    guest: await binding.guest(),
+    guest: await issueGuest(binding),
   });
   const form: PublishedForm | null = await site.enquiries.get("booking");
   if (!form) return;
