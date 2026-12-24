@@ -39,6 +39,7 @@ test("another developer can rebuild a recovered site after the first checkout is
   await restoreSource(build, cwd);
   await run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], { cwd });
   await run("pnpm", ["check"], { cwd });
+  expect(await readFile(join(cwd, ".pakshi/builds/current"), "utf8")).toBe(build.id);
   await using site = await launch(cwd, "--fresh", "--built");
   await page.goto(new URL("/shop", site.site).href);
   await expect(page.getByRole("heading", { name: "City Repairs" })).toBeVisible();

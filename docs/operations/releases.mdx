@@ -29,13 +29,15 @@ The deployment number goes up with every switch, including rollbacks. The publis
 
 All three produce the same format, and each can go to a preview or to production. `pakshi publish <build-id>` releases a saved build exactly as it is. It never compiles the site again, because a second build could produce something that nobody reviewed.
 
+The same source and lockfile give the same build ID in any folder. Every template adds the `pakshi()` plugin from `pakshi/vite` to `vite.config.ts` for this. Without it, the build contains the folder's full path.
+
 For managed projects, the builder captures a source snapshot with each build, including eligible uncommitted files from a developer's machine. A prebuilt upload must include the snapshot captured by that build job. Pakshi Cloud records who supplied it so [another agent can recover the source](/operations/ownership#recover-the-source-for-a-new-agent). Matching file checksums cannot prove that an uploaded build came from the supplied source.
 
 Keep site code in `src/` or `lib/`. The CLI also saves the project configuration, lockfile, instructions, and eligible files under `public/`, `migrations/`, `tests/`, and `scripts/`. For local distributions it includes the Pakshi archives in `pakshi-packages/`. Keep secrets outside those directories. Git ignore rules do not determine what the CLI saves. The build lists the files it leaves out, except hidden and generated ones.
 
 After compiling, the CLI checks the TypeScript project's file list and the dependencies of `pakshi.config.ts` against the snapshot. If it reports an excluded input, move that file into the project before rebuilding. Put assets and other inputs that TypeScript cannot see in the saved directories too.
 
-Standalone teams keep their source in their own systems. Each deployment saves its sealed build in the site's private R2 bucket, so a [rollback](#roll-back) works from any checkout.
+Standalone teams keep their source in their own systems. Each deployment saves its sealed build in the site's private R2 bucket, so a [rollback](#roll-back) works from any checkout. The build contains its source, so another developer can [get the source of the live site](/operations/ownership#get-the-source-of-a-standalone-site).
 
 The manifest lists the source revision, a checksum for each file, the build tools, the compatibility settings, the SDK contract, the modules, the event handlers, the workflow versions, and the schema changes.
 

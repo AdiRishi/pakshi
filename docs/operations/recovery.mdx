@@ -39,6 +39,16 @@ Check `receipt.delivery` for email and `receipt.webhook` for the webhook. Either
 
 The report identifies the current build and Runtime. It counts retained requests, pending and failed emails and webhooks, publications due and incomplete uploads at least 24 hours old. A site without Forms gives `null` counts. An empty queue gives zero. The report omits answers, guest identifiers, retry fingerprints, destinations and provider error messages.
 
+### Use the staff API from a new checkout
+
+For a standalone site, `pakshi inspect` also saves the header for the staff API and prints `staff` and `headerFile`. After a [`pakshi pull`](/operations/ownership#get-the-source-of-a-standalone-site), you can read the site's records without deploying first. Set both variables to the printed values.
+
+```sh
+curl --fail --silent --header "@$headerFile" "${staff%/}/modules"
+```
+
+Keep the file private. Anyone who has it can use the whole staff API.
+
 ## Explain a problem before changing anything
 
 A walker reports, "I paid for Harbour Loop yesterday, but the player still stops after the free sample." Ask them to [report the locked walk](/audio-walks#report-a-locked-walk) while signed in. Set `REFERENCE` to the code they give you, such as `pk_8f3221e9b70cb843`.

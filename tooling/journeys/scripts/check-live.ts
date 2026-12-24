@@ -371,6 +371,12 @@ try {
   assert.equal((await fetch(plain.script)).status, 200);
   assert.equal(await extended.call("vault/read"), "key-one");
   const early = await startReview(extended);
+  const pulled = join(directory.path, "pulled");
+  await pakshi(first, ["pull", pulled]);
+  await run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], { cwd: pulled });
+  await run("pnpm", ["build"], { cwd: pulled });
+  const rebuilt = await readFile(join(pulled, ".pakshi/builds/current"), "utf8");
+  assert.equal(rebuilt, extended.buildId);
   await checkForm(extended);
   await checkPhoto(extended);
   await checkJobs(extended);

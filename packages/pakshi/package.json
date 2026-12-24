@@ -6,6 +6,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./server": "./dist/server.js",
+    "./vite": "./dist/vite.js",
     "./workflow": "./dist/workflow.js"
   },
   "publishConfig": {
