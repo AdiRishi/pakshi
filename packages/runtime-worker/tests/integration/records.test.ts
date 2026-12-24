@@ -25,6 +25,7 @@ async function clinic() {
     FILES: env.FILES,
     LIMITER: env.LIMITER,
     IMAGES: env.IMAGES,
+    MODULE_SECRET: "one long secret for each environment",
     JOBS: memoryQueue().queue,
     RUN_ID: "clinic",
     MODE: "simulated",

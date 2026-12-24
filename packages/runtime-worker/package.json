@@ -11,9 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@pakshi/auth-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
-    "@repo/auth-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
@@ -31,6 +29,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/access-runtime": "workspace:*",
+    "@pakshi/auth-runtime": "workspace:*",
     "@pakshi/commerce-runtime": "workspace:*",
     "@pakshi/content-runtime": "workspace:*",
     "@pakshi/customers-runtime": "workspace:*",
@@ -42,6 +41,7 @@
     "@pakshi/payments-runtime": "workspace:*",
     "@pakshi/subscriptions-runtime": "workspace:*",
     "@repo/access-contract": "workspace:*",
+    "@repo/auth-contract": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/data-contract": "workspace:*",

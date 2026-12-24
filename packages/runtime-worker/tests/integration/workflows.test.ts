@@ -84,6 +84,7 @@ async function install(environment: { PREVIEW?: boolean } = {}) {
     FILES: env.FILES,
     LIMITER: env.LIMITER,
     IMAGES: env.IMAGES,
+    MODULE_SECRET: "one long secret for each environment",
     JOBS: memoryQueue().queue,
     RUN_ID: "test",
     MODE: "simulated",

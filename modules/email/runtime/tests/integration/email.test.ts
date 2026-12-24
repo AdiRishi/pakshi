@@ -79,6 +79,7 @@ async function open({ live = false, secrets = from }: { live?: boolean; secrets?
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,
+      moduleSecret: "one long secret for each environment",
       secrets: { ...secrets },
       queue: {
         send: async (message) => void queued.push(message),
@@ -267,7 +268,7 @@ it("delivers a code before it answers and leaves no copy of it behind", async ()
   await site.invoke("visits", "code", "904512");
   expect(sent).toMatchObject([{ text: "904512" }]);
   expect(await site.attempt()).toEqual([]);
-  for (const table of ["jobs_saved", "jobs_failures", "email_test_messages"]) {
+  for (const table of ["jobs_saved", "jobs_failures", "email_private_test_messages"]) {
     const { results } = await env.DB.prepare(`SELECT * FROM ${table}`).all();
     expect(results).toEqual([]);
   }

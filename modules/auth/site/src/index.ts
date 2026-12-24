@@ -1,7 +1,7 @@
-import type { AuthConfig, SiteUser } from "@repo/auth-contract/site";
-import type { Connection } from "pakshi";
+import type { AuthOptions, SiteUser } from "@repo/auth-contract/site";
+import { defineSiteModule } from "pakshi";
 
-export type { AuthConfig, CodeEmail, SiteUser } from "@repo/auth-contract/site";
+export type { AuthOptions, CodeEmail, SiteUser } from "@repo/auth-contract/site";
 
 export class SignInRequired extends Error {
   override readonly name = "SignInRequired";
@@ -11,11 +11,13 @@ export class SignInRequired extends Error {
   }
 }
 
-export function auth(options: Omit<AuthConfig, "id"> = {}) {
-  return {
-    ...options,
-    id: "auth" as const,
-    client(connection: Connection) {
+/** Lets visitors sign in. It sends their codes through the Email module, so add `email()` too. */
+export function auth(options: AuthOptions = {}) {
+  return defineSiteModule({
+    id: "auth",
+    runtime: "@pakshi/auth-runtime",
+    options,
+    client(connection) {
       const currentUser = () => connection.invoke<SiteUser | null>("currentUser", null);
       return {
         /** Answers a request whose path starts with `/__pakshi/auth/`. */
@@ -30,5 +32,5 @@ export function auth(options: Omit<AuthConfig, "id"> = {}) {
         },
       };
     },
-  };
+  });
 }

@@ -1,11 +1,6 @@
-import { AuthConfig } from "@repo/auth-contract";
 import { SiteOptions, TimeZone } from "@repo/site-callbacks";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-
-import { BuiltinConfig, builtinNames } from "./builtin.ts";
-
-export { installedSettings, type BuiltinConfig } from "./builtin.ts";
 
 const Module = Schema.Struct({
   /** Permanent. The site chooses its own name for the SDK. */
@@ -16,11 +11,9 @@ const Module = Schema.Struct({
 });
 export type Module = typeof Module.Type;
 
-type Settings = Module | AuthConfig;
-
 /** What `pakshi.config.ts` declares, without its functions. */
 export interface SiteConfig {
-  readonly modules: Readonly<Record<string, Settings>>;
+  readonly modules: Readonly<Record<string, Module>>;
   readonly timeZone?: string;
   readonly site?: SiteOptions;
 }
@@ -31,15 +24,11 @@ interface Declared {
   readonly site?: object;
 }
 
-/** Reads each module by the shape it claims, so an error names only the values that are wrong. */
 export function readSite(declared: Declared): SiteConfig {
   if (Object.hasOwn(declared.modules, ""))
     throw new Error('Give each module a name in pakshi.config.ts, such as "checkout".');
-  const modules = Record.map(declared.modules, (module) =>
-    "runtime" in module ? Module : AuthConfig,
-  );
   const Site = Schema.Struct({
-    modules: Schema.Struct(modules),
+    modules: Schema.Struct(Record.map(declared.modules, () => Module)),
     timeZone: Schema.optionalKey(TimeZone),
     site: Schema.optionalKey(SiteOptions),
   });
@@ -51,7 +40,6 @@ export function readSite(declared: Declared): SiteConfig {
  * Studio's navigation follows the order of `modules`.
  */
 export const RuntimeConfig = Schema.Struct({
-  ...BuiltinConfig.fields,
   modules: Schema.optionalKey(Schema.Array(Module)),
   /** Where the business is. Studio shows every time in this zone. */
   timeZone: Schema.optionalKey(TimeZone),
@@ -59,8 +47,8 @@ export const RuntimeConfig = Schema.Struct({
 });
 export type RuntimeConfig = typeof RuntimeConfig.Type;
 
-export function moduleNames(config: RuntimeConfig): string[] {
-  return [...builtinNames(config), ...(config.modules ?? []).map(({ id }) => id)];
+export function moduleNames({ modules = [] }: RuntimeConfig) {
+  return modules.map(({ id }) => id);
 }
 
 export function validateModules(config: RuntimeConfig) {
@@ -68,22 +56,17 @@ export function validateModules(config: RuntimeConfig) {
 }
 
 export function planModules({ modules, timeZone, site }: SiteConfig): RuntimeConfig {
+  const chosen = Object.values(modules);
   const names = new Set<string>();
-  const generic: Module[] = [];
-  const builtin: [string, Settings][] = [];
-  for (const module of Object.values(modules)) {
-    if (names.has(module.id)) throw new Error(`Add the ${module.id} module only once.`);
-    names.add(module.id);
-    if ("runtime" in module) generic.push(module);
-    else builtin.push([module.id, module]);
+  for (const { id } of chosen) {
+    if (names.has(id)) throw new Error(`Add the ${id} module only once.`);
+    names.add(id);
   }
-  const config = Schema.decodeUnknownSync(RuntimeConfig)({
-    ...Object.fromEntries(builtin),
-    ...(builtin.length && names.size > 1 && { order: [...names] }),
-    ...(generic.length && { modules: generic }),
+  const config: RuntimeConfig = {
+    modules: chosen,
     ...(timeZone !== undefined && { timeZone }),
     ...(site && { site }),
-  });
+  };
   validateModules(config);
   return config;
 }

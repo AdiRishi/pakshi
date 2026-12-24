@@ -48,14 +48,13 @@ For a project in `"mode": "production"`, supply the same provider settings on ev
 
 | Enabled capability | Settings                                                                                                                                                                                      |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth               | Set `PAKSHI_AUTH_EMAIL_FROM` to a Cloudflare Email Service sender. The Runtime can send sign-in email only from this address.                                                                 |
 | Email              | Set `PAKSHI_EMAIL_FROM` to an address of a domain that is set up in Cloudflare Email Service.                                                                                                 |
 | Form email         | For `notify: "duty"`, set `PAKSHI_FORMS_DUTY_EMAIL` to the address that receives notifications.                                                                                               |
 | Form webhooks      | For `webhook: "crm"`, supply the public HTTPS endpoint in `PAKSHI_FORMS_CRM_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_FORMS_CRM_SECRET`. |
 
 If the site [declares settings of its own](../../docs/operations/hosting.mdx#secrets-for-a-teams-own-integrations), also set each `PAKSHI_SITE_*` name that the operator asks for. These are needed in every mode, so give a simulated project or a preview test values of its own. To change a value, set the new one and publish the same build ID again.
 
-Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. To retrieve unexpired codes, send a GET request to `test-auth-inbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
+Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. To read simulated email and sign-in codes, send `null` as JSON in a POST request to `api/email/testInbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
 
 ```sh
 pnpm --filter @repo/managed operator "$STATE" publish walks "$BUILD_FILE"
@@ -175,7 +174,7 @@ Pick one of these configurations.
 
 The primary hostname has its own visitor session. To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias temporarily redirects GET and HEAD requests without credentials to the verified primary. Send visitor access requests directly to the primary.
 
-For sites with Auth, give the operator permission to query and write the project's D1 database. The operator checks the Runtime bindings before recording the active primary as a sign-in origin. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
+Give the operator permission to query and write the project's D1 database. The operator checks the Runtime bindings before recording the active primary as the site's custom domain. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
 
 ### Disconnect or move a hostname
 

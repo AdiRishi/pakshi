@@ -45,9 +45,6 @@ export interface StaffServices {
     | undefined;
   /** Prepares and switches releases for the deployment host. */
   readonly handleSchema: (request: Request) => Promise<Response>;
-  readonly testCodes?:
-    | (() => Promise<{ messages: readonly { email: string; subject: string; text: string }[] }>)
-    | undefined;
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
 }
 
@@ -161,7 +158,7 @@ const route = Effect.fnUntraced(function* (
   services: StaffServices,
   actor: StaffMember | "operator",
 ) {
-  const { operations, initialize, testCodes, handleSchema, workflows } = services;
+  const { operations, initialize, handleSchema, workflows } = services;
   const { method } = request;
   const { pathname } = new URL(request.url);
   const version = request.headers.get("X-Pakshi-Version");
@@ -179,9 +176,6 @@ const route = Effect.fnUntraced(function* (
       onSuccess: (runId) => new Response(version ? runId + ":" + version : runId),
       onFailure: (error) => new Response(error.message, { status: 400 }),
     });
-  }
-  if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
-    return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET") return Response.json(siteAccess(services));
   if (isModuleOperation(request)) return yield* callModule(request, operations, actor);

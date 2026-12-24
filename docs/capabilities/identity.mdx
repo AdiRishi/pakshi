@@ -9,15 +9,17 @@ Pakshi records staff permissions and purchase grants separately. A matching emai
 
 ## Sign in to Weekend Walks
 
-Choose **Account** on the walk calendar, or visit `/en/account` or `/fr/account`. Enter an email address and request a six-digit code. In development, use a fictional address. The launcher prints a command for reading the simulated inbox. The command uses the private operator header.
+Choose **Account** on the walk calendar, or visit `/en/account` or `/fr/account`. Enter an email address and request a six-digit code. In development, use a fictional address. The launcher prints a command for reading the test inbox, which holds the simulated email of the whole site. The newest email is last. The command uses the private operator header.
 
 ```sh
-curl --fail --silent --header "@$headerFile" "${staff%/}/test-auth-inbox"
+curl --fail --silent --header "@$headerFile" --json null "${staff%/}/api/email/testInbox"
 ```
 
 Enter the code in the original tab. It expires after five minutes. Sign out, reload the page and check that the browser asks you to sign in again. Signing out leaves Studio access and guest enquiry receipts alone.
 
-The test inbox requires an operator credential. Managed projects restrict it to the project owner. Keep the codes and credentials out of logs. In production, configure `PAKSHI_AUTH_EMAIL_FROM` on the publisher with a sender on a domain configured for Cloudflare Email Service. The Runtime has a [separate sender binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) for visitor codes. Form notifications still go to their configured recipient.
+The test inbox requires the operator's credential or the `email.test` permission. On managed hosting, only the project owner has that permission until they grant it. Keep the codes and credentials out of logs.
+
+In production, codes go out through the [Email module](/capabilities/email#set-up-a-sender), from the same sender as the site's other email. A code is sent once, at once. The database only holds a keyed hash of it.
 
 ## Protect an account
 
@@ -25,19 +27,20 @@ The first sign-in uses an emailed code. Under **How you sign in**, choose **Crea
 
 Choose **Set up** beside **Two-step sign-in**. Enter your password if you have one, then scan the QR code in an authenticator app or enter the setup key manually. Enter the six-digit code shown by your app. Save the ten backup codes somewhere private, separate from the device with your authenticator app. Each backup code works once. Making a new set invalidates the previous set.
 
-After setup, both password and email sign-in ask for an authenticator code or a backup code. A pending challenge expires after ten minutes or five wrong guesses. Without the app or a spare code, you cannot finish sign-in by email alone. Turning two-step sign-in on or off signs you out on other devices.
+After setup, both password and email sign-in ask for an authenticator code or a backup code. A pending challenge expires after ten minutes or five wrong guesses, and ends when the password is set or changed. Without the app or a spare code, you cannot finish sign-in by email alone. Turning two-step sign-in on or off signs you out on other devices.
 
 Setting up two-step sign-in, turning it off and replacing backup codes all require a sign-in within the last ten minutes. An account with a password also needs that password.
 
 ## Enable visitor accounts
 
-Install `@pakshi/auth` and add `auth: auth()` to `modules` in the site config. Deploy a fresh Runtime when changing the list of modules. A site can enable Auth without Forms or Commerce.
+Install `@pakshi/auth` and `@pakshi/email`, and add both to `modules` in the site config. Auth sends its codes through Email, so a site with only Auth stops with a message that names Email. Deploy a fresh Runtime when changing the list of modules. A site can enable Auth without Forms or Commerce.
 
 ```ts
 import { auth } from "@pakshi/auth"
+import { email } from "@pakshi/email"
 import { defineSite } from "pakshi"
 
-export default defineSite({ modules: { auth: auth() } })
+export default defineSite({ modules: { auth: auth(), email: email() } })
 ```
 
 Create the SDK client for each request. In the starter, `guest` is the existing guest credential. If the site has no guest operations, omit that option.
@@ -52,6 +55,8 @@ if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) {
   return site.auth.handle(request)
 }
 ```
+
+Pass on the request the Worker received, with its headers. The limits read the visitor's address from `CF-Connecting-IP`. Without that header, all visitors share one limit.
 
 Use `await site.auth.currentUser()` on a page that also works for anonymous visitors. It returns a user with an ID, email address and name, or `null`. Use `await site.auth.requireUser()` where sign-in is required. It throws `SignInRequired` for an anonymous visitor. Use the verified ID when checking who owns a private record. Never cache a personalised response in a shared cache.
 
@@ -86,7 +91,7 @@ Each call returns `data` or an `error` with an HTTP `status` and a `code`. While
 
 Omit `password` from the two-step calls for an account without one. The Runtime returns `SESSION_NOT_FRESH` with HTTP 403 if the visitor signed in more than ten minutes ago.
 
-The Runtime accepts the configured site origin and the current verified primary custom domain. Aliases cannot forward sign-in requests.
+The Runtime accepts sign-in requests on the site's own address and on each hostname that is attached to it now. An alias on managed hosting cannot forward them.
 
 ### Write the sign-in email in the site's languages
 
@@ -118,7 +123,25 @@ A code lasts five minutes and allows three wrong guesses. The Runtime counts req
 
 Each of these returns HTTP 429 with `X-Retry-After` in seconds. Ten wrong second factors also lock that account's two-step sign-in for 15 minutes. A sign-in code that could not be sent returns HTTP 503. A reset request always reports success, so it never shows whether an account exists.
 
-On standalone hosting, the CLI keeps the Runtime's session secret in the site's private [deployment record](/operations/hosting#what-the-cli-creates). The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes and the simulated inbox.
+### See why a sign-in email failed
+
+In Studio, **Activity** has a page called **Failed sign-in emails**. It lists the reasons why sign-in codes failed to send in the last seven days, with a count and the time of the last one. It never shows an address or a code, because a list of addresses would tell staff who has an account. Failed password reset emails are not listed or counted. They only go to people with an account, so a count that rises after a request would reveal one. Both use the same sender, so a problem with the sender also shows up in the sign-in codes. Staff need the `auth.read` permission. Custom staff apps can call `staff.page("auth", "failed-emails")("list", {})`.
+
+Auth signs sessions and codes, and encrypts authenticator secrets, with a key made from the [environment's module secret](/architecture/modules#what-a-module-contains). On standalone hosting, the CLI keeps that secret in the site's private [deployment record](/operations/hosting#what-the-cli-creates). If it is lost, every visitor must sign in again, and those with two-step sign-in cannot finish. [Turn off two-step sign-in for everyone](#turn-off-two-step-sign-in-for-a-visitor) to let them in. The same applies to a database restored without its original secret. A Runtime without a secret of at least 32 characters refuses to start. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes, request counts and the test inbox. After a restore, visitors therefore sign in with an emailed code and choose a password again.
+
+### Turn off two-step sign-in for a visitor
+
+A visitor who loses both their authenticator app and their backup codes cannot sign in. Confirm who they are first, in person or through contact details you already have. An email alone is not enough, because the second factor protects them when someone else reads their email.
+
+Then use the operator header, as for the [test inbox](#sign-in-to-weekend-walks).
+
+```sh
+curl --fail --silent --header "@$headerFile" --json '{"email":"patient@example.com"}' "${staff%/}/api/auth/turnOffTwoStep"
+```
+
+The reply counts the visitors it changed. `{"visitors":0}` means that no account with that address had two-step sign-in on. After the environment's module secret is lost, send `{"everyone":true}` instead.
+
+This signs the visitor out everywhere. Until they set up two-step sign-in again, a code sent to their email is enough to sign in. The call needs the `auth.manage` permission. On managed hosting, only the project owner has it until they grant it. Custom staff apps can call `staff.auth("turnOffTwoStep", { email })`.
 
 ## Where each permission is checked
 

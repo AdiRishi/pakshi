@@ -43,6 +43,7 @@ function open(db: D1Database, sent: Json[] = []) {
       files: { put: unused, get: unused, delete: unused },
       limiter: { limit: async () => ({ success: true }) },
       images: { input: () => assert.fail("This site shows no images.") },
+      moduleSecret: "one long secret for each environment",
       secrets: {},
       queue: {
         async send() {},

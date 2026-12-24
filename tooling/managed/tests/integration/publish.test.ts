@@ -31,7 +31,6 @@ const hostname = installation + "-site-walks.example.workers.dev";
 const databaseId = "e91bdbb3-7cfe-47c7-bdc6-02541bc28718";
 const originalRuntime = "runtime-production-walks";
 const providers = {
-  PAKSHI_AUTH_EMAIL_FROM: "login@example.org",
   PAKSHI_EMAIL_FROM: "forms@example.org",
   PAKSHI_FORMS_STAFF_EMAIL: "team@example.org",
   PAKSHI_FORMS_DISPATCH_URL: "https://hooks.pakshi.dev/walks?key=private",
@@ -83,8 +82,8 @@ function build(
   return sealBuild({
     config: {
       ...(site && { site }),
-      auth: { id: "auth" },
       modules: [
+        { id: "auth", runtime: "@pakshi/auth-runtime", options: {} },
         { id: "email", runtime: "@pakshi/email-runtime", options: {} },
         {
           id: "forms",
@@ -523,7 +522,7 @@ await test("a managed release cannot silently retain the previous webhook for a 
   for (const value of [
     providers.PAKSHI_FORMS_DISPATCH_URL,
     providers.PAKSHI_FORMS_DISPATCH_SECRET,
-    providers.PAKSHI_AUTH_EMAIL_FROM,
+    providers.PAKSHI_EMAIL_FROM,
     providers.PAKSHI_FORMS_STAFF_EMAIL,
   ]) {
     assert.ok(!record.includes(value));
@@ -601,7 +600,7 @@ await test("a preview without its own settings is refused with a warning about p
   );
 });
 
-await test("same-build retries and rollbacks keep the installed sign-in, mail and webhook credentials", async (t) => {
+await test("same-build retries and rollbacks keep the installed mail and webhook credentials", async (t) => {
   const { save, publish, cloud, current } = operator(t);
   const first = save("map");
   const second = save("list");
@@ -609,7 +608,6 @@ await test("same-build retries and rollbacks keep the installed sign-in, mail an
   await publish(second.file);
   const deployment = cloud.deployment;
   for (const change of [
-    { PAKSHI_AUTH_EMAIL_FROM: "replaced@example.org" },
     { PAKSHI_EMAIL_FROM: "replaced@example.org" },
     { PAKSHI_FORMS_STAFF_EMAIL: "replaced@example.org" },
     { PAKSHI_FORMS_DISPATCH_SECRET: "whsec_BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" },
@@ -635,7 +633,7 @@ await test("simulated projects ignore production credentials and reject a change
   const first = save("map");
   await publish(first.file);
   for (const { name, type } of cloud.bindings) {
-    assert.doesNotMatch(name, /^PAKSHI_|^AUTH_EMAIL|^EMAIL/u);
+    assert.doesNotMatch(name, /^PAKSHI_|^EMAIL/u);
     assert.notEqual(type, "send_email");
   }
   process.env.PAKSHI_FORMS_DISPATCH_URL = "http://localhost";
@@ -719,9 +717,6 @@ await test("an existing production Runtime needs the owner's confirmation of the
   await assert.rejects(publish(first.id, flag, deployed), /project owner/u);
   current.role = "owner";
   await assert.rejects(publish(first.id, flag, "stale"), /exact deployment/u);
-  process.env.PAKSHI_AUTH_EMAIL_FROM = "changed@example.org";
-  await assert.rejects(publish(first.id, flag, deployed), /provider settings/u);
-  process.env.PAKSHI_AUTH_EMAIL_FROM = providers.PAKSHI_AUTH_EMAIL_FROM;
   cloud.fault = "site-unavailable";
   await assert.rejects(publish(first.id, flag, deployed), /not serving/u);
   delete cloud.fault;
@@ -868,9 +863,8 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
     "LIMITER",
     "RUN_ID",
     "STAFF_TOKEN",
-    "SITE_AUTH_SECRET",
+    "MODULE_SECRET",
     "EMAIL",
-    "AUTH_EMAIL_FROM",
     "PAKSHI_EMAIL_FROM",
     "PAKSHI_FORMS_STAFF_EMAIL",
     "PAKSHI_FORMS_DISPATCH_SECRET",
@@ -966,7 +960,7 @@ await test("an upgrade needs a live site, an owner, host approval and the origin
   process.env.PAKSHI_FORMS_DISPATCH_URL = "https://hooks.pakshi.dev/another";
   await assert.rejects(upgrade(), /provider settings/u);
   Object.assign(process.env, providers);
-  unlinkSync(join(credentials, "site-auth-" + originalRuntime));
+  unlinkSync(join(credentials, "modules-" + originalRuntime));
   await assert.rejects(upgrade(), /missing/u);
   assert.deepEqual([...scripts.keys()], [originalRuntime]);
   assert.equal(current.route?.deployment, 1);

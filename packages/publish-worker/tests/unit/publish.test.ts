@@ -7,7 +7,7 @@ import {
   registerWorkflow,
   publishRuntime,
   stageSite,
-  syncAuthOrigin,
+  syncOrigin,
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
@@ -75,7 +75,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("a site that sells can only be published as a simulation, whatever keys it has", () => {
   const selling = {
-    authEmailFrom: undefined,
     settings: { PAKSHI_STRIPE_SECRET_KEY: "sk_test_walks" },
     config: {
       modules: [
@@ -179,6 +178,7 @@ test("a production Runtime gets its storage, limiter and mail bindings", async (
     source: "export default {}",
     runId: "test",
     staffToken: "staff-secret",
+    moduleSecret: "a".repeat(64),
     mode: "production",
     siteOrigin: "https://walks.example.org",
     publicUrl: "https://studio.example.org/",
@@ -220,6 +220,7 @@ const formsRuntime = {
   source: "export default {}",
   runId: "test",
   staffToken: "staff-secret",
+  moduleSecret: "a".repeat(64),
   mode: "production",
   siteOrigin: "https://walks.example.org",
   publicUrl: "https://studio.example.org/",
@@ -250,7 +251,7 @@ test("a Runtime receives only the operator's settings for its own modules, as se
   expect(metadata).not.toContain("send_email");
 });
 
-test("Auth restricts the production sender and gives simulated Runtimes no mail binding", async () => {
+test("every Runtime gets a secret for its modules that differs from its staff token", async () => {
   const runtime = {
     name: "walks",
     namespace: "runtimes",
@@ -259,48 +260,41 @@ test("Auth restricts the production sender and gives simulated Runtimes no mail 
     queueName: "walks-jobs",
     source: "export default {}",
     runId: "test",
-    staffToken: "staff-secret",
-    siteAuthSecret: "a".repeat(64),
-    config: { auth: { id: "auth" } },
+    staffToken: "s".repeat(64),
+    moduleSecret: "a".repeat(64),
+    config: { modules: [email] },
     filesBucketName: "walks-files",
     settings: {},
     siteOrigin: "https://walks.example.org",
     publicUrl: "https://studio.example.org/",
-    authEmailFrom: "login@example.org",
+    mode: "simulated",
   } as const;
   let metadata = "";
   api((_request, _path, body) => {
     metadata = readMetadata(body?.get("metadata"));
     return success({ deployment_id: "deployed" });
   });
-  await publishRuntime(auth, { ...runtime, mode: "production" });
+  await publishRuntime(auth, runtime);
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
-      { name: "SITE_AUTH_SECRET", type: "secret_text", text: runtime.siteAuthSecret },
-      { name: "AUTH_EMAIL", type: "send_email", allowed_sender_addresses: ["login@example.org"] },
-      { name: "AUTH_EMAIL_FROM", type: "secret_text", text: "login@example.org" },
+      { name: "MODULE_SECRET", type: "secret_text", text: runtime.moduleSecret },
     ]),
   });
-  await publishRuntime(auth, { ...runtime, mode: "simulated" });
-  expect(metadata).toContain("SITE_AUTH_SECRET");
-  expect(metadata).not.toContain("send_email");
-  expect(metadata).not.toContain(runtime.authEmailFrom);
+  for (const moduleSecret of [runtime.staffToken, "short"])
+    await expect(publishRuntime(auth, { ...runtime, moduleSecret })).rejects.toThrow(
+      "separate secret for its modules",
+    );
 });
 
-test("a delayed activation cannot revive a detached sign-in origin or revoke its replacement", async () => {
+test("a delayed activation cannot bring back a detached domain or change another one", async () => {
   using db = new DatabaseSync(":memory:");
-  db.exec(
-    "CREATE TABLE site_auth_origin (singleton INTEGER PRIMARY KEY CHECK(singleton=1), origin TEXT, revision INTEGER NOT NULL); INSERT INTO site_auth_origin VALUES (1,NULL,0)",
-  );
-  const pending = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
-  let delayed = true;
+  db.exec("CREATE TABLE runtime_addresses (origin TEXT PRIMARY KEY, main INTEGER NOT NULL) STRICT");
   const query = Schema.decodeUnknownSync(
-    Schema.Struct({
-      sql: Schema.String,
-      params: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
-    }),
+    Schema.Struct({ sql: Schema.String, params: Schema.Array(Schema.String) }),
   );
+  let hold = "";
+  const held = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   api(async (request) => {
     if (
       request.headers.get("Authorization") !== "Bearer management-token" ||
@@ -309,36 +303,38 @@ test("a delayed activation cannot revive a detached sign-in origin or revoke its
     )
       return new Response(null, { status: 403 });
     const { sql, params } = query(await request.json());
-    const statement = db.prepare(sql);
-    if (delayed && sql.startsWith("UPDATE")) {
-      delayed = false;
-      pending.resolve();
+    if (hold && sql.startsWith(hold)) {
+      hold = "";
+      held.resolve();
       await resume.promise;
     }
+    const results = db.prepare(sql).all(...params);
     return success([
-      {
-        success: true,
-        results: statement.all(...params).map((row) => ({ revision: Number(row.revision) })),
-      },
+      { success: true, results: results.map(({ origin }) => ({ origin: String(origin) })) },
     ]);
   });
-  const previous = { databaseId: "walks", hostname: "old.example.org" };
-  const next = { databaseId: "walks", hostname: "maps.example.org" };
-  const late = syncAuthOrigin(auth, { ...previous, active: true });
-  await pending.promise;
-  await syncAuthOrigin(auth, { ...previous, active: false });
+  const change = (hostname: string, active: boolean) =>
+    syncOrigin(auth, { databaseId: "walks", hostname, active });
+  const served = () =>
+    db.prepare("SELECT origin FROM runtime_addresses WHERE origin LIKE 'https://%'").all();
+  await change("club.example.org", true);
+  const club = { origin: "https://club.example.org" };
+  hold = "UPDATE";
+  const late = change("old.example.org", true);
+  await held.promise;
+  await change("old.example.org", false);
   resume.resolve();
-  await expect(late).rejects.toThrow(/D1/);
-  const current = db.prepare("SELECT origin FROM site_auth_origin WHERE origin IS NOT NULL");
-  expect(current.all()).toEqual([]);
-  await syncAuthOrigin(auth, { ...previous, active: true });
-  await syncAuthOrigin(auth, { ...next, active: true });
-  await syncAuthOrigin(auth, { ...previous, active: false });
-  expect(current.all()).toEqual([{ origin: "https://maps.example.org" }]);
-  await syncAuthOrigin(auth, { ...next, active: false });
-  expect(current.all()).toEqual([]);
+  await expect(late).rejects.toThrow(/detached/u);
+  expect(served()).toEqual([club]);
+  await change("maps.example.org", true);
+  await change("maps.example.org", true);
+  expect(served()).toEqual([club, { origin: "https://maps.example.org" }]);
+  await change("maps.example.org", false);
+  expect(db.prepare("SELECT origin, main FROM runtime_addresses").all()).toEqual([
+    { ...club, main: 0 },
+  ]);
   api(() => success([{ success: false }]));
-  await expect(syncAuthOrigin(auth, { ...next, active: true })).rejects.toThrow(/D1/);
+  await expect(change("maps.example.org", true)).rejects.toThrow(/D1/u);
 });
 
 test("a missing or mismatched gateway identity blocks activation", async () => {

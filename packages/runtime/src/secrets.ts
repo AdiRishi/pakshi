@@ -5,8 +5,8 @@ import type * as Schema from "effect/Schema";
 import type { InvalidRelease } from "./module.js";
 
 /**
- * Settings that the site's operator keeps on the host, such as an account key. Site code
- * and staff never see them.
+ * Private values that the host keeps for a module, such as the operator's account key. Site
+ * code and staff never see them.
  */
 export class Secrets extends Context.Service<
   Secrets,
@@ -22,5 +22,11 @@ export class Secrets extends Context.Service<
       value: Schema.Codec<A, string>,
       expects: string,
     ) => Effect.Effect<A, InvalidRelease>;
+    /**
+     * A key that Pakshi makes for this environment, such as one that signs cookies. It is 64
+     * hexadecimal characters and stays the same in every release. Each module and name has its
+     * own. Neither the database nor a backup holds it.
+     */
+    readonly key: (name: string) => Effect.Effect<string>;
   }
 >()("runtime/Secrets") {}

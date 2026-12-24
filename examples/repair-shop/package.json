@@ -11,6 +11,7 @@
     "@fontsource-variable/schibsted-grotesk": "catalog:",
     "@pakshi/auth": "workspace:*",
     "@pakshi/content": "workspace:*",
+    "@pakshi/email": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",

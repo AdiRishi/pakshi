@@ -50,6 +50,7 @@ const defaults = {
   FILES: env.FILES,
   LIMITER: env.LIMITER,
   IMAGES: env.IMAGES,
+  MODULE_SECRET: "one long secret for each environment",
   JOBS: memoryQueue().queue,
   CONFIG: release(),
   RUN_ID: "walks",

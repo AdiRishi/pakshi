@@ -8,6 +8,7 @@ import {
   forms,
   interrupted,
   media,
+  members,
   records,
   seal,
   seats,
@@ -73,13 +74,13 @@ await test("a page from the previous release can still load its hashed scripts",
 
 await test("another checkout deploys with only the account's credentials", async (context) => {
   const { publish, page, staffApi } = await account(context);
-  const build = seal("members", { auth: { id: "auth" } });
-  const settings = { PAKSHI_AUTH_EMAIL_FROM: "walks@example.com" };
-  await assert.rejects(publish(build, {}), /PAKSHI_AUTH_EMAIL_FROM/u);
+  const build = seal("members", members);
+  const settings = { PAKSHI_EMAIL_FROM: "walks@example.com" };
+  await assert.rejects(publish(build, {}), /PAKSHI_EMAIL_FROM/u);
   const first = await publish(build, settings);
   mkdirSync("second-checkout");
   process.chdir("second-checkout");
-  const second = await publish(seal("directory", { auth: { id: "auth" } }), {});
+  const second = await publish(seal("directory", members), {});
   assert.equal(await page(), "directory");
   assert.equal(second.databaseId, first.databaseId);
   assert.notEqual(second.headerFile, first.headerFile);

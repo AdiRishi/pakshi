@@ -63,28 +63,36 @@ const check = Effect.fnUntraced(function* (module: string, entry: Declared) {
     });
 });
 
-/** Lays out the navigation. A group stands where the first module that names it put it. */
+/**
+ * Lays out the navigation. A group stands where the first module that names it put it. One that
+ * the Runtime uses itself, such as Activity, stays with the Runtime and starts with its entries.
+ */
 export const layOut = Effect.fnUntraced(function* (
   modules: LoadedModules,
-  order: readonly string[],
+  { site, runtime }: { readonly site: readonly string[]; readonly runtime: readonly string[] },
 ) {
-  const places: Place[] = [];
   const groups = new Map<string, Place>();
-  const addresses = new Set<string>();
-  for (const module of order)
-    for (const entry of modules.get(module)?.handlers.studio ?? []) {
-      yield* check(module, entry);
-      if (entry.type !== "group") places.push({ group: null, items: [{ module, item: entry }] });
-      else {
-        const known = groups.get(entry.name);
-        const place = known ?? { group: entry, items: [] };
-        if (!known) {
-          groups.set(entry.name, place);
-          places.push(place);
+  const place = Effect.fnUntraced(function* (names: readonly string[]) {
+    const places: Place[] = [];
+    for (const module of names)
+      for (const entry of modules.get(module)?.handlers.studio ?? []) {
+        yield* check(module, entry);
+        if (entry.type !== "group") places.push({ group: null, items: [{ module, item: entry }] });
+        else {
+          const known = groups.get(entry.name);
+          const shared = known ?? { group: entry, items: [] };
+          if (!known) {
+            groups.set(entry.name, shared);
+            places.push(shared);
+          }
+          shared.items.push(...entry.entries.map((item) => ({ module, item })));
         }
-        place.items.push(...entry.entries.map((item) => ({ module, item })));
       }
-    }
+    return places;
+  });
+  const own = yield* place(runtime);
+  const places = [...(yield* place(site)), ...own];
+  const addresses = new Set<string>();
   for (const owned of places.flatMap(({ items }) => items)) {
     const address = addressOf(owned);
     if (addresses.has(address))

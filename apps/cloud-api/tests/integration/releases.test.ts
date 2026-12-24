@@ -645,8 +645,13 @@ it("authenticates staff separately and selects the Runtime and its private crede
     );
   expect((await staff("walks/staff/api/content/config", "jo")).status).toBe(403);
   expect((await staff("walks/staff/initialize", "sam")).status).toBe(403);
-  expect((await staff("walks/staff/test-auth-inbox", "sam")).status).toBe(403);
-  expect((await staff("walks/staff/test-auth-inbox", "lee")).status).toBe(200);
+  // The test inbox can hold sign-in codes, so only the project's owner reads it.
+  const grants = async (token: string) => {
+    const response = await staff("walks/staff/api/email/testInbox", token);
+    return (await response.json<{ permissions: string }>()).permissions;
+  };
+  expect(await grants("sam")).not.toContain("email.test");
+  expect(await grants("lee")).toContain("email.test");
   const inbox = await staff("walks/staff/api/content/config", "sam");
   expect(await inbox.json()).toMatchObject({
     path: "/api/content/config",

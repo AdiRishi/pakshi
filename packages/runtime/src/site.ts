@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { Statement } from "./database.js";
+import type { DatabaseError, Statement } from "./database.js";
 import type { Invocation } from "./invocation.js";
 import type { JobError } from "./jobs.js";
 
@@ -45,6 +45,8 @@ export class Environment extends Context.Service<
      * is at `webhooks/<module>/<name>` below it.
      */
     readonly publicUrl: string;
+    /** Whether visitors use this origin now. It is `siteOrigin` or the connected custom domain. */
+    readonly serves: (origin: string) => Effect.Effect<boolean, DatabaseError>;
     /** Simulated environments never reach real providers. */
     readonly mode: "live" | "simulated";
     readonly preview: boolean;

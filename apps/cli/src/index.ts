@@ -117,10 +117,8 @@ const dev = Command.make(
         if (modules.includes("forms"))
           yield* Console.log(`Read the inbox with ${post("/api/forms/inbox", "{}")}.`);
         if (modules.includes("email"))
-          yield* Console.log(`Read simulated email with ${post("/api/email/testInbox", "null")}.`);
-        if (modules.includes("auth"))
           yield* Console.log(
-            `Read simulated visitor sign-in codes with curl --header "@${headerFile}" "${new URL("/test-auth-inbox", staff).href}".`,
+            `Read simulated email and sign-in codes with ${post("/api/email/testInbox", "null")}.`,
           );
         if (access.inviteFile)
           yield* Console.log(`Open the private invitation in ${access.inviteFile}`);
@@ -166,39 +164,34 @@ const docs = Command.make("docs", {}, () =>
     );
     for (const [name, module] of Object.entries(config.modules)) {
       const operation = `site[${JSON.stringify(name)}]`;
-      if ("runtime" in module) {
-        if (module.id === "data") {
-          const { collections } = decodeData(module.options);
-          yield* Console.log(recordsGuide(collections));
-        } else if (module.id === "forms") {
-          yield* Console.log(formsGuide(operation, decodeForms(module.options)));
-        } else if (module.id === "email") {
-          yield* Console.log(emailGuide(operation));
-        } else if (module.id === "content") {
-          yield* Console.log(contentGuide(operation, decodeContent(module.options)));
-        } else if (module.id === "media") {
-          yield* Console.log(mediaGuide(operation));
-        } else if (module.id === "access") {
-          yield* Console.log(accessGuide(operation));
-        } else if (module.id === "subscriptions") {
-          yield* Console.log(membershipsGuide(operation));
-        } else if (module.id === "orders") {
-          yield* Console.log(ordersGuide(operation, decodeOrders(module.options)));
-        } else if (module.id === "commerce") {
-          yield* Console.log(storeGuide(operation));
-        } else if (module.id === "payments") {
-          const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
-          const options = decodePayments(module.options);
-          yield* Console.log(checkoutGuide(operation, options, `site[${JSON.stringify(name)}]`));
-        } else yield* Console.log(`${operation} · ${module.runtime}`);
-        continue;
-      }
-      if (module.id === "auth") {
+      if (module.id === "data") {
+        const { collections } = decodeData(module.options);
+        yield* Console.log(recordsGuide(collections));
+      } else if (module.id === "forms") {
+        yield* Console.log(formsGuide(operation, decodeForms(module.options)));
+      } else if (module.id === "auth") {
         yield* Console.log(authGuide(operation));
-        continue;
-      }
+      } else if (module.id === "email") {
+        yield* Console.log(emailGuide(operation));
+      } else if (module.id === "content") {
+        yield* Console.log(contentGuide(operation, decodeContent(module.options)));
+      } else if (module.id === "media") {
+        yield* Console.log(mediaGuide(operation));
+      } else if (module.id === "access") {
+        yield* Console.log(accessGuide(operation));
+      } else if (module.id === "subscriptions") {
+        yield* Console.log(membershipsGuide(operation));
+      } else if (module.id === "orders") {
+        yield* Console.log(ordersGuide(operation, decodeOrders(module.options)));
+      } else if (module.id === "commerce") {
+        yield* Console.log(storeGuide(operation));
+      } else if (module.id === "payments") {
+        const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
+        const options = decodePayments(module.options);
+        yield* Console.log(checkoutGuide(operation, options, `site[${JSON.stringify(name)}]`));
+      } else yield* Console.log(`${operation} · ${module.runtime}`);
     }
-    if (!runtime.auth) yield* Console.log(addAuthGuide());
+    if (!runtime.modules?.some(({ id }) => id === "auth")) yield* Console.log(addAuthGuide());
     if (!runtime.modules?.some(({ id }) => id === "email")) yield* Console.log(addEmailGuide);
     if (!runtime.modules?.some(({ id }) => id === "data")) yield* Console.log(addRecordsGuide);
     yield* Console.log(bookingsGuide);

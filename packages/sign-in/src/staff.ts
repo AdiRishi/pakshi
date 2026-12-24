@@ -1,17 +1,34 @@
 import { betterAuth } from "better-auth";
 import { isAPIError } from "better-auth/api";
 import { makeSignature } from "better-auth/crypto";
+import { getMigrations } from "better-auth/db/migration";
 
 import {
   identity,
-  initializeDirectory,
   options,
   passwordPolicy,
+  sessionTriggers,
+  tables,
   type Directory,
 } from "./directory.ts";
 
+const names = {
+  user: "staff_user",
+  account: "staff_account",
+  session: "staff_session",
+  verification: "staff_verification",
+  cookie: "staff",
+};
+
 export async function initializeSignIn(db: D1Database) {
-  await initializeDirectory("staff", db);
+  const plan = await getMigrations({ ...tables(names), database: db });
+  if (plan.schemaProblems.length) throw new Error(plan.schemaProblems.join("\n"));
+  await plan.runMigrations();
+  await db.batch(
+    sessionTriggers(names, "staff").map((sql) =>
+      db.prepare(sql.replace("CREATE TRIGGER", "CREATE TRIGGER IF NOT EXISTS")),
+    ),
+  );
   await db
     .prepare(`CREATE TRIGGER IF NOT EXISTS staff_replace_reset
       AFTER INSERT ON staff_verification WHEN NEW.identifier GLOB 'reset:*'
@@ -29,7 +46,7 @@ interface Credentials {
 
 export function makeSignIn(directory: Directory) {
   const { api, $ERROR_CODES: codes } = betterAuth({
-    ...options("staff", directory),
+    ...options(names, directory, "strict"),
     emailAndPassword: passwordPolicy,
   });
 
@@ -80,7 +97,7 @@ export function makeSignIn(directory: Directory) {
 }
 
 export function passwordRecovery(directory: Directory, member: { id: string; email: string }) {
-  const settings = options("staff", directory);
+  const settings = options(names, directory, "strict");
   let issued: { token: string } | null = null;
   const { api, $ERROR_CODES: codes } = betterAuth({
     ...settings,

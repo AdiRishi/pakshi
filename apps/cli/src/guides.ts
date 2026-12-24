@@ -21,7 +21,9 @@ export function addAuthGuide() {
   return `Add visitor sign-in
   Studio staff sign in separately. Enable Auth for visitor accounts.
 ${install}
-  In pakshi.config.ts, import { auth } from "@pakshi/auth" and add auth: auth() to modules.
+  Auth sends its codes through Email, so install @pakshi/email in the same way.
+  In pakshi.config.ts, import { auth } from "@pakshi/auth" and { email } from "@pakshi/email",
+  and add auth: auth() and email: email() to modules.
   Run pnpm exec pakshi docs again for the Worker routes and visitor session calls.`;
 }
 
@@ -52,8 +54,9 @@ export function authGuide(client: string) {
   Read the visitor in server code.
   const user = await ${client}.currentUser()  // null when signed out
   const member = await ${client}.requireUser()  // throws SignInRequired when signed out
-  Local sign-in codes go to the simulated inbox printed by pnpm dev.
-  For production, set PAKSHI_AUTH_EMAIL_FROM on the publisher to a Cloudflare Email Service sender.`;
+  Codes go out through the Email module, so the site needs email() in modules too.
+  Local sign-in codes go to the test inbox printed by pnpm dev.
+  Studio lists sign-in emails that failed under Activity, without the visitor's address.`;
 }
 
 export const addRecordsGuide = `Add records

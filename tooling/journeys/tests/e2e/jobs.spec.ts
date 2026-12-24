@@ -15,20 +15,21 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
 }) => {
   test.setTimeout(180_000);
   const cwd = await createSite("weekly-report");
-  const [auth] = await Array.fromAsync(glob("pakshi-packages/pakshi-auth-*.tgz", { cwd }));
-  if (!auth) throw new Error("The local kit is missing Auth.");
-  await run("pnpm", ["add", "--offline", "./" + auth], { cwd });
+  const kit = "pakshi-packages/pakshi-{auth,email}-[0-9]*.tgz";
+  const archives = (await Array.fromAsync(glob(kit, { cwd }))).map((archive) => "./" + archive);
+  expect(archives).toHaveLength(2);
+  await run("pnpm", ["add", "--offline", ...archives], { cwd });
   const config = join(cwd, "pakshi.config.ts");
   const starter = await readFile(config, "utf8");
   await writeFile(
     config,
-    'import { auth } from "@pakshi/auth";\nimport { collection, defineDiscount, integer, on, schedule } from "pakshi";\n' +
+    'import { auth } from "@pakshi/auth";\nimport { email } from "@pakshi/email";\nimport { collection, defineDiscount, integer, on, schedule } from "pakshi";\n' +
       starter
         .replace(
           "collections: {",
           "collections: { reports: collection({ fields: { attempt: integer() } }),",
         )
-        .replace("modules: {", "modules: { accounts: auth(),")
+        .replace("modules: {", "modules: { accounts: auth(), email: email(),")
         .replace(
           /\}\);\s*$/u,
           `}, [

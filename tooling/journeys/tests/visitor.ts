@@ -1,14 +1,16 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
-import { authenticatedResponse } from "./http.ts";
+import { callStaff } from "./group-enquiry.ts";
 
-const mailbox = Schema.decodeUnknownSync(
-  Schema.Struct({
-    messages: Schema.Array(
-      Schema.Struct({ email: Schema.String, subject: Schema.String, text: Schema.String }),
-    ),
-  }),
+const testInbox = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      to: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
+      subject: Schema.String,
+      text: Schema.String,
+    }),
+  ),
 );
 
 /** Waits for a code newer than `previous`, because reset emails are sent after the reply. */
@@ -18,8 +20,8 @@ export async function verificationEmail(
   previous?: string,
 ) {
   async function latest() {
-    const response = await authenticatedResponse(staff.get("/test-auth-inbox"));
-    const message = mailbox(await response.json()).messages.find((item) => item.email === email);
+    const messages = testInbox(await callStaff(staff, "email/testInbox", null));
+    const message = messages.findLast(({ to }) => to === email);
     return message && { ...message, code: message.text.match(/\d{6}/u)?.[0] };
   }
   await expect.poll(async () => (await latest())?.code ?? previous).not.toBe(previous);

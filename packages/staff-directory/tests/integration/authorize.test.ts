@@ -127,8 +127,6 @@ it("replaces a lost bootstrap link, then locks bootstrap permanently when the ow
     status: 403,
   });
   expect(await send("POST", "/initialize")).toMatchObject({ status: 403 });
-  expect(await send("PUT", "/test-auth-inbox")).toMatchObject({ status: 403 });
-  expect(await send("GET", "/test-auth-inbox")).toMatchObject({ status: 403 });
 });
 
 it("checks the project, existing password and single use of a shared-account invitation", async () => {

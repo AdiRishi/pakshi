@@ -18,14 +18,21 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/email-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
     "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
+    "@pakshi/email-runtime": "workspace:*",
     "@repo/auth-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/sign-in": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

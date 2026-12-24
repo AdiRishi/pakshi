@@ -129,6 +129,7 @@ async function start(standalone = true) {
     FILES: env.FILES,
     LIMITER: env.LIMITER,
     IMAGES: env.IMAGES,
+    MODULE_SECRET: "one long secret for each environment",
     JOBS: jobs.queue,
     CONFIG: config(8),
     RUN_ID: "walks",
