@@ -393,3 +393,29 @@ it("limits an IPv6 visitor by their network, because they choose the rest of the
   expect(await knock("::ffff:198.51.100.5")).toBe(true);
   expect(await knock("198.51.100.6")).toBe(true);
 });
+
+const gallery = (requiredFiles?: string) =>
+  defineModule({
+    name: "gallery",
+    options: Schema.Struct({}),
+    migrations: [["CREATE TABLE gallery_photos (file TEXT PRIMARY KEY, sold INTEGER) STRICT"]],
+    ...(requiredFiles !== undefined && { requiredFiles }),
+    make: () => Effect.succeed({}),
+  });
+
+it("keeps the query for a module's files beside its rows, for a backup to run", async () => {
+  const prepare = async (module: RuntimeModule) =>
+    Effect.runPromise((await open([module])).prepare({ hides: false }));
+  const saved = async () =>
+    (await env.DB.prepare("SELECT module, query FROM runtime_files").all()).results;
+  const unsold = "SELECT file FROM gallery_photos WHERE sold = 0";
+  await prepare(gallery("SELECT file FROM gallery_photos"));
+  await prepare(gallery(unsold));
+  expect(await saved()).toEqual([{ module: "gallery", query: unsold }]);
+  await expect(prepare(gallery("SELECT name FROM gallery_photos"))).rejects.toThrow(
+    "The requiredFiles query of gallery does not work.",
+  );
+  expect(await saved()).toEqual([{ module: "gallery", query: unsold }]);
+  await prepare(gallery());
+  expect(await saved()).toEqual([]);
+});

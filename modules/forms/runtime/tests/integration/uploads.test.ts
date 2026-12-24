@@ -310,3 +310,12 @@ it("discards a file when staff publish during its write, even if deleting fails 
   });
   expect(await stored()).toEqual([]);
 });
+
+it("tells a backup which files its requests need, and leaves out abandoned uploads", async () => {
+  const site = await open(options, unlimited);
+  await uploadPhoto(site);
+  const id = await uploadPhoto(site);
+  await site.accept("trip", submission(id));
+  const [saved] = await rows("SELECT query FROM runtime_files WHERE module = 'forms'");
+  expect(await rows(String(saved?.query))).toEqual([{ id }]);
+});

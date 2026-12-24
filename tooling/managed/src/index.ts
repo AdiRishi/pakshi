@@ -22,7 +22,7 @@ import {
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
-import { readDeployment } from "@repo/recovery-kit";
+import { printReport, readDeployment } from "@repo/recovery-kit";
 import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
@@ -170,7 +170,7 @@ export async function runOperator(argv: string[]) {
       deployment,
       build,
     );
-    console.log(JSON.stringify(result));
+    printReport(result);
     return;
   }
   if (identity.expiresAt !== undefined && identity.expiresAt <= Date.now())

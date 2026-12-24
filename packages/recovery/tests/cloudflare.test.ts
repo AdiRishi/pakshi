@@ -195,12 +195,12 @@ await test("the files of a module are listed to the last page of the private buc
     });
   };
   const source = cloudflareSource({ ...target, filesBucketName: "private-files" }, provider);
-  assert.deepEqual(await source.listFiles("maps"), [
+  assert.deepEqual(await source.listFiles("maps/"), [
     { key: "maps/a", size: 3 },
     { key: "maps/b", size: 3 },
     { key: "maps/c", size: 3 },
   ]);
-  await assert.rejects(cloudflareSource(target, provider).listFiles("maps"), /valid R2 bucket/);
+  await assert.rejects(cloudflareSource(target, provider).listFiles("maps/"), /valid R2 bucket/);
 });
 
 await test("a listing that is cut short or malformed fails the backup", async () => {
@@ -212,7 +212,7 @@ await test("a listing that is cut short or malformed fails the backup", async ()
     const source = cloudflareSource({ ...target, filesBucketName: "private-files" }, async () =>
       Response.json(response),
     );
-    await assert.rejects(source.listFiles("maps"), { message: "R2 file listing failed." });
+    await assert.rejects(source.listFiles("maps/"), { message: "R2 file listing failed." });
   }
 });
 
@@ -225,10 +225,21 @@ await test("a file's key cannot reach another path of the Cloudflare API", async
       return new Response("file");
     },
   );
-  for (const key of ["maps/../../../workers", "maps/a?b#c"])
-    assert.equal(await new Response(await source.readFile(key)).text(), "file");
+  for (const key of ["maps/../../../workers", "maps/a?b#c"]) {
+    const body = await source.readFile(key);
+    assert.equal(await new Response(body).text(), "file");
+  }
   assert.deepEqual(requested, [
     `${account}/r2/buckets/private-files/objects/maps%2F..%2F..%2F..%2Fworkers`,
     `${account}/r2/buckets/private-files/objects/maps%2Fa%3Fb%23c`,
   ]);
+});
+
+await test("a private file that is gone reads as nothing, and any other refusal is an error", async () => {
+  const answer = (status: number) =>
+    cloudflareSource({ ...target, filesBucketName: "private-files" }, async () =>
+      Response.json({ success: false }, { status }),
+    ).readFile("maps/a");
+  assert.equal(await answer(404), null);
+  await assert.rejects(answer(403), { message: "R2 file download returned HTTP 403." });
 });

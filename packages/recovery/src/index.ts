@@ -23,7 +23,14 @@ import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
 import { inspectDeployment } from "./inspect.ts";
-import { backupTables, checkoutTables, importSnapshot, inspectSnapshot } from "./snapshot.ts";
+import {
+  backupTables,
+  checkoutTables,
+  importSnapshot,
+  inspectSnapshot,
+  requiredFiles,
+} from "./snapshot.ts";
+export { printReport } from "./report.ts";
 export { cloudflareSource, inspectDeployment };
 
 export interface BackupSource {
@@ -32,9 +39,10 @@ export interface BackupSource {
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
-  /** Everything a module keeps in the private bucket. Its keys start with `<module>/`. */
-  listFiles(module: string): Promise<readonly { readonly key: string; readonly size: number }[]>;
-  readFile(key: string): Promise<ReadableStream<Uint8Array>>;
+  /** Lists the private bucket, where the keys of a module start with `<module>/`. */
+  listFiles(prefix: string): Promise<readonly { readonly key: string; readonly size: number }[]>;
+  /** `null` if the bucket does not have the file. */
+  readFile(key: string): Promise<ReadableStream<Uint8Array> | null>;
   /** An image in the media library, which has a bucket of its own. */
   readObject(key: string): Promise<ReadableStream<Uint8Array>>;
 }
@@ -61,6 +69,10 @@ const manifest = z.strictObject({
   checksums: z.record(z.string(), digest),
   objects: z.int().nonnegative(),
   bytes: z.int().nonnegative(),
+  /** How many private files each module has in the archive. */
+  files: z.record(z.string(), z.int().nonnegative()).default({}),
+  /** Files that the modules' rows need but the bucket did not have. */
+  missing: z.array(z.string()).default([]),
 });
 type Manifest = z.infer<typeof manifest>;
 export type BackupReport = Omit<Manifest, "format" | "checksums">;
@@ -94,8 +106,18 @@ async function publish(
     writeFileSync(join(path, "manifest.sha256"), checksum(bytes), privateFile);
     checkDestination(destination);
     renameSync(path, destination);
-    const { identity, buildId, bookmark, createdAt, counts, objects, bytes: size } = result;
-    return { identity, buildId, bookmark, createdAt, counts, objects, bytes: size };
+    const { identity, buildId, bookmark, createdAt, counts, objects, files, missing } = result;
+    return {
+      identity,
+      buildId,
+      bookmark,
+      createdAt,
+      counts,
+      objects,
+      bytes: result.bytes,
+      files,
+      missing,
+    };
   } catch (error) {
     rmSync(path, { recursive: true, force: true });
     throw error;
@@ -148,22 +170,35 @@ interface StoredObject {
   /** Relative to the archive. */
   readonly path: string;
   readonly size: number | null;
-  readonly read: () => Promise<AsyncIterable<Uint8Array>>;
+  /** `null` if the object is gone. */
+  readonly read: () => Promise<AsyncIterable<Uint8Array> | null>;
 }
 
 async function copyObjects(directory: string, objects: readonly StoredObject[]) {
   const checksums: Record<string, string> = {};
   let bytes = 0;
   for (const { key, path, size, read } of objects) {
+    const body = await read();
+    if (!body) continue;
     const file = join(directory, path);
     mkdirSync(dirname(file), { mode: 0o700, recursive: true });
-    const result = await transfer(await read(), file, size ?? 2 * 1024 * 1024);
+    const result = await transfer(body, file, size ?? 2 * 1024 * 1024);
     if (size === null ? !result.bytes : size !== result.bytes)
       throw new Error("An object is missing or incomplete.");
     bytes += result.bytes;
     checksums[key] = result.sha256;
   }
   return { bytes, checksums };
+}
+
+/** The live site can delete a file between the listing and the download. */
+async function readListed(source: BackupSource, key: string) {
+  const body = await source.readFile(key);
+  if (body) return body;
+  const listed = await source.listFiles(key);
+  if (listed.some((file) => file.key === key))
+    throw new Error(`The private bucket still lists ${key} but did not return it.`);
+  return null;
 }
 
 export async function createBackup(options: {
@@ -201,12 +236,16 @@ export async function createBackup(options: {
       size,
       read: () => source.readObject(key),
     }));
-    for (const { id } of modules ?? []) {
-      // Listing after the export finds every file that the exported rows can name.
-      for (const { key, size } of await source.listFiles(id))
-        objects.push({ key, path: filePath(key), size, read: () => source.readFile(key) });
+    const ids = (modules ?? []).map(({ id }) => id);
+    for (const id of ids) {
+      for (const { key, size } of await source.listFiles(`${id}/`))
+        objects.push({ key, path: filePath(key), size, read: () => readListed(source, key) });
     }
     const { bytes, checksums } = await copyObjects(path, objects);
+    const copied = Object.keys(checksums);
+    const files = ids.map((id) => [id, copied.filter((key) => key.startsWith(`${id}/`)).length]);
+    // The site stays live during a backup, so a file can also go after the database export.
+    const missing = requiredFiles(file, ids).filter((key) => !Object.hasOwn(checksums, key));
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
@@ -216,9 +255,11 @@ export async function createBackup(options: {
       bookmark,
       createdAt: new Date().toISOString(),
       counts,
-      objects: objects.length,
+      objects: copied.length,
       bytes,
       checksums,
+      files: Object.fromEntries(files),
+      missing,
     });
   });
 }

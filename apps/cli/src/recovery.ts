@@ -18,8 +18,8 @@ export const resetPassword = Command.make(
 
 export const backup = Command.make("backup", { ...target, directory }, ({ directory, ...site }) =>
   Effect.tryPromise(async () => {
-    const { readStandalone } = await import("@repo/standalone");
-    console.log(JSON.stringify(await readStandalone(site, { action: "backup", directory })));
+    const { printReport, readStandalone } = await import("@repo/standalone");
+    printReport(await readStandalone(site, { action: "backup", directory }));
   }),
 ).pipe(
   Command.withDescription(
@@ -55,8 +55,8 @@ export const restore = Command.make(
   { archive: Argument.String("archive"), directory },
   (input) =>
     Effect.tryPromise(async () => {
-      const { restoreBackup } = await import("@repo/standalone");
-      console.log(JSON.stringify(await restoreBackup(input)));
+      const { printReport, restoreBackup } = await import("@repo/standalone");
+      printReport(await restoreBackup(input));
     }),
 ).pipe(
   Command.withDescription("Verify a backup and restore an isolated local copy in a new directory"),

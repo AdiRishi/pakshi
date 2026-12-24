@@ -281,3 +281,28 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
   }
   return { counts, media };
 }
+
+/** The keys of the files that these modules' rows need, from the queries the Runtime saved. */
+export function requiredFiles(path: string, modules: readonly string[]) {
+  using db = new DatabaseSync(path, { readOnly: true });
+  db.exec("PRAGMA trusted_schema=OFF");
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='runtime_files'").get()) return [];
+  const saved = z
+    .array(z.object({ module: z.string(), query: z.string() }))
+    .parse(db.prepare("SELECT module, query FROM runtime_files").all());
+  const reads = new Set([
+    sqlite.SQLITE_SELECT,
+    sqlite.SQLITE_READ,
+    sqlite.SQLITE_FUNCTION,
+    sqlite.SQLITE_RECURSIVE,
+  ]);
+  db.setAuthorizer((action) => (reads.has(action) ? sqlite.SQLITE_OK : sqlite.SQLITE_DENY));
+  return saved
+    .filter(({ module }) => modules.includes(module))
+    .flatMap(({ module, query }) =>
+      db
+        .prepare(query)
+        .all()
+        .map((row) => `${module}/${z.string().parse(Object.values(row)[0])}`),
+    );
+}

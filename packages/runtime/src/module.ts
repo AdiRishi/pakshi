@@ -69,6 +69,11 @@ interface ModuleDefinition<
   readonly permissions?: Readonly<Record<Permission, { readonly label: string }>>;
   /** The first entry is migration 1. Append new ones and never edit an installed one. */
   readonly migrations?: readonly (readonly [string, ...string[]])[];
+  /**
+   * SQL that selects the key in `Files` of each file the module's rows need, such as
+   * `SELECT id FROM forms_uploads WHERE receipt IS NOT NULL`. A backup reports any that is missing.
+   */
+  readonly requiredFiles?: string;
   /** Runs once for each release in a Worker isolate, so it must not do any I/O. */
   readonly make: (
     options: Options,
@@ -113,6 +118,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly provides: readonly string[];
   readonly permissions: Readonly<Record<string, { readonly label: string }>>;
   readonly migrations: readonly (readonly [string, ...string[]])[];
+  readonly requiredFiles: string | null;
   readonly configure: (
     options: JsonObject,
   ) => Effect.Effect<ConfiguredModule<Handlers>, InvalidRelease>;
@@ -142,7 +148,7 @@ export function defineModule<
   definition: ModuleDefinition<Options, Needs, Offers, Permission, Handlers> &
     Provider<Options, Needs, Offers>,
 ): RuntimeModule<Handlers> {
-  const { name, options, layer, permissions, migrations = [], make } = definition;
+  const { name, options, layer, permissions, migrations = [], requiredFiles, make } = definition;
   const needs = definition.needs?.map(({ key }) => key) ?? [];
   const provides = definition.provides?.map(({ key }) => key) ?? [];
   if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(name))
@@ -158,6 +164,7 @@ export function defineModule<
     provides,
     permissions: permissions ?? {},
     migrations,
+    requiredFiles: requiredFiles ?? null,
     configure: (input) =>
       decode(input).pipe(
         Effect.mapError(

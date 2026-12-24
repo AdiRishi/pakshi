@@ -105,6 +105,7 @@ export default defineModule({
   name: "forms",
   options: FormsOptions,
   migrations,
+  requiredFiles: "SELECT id FROM forms_uploads WHERE receipt IS NOT NULL",
   permissions: {
     "inbox.read": { label: "Read requests" },
     "inbox.manage": { label: "Archive requests and resend notifications" },

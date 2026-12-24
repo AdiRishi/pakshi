@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -109,14 +110,13 @@ function stream(value: string) {
 /** A private bucket with these files. */
 function bucket(files: Readonly<Record<string, string>> = {}) {
   return {
-    listFiles: async (module: string) =>
+    listFiles: async (prefix: string) =>
       Object.entries(files)
-        .filter(([key]) => key.startsWith(module + "/"))
+        .filter(([key]) => key.startsWith(prefix))
         .map(([key, body]) => ({ key, size: Buffer.byteLength(body) })),
     async readFile(key: string) {
       const body = files[key];
-      if (body === undefined) throw new Error("Missing R2 object");
-      return stream(body);
+      return body === undefined ? null : stream(body);
     },
   } satisfies Partial<BackupSource>;
 }
@@ -660,7 +660,7 @@ const registration = sealBuild({
 
 function registrationBackup(directory: string, bytes: string, size = bytes.length) {
   const source: BackupSource = {
-    listFiles: async (module) => (module === "forms" ? [{ key: `forms/${claimed}`, size }] : []),
+    listFiles: async (prefix) => (prefix === "forms/" ? [{ key: `forms/${claimed}`, size }] : []),
     moduleTables: async () => ["forms_revisions", "forms_submissions", "forms_uploads"],
     async exportDatabase(tables) {
       assert.ok(tables.includes("forms_uploads"));
@@ -759,6 +759,8 @@ await test("a backup keeps the files of every module the release installs, whate
     },
   });
   assert.equal(report.objects, 9);
+  assert.deepEqual(report.files, { maps: 9 });
+  assert.deepEqual(report.missing, []);
   assert.equal(report.bytes, 54);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   assert.deepEqual(readdirSync(temp.path).sort(), ["archive", "inspection"]);
@@ -771,6 +773,114 @@ await test("a backup keeps the files of every module the release installs, whate
     readFileSync(join(directory, "maps", encodeURIComponent("tiles/4/2.png")), "utf8"),
     "tile",
   );
+});
+
+const sheets = `
+  CREATE TABLE maps_sheets(id TEXT PRIMARY KEY,file TEXT,printed INTEGER) STRICT;
+  INSERT INTO maps_sheets VALUES('1','harbour',1);
+  INSERT INTO maps_sheets VALUES('2','ridge',1);
+  INSERT INTO maps_sheets VALUES('3','draft',0);
+  CREATE TABLE runtime_files(module TEXT PRIMARY KEY,query TEXT NOT NULL) STRICT;
+  INSERT INTO runtime_files VALUES('maps','SELECT file FROM maps_sheets WHERE printed = 1');
+  INSERT INTO runtime_files VALUES('removed','SELECT file FROM removed_sheets');`;
+
+function backupMaps(directory: string, files: Pick<BackupSource, "listFiles" | "readFile">) {
+  return createBackup({
+    directory,
+    identity,
+    build: sealBuild({
+      ...build,
+      config: { modules: [{ id: "maps", runtime: "@walks/maps", options: {} }] },
+    }),
+    source: {
+      ...files,
+      moduleTables: async () => ["maps_sheets", "runtime_files"],
+      exportDatabase: async () => ({ bookmark: "maps", sql: stream(sheets) }),
+      async readObject() {
+        throw new Error("No media configured");
+      },
+    },
+  });
+}
+
+await test("a backup finishes without a lost file and names it, and so does the restore", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "lost-file-"));
+  const archive = join(temp.path, "archive");
+  const report = await backupMaps(archive, bucket({ "maps/harbour": "tide" }));
+  assert.deepEqual(report.missing, ["maps/ridge"]);
+  assert.deepEqual(report.files, { maps: 1 });
+  assert.deepEqual(await restoreBackup({ archive, directory: join(temp.path, "copy") }), report);
+});
+
+await test("a file deleted during a backup is left out, and reported if a row still needs it", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "deleted-file-"));
+  const live = bucket({
+    "maps/harbour": "tide",
+    "maps/draft": "sketch",
+    "maps/ridge": "contours",
+  });
+  const deleted = new Set<string>();
+  const report = await backupMaps(join(temp.path, "archive"), {
+    listFiles: async (prefix) =>
+      (await live.listFiles(prefix)).filter(({ key }) => !deleted.has(key)),
+    async readFile(key) {
+      deleted.add("maps/draft").add("maps/ridge");
+      return deleted.has(key) ? null : live.readFile(key);
+    },
+  });
+  assert.deepEqual(report.files, { maps: 1 });
+  assert.equal(report.objects, 1);
+  assert.deepEqual(report.missing, ["maps/ridge"]);
+});
+
+await test("a file that is still listed but cannot be read stops the backup", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "unreadable-file-"));
+  const files = { ...bucket({ "maps/harbour": "tide" }), readFile: async () => null };
+  await assert.rejects(backupMaps(join(temp.path, "archive"), files), /still lists maps\/harbour/);
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("a query saved with the database can only read it", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "hostile-query-"));
+  const outside = join(temp.path, "outside.db");
+  const source = (query: string) => ({
+    ...bucket(),
+    moduleTables: async () => ["maps_sheets", "runtime_files"],
+    exportDatabase: async () => ({
+      bookmark: "maps",
+      sql: stream(sheets.replace("SELECT file FROM maps_sheets WHERE printed = 1", query)),
+    }),
+    readObject: async () => stream(""),
+  });
+  for (const query of [`ATTACH DATABASE "${outside}" AS other`, "DELETE FROM maps_sheets"])
+    await assert.rejects(
+      createBackup({
+        directory: join(temp.path, "archive"),
+        identity,
+        build: sealBuild({
+          ...build,
+          config: { modules: [{ id: "maps", runtime: "@walks/maps", options: {} }] },
+        }),
+        source: source(query),
+      }),
+      /not authorized/,
+    );
+  assert.deepEqual(readdirSync(temp.path), []);
+});
+
+await test("a command that reports lost files exits with its own code", async () => {
+  const run = (missing: string[]) => {
+    const report = JSON.stringify({ missing, files: { maps: 1 } });
+    const code = `import { printReport } from "@repo/recovery-kit"; printReport(${report});`;
+    return spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+  };
+  const complete = run([]);
+  assert.equal(complete.status, 0);
+  assert.equal(complete.stderr, "");
+  const incomplete = run(["maps/ridge"]);
+  assert.equal(incomplete.status, 2);
+  assert.deepEqual(JSON.parse(incomplete.stdout).missing, ["maps/ridge"]);
+  assert.match(incomplete.stderr, /maps\/ridge/);
 });
 
 await test("a backup includes every table the release's modules own, and no others", async () => {

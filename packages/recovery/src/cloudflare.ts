@@ -57,6 +57,15 @@ function accountUrl(accountId: string) {
   return `https://api.cloudflare.com/client/v4/accounts/${accountId}`;
 }
 
+class RefusedRequest extends Error {
+  readonly status: number;
+
+  constructor(operation: string, status: number) {
+    super(`${operation} returned HTTP ${status}.`);
+    this.status = status;
+  }
+}
+
 async function request(
   send: typeof fetch,
   operation: string,
@@ -72,7 +81,7 @@ async function request(
   }
   if (response.status !== 200 && !(operation === "D1 export" && response.status === 202)) {
     await response.body?.cancel().catch(() => undefined);
-    throw new Error(`${operation} returned HTTP ${response.status}.`);
+    throw new RefusedRequest(operation, response.status);
   }
   return response;
 }
@@ -188,10 +197,9 @@ export function cloudflareSource(
       }
       throw failure("D1 export", signal);
     },
-    async listFiles(module) {
+    async listFiles(prefix) {
       const operation = "R2 file listing";
       const url = new URL(bucketUrl(accountId, filesBucketName, "module files"));
-      const prefix = module + "/";
       url.searchParams.set("prefix", prefix);
       url.searchParams.set("per_page", "1000");
       const files = [];
@@ -211,7 +219,12 @@ export function cloudflareSource(
     async readFile(key) {
       // A module can use any key, so a slash or a dot must not become part of the address.
       const url = `${bucketUrl(accountId, filesBucketName, "module files")}/${encodeURIComponent(key)}`;
-      return download("R2 file download", url, { headers });
+      try {
+        return await download("R2 file download", url, { headers });
+      } catch (error) {
+        if (error instanceof RefusedRequest && error.status === 404) return null;
+        throw error;
+      }
     },
     async readObject(key) {
       if (!mediaKey.safeParse(key.split("/")).success) throw new Error("Invalid object key.");
