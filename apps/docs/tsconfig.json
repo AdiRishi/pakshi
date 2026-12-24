@@ -3,7 +3,18 @@
   "compilerOptions": {
     "noEmit": true,
     "declaration": false,
-    "declarationMap": false
+    "declarationMap": false,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "noUnusedLocals": false,
+    "types": ["node"]
   },
-  "include": ["blume.config.ts", "../../docs/**/meta.ts"]
+  "include": [
+    "blume.config.ts",
+    "examples.d.ts",
+    "scripts",
+    ".examples/*.ts",
+    "../../docs/**/meta.ts"
+  ]
 }

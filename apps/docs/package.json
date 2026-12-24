@@ -7,11 +7,15 @@
     "build": "blume build",
     "dev": "blume dev",
     "test": "blume doctor && blume validate --strict",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node scripts/examples.ts && tsc --noEmit"
   },
   "devDependencies": {
+    "@pakshi/staff": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@repo/weekend-walks": "workspace:*",
+    "@types/node": "catalog:",
     "blume": "catalog:",
+    "pakshi": "workspace:*",
     "typescript": "catalog:"
   }
 }

@@ -77,7 +77,7 @@ Suppose the listener signs in on the phone but still sees a locked second stop. 
 
 When the listener chooses **Get a support reference**, the site calls Access in a server function.
 
-```ts title="Report this visit"
+```ts title="Report this visit" check
 const result = await site.access.reportProblem({
 	resource: "harbour-loop",
 	...(checkoutId && { checkoutId }),
@@ -117,7 +117,7 @@ The player can open as soon as Access grants the recording. Suppose the handler 
 
 The club sells a monthly pass. It gives the listener access to the library for a month. Weekend Walks uses manual renewals. Each additional month needs a separate checkout, and the shop never charges the listener automatically.
 
-```ts title="Start a monthly pass"
+```ts title="Start a monthly pass" check
 await site.checkout.start({
 	offer: "library-monthly",
 	idempotencyKey: purchase.id,
