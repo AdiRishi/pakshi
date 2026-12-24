@@ -17,8 +17,10 @@ import {
   saved,
   setup,
   shipping,
+  stock,
   tax,
   uk,
+  variant,
   withAudio,
 } from "../store.ts";
 
@@ -217,7 +219,7 @@ it.effect(
           ...tax,
           revision: taxRevision,
           idempotencyKey: "vat",
-          rateBps: 1250,
+          rates: { standard: 1250 },
           taxShipping: true,
         }),
       );
@@ -256,13 +258,17 @@ it.effect(
       );
       expect(quote).toMatchObject({
         subtotal: 2300,
-        lines: [{ discount: 225, discountLabel: "Group rate" }, { discount: 0 }],
+        lines: [
+          { discount: 225, discountLabel: "Group rate", promotion: 128, tax: 143, total: 1290 },
+          { discount: 0, promotion: 80, tax: 90, total: 810 },
+        ],
         promotion: { code: "CLUB", label: "Walkers", amount: 208 },
         discount: 433,
         shipping: 250,
-        tax: 265,
+        shippingTax: 31,
+        tax: 264,
         giftCard: 300,
-        amount: 2082,
+        amount: 2081,
       });
       expect((yield* staff.overview()).giftCards).toMatchObject([{ balance: 300, held: 0 }]);
       expect(yield* site.cart(owner)).not.toHaveProperty("giftCardCode");
@@ -331,7 +337,7 @@ it.effect(
           ...create("island-tax"),
           market,
           mode: "inclusive",
-          rateBps: 2000,
+          rates: { standard: 2000 },
         }),
       );
       expect(yield* site.prepare(owner)).toEqual({
@@ -411,7 +417,12 @@ it.effect("overflowing a line or the final charge cannot produce a rounded payab
     expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "amount" });
     yield* saved(site.saveCart({ ...cart, revision, idempotencyKey: "one" }));
     yield* saved(
-      staff.saveTax({ ...tax, revision: taxRevision, idempotencyKey: "taxable", rateBps: 1 }),
+      staff.saveTax({
+        ...tax,
+        revision: taxRevision,
+        idempotencyKey: "taxable",
+        rates: { standard: 1 },
+      }),
     );
     expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "amount" });
   }),
@@ -493,5 +504,158 @@ it.effect("a gift card that expires during calculation cannot fund a new quote",
     yield* TestClock.adjust("1 second");
     paused.resume();
     expect(yield* Fiber.join(preparation)).toEqual({ status: "blocked", reason: "giftCard" });
+  }),
+);
+
+it.effect("a printed map is zero-rated and a recording is not, in the same basket", () =>
+  Effect.gen(function* () {
+    const { site, staff, taxRevision, variantRevision } = yield* setup();
+    yield* withAudio(staff);
+    yield* saved(
+      staff.saveVariant({
+        ...variant,
+        revision: variantRevision,
+        idempotencyKey: "book-rate",
+        taxClass: "zero",
+      }),
+    );
+    yield* saved(
+      staff.saveTax({
+        ...tax,
+        revision: taxRevision,
+        idempotencyKey: "vat",
+        mode: "inclusive",
+        rates: { standard: 2000, zero: 0 },
+        taxShipping: true,
+      }),
+    );
+    yield* saved(staff.saveShipping(shipping));
+    yield* saved(
+      staff.saveDiscount({
+        ...uk,
+        ...create("tenth"),
+        code: "TENTH",
+        label: "Ten percent",
+        active: true,
+        minimumSubtotal: 0,
+        benefit: { kind: "percent", basisPoints: 1000 },
+      }),
+    );
+    yield* saved(
+      site.saveCart({
+        ...cart,
+        lines: [{ ...map, quantity: 2 }, audio],
+        discountCode: "TENTH",
+        delivery: { methodId: shipping.id, address },
+      }),
+    );
+    expect(yield* ready(site.prepare({ ...owner, recipientId: "listener" }))).toMatchObject({
+      lines: [
+        { variantId: "folded", taxClass: "zero", rateBps: 0, promotion: 100, tax: 0, total: 900 },
+        {
+          variantId: "audio",
+          taxClass: "standard",
+          rateBps: 2000,
+          promotion: 80,
+          tax: 120,
+          total: 720,
+        },
+      ],
+      shipping: 250,
+      // Only the zero-rated map is posted, so its postage is zero-rated too.
+      shippingTax: 0,
+      tax: 120,
+      amount: 1870,
+    });
+  }),
+);
+
+it.effect("postage carries the tax of the goods it delivers, in proportion", () =>
+  Effect.gen(function* () {
+    const { site, staff, taxRevision } = yield* setup();
+    yield* saved(
+      staff.saveVariant({ ...variant, ...create("cards"), id: "cards", taxClass: "zero" }),
+    );
+    yield* saved(
+      staff.savePrice({ ...price, ...create("cards-price"), variantId: "cards", amount: 1500 }),
+    );
+    yield* saved(staff.adjustStock({ ...stock, ...create("cards-stock"), variantId: "cards" }));
+    yield* saved(staff.saveShipping({ ...shipping, amount: 200 }));
+    yield* saved(
+      staff.saveTax({
+        ...tax,
+        revision: taxRevision,
+        idempotencyKey: "vat",
+        rates: { standard: 2000, zero: 0 },
+        taxShipping: true,
+      }),
+    );
+    yield* saved(
+      site.saveCart({
+        ...cart,
+        lines: [map, { variantId: "cards", quantity: 1 }],
+        delivery: { methodId: shipping.id, address },
+      }),
+    );
+    // The map is £6 with tax and the cards are £15, so £0.57 of the £2 postage is taxed.
+    expect(yield* ready(site.prepare(owner))).toMatchObject({
+      lines: [
+        { tax: 100, total: 600 },
+        { tax: 0, total: 1500 },
+      ],
+      shipping: 200,
+      shippingTax: 11,
+      tax: 111,
+      amount: 2311,
+    });
+  }),
+);
+
+it.effect("a promotion that doesn't divide evenly still adds up across the lines", () =>
+  Effect.gen(function* () {
+    const { site, staff } = yield* setup();
+    const extra = ["second", "third"];
+    for (const id of extra) {
+      yield* saved(staff.saveVariant({ ...variant, ...create(id), id }));
+      yield* saved(staff.savePrice({ ...price, ...create("price-" + id), variantId: id }));
+      yield* saved(staff.adjustStock({ ...stock, ...create("stock-" + id), variantId: id }));
+    }
+    yield* saved(
+      staff.saveDiscount({
+        ...uk,
+        ...create("pound"),
+        code: "POUND",
+        label: "One pound off",
+        active: true,
+        minimumSubtotal: 0,
+        benefit: { kind: "fixed", amount: 100 },
+      }),
+    );
+    yield* saved(
+      site.saveCart({
+        ...cart,
+        lines: [map, ...extra.map((variantId) => ({ variantId, quantity: 1 }))],
+        discountCode: "POUND",
+      }),
+    );
+    const quote = yield* ready(site.prepare(owner));
+    expect(quote.lines.map(({ promotion }) => promotion)).toEqual([34, 33, 33]);
+    expect(quote).toMatchObject({ discount: 100, amount: 1400 });
+  }),
+);
+
+it.effect("a class without a rate in this region blocks the quote", () =>
+  Effect.gen(function* () {
+    const { site, staff, variantRevision } = yield* setup();
+    yield* saved(
+      staff.saveVariant({
+        ...variant,
+        revision: variantRevision,
+        idempotencyKey: "reduced",
+        taxClass: "reduced",
+      }),
+    );
+    yield* saved(site.saveCart(cart));
+    expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "tax" });
   }),
 );

@@ -26,6 +26,7 @@ export const variant = {
   productId: product.id,
   title: "Folded",
   fulfilment: { kind: "physical" },
+  taxClass: "standard",
   active: true,
 } satisfies Commerce.SaveVariant;
 export const price = {
@@ -40,7 +41,7 @@ export const tax = {
   ...uk,
   country: "GB",
   mode: "exclusive",
-  rateBps: 0,
+  rates: { standard: 0 },
   taxShipping: false,
 } satisfies Commerce.SaveTax;
 export const collection = {

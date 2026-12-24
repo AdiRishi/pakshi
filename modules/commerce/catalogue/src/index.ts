@@ -20,7 +20,7 @@ export const tables = [
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS commerce_variants (
     id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
-    title TEXT NOT NULL, fulfilment TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
+    title TEXT NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS commerce_prices (
     variant_id TEXT NOT NULL REFERENCES commerce_variants(id),
@@ -30,7 +30,7 @@ export const tables = [
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS commerce_tax (
     market TEXT NOT NULL, currency TEXT NOT NULL, country TEXT NOT NULL, mode TEXT NOT NULL,
-    rate_bps INTEGER NOT NULL, tax_shipping INTEGER NOT NULL, revision TEXT NOT NULL,
+    rates TEXT NOT NULL, tax_shipping INTEGER NOT NULL, revision TEXT NOT NULL,
     PRIMARY KEY(market,currency)
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS commerce_shipping (
@@ -50,6 +50,8 @@ export const tables = [
 const active = Schema.BooleanFromBit;
 const fulfilment = Schema.fromJsonString(Fulfilment);
 const benefit = Schema.fromJsonString(Discount.fields.benefit);
+const rates = Schema.fromJsonString(TaxRule.fields.rates);
+export const encodeRates = Schema.encodeSync(rates);
 export const encodeFulfilment = Schema.encodeSync(fulfilment);
 export const encodeBenefit = Schema.encodeSync(benefit);
 
@@ -61,7 +63,7 @@ const variants = Schema.decodeUnknownSync(
 );
 const prices = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ ...Price.fields, active })));
 const taxes = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...TaxRule.fields, taxShipping: active })),
+  Schema.Array(Schema.Struct({ ...TaxRule.fields, rates, taxShipping: active })),
 );
 const shippingRows = Schema.decodeUnknownSync(
   Schema.Array(
@@ -97,7 +99,7 @@ function discounts(rows: ReturnType<typeof discountRows>): Discount[] {
   });
 }
 
-const taxQuery = `SELECT market,currency,country,mode,rate_bps AS rateBps,tax_shipping AS taxShipping,revision FROM commerce_tax`;
+const taxQuery = `SELECT market,currency,country,mode,rates,tax_shipping AS taxShipping,revision FROM commerce_tax`;
 const shippingQuery = `SELECT market,currency,id,kind,label,amount,free_above AS freeAbove,active,revision FROM commerce_shipping`;
 const discountQuery = `SELECT market,currency,code,label,minimum_subtotal AS minimumSubtotal,benefit,
   starts_at AS startsAt,ends_at AS endsAt,active,revision FROM commerce_discounts`;
@@ -107,7 +109,7 @@ export async function overview(db: Database) {
   const [product, variant, price, tax, method, discount] = await db.batch([
     db.prepare("SELECT * FROM commerce_products ORDER BY id"),
     db.prepare(
-      "SELECT id,product_id AS productId,title,fulfilment,active,revision FROM commerce_variants ORDER BY id",
+      "SELECT id,product_id AS productId,title,fulfilment,tax_class AS taxClass,active,revision FROM commerce_variants ORDER BY id",
     ),
     db.prepare(
       "SELECT variant_id AS variantId,market,currency,amount,active,revision FROM commerce_prices ORDER BY market,currency,variant_id",
@@ -139,7 +141,7 @@ const offers = Schema.decodeUnknownSync(
 export type Offer = ReturnType<typeof offers>[number];
 
 const listing = `SELECT p.id AS productId,v.id AS variantId,p.title,v.title AS variantTitle,
-    p.description,v.fulfilment,v.revision AS variantRevision,r.amount AS unitPrice,
+    p.description,v.fulfilment,v.tax_class AS taxClass,v.revision AS variantRevision,r.amount AS unitPrice,
     CASE WHEN json_extract(v.fulfilment,'$.kind')='physical'
       THEN COALESCE(s.on_hand-s.held,0) END AS available
   FROM commerce_prices r

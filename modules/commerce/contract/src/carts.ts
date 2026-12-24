@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { Fulfilment, TaxRule } from "./catalogue.ts";
+import { Fulfilment, rateBps, TaxRule } from "./catalogue.ts";
 import { code, country, edit, market, name, positive, revision } from "./common.ts";
 
 export const Address = Schema.Struct({
@@ -60,9 +60,17 @@ export const QuoteLine = Schema.Struct({
   title: name,
   variantTitle: name,
   fulfilment: Fulfilment,
+  taxClass: name,
+  rateBps,
   unitPrice: positive,
   discount: Schema.Natural,
   discountLabel: Schema.NullOr(name),
+  /** This line's share of the promotion code. */
+  promotion: Schema.Natural,
+  /** Part of `total`, whether the price included it or checkout added it. */
+  tax: Schema.Natural,
+  /** What the buyer pays for the line, after discounts and with tax. */
+  total: Schema.Natural,
 });
 export type QuoteLine = typeof QuoteLine.Type;
 export const Quote = Schema.Struct({
@@ -78,6 +86,8 @@ export const Quote = Schema.Struct({
   subtotal: Schema.Natural,
   discount: Schema.Natural,
   shipping: Schema.Natural,
+  shippingTax: Schema.Natural,
+  /** The tax on every line and on the delivery fee. */
   tax: Schema.Natural,
   giftCard: Schema.Natural,
   amount: Schema.Natural,

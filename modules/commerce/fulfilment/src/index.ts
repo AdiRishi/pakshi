@@ -21,14 +21,21 @@ export function portion(amount: number, basisPoints: number, denominator = 10_00
   return Number((BigInt(amount) * BigInt(basisPoints) + divisor / 2n) / divisor);
 }
 
-export function charges(net: number, rule: TaxRule, method: ShippingRule | undefined) {
-  const shipping =
-    !method || (method.freeAbove !== undefined && net >= method.freeAbove) ? 0 : method.amount;
-  const subtotal = net + shipping;
-  if (!Number.isSafeInteger(subtotal)) return null;
-  const taxable = rule.taxShipping ? subtotal : net;
-  const included = rule.mode === "inclusive";
-  const tax = portion(taxable, rule.rateBps, included ? 10_000 + rule.rateBps : 10_000);
-  const total = included ? subtotal : subtotal + tax;
-  return Number.isSafeInteger(total) ? { shipping, tax, total } : null;
+/** Splits an amount in proportion to the weights. The parts add up to the amount. */
+export function allocate(amount: number, weights: readonly number[]) {
+  const total = weights.reduce((sum, weight) => sum + BigInt(weight), 0n);
+  if (total === 0n) return weights.map((_, index) => (index === 0 ? amount : 0));
+  const parts = weights.map((weight, index) => {
+    const share = BigInt(amount) * BigInt(weight);
+    return { index, part: Number(share / total), rest: share % total };
+  });
+  const missing = amount - parts.reduce((sum, { part }) => sum + part, 0);
+  const largest = parts.toSorted((a, b) => (a.rest === b.rest ? 0 : a.rest > b.rest ? -1 : 1));
+  for (const entry of largest.slice(0, missing)) entry.part++;
+  return parts.map(({ part }) => part);
+}
+
+/** The tax inside an inclusive price, or the tax to add to an exclusive one. */
+export function taxOn(amount: number, mode: TaxRule["mode"], rateBps: number) {
+  return portion(amount, rateBps, mode === "inclusive" ? 10_000 + rateBps : 10_000);
 }

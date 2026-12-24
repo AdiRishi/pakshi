@@ -18,15 +18,15 @@ Use `staff.overview()` to read the catalogue, rules, stock, and gift balances. M
 
 A save or stock adjustment takes `revision: null` on creation. For an edit, pass the revision the staff member reviewed. Give each new write a unique `idempotencyKey`. Keep the same key and input across retries. A successful retry returns the original `{ status: "saved", revision }` even after another edit. A stale revision or a reused key with changed input returns `conflict`. Malformed input returns `invalid`.
 
-| Operation                                        | Rule                                                                                                                                                                                          |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `saveProduct`, `saveVariant`                     | Each variant belongs to one product. A physical variant needs stock. An access variant names a resource.                                                                                      |
-| `savePrice`                                      | Each price belongs to one variant, market, and currency. The shop lists an offer when the product, variant, and price are all active.                                                         |
-| `saveTax`                                        | Each market and currency pair needs an explicit country and rate, including a zero rate. The mode is `inclusive` or `exclusive`. `taxShipping` controls whether the rate applies to delivery. |
-| `saveShipping`                                   | Each method specifies collection or shipping, a label, and a fee. The fee drops to zero when the discounted merchandise reaches `freeAbove`.                                                  |
-| `saveDiscount`                                   | A cart can use one code for its market and currency. A code gives a fixed amount or a percentage in basis points. An optional time window includes `startsAt` and excludes `endsAt`.          |
-| `adjustStock`, `stockChanges`                    | A signed quantity and a reason record a stock correction. Available stock is the count on hand less active holds.                                                                             |
-| `issueGiftCard`, `adjustGiftCard`, `giftChanges` | Issue a card with a unique ID, a privately generated random code, a currency, and a balance. Adjustments record a reason and can disable a card. Staff can only remove unheld credit.         |
+| Operation                                        | Rule                                                                                                                                                                                                                                            |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `saveProduct`, `saveVariant`                     | Each variant belongs to one product. A physical variant needs stock. An access variant names a resource. `taxClass` picks its rate from the region's tax rule.                                                                                  |
+| `savePrice`                                      | Each price belongs to one variant, market, and currency. The shop lists an offer when the product, variant, and price are all active.                                                                                                           |
+| `saveTax`                                        | Each market and currency pair needs an explicit country and a rate in basis points for each tax class, such as `{ standard: 2000, zero: 0 }`. The mode is `inclusive` or `exclusive`. `taxShipping` controls whether the delivery fee is taxed. |
+| `saveShipping`                                   | Each method specifies collection or shipping, a label, and a fee. The fee drops to zero when the discounted merchandise reaches `freeAbove`.                                                                                                    |
+| `saveDiscount`                                   | A cart can use one code for its market and currency. A code gives a fixed amount or a percentage in basis points. An optional time window includes `startsAt` and excludes `endsAt`.                                                            |
+| `adjustStock`, `stockChanges`                    | A signed quantity and a reason record a stock correction. Available stock is the count on hand less active holds.                                                                                                                               |
+| `issueGiftCard`, `adjustGiftCard`, `giftChanges` | Issue a card with a unique ID, a privately generated random code, a currency, and a balance. Adjustments record a reason and can disable a card. Staff can only remove unheld credit.                                                           |
 
 A gift code is a bearer credential. Use a fresh random value of at least 16 characters, such as `crypto.randomUUID()`. Keep it out of logs. Commerce stores a digest and cannot recover the code. A retry of issuance needs the same code and idempotency key.
 
@@ -52,8 +52,9 @@ The optional `discounts` map registers one pure hook per variant ID. The hook re
 
 1. Multiply each unit price by its quantity. Apply the hook to that line.
 2. Check the promotion's minimum against the remaining merchandise total. Apply the promotion up to that total.
-3. Calculate the delivery fee, then calculate tax on the configured base. An inclusive rate extracts the tax already in the price. An exclusive rate adds tax.
-4. Apply available gift credit in the same currency. The quote's `amount` is the remaining charge. It can be zero.
+3. Share the promotion between the lines in proportion to their price. Calculate each line's tax from the rate for its tax class. An inclusive rate extracts the tax already in the price. An exclusive rate adds tax.
+4. Calculate the delivery fee. With `taxShipping`, share it between the physical lines and tax each share at that line's rate.
+5. Apply available gift credit in the same currency. The quote's `amount` is the remaining charge. It can be zero.
 
 Each percentage calculation rounds half up to a minor unit. Commerce rejects totals outside the safe integer range.
 

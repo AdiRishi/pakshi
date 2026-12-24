@@ -135,8 +135,30 @@ Each module then does its part.
 
 A site can also run code after payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) traces how the club creates a journal for the listener and recovers from a lost reply.
 
-## Refunds, tax, and shipping
+## Tax on each line
 
-The [refund policy remains open](/decisions#what-still-needs-designing). Before a site [accepts real payments](/contributing/verification#before-accepting-live-payments), define how staff issue a refund and how each fulfilment module updates the order, access grants, or subscription.
+A printed map is zero-rated in the UK and a recording is not, so one basket can need two rates. Each variant names a tax class, such as `standard` or `zero`. Each region's tax rule sets the rate for every class and says whether prices include tax. A class without a rate blocks the quote.
 
-Returns, tax calculation, and shipping rules each need a specification of their own for the markets and products that a shop supports.
+Checkout calculates every line on its own and stores the result with the order.
+
+1. Subtract the variant's own discount.
+2. Share the promotion code between the lines in proportion to their price. The shares add up to the promotion exactly.
+3. Work out the tax on what remains, and round it to a minor unit.
+4. Share the delivery fee between the goods it delivers and tax each share at that line's rate. Postage for a zero-rated map is zero-rated too. A region can also leave delivery untaxed.
+
+| Weekend Walks, prices with VAT | Folded map, two | Recording |
+| --- | --- | --- |
+| Price | £8.00 | £8.00 |
+| 10% code | −£0.80 | −£0.80 |
+| VAT inside the price | £0.00 | £1.20 |
+| The buyer pays | £7.20 | £7.20 |
+
+Each line's `total` is what the buyer paid for it, after discounts and with tax. When goods come back, the order's `returnedValue` adds up the returned share of those totals. Studio suggests that amount for the refund. Postage is not part of it.
+
+Pakshi has no built-in tax tables. Staff set the rates.
+
+## Refunds and shipping
+
+A refund of the whole charge reverses the purchase. A smaller refund changes no access or stock. [Refunds and disputes that start at the provider](/capabilities/payments#refunds-and-disputes-outside-pakshi) follow the same rule.
+
+Before a site [accepts real payments](/contributing/verification#before-accepting-live-payments), check its return, tax and shipping rules for the markets and products it supports.
