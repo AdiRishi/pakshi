@@ -40,7 +40,13 @@ async function open(db: D1Database) {
     openModules(
       {
         db,
-        files: { put: unused, get: unused, delete: unused },
+        files: {
+          put: unused,
+          get: unused,
+          delete: unused,
+          createMultipartUpload: unused,
+          resumeMultipartUpload: unused,
+        },
         limiter: { limit: async () => ({ success: true }) },
       },
       { modules: [auth, mailTo(sent)] },

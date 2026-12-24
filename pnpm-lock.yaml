@@ -2332,6 +2332,9 @@ importers:
       '@repo/collections':
         specifier: workspace:*
         version: link:../../../packages/collections
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../../packages/fields
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../contract

@@ -40,6 +40,30 @@ it("shows an image to visitors only while a live page uses it", async () => {
   expect((await site.readImage(shared)).status).toBe(404);
 });
 
+it("takes only the files that a field asks for, and a private one only in a private field", async () => {
+  const pdf = ["application/pdf"] as const;
+  const course = await open({
+    lessons: {
+      fields: {
+        menu: { type: "media", accept: pdf },
+        notes: { type: "media", accept: pdf, private: true },
+      },
+    },
+  });
+  const file = () => new File(["%PDF-1.7"], "lesson.pdf", { type: "application/pdf" });
+  const photo = await course.upload();
+  const free = await course.uploadFile(file());
+  const paid = await course.uploadFile(file(), true);
+  const save = (data: Record<string, string>) => course.save("lessons", { locale: "en", data });
+  expect(await save({ menu: photo, notes: free })).toMatchObject({
+    status: "invalid",
+    errors: { menu: "media", notes: "media" },
+  });
+  expect(await save({ menu: paid })).toMatchObject({ errors: { menu: "media" } });
+  await publishNew(course, "lessons", { menu: free, notes: paid });
+  expect(await course.shownImages([free, paid])).toEqual([free]);
+});
+
 it("shows a draft's own images in its preview without making them public", async () => {
   const included = await site.upload();
   const unrelated = await site.upload();

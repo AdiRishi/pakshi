@@ -47,7 +47,13 @@ export async function rehearsal(context: TestContext) {
   const on = (db: typeof DB) => ({
     payments,
     db,
-    files: { put: unused, get: unused, delete: unused },
+    files: {
+      put: unused,
+      get: unused,
+      delete: unused,
+      createMultipartUpload: unused,
+      resumeMultipartUpload: unused,
+    },
     limiter: { limit: async () => ({ success: true }) },
   });
   const browser = shared();

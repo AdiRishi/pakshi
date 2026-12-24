@@ -1,20 +1,25 @@
-import { ImagePlus } from "lucide-react";
+import { imageTypes } from "@repo/fields/site";
+import { FilePlus } from "lucide-react";
 import { useRef, useState, type ComponentProps, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 
-const accepted = "image/jpeg,image/png,image/webp";
-
 /**
  * Safari turns a HEIC photo into a JPEG if the site does not ask for HEIC. Other browsers would
  * hide the photo without a word, so there staff can choose it and read what to do.
  */
-const choosable = navigator.vendor.startsWith("Apple") ? accepted : accepted + ",.heic,.heif";
+function choosable(accept: readonly string[]) {
+  const types = accept.join(",");
+  const photos = accept.some((type) => imageTypes.some((known) => known === type));
+  return photos && !navigator.vendor.startsWith("Apple") ? types + ",.heic,.heif" : types;
+}
 
 interface ChooseFilesProps {
   variant?: ComponentProps<typeof Button>["variant"];
   disabled?: boolean;
+  /** Types as in HTML. Without them, any file. */
+  accept?: readonly string[] | undefined;
   onFiles: (files: File[]) => void;
   children: ReactNode;
 }
@@ -22,6 +27,7 @@ interface ChooseFilesProps {
 export function ChooseFiles({
   variant = "secondary",
   disabled = false,
+  accept,
   onFiles,
   children,
 }: ChooseFilesProps) {
@@ -31,7 +37,7 @@ export function ChooseFiles({
       <Button
         variant={variant}
         disabled={disabled}
-        icon={<ImagePlus aria-hidden />}
+        icon={<FilePlus aria-hidden />}
         onClick={() => input.current?.click()}
       >
         {children}
@@ -41,7 +47,7 @@ export function ChooseFiles({
         type="file"
         multiple
         hidden
-        accept={choosable}
+        accept={accept && choosable(accept)}
         onChange={({ target }) => {
           const files = [...(target.files ?? [])];
           // Choosing the same file again must count as a change.
@@ -53,7 +59,7 @@ export function ChooseFiles({
   );
 }
 
-/** Takes image files dropped anywhere on the element that receives the handlers. */
+/** Takes files dropped anywhere on the element that receives the handlers. */
 export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void) {
   const [over, setOver] = useState(false);
   const carriesFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes("Files");

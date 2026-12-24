@@ -1,7 +1,7 @@
 import type { MediaAsset } from "@pakshi/staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, Download, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Download, ExternalLink, Trash2 } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,20 +15,27 @@ import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { formatBytes } from "../format.ts";
 import { useSession } from "../session.ts";
-import { imageQuery, imageUrl, refreshImages, rememberImage } from "./data.ts";
+import {
+  downloadUrl,
+  imageQuery,
+  imageUrl,
+  isImage,
+  refreshImages,
+  rememberImage,
+} from "./data.ts";
 import { DeleteDialog } from "./delete-dialog.tsx";
 import { FolderField } from "./folder-field.tsx";
 import { cleanFolder, folderLabel } from "./folders.ts";
-import { Photo } from "./photo.tsx";
+import { FileIcon, Photo } from "./photo.tsx";
 
 export function ImageDialog() {
   const { t } = useTranslation();
-  const { image: id } = useParams({ from: "/images/$image" });
+  const { file: id } = useParams({ from: "/files/$file" });
   const image = useQuery(imageQuery(id));
-  const navigate = useNavigate({ from: "/images/$image" });
+  const navigate = useNavigate({ from: "/files/$file" });
 
   function close(ignoreBlocker = false) {
-    navigate({ to: "/images", search: (previous) => previous, ignoreBlocker }).catch(reportError);
+    navigate({ to: "/files", search: (previous) => previous, ignoreBlocker }).catch(reportError);
   }
 
   return (
@@ -95,7 +102,7 @@ function Details({ asset, onClose }: DetailsProps) {
         return refreshImages(client);
       }
       toasts.add({ title: t("images.restored") });
-      return accept(result.image);
+      return accept(result.file);
     },
     onError: fail,
   });
@@ -105,7 +112,7 @@ function Details({ asset, onClose }: DetailsProps) {
       api.media("update", { ...text, id: base.id, version: base.version, archived }),
     onSuccess: async (result) => {
       if (result.status === "conflict") return compare();
-      const saved = result.image;
+      const saved = result.file;
       if (saved.archived && !base.archived) {
         const toast = toasts.add({
           title: t("images.archivedToast"),
@@ -164,12 +171,7 @@ function Details({ asset, onClose }: DetailsProps) {
       className="mt-4 grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-[minmax(0,1fr)_19rem]"
     >
       <div className="bg-mist grid min-h-48 place-items-center overflow-hidden rounded-lg md:min-h-96">
-        <Photo
-          image={base}
-          alt={base.alt}
-          sizes="(min-width: 48rem) 40rem, 100vw"
-          className="h-auto max-h-[40dvh] w-auto max-w-full object-contain md:max-h-[68dvh]"
-        />
+        <Preview asset={base} />
       </div>
       <div className="flex min-w-0 flex-col gap-5">
         {theirs && <Alert>{t("images.superseded")}</Alert>}
@@ -178,19 +180,21 @@ function Details({ asset, onClose }: DetailsProps) {
         )}
         {canManage ? (
           <>
-            <Field label={t("images.alt")} help={noteFor("alt") ?? t("images.altHelp")}>
-              {(control) => (
-                <textarea
-                  {...control}
-                  dir="auto"
-                  rows={3}
-                  maxLength={2000}
-                  value={alt}
-                  onChange={({ target }) => setEdits({ ...edits, alt: target.value })}
-                  className={`${controlClass} field-sizing-content h-auto max-h-48 min-h-20 py-2 lg:h-auto`}
-                />
-              )}
-            </Field>
+            {isImage(base) && (
+              <Field label={t("images.alt")} help={noteFor("alt") ?? t("images.altHelp")}>
+                {(control) => (
+                  <textarea
+                    {...control}
+                    dir="auto"
+                    rows={3}
+                    maxLength={2000}
+                    value={alt}
+                    onChange={({ target }) => setEdits({ ...edits, alt: target.value })}
+                    className={`${controlClass} field-sizing-content h-auto max-h-48 min-h-20 py-2 lg:h-auto`}
+                  />
+                )}
+              </Field>
+            )}
             <FolderField
               value={folder}
               note={noteFor("folder")}
@@ -199,12 +203,13 @@ function Details({ asset, onClose }: DetailsProps) {
           </>
         ) : (
           <dl className="grid gap-4">
-            <Fact label={t("images.alt")}>{base.alt || t("images.noAlt")}</Fact>
+            {isImage(base) && <Fact label={t("images.alt")}>{base.alt || t("images.noAlt")}</Fact>}
             <Fact label={t("images.folder")}>
               {base.folder ? folderLabel(base.folder) : t("images.noFolder")}
             </Fact>
           </dl>
         )}
+        {base.private && <p className="text-pretty">{t("images.privateHelp")}</p>}
         <File asset={base} />
         {can(session, "media.delete") && (
           <div>
@@ -262,6 +267,42 @@ function Fact({ label, children }: { label: string; children: string }) {
   );
 }
 
+const largeClass = "h-auto max-h-[40dvh] w-auto max-w-full object-contain md:max-h-[68dvh]";
+
+function Preview({ asset }: { asset: MediaAsset }) {
+  const { t } = useTranslation();
+  const { id, type, name, alt } = asset;
+  const source = imageUrl(id, "original");
+  if (isImage(asset))
+    return (
+      <Photo
+        image={asset}
+        alt={alt}
+        sizes="(min-width: 48rem) 40rem, 100vw"
+        className={largeClass}
+      />
+    );
+  if (type.startsWith("audio/"))
+    // oxlint-disable-next-line jsx-a11y/media-has-caption -- Staff check a file here that has no captions of its own.
+    return <audio controls preload="metadata" src={source} aria-label={name} className="w-4/5" />;
+  if (type.startsWith("video/"))
+    return (
+      // oxlint-disable-next-line jsx-a11y/media-has-caption -- Staff check a file here that has no captions of its own.
+      <video controls preload="metadata" src={source} aria-label={name} className={largeClass} />
+    );
+  return (
+    <div className="text-muted grid justify-items-center gap-4">
+      <FileIcon type={type} className="size-14" />
+      {type === "application/pdf" && (
+        <a href={source} target="_blank" rel="noreferrer" className={buttonClass({})}>
+          {t("images.open")}
+          <ExternalLink aria-hidden />
+        </a>
+      )}
+    </div>
+  );
+}
+
 /** Describes the file as it was uploaded, which only staff can download. */
 function File({ asset }: { asset: MediaAsset }) {
   const { t } = useTranslation();
@@ -271,9 +312,11 @@ function File({ asset }: { asset: MediaAsset }) {
   return (
     <div className="border-line text-muted flex items-center gap-3 border-t pt-4">
       <div className="min-w-0 flex-1 tabular-nums">
-        <p>{t("images.dimensions", { width: size(width), height: size(height) })}</p>
+        {width && height && (
+          <p>{t("images.dimensions", { width: size(width), height: size(height) })}</p>
+        )}
         <p>
-          {type.replace("image/", "").toUpperCase()}, {formatBytes(bytes, locale)}
+          {type.replace(/^.*\//u, "").toUpperCase()}, {formatBytes(bytes, locale)}
         </p>
         <p>
           {t("images.added", {
@@ -282,7 +325,7 @@ function File({ asset }: { asset: MediaAsset }) {
         </p>
       </div>
       <a
-        href={imageUrl(id, "original")}
+        href={downloadUrl(id)}
         download
         aria-label={t("images.download")}
         title={t("images.download")}

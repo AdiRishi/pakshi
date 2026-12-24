@@ -32,7 +32,7 @@ type InputOf<Operation> = Operation extends { input?: (input: infer Input) => vo
 type OutputOf<Operation> = Operation extends { output?: infer Output } ? Output : never;
 
 interface Options {
-  readonly files?: Pick<R2Bucket, "put" | "get" | "delete">;
+  readonly files?: Parameters<typeof openRelease>[0]["files"];
   readonly live?: boolean;
   readonly secrets?: Readonly<Record<string, string>>;
 }

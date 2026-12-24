@@ -42,6 +42,8 @@ it("deletes a file right after its request, and tries again if the bucket is dow
     { definitions },
     {
       files: {
+        createMultipartUpload: env.FILES.createMultipartUpload.bind(env.FILES),
+        resumeMultipartUpload: env.FILES.resumeMultipartUpload.bind(env.FILES),
         put: env.FILES.put.bind(env.FILES),
         get: env.FILES.get.bind(env.FILES),
         async delete(keys: string | string[]) {

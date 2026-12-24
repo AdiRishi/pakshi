@@ -17,7 +17,12 @@ import type {
   Write,
 } from "@repo/content-contract";
 import type { ModuleOperations } from "@repo/content-contract/staff";
-import type { MediaAsset, MediaDeleted } from "@repo/media-contract/site";
+import type {
+  MediaAsset,
+  MediaDeleted,
+  MediaStarted,
+  MediaUploaded,
+} from "@repo/media-contract/site";
 import type { Json, JsonObject } from "@repo/protocol";
 import { openRelease, type JobMessage } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
@@ -140,23 +145,35 @@ export async function open(
     return result;
   }
 
-  async function upload(name = "walk.png"): Promise<string> {
-    const found = release.findStaffOperation("/api/media/upload");
-    if (!found?.raw) throw new Error("The site has no image library.");
-    const bytes = Uint8Array.fromBase64(png);
-    const body = new FormData();
-    body.set("original", new File([bytes], name, { type: "image/png" }));
-    body.set("alt", "Harbour");
-    body.set("folder", "walks");
-    const response = await Effect.runPromise(
-      release.runStaff(found.raw(new Request("https://staff/", { method: "POST", body })), {
-        ...visit,
-        staff: { id: "editor", email: null, owner: false, permissions: [] },
-      }),
-    );
-    const { image } = await response.json<{ image: { id: string } }>();
-    return image.id;
+  const editor = {
+    ...visit,
+    staff: { id: "editor", email: null, owner: false, permissions: ["media.private"] },
+  };
+  /** Calls the library as staff. */
+  async function library<Result>(operation: string, input: Json) {
+    const found = release.findStaffOperation(`/api/media/${operation}`);
+    if (!found?.run) throw new Error("The site has no library.");
+    const result = await Effect.runPromise(release.runStaff(found.run(input), editor));
+    // SAFETY: The module encodes each result with the schema this contract type comes from.
+    return result as Result;
   }
+
+  async function uploadFile(file: File, isPrivate = false): Promise<string> {
+    const { name, type, size: bytes } = file;
+    const details = { name, type, bytes, folder: "walks", alt: "Harbour", private: isPrivate };
+    const started = await library<MediaStarted>("start", details);
+    const part = release.findStaffOperation("/api/media/part")?.raw;
+    assert(started.status === "started" && part);
+    const { id } = started;
+    const request = new Request(`https://staff/?id=${id}&part=1`, { method: "PUT", body: file });
+    const answer = await Effect.runPromise(release.runStaff(part(request), editor));
+    const { tag } = await answer.json<{ tag: string }>();
+    const saved = await library<MediaUploaded>("finish", { id, parts: [tag] });
+    assert(saved.status === "saved");
+    return id;
+  }
+  const upload = () =>
+    uploadFile(new File([Uint8Array.fromBase64(png)], "walk.png", { type: "image/png" }));
 
   /** Downloads the list of a collection, as Studio shows it. */
   async function download(query: Json) {
@@ -173,22 +190,10 @@ export async function open(
     return file.text();
   }
 
-  /** Asks the image library to delete an image as it is now. */
+  /** Asks the library to delete an image as it is now. */
   async function deleteImage(id: string) {
-    const media = async <Result>(operation: string, input: Json) => {
-      const found = release.findStaffOperation(`/api/media/${operation}`);
-      if (!found?.run) throw new Error("The site has no image library.");
-      const result = await Effect.runPromise(
-        release.runStaff(found.run(input), {
-          ...visit,
-          staff: { id: "editor", email: null, owner: false, permissions: [] },
-        }),
-      );
-      // SAFETY: The module encodes each result with the schema this contract type comes from.
-      return result as Result;
-    };
-    const image = await media<MediaAsset | null>("get", { id });
-    return media<MediaDeleted>("delete", { id, version: image?.version ?? crypto.randomUUID() });
+    const image = await library<MediaAsset | null>("get", { id });
+    return library<MediaDeleted>("delete", { id, version: image?.version ?? crypto.randomUUID() });
   }
 
   return {
@@ -197,6 +202,7 @@ export async function open(
     deleteImage,
     download,
     upload,
+    uploadFile,
     draft: (collection: string, id: string, locale = "en") =>
       staff("get", { collection, id, locale }),
     drafts: (collection: string, query: DraftQuery) => staff("list", { collection, ...query }),
@@ -243,7 +249,7 @@ export async function open(
       (await invoke<{ id: string }[]>("media", "getMany", ids)).map(({ id }) => id),
     readImage: (id: string) =>
       Effect.runPromise(
-        release.request("media", new Request(`https://runtime/${id}/small`), visit),
+        release.request("media", new Request(`https://runtime/public/${id}/small`), visit),
       ),
     /** Runs the check that happens every minute, and every job it sends. */
     async minute(allows: (member: string) => boolean = () => true) {

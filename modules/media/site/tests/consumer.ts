@@ -17,8 +17,6 @@ export async function image(
 }
 
 export async function rejectPrivateAccess(site: Client<typeof config>, id: string) {
-  // @ts-expect-error Originals require staff access.
-  await site.gallery.read(id, "original");
   // @ts-expect-error Uploads require staff access.
   await site.gallery.upload({});
   const [photo] = await site.gallery.getMany([id]);

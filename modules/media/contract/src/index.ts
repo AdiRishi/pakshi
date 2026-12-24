@@ -15,6 +15,8 @@ export type MediaUpdated = Media.MediaUpdated;
 export type MediaDelete = Media.MediaDelete;
 export type MediaDeleted = Media.MediaDeleted;
 export type MediaUpload = Media.MediaUpload;
+export type MediaStarted = Media.MediaStarted;
+export type MediaFinish = Media.MediaFinish;
 export type MediaUploaded = Media.MediaUploaded;
 
 export const MediaId = Schema.String.check(Schema.isUUID(4));
@@ -35,6 +37,7 @@ export const MediaFilename = Schema.NonEmptyString.check(
   Schema.makeFilter((name) => name !== "." && name !== ".." && !/[/\\\p{Cc}]/u.test(name)),
 );
 const segment = Schema.is(MediaFilename);
+const accepted = Schema.String.check(Schema.isPattern(/^(?:\*|[a-z0-9]+)\/(?:\*|[a-z0-9.+-]+)$/u));
 const folder = Schema.String.check(
   Schema.isMaxLength(255),
   Schema.makeFilter((path) => path === "" || path.split("/").every(segment)),
@@ -44,13 +47,20 @@ export const MediaQuery = Schema.Struct({
   q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(255))),
   archived: Schema.optionalKey(Schema.Boolean),
   folder: Schema.optionalKey(folder),
+  accept: Schema.optionalKey(
+    Schema.Array(accepted).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+  ),
+  private: Schema.optionalKey(Schema.Boolean),
   cursor: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(1024))),
 }) satisfies Schema.Codec<MediaQuery>;
 
 const view = {
   id: MediaId,
-  width: dimension,
-  height: dimension,
+  name: Schema.String,
+  type: Schema.String,
+  bytes: Schema.Int,
+  width: Schema.optionalKey(dimension),
+  height: Schema.optionalKey(dimension),
   alt,
   variants: Schema.Array(MediaVariant),
 };
@@ -58,12 +68,10 @@ export const MediaView = Schema.Struct(view) satisfies Schema.Codec<Media.MediaV
 
 export const MediaAsset = Schema.Struct({
   ...view,
-  name: Schema.String,
+  private: Schema.Boolean,
   folder: Schema.String,
   createdAt: Schema.Int,
   archived: Schema.Boolean,
-  bytes: Schema.Int,
-  type: Schema.String,
   version: Schema.String,
 }) satisfies Schema.Codec<MediaAsset>;
 
@@ -82,7 +90,7 @@ export const MediaUpdate = Schema.Struct({
 }) satisfies Schema.Codec<MediaUpdate>;
 
 export const MediaUpdated = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),
+  Schema.Struct({ status: Schema.Literal("saved"), file: MediaAsset }),
   Schema.Struct({ status: Schema.Literal("conflict") }),
 ]) satisfies Schema.Codec<MediaUpdated>;
 
@@ -99,16 +107,34 @@ export const MediaDeleted = Schema.Union([
   }),
 ]) satisfies Schema.Codec<MediaDeleted>;
 
-export const MediaUploaded = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),
-  Schema.Struct({
-    status: Schema.Literal("refused"),
-    reason: Schema.Literals(["type", "heic", "size", "pixels", "unreadable", "quota"]),
-  }),
-]) satisfies Schema.Codec<MediaUploaded>;
+const Refused = Schema.Struct({
+  status: Schema.Literal("refused"),
+  reason: Schema.Literals(["type", "heic", "size", "pixels", "unreadable", "quota"]),
+});
 
 export const MediaUpload = Schema.Struct({
-  original: Schema.instanceOf(File),
+  name: Schema.String,
+  type: Schema.String.check(Schema.isMaxLength(255)),
+  bytes: Schema.Int.check(Schema.isGreaterThan(0)),
   folder,
   alt,
+  private: Schema.Boolean,
 }) satisfies Schema.Codec<MediaUpload>;
+
+export const MediaStarted = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("started"), id: MediaId, partBytes: Schema.Int }),
+  Refused,
+]) satisfies Schema.Codec<MediaStarted>;
+
+export const MediaFinish = Schema.Struct({
+  id: MediaId,
+  parts: Schema.Array(Schema.NonEmptyString).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(10_000),
+  ),
+}) satisfies Schema.Codec<MediaFinish>;
+
+export const MediaUploaded = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("saved"), file: MediaAsset }),
+  Refused,
+]) satisfies Schema.Codec<MediaUploaded>;
