@@ -231,6 +231,11 @@ type ClientOf<
    * minute. Needs the visitor's `address` in `createClient`, and throws without one.
    */
   limit(name: string): Promise<boolean>;
+  /**
+   * The site's main address, such as "https://example.com", for a link in an email. It is the same
+   * in a job, a workflow and a staff action.
+   */
+  url(): Promise<string>;
 };
 
 /** The part `Key` of a definition, or nothing if the site leaves it out. */
@@ -388,7 +393,7 @@ export function defineSite(
       published,
     );
   for (const [name, module] of Object.entries(modules)) {
-    if (["data", "workflows", "settings", "limit"].includes(name))
+    if (["data", "workflows", "settings", "limit", "url"].includes(name))
       throw new Error(`Choose another name for modules.${name}. The SDK uses it.`);
     installed[name] = "publishes" in module ? module.withCollections(published) : module;
   }

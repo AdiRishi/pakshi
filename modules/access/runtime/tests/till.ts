@@ -118,6 +118,8 @@ export const open = Effect.gen(function* () {
       end: (id: string) =>
         staff<ActionResult>("access", "people.run.end", { id, key: "end", input: {} }),
       reports: () => list("reports", {}),
+      findReports: (reference: string) =>
+        list("reports", { where: { reference: { contains: reference } } }),
       dismiss: (id: string) => staff("access", "reports.delete", { id }),
       /** What staff can choose from when they give access. */
       choices: (search: string) =>

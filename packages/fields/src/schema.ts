@@ -77,6 +77,7 @@ export const Field = Schema.Union([
     ...options,
     ...select,
     optionLabels: Schema.optionalKey(Schema.Record(Schema.String, Label)),
+    emptyLabel: Schema.optionalKey(Label),
     default: plain,
   }),
   Schema.Struct({

@@ -70,9 +70,19 @@ const accountOf = ({ checkout: { provider, merchant, terms } }: Row) =>
 function describe(row: Row) {
   const { checkoutId, createdAt, terms, status } = row.checkout;
   const { lines, contact, amount, currency } = terms.quote;
-  const [{ title }] = lines;
+  const [{ title }, ...others] = lines;
   const delivery = status === "paid" ? deliveryOf(row) : null;
-  return { checkoutId, createdAt, title, contact, amount, currency, status, delivery };
+  return {
+    checkoutId,
+    createdAt,
+    title,
+    others: others.length,
+    contact,
+    amount,
+    currency,
+    status,
+    delivery,
+  };
 }
 
 const has = (condition: SQL) => sql`EXISTS (SELECT 1 FROM payments_refunds r

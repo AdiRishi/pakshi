@@ -552,6 +552,7 @@ export const en = {
       unlink: "Remove link",
     },
     noOption: "None",
+    chooseOption: "Choose…",
     list: "One item on each line.",
     listOptions: "One item on each line: {{options}}.",
     problem: {
@@ -761,6 +762,8 @@ export const en = {
     emptySearchHelp: "Try different words or clear the filters.",
     name: "Order {{number}}",
     number: "#{{number}}",
+    others_one: "+ {{count}} more",
+    others_other: "+ {{count}} more",
     customer: "Customer",
     copyEmail: "Copy email address",
     copyPhone: "Copy phone number",
@@ -1020,6 +1023,7 @@ export const en = {
       refundHelp: "Look for the refund in the provider's dashboard and record what happened.",
       dispute: "The provider hasn't answered about a dispute over {{amount}} for a day",
       disputeHelp: "Look for the dispute in the provider's dashboard and record how it ended.",
+      noAccess: "Ask someone who can refund payments to look in the provider's dashboard.",
       record: "Your email address and the time are kept with this payment. You can't undo this.",
       unpaid: {
         action: "Nobody paid",

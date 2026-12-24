@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",
+    "@pakshi/cli": "workspace:*",
     "@playwright/test": "catalog:",
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",

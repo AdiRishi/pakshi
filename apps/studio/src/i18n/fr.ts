@@ -568,6 +568,7 @@ export const fr: typeof en = {
       unlink: "Retirer le lien",
     },
     noOption: "Aucun",
+    chooseOption: "Choisir…",
     list: "Un élément par ligne.",
     listOptions: "Un élément par ligne : {{options}}.",
     problem: {
@@ -782,6 +783,8 @@ export const fr: typeof en = {
     emptySearchHelp: "Essayez d'autres mots ou effacez les filtres.",
     name: "Commande {{number}}",
     number: "nº {{number}}",
+    others_one: "+ {{count}} autre",
+    others_other: "+ {{count}} autres",
     customer: "Client",
     copyEmail: "Copier l'adresse e-mail",
     copyPhone: "Copier le numéro de téléphone",
@@ -1049,6 +1052,8 @@ export const fr: typeof en = {
       dispute: "Le prestataire ne répond plus au sujet d'un litige de {{amount}} depuis un jour",
       disputeHelp:
         "Cherchez le litige dans le tableau de bord du prestataire et indiquez comment il s'est terminé.",
+      noAccess:
+        "Demandez à une personne autorisée à rembourser les paiements de consulter le tableau de bord du prestataire.",
       record:
         "Votre adresse e-mail et l'heure sont conservées avec ce paiement. Cette action est définitive.",
       unpaid: {

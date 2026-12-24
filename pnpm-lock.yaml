@@ -4252,6 +4252,9 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.3
+      '@pakshi/cli':
+        specifier: workspace:*
+        version: link:../../apps/cli
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1
