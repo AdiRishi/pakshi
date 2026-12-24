@@ -100,6 +100,10 @@ export const filterBy = Effect.fnUntraced(function* (
   filters: Filters = {},
 ) {
   const { target } = source;
+  // Given a list of IDs, SQLite can still prefer an index on another field and read every row with
+  // that value. The plus keeps the other fields off their indexes.
+  const { id = null } = filters;
+  const byId = isComparison(id) && id.in !== undefined;
   const conditions: (SQL | undefined)[] = [];
   for (const [name, value] of Object.entries(filters)) {
     const path = `${target.collection}.${name}`;
@@ -133,7 +137,8 @@ export const filterBy = Effect.fnUntraced(function* (
 
     if (isComparison(value) && value.contains !== undefined && (field.type !== "text" || links))
       return yield* invalid(`Only a text field can contain text. Check the filter for ${path}.`);
-    const current = orDefault(column, fallback);
+    const plain = orDefault(column, fallback);
+    const current = byId && name !== "id" ? sql`+${plain}` : plain;
     const bind = (item: Scalar) => sql.param(item, column);
     const matches = () => {
       if (value === null) return orUnseen(isNull(current));
