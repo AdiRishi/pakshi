@@ -23,7 +23,7 @@ export function PriceDialog({ variant, region, price, onClose }: PriceDialogProp
   const save = useSave({
     operation: "savePrice",
     send: (input: Input<"savePrice">, idempotencyKey) =>
-      api.commerce.savePrice({ ...input, idempotencyKey }),
+      api.commerce("savePrice", { ...input, idempotencyKey }),
     done: t("store.price.saved"),
     onSaved: onClose,
   });

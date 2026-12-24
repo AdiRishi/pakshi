@@ -7,8 +7,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { routeShop, type ShopServices } from "./shop.ts";
-
 export interface StaffBindings {
   readonly DB: D1Database;
   readonly STAFF_TOKEN?: string;
@@ -40,7 +38,7 @@ export interface ModuleOperations {
   ) => Effect.Effect<A, Error>;
 }
 
-export interface StaffServices extends ShopServices {
+export interface StaffServices {
   readonly config: RuntimeConfig;
   readonly operations: ModuleOperations;
   readonly workflows:
@@ -168,7 +166,6 @@ const route = Effect.fnUntraced(function* (
   const { operations, initialize, testCodes, handleSchema, workflows } = services;
   const { method } = request;
   const { pathname } = new URL(request.url);
-  const [, resource] = pathname.split("/");
   const version = request.headers.get("X-Pakshi-Version");
   if (
     (pathname === "/initialize" ||
@@ -198,12 +195,6 @@ const route = Effect.fnUntraced(function* (
   }
   if (pathname === "/modules" && method === "GET") return Response.json(siteAccess(services));
   if (isModuleOperation(request)) return yield* callModule(request, operations, actor);
-  if (resource === "commerce") {
-    if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
-      return new Response("Forbidden", { status: 403 });
-    }
-    return yield* routeShop(request, services);
-  }
   return notFound();
 });
 

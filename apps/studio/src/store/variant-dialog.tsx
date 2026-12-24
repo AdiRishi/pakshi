@@ -24,7 +24,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
   const save = useSave({
     operation: "saveVariant",
     send: (input: Input<"saveVariant">, idempotencyKey) =>
-      api.commerce.saveVariant({ ...input, idempotencyKey }),
+      api.commerce("saveVariant", { ...input, idempotencyKey }),
     done: t("store.variant.saved"),
     onSaved: onClose,
   });

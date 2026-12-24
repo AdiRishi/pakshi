@@ -24,7 +24,7 @@ export function ShippingDialog({ region, method, onClose }: ShippingDialogProps)
   const save = useSave({
     operation: "saveShipping",
     send: (input: Input<"saveShipping">, idempotencyKey) =>
-      api.commerce.saveShipping({ ...input, idempotencyKey }),
+      api.commerce("saveShipping", { ...input, idempotencyKey }),
     done: t("store.shipping.saved"),
     onSaved: onClose,
   });

@@ -8,8 +8,8 @@ import { basket, buyer, cart, page, rehearsal } from "./checkout.ts";
 const run = Effect.runPromise;
 
 await test("the held cart settles its saved stock and gift credit once after restore", async (context) => {
-  const { checkout, recipientId, backup, restore, pay, delivered } = await rehearsal(context);
-  const { key, confirmation, giftCardCode } = await basket(checkout, recipientId);
+  const { checkout, backup, restore, pay, delivered } = await rehearsal(context);
+  const { key, confirmation, giftCardCode } = await basket(checkout);
   const { checkoutId, url } = page(confirmation);
   await backup(url, giftCardCode);
   const restored = await restore();
@@ -52,7 +52,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     ),
   );
   await pay(checkout, pass.checkoutId);
-  const { confirmation, giftCardCode } = await basket(checkout, recipientId);
+  const { confirmation, giftCardCode } = await basket(checkout);
   const { checkoutId, url } = page(confirmation);
   await pay(checkout, checkoutId);
   await run(checkout.refund({ checkoutId, idempotencyKey: "partial", amount: 100 }));
@@ -122,8 +122,8 @@ await test("a later refund reverses the saved sale without reviving order links 
 });
 
 await test("a gift-only sale and its reversal survive without a payment session", async (context) => {
-  const { checkout, recipientId, backup, restore } = await rehearsal(context);
-  const { confirmation, giftCardCode } = await basket(checkout, recipientId, 2000);
+  const { checkout, backup, restore } = await rehearsal(context);
+  const { confirmation, giftCardCode } = await basket(checkout, 2000);
   assert.equal(confirmation.status, "paid");
   const { checkoutId } = confirmation;
   await run(checkout.drain());

@@ -24,7 +24,7 @@ export const standalone: StaffBindings = {
   STAFF_ORIGIN: origin,
 };
 
-type Shop = Partial<Pick<StaffServices, "commerce" | "operations">>;
+type Shop = Partial<Pick<StaffServices, "operations">>;
 
 export function staff(shop: Shop, bindings = runtime) {
   return (request: Request) =>
@@ -41,8 +41,7 @@ export function staff(shop: Shop, bindings = runtime) {
       },
       ...shop,
       config: {
-        commerce: { id: "commerce" },
-        modules: ["payments", "orders"].map((id) => ({
+        modules: ["payments", "orders", "commerce"].map((id) => ({
           id,
           runtime: `@pakshi/${id}-runtime`,
           options: {},

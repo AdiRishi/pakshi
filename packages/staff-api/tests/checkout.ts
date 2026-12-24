@@ -49,10 +49,9 @@ export async function shop(permissions: string[]) {
       },
     ),
   );
-  const { release, commerce } = checkout;
+  const { release } = checkout;
   const visit = { waitUntil: () => {}, callSite: null };
   const services = {
-    commerce,
     operations: {
       permissions: [...release.permissions, { id: "notes.read", label: "Read notes" }],
       find: release.findStaffOperation,
@@ -95,15 +94,15 @@ export async function mixedCart(checkout: Site, api: StaffClient, credit: number
   ] as const;
   for (const { id, title, amount, fulfilment } of variants) {
     const product = { id, title, active: true };
-    await commerce.saveProduct({ ...create("product-" + id), ...product, description: title });
-    await commerce.saveVariant({
+    await commerce("saveProduct", { ...create("product-" + id), ...product, description: title });
+    await commerce("saveVariant", {
       ...create("variant-" + id),
       ...product,
       productId: id,
       fulfilment,
       taxClass: "standard",
     });
-    await commerce.savePrice({
+    await commerce("savePrice", {
       ...create("price-" + id),
       ...market,
       variantId: id,
@@ -111,7 +110,7 @@ export async function mixedCart(checkout: Site, api: StaffClient, credit: number
       active: true,
     });
   }
-  await commerce.saveTax({
+  await commerce("saveTax", {
     ...create("tax"),
     ...market,
     country: "GB",
@@ -119,7 +118,7 @@ export async function mixedCart(checkout: Site, api: StaffClient, credit: number
     rates: { standard: 0 },
     taxShipping: false,
   });
-  await commerce.saveShipping({
+  await commerce("saveShipping", {
     ...create("collect"),
     ...market,
     id: "club",
@@ -128,13 +127,13 @@ export async function mixedCart(checkout: Site, api: StaffClient, credit: number
     active: true,
     amount: 0,
   });
-  await commerce.adjustStock({
+  await commerce("adjustStock", {
     ...create("stock"),
     variantId: "map",
     delta: 5,
     reason: "Delivery",
   });
-  await commerce.issueGiftCard({
+  await commerce("issueGiftCard", {
     id: "card",
     code: giftCardCode,
     currency: "GBP",
@@ -156,10 +155,7 @@ export async function mixedCart(checkout: Site, api: StaffClient, credit: number
       delivery: { methodId: "club" },
     }),
   );
-  const customerId = await Effect.runPromise(checkout.customers.resolve("kim"));
-  const plan = await Effect.runPromise(
-    site.prepare({ ...cart, recipientId: customerId, customerId }),
-  );
+  const plan = await Effect.runPromise(site.prepare(cart));
   assert(plan.status === "ready");
   return Effect.runPromise(checkout.confirm({ buyer, source: "commerce", quoteId: plan.quote.id }));
 }

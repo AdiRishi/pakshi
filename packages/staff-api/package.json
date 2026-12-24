@@ -11,9 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@pakshi/commerce-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
-    "@repo/commerce-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/staff-directory": "workspace:*",

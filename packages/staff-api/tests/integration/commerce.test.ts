@@ -1,10 +1,6 @@
-import { makeCommerce } from "@pakshi/commerce-runtime";
-import { openDatabase } from "@repo/runtime-context";
-import { env } from "cloudflare:workers";
-import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
-import { studio } from "../studio.ts";
+import { shop as openShop } from "../checkout.ts";
 
 const product = {
   id: "map",
@@ -16,25 +12,21 @@ const product = {
 };
 const market = { market: "uk", currency: "GBP", revision: null };
 
-async function shop() {
-  const commerce = makeCommerce({ db: env.DB, database: openDatabase(env.DB) });
-  await Effect.runPromise(commerce.initialize());
-  return (await studio({ commerce }, ["commerce.manage"])).commerce;
-}
+const shop = async () => (await openShop(["commerce.manage"])).api.commerce;
 
 it("saves a regional offer and stock, preserving the original revision on a retry", async () => {
   const api = await shop();
-  const saved = await api.saveProduct(product);
+  const saved = await api("saveProduct", product);
   assert(saved.status === "saved");
   const revision = saved.revision;
   const correction = { ...product, title: "Harbour trail", revision, idempotencyKey: "rename" };
-  expect(await api.saveProduct(correction)).toMatchObject({ status: "saved" });
-  expect(await api.saveProduct(product)).toEqual(saved);
-  expect(await api.saveProduct({ ...correction, idempotencyKey: "stale" })).toEqual({
+  expect(await api("saveProduct", correction)).toMatchObject({ status: "saved" });
+  expect(await api("saveProduct", product)).toEqual(saved);
+  expect(await api("saveProduct", { ...correction, idempotencyKey: "stale" })).toEqual({
     status: "conflict",
   });
   const variantId = "folded";
-  await api.saveVariant({
+  await api("saveVariant", {
     id: variantId,
     productId: "map",
     title: "Folded",
@@ -44,8 +36,14 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     revision: null,
     idempotencyKey: "variant",
   });
-  await api.savePrice({ ...market, variantId, amount: 800, active: true, idempotencyKey: "price" });
-  await api.saveTax({
+  await api("savePrice", {
+    ...market,
+    variantId,
+    amount: 800,
+    active: true,
+    idempotencyKey: "price",
+  });
+  await api("saveTax", {
     ...market,
     country: "GB",
     mode: "inclusive",
@@ -53,7 +51,7 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     taxShipping: false,
     idempotencyKey: "tax",
   });
-  await api.saveShipping({
+  await api("saveShipping", {
     ...market,
     id: "post",
     kind: "shipping",
@@ -70,9 +68,9 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     revision: null,
     idempotencyKey: "stock",
   };
-  await api.adjustStock(delivery);
-  await api.adjustStock(delivery);
-  expect(await api.overview()).toMatchObject({
+  await api("adjustStock", delivery);
+  await api("adjustStock", delivery);
+  expect(await api("overview", null)).toMatchObject({
     products: [{ id: "map", title: "Harbour trail" }],
     variants: [{ id: variantId, productId: "map" }],
     prices: [{ variantId, amount: 800, currency: "GBP" }],
@@ -80,7 +78,7 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     shipping: [{ label: "First class", amount: 250, freeAbove: 2000 }],
     stock: [{ variantId, available: 20 }],
   });
-  expect(await api.stockChanges({ variantId })).toMatchObject([
+  expect(await api("stockChanges", { variantId })).toMatchObject([
     { kind: "adjustment", delta: 20, reason: "Delivery" },
   ]);
 });
@@ -97,9 +95,11 @@ it("returns invalid for a discount whose end precedes its start", async () => {
     startsAt: 2000,
     idempotencyKey: "spring",
   } as const;
-  expect(await api.saveDiscount({ ...discount, endsAt: 1000 })).toEqual({ status: "invalid" });
-  expect(await api.saveDiscount({ ...discount, endsAt: 3000 })).toMatchObject({ status: "saved" });
-  expect((await api.overview()).discounts).toMatchObject([
+  expect(await api("saveDiscount", { ...discount, endsAt: 1000 })).toEqual({ status: "invalid" });
+  expect(await api("saveDiscount", { ...discount, endsAt: 3000 })).toMatchObject({
+    status: "saved",
+  });
+  expect((await api("overview", null)).discounts).toMatchObject([
     { code: "SPRING", benefit: { kind: "percent", basisPoints: 1500 }, endsAt: 3000 },
   ]);
 });
@@ -108,7 +108,7 @@ it("shows gift card adjustments without revealing the gift code", async () => {
   const api = await shop();
   const giftCardId = "gift-1";
   const code = crypto.randomUUID();
-  const issued = await api.issueGiftCard({
+  const issued = await api("issueGiftCard", {
     id: giftCardId,
     currency: "GBP",
     code,
@@ -116,7 +116,7 @@ it("shows gift card adjustments without revealing the gift code", async () => {
     idempotencyKey: "issue",
   });
   assert(issued.status === "saved");
-  await api.adjustGiftCard({
+  await api("adjustGiftCard", {
     giftCardId,
     revision: issued.revision,
     delta: -500,
@@ -124,8 +124,8 @@ it("shows gift card adjustments without revealing the gift code", async () => {
     reason: "Correction",
     idempotencyKey: "correct",
   });
-  const overview = await api.overview();
-  const changes = await api.giftChanges({ giftCardId });
+  const overview = await api("overview", null);
+  const changes = await api("giftChanges", { giftCardId });
   expect(overview.giftCards).toMatchObject([{ id: giftCardId, balance: 1500, active: false }]);
   expect(changes).toMatchObject([
     { kind: "adjustment", delta: -500, reason: "Correction" },

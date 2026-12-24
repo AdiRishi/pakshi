@@ -11,10 +11,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { siteAuth, type AuthBindings } from "./auth.ts";
-import { shopModules, type ShopBindings } from "./shop.ts";
 import { unported } from "./unported.ts";
 
-export interface BuiltinBindings extends AuthBindings, ShopBindings {
+export interface BuiltinBindings extends AuthBindings {
   readonly DB: D1Database;
   readonly SITE_ORIGIN?: string;
   readonly MODE?: string;
@@ -65,13 +64,8 @@ function authModule(env: BuiltinBindings, config: BuiltinConfig) {
   });
 }
 
-export function builtinModules(
-  env: BuiltinBindings,
-  config: BuiltinConfig,
-  handlers: readonly string[],
-): ModuleEntry[] {
+export function builtinModules(env: BuiltinBindings, config: BuiltinConfig): ModuleEntry[] {
   const modules: RuntimeModule[] = [];
   if (config.auth) modules.push(authModule(env, config));
-  modules.push(...shopModules(env, config, handlers));
   return modules.map((module) => ({ module, options: {} }));
 }

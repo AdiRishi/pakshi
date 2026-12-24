@@ -28,7 +28,6 @@ import {
   type OpenRelease,
   type Selection,
 } from "./release.ts";
-import { shopStaff } from "./shop.ts";
 import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends ReleaseBindings, WorkflowBindings {
@@ -333,7 +332,6 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
     return handleStaff(request, env, {
-      ...shopStaff(env, config),
       config,
       operations: {
         permissions: release.permissions,

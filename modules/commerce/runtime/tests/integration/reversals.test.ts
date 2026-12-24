@@ -58,9 +58,9 @@ it.effect("a return and a refund share the sold quantity limit, even across retr
       lines: [map],
       reason: "return",
     } as const;
-    const revision = yield* saved(shop.restock(returned));
+    expect(yield* shop.restock(returned)).toEqual({ status: "saved" });
     const reopened = commerce();
-    expect(yield* reopened.restock(returned)).toEqual({ status: "saved", revision });
+    expect(yield* reopened.restock(returned)).toEqual({ status: "saved" });
     expect(yield* reopened.restock({ ...returned, lines: [{ ...map, quantity: 2 }] })).toEqual({
       status: "conflict",
     });
@@ -123,11 +123,8 @@ it.effect(
       const { shop, quoteId, payment } = yield* purchase();
       yield* shop.settle(payment);
       const refund = { quoteId, amount: 125, idempotencyKey: "partial" };
-      const receipt = yield* saved(shop.refundGift(refund));
-      expect(yield* commerce().refundGift(refund)).toEqual({
-        status: "saved",
-        revision: receipt,
-      });
+      expect(yield* shop.refundGift(refund)).toEqual({ status: "saved" });
+      expect(yield* commerce().refundGift(refund)).toEqual({ status: "saved" });
       expect(yield* shop.refundGift({ ...refund, amount: 150 })).toEqual({ status: "conflict" });
       const replies = yield* Effect.forEach(
         ["final", "also-final"],
@@ -146,4 +143,22 @@ it.effect(
         { kind: "issue", delta: 300 },
       ]);
     }),
+);
+
+it.effect("goods from one sale cannot be returned against another", () =>
+  Effect.gen(function* () {
+    const { shop, payment } = yield* purchase();
+    yield* shop.settle(payment);
+    const other = { ...owner, buyer: "user:kim" };
+    yield* saved(shop.site.saveCart({ ...cart, buyer: other.buyer }));
+    const quote = yield* ready(shop.site.prepare(other));
+    const claim = { buyer: other.buyer, quoteId: quote.id };
+    expect((yield* shop.accept(claim)).status).toBe("accepted");
+    yield* shop.settle({ ...claim, checkoutId: "second", amount: 500, currency: "GBP" });
+    const returned = { quoteId: quote.id, idempotencyKey: "too-many", reason: "return" } as const;
+    expect(yield* shop.restock({ ...returned, lines: [{ ...map, quantity: 2 }] })).toEqual({
+      status: "conflict",
+    });
+    expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 1 }]);
+  }),
 );

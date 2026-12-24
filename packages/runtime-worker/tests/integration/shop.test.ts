@@ -1,4 +1,5 @@
 import access from "@pakshi/access-runtime";
+import commerce from "@pakshi/commerce-runtime";
 import customers from "@pakshi/customers-runtime";
 import orders from "@pakshi/orders-runtime";
 import { checkout, libraryPass } from "@pakshi/payments";
@@ -18,6 +19,7 @@ install(customers);
 install(access);
 install(subscriptions);
 install(orders);
+install(commerce);
 
 const library = [
   { id: "customers", runtime: "@pakshi/customers-runtime", options: {} },
@@ -27,9 +29,9 @@ const library = [
 
 const shopConfig = {
   auth: { id: "auth" },
-  commerce: { id: "commerce" },
   modules: [
     ...library,
+    { id: "commerce", runtime: "@pakshi/commerce-runtime", options: {} },
     { id: "orders", runtime: "@pakshi/orders-runtime", options: { path: "/order" } },
     {
       id: "payments",

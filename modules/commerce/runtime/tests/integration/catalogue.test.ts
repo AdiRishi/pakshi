@@ -1,7 +1,18 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { create, gift, price, product, saved, setup, stock, uk, variant } from "../store.ts";
+import {
+  create,
+  gift,
+  price,
+  product,
+  saved,
+  setup,
+  stock,
+  uk,
+  variant,
+  withAudio,
+} from "../store.ts";
 
 it.effect("only active offers with an exact market and currency appear in the shop", () =>
   Effect.gen(function* () {
@@ -38,6 +49,22 @@ it.effect("only active offers with an exact market and currency appear in the sh
     const records = yield* staff.overview();
     expect(records.products).toMatchObject([{ active: false }]);
     expect(records.prices).toHaveLength(3);
+  }),
+);
+
+it.effect("goods that staff withdraw leave the shop, by product or by price", () =>
+  Effect.gen(function* () {
+    const { site, staff, productRevision, priceRevision } = yield* setup();
+    const items = Effect.map(site.catalogue(uk), (shop) => shop?.items.length);
+    const hidden = { idempotencyKey: "hide", active: false };
+    const revision = yield* saved(
+      staff.saveProduct({ ...product, ...hidden, revision: productRevision }),
+    );
+    expect(yield* items).toBe(0);
+    yield* saved(staff.saveProduct({ ...product, revision, idempotencyKey: "show" }));
+    expect(yield* items).toBe(1);
+    yield* saved(staff.savePrice({ ...price, ...hidden, revision: priceRevision }));
+    expect(yield* items).toBe(0);
   }),
 );
 
@@ -82,6 +109,20 @@ it.effect("stock adjustments apply once and concurrent counts require the curren
   }),
 );
 
+it.effect("only goods have a stock count, and one card's credit is not another's", () =>
+  Effect.gen(function* () {
+    const { staff } = yield* setup();
+    yield* withAudio(staff);
+    expect(yield* staff.adjustStock({ ...stock, ...create("files"), variantId: "audio" })).toEqual({
+      status: "conflict",
+    });
+    const second = { ...gift, id: "card-2", idempotencyKey: "issue-2", code: "0".repeat(32) };
+    yield* saved(staff.issueGiftCard(gift));
+    yield* saved(staff.issueGiftCard({ ...second, amount: 50 }));
+    expect((yield* staff.overview()).giftCards).toMatchObject([{ balance: 300 }, { balance: 50 }]);
+  }),
+);
+
 it.effect(
   "gift card credit cannot be duplicated, overdrawn or read back as a redemption code",
   () =>
@@ -92,6 +133,8 @@ it.effect(
       expect(
         yield* staff.issueGiftCard({ ...gift, id: "other", idempotencyKey: "issue-2" }),
       ).toEqual({ status: "conflict" });
+      const past = { ...gift, id: "past", idempotencyKey: "past", code: "f".repeat(32) };
+      expect(yield* staff.issueGiftCard({ ...past, expiresAt: 0 })).toEqual({ status: "conflict" });
       const correction = {
         giftCardId: gift.id,
         revision,
@@ -102,6 +145,8 @@ it.effect(
       };
       expect(yield* staff.adjustGiftCard(correction)).toEqual({ status: "conflict" });
       yield* saved(staff.adjustGiftCard({ ...correction, delta: -100 }));
+      const stale = { ...correction, idempotencyKey: "again", delta: -50 };
+      expect(yield* staff.adjustGiftCard(stale)).toEqual({ status: "conflict" });
       const { giftCards } = yield* staff.overview();
       expect(giftCards).toMatchObject([{ active: false, balance: 200, available: 200 }]);
       expect(giftCards[0]).not.toHaveProperty("code");
@@ -116,9 +161,13 @@ it.effect("invalid amounts, currency and orphaned price lists never reach the st
   Effect.gen(function* () {
     const { staff, site } = yield* setup();
     for (const amount of [0, -1, 1.25, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-      expect(yield* staff.savePrice({ ...price, amount })).toEqual({ status: "invalid" });
+      expect(yield* Effect.flip(staff.savePrice({ ...price, amount }))).toMatchObject({
+        _tag: "InvalidInput",
+      });
     }
-    expect(yield* staff.savePrice({ ...price, currency: "usd" })).toEqual({ status: "invalid" });
+    expect(yield* Effect.flip(staff.savePrice({ ...price, currency: "usd" }))).toMatchObject({
+      _tag: "InvalidInput",
+    });
     expect(yield* staff.savePrice({ ...price, ...create("bad"), variantId: "missing" })).toEqual({
       status: "conflict",
     });
