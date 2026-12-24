@@ -64,6 +64,7 @@ export async function open(
       files,
       limiter,
       images: env.IMAGES,
+      moduleSecret: "one long secret for each environment",
       secrets,
       queue: {
         send,
@@ -262,7 +263,7 @@ export async function rows(sql: string) {
 }
 
 export async function sentEmail(): Promise<EmailMessage[]> {
-  const sent = await rows("SELECT message FROM email_test_messages ORDER BY id");
+  const sent = await rows("SELECT message FROM email_private_test_messages ORDER BY id");
   return sent.map(({ message }) => JSON.parse(String(message)));
 }
 

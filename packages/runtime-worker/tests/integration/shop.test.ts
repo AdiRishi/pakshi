@@ -12,7 +12,7 @@ import { env } from "cloudflare:workers";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
 
 import { install, type default as Runtime } from "../../src/index.ts";
-import { startWithVisitors } from "../visitors.ts";
+import { accounts, startWithVisitors } from "../visitors.ts";
 
 install(payments);
 install(customers);
@@ -28,8 +28,8 @@ const library = [
 ] as const;
 
 const shopConfig = {
-  auth: { id: "auth" },
   modules: [
+    ...accounts,
     ...library,
     { id: "commerce", runtime: "@pakshi/commerce-runtime", options: {} },
     { id: "orders", runtime: "@pakshi/orders-runtime", options: { path: "/order" } },
@@ -81,7 +81,7 @@ const shop = (host?: Partial<Parameters<typeof startWithVisitors>[0]>) =>
     LIMITER: env.LIMITER,
     IMAGES: env.IMAGES,
     RUN_ID: "walks",
-    SITE_AUTH_SECRET: crypto.randomUUID(),
+    MODULE_SECRET: crypto.randomUUID(),
     STAFF_TOKEN: "private",
     MODE: "simulated",
     SITE_ORIGIN: "https://walks.example",
@@ -183,6 +183,9 @@ it("keeps a purchase made during a release for the handler that release adds", a
         body: JSON.stringify(body),
       }),
     );
+  const cookie = await login("camille@example.com");
+  const listener = await site.authUser(cookie);
+  assert(listener);
   const prepared = await post("prepare", {
     ...shopConfig,
     site: { handlers: ["event:checkout.paid"], schedules: [] },
@@ -191,9 +194,6 @@ it("keeps a purchase made during a release for the handler that release adds", a
   const release = { deployment: 1, version: "first", revision: await prepared.text() };
   assert((await post("begin", release)).ok);
 
-  const cookie = await login("camille@example.com");
-  const listener = await site.authUser(cookie);
-  assert(listener);
   const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
   const purchase = await site.shop("start", input, { cookie });
   assert(purchase.status === "ready" && purchase.action.kind === "hosted");
@@ -470,8 +470,8 @@ it("issues a guest order once and keeps the receipt private across checkout retr
 it("sells a recording and a pass on a site without Commerce or Orders", async () => {
   const { runtime, site, login, context, jobs } = await shop({
     CONFIG: {
-      auth: { id: "auth" },
       modules: [
+        ...accounts,
         ...library,
         {
           id: "payments",
@@ -554,8 +554,11 @@ it("sells a new pass when the visitor has no agreement to extend", async () => {
   });
   const { site, login } = await shop({
     CONFIG: {
-      auth: { id: "auth" },
-      modules: [...library, { id: selling.id, runtime: selling.runtime, options: selling.options }],
+      modules: [
+        ...accounts,
+        ...library,
+        { id: selling.id, runtime: selling.runtime, options: selling.options },
+      ],
     },
   });
   const cookie = await login("walker@example.com");

@@ -101,8 +101,8 @@ const runtimeWorker = Effect.fnUntraced(function* (release: EnvironmentRelease) 
   const { data, builds, files } = yield* storage(name).pipe(Alchemy.RemovalPolicy.protect());
   const staffToken = yield* Alchemy.makeRandom("StaffToken");
   const staffSecret = yield* Alchemy.makeRandom("StaffSecret");
-  const siteAuthSecret = yield* Alchemy.makeRandom("SiteAuthSecret");
-  const { mode, authEmailFrom, settings } = providers;
+  const moduleSecret = yield* Alchemy.makeRandom("ModuleSecret");
+  const { mode, settings } = providers;
   const environment = runtimeName(name);
   const directory = join(release.directory, "runtime");
   yield* attempt(() =>
@@ -133,19 +133,13 @@ const runtimeWorker = Effect.fnUntraced(function* (release: EnvironmentRelease) 
       STAFF_PROJECT: name,
       STAFF_TOKEN: staffToken,
       STAFF_SECRET: staffSecret,
-      SITE_AUTH_SECRET: siteAuthSecret,
+      MODULE_SECRET: moduleSecret,
       PUBLIC_URL: host.staff + "/",
       PAKSHI_VERSION: Cloudflare.Workers.VersionMetadata(),
       // Each deployment uploads the Runtime again, which undoes a rollback made in the dashboard.
       PAKSHI_DEPLOYMENT: String(release.deployment),
       WORKFLOW_ENVIRONMENT: environment,
       WORKFLOW_REVISIONS: workflowRevisions(workflows.pins),
-      ...(authEmailFrom && {
-        AUTH_EMAIL: yield* Cloudflare.Email.SendEmail("AUTH_EMAIL", {
-          allowedSenderAddresses: [authEmailFrom],
-        }),
-        AUTH_EMAIL_FROM: Redacted.make(authEmailFrom),
-      }),
       ...(mode === "production" && { EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL") }),
       ...Record.map(settings, (value) => Redacted.make(value)),
     },

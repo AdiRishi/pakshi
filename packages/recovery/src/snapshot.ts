@@ -1,14 +1,11 @@
 import { constants as sqlite, DatabaseSync } from "node:sqlite";
 
-import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
 const evidence = ["content_schedules"];
 
-const allowed = new Set(["site_user", "site_two_factor"]);
-
-/** Sessions, codes and staff accounts stay out of an archive that developers can open. */
-const privateOwners = new Set(["staff", "site", "test"]);
+/** Staff accounts stay out of an archive that developers can open. */
+const privateOwners = new Set(["staff"]);
 
 /** The module a table belongs to, unless the module keeps the table out of backups. */
 function owner(table: string) {
@@ -16,20 +13,13 @@ function owner(table: string) {
 }
 
 /** Also true for the Runtime's own tables, and for a module that a rollback has removed. */
-function isModuleTable(name: string) {
-  const module = owner(name);
-  return (
-    module !== undefined && module !== "sqlite" && !allowed.has(name) && !privateOwners.has(module)
-  );
-}
-
 export function isBackupTable(name: string) {
-  return allowed.has(name) || isModuleTable(name);
+  const module = owner(name);
+  return module !== undefined && module !== "sqlite" && !privateOwners.has(module);
 }
 
-export function backupTables({ config }: ReleaseBuild, moduleTables: string[] = []) {
-  const tables = moduleTables.filter(isModuleTable);
-  if (config.auth) tables.push("site_user", "site_two_factor");
+export function backupTables(moduleTables: string[] = []) {
+  const tables = moduleTables.filter(isBackupTable);
   if (!tables.length) throw new Error("No application tables to export.");
   return [...new Set(tables)];
 }

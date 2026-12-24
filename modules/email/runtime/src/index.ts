@@ -19,7 +19,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 
 import { sendWithCloudflare } from "./cloudflare.js";
-import { openTestInbox, migrations } from "./test-inbox.js";
+import { migrations, openTestInbox, privateMigrations } from "./test-inbox.js";
 
 const Deliver = defineJob("deliver", EmailMessage);
 
@@ -56,12 +56,13 @@ export default defineModule({
   options: Schema.Struct({}),
   provides: [Email],
   migrations,
+  privateMigrations,
   permissions: {
     test: {
       label: { en: "Use the test inbox", fr: "Utiliser la boîte de test" },
       help: {
-        en: "Read and empty the email that a preview would have sent.",
-        fr: "Lire et vider les e-mails qu'un aperçu aurait envoyés.",
+        en: "Read and empty the email that a preview would have sent. It can hold sign-in codes.",
+        fr: "Lire et vider les e-mails qu'un aperçu aurait envoyés. Ils peuvent contenir des codes de connexion.",
       },
     },
   },

@@ -11,6 +11,7 @@ import {
   calendar,
   forms,
   media,
+  members,
   records,
   refuse,
   seal,
@@ -19,7 +20,6 @@ import {
   writeSeats,
 } from "./host.ts";
 
-const auth = { auth: { id: "auth" } } as const;
 const walks = { title: { type: "text" }, guide: { type: "text" } } as const;
 
 const content = (fields: Record<string, { type: "text" | "number" }>) =>
@@ -111,8 +111,8 @@ await test("visitors keep an interrupted release when the next deployment fails"
 
 await test("visitors can still sign in after a deployment that removes sign-in fails", async (context) => {
   const { publish, site } = await account(context);
-  const settings = { PAKSHI_AUTH_EMAIL_FROM: "walks@example.com" };
-  await publish(seal("members", auth), settings);
+  const settings = { PAKSHI_EMAIL_FROM: "walks@example.com" };
+  await publish(seal("members", members), settings);
   const accept = refuse(context, "/schema/begin");
   await assert.rejects(publish(seal("map", { modules: [forms()] }), settings), /Refused/u);
   accept();

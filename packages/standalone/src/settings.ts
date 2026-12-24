@@ -30,8 +30,6 @@ export async function checkFor<A>({ name }: RunningRelease, check: () => A | Pro
   }
 }
 
-const sender = "PAKSHI_AUTH_EMAIL_FROM";
-
 /**
  * Selects the settings that these releases read. A saved value stays until the operator
  * clears it with an empty one, because a rollback can need it again.
@@ -48,20 +46,16 @@ export async function selectSettings(
   let providers: ReturnType<typeof checkProviders> = { mode, settings: {} };
   for (const release of releases) {
     const { config } = release;
-    const needed = await checkFor(release, () =>
-      checkProviders({ mode, settings, config, authEmailFrom: settings[sender] }),
-    );
+    const needed = await checkFor(release, () => checkProviders({ mode, settings, config }));
     providers = {
       ...providers,
       ...needed,
       settings: { ...providers.settings, ...needed.settings },
     };
   }
-  const { authEmailFrom } = providers;
-  const used = { ...providers.settings, ...(authEmailFrom && { [sender]: authEmailFrom }) };
   const values = Object.fromEntries(
     Object.entries(settings).filter(
-      ([name]) => Object.hasOwn(saved, name) || Object.hasOwn(used, name),
+      ([name]) => Object.hasOwn(saved, name) || Object.hasOwn(providers.settings, name),
     ),
   );
   return { providers, values };

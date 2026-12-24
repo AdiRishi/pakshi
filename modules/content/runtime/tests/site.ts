@@ -93,6 +93,7 @@ export async function open(
       files: env.FILES,
       images: env.IMAGES,
       limiter: { limit: async () => ({ success: true }) },
+      moduleSecret: "one long secret for each environment",
       secrets: {},
       environment: {
         id: "walks",

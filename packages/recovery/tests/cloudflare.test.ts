@@ -78,10 +78,10 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     [],
     ["media_assets", "staff_session"],
     ["credentials"],
-    ["forms_deliveries", "test_webhook_deliveries"],
+    ["forms_deliveries", "email_private_test_messages"],
     ["orders_records", "orders_private_links"],
-    ["site_account"],
-    ["site_verification"],
+    ["auth_private_account"],
+    ["auth_private_verification"],
   ]) {
     await assert.rejects(source.exportDatabase(selected), /only application tables/);
   }

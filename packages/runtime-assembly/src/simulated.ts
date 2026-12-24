@@ -13,7 +13,7 @@ interface Settings {
   siteOrigin: string;
   publicUrl?: string | undefined;
   site?: string | undefined;
-  siteAuthSecret?: string;
+  moduleSecret: string;
   staffSecret?: string;
 }
 
@@ -22,7 +22,7 @@ export function simulatedWorker(
   config: RuntimeConfig,
   settings: Settings,
 ): MiniflareWorkerConfig {
-  const { token, runId, siteOrigin, site, staffSecret, siteAuthSecret } = settings;
+  const { token, runId, siteOrigin, site, staffSecret, moduleSecret } = settings;
   return {
     name: "pakshi-runtime",
     triggers: [
@@ -53,7 +53,7 @@ export function simulatedWorker(
       MODE: { type: "text", value: "simulated" },
       CONFIG: { type: "json", value: Schema.decodeUnknownSync(Schema.MutableJson)(config) },
       SITE_ORIGIN: { type: "text", value: siteOrigin },
-      ...(siteAuthSecret && { SITE_AUTH_SECRET: { type: "text", value: siteAuthSecret } }),
+      MODULE_SECRET: { type: "text", value: moduleSecret },
       RUN_ID: { type: "text", value: runId },
       ...(staffSecret && {
         STAFF_PROJECT: { type: "text", value: "local" },
@@ -83,7 +83,6 @@ export async function initializeRuntime(
 /** What the operator has set up for a Runtime that is about to be uploaded. */
 export interface Providers {
   readonly mode: "production" | "simulated";
-  readonly authEmailFrom?: string | undefined;
   readonly settings: Readonly<Record<string, string>>;
 }
 
@@ -91,7 +90,7 @@ export interface Providers {
 export async function checkRuntime(
   contents: string,
   config: RuntimeConfig,
-  { mode, authEmailFrom, settings }: Providers,
+  { mode, settings }: Providers,
 ) {
   const token = randomUUID();
   const runId = randomUUID();
@@ -99,15 +98,11 @@ export async function checkRuntime(
     token,
     runId,
     siteOrigin: "https://site.invalid",
-    siteAuthSecret: randomBytes(32).toString("hex"),
+    moduleSecret: randomBytes(32).toString("hex"),
   });
   Object.assign((worker.env ??= {}), {
     MODE: { type: "text", value: mode },
     ...(mode === "production" && { EMAIL: { type: "send-email" } }),
-    ...(authEmailFrom && {
-      AUTH_EMAIL: { type: "send-email" },
-      AUTH_EMAIL_FROM: { type: "text", value: authEmailFrom },
-    }),
     ...Object.fromEntries(
       Object.entries(settings).map(([name, value]) => [name, { type: "text", value }]),
     ),

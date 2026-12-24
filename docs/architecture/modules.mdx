@@ -124,10 +124,10 @@ Every module can use these services.
 | `Images` | Smaller WebP copies of an image, made by Cloudflare Images. |
 | `Jobs` | [Background work](/architecture/execution). |
 | `Site` | Events and hooks in site code. |
-| `Secrets` | Settings that the operator keeps on the host. |
+| `Secrets` | Settings that the operator keeps on the host, and keys that Pakshi makes for the module. |
 | `Limiter` | Cloudflare's rate limiter, against spam and abuse. |
 | `Staff` | Whether a staff member still holds one of the module's permissions. A job asks before it finishes something that a member approved earlier. |
-| `Environment` | The environment's ID, the site's origin, the Runtime's public address, and whether it is simulated. |
+| `Environment` | The environment's ID, the site's origin, the Runtime's public address, whether it is simulated, and whether visitors use a given origin now. |
 | `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. For a webhook, the address is the sender's. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
 
 Use Drizzle for queries. Put a subquery that you select inside a second `sql` fragment. In a query on one table, and in `returning`, Drizzle removes the table names from columns directly inside a selected fragment. The query still runs, but it can return another row's data.
@@ -152,6 +152,12 @@ A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS ad
 ```text title="A missing setting"
 Set PAKSHI_FORMS_CRM_URL to a public HTTPS address.
 ```
+
+A module that signs or encrypts something calls `secrets.key("sign-in")`. Each environment has one generated secret, which the host keeps out of the database and every backup. The Runtime makes a different key from it for each module and name. The key stays the same in every release, and a simulated environment has one too.
+
+Compare a request's address with `environment.serves(origin)`. It accepts the site's own origin and every hostname that is attached now, so an old one stops working once it is detached.
+
+A library that runs its own SQL, such as Better Auth, can use the D1 binding in `db.$client`. Prefer Drizzle for the module's own queries.
 
 A module that needs another module's service lists it in `needs`. The other module lists it in `provides` and supplies a `layer`. TypeScript rejects a `make` that uses a service missing from `needs`, and the Runtime uses the same list to put modules in order. If the provider is absent, the release stops with the fix. A module that can also work without the service reads it with `Effect.serviceOption` instead. Data does this with Content's `PublishedEntries`, which only answers with what a visitor could see.
 

@@ -124,6 +124,10 @@ export const calendar = (collections: Schema.JsonObject, locales = ["en"]) => ({
 export const media = { id: "media", runtime: "@pakshi/media-runtime", options: {} };
 
 export const email = { id: "email", runtime: "@pakshi/email-runtime", options: {} };
+/** For a site whose visitors sign in. */
+export const members = {
+  modules: [{ id: "auth", runtime: "@pakshi/auth-runtime", options: {} }, email],
+};
 
 /** The Data module as a build declares it. */
 export function records(

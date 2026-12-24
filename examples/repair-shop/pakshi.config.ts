@@ -1,5 +1,6 @@
 import { auth } from "@pakshi/auth";
 import { content } from "@pakshi/content";
+import { email } from "@pakshi/email";
 import { action, defineSite, select, text } from "pakshi";
 
 import { repairs, stages } from "./src/collections/repairs.ts";
@@ -18,6 +19,7 @@ export default defineSite(
     collections: { services, repairs },
     modules: {
       auth: auth(),
+      email: email(),
       content: content({ locales: ["en"], defaultLocale: "en" }),
     },
   },

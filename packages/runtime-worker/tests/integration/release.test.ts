@@ -75,6 +75,7 @@ async function start(config: RuntimeConfig = withCollections(calendar.collection
     FILES: env.FILES,
     LIMITER: env.LIMITER,
     IMAGES: env.IMAGES,
+    MODULE_SECRET: "one long secret for each environment",
     JOBS: jobs.queue,
     RUN_ID: "walking-club",
     CONFIG: config,

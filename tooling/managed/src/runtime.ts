@@ -65,7 +65,6 @@ export async function prepareRuntime({
   const providers = checkProviders({
     mode: runtime.mode,
     config,
-    authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
     settings: Object.fromEntries(
       Object.entries(process.env).flatMap(([name, value]) => (value ? [[name, value]] : [])),
     ),
@@ -160,7 +159,7 @@ export async function prepareRuntime({
       !route?.runtimeAttempt && (!saved || saved.legacy === 1),
     );
     if (!saved?.deployment) {
-      if (!confirm && (providers.authEmailFrom || Object.keys(providers.settings).length)) {
+      if (!confirm && Object.keys(providers.settings).length) {
         throw new Error(
           `Verify the original provider settings as the owner and repeat publish with --confirm-existing-runtime ${deployment}.`,
         );
@@ -189,7 +188,7 @@ export async function prepareRuntime({
     const options = {
       ...active.expected,
       name: upgrade.name,
-      ...readRuntimeSecrets(config, credentials, runtime.name),
+      ...readRuntimeSecrets(credentials, runtime.name),
       source: await source(),
     };
     const id = await publishRuntime(auth, options);
@@ -211,7 +210,7 @@ export async function prepareRuntime({
       databaseId,
       source: code,
       ...(await provisionBuckets(storage)),
-      ...runtimeSecrets(config, credentials, name),
+      ...runtimeSecrets(credentials, name),
     };
     // A timed-out upload can still complete after a retry.
     record(name, null, false, randomUUID());

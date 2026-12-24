@@ -1,15 +1,27 @@
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
-import { initializeSignIn, makeSignIn } from "@repo/sign-in";
+import emailModule from "@pakshi/email-runtime";
+import type { AuthOptions, SiteUser } from "@repo/auth-contract/site";
+import type { Json } from "@repo/protocol";
+import { openRelease } from "@repo/runtime-context";
+import { initializeSignIn, makeSignIn, tables } from "@repo/sign-in";
+import { getMigrations } from "better-auth/db/migration";
 import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { afterEach, assert, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
-import { makeAuth, type SignInEmail } from "../../src/index.ts";
+import auth from "../../src/index.ts";
+import { secondFactor } from "../../src/sign-in.ts";
+import { names } from "../../src/tables.ts";
 
 declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -19,19 +31,81 @@ const email = "adele@walks.example";
 const password = "a very long test password";
 const replacement = "a different test password";
 const minute = 60_000;
+const moduleSecret = crypto.randomUUID();
 
-type Settings = Parameters<typeof makeAuth>[0];
+interface SignInEmail {
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+}
 
-const settings: Settings = {
-  origin,
-  db: env.DB,
-  secret: crypto.randomUUID(),
-  config: { id: "auth" },
-  send: async () => {},
-  waitUntil: () => {},
-};
+interface Settings extends AuthOptions {
+  readonly origin?: string;
+  readonly moduleSecret?: string;
+  /** Stands in for Cloudflare Email Service. Without it, messages go to `inbox`. */
+  readonly send?: (message: SignInEmail) => Promise<void>;
+  readonly simulated?: boolean;
+}
 
-beforeEach(() => makeAuth(settings).initialize());
+let opening: Promise<unknown> = Promise.resolve();
+/** The addresses that the host lists beside the site's own. */
+const addresses = new Set<string>();
+
+/** Opens a release of a site with Auth. Email reads its binding then, so releases open in turn. */
+function openSite(
+  { origin: siteOrigin = origin, moduleSecret: secret = moduleSecret, ...settings }: Settings,
+  inbox: SignInEmail[],
+) {
+  const {
+    simulated = false,
+    codeEmails,
+    send = async (message) => void inbox.push(message),
+  } = settings;
+  const opened = opening.then(() => {
+    const binding = {
+      async send({ to, subject, text }: { to: [string]; subject: string; text: string }) {
+        await send({ to: to[0], subject, text });
+        return { messageId: "1" };
+      },
+    };
+    Object.assign(env, { EMAIL: binding });
+    return Effect.runPromise(
+      openRelease({
+        db: env.DB,
+        files: env.FILES,
+        limiter: env.LIMITER,
+        images: env.IMAGES,
+        moduleSecret: secret,
+        secrets: { PAKSHI_EMAIL_FROM: "desk@walks.example" },
+        queue: { send: async () => {}, sendBatch: async () => {} },
+        environment: {
+          id: "walks",
+          siteOrigin,
+          serves: (address) => Effect.succeed(addresses.has(address)),
+          publicUrl: "https://staff.example/",
+          mode: simulated ? "simulated" : "live",
+          preview: false,
+          release: null,
+        },
+        site: { handlers: [], schedules: [] },
+        modules: [
+          {
+            module: auth,
+            options: codeEmails ? { codeEmails: JSON.parse(JSON.stringify(codeEmails)) } : {},
+          },
+          { module: emailModule, options: {} },
+        ],
+      }),
+    );
+  });
+  opening = opened.catch(() => {});
+  return opened;
+}
+
+beforeEach(async () => {
+  const site = await openSite({}, []);
+  await Effect.runPromise(site.prepare({ hides: false }));
+});
 afterEach(() => void vi.useRealTimers());
 
 function wait(duration: number) {
@@ -43,15 +117,33 @@ interface Session {
 }
 
 /** A browser that keeps cookies, on its own network address. */
-function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
+function browser(options: Settings = {}, address = "192.0.2.1") {
   const inbox: SignInEmail[] = [];
-  let background: Promise<unknown> = Promise.resolve();
-  const auth = makeAuth({
-    ...settings,
-    send: async (message) => void inbox.push(message),
-    waitUntil: (work) => void (background = work),
-    ...options,
-  });
+  const site = openSite(options, inbox);
+  let background: Promise<unknown>[] = [];
+  const visit = {
+    waitUntil: (work: Promise<unknown>) => void background.push(work),
+    callSite: null,
+  };
+  const settled = async () => {
+    await Promise.all(background);
+    background = [];
+  };
+  const handle = async (request: Request) =>
+    Effect.runPromise((await site).request("auth", request, visit));
+  const userOf = async (cookie: string) => {
+    const call = { module: "auth", operation: "currentUser", input: null, credentials: { cookie } };
+    const user = await Effect.runPromise((await site).invoke(call, visit));
+    // SAFETY: The module encodes the user with the schema this type comes from.
+    return user as SiteUser | null;
+  };
+  async function staff(path: string, input: Json = null) {
+    const release = await site;
+    const found = release.findStaffOperation(path);
+    if (!found?.run) throw new Error("Unknown staff operation.");
+    const member = { id: "priya", email: null, owner: false, permissions: [] };
+    return Effect.runPromise(release.runStaff(found.run(input), { ...visit, staff: member }));
+  }
   const host = options.origin ?? origin;
   const jar = new Map<string, string>();
   const cookie = () => Array.from(jar, ([name, value]) => `${name}=${value}`).join("; ");
@@ -67,7 +159,7 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
       ...(body && { body: JSON.stringify(body) }),
     });
     if (body && !headers["Content-Type"]) request.headers.set("Content-Type", "application/json");
-    const response = await auth.handle(request);
+    const response = await handle(request);
     for (const header of response.headers.getSetCookie()) {
       const [, name, value] = /^([^=]+)=([^;]*)/u.exec(header) ?? [];
       assert(name !== undefined && value !== undefined);
@@ -84,7 +176,7 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
 
   async function requestResetCode() {
     const response = await send("/email-otp/request-password-reset", { email });
-    await background;
+    await settled();
     return emailedCode(response);
   }
 
@@ -98,7 +190,7 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
   const signInWithCode = (otp: string) => send("/sign-in/email-otp", { email, otp });
   const signInWithPassword = (value = password) =>
     send("/sign-in/email", { email, password: value });
-  const currentUser = () => auth.currentUser(cookie());
+  const currentUser = () => userOf(cookie());
 
   async function signIn() {
     const response = await signInWithCode(await requestCode());
@@ -128,7 +220,11 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
   }
 
   return {
-    auth,
+    ready: site,
+    handle,
+    userOf,
+    staff,
+    settled,
     inbox,
     cookie,
     send,
@@ -157,7 +253,7 @@ it("signs a new visitor in with the emailed code and keeps the same user on retu
   const user = await visitor.currentUser();
   expect(user).toEqual({ id: expect.any(String), email, name: "" });
 
-  await visitor.auth.initialize();
+  await Effect.runPromise((await visitor.ready).prepare({ hides: false }));
   expect(await browser().signIn()).toEqual(user);
   expect((await visitor.session())?.user).toMatchObject({ id: user?.id, email });
 });
@@ -170,7 +266,7 @@ it("revokes only the signed-out session, even for a copy of its cookie", async (
   const stolen = phone.cookie();
   expect((await phone.send("/sign-out", {})).status).toBe(200);
   expect(await phone.currentUser()).toBeNull();
-  expect(await phone.auth.currentUser(stolen)).toBeNull();
+  expect(await phone.userOf(stolen)).toBeNull();
   expect(await laptop.currentUser()).toEqual(user);
 });
 
@@ -210,26 +306,25 @@ it("reports a failed delivery without provider details and lets the visitor retr
 it("answers a reset request before it looks for the account", async () => {
   await browser().signIn();
   const emailed: string[] = [];
-  const work: Promise<unknown>[] = [];
   const visitor = browser({
-    waitUntil: (task) => void work.push(task),
     send: async ({ to }) => {
       emailed.push(to);
       throw new Error("The provider is down.");
     },
   });
+  await visitor.ready;
   for (const [to, expected] of [
     [email, [email]],
     ["stranger@walks.example", []],
   ] as const) {
     const { promise: replied, resolve } = Promise.withResolvers<void>();
-    beforeQuery(/site_(?:user|verification)/u, () => replied);
+    beforeQuery(/auth_(?:user|private_verification)/u, () => replied);
     const response = await visitor.send("/email-otp/request-password-reset", { email: to });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true });
     expect(emailed).toEqual([]);
     resolve();
-    await Promise.all(work);
+    await visitor.settled();
     expect(emailed.splice(0)).toEqual(expected);
   }
 });
@@ -239,8 +334,7 @@ it("treats wrong reset codes the same whether or not the address has an account"
   await browser().signIn();
   async function guess(to: string, address: string) {
     vi.setSystemTime(started);
-    const work: Promise<unknown>[] = [];
-    const visitor = browser({ waitUntil: (task) => void work.push(task) }, address);
+    const visitor = browser({}, address);
     const reset = (otp: string) =>
       visitor.send("/email-otp/reset-password", { email: to, otp, password });
     const replies: [number, unknown][] = [];
@@ -249,10 +343,10 @@ it("treats wrong reset codes the same whether or not the address has an account"
       replies.push([response.status, await response.json()]);
     }
     await visitor.send("/email-otp/request-password-reset", { email: to });
-    await Promise.all(work.splice(0));
+    await visitor.settled();
     for (let attempt = 0; attempt < 4; attempt++) await wrong();
     await visitor.send("/email-otp/request-password-reset", { email: to });
-    await Promise.all(work);
+    await visitor.settled();
     wait(6 * minute);
     await wrong();
     return replies;
@@ -263,13 +357,14 @@ it("treats wrong reset codes the same whether or not the address has an account"
 });
 
 it("rejects a reset request without an exact email address", async () => {
-  const work: Promise<unknown>[] = [];
-  const visitor = browser({ waitUntil: (task) => void work.push(task) });
+  await browser().signIn();
+  const visitor = browser();
   // A padded address would get its own limit while reaching the same person.
   for (const body of [{}, { email: "walks.example" }, { email: ` ${email}` }]) {
     expect((await visitor.send("/email-otp/request-password-reset", body)).status).toBe(400);
   }
-  expect(work).toEqual([]);
+  await visitor.settled();
+  expect(visitor.inbox).toEqual([]);
 });
 
 it("serves none of the code types and password checks that sign-in does not use", async () => {
@@ -344,10 +439,7 @@ it.each([
   ["", "Your verification code is"],
 ])("writes the email for %j with the site's wording or English", async (languages, words) => {
   const visitor = browser({
-    config: {
-      id: "auth",
-      codeEmails: { fr: { subject: "Code {code}", text: "Votre code est {code}. {minutes} min." } },
-    },
+    codeEmails: { fr: { subject: "Code {code}", text: "Votre code est {code}. {minutes} min." } },
   });
   const response = await visitor.send(
     "/email-otp/send-verification-otp",
@@ -358,6 +450,11 @@ it.each([
   expect(visitor.inbox).toMatchObject([
     { to: email, text: expect.stringMatching(new RegExp(`^${words} \\d{6}\\..* ?5 min`, "u")) },
   ]);
+});
+
+it("refuses a line break in the subject of a sign-in email before the site goes live", async () => {
+  const codeEmails = { fr: { subject: "Votre\ncode", text: "Votre code est {code}." } } as const;
+  await expect(openSite({ codeEmails }, [])).rejects.toThrow(/subject/u);
 });
 
 it("serves the site's own address and its current custom domain, and no other origin", async () => {
@@ -371,15 +468,15 @@ it("serves the site's own address and its current custom domain, and no other or
   const visitor = browser();
   await visitor.signIn();
   const cookie = visitor.cookie();
-  const handle = (request: Request) => visitor.auth.handle(request);
+  const { handle } = visitor;
   expect((await handle(request(custom, { cookie, origin: custom }))).status).toBe(403);
   expect((await handle(request(origin, { cookie, origin: custom }))).status).toBe(403);
   expect((await handle(request(origin, { cookie }))).status).toBe(403);
   expect(await visitor.currentUser()).not.toBeNull();
-  await env.DB.prepare("UPDATE site_auth_origin SET origin=?").bind(custom).run();
+  addresses.add(custom);
   expect((await handle(request(custom, { cookie, origin }))).status).toBe(403);
   expect((await handle(request(custom, { cookie, origin: custom }))).status).toBe(200);
-  await env.DB.prepare("UPDATE site_auth_origin SET origin=NULL").run();
+  addresses.delete(custom);
   expect((await handle(request(custom, { cookie, origin: custom }))).status).toBe(403);
 });
 
@@ -394,24 +491,24 @@ it("selects only this site's cookie when two local ports share a hostname", asyn
   const one = browser({ origin: "http://localhost:4000" });
   const two = browser({ origin: "http://localhost:4001" });
   await one.signIn();
-  expect(await two.auth.currentUser(one.cookie())).toBeNull();
+  expect(await two.userOf(one.cookie())).toBeNull();
   const user = await two.signIn();
-  expect(await two.auth.currentUser(`${one.cookie()}; ${two.cookie()}`)).toEqual(user);
+  expect(await two.userOf(`${one.cookie()}; ${two.cookie()}`)).toEqual(user);
 });
 
 it("requires fresh credentials after secret rotation and preserves the visitor's identity", async () => {
   const visitor = browser();
   const user = await visitor.signIn();
   const code = await visitor.requestCode();
-  const rotated = browser({ secret: crypto.randomUUID() });
-  expect(await rotated.auth.currentUser(visitor.cookie())).toBeNull();
+  const rotated = browser({ moduleSecret: crypto.randomUUID() });
+  expect(await rotated.userOf(visitor.cookie())).toBeNull();
   expect((await rotated.signInWithCode(code)).status).toBe(400);
   expect(await rotated.signIn()).toEqual(user);
 });
 
 it("keeps staff and visitor accounts separate for the same email in one database", async () => {
   await initializeSignIn(env.DB);
-  const staff = makeSignIn({ ...settings, secret: crypto.randomUUID() });
+  const staff = makeSignIn({ db: env.DB, origin, secret: crypto.randomUUID() });
   const member = await staff.accept({ email, password: replacement, name: "Adele" });
   assert(member);
   const staffCookie = member.headers.getSetCookie()[0]?.split(";")[0] ?? "";
@@ -419,7 +516,7 @@ it("keeps staff and visitor accounts separate for the same email in one database
   const user = await visitor.signIn();
   expect(user.id).not.toBe(member.user.id);
   expect((await visitor.signInWithPassword(replacement)).status).toBe(401);
-  expect(await visitor.auth.currentUser(staffCookie)).toBeNull();
+  expect(await visitor.userOf(staffCookie)).toBeNull();
   expect(await staff.getSession(new Headers({ cookie: visitor.cookie() }))).toBeNull();
   await visitor.send("/sign-out", {}, { cookie: `${visitor.cookie()}; ${staffCookie}` });
   expect(await staff.getSession(new Headers({ cookie: staffCookie }))).toEqual(member.user);
@@ -455,7 +552,7 @@ it("revokes every session when a password is set or changed and accepts only the
   expect(await other.currentUser()).toBeNull();
 });
 
-const sessionWrite = /insert into "site_session"/iu;
+const sessionWrite = /insert into "auth_private_session"/iu;
 
 // Pause at a D1 query so another operation overlaps Better Auth's real flow.
 function beforeQuery(pattern: RegExp, overlap: () => Promise<void>) {
@@ -587,6 +684,80 @@ it("ends other sessions when two-step sign-in is turned on or off", async () => 
   expect((await visitor.session())?.user.twoFactorEnabled).toBe(false);
 });
 
+it("ends a sign-in that waits for its second factor when the password is set or replaced", async () => {
+  const visitor = browser();
+  await visitor.signIn();
+  const factor = await visitor.enroll();
+  type Browser = ReturnType<typeof browser>;
+  async function interrupted(
+    start: (other: Browser) => Promise<Response>,
+    replace: () => Promise<void>,
+  ) {
+    wait(5 * minute + 1000);
+    const other = browser({}, "203.0.113.9");
+    expect(await (await start(other)).json()).toMatchObject({ twoFactorRedirect: true });
+    await replace();
+    const finished = await other.send("/two-factor/verify-totp", { code: await factor.code() });
+    expect(finished.status).toBe(401);
+    expect(await other.currentUser()).toBeNull();
+  }
+  await interrupted(
+    async (other) => other.signInWithCode(await other.requestCode()),
+    () => visitor.setPassword(),
+  );
+  await interrupted(
+    (other) => other.signInWithPassword(),
+    () => visitor.setPassword(replacement),
+  );
+  await visitor.signInWithPassword(replacement);
+  await visitor.send("/two-factor/verify-totp", { code: await factor.code() });
+  await interrupted(
+    (other) => other.signInWithPassword(replacement),
+    async () => {
+      const change = { currentPassword: replacement, newPassword: password };
+      expect((await visitor.send("/change-password", change)).status).toBe(200);
+    },
+  );
+});
+
+it("lets staff turn off two-step sign-in for one visitor who lost it", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  await visitor.enroll();
+  const other = browser({}, "203.0.113.9");
+  const bert = "bert@walks.example";
+  await other.send("/sign-in/email-otp", { email: bert, otp: await other.requestCode(bert) });
+  await other.enroll();
+
+  const turnOff = "/api/auth/turnOffTwoStep";
+  expect(await visitor.staff(turnOff, { email: "stranger@walks.example" })).toEqual({
+    visitors: 0,
+  });
+  expect(await visitor.currentUser()).toEqual(user);
+  expect(await visitor.staff(turnOff, { email: "Adele@walks.example" })).toEqual({ visitors: 1 });
+  expect(await visitor.currentUser()).toBeNull();
+  expect(await visitor.signIn()).toEqual(user);
+  expect((await other.session())?.user).toMatchObject({ email: bert, twoFactorEnabled: true });
+  const found = (await visitor.ready).findStaffOperation(turnOff);
+  expect(found?.permissions).toEqual(["auth.manage"]);
+});
+
+it("lets every visitor back in after the module secret is lost", async () => {
+  const before = browser();
+  const user = await before.signIn();
+  const { code } = await before.enroll();
+  const visitor = browser({ moduleSecret: crypto.randomUUID() });
+  const first = await visitor.signInWithCode(await visitor.requestCode());
+  expect(await first.json()).toMatchObject({ twoFactorRedirect: true });
+  expect((await visitor.send("/two-factor/verify-totp", { code: await code() })).ok).toBe(false);
+
+  const everyone = { everyone: true };
+  expect(await visitor.staff("/api/auth/turnOffTwoStep", everyone)).toEqual({ visitors: 1 });
+  expect(await visitor.signIn()).toEqual(user);
+  await visitor.enroll();
+  expect(await visitor.currentUser()).toEqual(user);
+});
+
 it("requires a recent sign-in to change or reveal the second factor", async () => {
   const visitor = browser();
   await visitor.signIn();
@@ -602,4 +773,90 @@ it("requires a recent sign-in to change or reveal the second factor", async () =
   await visitor.signInWithCode(await visitor.requestCode());
   await visitor.send("/two-factor/verify-totp", { code: await factor.code() });
   expect((await visitor.send("/two-factor/disable", {})).status).toBe(200);
+});
+
+it("creates every table and column that Better Auth expects", async () => {
+  const plan = await getMigrations({
+    ...tables(names),
+    plugins: [secondFactor("walks.example")],
+    database: env.DB,
+  });
+  expect(plan.schemaProblems).toEqual([]);
+  expect(plan.toBeCreated).toEqual([]);
+  expect(plan.toBeAdded).toEqual([]);
+});
+
+const readFailures = Schema.decodeUnknownSync(
+  Schema.Struct({ items: Schema.Array(Schema.JsonObject) }),
+);
+const failuresOf = async ({ staff }: ReturnType<typeof browser>) => {
+  const { items } = readFailures(await staff("/api/auth/failed-emails.list", {}));
+  return items;
+};
+
+it("shows staff why emails failed, but not to whom or with which code", async () => {
+  vi.setSystemTime("2027-01-04T09:00:00.000Z");
+  await browser().signIn();
+  const codes: string[] = [];
+  const visitor = browser({
+    send: async ({ text }) => {
+      codes.push(/\d{6}/u.exec(text)?.[0] ?? "");
+      throw Object.assign(new Error(`${email} bounced`), { code: "E_RECIPIENT_SUPPRESSED" });
+    },
+  });
+  const code = { email, type: "sign-in" };
+  expect((await visitor.send("/email-otp/send-verification-otp", code)).status).toBe(503);
+  vi.setSystemTime("2027-01-04T09:10:00.000Z");
+  expect((await visitor.send("/email-otp/send-verification-otp", code)).status).toBe(503);
+  const reason = "Cloudflare stopped sending to this recipient after a bounce or a complaint.";
+  expect(await failuresOf(visitor)).toEqual([
+    { id: reason, reason, count: 2, lastAt: "2027-01-04T09:10:00.000Z" },
+  ]);
+  expect(codes).toHaveLength(2);
+  const found = (await visitor.ready).findStaffOperation("/api/auth/failed-emails.list");
+  expect(found?.permissions).toEqual(["auth.read"]);
+
+  wait(8 * 24 * 60 * minute);
+  expect(await failuresOf(visitor)).toEqual([]);
+});
+
+it("shows staff the same after a failed reset, whether or not the address has an account", async () => {
+  await browser().signIn();
+  const attempted: string[] = [];
+  const visitor = browser({
+    send: async ({ to }) => {
+      attempted.push(to);
+      throw Object.assign(new Error("Refused"), { code: "E_RECIPIENT_SUPPRESSED" });
+    },
+  });
+  const listed = [];
+  for (const to of ["stranger@walks.example", email]) {
+    await visitor.send("/email-otp/request-password-reset", { email: to });
+    await visitor.settled();
+    listed.push(await failuresOf(visitor));
+  }
+  expect(attempted).toEqual([email]);
+  expect(listed).toEqual([[], []]);
+});
+
+it("never stores a live code in readable form", async () => {
+  const visitor = browser();
+  const codes = [await visitor.requestCode()];
+  await visitor.signIn();
+  codes.push(await visitor.requestResetCode());
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '_cf%'",
+  ).all<{ name: string }>();
+  for (const { name } of results) {
+    const stored = JSON.stringify((await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results);
+    for (const code of codes) expect(stored).not.toContain(code);
+  }
+});
+
+it("keeps the codes of a simulated site in the test inbox", async () => {
+  const visitor = browser({ simulated: true });
+  await visitor.send("/email-otp/send-verification-otp", { email, type: "sign-in" });
+  expect(await visitor.staff("/api/email/testInbox")).toEqual([
+    { to: email, subject: "Your verification code", text: expect.stringMatching(/\d{6}/u) },
+  ]);
 });

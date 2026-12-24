@@ -16,8 +16,7 @@ import { loadCopy, localSource, siteBuild, twoDatabases } from "./database.ts";
 const run = Effect.runPromise;
 export const buyer = "user:kim";
 const build = siteBuild({
-  auth: { id: "auth" },
-  modules: ["payments", "customers", "access", "subscriptions", "orders"].map((id) => ({
+  modules: ["auth", "payments", "customers", "access", "subscriptions", "orders"].map((id) => ({
     id,
     runtime: `@pakshi/${id}-runtime`,
     options: {},
@@ -38,17 +37,15 @@ export async function rehearsal(context: TestContext) {
   const { DB, RESTORED } = await twoDatabases(context);
   const privateValue = crypto.randomUUID();
   await DB.batch([
-    DB.prepare("CREATE TABLE site_user(id TEXT PRIMARY KEY, email TEXT NOT NULL) STRICT"),
-    DB.prepare("INSERT INTO site_user VALUES('kim','kim@example.org')"),
+    DB.prepare("CREATE TABLE auth_user(id TEXT PRIMARY KEY, email TEXT NOT NULL) STRICT"),
+    DB.prepare("INSERT INTO auth_user VALUES('kim','kim@example.org')"),
     DB.prepare(
-      "CREATE TABLE site_two_factor(userId TEXT PRIMARY KEY REFERENCES site_user(id), state TEXT NOT NULL) STRICT",
+      "CREATE TABLE auth_two_factor(userId TEXT PRIMARY KEY REFERENCES auth_user(id), state TEXT NOT NULL) STRICT",
     ),
-    DB.prepare("CREATE TABLE site_session(token TEXT)"),
-    DB.prepare("INSERT INTO site_session VALUES (?)").bind(privateValue),
-    DB.prepare("CREATE TABLE site_account(password TEXT)"),
-    DB.prepare("INSERT INTO site_account VALUES (?)").bind(privateValue),
-    DB.prepare("CREATE TABLE test_auth_messages(code TEXT)"),
-    DB.prepare("INSERT INTO test_auth_messages VALUES (?)").bind(privateValue),
+    DB.prepare("CREATE TABLE auth_private_session(token TEXT)"),
+    DB.prepare("INSERT INTO auth_private_session VALUES (?)").bind(privateValue),
+    DB.prepare("CREATE TABLE auth_private_account(password TEXT)"),
+    DB.prepare("INSERT INTO auth_private_account VALUES (?)").bind(privateValue),
   ]);
   const merchant = new RefundingMerchant();
   const delivered: Json[] = [];

@@ -127,7 +127,7 @@ When you inspect a [renamed field](/architecture/migrations#ask-before-guessing-
 
 Check `runtime_migrations` for each module's numbered changes and checksums. Restoring an archive for inspection never runs a migration.
 
-For a site with Auth, check that the archive includes both `site_user` and `site_two_factor`. Keep the original site secret separately. It protects the enrolled authenticator and recovery codes. Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Passwords are excluded.
+For a site with Auth, check that the archive includes both `auth_user` and `auth_two_factor`. Keep the environment's module secret separately. On a standalone site, it is in the [deployment record](/operations/hosting#what-the-cli-creates). It protects the enrolled authenticator and recovery codes. Without it, visitors with two-step sign-in cannot sign in until you [turn it off for them](/capabilities/identity#turn-off-two-step-sign-in-for-a-visitor). Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Tables that a module marks as [private](/architecture/modules#change-a-modules-tables), such as password hashes and sessions, are excluded.
 
 The restore command creates an isolated local copy. It cannot rewind a production database or reconcile a payment.
 

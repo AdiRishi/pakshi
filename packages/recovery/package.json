@@ -18,8 +18,11 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/auth-runtime": "workspace:*",
+    "@pakshi/email-service": "workspace:*",
     "@pakshi/payments-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
+    "@repo/module-fixture": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/runtime-context": "workspace:*",

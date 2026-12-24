@@ -141,6 +141,7 @@ async function open(
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,
+      moduleSecret: "one long secret for each environment",
       queue: { send: unused, sendBatch: unused },
       secrets: {},
       environment: {

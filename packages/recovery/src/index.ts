@@ -210,7 +210,7 @@ export async function createBackup(options: {
     const { modules } = build.config;
     const moduleTables = await source.moduleTables?.();
     if (modules && !moduleTables) throw new Error("Cannot list module tables.");
-    const tables = backupTables(build, moduleTables);
+    const tables = backupTables(moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
@@ -282,7 +282,7 @@ export async function restoreBackup({
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
     const inventory = Object.keys(expected.counts).map((name) => name.replace(/^evidence_/u, ""));
-    const counts = inspectSnapshot(file, backupTables(build, inventory));
+    const counts = inspectSnapshot(file, backupTables(inventory));
     const files = Object.keys(expected.checksums).filter(
       (key) => key !== database && key !== release,
     );

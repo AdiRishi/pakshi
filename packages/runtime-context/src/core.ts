@@ -172,13 +172,20 @@ export const limitsModule = defineModule({
   }),
 });
 
+/** What the host says about the environment. */
+export interface HostEnvironment extends Omit<Environment["Service"], "serves"> {
+  /** Whether the site has this address besides `siteOrigin`. Without it, there is no other. */
+  readonly serves?: Environment["Service"]["serves"];
+}
+
 interface CoreOptions {
   readonly database: Database["Service"];
   readonly jobs: JobsRuntime;
-  readonly environment: Environment["Service"];
+  readonly environment: HostEnvironment;
   readonly files: Bucket;
   readonly limiter: RateLimit;
   readonly images: Pick<ImagesBinding, "input">;
+  readonly moduleSecret: string;
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
 }
@@ -191,9 +198,14 @@ export function coreServices({
   files,
   limiter,
   images: imagesBinding,
+  moduleSecret,
   secrets,
   site,
 }: CoreOptions) {
+  const serves = (origin: string) =>
+    origin === environment.siteOrigin
+      ? Effect.succeed(true)
+      : (environment.serves?.(origin) ?? Effect.succeed(false));
   const handlers = new Set(site.handlers);
   const siteJobs = jobs.forModule("site");
   const siteService: Site["Service"] = {
@@ -211,12 +223,12 @@ export function coreServices({
   };
   return (module: string): Context.Context<CoreServices> =>
     Context.make(Database, database).pipe(
-      Context.add(Environment, environment),
+      Context.add(Environment, { ...environment, serves }),
       Context.add(Site, siteService),
       Context.add(Files, moduleFiles(files, module)),
       Context.add(Images, images(imagesBinding)),
       Context.add(Limiter, moduleLimiter(limiter, environment.id, module)),
-      Context.add(Secrets, moduleSecrets(secrets, module, environment.mode)),
+      Context.add(Secrets, moduleSecrets(secrets, moduleSecret, module, environment.mode)),
       Context.add(Staff, moduleStaff(module)),
       Context.add(Jobs, jobs.forModule(module)),
     );

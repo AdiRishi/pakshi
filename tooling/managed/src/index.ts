@@ -18,7 +18,7 @@ import { installedStorage } from "@repo/provision";
 import {
   activeDeployment,
   stageSite,
-  syncAuthOrigin,
+  syncOrigin,
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
@@ -116,9 +116,8 @@ export async function runOperator(argv: string[]) {
       activeDeployment,
       async syncOrigin({ buildId, runtime, hostname, active }) {
         const { build } = await api.get(project, buildId);
-        if (!build.config.auth) return;
         const { storage } = await verifiedStorage(build, runtime);
-        await syncAuthOrigin(auth, { databaseId: storage.databaseId, hostname, active });
+        await syncOrigin(auth, { databaseId: storage.databaseId, hostname, active });
       },
       db: lock,
     });

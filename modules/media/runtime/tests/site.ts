@@ -70,6 +70,7 @@ export async function open(images: ImagesBinding = env.IMAGES) {
       files: env.FILES,
       images,
       limiter: { limit: unused },
+      moduleSecret: "one long secret for each environment",
       secrets: {},
       environment: {
         id: "walks",

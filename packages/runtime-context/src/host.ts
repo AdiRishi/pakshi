@@ -97,12 +97,23 @@ export function moduleLimiter(
   };
 }
 
+const encoder = new TextEncoder();
+
 export function moduleSecrets(
   secrets: Readonly<Record<string, string>>,
+  environmentSecret: string,
   module: string,
   mode: Environment["Service"]["mode"],
 ): Secrets["Service"] {
   return {
+    key: (name) =>
+      Effect.promise(async () => {
+        const secret = encoder.encode(environmentSecret);
+        const source = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+        const info = encoder.encode(`${module}:${name}`);
+        const derivation = { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info };
+        return new Uint8Array(await crypto.subtle.deriveBits(derivation, source, 256)).toHex();
+      }),
     get: (name, value, expects) => {
       const setting = settingPrefix(module) + name;
       if (mode === "simulated")

@@ -428,6 +428,9 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
+      '@pakshi/auth-runtime':
+        specifier: workspace:*
+        version: link:../../modules/auth/runtime
       '@pakshi/commerce-runtime':
         specifier: workspace:*
         version: link:../../modules/commerce/runtime
@@ -711,9 +714,6 @@ importers:
 
   apps/sdk-gateway:
     dependencies:
-      '@repo/auth-contract':
-        specifier: workspace:*
-        version: link:../../modules/auth/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -1037,6 +1037,9 @@ importers:
       '@pakshi/content':
         specifier: workspace:*
         version: link:../../modules/content/site
+      '@pakshi/email':
+        specifier: workspace:*
+        version: link:../../modules/email/site
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1415,6 +1418,9 @@ importers:
 
   modules/auth/contract:
     dependencies:
+      '@repo/email-contract':
+        specifier: workspace:*
+        version: link:../../email/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1431,9 +1437,21 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/email-service':
+        specifier: workspace:*
+        version: link:../../email/service
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
       better-auth:
         specifier: 'catalog:'
         version: 1.7.31(@tanstack/react-start@1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -1444,12 +1462,21 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@pakshi/email-runtime':
+        specifier: workspace:*
+        version: link:../../email/runtime
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../../../packages/protocol
+      '@repo/runtime-context':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-context
       '@repo/sign-in':
         specifier: workspace:*
         version: link:../../../packages/sign-in
@@ -3080,9 +3107,6 @@ importers:
 
   packages/module-plan:
     dependencies:
-      '@repo/auth-contract':
-        specifier: workspace:*
-        version: link:../../modules/auth/contract
       '@repo/site-callbacks':
         specifier: workspace:*
         version: link:../site-callbacks
@@ -3216,9 +3240,6 @@ importers:
 
   packages/publish-worker:
     dependencies:
-      '@repo/email-contract':
-        specifier: workspace:*
-        version: link:../../modules/email/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3266,12 +3287,21 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/auth-runtime':
+        specifier: workspace:*
+        version: link:../../modules/auth/runtime
+      '@pakshi/email-service':
+        specifier: workspace:*
+        version: link:../../modules/email/service
       '@pakshi/payments-runtime':
         specifier: workspace:*
         version: link:../../modules/payments/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/module-fixture':
+        specifier: workspace:*
+        version: link:../../tooling/module-fixture
       '@repo/payments-contract':
         specifier: workspace:*
         version: link:../../modules/payments/contract
@@ -3360,6 +3390,9 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
+      '@pakshi/auth-runtime':
+        specifier: workspace:*
+        version: link:../../modules/auth/runtime
       '@pakshi/commerce-runtime':
         specifier: workspace:*
         version: link:../../modules/commerce/runtime
@@ -3513,15 +3546,9 @@ importers:
 
   packages/runtime-worker:
     dependencies:
-      '@pakshi/auth-runtime':
-        specifier: workspace:*
-        version: link:../../modules/auth/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
-      '@repo/auth-contract':
-        specifier: workspace:*
-        version: link:../../modules/auth/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3568,6 +3595,9 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
+      '@pakshi/auth-runtime':
+        specifier: workspace:*
+        version: link:../../modules/auth/runtime
       '@pakshi/commerce-runtime':
         specifier: workspace:*
         version: link:../../modules/commerce/runtime
@@ -3601,6 +3631,9 @@ importers:
       '@repo/access-contract':
         specifier: workspace:*
         version: link:../../modules/access/contract
+      '@repo/auth-contract':
+        specifier: workspace:*
+        version: link:../../modules/auth/contract
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../../modules/commerce/contract
@@ -3793,6 +3826,9 @@ importers:
       '@pakshi/data-runtime':
         specifier: workspace:*
         version: link:../../modules/data/runtime
+      '@repo/auth-contract':
+        specifier: workspace:*
+        version: link:../../modules/auth/contract
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../../modules/commerce/contract

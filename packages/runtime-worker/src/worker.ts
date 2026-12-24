@@ -11,7 +11,6 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { siteAuth } from "./auth.ts";
 import { initializeReleases } from "./deployments.ts";
 import {
   decodeConfig,
@@ -350,7 +349,6 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         run: (effect, staff) => release.runStaff(effect, { ...during, staff }),
       },
       workflows: workflows(env, ctx, managed?.deployment),
-      testCodes: siteAuth(env, config)?.mailbox?.list,
       initialize: Effect.tryPromise({
         try: () => this.#initialize(),
         catch(error) {

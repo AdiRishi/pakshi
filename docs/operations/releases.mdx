@@ -135,7 +135,7 @@ To replace a key, create the new one at the provider, deploy, and then revoke th
 
 `--simulate-email` applies to one deployment. Pass it every time you deploy a test site. The mode also applies to the live site a moment before its pages change. If you pass the option for a real site by mistake, its email goes to the test inbox until you deploy without it. The CLI refuses to switch a site to real providers while a release that still runs sells through the test merchant.
 
-The CLI generates the staff credential and the visitor session secret once. They stay the same across deployments, so visitors and staff remain signed in.
+The CLI generates the staff credential and the module secret, which protects visitors' sessions, once. They stay the same across deployments, so visitors and staff remain signed in.
 
 ### Install a newer version of Pakshi
 

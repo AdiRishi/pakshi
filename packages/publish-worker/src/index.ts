@@ -1,7 +1,6 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { EmailAddress } from "@repo/email-contract";
 import { settingPrefix } from "@repo/protocol";
 import type { BuildFile, ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
@@ -31,7 +30,7 @@ export type WorkerBinding = { name: string } & (
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
   | { type: "queue"; queue_name: string }
-  | { type: "send_email"; allowed_sender_addresses?: [string] }
+  | { type: "send_email" }
   | { type: "ratelimit"; namespace_id: string; simple: { limit: number; period: 10 | 60 } }
 );
 
@@ -105,26 +104,11 @@ interface Runtime {
   mode: "production" | "simulated";
   /** The operator's settings for modules, by their full names. */
   settings: Readonly<Record<string, string>>;
-  siteAuthSecret?: string | undefined;
-  authEmailFrom?: string | undefined;
+  /** Every module's own keys come from this. */
+  moduleSecret: string;
 }
 
-const isAddress = Schema.is(EmailAddress);
-
-function checkAuthSender({
-  mode,
-  config,
-  authEmailFrom,
-}: Pick<Runtime, "mode" | "config" | "authEmailFrom">) {
-  if (!config.auth || mode === "simulated") return;
-  if (!isAddress(authEmailFrom))
-    throw new Error(
-      "Set PAKSHI_AUTH_EMAIL_FROM to a Cloudflare Email Service sender for site sign-in.",
-    );
-  return authEmailFrom;
-}
-
-type Providers = Pick<Runtime, "mode" | "authEmailFrom" | "settings">;
+type Providers = Pick<Runtime, "mode" | "settings">;
 
 /** The operator's settings for these modules. A simulated environment uses no real provider. */
 function moduleSettings({ mode, config, settings }: Pick<Runtime, "mode" | "config" | "settings">) {
@@ -141,19 +125,20 @@ export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
   const sells = runtime.config.modules?.some(({ id }) => id === "payments");
   if (sells && runtime.mode !== "simulated")
     throw new Error("Pakshi cannot take real payments yet. Publish this site as a simulation.");
-  const authEmailFrom = checkAuthSender(runtime);
   return {
     mode: runtime.mode,
-    ...(authEmailFrom && { authEmailFrom }),
     settings: moduleSettings(runtime),
   };
 }
 
-export function runtimeFingerprint(runtime: Providers & { staffToken: string }) {
-  const { mode, authEmailFrom, settings } = runtime;
+export function runtimeFingerprint({
+  mode,
+  settings,
+  staffToken,
+}: Providers & { staffToken: string }) {
   // The fingerprint is visible in the Worker settings. Keep addresses private.
-  return createHmac("sha256", runtime.staffToken)
-    .update(JSON.stringify([mode, authEmailFrom, settings]))
+  return createHmac("sha256", staffToken)
+    .update(JSON.stringify([mode, settings]))
     .digest("hex");
 }
 
@@ -164,9 +149,10 @@ export const rateLimit = {
 } as const;
 
 function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) {
-  const { mode, staffToken, runId, config, databaseId } = runtime;
+  const { mode, staffToken, moduleSecret, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
-  const { authEmailFrom: sender, settings } = providers;
+  if (moduleSecret.length < 32 || moduleSecret === staffToken)
+    throw new Error("Runtime requires a separate secret for its modules.");
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
     { name: "FILES", type: "r2_bucket", bucket_name: runtime.filesBucketName },
@@ -177,6 +163,7 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
     { name: "PUBLIC_URL", type: "plain_text", text: runtime.publicUrl },
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
+    { name: "MODULE_SECRET", type: "secret_text", text: moduleSecret },
     { name: "MODE", type: "plain_text", text: mode },
     {
       name: "LIMITER",
@@ -184,26 +171,11 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
       namespace_id: rateLimit.namespaceId,
       simple: rateLimit.simple,
     },
-    ...Object.entries(settings).map(
+    ...Object.entries(providers.settings).map(
       ([name, text]) => ({ name, type: "secret_text", text }) as const,
     ),
   ];
   if (mode === "production") bindings.push({ name: "EMAIL", type: "send_email" });
-  if (config.auth) {
-    if (
-      !runtime.siteAuthSecret ||
-      runtime.siteAuthSecret.length < 32 ||
-      runtime.siteAuthSecret === staffToken
-    )
-      throw new Error("Auth requires a separate site secret.");
-    bindings.push({ name: "SITE_AUTH_SECRET", type: "secret_text", text: runtime.siteAuthSecret });
-    if (sender) {
-      bindings.push(
-        { name: "AUTH_EMAIL", type: "send_email", allowed_sender_addresses: [sender] },
-        { name: "AUTH_EMAIL_FROM", type: "secret_text", text: sender },
-      );
-    }
-  }
   return bindings;
 }
 
@@ -316,7 +288,6 @@ const hasBindings = Schema.is(
         bucket_name: Schema.optionalKey(Schema.String),
         service: Schema.optionalKey(Schema.String),
         entrypoint: Schema.optionalKey(Schema.NullOr(Schema.String)),
-        allowed_sender_addresses: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
         text: Schema.optionalKey(Schema.String),
         json: Schema.optionalKey(Schema.Json),
       }),
@@ -386,16 +357,11 @@ export async function verifyManagedProviders(
       scope.text !== target.workflowHost.environment)
   )
     throw new Error("The installed Runtime points at a different workflow host.");
-  const sender = get("AUTH_EMAIL");
   if (
     get("MODE")?.text !== target.mode ||
     get("SITE_ORIGIN")?.text !== target.siteOrigin ||
     get("PUBLIC_URL")?.text !== target.publicUrl ||
-    (get("EMAIL")?.type === "send_email") !== (target.mode === "production") ||
-    (target.authEmailFrom
-      ? sender?.type !== "send_email" ||
-        !isDeepStrictEqual(sender.allowed_sender_addresses, [target.authEmailFrom])
-      : sender !== undefined)
+    (get("EMAIL")?.type === "send_email") !== (target.mode === "production")
   )
     throw new Error("The installed Runtime provider settings or site origin have changed.");
   const fingerprint = get("PROVIDER_FINGERPRINT");
@@ -404,37 +370,54 @@ export async function verifyManagedProviders(
   return fingerprint?.text;
 }
 
-const hasRevision = Schema.is(
+const isWritten = Schema.is(
   Schema.Tuple([
     Schema.Struct({
       success: Schema.Literal(true),
-      results: Schema.Tuple([Schema.Struct({ revision: Schema.Int })]),
+      results: Schema.Array(Schema.Struct({ origin: Schema.String })),
     }),
   ]),
 );
 
-export async function syncAuthOrigin(
+/**
+ * Tells the Runtime whether visitors use this custom domain. An activation saves a claim first,
+ * and turns that into the domain. A revocation deletes both, so an activation that arrives after
+ * it finds no claim and changes nothing.
+ */
+export async function syncOrigin(
   auth: CloudflareAuth,
   { databaseId, hostname, active }: { databaseId: string; hostname: string; active: boolean },
 ) {
-  async function query(sql: string, params: (string | number)[]) {
+  async function write(sql: string, ...params: string[]) {
     const response = await cloudflare(
       auth,
       `/d1/database/${encodeURIComponent(databaseId)}/query`,
-      json("POST", { sql, params }),
+      json("POST", { sql: sql + " RETURNING origin", params }),
     );
-    if (!hasRevision(response))
+    if (!isWritten(response))
       throw new Error(
-        "D1 could not confirm the visitor sign-in origin. Check the domain status and retry.",
+        "D1 could not confirm the site's custom domain. Check the domain status and retry.",
       );
-    return response[0].results[0].revision;
+    return response[0].results.length > 0;
   }
-  // Even an empty revocation must invalidate a timed-out activation still in flight.
-  const revision = await query("SELECT revision FROM site_auth_origin WHERE singleton=1", []);
-  const origin = active ? "?" : "NULLIF(origin, ?)";
-  await query(
-    `UPDATE site_auth_origin SET origin=${origin}, revision=revision+1
-    WHERE singleton=1 AND revision=? RETURNING revision`,
-    ["https://" + hostname, revision],
-  );
+  const origin = "https://" + hostname;
+  const claims = `claim ${origin} `;
+  if (!active) {
+    await write(
+      "DELETE FROM runtime_addresses WHERE origin=?1 OR substr(origin,1,length(?2))=?2",
+      origin,
+      claims,
+    );
+    return;
+  }
+  const claim = claims + randomUUID();
+  await write("INSERT INTO runtime_addresses VALUES (?,0)", claim);
+  if (
+    !(await write(
+      "UPDATE OR REPLACE runtime_addresses SET origin=?2 WHERE origin=?1",
+      claim,
+      origin,
+    ))
+  )
+    throw new Error("The custom domain was detached meanwhile. Check the domain status and retry.");
 }
