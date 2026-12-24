@@ -132,6 +132,19 @@ export const openModules = Effect.fnUntraced(function* (
     );
   };
 
+  /** Downloads a list as staff do. */
+  const download = (module: string, operation: string, query: Json) => {
+    const found = release.findStaffOperation(`/api/${module}/${operation}`);
+    if (!found?.raw) throw new Error("Unknown download.");
+    const url = new URL("https://staff.walks.example/");
+    url.searchParams.set("query", JSON.stringify(query));
+    const work = found.raw(new Request(url));
+    const member = { id: "priya", email: null, owner: false, permissions: [] };
+    return during((visit) => release.runStaff(work, { ...visit, staff: member })).pipe(
+      Effect.flatMap((file) => Effect.promise(() => file.text())),
+    );
+  };
+
   const deliver = (body: JobMessage, { attempts = 1, dead = false } = {}) =>
     during((visit) => release.deliver({ body, attempts, dead }, visit));
   /** Runs the queue. A failed job waits for the next call, as it would there. */
@@ -147,6 +160,7 @@ export const openModules = Effect.fnUntraced(function* (
     during,
     call,
     staff,
+    download,
     deliver,
     work,
     /** Runs what is due by now as well. */

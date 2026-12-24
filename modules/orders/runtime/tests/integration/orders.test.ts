@@ -123,3 +123,18 @@ it.effect("staff can search orders by buyer or item, and page through them", () 
       expect((yield* orders.staff.list({ q })).items).toMatchObject([{ orderId: second }]);
   }),
 );
+
+it.effect("the file for the bookkeeper has amounts that add up to what each buyer paid", () =>
+  Effect.gen(function* () {
+    const orders = yield* open();
+    yield* orders.fulfil(map);
+    yield* orders.fulfil(parcel);
+    const file = yield* orders.download({ q: "asha", language: "en", timeZone: "Europe/London" });
+    const [heading, order, ...rest] = file.trimEnd().split("\r\n");
+    expect(heading).toContain('"Goods, with tax","Delivery, with tax","Tax included"');
+    expect(order).toContain(
+      '2,"1970-01-01 01:00:00","placed","Asha Rao","asha@walks.example","GB","1 × Harbour Loop; 2 × Printed map; 1 × Guidebook",28.19,3.31,2.5,3,28.5,0,"GBP"',
+    );
+    expect(rest).toEqual([]);
+  }),
+);

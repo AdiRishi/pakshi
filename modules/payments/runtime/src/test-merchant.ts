@@ -116,6 +116,7 @@ export function openTestMerchant({ db, run }: Database["Service"], address: stri
           id: testRefunds.id,
           reference: testRefunds.reference,
           amount: testRefunds.amount,
+          returnedAt: testRefunds.createdAt,
         })
         .from(testRefunds)
         .innerJoin(testSessions, eq(testRefunds.sessionId, testSessions.id))

@@ -376,6 +376,7 @@ export const openSite = Effect.fnUntraced(function* (
     reconcile: (checkoutId: string) => staff("reconcile", { checkoutId }),
     refund,
     staff,
+    download: open.download,
     get,
     balance: (checkoutId: string) => Effect.map(get(checkoutId), ({ balance }) => balance),
     work,

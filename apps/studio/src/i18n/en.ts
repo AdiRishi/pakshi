@@ -988,6 +988,7 @@ export const en = {
         "Payment confirmed. The purchase is waiting for fulfilment. If it stays here, the goods may have sold out. Restock them or refund the payment.",
     },
     closedBy: "{{name}} closed this checkout on {{date}}, because the provider didn't answer.",
+    paidOn: "Paid on {{date}}",
     settledBy: "Settled by {{name}} on {{date}}",
     unanswered: {
       payment: "The provider hasn't answered about this payment for a day",

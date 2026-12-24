@@ -170,6 +170,8 @@ it.effect("reversing a gift-only sale restores credit, access and goods without 
       status: "cancelled",
       refunded: 0,
     });
+    const view = { language: "en", timeZone: "UTC" };
+    expect(yield* resumed.download("payments", "export", view)).toContain('"refund",0,');
     expect(yield* access.resources("kim")).toEqual(new Set());
     const inventory = yield* commerce.staff.overview();
     expect(inventory.stock).toMatchObject([{ onHand: 5 }]);

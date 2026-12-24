@@ -7,11 +7,13 @@ import * as Effect from "effect/Effect";
 
 import { isSilent, silence, type Checkout } from "./checkouts.js";
 import { modulesFor, resourcesIn } from "./delivery.js";
+import type { Refund } from "./refunds.js";
 import { checkouts, deliveries, refunds } from "./tables.js";
 
-interface Row {
+export interface Row {
   readonly checkout: Checkout;
   readonly delivered: boolean;
+  readonly refunds: readonly Refund[];
   readonly attempts: PaymentDetail["balance"]["attempts"];
   /** Refunds and disputes that the provider has not settled. */
   readonly unsettled: readonly Exclude<Unanswered, { kind: "payment" }>[];
@@ -61,6 +63,9 @@ function deliveryOf({ checkout, delivered }: Row): Sale["delivery"] {
   if (checkout.failedJob) return "failed";
   return delivered ? "done" : "pending";
 }
+
+const accountOf = ({ checkout: { provider, merchant, terms } }: Row) =>
+  terms.quote.amount > 0 ? { provider, merchant } : null;
 
 function describe(row: Row) {
   const { checkoutId, createdAt, terms, status } = row.checkout;
@@ -123,6 +128,7 @@ export function openStaff({ db, run }: Database["Service"]) {
       return {
         checkout,
         delivered: deliveredAt !== null,
+        refunds: mine,
         attempts: mine.map(({ kind, createdAt, refundId, status, amount, countedIn, ...item }) => ({
           kind,
           createdAt,
@@ -144,10 +150,14 @@ export function openStaff({ db, run }: Database["Service"]) {
     return row ?? null;
   });
 
-  const list = Effect.fnUntraced(function* ({ q, status, cursor, limit = 25 }: PaymentList) {
+  const page = Effect.fnUntraced(function* (
+    { q, status, cursor, limit = 25 }: PaymentList,
+    where?: SQL,
+  ) {
     const search = q?.trim();
     const found = yield* rows(
       and(
+        where,
         search
           ? or(
               contains(sql`${checkouts.checkoutId}`, search),
@@ -166,12 +176,17 @@ export function openStaff({ db, run }: Database["Service"]) {
       ),
       limit + 1,
     );
-    const items = found.slice(0, limit).map((row) => ({ ...describe(row), balance: balance(row) }));
-    return {
-      items,
-      nextCursor: found.length > limit ? (items.at(-1)?.checkoutId ?? null) : null,
-    };
+    const items = found.slice(0, limit);
+    const last = items.at(-1)?.checkout.checkoutId ?? null;
+    return { items, nextCursor: found.length > limit ? last : null };
   });
+  const list = (query: PaymentList) =>
+    Effect.map(page(query), ({ items, nextCursor }) => ({
+      items: items.map((row) => ({ ...describe(row), balance: balance(row) })),
+      nextCursor,
+    }));
+  /** Only the checkouts that somebody paid. */
+  const paid = (query: PaymentList) => page(query, eq(checkouts.status, "paid"));
 
   const get = Effect.fnUntraced(function* (
     checkoutId: string,
@@ -179,7 +194,7 @@ export function openStaff({ db, run }: Database["Service"]) {
   ) {
     const row = yield* find(checkoutId);
     if (!row) return null;
-    const { buyer, paymentId, provider, merchant, terms } = row.checkout;
+    const { buyer, paidAt, paymentId, terms } = row.checkout;
     const { quote } = terms;
     const silent = isSilent(row.checkout, yield* Clock.currentTimeMillis);
     const waiting: readonly Unanswered[] =
@@ -188,8 +203,9 @@ export function openStaff({ db, run }: Database["Service"]) {
     const sale = from && (yield* from.review({ buyer, quoteId: quote.id }));
     return {
       ...describe(row),
+      paidAt,
       paymentId: quote.amount > 0 ? paymentId : null,
-      account: quote.amount > 0 ? { provider, merchant } : null,
+      account: accountOf(row),
       recipientId: quote.recipientId,
       giftCard: sale?.state === "released" ? 0 : quote.giftCard,
       giftReturned: sale?.giftReturned ?? 0,
@@ -216,6 +232,7 @@ export function openStaff({ db, run }: Database["Service"]) {
       found.map((row) => [
         row.checkout.checkoutId,
         {
+          account: accountOf(row),
           balance: history(row),
           delivery: deliveryOf(row),
           needs: modulesFor(row.checkout.terms),
@@ -265,5 +282,5 @@ export function openStaff({ db, run }: Database["Service"]) {
     ];
   });
 
-  return { list, get, sales, reviewRefund, health };
+  return { list, paid, get, sales, reviewRefund, health };
 }

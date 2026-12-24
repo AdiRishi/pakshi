@@ -264,6 +264,7 @@ export const open = Effect.fnUntraced(function* ({ stock = null, onChange }: Opt
     list: (buyer: string, query: OwnOrders = {}) =>
       site.call<OwnOrderPage>("orders", "list", buyer, json(query)),
     staff,
+    download: (query: Json) => site.download("orders", "export", query),
     /** What people who look after jobs can see, including the jobs that failed. */
     activity: () => site.staff<Json>("jobs", "list", {}),
     work: site.work,

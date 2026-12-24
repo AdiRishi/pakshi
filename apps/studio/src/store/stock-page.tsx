@@ -11,7 +11,7 @@ import { StorePage } from "./store-page.tsx";
 
 export function StockPage() {
   return (
-    <StorePage section="stock" action={() => null}>
+    <StorePage section="stock" download="products" action={() => null}>
       {(overview) => <StockTable overview={overview} />}
     </StorePage>
   );

@@ -23,6 +23,7 @@ export function ProductsPage() {
   return (
     <StorePage
       section="products"
+      download="products"
       action={(overview) => (
         <div className="flex flex-wrap gap-2">
           <ArrangeButton kind="products" items={overview.products} />

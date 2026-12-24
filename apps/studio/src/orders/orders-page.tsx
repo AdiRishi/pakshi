@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useClock } from "../clock.ts";
+import { ExportList } from "../components/export-link.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchBox } from "../components/search-box.tsx";
@@ -91,6 +92,9 @@ export function PaymentsPage() {
   );
 }
 
+/** The file only has money that moved, so on these filters it would be empty. */
+const unpaid = ["pending", "expired", "rejected"];
+
 interface ListProps {
   area: "orders" | "payments";
   selected: string | undefined;
@@ -117,7 +121,12 @@ function SalesPage({ area, selected, search, query, onSearch, onFilter, children
         )}
       >
         <header className="border-line grid gap-3 border-b p-4 lg:px-5">
-          <h1 className="flex min-h-10 items-center text-xl lg:min-h-9">{t(`${area}.title`)}</h1>
+          <div className="-mr-2.5 flex min-h-10 items-center justify-between lg:min-h-9">
+            <h1 className="text-xl">{t(`${area}.title`)}</h1>
+            {Boolean(query.items?.length) && !unpaid.some((status) => status === search.status) && (
+              <ExportList module={area} name="export" query={{ ...search }} />
+            )}
+          </div>
           <SearchBox label={t(`${area}.search`)} value={search.q ?? ""} onChange={onSearch} />
           <Select
             aria-label={t("orders.show")}
