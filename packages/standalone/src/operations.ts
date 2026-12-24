@@ -85,6 +85,7 @@ export function readStatus(
   );
 }
 
+/** Inspecting a site also saves the header for its staff API, so that a new checkout can use it. */
 export function readStandalone(
   target: Target,
   operation: Operation,
@@ -92,9 +93,9 @@ export function readStandalone(
 ) {
   return run(
     Effect.gen(function* () {
-      const { host, installed, release, build } = yield* openLive(target, openHost);
+      const { host, installed, release, token, build } = yield* openLive(target, openHost);
       const { runtimeVersion = "local", databaseId, filesBucketName } = installed;
-      return yield* attempt(() =>
+      const report = yield* attempt(() =>
         readDeployment(
           operation,
           { ...host.auth, databaseId, filesBucketName },
@@ -108,6 +109,9 @@ export function readStandalone(
           build,
         ),
       );
+      if (operation.action !== "inspect") return report;
+      const { headerFile } = yield* attempt(() => saveStaffHeader(target, token));
+      return { ...report, staff: host.staff + "/", headerFile };
     }),
   );
 }

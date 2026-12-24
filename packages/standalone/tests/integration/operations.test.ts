@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import {
@@ -9,6 +11,7 @@ import {
   destroy,
   detachHostname,
   pull,
+  readStandalone,
   readStatus,
   resetStaffPassword,
   rollback,
@@ -30,6 +33,12 @@ import {
   writeVault,
 } from "./host.ts";
 
+const readAccess = Schema.decodeUnknownSync(
+  Schema.Struct({ staff: Schema.String, headerFile: Schema.String }),
+);
+const readStatement = Schema.decodeUnknownSync(
+  Schema.Struct({ sql: Schema.String, params: Schema.Array(Schema.String) }),
+);
 const readToken = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }));
 const content = calendar({
   walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
@@ -158,6 +167,39 @@ await test("status tells the operator what the live site needs", async (context)
   assert.deepEqual(await readStatus(target, open), [
     { module: "vault", for: "operator", message: "Renew PAKSHI_VAULT_TOKEN." },
   ]);
+});
+
+await test("inspect lets a new checkout use the staff API", async (context) => {
+  const { publish, open } = await account(context);
+  const { databaseId } = await publish(seal("calendar", { modules: [forms()] }));
+  {
+    // A database on this machine has no ID that Cloudflare would accept.
+    using record = new DatabaseSync("deploy.sqlite");
+    record
+      .prepare(
+        "UPDATE alchemy SET body = replace(body, ?, ?) WHERE key LIKE '%__stack_output__.json'",
+      )
+      .run(databaseId, randomUUID());
+  }
+  rmSync(".pakshi/deployments", { recursive: true });
+  const host = await open(target);
+  const send = globalThis.fetch;
+  // The report reads the site's database through Cloudflare's API.
+  context.mock.method(globalThis, "fetch", (async (input, init) => {
+    const { hostname } = new URL(input instanceof Request ? input.url : input);
+    if (hostname !== "api.cloudflare.com") return send(input, init);
+    const { sql, params } = readStatement(await new Request(input, init).json());
+    const results = await host.query("walks-data")(sql, ...params);
+    return Response.json({ success: true, result: [{ success: true, results }] });
+  }) satisfies typeof fetch);
+  const { staff, headerFile } = readAccess(
+    await readStandalone(target, { action: "inspect" }, open),
+  );
+  assert.equal(statSync(headerFile).mode & 0o777, 0o600);
+  const [name = "", value = ""] = readFileSync(headerFile, "utf8").split(": ");
+  const modules = new URL("modules", staff);
+  assert.equal((await fetch(modules)).status, 401);
+  assert.equal((await fetch(modules, { headers: { [name]: value } })).status, 200);
 });
 
 await test("a password reset saves a private link for a staff member", async (context) => {
