@@ -56,6 +56,8 @@ export type PageEntry = Shown & {
   readonly filters: readonly string[];
   /** Names of the fields the list can follow. */
   readonly sorts: readonly string[];
+  /** One of `sorts` and its direction, which the list follows until staff choose another. */
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
   readonly can: {
     readonly create: boolean;
     readonly update: boolean;

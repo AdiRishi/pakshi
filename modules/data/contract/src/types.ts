@@ -27,6 +27,8 @@ export type DataCollection = {
   readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
+  /** The order in which Studio opens the list. */
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
   readonly unique?: readonly UniqueRule[];
   readonly actions?: Readonly<Record<string, ActionDefinition>>;

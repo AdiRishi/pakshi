@@ -29,6 +29,8 @@ const name = Schema.NonEmptyString;
 const names = Schema.Array(name).check(Schema.isUnique());
 const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
 
+const direction = Schema.Literals(["asc", "desc"]);
+
 const UniqueRule = Schema.Union([
   names.check(Schema.isNonEmpty()),
   Schema.Struct({
@@ -48,6 +50,7 @@ export const DataOptions = Schema.Struct({
       label,
       fields: Fields,
       indexes: Schema.optionalKey(FieldGroups),
+      orderBy: Schema.optionalKey(Schema.Record(Schema.String, direction)),
       unique: Schema.optionalKey(Schema.Array(UniqueRule)),
       actions: Schema.optionalKey(
         Schema.Record(
@@ -99,7 +102,7 @@ export const CountInput = Schema.Struct({
 export const ListInput = Schema.Struct({
   ...CountInput.fields,
   orderBy: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Literals(["asc", "desc"])).check(Schema.isMaxProperties(5)),
+    Schema.Record(Schema.String, direction).check(Schema.isMaxProperties(5)),
   ),
   include,
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),

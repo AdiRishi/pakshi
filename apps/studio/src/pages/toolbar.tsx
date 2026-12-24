@@ -66,6 +66,7 @@ export function Toolbar({ page, view, onChange }: ToolbarProps) {
             }}
             options={[
               { value: "any", label: t("records.anyDay") },
+              { value: "upcoming", label: t("records.method.upcoming") },
               { value: "today", label: t("records.method.today") },
               { value: "tomorrow", label: t("records.method.tomorrow") },
               { value: "week", label: t("records.method.week") },

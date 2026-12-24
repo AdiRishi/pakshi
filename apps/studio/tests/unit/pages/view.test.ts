@@ -34,6 +34,9 @@ it("lists a day from midnight to midnight where staff are, in time order", () =>
     where: { startsAt: { gte: local(2026, 11, 31), lt: local(2027, 0, 1) } },
     orderBy: { startsAt: "asc" },
   });
+  expect(query({ where: { startsAt: { days: "upcoming" } } }).where).toEqual({
+    startsAt: { gte: local(2026, 11, 31) },
+  });
   expect(query({ where: { startsAt: { days: "tomorrow" } } }).where).toEqual({
     startsAt: { gte: local(2027, 0, 1), lt: local(2027, 0, 2) },
   });
@@ -43,6 +46,13 @@ it("lists a day from midnight to midnight where staff are, in time order", () =>
     startsAt: { gte: local(2026, 11, 28), lt: local(2027, 0, 4) },
     reviewOn: { gte: "2026-12-28", lte: "2027-01-03" },
   });
+});
+
+it("opens in the page's own order until staff choose another", () => {
+  const latest: PageEntry = { ...appointments, orderBy: { startsAt: "desc" } };
+  expect(queryFor(latest, {}, now)).toEqual({ orderBy: { startsAt: "desc" } });
+  expect(queryFor(latest, { order: "asc" }, now)).toEqual({ orderBy: { startsAt: "asc" } });
+  expect(queryFor(latest, { sort: "patient" }, now)).toEqual({ orderBy: { patient: "asc" } });
 });
 
 it("includes both ends of a range, and either end can be open", () => {

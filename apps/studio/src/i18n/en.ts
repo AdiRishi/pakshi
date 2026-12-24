@@ -1302,6 +1302,7 @@ export const en = {
       is: "Is",
       yes: "Yes",
       no: "No",
+      upcoming: "Upcoming",
       today: "Today",
       tomorrow: "Tomorrow",
       week: "This week",

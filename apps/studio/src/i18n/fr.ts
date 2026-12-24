@@ -1334,6 +1334,7 @@ export const fr: typeof en = {
       is: "Est",
       yes: "Oui",
       no: "Non",
+      upcoming: "À venir",
       today: "Aujourd'hui",
       tomorrow: "Demain",
       week: "Cette semaine",

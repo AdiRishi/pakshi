@@ -256,6 +256,24 @@ const clinic = {
   },
 } satisfies Collections;
 
+it("lists records in the collection's own order unless staff ask for another", async () => {
+  const at = { type: "date", required: true } as const;
+  const site = await open({ visits: { fields: { at }, orderBy: { at: "desc" } } });
+  for (const day of ["2027-01-05", "2027-01-07", "2027-01-06"])
+    await add(site, "visits", { at: day });
+  const days = async (query: Json) =>
+    (await site.staff<RowPage>("visits.list", query)).items.map((row) => row["at"]);
+  expect(await days({})).toEqual(["2027-01-07", "2027-01-06", "2027-01-05"]);
+  expect(await days({ orderBy: { at: "asc" } })).toEqual([
+    "2027-01-05",
+    "2027-01-06",
+    "2027-01-07",
+  ]);
+  await expect(open({ visits: { fields: { at }, orderBy: { day: "asc" } } })).rejects.toThrow(
+    "Studio cannot show the page visits of data. Order it by one of these: createdAt",
+  );
+});
+
 it("keeps an internal collection between the site's code and its database", async () => {
   const site = await open(clinic);
   const { id, version } = await add(site, "appointments", { patient: "Asha" });

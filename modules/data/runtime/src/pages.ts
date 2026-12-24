@@ -166,6 +166,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
         "updatedAt",
         ...Object.entries(fields).flatMap(([name, field]) => (canFollow(field) ? [name] : [])),
       ],
+      ...(definition.orderBy && { orderBy: definition.orderBy }),
       list: (query) =>
         Effect.map(records.list({ ...query, collection }), ({ items, nextCursor }) => ({
           items: items.map((record) => toRow(fields, record)),

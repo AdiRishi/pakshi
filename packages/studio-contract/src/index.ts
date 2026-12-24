@@ -35,6 +35,7 @@ const note = Schema.optionalKey(Label);
 const segment = Schema.String.check(
   Schema.isPattern(/^[a-z][a-z0-9_-]*$/iu, { expected: "letters, digits, - and _" }),
 );
+const Direction = Schema.Literals(["asc", "desc"]);
 const shown = { label: Label, icon, address: Schema.String, badge: Schema.Boolean };
 /** An action can run without asking staff anything. */
 const Input = Schema.Union([Fields, Schema.Struct({})]);
@@ -48,6 +49,9 @@ const PageEntry = Schema.Struct({
   fields: Fields,
   filters: names,
   sorts: names,
+  orderBy: Schema.optionalKey(
+    Schema.Record(Schema.String, Direction).check(Schema.isBetweenProperties(1, 1)),
+  ),
   can: Schema.Struct({
     create: Schema.Boolean,
     update: Schema.Boolean,
@@ -62,7 +66,13 @@ const PageEntry = Schema.Struct({
       confirm: note,
     }),
   ),
-});
+}).check(
+  Schema.makeFilter(
+    ({ sorts, orderBy = {} }) =>
+      Object.keys(orderBy).every((name) => sorts.includes(name)) ||
+      `Order it by one of these: ${sorts.join(", ")}.`,
+  ),
+);
 export const StudioEntry = Schema.Union([
   ScreenEntry,
   PageEntry,
@@ -107,7 +117,7 @@ export const PageQuery = Schema.Struct({
     ).check(Schema.isMaxProperties(15)),
   ),
   orderBy: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Literals(["asc", "desc"])).check(Schema.isMaxProperties(5)),
+    Schema.Record(Schema.String, Direction).check(Schema.isMaxProperties(5)),
   ),
   cursor: Schema.optionalKey(name),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),

@@ -61,6 +61,8 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `readOnly: true` means staff can see the field but only the site's code can change it. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
 - `internal: true` leaves a field to the site's code. Studio and the staff API neither show nor accept it. If the field is also `required`, it needs a `default`. A collection with `publishing: true` can't have one.
 
+`orderBy: { requestedBy: "asc" }` on a collection without `publishing` sets the order in which Studio opens the list. It takes one field with a plain value, or `createdAt` or `updatedAt`. Without it, Studio shows the newest record first. Staff can choose another order, and a query in the site's code always names its own.
+
 `internal: true` on a collection leaves it to the site's code. Studio and the staff API don't show or change its records, not even for the owner. Use it for records that must stay in step with others, such as [the steps of an appointment](#book-appointments-of-different-lengths). An internal collection can point at one that staff see, but not the other way round, and it can't have actions. A backup includes it. You can add or remove `internal` in any release. The stored records don't change, so removing it shows staff everything saved so far.
 
 ### Free a time when its booking is cancelled

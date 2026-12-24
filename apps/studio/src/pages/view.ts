@@ -1,7 +1,7 @@
 import type { Field, Filters, PageEntry, PageQuery } from "@pakshi/staff";
 import { z } from "zod/mini";
 
-const spans = ["today", "tomorrow", "week"] as const;
+const spans = ["upcoming", "today", "tomorrow", "week"] as const;
 export type Span = (typeof spans)[number];
 
 /** What staff look for in one field. An unfinished condition, such as an empty text, finds all. */
@@ -118,6 +118,7 @@ function midnight(day: string, later = 0) {
 
 function daysIn(span: Span, now: Date) {
   const today = dayOf(now);
+  if (span === "upcoming") return { from: today };
   if (span === "week") {
     const monday = dayOf(midnight(today, -((now.getDay() + 6) % 7)));
     return { from: monday, to: dayOf(midnight(monday, 6)) };
@@ -147,11 +148,13 @@ function filterFor(field: Field, condition: Condition, now: Date): Filters[strin
 }
 
 /** A list without an order of its own shows what was added last, if the module can do that. */
-export function orderOf({ sorts }: PageEntry, { sort, order }: PageView) {
-  const by = sort ?? (sorts.includes("createdAt") ? "createdAt" : undefined);
+export function orderOf({ sorts, orderBy = {} }: PageEntry, { sort, order }: PageView) {
+  const [usual] = Object.keys(orderBy);
+  const by = sort ?? usual ?? (sorts.includes("createdAt") ? "createdAt" : undefined);
   if (by === undefined) return {};
   const newestFirst = by === "createdAt" || by === "updatedAt";
-  return { sort: by, order: order ?? (newestFirst ? "desc" : "asc") } as const;
+  const direction = orderBy[by] ?? (newestFirst ? "desc" : "asc");
+  return { sort: by, order: order ?? direction } as const;
 }
 
 /** Builds the query for a view that suits the page. */

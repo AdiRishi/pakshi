@@ -105,6 +105,8 @@ export interface PageDefinition<
   readonly filters?: readonly ((keyof F & string) | "id" | "createdAt" | "updatedAt")[];
   /** Fields that `list` can follow. None unless you name them. */
   readonly sorts?: readonly ((keyof F & string) | "createdAt" | "updatedAt")[];
+  /** The order of the list until staff choose another. Name one of `sorts`. */
+  readonly orderBy?: Studio.PageEntry["orderBy"];
   /** Returns at most `limit` rows and where to read on. Undeclared fields stay behind. */
   readonly list: Run<ListQuery, Studio.RowPage>;
   /** Names the rows that reference fields point at. A page without such fields needs none. */
@@ -132,6 +134,7 @@ export interface StudioPage<Permission extends string = string> extends Shown<Pe
   readonly fields: Fields;
   readonly filters: readonly string[];
   readonly sorts: readonly string[];
+  readonly orderBy?: Studio.PageEntry["orderBy"];
   readonly actions: readonly Studio.PageAction[];
   /** The Runtime serves each at `/api/<module>/<page>.<operation>`. */
   readonly operations: Readonly<Record<string, StaffOperation<Permission>>>;
@@ -249,6 +252,7 @@ export function page<const F extends Fields, const Permission extends string = n
 ): StudioPage<Permission>;
 export function page(name: string, definition: PageDefinition<Fields, string>): StudioPage {
   const { permission, fields, filters = [], sorts = [], list, titles, badge } = definition;
+  const { orderBy: usual } = definition;
   const writable = Object.fromEntries(
     Object.entries(fields).filter(([, field]) => !field.readOnly),
   );
@@ -263,10 +267,10 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
       input: PageQuery,
       output: RowPage,
       run: Effect.fnUntraced(function* (query) {
-        const { where = {}, orderBy = {}, limit = pageSize } = query;
+        const { where = {}, orderBy = usual ?? {}, limit = pageSize } = query;
         yield* refuseUnknown(Object.keys(where), filters, "filter by");
         yield* refuseUnknown(Object.keys(orderBy), sorts, "order by");
-        const { items, nextCursor } = yield* list({ ...query, limit });
+        const { items, nextCursor } = yield* list({ ...query, orderBy, limit });
         if (items.length > limit)
           return yield* Effect.fail(
             new Error(
@@ -340,6 +344,7 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     fields,
     filters,
     sorts,
+    ...(usual && { orderBy: usual }),
     actions: actions.map(([action, { label, record, input, confirm }]) => ({
       name: action,
       label,

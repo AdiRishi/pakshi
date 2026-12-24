@@ -126,6 +126,12 @@ const config = defineSite(
 
 type Site = Client<typeof config>;
 
+collection({ fields: { at: date() }, orderBy: { at: "asc" } });
+// @ts-expect-error The collection has no such field.
+collection({ fields: { at: date() }, orderBy: { day: "asc" } });
+// @ts-expect-error Staff see entries in the order of their last change.
+collection({ publishing: true, fields: { at: date() }, orderBy: { at: "asc" } });
+
 defineSite({
   collections: {
     days: collection({ fields: { at: date({ required: true }) } }),

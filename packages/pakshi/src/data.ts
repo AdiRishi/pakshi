@@ -106,7 +106,7 @@ export type Where<F extends Fields> = {
 } & {
   readonly [K in Exclude<keyof F, keyof Comparable<F>>]?: Empty;
 };
-type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
+export type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
 
 export type Guard<F extends Fields> = {
   /** Refuses the change if someone saved the record after this version was read. */

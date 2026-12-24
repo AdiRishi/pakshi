@@ -11,7 +11,13 @@ import {
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
 import type { Callback } from "./callbacks.js";
-import { dataClient, type Collections, type DataClient, type Targets } from "./data.js";
+import {
+  dataClient,
+  type Collections,
+  type DataClient,
+  type SortKey,
+  type Targets,
+} from "./data.js";
 
 type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
 
@@ -34,6 +40,15 @@ type When<F extends Fields> = {
     : Problem<"Make this field required. A unique rule would miss a record without a value.">;
 };
 
+/** The first part offers the names, and the second refuses any other. */
+type OrderBy<F extends Fields, Order> = {
+  readonly [K in SortKey<F>]?: "asc" | "desc";
+} & {
+  readonly [
+    K in Exclude<keyof Order, SortKey<F>>
+  ]: Problem<"Order by a field with one plain value, or by createdAt or updatedAt.">;
+};
+
 /** Checks each rule in its own form, so that an error points at the part that is wrong. */
 type CheckedRules<F extends Fields, Rules> = {
   readonly [Index in keyof Rules]: Rules[Index] extends { readonly when: unknown }
@@ -47,6 +62,8 @@ interface PrivateCollection extends DefinedCollection {
   readonly internal?: true;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
   readonly unique?: readonly UniqueRule[];
+  /** The order in which Studio opens the list, by one field. */
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
 }
 
 /** Drafts and published revisions, from the Content module. */
@@ -80,6 +97,12 @@ export function collection<
 >(
   definition: Definition & {
     readonly indexes?: Groups<Definition["fields"]>;
+    readonly orderBy?: Definition extends { readonly publishing: true }
+      ? never
+      : OrderBy<
+          Definition["fields"],
+          Definition extends { readonly orderBy: infer Order } ? Order : {}
+        >;
     readonly unique?: Definition extends { readonly unique: infer Rules }
       ? CheckedRules<Definition["fields"], Rules>
       : never;
