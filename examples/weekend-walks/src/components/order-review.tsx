@@ -4,7 +4,7 @@ import { audioMessages } from "../audio-messages";
 import type { Locale } from "../locale";
 import { formatMoney } from "../money";
 import { openPurchase } from "../purchase-log";
-import { confirmBasket } from "../purchases";
+import { cancelPayment, confirmBasket } from "../purchases";
 import type { Quote } from "../shop";
 import { shopMessages } from "../shop-messages";
 import { usePayment } from "../use-purchase";
@@ -25,6 +25,19 @@ export function OrderReview({ quoteId, quote, locale, onChange }: OrderReviewPro
   const t = shopMessages[locale];
   const { status, pay } = usePayment(locale);
   const [refused, setRefused] = useState(false);
+  const [cancelling, setCancelling] = useState<"idle" | "pending" | "failed">("idle");
+
+  function cancel() {
+    setCancelling("pending");
+    cancelPayment({ data: { quoteId } })
+      .then((purchase) => {
+        setCancelling(purchase?.status === "pending" ? "failed" : "idle");
+        // The buyer paid before the cancellation arrived, so show the receipt.
+        if (purchase?.status === "paid") confirm();
+        else if (purchase?.status !== "pending") onChange();
+      })
+      .catch(() => setCancelling("failed"));
+  }
 
   function confirm() {
     setRefused(false);
@@ -33,6 +46,7 @@ export function OrderReview({ quoteId, quote, locale, onChange }: OrderReviewPro
         openPurchase({ slot: `basket/${quoteId}`, kind: "basket", locale }, () => quoteId),
       send: ({ id }) => confirmBasket({ data: { quoteId: id } }),
       onRefused(refusal) {
+        if (refusal.status === "rejected") return onChange(audioMessages[locale].purchaseRefused);
         if (refusal.status !== "blocked") return setRefused(true);
         const { reason } = refusal;
         onChange(
@@ -90,6 +104,20 @@ export function OrderReview({ quoteId, quote, locale, onChange }: OrderReviewPro
           <p role="alert" className="mt-3 font-medium text-red-800">
             {audioMessages[locale][refused ? "purchaseRefused" : "purchaseUnanswered"]}
           </p>
+        )}
+        {cancelling === "failed" && (
+          <p role="alert" className="mt-3 font-medium text-red-800">
+            {t.cancelFailed}
+          </p>
+        )}
+        {!quote && (
+          <TextButton
+            pending={pending || cancelling === "pending"}
+            className="mt-2"
+            onClick={cancel}
+          >
+            {t.cancelPayment}
+          </TextButton>
         )}
         {quote && status !== "unanswered" && (
           <TextButton pending={pending} className="mt-2" onClick={() => onChange()}>

@@ -10,7 +10,9 @@ import * as Schema from "effect/Schema";
 export interface ShopServices {
   readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff"> | undefined;
   readonly orders?: Pick<ReturnType<typeof makeOrders>, "staff"> | undefined;
-  readonly payments?: Pick<ReturnType<typeof makePayments>, "refund" | "staff"> | undefined;
+  readonly payments?:
+    | Pick<ReturnType<typeof makePayments>, "refund" | "reconcile" | "staff">
+    | undefined;
   /** Absolute customer order page on the site's trusted origin. */
   readonly orderUrl?: string | undefined;
 }
@@ -139,6 +141,8 @@ export const routeShop = Effect.fnUntraced(function* (
         return yield* post(PaymentList, payments.staff.list);
       case "/payments/get":
         return yield* post(Orders.OrderByCheckout, payments.staff.get);
+      case "/payments/reconcile":
+        return yield* post(Orders.OrderByCheckout, payments.reconcile);
       case "/payments/refund":
         return yield* post(
           refund,

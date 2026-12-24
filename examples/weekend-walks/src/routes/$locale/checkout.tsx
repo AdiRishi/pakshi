@@ -52,6 +52,7 @@ function isFinished(shown: Shown) {
   return (
     shown.status === "missing" ||
     shown.status === "expired" ||
+    shown.status === "rejected" ||
     (shown.status === "paid" && shown.fulfilment === "fulfilled")
   );
 }
@@ -173,6 +174,8 @@ function describe(shown: Shown, { kind }: LoggedPurchase, locale: Locale): Descr
       return { title: t.checkingPayment, intro: t.checkingPaymentHint };
     case "expired":
       return { title: t.paymentExpired, intro: t.paymentExpiredHint, action: goBack };
+    case "rejected":
+      return { title: t.paymentRefused, intro: t.paymentExpiredHint, action: goBack };
     case "ready":
       return {
         title: t.paymentUnfinished,

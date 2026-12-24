@@ -75,7 +75,7 @@ switch (plan.status) {
 
 Only a `ready` result contains a quote. Checkout checks the cart again on acceptance. If the provider cannot charge for everything together, the site must obtain the buyer's agreement before splitting the cart into several payments.
 
-The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. If a site needs to hold stock while someone pays, that has to be an explicit reservation with its own expiry time.
+The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. Confirming it holds the goods and gift credit [until the payment closes](/capabilities/payments#close-an-unpaid-payment).
 
 ### Keep the cart when a guest signs in
 

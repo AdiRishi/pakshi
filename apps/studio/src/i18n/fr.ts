@@ -911,6 +911,7 @@ export const fr: typeof en = {
       pending: "En attente",
       paid: "Payé",
       expired: "Expiré",
+      rejected: "Refusé",
       refunding: "Remboursements en cours",
       refunded: "Remboursements complets ou partiels",
       failed: "Remboursements refusés",
@@ -919,7 +920,9 @@ export const fr: typeof en = {
       pending:
         "Paiement non confirmé. Attendez la réponse du prestataire avant de demander au client de payer à nouveau.",
       expired: "L'achat a pris fin sans paiement.",
-      fulfilment: "Paiement confirmé. Le traitement de l'achat est en attente.",
+      rejected: "Le prestataire de paiement a refusé d'ouvrir ce paiement. Rien n'a été débité.",
+      fulfilment:
+        "Paiement confirmé. Le traitement de l'achat est en attente. S'il n'avance pas, les articles sont peut-être épuisés. Réapprovisionnez-les ou remboursez le paiement.",
     },
   },
   store: {
