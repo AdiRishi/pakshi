@@ -56,3 +56,28 @@ await test("a deleted visitor's journals go, and their bookings stay without an 
     [deletedContact, "ida@example.com", deletedContact],
   );
 });
+
+await test("a record that cannot be removed fails the job instead of repeating it forever", async () => {
+  let calls = 0;
+  const records: Data = {
+    journals: {
+      list: async () => ({ items: [journal("harbour", "sam")], nextCursor: null }),
+      async delete() {
+        if (++calls > 5) throw new Error("Still asking");
+        return { status: "referenced" };
+      },
+    },
+    bookings: {
+      list: async () => ({ items: [booking("one", "sam")], nextCursor: null }),
+      update: async () => ({ status: "missing" }),
+    },
+  };
+  await assert.rejects(forgetVisitor(records, "sam"), /harbour.*referenced/u);
+  assert.equal(calls, 1);
+  const { journals: _, ...rest } = records;
+  const gone: Data = {
+    ...rest,
+    journals: { ...records.journals, list: async () => ({ items: [], nextCursor: null }) },
+  };
+  await forgetVisitor(gone, "sam");
+});
