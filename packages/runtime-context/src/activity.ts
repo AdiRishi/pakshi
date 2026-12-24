@@ -4,11 +4,11 @@ import {
   group,
   screen,
   staffOperation,
-  type Problem,
   type RuntimeModule,
 } from "@pakshi/runtime";
 import { migrations, type JobsRuntime } from "@repo/jobs";
 import { HealthProblem } from "@repo/studio-contract";
+import type * as Studio from "@repo/studio-contract/site";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -39,10 +39,11 @@ const JobReport = Schema.Struct({
   ),
 });
 
-const failedJobs = (count: number): Problem[] =>
+const failedJobs = (count: number): Studio.HealthProblem[] =>
   count
     ? [
         {
+          module: "jobs",
           for: "staff",
           message: {
             en: `Background jobs that failed: ${count}`,
@@ -59,8 +60,15 @@ export const activity = {
 } as const;
 
 /** Background jobs and everything else that needs a person. */
-export const jobsModule = (jobs: JobsRuntime, modules: () => LoadedModules): RuntimeModule =>
-  defineModule({
+export const jobsModule = (
+  jobs: JobsRuntime,
+  modules: () => LoadedModules,
+  hostProblems: Effect.Effect<readonly Studio.HealthProblem[], Error>,
+): RuntimeModule => {
+  const others = Effect.suspend(() =>
+    Effect.zipWith(hostProblems, checkHealth(modules()), (host, found) => [...host, ...found]),
+  );
+  return defineModule({
     name: "jobs",
     options: Schema.Struct({}),
     migrations,
@@ -89,18 +97,14 @@ export const jobsModule = (jobs: JobsRuntime, modules: () => LoadedModules): Run
               label: { en: "Jobs", fr: "Tâches" },
               permission: "read",
               // Every failed job counts, because staff see each one in the list.
-              badge: Effect.suspend(() => {
-                const others = new Map([...modules()].filter(([name]) => name !== "jobs"));
-                return Effect.zipWith(
-                  jobs.countFailed,
-                  checkHealth(others),
-                  (failed, { length }) => failed + length,
-                );
-              }),
+              badge: Effect.zipWith(
+                jobs.countFailed,
+                others,
+                (failed, { length }) => failed + length,
+              ),
             }),
           ]),
         ],
-        health: Effect.map(jobs.countFailed, failedJobs),
         staff: {
           health: staffOperation({
             permission: "read",
@@ -108,8 +112,8 @@ export const jobsModule = (jobs: JobsRuntime, modules: () => LoadedModules): Run
             output: Schema.Array(HealthProblem),
             run: Effect.fnUntraced(function* () {
               const { staff } = yield* Caller;
-              const problems = yield* checkHealth(modules());
-              return staff?.id === "operator" ? problems : problems.map(withoutSettings);
+              const found = [...failedJobs(yield* jobs.countFailed), ...(yield* others)];
+              return staff?.id === "operator" ? found : found.map(withoutSettings);
             }),
           }),
           list: staffOperation({
@@ -145,3 +149,4 @@ export const jobsModule = (jobs: JobsRuntime, modules: () => LoadedModules): Run
         },
       }),
   });
+};

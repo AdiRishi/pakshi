@@ -1,8 +1,11 @@
+import { HealthProblem } from "@repo/studio-contract";
+import * as Schema from "effect/Schema";
+
 export async function initializeReleases(db: D1Database) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS runtime_releases (
       id TEXT PRIMARY KEY, config TEXT NOT NULL, ran INTEGER NOT NULL DEFAULT 0,
-      settled INTEGER NOT NULL DEFAULT 0
+      settled INTEGER NOT NULL DEFAULT 0, problems TEXT
     ) STRICT`),
     db.prepare(`CREATE TABLE IF NOT EXISTS runtime_deployments (
       version TEXT PRIMARY KEY, number INTEGER NOT NULL, release TEXT NOT NULL,
@@ -21,7 +24,31 @@ export function markRan(db: D1Database, release: string) {
  * here, so if this comes late, the next check settles the release that has replaced it.
  */
 export function markSettled(db: D1Database, release: string) {
-  return db.prepare("UPDATE runtime_releases SET settled=(id=?)").bind(release).run();
+  return db
+    .prepare("UPDATE runtime_releases SET settled=(id=?), problems=NULL")
+    .bind(release)
+    .run();
+}
+
+const Problems = Schema.fromJsonString(Schema.Array(HealthProblem));
+const encodeProblems = Schema.encodeSync(Problems);
+const decodeProblems = Schema.decodeSync(Problems);
+
+/** Keeps why this release could not settle. Every minute tries again, so the same text is not saved twice. */
+export function saveProblems(db: D1Database, release: string, problems: typeof Problems.Type) {
+  return db
+    .prepare(`UPDATE runtime_releases SET problems=?2
+      WHERE id=?1 AND settled=0 AND problems IS NOT ?2`)
+    .bind(release, encodeProblems(problems))
+    .run();
+}
+
+export async function readProblems(db: D1Database, release: string) {
+  const saved = await db
+    .prepare("SELECT problems FROM runtime_releases WHERE id=?")
+    .bind(release)
+    .first<string | null>("problems");
+  return saved ? decodeProblems(saved) : [];
 }
 
 /** Whether visitors have ever seen this release. One that was only prepared does not count. */

@@ -6,9 +6,12 @@ import {
   tablePrefix,
 } from "@pakshi/runtime";
 import { settingPrefix, type JsonObject } from "@repo/protocol";
+import type { HealthProblem } from "@repo/studio-contract/site";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Scope from "effect/Scope";
 
 import { MigrationError, prepareMigrations } from "./migrations.ts";
@@ -185,24 +188,35 @@ export const prepareModules = Effect.fnUntraced(function* (
   yield* Effect.promise(() => d1.batch(queries));
 });
 
-function reasonOf(cause: Cause.Cause<Error>) {
+/** What keeps the live release from following all its rules. */
+export class Unsettled extends Data.TaggedError("Unsettled")<{
+  readonly problems: readonly HealthProblem[];
+  readonly message: string;
+}> {}
+
+/** Staff can change the records that a module refuses. Any other failure is for the operator. */
+function problemOf(module: string, cause: Cause.Cause<Error>) {
   const error = Cause.squash(cause);
-  return error instanceof Error ? error.message : String(error);
+  return {
+    module,
+    for: Predicate.isTagged(error, "InvalidRelease") ? "staff" : "operator",
+    message: error instanceof Error ? error.message : String(error),
+  } as const;
 }
 
 /** Lets each module remove what this release does not need. One failure does not stop the others. */
 export const settleModules = Effect.fnUntraced(function* (modules: LoadedModules) {
-  const problems: string[] = [];
+  const problems: ReturnType<typeof problemOf>[] = [];
   for (const [name, { handlers }] of modules)
     if (handlers.settle)
       // A module can also fail in ways that its types don't show.
       yield* Effect.suspend(handlers.settle).pipe(
-        Effect.catchCause((cause) =>
-          Effect.sync(() => problems.push(`${name}: ${reasonOf(cause)}`)),
-        ),
+        Effect.catchCause((cause) => Effect.sync(() => problems.push(problemOf(name, cause)))),
       );
-  if (problems.length)
-    return yield* Effect.fail(
-      new Error(`The live release does not follow all its rules yet. ${problems.join(" ")}`),
-    );
+  if (!problems.length) return;
+  const reasons = problems.map(({ module, message }) => `${module}: ${message}`);
+  return yield* new Unsettled({
+    problems,
+    message: `The live release does not follow all its rules yet. ${reasons.join(" ")}`,
+  });
 });

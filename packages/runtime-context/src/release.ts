@@ -9,6 +9,7 @@ import {
 import { makeJobs, type JobQueue, type OwnedSchedule, type QueuedJob } from "@repo/jobs";
 import type { Credentials, Json, JsonObject, ModuleCall } from "@repo/protocol";
 import { SiteOptions } from "@repo/site-callbacks";
+import type { HealthProblem } from "@repo/studio-contract/site";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -57,6 +58,8 @@ export interface ReleaseOptions {
   readonly modules: readonly ModuleEntry[];
   /** Modules that the host adds, such as workflows. Studio lists them after the site's. */
   readonly hostModules?: readonly ModuleEntry[];
+  /** What the host knows of this release that needs a person. */
+  readonly problems?: Effect.Effect<readonly HealthProblem[], Error>;
 }
 
 type Visit = Omit<Arrival, "credentials" | "staff">;
@@ -98,6 +101,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     secrets,
     site,
     hostModules = [],
+    problems = Effect.succeed([]),
   } = options;
   const database = openDatabase(db);
   const jobs = makeJobs({
@@ -122,7 +126,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
   });
   const loaded: LoadedRelease = yield* loadModules(
     [
-      entry(jobsModule(jobs, () => loaded.modules)),
+      entry(jobsModule(jobs, () => loaded.modules, problems)),
       entry(teamModule),
       entry(
         studioModule(
