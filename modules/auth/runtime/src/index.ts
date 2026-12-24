@@ -24,13 +24,16 @@ interface AuthOptions {
   readonly secret: string;
   readonly config: AuthConfig;
   readonly send: (email: SignInEmail) => Promise<void>;
+  readonly waitUntil: (promise: Promise<unknown>) => void;
 }
 
 const recentSignInSeconds = 10 * 60;
 
+const resetPath = "/email-otp/request-password-reset";
+
 const recipientLimits = new Map([
   ["/email-otp/send-verification-otp", { action: "code", window: 300, max: 3 }],
-  ["/email-otp/request-password-reset", { action: "code", window: 300, max: 3 }],
+  [resetPath, { action: "code", window: 300, max: 3 }],
   ["/sign-in/email", { action: "password", window: 300, max: 10 }],
 ]);
 
@@ -55,13 +58,20 @@ function secondFactor(issuer: string) {
   };
 }
 
-function protections(db: D1Database) {
+function protections(db: D1Database, sendReset: (email: string, headers?: Headers) => void) {
   return {
     id: "pakshi",
     hooks: {
       before: [
         {
-          matcher: ({ path = "" }) => recipientLimits.has(path),
+          matcher: ({ path = "" }) => path === "/email-otp/send-verification-otp",
+          handler: createAuthMiddleware(async ({ body }) => {
+            if (body?.type !== "sign-in")
+              throw new APIError("BAD_REQUEST", { code: "INVALID_TYPE", message: "Invalid type" });
+          }),
+        },
+        {
+          matcher: ({ path = "", request }) => request !== undefined && recipientLimits.has(path),
           handler: createAuthMiddleware(async ({ path, body }) => {
             const limit = recipientLimits.get(path);
             if (!limit) return;
@@ -80,6 +90,14 @@ function protections(db: D1Database) {
           }),
         },
         {
+          // Answer before looking for the account, so neither the reply nor its timing reveals one.
+          matcher: ({ path, request }) => request !== undefined && path === resetPath,
+          handler: createAuthMiddleware(async ({ body, headers, json }) => {
+            sendReset(String(body?.email), headers);
+            return json({ success: true });
+          }),
+        },
+        {
           // Without a password, these change or reveal the second factor on a session alone.
           matcher: ({ path = "" }) =>
             path.startsWith("/two-factor/") && !path.startsWith("/two-factor/verify-"),
@@ -90,7 +108,7 @@ function protections(db: D1Database) {
   } satisfies BetterAuthPlugin;
 }
 
-export function makeAuth({ config, send, ...directory }: AuthOptions) {
+export function makeAuth({ config, send, waitUntil, ...directory }: AuthOptions) {
   const { db, secret } = directory;
   const canonical = new URL(directory.origin);
   const settings = options("site", directory);
@@ -103,7 +121,7 @@ export function makeAuth({ config, send, ...directory }: AuthOptions) {
       baseURL: origin,
       basePath: "/__pakshi/auth",
       logger: { disabled: true },
-      disabledPaths: ["/forget-password/email-otp"],
+      disabledPaths: ["/email-otp/verify-email", "/forget-password/email-otp", "/verify-password"],
       session: { ...settings.session, freshAge: recentSignInSeconds },
       emailAndPassword: { ...passwordPolicy, disableSignUp: true },
       advanced: {
@@ -116,7 +134,10 @@ export function makeAuth({ config, send, ...directory }: AuthOptions) {
         customRules: { "/get-session": false },
       },
       plugins: [
-        protections(db),
+        protections(db, (email, headers) => {
+          const { api } = signIn(origin);
+          waitUntil(api.requestPasswordResetEmailOTP({ body: { email }, headers }));
+        }),
         emailOTP({
           expiresIn: codeLifetimeSeconds,
           rateLimit: { window: 60, max: 10 },

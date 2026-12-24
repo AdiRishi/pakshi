@@ -28,6 +28,7 @@ const settings: Settings = {
   secret: crypto.randomUUID(),
   config: { id: "auth" },
   send: async () => {},
+  waitUntil: () => {},
 };
 
 beforeEach(() => makeAuth(settings).initialize());
@@ -44,9 +45,11 @@ interface Session {
 /** A browser that keeps cookies, on its own network address. */
 function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
   const inbox: SignInEmail[] = [];
+  let background: Promise<unknown> = Promise.resolve();
   const auth = makeAuth({
     ...settings,
     send: async (message) => void inbox.push(message),
+    waitUntil: (work) => void (background = work),
     ...options,
   });
   const host = options.origin ?? origin;
@@ -74,8 +77,18 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
     return response;
   }
 
-  async function requestCode(type = "sign-in", to = email) {
-    const response = await send("/email-otp/send-verification-otp", { email: to, type });
+  async function requestCode(to = email) {
+    const body = { email: to, type: "sign-in" };
+    return emailedCode(await send("/email-otp/send-verification-otp", body));
+  }
+
+  async function requestResetCode() {
+    const response = await send("/email-otp/request-password-reset", { email });
+    await background;
+    return emailedCode(response);
+  }
+
+  function emailedCode(response: Response) {
     assert.equal(response.status, 200);
     const code = /\d{6}/u.exec(inbox.at(-1)?.text ?? "")?.[0];
     assert(code);
@@ -96,7 +109,7 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
   }
 
   async function setPassword(value = password) {
-    const otp = await requestCode("forget-password");
+    const otp = await requestResetCode();
     const response = await send("/email-otp/reset-password", { email, otp, password: value });
     assert.equal(response.status, 200);
   }
@@ -120,6 +133,7 @@ function browser(options: Partial<Settings> = {}, address = "192.0.2.1") {
     cookie,
     send,
     requestCode,
+    requestResetCode,
     signInWithCode,
     signInWithPassword,
     currentUser,
@@ -193,9 +207,50 @@ it("reports a failed delivery without provider details and lets the visitor retr
   await browser().signIn();
 });
 
+it("answers a reset request before it looks for the account", async () => {
+  await browser().signIn();
+  const emailed: string[] = [];
+  const work: Promise<unknown>[] = [];
+  const visitor = browser({
+    waitUntil: (task) => void work.push(task),
+    send: async ({ to }) => {
+      emailed.push(to);
+      throw new Error("The provider is down.");
+    },
+  });
+  for (const [to, expected] of [
+    [email, [email]],
+    ["stranger@walks.example", []],
+  ] as const) {
+    const { promise: replied, resolve } = Promise.withResolvers<void>();
+    beforeQuery(/site_(?:user|verification)/u, () => replied);
+    const response = await visitor.send("/email-otp/request-password-reset", { email: to });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(emailed).toEqual([]);
+    resolve();
+    await Promise.all(work);
+    expect(emailed.splice(0)).toEqual(expected);
+  }
+});
+
+it("serves none of the code types and password checks that sign-in does not use", async () => {
+  const visitor = browser();
+  await visitor.signIn();
+  visitor.inbox.length = 0;
+  for (const type of ["forget-password", "email-verification", "change-email"]) {
+    const body = { email, type };
+    expect((await visitor.send("/email-otp/send-verification-otp", body)).status).toBe(400);
+  }
+  expect(visitor.inbox).toEqual([]);
+  for (const path of ["/email-otp/verify-email", "/verify-password"]) {
+    expect((await visitor.send(path, { email, otp: "123456", password })).status).toBe(404);
+  }
+});
+
 it("lets a visitor request a code while someone else floods made-up addresses", async () => {
   const requests = Array.from({ length: 60 }, (_, index) =>
-    browser({}, `198.51.100.${index}`).requestCode("sign-in", `made-up-${index}@walks.example`),
+    browser({}, `198.51.100.${index}`).requestCode(`made-up-${index}@walks.example`),
   );
   await Promise.all(requests);
   const flooder = browser();
@@ -329,7 +384,7 @@ it("keeps staff and visitor accounts separate for the same email in one database
 it("keeps codes for one purpose from working for another", async () => {
   const visitor = browser();
   await visitor.signIn();
-  const reset = await visitor.requestCode("forget-password");
+  const reset = await visitor.requestResetCode();
   expect((await browser().signInWithCode(reset)).status).toBe(400);
   const code = await visitor.requestCode();
   const response = await visitor.send("/email-otp/reset-password", { email, otp: code, password });
@@ -355,25 +410,21 @@ it("revokes every session when a password changes and accepts only the new one",
   expect(await other.currentUser()).toBeNull();
 });
 
-it("rejects a password that a reset replaced while the visitor was signing in", async () => {
-  const visitor = browser();
-  await visitor.signIn();
-  await visitor.setPassword();
-  const { code } = await visitor.enroll({ password });
-  wait(5 * minute);
-  const late = browser();
+const sessionWrite = /insert into "site_session"/iu;
+
+// Pause at a D1 query so another operation overlaps Better Auth's real flow.
+function beforeQuery(pattern: RegExp, overlap: () => Promise<void>) {
   const prepare = env.DB.prepare.bind(env.DB);
-  // Pause at the session write, after Better Auth has checked the old password.
   const pause = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
     const statement = prepare(sql);
-    if (!/insert into "site_session"/iu.test(sql)) return statement;
+    if (!pattern.test(sql)) return statement;
     pause.mockRestore();
     const bind = statement.bind.bind(statement);
     statement.bind = (...values) => {
       const bound = bind(...values);
       const all = bound.all.bind(bound);
       bound.all = async () => {
-        await browser({}, "203.0.113.9").setPassword(replacement);
+        await overlap();
         return all();
       };
       return bound;
@@ -381,6 +432,17 @@ it("rejects a password that a reset replaced while the visitor was signing in", 
     return statement;
   });
   onTestFinished(() => pause.mockRestore());
+}
+
+it("rejects a password that a reset replaced while the visitor was signing in", async () => {
+  const visitor = browser();
+  await visitor.signIn();
+  await visitor.setPassword();
+  await visitor.signInWithPassword();
+  const { code } = await visitor.enroll({ password });
+  wait(5 * minute);
+  const late = browser();
+  beforeQuery(sessionWrite, () => browser({}, "203.0.113.9").setPassword(replacement));
   expect((await late.signInWithPassword()).status).toBe(401);
   expect((await late.send("/two-factor/verify-totp", { code: await code() })).status).toBe(401);
   expect(await late.currentUser()).toBeNull();
@@ -392,6 +454,7 @@ it.each(["emailed code", "password"])(
     const visitor = browser();
     const user = await visitor.signIn();
     await visitor.setPassword();
+    await visitor.signInWithPassword();
     const factor = await visitor.enroll({ password });
     const other = browser();
     const first =

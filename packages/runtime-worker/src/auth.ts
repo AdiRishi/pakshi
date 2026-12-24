@@ -1,5 +1,6 @@
 import { codeLifetimeSeconds, makeAuth, type SignInEmail } from "@pakshi/auth-runtime";
 import type { StaffBindings } from "@repo/staff-api";
+import { waitUntil } from "cloudflare:workers";
 
 export interface AuthBindings extends StaffBindings {
   readonly SITE_AUTH_SECRET?: string;
@@ -56,6 +57,7 @@ export function siteAuth(env: AuthBindings) {
     origin,
     secret,
     send: mailbox?.send ?? sender(env.AUTH_EMAIL, env.AUTH_EMAIL_FROM),
+    waitUntil,
   });
   return { auth, mailbox };
 }

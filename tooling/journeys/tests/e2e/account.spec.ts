@@ -117,12 +117,14 @@ async function prepareAuthenticator(page: Page, run: Awaited<ReturnType<typeof l
   const email = "river@example.com";
   const password = crypto.randomUUID();
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  let previous: string | undefined;
   async function confirmEmail(label: string) {
     await click("Email me a code");
     const field = page.getByLabel(label, { exact: true });
     await expect(field).toBeVisible();
-    const message = await verificationEmail(staff, email);
-    await field.fill(message.code);
+    const { code } = await verificationEmail(staff, email, previous);
+    previous = code;
+    await field.fill(code);
   }
   await page.goto(new URL("/en/account", site).href);
   await page.getByLabel("Your email").fill(email);

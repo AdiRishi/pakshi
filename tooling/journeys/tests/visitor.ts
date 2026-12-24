@@ -11,13 +11,21 @@ const mailbox = Schema.decodeUnknownSync(
   }),
 );
 
-export async function verificationEmail(staff: APIRequestContext, email: string) {
-  const response = await authenticatedResponse(staff.get("/test-auth-inbox"));
-  const { messages } = mailbox(await response.json());
-  const message = messages.find((item) => item.email === email);
-  const code = message?.text.match(/\d{6}/u)?.[0];
-  if (!message || !code) throw new Error("Missing verification message.");
-  return { ...message, code };
+/** Waits for a code newer than `previous`, because reset emails are sent after the reply. */
+export async function verificationEmail(
+  staff: APIRequestContext,
+  email: string,
+  previous?: string,
+) {
+  async function latest() {
+    const response = await authenticatedResponse(staff.get("/test-auth-inbox"));
+    const message = mailbox(await response.json()).messages.find((item) => item.email === email);
+    return message && { ...message, code: message.text.match(/\d{6}/u)?.[0] };
+  }
+  await expect.poll(async () => (await latest())?.code ?? previous).not.toBe(previous);
+  const message = await latest();
+  if (!message?.code) throw new Error("Missing verification message.");
+  return { ...message, code: message.code };
 }
 
 export async function signInVisitor(page: Page, staff: APIRequestContext, email: string) {
