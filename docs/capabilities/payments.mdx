@@ -78,7 +78,11 @@ Each provider needs its own way to find a session, and one provider's rules can 
   A provider that no longer remembers a key may still have taken the money. Payments retains the attempt until the adapter or an authorised operator can establish its outcome. The same applies [after a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
 </Callout>
 
-An adapter returns `rejected` only when the provider evaluated the request and created nothing. Every other error leaves the outcome unknown. A refused retry isn't enough, because the provider can refuse it when the first request worked. Razorpay does this for refunds, so the adapter looks for a refund with the same reference before it returns `rejected`. A refused refund is `failed`, and staff can try again.
+An adapter returns `rejected` only when the provider evaluated the request and created nothing. Every other error leaves the outcome unknown. A refused retry isn't enough, because the provider can refuse it when the first request worked. Razorpay does this for refunds, so the adapter looks for a refund with the same reference before it returns `rejected`.
+
+Stripe is the exception for refunds. It can forget the key after 24 hours, so the adapter then looks for the refund in Stripe's list. If the refund isn't there, the adapter returns `rejected` so that staff aren't blocked for good. That isn't proof. Stripe can [add a refund later](https://docs.stripe.com/error-low-level.md#post-requests) while it recovers from a fault.
+
+A refused refund is `failed`. If the provider gave no refund ID, the refund may still have gone through. Studio marks it **Not confirmed** and tells staff to check the provider's dashboard before they send another. If the refund does appear, Pakshi records it.
 
 ## Close an unpaid payment
 
@@ -92,6 +96,7 @@ The Runtime closes the session when the time runs out. A buyer who returns to th
 | The bank rejected a payment that takes days to settle, such as a direct debit. | The checkout becomes `expired` in the same way. |
 | The buyer has already paid. | The purchase completes. |
 | A charge is in flight, or the provider doesn't answer. | The checkout stays `pending` with its holds. The Runtime asks again later. |
+| The module that holds the goods is switched off. | The checkout stays `pending` with its holds until the module is back. |
 
 If the first reply was lost, no buyer ever received the payment link. The Runtime closes that checkout without asking the provider.
 

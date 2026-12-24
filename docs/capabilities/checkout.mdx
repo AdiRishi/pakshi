@@ -18,7 +18,7 @@ A site can sell from two places. Both use the same payment, fulfilment, tax and 
 | Stock | None | Counted, and held while the buyer pays |
 | Bought | One at a time, from a button | In a cart, with discounts and gift cards |
 | Can sell | Access, a prepaid pass, or one item to collect | Access, or goods to collect or post |
-| Needs | Access, Subscriptions or Orders, depending on what it sells | Commerce and Orders, plus Access for recordings |
+| Needs | Access or Orders, or Access and Subscriptions for a pass | Commerce and Orders, plus Access for recordings |
 
 Choose an offer when the price rarely changes and there is nothing to count. A membership site can sell a recording and a pass with Auth, Payments, Access and Subscriptions alone. Choose a product when staff set the price, when you can run out, or when buyers want several things at once.
 
@@ -58,12 +58,14 @@ export const offers = {
 export const tax = { mode: "inclusive", rates: { standard: 2000, zero: 0 } } as const
 ```
 
-Pass both to `checkout({ offers, tax })`. A tax class without a rate is a type error. The build also checks that the site enables the module each offer needs, and names the offer and the module if one is missing.
+Pass both to `checkout({ offers, tax })`. A tax class without a rate is a type error. The build also checks that the site enables every module each offer needs. If one is missing, the message names the offer, the module and its package.
 
-| Offer | Input specific to this offer | What the customer receives | Module |
+End both constants with `as const`, and don't annotate them with a type such as `Record<string, Offer>`. An annotation hides which offer needs a `recipient`, so the compiler stops checking it.
+
+| Offer | Input specific to this offer | What the customer receives | Modules |
 | --- | --- | --- | --- |
-| `harbour-audio` | Verified recipient | Access to Harbour Loop | Access |
-| `library-monthly` | Verified subscriber | Access to the library for each paid period | Subscriptions |
+| `harbour-audio` | Verified recipient | Access to Harbour Loop | Auth and Access |
+| `library-monthly` | Verified subscriber | Access to the library for each paid period | Auth, Access and Subscriptions |
 | `printed-map` | None, and guests can order | An order to collect at the meeting point | Orders |
 
 The club sells audio directly to the signed-in listener. Another site could let a buyer purchase access for a different recipient. Enabling Auth leaves guest orders available for the map.
@@ -214,7 +216,7 @@ Pakshi has no built-in tax tables.
 
 A refund of the whole charge reverses the purchase. A smaller refund changes no access or stock. [Refunds and disputes that start at the provider](/capabilities/payments#refunds-and-disputes-outside-pakshi) follow the same rule.
 
-The [rest of the policy remains open](/decisions#what-still-needs-designing). Decide these points before a site [accepts real payments](/contributing/verification#before-accepting-live-payments).
+The [refund policy remains open](/decisions#what-still-needs-designing). Before a site [accepts real payments](/contributing/verification#before-accepting-live-payments), check its tax rules for the markets and products it supports, and decide these points.
 
 - **Returns.** How long a buyer has to return goods, who pays the return postage, and when the original postage goes back too. Staff choose the refund amount today.
 - **Digital goods.** Whether a buyer can still get a refund after opening a recording or using part of a pass.

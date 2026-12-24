@@ -14,10 +14,12 @@
 "@pakshi/cli": minor
 ---
 
-An offer and a basket now go through the same quote, payment, tax, fulfilment and refund code. Each offer needs a `taxClass`, and `checkout({ offers, tax })` sets the rates. A site gets tables only for the modules it enables. If an offer needs a missing module, the build names both.
+An offer and a basket now go through the same quote, payment, tax, fulfilment and refund code. Each offer needs a `taxClass`, and `checkout({ offers, tax })` sets the rates. A site gets tables only for the modules it enables. If an offer needs a missing module, the build names the offer, the module and its package.
 
-`checkout.paid` handlers receive `items`, a list of offer keys and variant IDs with quantities, in place of `offer`. One line can hold only one of each recording.
+`checkout.paid` handlers receive `items` in place of `offer`. Each item is `{ offer, quantity }` for an offer or `{ variantId, quantity }` for a product. One line can hold only one of each recording.
 
 On a Commerce quote, read `taxMode` and `taxRevision` in place of `taxRule`. Hosts import `makeCheckout` from `@pakshi/payments-runtime` and pass in the modules they enable.
 
-Staff can ask again for a refund that Stripe never received.
+A refund that Stripe has no record of after 24 hours no longer stays pending. Studio marks any refund without a provider ID as not confirmed and asks staff to check the provider's dashboard before they send another.
+
+A buyer who pays twice for the same month of a pass no longer gets it twice. The second payment stays paid and undelivered, so staff can refund it. Goods held or returned while Commerce is switched off go back into stock when it returns. `StaffPayment` includes `tax` and `taxMode`.

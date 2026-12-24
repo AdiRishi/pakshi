@@ -24,9 +24,9 @@ const offers = {
 		taxClass: "standard",
 		fulfilment: personalAccess("harbour-loop"),
 	},
-}
+} as const
 
-const tax = { mode: "inclusive", rates: { standard: 2000 } }
+const tax = { mode: "inclusive", rates: { standard: 2000 } } as const
 
 const modules = {
 	...existingModules,
@@ -108,6 +108,8 @@ on("checkout.paid", async ({ checkout, site }) => {
 	}
 })
 ```
+
+`checkout.items` says what was sold. An offer from the site's code appears as `{ offer: "harbour-audio", quantity: 1 }`, and a product from the shop as `{ variantId: "recording", quantity: 1 }`. `checkout.resources` lists what the recipient can now open, however they bought it.
 
 The player can open as soon as Access grants the recording. Suppose the handler creates the journal but its reply gets lost. By the time Pakshi retries, the walker has checked off two stops. `createIfAbsent` finds the journal under the listener and the walk, and preserves both entries. A second purchase of the same walk keeps them too. [Jobs and workflows](/architecture/execution#follow-one-delivery) follows that retry through the two Workers.
 

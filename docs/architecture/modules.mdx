@@ -54,10 +54,10 @@ The [audio walk](/audio-walks) combines Payments and Access. The club uses Auth 
 
 Payments accepts a quote and does not care who priced it. An offer in the site's code becomes a quote with one line. Commerce prices a cart. Both use the same payment, tax, fulfilment and refund code, so a site can [choose per item](/capabilities/checkout#choose-an-offer-or-a-product).
 
-If an offer needs a module the site has not enabled, the build stops with the fix.
+If an offer needs modules the site has not enabled, the build stops and names them all.
 
 ```text title="Missing module"
-The offer "harbour-audio" grants access. Enable Access with @pakshi/access.
+The offer "harbour-audio" grants access. Enable Auth with @pakshi/auth and Access with @pakshi/access.
 ```
 
 ## What a module contains
