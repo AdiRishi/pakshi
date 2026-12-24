@@ -2,6 +2,7 @@ import { Media } from "@pakshi/media-service";
 import {
   defineModule,
   operation,
+  screen,
   staffOperation,
   staffRequest,
   type RequestHandler,
@@ -44,8 +45,20 @@ export default defineModule({
     UNION ALL SELECT media_assets.id || '/' || (copy.value ->> 'size')
     FROM media_assets, json_each(variants) AS copy WHERE status = 'ready'`,
   permissions: {
-    browse: { label: "See the image library" },
-    manage: { label: "Upload and organise images" },
+    browse: {
+      label: { en: "See images", fr: "Voir les images" },
+      help: {
+        en: "Look through the image library. Editing content includes this.",
+        fr: "Parcourir la bibliothèque d'images. La modification du contenu l'inclut.",
+      },
+    },
+    manage: {
+      label: { en: "Manage images", fr: "Gérer les images" },
+      help: {
+        en: "Upload images, describe them and archive them.",
+        fr: "Importer, décrire et archiver des images.",
+      },
+    },
   },
   layer: () =>
     Layer.effect(
@@ -73,6 +86,7 @@ export default defineModule({
           runInPreviews: true,
         },
       ],
+      studio: [screen("/images", { label: "Images", icon: "images", permission: browse })],
       staff: {
         list: staffOperation({
           permission: browse,
