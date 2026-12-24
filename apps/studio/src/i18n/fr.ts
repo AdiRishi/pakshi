@@ -845,6 +845,7 @@ export const fr: typeof en = {
         unconfirmed: "Non confirmé",
       },
       check: "Vérifiez ce remboursement",
+      unconfirmedLabel: "Remboursement non confirmé",
       unconfirmed:
         "Le prestataire de paiement a refusé ce remboursement ou n'en a aucune trace. Vérifiez le paiement dans son tableau de bord avant de rembourser à nouveau, car le remboursement a peut-être abouti.",
       dispute: {

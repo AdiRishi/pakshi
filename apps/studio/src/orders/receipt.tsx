@@ -7,7 +7,7 @@ import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { desktop } from "../inbox/inbox-data.ts";
 import { formatMoney } from "../money.ts";
-import { refundFailure, saleTotals, type Sale } from "./refunds.ts";
+import { refundWarnings, saleTotals, type Sale } from "./refunds.ts";
 
 interface HeaderProps {
   title: string;
@@ -90,7 +90,7 @@ export function Totals({ sale, children }: { sale: Sale; children?: ReactNode })
   );
 }
 
-export function RefundProgress({ sale }: { sale: Sale }) {
+function RefundStatus({ sale }: { sale: Sale }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const { balance, currency } = sale;
@@ -110,13 +110,26 @@ export function RefundProgress({ sale }: { sale: Sale }) {
         {t("orders.refund.applying")}
       </output>
     );
-  const failure = refundFailure(balance);
-  if (failure) return <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t(failure)}</p>;
   if (balance.overturned)
     return (
       <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t("orders.refund.overturned")}</p>
     );
   return null;
+}
+
+export function RefundProgress({ sale }: { sale: Sale }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <RefundStatus sale={sale} />
+      {sale.balance &&
+        refundWarnings(sale.balance).map((warning) => (
+          <p key={warning} className="bg-beak-wash rounded-xl p-4 text-pretty">
+            {t(warning)}
+          </p>
+        ))}
+    </>
+  );
 }
 
 export function RefundLabel({ balance, currency }: { balance: RefundBalance; currency: string }) {
@@ -127,6 +140,7 @@ export function RefundLabel({ balance, currency }: { balance: RefundBalance; cur
     if (balance.disputed) return t("orders.refund.dispute.pending");
     if (balance.pending) return t("orders.refund.pending", { amount: money(balance.pending) });
     if (balance.applying) return t("orders.refund.updating");
+    if (balance.unconfirmed) return t("orders.refund.unconfirmedLabel");
     if (balance.failed) return t("orders.refund.failed");
     if (balance.overturned) return t("orders.refund.dispute.overturned");
     if (balance.full) return t("orders.refundedFull");

@@ -110,7 +110,10 @@ export interface RefundBalance {
   readonly overturned: boolean;
   /** Includes a confirmed reversal of a zero-due sale. */
   readonly full: boolean;
+  /** The latest refund failed. */
   readonly failed: boolean;
+  /** A failed refund has no provider ID, so the provider may still have made it. */
+  readonly unconfirmed: boolean;
 }
 
 export interface RefundHistory extends RefundBalance {

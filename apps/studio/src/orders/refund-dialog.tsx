@@ -11,7 +11,7 @@ import { toasts } from "../components/toasts.tsx";
 import { UnitField } from "../components/unit-field.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney, moneyInput, parseMoney } from "../money.ts";
-import { refundFailure, saleTotals, suggestedRefund, type Sale } from "./refunds.ts";
+import { saleTotals, suggestedRefund, type Sale } from "./refunds.ts";
 import { beforeHandover } from "./workflow.ts";
 
 interface RefundDialogProps {
@@ -61,7 +61,7 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   });
 
   const declined = refund.data?.status === "failed";
-  const failure = (balance && refundFailure(balance)) ?? "orders.refund.unconfirmed";
+  const unconfirmed = !balance || balance.unconfirmed;
   if (declined || !reviewedKey || balance?.nextKey !== reviewedKey) {
     return (
       <Dialog
@@ -69,11 +69,17 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
         title={t(
           !declined
             ? "orders.refund.changed"
-            : failure === "orders.refund.unconfirmed"
+            : unconfirmed
               ? "orders.refund.check"
               : "orders.refund.failed",
         )}
-        description={t(declined ? failure : "orders.refund.review")}
+        description={t(
+          !declined
+            ? "orders.refund.review"
+            : unconfirmed
+              ? "orders.refund.unconfirmed"
+              : "orders.refund.problem.failed",
+        )}
         onClose={onClose}
       >
         <DialogActions>
@@ -130,7 +136,7 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
           error={checked ? problem : undefined}
         />
       )}
-      {balance && refundFailure(balance) === "orders.refund.unconfirmed" && (
+      {unconfirmed && (
         <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
           {t("orders.refund.unconfirmed")}
         </p>

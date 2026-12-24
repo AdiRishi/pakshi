@@ -76,8 +76,11 @@ function balance({ attempts, terms }: Row) {
     }
     overturned ||= attempt.kind === "dispute" && attempt.status === "failed" && attempt.applied;
   }
-  const failed = attempts.findLast(({ kind }) => kind === "refund")?.status === "failed";
-  return { refunded, pending, applying, disputed, overturned: overturned && !full, full, failed };
+  const refunds = attempts.filter(({ kind }) => kind === "refund");
+  const failed = refunds.at(-1)?.status === "failed";
+  const unconfirmed = refunds.some(({ status, refundId }) => status === "failed" && !refundId);
+  overturned &&= !full;
+  return { refunded, pending, applying, disputed, overturned, full, failed, unconfirmed };
 }
 
 function history(row: Row) {

@@ -823,6 +823,7 @@ export const en = {
         unconfirmed: "Not confirmed",
       },
       check: "Check this refund",
+      unconfirmedLabel: "Refund not confirmed",
       unconfirmed:
         "The payment provider refused this refund or has no record of it. Check the payment in the provider's dashboard before you refund again, because the refund may still have gone through.",
       dispute: {

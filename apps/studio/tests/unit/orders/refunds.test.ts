@@ -1,7 +1,7 @@
 import type { RefundHistory } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { refundFailure, saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
+import { refundWarnings, saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
 
 const balance: RefundHistory = {
   applying: false,
@@ -9,6 +9,7 @@ const balance: RefundHistory = {
   overturned: false,
   attempts: [],
   failed: false,
+  unconfirmed: false,
   full: false,
   nextKey: "first",
   pending: 0,
@@ -190,18 +191,24 @@ it("suggests the rest of the charge once everything in the order came back", () 
   );
 });
 
-it("sends staff to the provider's dashboard unless the provider confirmed that a refund failed", () => {
+it("keeps warning about a refund the provider never confirmed, whatever happened since", () => {
   const failed = { kind: "refund", amount: 400, createdAt: 100, status: "failed" } as const;
-  const told = (refundId: string | null, applied: boolean) =>
-    refundFailure({ ...balance, failed: true, attempts: [{ ...failed, refundId, applied }] });
-  expect(told(null, false)).toBe("orders.refund.unconfirmed");
-  expect(told("re_1", false)).toBe("orders.refund.problem.failed");
-  expect(told("re_1", true)).toBe("orders.refund.sentBack");
-  const retried = { ...failed, refundId: "re_2", status: "succeeded", applied: true } as const;
-  expect(
-    refundFailure({
+  const unconfirmed = { ...failed, refundId: null, applied: false };
+  const declined = { ...failed, refundId: "re_1", applied: false };
+  const sentBack = { ...failed, refundId: "re_2", applied: true };
+  const paid = { ...failed, refundId: "re_3", status: "succeeded", applied: true } as const;
+  const told = (...attempts: RefundHistory["attempts"][number][]) =>
+    refundWarnings({
       ...balance,
-      attempts: [{ ...failed, refundId: null, applied: false }, retried],
-    }),
-  ).toBeUndefined();
+      attempts,
+      unconfirmed: attempts.includes(unconfirmed),
+    });
+  expect(told(unconfirmed)).toEqual(["orders.refund.unconfirmed"]);
+  expect(told(unconfirmed, paid)).toEqual(["orders.refund.unconfirmed"]);
+  expect(told(unconfirmed, sentBack)).toEqual([
+    "orders.refund.unconfirmed",
+    "orders.refund.sentBack",
+  ]);
+  expect(told(declined)).toEqual(["orders.refund.problem.failed"]);
+  expect(told(declined, paid)).toEqual([]);
 });
