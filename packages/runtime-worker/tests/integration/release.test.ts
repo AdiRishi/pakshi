@@ -268,8 +268,11 @@ async function writeBoth({ staff, form }: Awaited<ReturnType<typeof launch>>, va
   assert(saved.status === "saved");
   const { id, locale, version } = saved.draft;
   const decision = { ...(await form()), id, locale, version };
-  const visit = { collection: "visits", key: crypto.randomUUID(), values };
-  for (const change of [staff("/api/content/publish", decision), staff("/api/data/create", visit)])
+  const visit = { key: crypto.randomUUID(), values };
+  for (const change of [
+    staff("/api/content/publish", decision),
+    staff("/api/data/visits.create", visit),
+  ])
     expect(await (await change).json()).toMatchObject({ status: "saved" });
 }
 
@@ -314,7 +317,7 @@ it("shows a new default from the start, and keeps it when a later release change
   await club.deploy(both({}), 2);
   await writeBoth(club, {});
   const shown = async (deployment: string) => {
-    const visits = await (await club.staff("/api/data/list", { collection: "visits" })).json();
+    const visits = await (await club.staff("/api/data/visits.list", {})).json();
     const { items } = await club.client(deployment).contentList("walks", {});
     return [visits, { items: items.map(({ data }) => data) }];
   };
@@ -346,7 +349,7 @@ it("finds an entry by its default title before that is stored", async () => {
   const { id, locale, version } = saved.draft;
   await staff("/api/content/publish", { ...(await form()), id, locale, version });
   await deploy(club({ level, title: { ...title, default: "Untitled" } }), 3);
-  const search = await staff("/api/data/entries", { collection: "walks", search: "unt" });
+  const search = await staff("/api/data/visits.titles", { collection: "walks", search: "unt" });
   expect(await search.json()).toEqual([{ id, title: "Untitled" }]);
 });
 
@@ -379,8 +382,9 @@ type Send = (path: string, input: JsonObject | null) => Promise<Response>;
 
 /** Books a time, and says how that went. */
 async function book(staff: Send, at: string, status = "booked", collection = "visits") {
-  const input = { collection, key: crypto.randomUUID(), values: { at, status } };
-  const result = await (await staff("/api/data/create", input)).json<{ status: string }>();
+  const input = { key: crypto.randomUUID(), values: { at, status } };
+  const saved = await staff(`/api/data/${collection}.create`, input);
+  const result = await saved.json<{ status: string }>();
   return result.status;
 }
 
@@ -550,8 +554,8 @@ it("fills a default after the rule that it would break is gone", async () => {
     bookings({ fields: { at: { type: "text", required: true }, kind }, ...rules });
   await deploy(visits({ type: "text" }, { unique: [["at", "kind"]] }), 2);
   for (const _copy of [1, 2]) {
-    const input = { collection: "visits", key: crypto.randomUUID(), values: { at: "nine" } };
-    expect(await (await staff("/api/data/create", input)).json()).toMatchObject({
+    const input = { key: crypto.randomUUID(), values: { at: "nine" } };
+    expect(await (await staff("/api/data/visits.create", input)).json()).toMatchObject({
       status: "saved",
     });
   }
