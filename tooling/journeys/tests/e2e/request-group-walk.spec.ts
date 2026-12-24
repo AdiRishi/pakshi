@@ -44,19 +44,31 @@ test("a lost reply survives a question change and failed email delivery", async 
   const receipt = await readReceipt(page);
   expect(dropped).toEqual({ status: "accepted", receipt });
   const read = () => openEnquiry(staff, receipt);
-  await expect.poll(read, { timeout: 15_000 }).toMatchObject({
+  await expect.poll(read).toMatchObject({
     receipt,
     revision: 1,
     answers,
-    notification: { status: "failed" },
+    notification: { status: "pending", error: "The test inbox is unavailable." },
   });
   expect(await callStaff(staff, "email/testInbox", null)).toEqual([]);
   await callStaff(staff, "email/setTestInbox", { available: true });
-  await callStaff(staff, "forms/resend", { receipt, channel: "notification" });
-  await expect.poll(read).toMatchObject({ notification: { status: "sent" } });
-  expect(await callStaff(staff, "email/testInbox", null)).toMatchObject([
-    { to: "duty@example.com", text: expect.stringContaining(receipt) },
-  ]);
+  // The queue waits before it tries the first email again, so a later enquiry overtakes it.
+  const later = await page.request.post(new URL("/api/group-enquiry", site).href, {
+    data: {
+      revision: 2,
+      idempotencyKey: crypto.randomUUID(),
+      answers: { ...answers, timeOfDay: "Morning" },
+    },
+  });
+  const next: { receipt: string } = await later.json();
+  await expect
+    .poll(() => callStaff(staff, "email/testInbox", null))
+    .toContainEqual(
+      expect.objectContaining({
+        to: "duty@example.com",
+        text: expect.stringContaining(next.receipt),
+      }),
+    );
   const visitor = await page.request.post(new URL("/api/forms/open", staffURL).href, {
     data: { receipt },
     headers: { Origin: new URL(staffURL).origin },
@@ -69,7 +81,7 @@ test("a lost reply survives a question change and failed email delivery", async 
     data: first,
   });
   expect(await replay.json()).toEqual({ status: "forbidden" });
-  expect(await inbox(staff)).toMatchObject([{ receipt, answers }]);
+  expect(await inbox(staff)).toMatchObject([{ receipt: next.receipt }, { receipt, answers }]);
 });
 
 test("an open form needs review after publication and the edits survive a restart", async ({

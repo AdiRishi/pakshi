@@ -10,7 +10,7 @@ export default workerTests({
     ratelimits: { LIMITER: { namespace_id: "1", simple: { limit: 20, period: 60 } } },
     queueProducers: { JOBS: { queueName: "jobs" } },
     queueConsumers: {
-      jobs: { maxBatchTimeout: 0, maxRetries: 2, retryDelay: 0, deadLetterQueue: "jobs-dead" },
+      jobs: { maxBatchTimeout: 0, maxRetries: 2, deadLetterQueue: "jobs-dead" },
       "jobs-dead": { maxBatchTimeout: 0 },
     },
   },

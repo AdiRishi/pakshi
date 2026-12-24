@@ -135,11 +135,29 @@ export function openKitchen(
   );
 }
 
+/** Cloudflare's queue, without the wait before it offers a failed message again. */
+function withoutDelays({ queue, metadata, messages }: MessageBatch<JobMessage>) {
+  return {
+    queue,
+    metadata,
+    messages: messages.map((message) => ({
+      id: message.id,
+      timestamp: message.timestamp,
+      body: message.body,
+      attempts: message.attempts,
+      ack: () => message.ack(),
+      retry: () => message.retry({ delaySeconds: 0 }),
+    })),
+    ackAll() {},
+    retryAll() {},
+  } satisfies MessageBatch<JobMessage>;
+}
+
 export default {
   async queue(batch: MessageBatch<JobMessage>, env: Bindings, context: ExecutionContext) {
     const release = await openKitchen(env);
     const callSite = async (_handler: string, input: Json) => input;
-    await consumeJobs(batch, (job) =>
+    await consumeJobs(withoutDelays(batch), (job) =>
       Effect.runPromise(
         release.deliver(job, { waitUntil: (work) => context.waitUntil(work), callSite }),
       ),

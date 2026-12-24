@@ -25,7 +25,7 @@ The site can send to any address. Check who is asking before you send to an addr
 
 ## What happens after the call
 
-The call returns once the email is on the environment's [queue](/architecture/execution). If Cloudflare Email Service is busy, the queue tries again for about twenty minutes. If an address is blocked or the message is invalid, another attempt would fail too, so the Runtime stops at once. Either way, the email then appears under **Activity** in Studio with the reason, and staff with `jobs.manage` can send it again.
+The call returns once the email is on the environment's [queue](/architecture/execution). If Cloudflare Email Service is busy, the queue [tries again](/architecture/execution#rules-for-running-deliveries) for almost six hours. If an address is blocked or the message is invalid, another attempt would fail too, so the Runtime stops at once. **Activity** in Studio shows the email with the reason from its first failure. Once the attempts have ended, staff with `jobs.manage` can send it again.
 
 **Delivery is at least once.** If a reply from Cloudflare is lost, the recipient can get the same email twice. Cloudflare has no key that would prevent this. A site handler that fails after it has sent an email will also send it again on the next attempt, so send the email last.
 

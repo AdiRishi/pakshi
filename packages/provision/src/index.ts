@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { deadLetterQueue } from "@repo/jobs";
+import { deadLetterQueue, jobRetries } from "@repo/jobs";
 import type { RuntimeConfig } from "@repo/module-plan";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -198,8 +198,7 @@ export function attachQueues(target: Target, scriptName: string) {
         queueId,
         scriptName,
         deadLetterQueue: deadLetterQueue(queueName),
-        // A failing provider gets about 20 minutes to recover before staff see the job.
-        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: 10, retryDelay: 120 },
+        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: jobRetries },
       });
       yield* Cloudflare.Queues.Consumer("bury", {
         queueId: deadLetterQueueId,

@@ -70,7 +70,7 @@ The handler uses the listener and the walk as its key. If a retry replaced the j
 ### Rules for running deliveries
 
 - **Look for forgotten work.** A check every minute sends any saved row that the queue never received. When nothing is waiting, it costs one small query.
-- **Let the queue retry.** A failed job waits and runs again, up to ten times over about twenty minutes. The Runtime keeps no leases or retry timers of its own.
+- **Let the queue retry.** A failed job runs again after 20 seconds, and each later wait is twice as long. Ten retries cover almost six hours, so a job survives a long outage and recovers quickly from a short one. Staff can see the last error under **Activity** the whole time. The Runtime keeps no leases or retry timers of its own.
 - **Stop when trying again is pointless.** A module fails a job with `JobRefused` if every attempt would fail, as with an email address that Cloudflare has blocked. The Runtime then treats the job as failed for good.
 - **Keep what fails for good.** When the queue gives up, it moves the job to a second queue. The Runtime has about 50 hours to record it from there, so a database outage does not lose it. It saves the job with its error so authorised staff can run it again under the same ID. It also tells the module that owns the job, which can show the failure beside its own record and run the job again with `jobs.retry`. Staff must be able to see that an email failed even though the submission itself is safe.
 - **Let a fix repair old work.** A job runs on the live release's code, so a corrected handler can finish old work. If the live release has no handler for a job, the job fails and staff can see it. Removing a handler from the code must never discard work that is still pending.

@@ -99,16 +99,15 @@ Set `staff` and `headerFile` from the launcher's JSON output. Make the local ema
 curl --fail --header "@$headerFile" --json '{"available":false}' "${staff%/}/api/email/setTestInbox"
 ```
 
-Set `receipt` to the new reference. The submission stays readable while delivery retries. Once the notification status is `failed`, restore the provider and send the notification again.
+Set `receipt` to the new reference. The submission stays readable while the notification waits for its next attempt, and its status shows the reason. Read it, then restore the provider.
 
 ```sh
 curl --fail --header "@$headerFile" --json "{\"receipt\":\"$receipt\"}" "${staff%/}/api/forms/open"
 curl --fail --header "@$headerFile" --json '{"available":true}' "${staff%/}/api/email/setTestInbox"
-curl --fail --header "@$headerFile" --json "{\"receipt\":\"$receipt\",\"channel\":\"notification\"}" "${staff%/}/api/forms/resend"
 curl --fail --header "@$headerFile" --json 'null' "${staff%/}/api/email/testInbox"
 ```
 
-The notification reaches the test inbox within a few seconds. No email leaves the machine.
+The first retry comes after 20 seconds, and each later wait is twice as long. The notification then reaches the test inbox. No email leaves the machine.
 
 ## Deploy to your own Cloudflare account
 

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { openRelease, type JobQueue } from "../../src/index.ts";
+import { consumeJobs, openRelease, type JobMessage, type JobQueue } from "../../src/index.ts";
 import { openKitchen } from "../worker.ts";
 
 declare global {
@@ -73,6 +73,40 @@ it("delivers a saved job through the queue once its order is committed", async (
   );
   expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
   expect(await staff(kitchen, "list")).toMatchObject({ failures: [] });
+});
+
+it("waits twice as long before each retry, and leaves dead letters to their own queue", async () => {
+  const requested = async (queue: string, attempts: number) => {
+    let delay: number | undefined;
+    const body = {
+      environment: "kitchen",
+      id: "1",
+      module: "kitchen",
+      name: "tidy",
+      payload: null,
+    };
+    const batch: MessageBatch<JobMessage> = {
+      queue,
+      messages: [
+        {
+          id: "1",
+          timestamp: new Date(),
+          body,
+          attempts,
+          ack() {},
+          retry: (options) => void (delay = options?.delaySeconds),
+        },
+      ],
+      metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+      ackAll() {},
+      retryAll() {},
+    };
+    await consumeJobs(batch, async () => false);
+    return delay;
+  };
+  const delays = await Promise.all([1, 2, 3, 10].map((attempt) => requested("jobs", attempt)));
+  expect(delays).toEqual([20, 40, 80, 10_240]);
+  expect(await requested("jobs-dead", 1)).toBeUndefined();
 });
 
 it("retries a failure under the same ID and forgets it after success", async () => {

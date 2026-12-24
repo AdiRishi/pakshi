@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { deadLetterQueue } from "@repo/jobs";
+import { deadLetterQueue, jobRetries } from "@repo/jobs";
 import type { RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig } from "miniflare";
@@ -30,8 +30,7 @@ export function simulatedWorker(
         type: "queue",
         name: jobQueue,
         maxBatchTimeout: 0,
-        maxRetries: 3,
-        retryDelay: 1,
+        maxRetries: jobRetries,
         deadLetterQueue: deadLetterQueue(jobQueue),
       },
       { type: "queue", name: deadLetterQueue(jobQueue), maxBatchTimeout: 0 },

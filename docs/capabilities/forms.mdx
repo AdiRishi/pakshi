@@ -257,7 +257,7 @@ Keep both settings for later site releases. The host stops a release if either h
 
 Use a [Standard Webhooks](https://www.standardwebhooks.com/) verifier with the original request body and the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Verify the signature and timestamp before accepting the event. The JSON body contains `type`, `timestamp` and `data`. The data includes the form, revision, receipt, submission time, language when present, answers and attachment metadata. Files remain private.
 
-Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. After a failure the [queue tries again](/architecture/execution#rules-for-running-deliveries) for about twenty minutes. Staff with `forms.inbox.manage` can then send the webhook again from the request. Every attempt keeps the original `webhook-id`.
+Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. After a failure the [queue tries again](/architecture/execution#rules-for-running-deliveries) for almost six hours. After that, staff with `forms.inbox.manage` can send the webhook again from the request. Every attempt keeps the original `webhook-id`.
 
 ## Download requests
 
@@ -284,7 +284,7 @@ Use the packaged application for this test. A successful HTTP response alone can
 1. Install the packaged CLI and SDK outside the Pakshi repository, create a site, and start both Workers locally with test providers.
 2. Configure notifications, make the test email provider unavailable, and submit as a guest. Drop the reply after the Runtime commits. Retry with the same key and guest credential.
 3. Open the inbox in a separate staff session. There must be exactly one submission, with the original answers and the same reference that the guest received.
-4. Verify that the notification failed. Restore the test provider and retry the notification as staff. Verify that it reaches the test email inbox and the staff inbox still contains one submission.
+4. Verify that the notification is still waiting and shows the reason. Restore the test provider. Verify that the next attempt, within a minute, reaches the test email inbox and the staff inbox still contains one submission.
 5. Try to read that submission through the staff API as the guest. This must fail.
 6. Send the same key from a different browser. This must return no receipt and create no submission.
 7. While another visitor is filling in the form, publish the new time preference question through the staff API. That visitor must be shown the new question before their answers are accepted.

@@ -20,6 +20,10 @@ import { failures, saved, schedules } from "./tables.ts";
 
 const deadSuffix = "-dead";
 
+/** With the delays below, a provider gets almost six hours to recover before the queue gives up. */
+export const jobRetries = 10;
+const firstRetrySeconds = 20;
+
 export interface JobMessage {
   /** One queue can serve several environments. */
   readonly environment: string;
@@ -46,18 +50,21 @@ export async function consumeJobs(
   { queue, messages }: MessageBatch<JobMessage>,
   run: (job: QueuedJob) => Promise<boolean>,
 ) {
+  const dead = isDeadLetterQueue(queue);
   await Promise.all(
     messages.map(async (message) => {
       const { body, attempts } = message;
       let finished = false;
       try {
-        finished = await run({ body, attempts, dead: isDeadLetterQueue(queue) });
+        finished = await run({ body, attempts, dead });
       } catch (error) {
         // The other messages may be finished, so this failure must not reach the queue.
         console.error(`${body.module} job ${body.name} could not run: ${String(error)}`);
       }
       if (finished) message.ack();
-      else message.retry();
+      // The dead-letter consumer has its own delay.
+      else if (dead) message.retry();
+      else message.retry({ delaySeconds: firstRetrySeconds * 2 ** (attempts - 1) });
     }),
   );
 }
