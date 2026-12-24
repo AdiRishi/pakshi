@@ -1,20 +1,20 @@
 import { useState } from "react";
 
 import { accountMessages } from "../account-messages";
-import { requestSecurityCode } from "../auth";
+import { requestPasswordCode } from "../auth";
 import type { Locale } from "../locale";
 import { messages } from "../messages";
 import { type Problem, TextButton, useAttempt } from "./account-fields";
 import { AccountForm } from "./account-form";
 
 interface SecurityCodeProps {
-  purpose: Parameters<typeof requestSecurityCode>[0];
+  email: string;
   locale: Locale;
   onSent: () => void;
   onSignedOut: () => void;
 }
 
-function useSecurityCode({ purpose, locale, onSent, onSignedOut }: SecurityCodeProps) {
+function useSecurityCode({ email, onSent, onSignedOut }: SecurityCodeProps) {
   const { pending, problem, attempt } = useAttempt<"send">({ onSignedOut });
   return {
     pending: pending !== null,
@@ -24,7 +24,7 @@ function useSecurityCode({ purpose, locale, onSent, onSignedOut }: SecurityCodeP
         "send",
         { field: "security-code", invalid: "sendFailed", unavailable: "sendFailed" },
         async () => {
-          await requestSecurityCode(purpose, locale);
+          await requestPasswordCode(email);
           onSent();
         },
       ),

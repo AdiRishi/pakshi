@@ -4,12 +4,17 @@ import { expect, it } from "vitest";
 
 import Runtime, { SiteApi } from "../../src/index.ts";
 
-it("sends a French code to the visitor through the configured sender and keeps it out of all responses", async () => {
+it("sends the site's own wording through the configured sender and keeps the code out of responses", async () => {
   const messages: (EmailMessageBuilder | EmailMessage)[] = [];
   const origin = "https://walks.example.com";
   const bindings: ConstructorParameters<typeof Runtime>[1] = {
     DB: env.DB,
-    CONFIG: { auth: { id: "auth" } },
+    CONFIG: {
+      auth: {
+        id: "auth",
+        codeEmails: { fr: { subject: "Votre code", text: "Votre code est {code}." } },
+      },
+    },
     RUN_ID: "account-test",
     SITE_AUTH_SECRET: crypto.randomUUID(),
     SITE_ORIGIN: origin,
@@ -32,18 +37,19 @@ it("sends a French code to the visitor through the configured sender and keeps i
       .status,
   ).toBe(200);
   const result = await site.authHandle(
-    new Request(origin + "/__pakshi/auth/request-code", {
+    new Request(origin + "/__pakshi/auth/email-otp/send-verification-otp", {
       method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "marie@example.com", locale: "fr" }),
+      headers: { Origin: origin, "Content-Type": "application/json", "Accept-Language": "fr" },
+      body: JSON.stringify({ email: "marie@example.com", type: "sign-in" }),
     }),
   );
-  expect(await result.json()).toEqual({ ok: true });
-  expect(messages).toMatchObject([
+  expect(await result.json()).toEqual({ success: true });
+  expect(messages).toEqual([
     {
       from: "accounts@walks.example.com",
       to: "marie@example.com",
-      text: expect.stringMatching(/code de vérification est [0-9]{6}/u),
+      subject: "Votre code",
+      text: expect.stringMatching(/^Votre code est [0-9]{6}\.$/u),
     },
   ]);
   expect(

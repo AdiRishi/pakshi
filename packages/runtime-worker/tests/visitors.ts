@@ -28,13 +28,14 @@ export async function startWithVisitors(
     );
   }
   async function login(email: string) {
-    const issued = await auth("request-code", { email, locale: "en" });
+    const issued = await auth("email-otp/send-verification-otp", { email, type: "sign-in" });
     assert.equal(issued.status, 200);
     const inbox = await runtime.fetch(staff("test-auth-inbox"));
-    const { messages } = await inbox.json<{ messages: { email: string; code: string }[] }>();
+    const { messages } = await inbox.json<{ messages: { email: string; text: string }[] }>();
     const message = messages.find((entry) => entry.email === email);
-    assert(message);
-    const verified = await auth("verify-code", { email, code: message.code });
+    const otp = message?.text.match(/\d{6}/u)?.[0];
+    assert(otp);
+    const verified = await auth("sign-in/email-otp", { email, otp });
     assert.equal(verified.status, 200);
     const cookie = verified.headers.get("set-cookie")?.split(";")[0];
     assert(cookie);

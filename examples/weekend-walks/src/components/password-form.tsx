@@ -1,17 +1,9 @@
 import { useState } from "react";
 
 import { accountMessages } from "../account-messages";
-import { savePassword } from "../auth";
+import { savePassword, signInWithPassword } from "../auth";
 import type { Locale } from "../locale";
-import {
-  CodeField,
-  FactorField,
-  PasswordField,
-  factorIncomplete,
-  noFactor,
-  readFactor,
-  useAttempt,
-} from "./account-fields";
+import { CodeField, PasswordField, useAttempt } from "./account-fields";
 import { AccountForm, StepTitle } from "./account-form";
 import { RequestSecurityCode, ResendSecurityCode } from "./security-code";
 import { Stop } from "./stop";
@@ -19,25 +11,16 @@ import { Stop } from "./stop";
 interface PasswordFormProps {
   email: string;
   locale: Locale;
-  asksForFactor: boolean;
   onSaved: () => void;
   onCancel: () => void;
   onSignedOut: () => void;
 }
 
-export function PasswordForm({
-  email,
-  locale,
-  asksForFactor,
-  onSaved,
-  onCancel,
-  onSignedOut,
-}: PasswordFormProps) {
+export function PasswordForm({ email, locale, onSaved, onCancel, onSignedOut }: PasswordFormProps) {
   const t = accountMessages[locale];
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [factor, setFactor] = useState(noFactor);
   const { pending, problem, attempt, reject } = useAttempt<"save">({ onSignedOut });
 
   function save() {
@@ -45,22 +28,20 @@ export function PasswordForm({
     if (password.length < 12 || password.length > 128) {
       return reject("new-password", "passwordLength");
     }
-    const proof = asksForFactor ? readFactor(factor) : undefined;
-    if (proof === null) return reject(factor.kind, factorIncomplete(factor));
     attempt(
       "save",
       {
         field: "security-code",
-        invalid: asksForFactor ? "passwordCodesRefused" : "codeInvalid",
+        invalid: "codeInvalid",
         unavailable: "changeUnconfirmed",
-        onInvalid: () => {
-          setCode("");
-          setFactor({ ...factor, value: "" });
-        },
+        onInvalid: () => setCode(""),
       },
       async () => {
-        await savePassword({ code, password, factor: proof });
-        onSaved();
+        await savePassword({ email, otp: code, password });
+        // Saving a password ends every session, including this one.
+        const reached = await signInWithPassword(email, password).catch(() => null);
+        if (reached === "signed-in") onSaved();
+        else onSignedOut();
       },
     );
   }
@@ -69,9 +50,9 @@ export function PasswordForm({
     return (
       <ol className="route trail sign-in">
         <Stop key="send" state="here">
-          <StepTitle>{t.checkEmail}</StepTitle>
+          <StepTitle>{t.checkIdentity}</StepTitle>
           <RequestSecurityCode
-            purpose="password"
+            email={email}
             locale={locale}
             onSent={() => setSent(true)}
             onCancel={onCancel}
@@ -90,7 +71,7 @@ export function PasswordForm({
       <Stop key="send" state="passed">
         <p className="font-bold">{t.codeSent}</p>
         <ResendSecurityCode
-          purpose="password"
+          email={email}
           locale={locale}
           busy={pending !== null}
           onSent={() => setCode("")}
@@ -109,8 +90,6 @@ export function PasswordForm({
           <div className="mt-4 grid max-w-[26rem] gap-6">
             <CodeField
               id="security-code"
-              // A password manager would put the authenticator code in the first field that asks.
-              autoComplete={asksForFactor ? "off" : "one-time-code"}
               label={t.emailedCode}
               value={code}
               readOnly={pending !== null}
@@ -134,15 +113,6 @@ export function PasswordForm({
                 t={t}
               />
             </div>
-            {asksForFactor && (
-              <FactorField
-                factor={factor}
-                onChange={setFactor}
-                pending={pending !== null}
-                problem={problem}
-                t={t}
-              />
-            )}
           </div>
         </AccountForm>
       </Stop>

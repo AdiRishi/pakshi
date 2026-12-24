@@ -17,12 +17,12 @@
     "test": "check-package && vitest run"
   },
   "dependencies": {
-    "@better-auth/utils": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "better-auth": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@better-auth/utils": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/auth-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
