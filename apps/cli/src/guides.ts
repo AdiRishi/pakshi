@@ -147,11 +147,36 @@ export const bookingsGuide = `Take bookings
       status: select(["booked", "cancelled"], { required: true, readOnly: true, default: "booked" }),
     },
     indexes: [["startsAt"]],
-    unique: [{ fields: ["dentist", "startsAt"], when: { status: "booked" } }],
+    unique: [{
+      fields: ["dentist", "startsAt"],
+      when: { status: { booked: true, cancelled: false } },
+    }],
   })
-  The database enforces the rule for your code and for staff. create returns status "duplicate"
-  when the time is taken. when takes one value, or a list of them for a select.
-  To cancel, update status to "cancelled". Do not delete the record.
+  The database enforces the rule for your code and for staff. A write returns status "duplicate"
+  when the time is taken. when names required fields, with true or false for each option of a
+  select. To cancel, update status to "cancelled". Do not delete the record.
+
+  Site code runs in UTC, so getHours() is not the clinic's hour. Keep one time zone in your code:
+    // src/clinic-time.ts
+    export const timeZone = "Europe/London"
+    const clock = new Intl.DateTimeFormat("sv-SE", {
+      timeZone, dateStyle: "short", timeStyle: "medium",
+    })
+    export function localTime(at: Date) {
+      const [day = "", time = ""] = clock.format(at).split(" ")
+      return { day, time } // "2027-07-01" and "17:30:00"
+    }
+    // The moment a day starts at the clinic. startOfDay(day, 1) is the end of that day.
+    export function startOfDay(day: string, later = 0) {
+      const offset = (at: Date) => {
+        const local = localTime(at)
+        return Date.parse(local.day + "T" + local.time + "Z") - at.getTime()
+      }
+      const date = new Date(day + "T00:00:00Z")
+      const midnight = date.setUTCDate(date.getUTCDate() + later)
+      const near = new Date(midnight - offset(new Date(midnight)))
+      return new Date(midnight - offset(near))
+    }
 
   Give reception an action above the list that runs your own checks:
     action("appointments", "book", {
@@ -162,17 +187,31 @@ export const bookingsGuide = `Take bookings
         dentist: reference("dentists", { required: true }),
         startsAt: datetime({ required: true }),
       },
-      async run({ site, input }) {
-        const { status } = await site.data.appointments.create(input)
-        if (status !== "saved") return { status: "refused", message: "That time is taken." }
+      async run({ site, input, key }) {
+        const { time } = localTime(input.startsAt)
+        if (time < "09:00" || time >= "17:00")
+          return { status: "refused", message: "The clinic is open from 09:00 to 17:00." }
+        const result = await site.data.appointments.createIfAbsent(key, input)
+        if (result.status === "duplicate")
+          return { status: "refused", message: "That time is taken." }
+        if (result.status === "invalid")
+          return { status: "refused", message: "Check " + Object.keys(result.errors).join(", ") }
+        return { status: "done", message: "Booked " + input.patient }
       },
     })
+  key stays the same when staff press the button again after a lost reply, so createIfAbsent finds
+  the booking that was saved. On the site, use a key of the form's own. A key keeps finding its
+  first record, even a cancelled one, so book again with a new key.
+  A reference to a published entry must exist and be published, or the write is "invalid".
+
   Staff need "Manage records". They see Today, Tomorrow and This week for a collection's first
-  datetime field, and can filter, search and order by any plain field.
+  datetime field, in the time zone of their browser, and can filter, search and order by any
+  plain field.
 
   A unique rule compares start times, not lengths. If lengths differ, add a collection with one
-  record for each 15-minute step, unique by dentist and time. Create the appointment and its steps
-  in one batch, and delete the steps when it is cancelled.
+  record for each 15-minute step, unique by dentist and time, with every field readOnly. Create
+  the appointment and its steps in one batch, and delete the steps when it is cancelled.
+  A batch that swaps two appointments is a "duplicate". Cancel one, then move both in one batch.
   For a number of places, keep a record with the places left. In a batch, use
   increment(id, { by: { left: -1 }, if: { left: { gte: 1 } } }) with the booking.
   Declare an index for each lookup a page or staff repeat, such as ["startsAt"] or

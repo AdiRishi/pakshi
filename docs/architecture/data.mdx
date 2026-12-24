@@ -72,13 +72,48 @@ export const appointments = collection({
 		status: select(["booked", "arrived", "cancelled"], { required: true, default: "booked" }),
 	},
 	indexes: [["startsAt"]],
-	unique: [{ fields: ["dentist", "startsAt"], when: { status: ["booked", "arrived"] } }],
+	unique: [{ fields: ["dentist", "startsAt"], when: { status: { booked: true, arrived: true, cancelled: false } } }],
 })
 ```
 
 The database enforces the rule for site code and for staff in Studio. A second booking for the time returns `{ status: "duplicate", fields: ["dentist", "startsAt"] }`. So does moving a cancelled appointment back to `booked` once somebody else has the time.
 
-`when` compares a field with one value, or a `select` with one of several. Every condition must match. If a release changes the condition, the Runtime checks the stored records against the new one first.
+`when` compares a field with one value. For a `select`, it says whether each option counts. If someone later adds `no_show`, the build stops until they decide whether it holds the time. Every condition must match, and each field in it must be `required`, because a record without a value would escape the rule. If a release changes the condition, the Runtime checks the stored records against the new one first.
+
+Two details matter when site code moves appointments.
+
+- **Swapping two times takes two saves.** The database checks the rule after each change, so a batch that swaps them returns `duplicate`. Cancel the first appointment. Then, in one batch, move the second into its place and book the first at the other time.
+- **A key finds the first record for good.** `createIfAbsent` returns the record that its key created, even if it was cancelled since. Use a new key when the same person books again.
+
+### Keep the site's time zone in its own code
+
+Site code runs in UTC. `startsAt.getHours()` returns the hour in UTC, so a check for opening hours would be wrong for most of the world, and in London all summer. The site knows where the business is, so keep the time zone as one constant and convert with it.
+
+```ts title="src/clinic-time.ts"
+export const timeZone = "Europe/London"
+
+const clock = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" })
+
+/** The clinic's day and time, such as "2027-07-01" and "17:30:00". */
+export function localTime(at: Date) {
+	const [day = "", time = ""] = clock.format(at).split(" ")
+	return { day, time }
+}
+
+/** The moment a day starts at the clinic, `later` days after the given one. */
+export function startOfDay(day: string, later = 0) {
+	const offset = (at: Date) => {
+		const local = localTime(at)
+		return Date.parse(`${local.day}T${local.time}Z`) - at.getTime()
+	}
+	const date = new Date(`${day}T00:00:00Z`)
+	const midnight = date.setUTCDate(date.getUTCDate() + later)
+	const near = new Date(midnight - offset(new Date(midnight)))
+	return new Date(midnight - offset(near))
+}
+```
+
+`localTime(startsAt).time >= "17:00"` then means after five at the clinic. A day is not always 24 hours long, so find the end of today with `startOfDay(day, 1)` instead of adding hours. In Studio, staff see and enter times in the time zone of their own browser, and the page says which one.
 
 ### How the Runtime stores it
 
@@ -131,13 +166,16 @@ A `where` value must match exactly, and every condition must hold. For anything 
 `include` puts the record a reference points at beside its ID. It also works for a reference to a collection with `publishing: true`, and then returns what `site.content` would show a visitor, in the default language.
 
 ```ts title="Today's appointments with their dentists"
+const { day } = localTime(new Date()) // from src/clinic-time.ts
 const { items } = await site.data.appointments.list({
-	where: { startsAt: { gte: today, lt: tomorrow }, status: "booked" },
+	where: { startsAt: { gte: startOfDay(day), lt: startOfDay(day, 1) }, status: "booked" },
 	orderBy: { startsAt: "asc" },
 	include: { dentist: true },
 })
 const names = items.map(({ patient, dentist }) => [patient, dentist?.data.name])
 ```
+
+A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change.
 
 An included entry is `null` once staff withdraw it, even if the reference is `required`. With `many: true`, the list leaves it out. `dentistId` stays on the record. For another language, read the entry through `site.content`.
 
@@ -177,9 +215,9 @@ The two indexes in the example serve different pages. The first lists walks for 
 ```ts title="Each step of a dentist's day belongs to one appointment"
 const steps = collection({
 	fields: {
-		dentist: reference("dentists", { required: true }),
-		at: datetime({ required: true }),
-		appointment: reference("appointments", { required: true }),
+		dentist: reference("dentists", { required: true, readOnly: true }),
+		at: datetime({ required: true, readOnly: true }),
+		appointment: reference("appointments", { required: true, readOnly: true }),
 	},
 	unique: [["dentist", "at"]],
 })
@@ -193,7 +231,7 @@ for (let passed = 0; passed < minutes; passed += 15)
 const { status } = await batch.commit() // "duplicate" when any step is taken
 ```
 
-To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
+To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there too. Otherwise staff could move a step or an appointment in Studio without the other. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
 
 ## Save against the version the person saw
 
