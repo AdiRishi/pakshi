@@ -23,7 +23,7 @@
 "@pakshi/cli": minor
 ---
 
-Payments is now an ordinary module. Stripe, Razorpay and mIPS are modules too. Add one, and name it in `checkout({ providers: ["stripe"] })`. Its keys are settings on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. Anyone can publish a provider with `PaymentProvider` from `@pakshi/payment-service`. Local sites and previews use a test merchant. Publishing a production site that sells is still refused. A release stops if it would disconnect an account with a payment, refund or dispute that is not settled.
+Payments is now an ordinary module. Stripe, Razorpay and mIPS are modules too. Add one, and name it in `checkout({ providers: ["stripe"] })`. Its keys are settings on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. Anyone can publish a provider with `PaymentProvider` from `@pakshi/payment-service`. Local sites and previews use a test merchant. Publishing a production site that sells is still refused. A release stops if it would disconnect an account with a payment, refund or dispute that is not settled. If the provider has not answered for a day, staff can settle it by hand in Studio.
 
 Call `site.commerce.prepare({ cartId })` in place of `site.checkout.prepare`. Pass the quote itself to `site.checkout.confirm`, `cancel` and `recover`. If you only kept its ID, use `site.commerce.quote(id)`.
 

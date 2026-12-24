@@ -22,6 +22,8 @@ The first provider takes new payments. To move to another one, put it first and 
 
 A site can use one account with each provider. A release stops if it would disconnect an account with an open payment, or with a refund or dispute that is not settled. The message names the account and what to keep. Once everything is settled, the site can move to a new account with the same provider, or drop the provider.
 
+A busy shop nearly always has an open checkout. To move to a new account with the same provider, it has to switch in a quiet hour, when nobody has paid or opened a checkout for about 35 minutes. Otherwise it has to wait until Pakshi supports two accounts at one provider.
+
 Pakshi then no longer reaches the old account. Studio cannot refund its sales, and tells staff to use the provider's own dashboard. Pakshi doesn't hear about that refund or about a later dispute, so the sale still shows as paid, and the access and the order stay as they are. If the operator connects the account again, [reconciling the payment](/operations/recovery#reconcile-payments-with-the-provider) records what happened there.
 
 The operator sets the keys on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
@@ -160,6 +162,20 @@ An early inquiry from the bank takes no money, so Pakshi ignores it until it bec
 A bank can send a confirmed refund back days later, for example when the account is closed. The refund then becomes `failed` and no longer counts as money returned. Studio shows it as declined, says that the bank sent the money back, and lets staff refund the payment again. If a full refund already reversed the purchase, it stays reversed. Pakshi doesn't grant the access again, reopen the order or take back the gift credit, because the customer is still owed the money.
 
 The buyer's order page always shows the current total, so the amount refunded goes down again in both cases. Payments numbers each change of the total, and Orders ignores a message with an older number. An order that is placed after a partial refund starts with that total.
+
+## Settle a payment by hand
+
+A closed account or a lost key can leave a payment without an answer. Once the provider hasn't answered about a payment for a day, Studio offers to settle it. Staff first look in the provider's own dashboard, then record what they saw.
+
+| Waiting for | What staff can record | What happens |
+| --- | --- | --- |
+| An open checkout | Nobody paid. | The checkout closes. Its stock and gift credit are free again. |
+| A refund or a dispute | The money went back. | It counts as returned, in the same way as a confirmed refund. |
+| A refund or a dispute | It didn't go back. | The customer keeps the purchase, and staff can refund it again. |
+
+This needs the permission to refund payments and a person who is signed in to Studio. The payment shows who recorded it and when. The Runtime asks the provider once more before it saves the record. If the provider answers, its answer counts and nothing is recorded by hand.
+
+If the customer paid after all, reconcile the payment once the account is connected again. Pakshi then treats it as a late payment.
 
 ## Test every adapter
 

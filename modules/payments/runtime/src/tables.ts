@@ -24,6 +24,11 @@ export const checkouts = sqliteTable("payments_checkouts", {
   appliedChange: integer("applied_change").notNull().default(0),
   /** Paid, and the other modules do not know yet all that the buyer paid and got back. */
   outstanding: integer("outstanding", { mode: "boolean" }).notNull().default(false),
+  /** The provider has not answered about this payment, its refunds or its disputes since then. */
+  unansweredSince: integer("unanswered_since"),
+  /** The member of staff who closed the checkout by hand. */
+  settledBy: text("settled_by"),
+  settledAt: integer("settled_at"),
   /** The delivery that the queue gave up on, for staff to run again. */
   failedJob: text("failed_job"),
 });
@@ -48,6 +53,9 @@ export const refunds = sqliteTable("payments_refunds", {
   /** Whoever holds this is asking the provider about the refund. Nobody else may until it ends. */
   lease: text("lease"),
   leaseEndsAt: integer("lease_ends_at"),
+  /** The member of staff who settled it by hand. */
+  settledBy: text("settled_by"),
+  settledAt: integer("settled_at"),
   /** The change of the checkout's total that first included this refund. */
   countedIn: integer("counted_in"),
 });
@@ -88,6 +96,7 @@ export const migrations = [
       session_id TEXT, payment_id TEXT, lease TEXT, lease_ends_at INTEGER, refunded INTEGER,
       refund_change INTEGER NOT NULL DEFAULT 0, applied_change INTEGER NOT NULL DEFAULT 0,
       outstanding INTEGER NOT NULL DEFAULT 0 CHECK (outstanding IN (0, 1)), failed_job TEXT,
+      unanswered_since INTEGER, settled_by TEXT, settled_at INTEGER,
       UNIQUE (buyer, idempotency_key),
       UNIQUE (provider, merchant, session_id),
       UNIQUE (provider, merchant, payment_id),
@@ -112,7 +121,7 @@ export const migrations = [
       idempotency_key TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount >= 0),
       created_at INTEGER NOT NULL, refund_id TEXT,
       status TEXT NOT NULL CHECK (status IN ('pending', 'succeeded', 'failed')),
-      lease TEXT, lease_ends_at INTEGER, counted_in INTEGER,
+      lease TEXT, lease_ends_at INTEGER, settled_by TEXT, settled_at INTEGER, counted_in INTEGER,
       UNIQUE (checkout_id, idempotency_key), UNIQUE (checkout_id, refund_id),
       CHECK (status != 'succeeded' OR refund_id IS NOT NULL)
     ) STRICT`,

@@ -6,7 +6,7 @@ import { Button } from "../components/button.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { useDelivery } from "./data.ts";
-import { missingModules, type Sale } from "./refunds.ts";
+import { missingModules, waitingHelp, type Sale } from "./refunds.ts";
 
 export function Notice({
   title,
@@ -42,11 +42,7 @@ export function DeliveryProblem({ sale }: { sale: Sale }) {
         title={t("payments.delivery.waiting", {
           modules: new Intl.ListFormat(locale).format(missing),
         })}
-        help={t(
-          sale.delivery === "failed"
-            ? "payments.delivery.failedHelp"
-            : "payments.delivery.waitingHelp",
-        )}
+        help={t(waitingHelp(sale))}
       />
     );
   if (sale.delivery !== "failed") return null;

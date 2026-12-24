@@ -120,12 +120,12 @@ it.effect("an account stays connected until its payments and refunds are settled
     const refused = Effect.fnUntraced(function* (merchant: RefundingMerchant, fix: string) {
       expect(yield* Effect.flip(move([merchant]))).toMatchObject({
         _tag: "InvalidRelease",
-        message: `1 payment through the "stripe" account "acct_old" is not settled yet. ${fix}`,
+        message: `1 payment through the "stripe" account "acct_old" is not settled yet. ${fix} If the provider has not answered for a day, settle it by hand in Studio, under Payments.`,
       });
     });
     const keys = "Keep the PAKSHI_STRIPE_ settings of that account until it is.";
     const provider =
-      'Keep "stripe" in checkout\'s providers, after the provider that takes new payments.';
+      'Keep "stripe" in checkout\'s providers, after the provider that takes new payments. To roll back, publish a new build of the old code with both providers.';
     yield* move([next]);
     const { checkoutId } = yield* ready(checkout.start(recording));
     yield* refused(next, keys);

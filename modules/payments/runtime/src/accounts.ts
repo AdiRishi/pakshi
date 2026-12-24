@@ -31,8 +31,8 @@ export const checkAccounts = Effect.fnUntraced(function* (
   const { provider, merchant, payments } = unreachable;
   const fix = connected.some((item) => item.provider === provider)
     ? `Keep the ${settingPrefix(provider)} settings of that account until ${payments === 1 ? "it is" : "they are"}.`
-    : `Keep "${provider}" in checkout's providers, after the provider that takes new payments.`;
+    : `Keep "${provider}" in checkout's providers, after the provider that takes new payments. To roll back, publish a new build of the old code with both providers.`;
   return yield* new InvalidRelease({
-    message: `${payments} ${payments === 1 ? "payment" : "payments"} through the "${provider}" account "${merchant}" ${payments === 1 ? "is" : "are"} not settled yet. ${fix}`,
+    message: `${payments} ${payments === 1 ? "payment" : "payments"} through the "${provider}" account "${merchant}" ${payments === 1 ? "is" : "are"} not settled yet. ${fix} If the provider has not answered for a day, settle ${payments === 1 ? "it" : "them"} by hand in Studio, under Payments.`,
   });
 });

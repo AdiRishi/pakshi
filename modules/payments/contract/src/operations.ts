@@ -11,6 +11,8 @@ export type ModuleOperations = {
   reconcile: Declares<Sale, Payments.Reconciliation>;
   /** Use the `nextKey` that staff saw, so a repeat cannot refund twice. */
   refund: Declares<Payments.RefundInput, Payments.RefundResult>;
+  /** Settles by hand what the provider has not answered about for a day. */
+  settle: Declares<Payments.SettleInput, Payments.SettleResult>;
   /** Tries a delivery that failed for good again. */
   deliver: Declares<Sale, { readonly started: boolean }>;
 };

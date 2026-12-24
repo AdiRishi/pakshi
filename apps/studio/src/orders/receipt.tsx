@@ -161,28 +161,38 @@ export function Refunds({ sale }: { sale: Sale }) {
     <section className="border-line mt-8 border-t pt-6">
       <h2 className="text-base">{t("orders.refund.history")}</h2>
       <ol className="divide-line mt-1 divide-y">
-        {balance.attempts.map(({ kind, amount, createdAt, refundId, status, applied }, index) => (
-          <li key={refundId ?? index} className="flex items-start justify-between gap-4 py-3">
-            <div className="min-w-0">
-              <p className="font-medium">
-                {status === "succeeded" && !applied
-                  ? t("orders.refund.updating")
-                  : kind === "refund" && status === "failed" && !refundId
-                    ? t("orders.refund.state.unconfirmed")
-                    : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
-              </p>
-              <time className="text-muted text-sm" dateTime={new Date(createdAt).toISOString()}>
-                {formatMoment(createdAt, locale, "medium")}
-              </time>
-              {refundId && <Reference label={t("orders.refundId")} value={refundId} />}
-            </div>
-            <span className="shrink-0 font-medium tabular-nums">
-              {amount || giftCard
-                ? formatMoney(amount || giftCard, currency, locale)
-                : t("orders.refund.reversal")}
-            </span>
-          </li>
-        ))}
+        {balance.attempts.map(
+          ({ kind, amount, createdAt, refundId, status, applied, settled }, index) => (
+            <li key={refundId ?? index} className="flex items-start justify-between gap-4 py-3">
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {status === "succeeded" && !applied
+                    ? t("orders.refund.updating")
+                    : kind === "refund" && status === "failed" && !refundId && !settled
+                      ? t("orders.refund.state.unconfirmed")
+                      : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
+                </p>
+                <time className="text-muted text-sm" dateTime={new Date(createdAt).toISOString()}>
+                  {formatMoment(createdAt, locale, "medium")}
+                </time>
+                {settled && (
+                  <p className="text-muted text-sm">
+                    {t("payments.settledBy", {
+                      name: settled.by,
+                      date: formatMoment(settled.at, locale, "medium"),
+                    })}
+                  </p>
+                )}
+                {refundId && <Reference label={t("orders.refundId")} value={refundId} />}
+              </div>
+              <span className="shrink-0 font-medium tabular-nums">
+                {amount || giftCard
+                  ? formatMoney(amount || giftCard, currency, locale)
+                  : t("orders.refund.reversal")}
+              </span>
+            </li>
+          ),
+        )}
       </ol>
     </section>
   );

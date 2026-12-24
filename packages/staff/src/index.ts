@@ -113,6 +113,8 @@ export type PaymentList = Payments.PaymentList;
 export type PaymentPage = Payments.PaymentPage;
 export type PaymentSummary = PaymentPage["items"][number];
 export type StaffPayment = Payments.PaymentDetail;
+export type SettleInput = Payments.SettleInput;
+export type UnansweredItem = Payments.Unanswered;
 /** What the payment provider says about a saved checkout. Use it after restoring the database. */
 export type Reconciliation = Payments.Reconciliation;
 

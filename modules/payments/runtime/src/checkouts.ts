@@ -10,6 +10,8 @@ import { agreement, checkouts, deliveries, period } from "./tables.js";
 
 export type Account = Pick<PaymentProvider, "provider" | "merchant">;
 export const hour = 60 * 60_000;
+/** Staff can settle a payment by hand once its provider has not answered for this long. */
+const silence = 24 * hour;
 /** How long one request may take to hear from the provider. */
 export const leaseMillis = 30_000;
 /** Stripe needs 30 minutes left on a new session. The rest covers a retry after a lost reply. */
@@ -33,6 +35,9 @@ export function paymentRequest({
   const [{ title }] = lines;
   return { checkoutId, createdAt, expiresAt, title, amount, currency, presentation, returnUrl };
 }
+
+export const isSilent = ({ unansweredSince }: Checkout, now: number) =>
+  unansweredSince !== null && now - unansweredSince >= silence;
 
 /** The table requires a session and a payment for every paid checkout. */
 export function isPaid(row: Checkout | null): row is Paid {
@@ -109,6 +114,20 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     yield* batch(statements(periodAvailable(attempt.terms)));
   });
 
+  /** Remembers since when the provider has not answered about this payment. */
+  const heard = Effect.fnUntraced(function* (row: Checkout, answered: boolean) {
+    if (answered && row.unansweredSince === null) return;
+    const since = answered
+      ? null
+      : sql`coalesce(${checkouts.unansweredSince}, ${yield* Clock.currentTimeMillis})`;
+    yield* run(
+      db
+        .update(checkouts)
+        .set({ unansweredSince: since })
+        .where(eq(checkouts.checkoutId, row.checkoutId)),
+    );
+  });
+
   /** Returns null while another request holds the lease. */
   const claim = Effect.fnUntraced(function* (checkoutId: string, now: number) {
     const leaseEndsAt = now + leaseMillis;
@@ -169,12 +188,15 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     status: "expired" | "rejected",
     sessionId: string | null,
     free: (closed: SQL) => Effect.Effect<readonly Statement[], Error>,
+    settledBy: string | null,
   ) {
+    const settledAt = settledBy === null ? null : yield* Clock.currentTimeMillis;
     const closed = sql`EXISTS (SELECT 1 FROM payments_checkouts
       WHERE checkout_id = ${checkoutId} AND status IN ('expired', 'rejected'))`;
     yield* batch([
       db.run(sql`UPDATE OR IGNORE ${checkouts}
-        SET status = ${status}, session_id = ${sessionId}, lease = NULL, lease_ends_at = NULL
+        SET status = ${status}, session_id = ${sessionId}, lease = NULL, lease_ends_at = NULL,
+          settled_by = ${settledBy}, settled_at = ${settledAt}
         WHERE checkout_id = ${checkoutId} AND status = 'pending'
           AND (session_id IS NULL OR session_id = ${sessionId})`),
       ...(yield* free(closed)),
@@ -295,6 +317,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     byPayment,
     reservation,
     reserve,
+    heard,
     claim,
     release,
     deliver,

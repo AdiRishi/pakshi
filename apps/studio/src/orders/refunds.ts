@@ -20,6 +20,12 @@ export function missingModules(
     .map((name) => name.charAt(0).toUpperCase() + name.slice(1));
 }
 
+/** What to expect once the missing modules are back. */
+export function waitingHelp({ delivery, balance }: Pick<Sale, "delivery" | "balance">) {
+  if (balance?.applying) return "payments.delivery.refundHelp";
+  return delivery === "failed" ? "payments.delivery.failedHelp" : "payments.delivery.waitingHelp";
+}
+
 /** What staff must know before they refund again. */
 export function refundWarnings({ attempts, unconfirmed }: RefundHistory) {
   const latest = attempts.findLast(({ kind }) => kind === "refund");
@@ -27,7 +33,7 @@ export function refundWarnings({ attempts, unconfirmed }: RefundHistory) {
     ...(unconfirmed ? (["orders.refund.unconfirmed"] as const) : []),
     // The provider confirmed it, then the buyer's bank sent the money back.
     ...(latest?.status === "failed" && latest.applied ? (["orders.refund.sentBack"] as const) : []),
-    ...(latest?.status === "failed" && !latest.applied && latest.refundId
+    ...(latest?.status === "failed" && !latest.applied && latest.refundId && !latest.settled
       ? (["orders.refund.problem.failed"] as const)
       : []),
   ];

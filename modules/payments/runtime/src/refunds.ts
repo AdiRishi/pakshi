@@ -51,7 +51,7 @@ function matches(result: PaymentRefund, request: RefundRequest) {
 export function openRefunds(
   { db, run, batch }: Database["Service"],
   jobs: Jobs["Service"],
-  { find, deliver }: Pick<Checkouts, "find" | "deliver">,
+  { find, deliver, heard }: Pick<Checkouts, "find" | "deliver" | "heard">,
   account: (key: Account) => PaymentProvider | undefined,
 ) {
   const checkAt = (checkoutId: string, at: number) =>
@@ -93,11 +93,13 @@ export function openRefunds(
   const sync = Effect.fnUntraced(function* (row: Checkout, paymentId: string) {
     if (row.terms.quote.amount === 0) return true;
     const adapter = account(row);
-    if (!adapter) return false;
     const { checkoutId } = row;
-    const reversals = yield* Effect.option(
-      Effect.tryPromise(() => adapter.reversals(paymentRequest(row), paymentId)),
-    );
+    const reversals = adapter
+      ? yield* Effect.option(
+          Effect.tryPromise(() => adapter.reversals(paymentRequest(row), paymentId)),
+        )
+      : Option.none();
+    yield* heard(row, Option.isSome(reversals));
     if (Option.isNone(reversals)) return false;
     const [first, ...others] = reversals.value;
     if (!first) return true;
@@ -130,9 +132,11 @@ export function openRefunds(
 
   const issue = Effect.fnUntraced(function* (row: Paid, refund: Refund) {
     const adapter = account(row)?.refunds;
-    if (!adapter) return;
     const request = requestFor(row, refund);
-    const result = yield* Effect.option(Effect.tryPromise(() => adapter.start(request)));
+    const result = adapter
+      ? yield* Effect.option(Effect.tryPromise(() => adapter.start(request)))
+      : Option.none();
+    yield* heard(row, Option.isSome(result));
     if (Option.isNone(result)) return;
     const { value } = result;
     if (value.status !== "rejected" && !matches(value, request)) return;
@@ -248,6 +252,36 @@ export function openRefunds(
     return { status: current?.status ?? "pending", refunded: yield* total(checkoutId) };
   });
 
+  /** Saves what staff saw in the provider's dashboard. Returns false if it was settled already. */
+  const settle = Effect.fnUntraced(function* (
+    checkoutId: string,
+    reference: string,
+    outcome: "returned" | "kept",
+    settledBy: string,
+  ) {
+    const settledAt = yield* Clock.currentTimeMillis;
+    const mine = and(
+      eq(refunds.checkoutId, checkoutId),
+      eq(refunds.reference, reference),
+      eq(refunds.status, "pending"),
+    );
+    const [changed] = yield* batch([
+      db
+        .update(refunds)
+        .set({
+          settledBy,
+          settledAt,
+          ...(outcome === "kept"
+            ? { status: "failed" }
+            : { status: "succeeded", refundId: sql`coalesce(refund_id, 'by-hand:' || reference)` }),
+        })
+        .where(mine)
+        .returning({ reference: refunds.reference }),
+      ...(yield* recount(checkoutId)),
+    ]);
+    return changed.length > 0;
+  });
+
   /** Plans a check for every refund that is still unsettled, in case its own was lost. */
   const resume = Effect.gen(function* () {
     const rows = yield* run(
@@ -260,5 +294,5 @@ export function openRefunds(
     for (const { checkoutId } of rows) yield* batch([yield* checkAt(checkoutId, now)]);
   });
 
-  return { refund, sync, check, checkAt, resume };
+  return { refund, sync, check, checkAt, settle, resume };
 }

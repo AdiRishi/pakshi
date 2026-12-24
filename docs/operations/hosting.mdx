@@ -88,7 +88,7 @@ The host receives the credentials privately and asks the adapter to verify the a
 
 A site that needs payments can still run in a preview with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
 
-A purchase stays with the account it began with, because the buyer may still pay. The operator can set new keys for the same account at any time. To move to another provider, put it first in `providers` and keep the old one after it.
+A purchase stays with the account it began with, because the buyer may still pay. Standalone hosting cannot set new keys for a provider yet. A deployment stops if any provider setting differs from the installed one. To move to another provider, put it first in `providers` and keep the old one after it.
 
 A site can use one account with each provider. A release that would disconnect an account with [unfinished payments](/operations/releases#check-for-unfinished-payments) stops, and names the account. After the move, Pakshi [cannot refund the old account's sales](/capabilities/payments#choose-who-takes-payments) or hear about their disputes.
 

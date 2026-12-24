@@ -1,10 +1,11 @@
 import type { QuoteSource, RefundBalance, Sale } from "@pakshi/payment-service";
 import type { Database } from "@pakshi/runtime";
-import type { PaymentDetail, PaymentList, RefundInput } from "@repo/payments-contract";
+import type { PaymentDetail, PaymentList, RefundInput, Unanswered } from "@repo/payments-contract";
 import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { Checkout } from "./checkouts.js";
+import { isSilent, type Checkout } from "./checkouts.js";
 import { modulesFor, resourcesIn } from "./delivery.js";
 import { checkouts, deliveries, refunds } from "./tables.js";
 
@@ -12,7 +13,12 @@ interface Row {
   readonly checkout: Checkout;
   readonly delivered: boolean;
   readonly attempts: PaymentDetail["balance"]["attempts"];
+  /** Refunds and disputes that the provider has not settled. */
+  readonly unsettled: readonly Exclude<Unanswered, { kind: "payment" }>[];
 }
+
+const settled = ({ settledBy: by, settledAt: at }: Pick<Checkout, "settledBy" | "settledAt">) =>
+  by === null || at === null ? null : { by, at };
 
 function balance({ attempts, checkout: { terms } }: Row): RefundBalance {
   let refunded = 0;
@@ -37,7 +43,7 @@ function balance({ attempts, checkout: { terms } }: Row): RefundBalance {
   const returns = attempts.filter(({ kind }) => kind === "refund");
   const failed = returns.at(-1)?.status === "failed";
   const unconfirmed =
-    !full && returns.some(({ status, refundId }) => status === "failed" && !refundId);
+    !full && returns.some((item) => item.status === "failed" && !item.refundId && !item.settled);
   overturned &&= !full;
   return { refunded, pending, applying, disputed, overturned, full, failed, unconfirmed };
 }
@@ -112,20 +118,25 @@ export function openStaff({ db, run }: Database["Service"]) {
     const all = found.length
       ? yield* attemptsOf(found.map(({ checkout }) => checkout.checkoutId))
       : [];
-    return found.map(({ checkout, deliveredAt }): Row => ({
-      checkout,
-      delivered: deliveredAt !== null,
-      attempts: all
-        .filter(({ checkoutId }) => checkoutId === checkout.checkoutId)
-        .map(({ kind, createdAt, refundId, status, amount, countedIn }) => ({
+    return found.map(({ checkout, deliveredAt }): Row => {
+      const mine = all.filter(({ checkoutId }) => checkoutId === checkout.checkoutId);
+      return {
+        checkout,
+        delivered: deliveredAt !== null,
+        attempts: mine.map(({ kind, createdAt, refundId, status, amount, countedIn, ...item }) => ({
           kind,
           createdAt,
           refundId: amount > 0 ? refundId : null,
           status,
           amount,
           applied: countedIn !== null && countedIn <= checkout.appliedChange,
+          settled: settled(item),
         })),
-    }));
+        unsettled: mine
+          .filter(({ status }) => status === "pending")
+          .map(({ kind, reference, amount }) => ({ kind, reference, amount })),
+      };
+    });
   });
 
   const find = Effect.fnUntraced(function* (checkoutId: string) {
@@ -170,6 +181,9 @@ export function openStaff({ db, run }: Database["Service"]) {
     if (!row) return null;
     const { buyer, paymentId, terms } = row.checkout;
     const { quote } = terms;
+    const silent = isSilent(row.checkout, yield* Clock.currentTimeMillis);
+    const waiting: readonly Unanswered[] =
+      row.checkout.status === "pending" ? [{ kind: "payment" }] : row.unsettled;
     const from = terms.source === null ? null : source(terms.source);
     const sale = from && (yield* from.review({ buyer, quoteId: quote.id }));
     return {
@@ -183,6 +197,8 @@ export function openStaff({ db, run }: Database["Service"]) {
       hasGoods: quote.delivery !== null,
       hasAccess: resourcesIn(quote).length > 0,
       needs: modulesFor(terms),
+      settled: settled(row.checkout),
+      unanswered: silent ? waiting : [],
       balance: history(row),
     };
   });

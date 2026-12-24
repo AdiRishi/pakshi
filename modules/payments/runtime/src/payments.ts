@@ -10,6 +10,8 @@ import type {
   CheckoutStatus,
   PurchaseKey,
   Reconciliation,
+  SettleInput,
+  SettleResult,
   Terms,
 } from "@repo/payments-contract";
 import type { SQL } from "drizzle-orm";
@@ -19,6 +21,7 @@ import * as Option from "effect/Option";
 
 import {
   isPaid,
+  isSilent,
   nextCheck,
   paymentRequest,
   sessionMillis,
@@ -59,9 +62,6 @@ function matches(row: Checkout, session: PaymentSession) {
   );
 }
 
-const tryExternal = <A>(operation: () => Promise<A>) =>
-  Effect.orElseSucceed(Effect.tryPromise(operation), () => null);
-
 /** Runs saved checkouts against the merchant. Checkout decides what each one sells. */
 export function openPayments({ provider, account, checkouts, refunds, free }: PaymentsOptions) {
   const describe = Effect.fnUntraced(function* (
@@ -85,9 +85,23 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     row: Checkout,
     status: "expired" | "rejected",
     sessionId: string | null = null,
+    settledBy: string | null = null,
   ) {
     const freed = free(row);
-    return freed ? yield* checkouts.close(row, status, sessionId, freed) : false;
+    return freed ? yield* checkouts.close(row, status, sessionId, freed, settledBy) : false;
+  });
+
+  /** None if the provider did not answer, or if the site has disconnected the account. */
+  const ask = Effect.fnUntraced(function* <A>(
+    row: Checkout,
+    request: (adapter: PaymentProvider) => Promise<A>,
+  ) {
+    const adapter = account(row);
+    const answer = adapter
+      ? yield* Effect.option(Effect.tryPromise(() => request(adapter)))
+      : Option.none<A>();
+    yield* checkouts.heard(row, Option.isSome(answer));
+    return answer;
   });
 
   const record = Effect.fnUntraced(function* (row: Checkout, session: PaymentSession) {
@@ -109,23 +123,19 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
       yield* close(row, "expired");
       return null;
     }
-    const adapter = account(row);
-    if (!adapter) return null;
     const request = paymentRequest(row);
-    if (sessionId) {
-      const session = yield* tryExternal(() =>
-        closing ? adapter.expire(request, sessionId) : adapter.read(request, sessionId),
-      );
-      return session && (yield* record(row, session));
-    }
-    const session = yield* tryExternal(
-      async () => (opening ? null : await adapter.find(request)) ?? adapter.start(request),
-    );
-    if (session?.status === "rejected") {
+    const answer = yield* ask(row, async (adapter) => {
+      if (sessionId)
+        return closing ? adapter.expire(request, sessionId) : adapter.read(request, sessionId);
+      return (opening ? null : await adapter.find(request)) ?? adapter.start(request);
+    });
+    if (Option.isNone(answer)) return null;
+    const session = answer.value;
+    if (session.status === "rejected") {
       yield* close(row, "rejected");
       return null;
     }
-    return session && (yield* record(row, session));
+    return yield* record(row, session);
   });
 
   const refresh = Effect.fnUntraced(function* (row: Checkout, purpose: "open" | "read" | "cancel") {
@@ -185,14 +195,10 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     const row = yield* checkouts.find(checkoutId);
     if (!row) return { status: "missing" } satisfies Reconciliation;
     const unreachable = { status: "unreachable" } satisfies Reconciliation;
-    const adapter = account(row);
-    if (!adapter) return unreachable;
     if (isPaid(row)) {
       if (!(yield* refunds.sync(row, row.paymentId))) return unreachable;
     } else {
-      const found = yield* Effect.option(
-        Effect.tryPromise(() => adapter.find(paymentRequest(row))),
-      );
+      const found = yield* ask(row, (adapter) => adapter.find(paymentRequest(row)));
       if (Option.isNone(found)) return unreachable;
       const session = found.value;
       if (session?.status === "paid" && matches(row, session)) {
@@ -214,8 +220,11 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     if (!row || account(row) !== adapter || (row.sessionId && row.sessionId !== notice.sessionId))
       return false;
     if (row.status === "paid") return true;
-    const session = yield* tryExternal(() => adapter.read(paymentRequest(row), notice.sessionId));
-    if (!session || !matches(row, session)) return false;
+    const answer = yield* ask(row, (adapter) =>
+      adapter.read(paymentRequest(row), notice.sessionId),
+    );
+    if (Option.isNone(answer) || !matches(row, answer.value)) return false;
+    const session = answer.value;
     if (row.status !== "pending" && session.status !== "paid") return true;
     return (yield* record(row, session)) !== null;
   });
@@ -226,5 +235,22 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     if (row) yield* refresh(row, "read");
   });
 
-  return { attempt, resume, status, cancel, reconcile, receive, check };
+  /** Saves what staff saw in the provider's dashboard, once the provider has been silent for a day. */
+  const settle = Effect.fnUntraced(function* (input: SettleInput, by: string) {
+    const { checkoutId } = input;
+    // The provider may answer again by now, and its own word comes first.
+    yield* check(checkoutId);
+    yield* refunds.check(checkoutId);
+    const row = yield* checkouts.find(checkoutId);
+    if (!row) return { status: "conflict" } satisfies SettleResult;
+    if (!isSilent(row, yield* Clock.currentTimeMillis))
+      return { status: "early" } satisfies SettleResult;
+    const settled =
+      input.outcome === "unpaid"
+        ? row.status === "pending" && (yield* close(row, "expired", row.sessionId, by))
+        : yield* refunds.settle(checkoutId, input.reference, input.outcome, by);
+    return { status: settled ? "settled" : "conflict" } satisfies SettleResult;
+  });
+
+  return { attempt, resume, status, cancel, reconcile, receive, check, settle };
 }

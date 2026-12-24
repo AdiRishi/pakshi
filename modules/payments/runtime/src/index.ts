@@ -31,6 +31,8 @@ import {
   Recovery,
   RefundInput,
   RefundResult,
+  SettleInput,
+  SettleResult,
   Start,
 } from "@repo/payments-contract";
 import * as Clock from "effect/Clock";
@@ -173,6 +175,16 @@ export default defineModule({
 
     const recheck = Effect.fnUntraced(function* (plan: Checkouts["checkAt"], checkoutId: string) {
       yield* database.batch([yield* plan(checkoutId, (yield* Clock.currentTimeMillis) + hour)]);
+    });
+
+    /** The person in Studio who refunds or settles a payment. */
+    const member = Effect.gen(function* () {
+      const { staff: person } = yield* Caller;
+      if (!person || /^operator(?::|$)/u.test(person.id))
+        return yield* new InvalidInput({
+          message: "Sign in to Studio to refund a payment. A deployment token cannot.",
+        });
+      return person.email ?? person.id;
     });
 
     /** Whoever is buying, and the customer they buy as. */
@@ -330,14 +342,16 @@ export default defineModule({
           input: RefundInput,
           output: RefundResult,
           run: Effect.fnUntraced(function* (input) {
-            const member = (yield* Caller).staff?.id ?? "operator";
-            if (/^operator(?::|$)/u.test(member))
-              return yield* new InvalidInput({
-                message: "Sign in to Studio to refund a payment. A deployment token cannot.",
-              });
+            yield* member;
             const problem = yield* staff.reviewRefund(input);
             return problem ? { status: problem } : yield* refunds.refund(input);
           }),
+        }),
+        settle: staffOperation({
+          permission: "refund",
+          input: SettleInput,
+          output: SettleResult,
+          run: (input) => Effect.flatMap(member, (by) => payments.settle(input, by)),
         }),
         deliver: staffOperation({
           permission: "refund",

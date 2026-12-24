@@ -13,6 +13,9 @@ export const PaymentList = Schema.Struct({
 });
 export type PaymentList = typeof PaymentList.Type;
 
+/** Who settled something by hand because the provider did not answer, and when. */
+export const Settled = Schema.Struct({ by: Schema.String, at: Schema.Natural });
+
 /** Amounts are in minor units. */
 export const RefundBalance = Schema.Struct({
   /** What the buyer has back, including lost disputes. */
@@ -43,10 +46,22 @@ export const RefundHistory = Schema.Struct({
       status: Schema.Literals(["pending", "succeeded", "failed"]),
       amount: Schema.Natural,
       applied: Schema.Boolean,
+      settled: Schema.NullOr(Settled),
     }),
   ),
 });
 export type RefundHistory = typeof RefundHistory.Type;
+
+/** Something that the provider has not answered about for a day, so staff can settle it by hand. */
+export const Unanswered = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("payment") }),
+  Schema.Struct({
+    kind: Schema.Literals(["refund", "dispute"]),
+    reference: Schema.String,
+    amount: Schema.Natural,
+  }),
+]);
+export type Unanswered = typeof Unanswered.Type;
 
 /** A failed delivery waits for staff to try again. */
 export const Delivery = Schema.Literals(["pending", "failed", "done"]);
@@ -77,6 +92,8 @@ export const PaymentDetail = Schema.Struct({
   hasAccess: Schema.Boolean,
   /** The modules that deliver this sale. It waits while one of them is switched off. */
   needs: Schema.Array(Schema.String),
+  settled: Schema.NullOr(Settled),
+  unanswered: Schema.Array(Unanswered),
   balance: RefundHistory,
 });
 export type PaymentDetail = typeof PaymentDetail.Type;
@@ -98,6 +115,32 @@ export const RefundResult = Schema.Union([
   }),
 ]);
 export type RefundResult = typeof RefundResult.Type;
+
+/** What someone saw in the provider's own dashboard. */
+export const SettleInput = Schema.Union([
+  Schema.Struct({
+    checkoutId: Schema.NonEmptyString,
+    /** Nobody paid. The checkout closes, and its goods and gift credit are free again. */
+    outcome: Schema.Literal("unpaid"),
+  }),
+  Schema.Struct({
+    checkoutId: Schema.NonEmptyString,
+    /** The refund or the dispute, from `unanswered`. */
+    reference: Schema.NonEmptyString,
+    /** Whether the money went back to the buyer. */
+    outcome: Schema.Literals(["returned", "kept"]),
+  }),
+]);
+export type SettleInput = typeof SettleInput.Type;
+
+export const SettleResult = Schema.Struct({
+  /**
+   * `early` means that the provider has answered within the last day. `conflict` means that there
+   * is nothing left to settle, or that the module that priced the sale is switched off.
+   */
+  status: Schema.Literals(["settled", "early", "conflict"]),
+});
+export type SettleResult = typeof SettleResult.Type;
 
 export const Reconciliation = Schema.Union([
   ...CheckoutStatus.members,

@@ -974,7 +974,50 @@ export const fr: typeof en = {
       fulfilment:
         "Paiement confirmé. Le traitement de l'achat est en attente. S'il n'avance pas, les articles sont peut-être épuisés. Réapprovisionnez-les ou remboursez le paiement.",
     },
+    closedBy:
+      "{{name}} a clos cet achat le {{date}}, car le prestataire de paiement ne répondait pas.",
+    settledBy: "Réglé par {{name}} le {{date}}",
+    unanswered: {
+      payment: "Le prestataire ne répond plus au sujet de ce paiement depuis un jour",
+      paymentHelp:
+        "Cherchez l'identifiant d'achat dans le tableau de bord du prestataire. Si personne n'a payé, vous pouvez clore l'achat.",
+      refund:
+        "Le prestataire ne répond plus au sujet d'un remboursement de {{amount}} depuis un jour",
+      refundHelp:
+        "Cherchez le remboursement dans le tableau de bord du prestataire et indiquez ce qui s'est passé.",
+      dispute: "Le prestataire ne répond plus au sujet d'un litige de {{amount}} depuis un jour",
+      disputeHelp:
+        "Cherchez le litige dans le tableau de bord du prestataire et indiquez comment il s'est terminé.",
+      record:
+        "Votre adresse e-mail et l'heure sont conservées avec ce paiement. Cette action est définitive.",
+      unpaid: {
+        action: "Personne n'a payé",
+        title: "Clore cet achat ?",
+        help: "Faites-le uniquement si le tableau de bord du prestataire ne montre aucun paiement. Les articles et le crédit cadeau redeviennent disponibles.",
+        confirm: "Clore l'achat",
+      },
+      returned: {
+        action: "L'argent a été rendu",
+        title: "Indiquer que {{amount}} ont été rendus ?",
+        help: "Faites-le uniquement si le tableau de bord du prestataire montre que le client a reçu l'argent. S'il a tout récupéré, il perd l'accès et une commande qui n'est pas partie est annulée.",
+        confirm: "Indiquer comme rendu",
+      },
+      kept: {
+        action: "Il n'a pas été rendu",
+        title: "Indiquer que {{amount}} n'ont pas été rendus ?",
+        help: "Faites-le uniquement si le tableau de bord du prestataire montre que le client n'a pas reçu l'argent. Le client garde son achat et vous pouvez de nouveau le rembourser.",
+        confirm: "Indiquer comme non rendu",
+      },
+      done: {
+        settled: "Enregistré",
+        early: "Le prestataire a répondu. Consultez de nouveau le paiement.",
+        conflict:
+          "Rien n'a changé. Quelqu'un l'a déjà réglé, ou un module nécessaire est désactivé.",
+      },
+    },
     delivery: {
+      refundHelp:
+        "Demandez au développeur du site de le réactiver. Le remboursement sera alors appliqué dans l'heure.",
       waiting: "Cet achat a besoin de {{modules}}, que le site a désactivé",
       waitingHelp:
         "Demandez au développeur du site de le réactiver. L'achat sera alors finalisé dans l'heure. Vous pouvez aussi rembourser le paiement.",
