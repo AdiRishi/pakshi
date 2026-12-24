@@ -4391,6 +4391,9 @@ importers:
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../studio-contract
       '@repo/workflow-protocol':
         specifier: workspace:*
         version: link:../workflow-protocol

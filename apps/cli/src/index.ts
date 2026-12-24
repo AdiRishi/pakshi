@@ -39,6 +39,7 @@ import {
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
+import { status } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: {
@@ -233,6 +234,7 @@ Command.make("pakshi").pipe(
     reconcile,
     resetPassword,
     domain,
+    status,
     inspect,
     backup,
     restore,

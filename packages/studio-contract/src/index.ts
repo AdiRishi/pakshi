@@ -172,3 +172,13 @@ export const ActionResult = Schema.Union([
   stopped,
   refused,
 ]) satisfies Schema.Codec<Studio.ActionResult>;
+
+export const HealthProblem = Schema.Union([
+  Schema.Struct({
+    module: name,
+    for: Schema.Literal("staff"),
+    message: Label,
+    open: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({ module: name, for: Schema.Literal("operator"), message: note }),
+]) satisfies Schema.Codec<Studio.HealthProblem>;

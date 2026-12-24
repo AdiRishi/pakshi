@@ -9,10 +9,12 @@ import {
   screen,
   type Json,
   type JsonObject,
+  type RuntimeModule,
 } from "@pakshi/runtime";
 import type {
   ActionResult,
   Badges,
+  HealthProblem,
   RowPage,
   SaveResult,
   StudioEntry,
@@ -123,7 +125,12 @@ const garden = defineModule({
     }),
 });
 
-async function open(dogs = 2, modules = [{ module: garden, options: {} }]) {
+async function open(
+  dogs = 2,
+  modules: readonly { module: RuntimeModule; options: JsonObject }[] = [
+    { module: garden, options: {} },
+  ],
+) {
   const unused = async () => {
     throw new Error("These tests send no jobs.");
   };
@@ -147,21 +154,30 @@ async function open(dogs = 2, modules = [{ module: garden, options: {} }]) {
       modules: [{ module: kennel, options: { dogs } }, ...modules],
     }),
   );
-  const member =
-    (...permissions: string[]) =>
+  await Effect.runPromise(release.prepare({ hides: false, live: () => undefined }));
+  const as =
+    (id: string, permissions: readonly string[]) =>
     async <Result>(path: string, input: Json = null) => {
       const found = release.findStaffOperation("/api/" + path);
       if (!found?.run) throw new Error("Unknown staff operation.");
-      if (found.permissions && !found.permissions.some((id) => permissions.includes(id)))
+      if (
+        id !== "operator" &&
+        found.permissions &&
+        !found.permissions.some((id) => permissions.includes(id))
+      )
         throw new Error("Forbidden");
-      const staff = { id: "mara", email: null, owner: false, permissions };
+      const staff = { id, email: null, owner: id === "operator", permissions };
       const result = await Effect.runPromise(
         release.runStaff(found.run(input), { waitUntil: () => {}, callSite: null, staff }),
       );
       // SAFETY: The Runtime encodes each result with the schema this contract type comes from.
       return result as Result;
     };
-  return { member, release };
+  return {
+    member: (...permissions: string[]) => as("mara", permissions),
+    operator: as("operator", []),
+    release,
+  };
 }
 
 const outline = (entries: readonly StudioEntry[]) =>
@@ -269,4 +285,60 @@ it("describes each permission in every language the module offers", async () => 
     label: "Walk the dogs",
     needs: "kennel.look",
   });
+});
+
+it("counts what needs a person, and tells only the operator about the host's settings", async () => {
+  const ferry = defineModule({
+    name: "ferry",
+    options: Schema.Struct({}),
+    make: () =>
+      Effect.succeed({
+        health: Effect.succeed([
+          { for: "staff", message: "One booking was never confirmed", open: "/inbox" },
+          { for: "operator", message: "Set PAKSHI_FERRY_KEY to a new key." },
+        ] as const),
+      }),
+  });
+  const broken = defineModule({
+    name: "broken",
+    options: Schema.Struct({}),
+    make: () => Effect.succeed({ health: Effect.fail(new Error("no such table")) }),
+  });
+  const { member, operator } = await open(2, [
+    { module: ferry, options: {} },
+    { module: broken, options: {} },
+  ]);
+  await env.DB.batch(
+    ["ferry", "kitchen", "garden"].map((module) =>
+      env.DB.prepare(
+        `INSERT INTO jobs_failures VALUES (?1, ?1, 'send', '{}', 'failed', 3, 'Busy', '2026-12-24')`,
+      ).bind(module),
+    ),
+  );
+  const confirm = {
+    module: "ferry",
+    for: "staff",
+    message: "One booking was never confirmed",
+    open: "/inbox",
+  };
+  // The ferry reports its own failures, so its job is not counted twice.
+  const jobs = {
+    module: "jobs",
+    for: "staff",
+    message: { en: "Background jobs that failed: 2", fr: "Tâches en échec : 2" },
+  };
+  expect(await operator<readonly HealthProblem[]>("jobs/health")).toEqual([
+    jobs,
+    confirm,
+    { module: "ferry", for: "operator", message: "Set PAKSHI_FERRY_KEY to a new key." },
+    { module: "broken", for: "operator", message: "broken could not check itself. no such table" },
+  ]);
+  const staff = member("jobs.read");
+  expect(await staff<readonly HealthProblem[]>("jobs/health")).toEqual([
+    jobs,
+    confirm,
+    { module: "ferry", for: "operator" },
+    { module: "broken", for: "operator" },
+  ]);
+  expect(await staff<Badges>("studio/badges")).toEqual({ "/activity/jobs": 4 });
 });

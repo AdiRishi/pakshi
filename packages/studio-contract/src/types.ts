@@ -155,3 +155,17 @@ export type ActionResult =
   | Invalid
   | Stopped
   | Refused;
+
+/** Something that went wrong and needs a person. */
+export type HealthProblem = {
+  readonly module: string;
+} & (
+  | {
+      readonly for: "staff";
+      readonly message: Label;
+      /** Studio's address for the place to fix it. */
+      readonly open?: string;
+    }
+  /** Only the person who runs the site can fix it, so nobody else gets the message. */
+  | { readonly for: "operator"; readonly message?: Label }
+);

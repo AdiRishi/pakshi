@@ -1410,6 +1410,10 @@ export const fr: typeof en = {
       started: "{{job}} est en cours",
       gone: "Cette tâche n'est plus planifiée. Rechargez la page pour voir les tâches actuelles.",
       problems: "Problèmes",
+      health: "À vérifier",
+      askOperator:
+        "Un problème concerne la personne qui gère le site. Demandez-lui de lancer pakshi status.",
+      open: "Ouvrir",
       status: { retrying: "Nouvel essai prévu", failed: "Échec" },
       none: "Aucun problème",
       noneHelp: "Les tâches qui échouent apparaissent ici avec la raison.",

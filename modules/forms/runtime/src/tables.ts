@@ -96,6 +96,7 @@ export const migrations = [
       attempts INTEGER NOT NULL, error TEXT, failed_job TEXT,
       PRIMARY KEY (receipt, channel)
     ) STRICT`,
+    `CREATE INDEX forms_undelivered ON forms_deliveries (channel) WHERE status = 'failed'`,
     `CREATE TABLE forms_retention (
       form TEXT PRIMARY KEY, days INTEGER NOT NULL CHECK (days IN (30, 90, 365))
     ) STRICT`,

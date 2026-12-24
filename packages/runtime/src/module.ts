@@ -10,6 +10,7 @@ import type { Database } from "./database.js";
 import type { Files } from "./files.js";
 import type { Images } from "./images.js";
 import { decodeInput } from "./input.js";
+import type { InvocationServices } from "./invocation.js";
 import type { JobHandler, Jobs, Schedule } from "./jobs.js";
 import type { Limiter } from "./limiter.js";
 import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
@@ -51,6 +52,13 @@ export interface ModuleHandlers<Permission extends string = string> {
   readonly webhooks?: Readonly<Record<string, RequestHandler>>;
   readonly jobs?: readonly JobHandler[];
   readonly schedules?: readonly Schedule[];
+  /**
+   * What went wrong and needs a person, such as a webhook that nobody received. It runs every
+   * minute for each member who sees Activity, so make it one small query of the module's own
+   * tables. Leave it out if nothing can go wrong. The Runtime reports the failed jobs of modules
+   * without it.
+   */
+  readonly health?: Effect.Effect<readonly Problem[], Error, InvocationServices>;
   /** Pages and screens for staff, in the order of the navigation. */
   readonly studio?: readonly StudioEntry<Permission>[];
   /**
@@ -70,6 +78,14 @@ export interface ModuleHandlers<Permission extends string = string> {
    * release is prepared. After a failure it runs every minute, so it must be able to start over.
    */
   readonly settle?: () => Effect.Effect<void, Error>;
+}
+
+export interface Problem {
+  /** An `operator` problem reaches staff without its message, which may name a setting. */
+  readonly for: "staff" | "operator";
+  readonly message: Label;
+  /** Studio's address for the place where staff can fix it. */
+  readonly open?: `/${string}`;
 }
 
 export interface PermissionDefinition<Permission extends string = string> {

@@ -1,7 +1,7 @@
 import type { WorkflowList, WorkflowQuery } from "@pakshi/staff";
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import { api } from "../api.ts";
+import { api, badgesQuery } from "../api.ts";
 
 export const jobsKey = ["jobs"];
 export const workflowsKey = ["workflows"];
@@ -9,7 +9,7 @@ const failuresPageSize = 100;
 const runsPageSize = 50;
 
 export const jobsQuery = infiniteQueryOptions({
-  queryKey: jobsKey,
+  queryKey: [...jobsKey, "list"],
   queryFn: ({ pageParam }) => api.jobs("list", pageParam ? { before: pageParam } : {}),
   initialPageParam: "",
   getNextPageParam: ({ failures }) =>
@@ -17,6 +17,19 @@ export const jobsQuery = infiniteQueryOptions({
   refetchInterval: ({ state }) =>
     state.data?.pages[0]?.failures.some(({ status }) => status === "retrying") ? 5_000 : 60_000,
 });
+
+/** Under the jobs, so that acting on one also refreshes what is left. */
+export const healthQuery = queryOptions({
+  queryKey: [...jobsKey, "health"],
+  queryFn: () => api.jobs("health", null),
+  refetchInterval: 60_000,
+});
+
+/** The count beside Activity changes with the jobs. */
+export const refreshJobs = (client: QueryClient) =>
+  Promise.all(
+    [jobsKey, badgesQuery.queryKey].map((queryKey) => client.invalidateQueries({ queryKey })),
+  );
 
 const endedStatuses = new Set(["complete", "terminated", "errored", "timed_out", "missing_code"]);
 

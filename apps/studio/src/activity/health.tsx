@@ -1,0 +1,36 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+
+import { buttonClass } from "../components/button.tsx";
+import { readLabel } from "../i18n/index.ts";
+import { useOpens } from "../shell/entries.ts";
+import { healthQuery } from "./data.ts";
+
+/** Problems that a module found in its own data. Failed jobs have a list of their own below. */
+export function Health() {
+  const { t } = useTranslation();
+  const opens = useOpens();
+  const { data = [] } = useQuery(healthQuery);
+  const problems = data.filter(({ module }) => module !== "jobs");
+  if (!problems.length) return null;
+  return (
+    <ul aria-label={t("activity.jobs.health")} className="mt-3 grid gap-2 px-5 lg:px-8">
+      {problems.map((problem, index) => (
+        <li
+          key={index}
+          className="bg-beak-wash flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl px-4 py-3"
+        >
+          <p className="min-w-0 flex-1 basis-48 text-pretty">
+            {problem.for === "staff" ? readLabel(problem.message) : t("activity.jobs.askOperator")}
+          </p>
+          {problem.for === "staff" && problem.open !== undefined && opens(problem.open) && (
+            <Link to={problem.open} className={buttonClass()}>
+              {t("activity.jobs.open")}
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

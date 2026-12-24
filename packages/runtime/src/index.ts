@@ -33,6 +33,7 @@ export {
   type CoreServices,
   type ModuleHandlers,
   type PermissionDefinition,
+  type Problem,
   type RuntimeModule,
 } from "./module.js";
 export {

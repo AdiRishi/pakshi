@@ -57,6 +57,13 @@ it("shows staff why a notification failed and sends it again when they ask", asy
     error: "The test inbox is unavailable.",
   });
   expect(await sentEmail()).toEqual([]);
+  expect(await site.problems()).toMatchObject([
+    {
+      module: "forms",
+      message: { en: "Notifications or webhooks that failed: 1" },
+      open: "/inbox",
+    },
+  ]);
 
   await site.setTestInbox(true);
   expect(await site.staff("resend", { receipt, channel: "notification" })).toEqual({
@@ -76,6 +83,7 @@ it("shows staff why a notification failed and sends it again when they ask", asy
       text: `Open submission ${receipt} in the staff inbox to read the answers.`,
     },
   ]);
+  expect(await site.problems()).toEqual([]);
   // Staff must not also find a failure that they have already dealt with under Activity.
   expect(await rows("SELECT * FROM jobs_failures")).toEqual([]);
 });

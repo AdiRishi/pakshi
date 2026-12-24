@@ -1,5 +1,5 @@
 import type { JobFailure } from "@pakshi/staff";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,9 +14,10 @@ import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { SectionPicker } from "../shell/section-picker.tsx";
-import { jobsKey, jobsQuery } from "./data.ts";
+import { healthQuery, jobsQuery, refreshJobs } from "./data.ts";
 import { jobLabel } from "./details.ts";
 import { DismissJob } from "./dismiss-job.tsx";
+import { Health } from "./health.tsx";
 import { Schedules } from "./schedules.tsx";
 import { Fact, Technical } from "./technical.tsx";
 
@@ -40,6 +41,7 @@ export function JobsPage() {
             <Schedules schedules={latest.schedules} />
             <section className="mt-10">
               <h2 className="px-5 text-lg lg:px-8">{t("activity.jobs.problems")}</h2>
+              <Health />
               {failures.length ? (
                 <ul className="mt-2 px-5 lg:px-8">
                   {failures.map((failure) => (
@@ -47,7 +49,7 @@ export function JobsPage() {
                   ))}
                 </ul>
               ) : (
-                <Empty title={t("activity.jobs.none")} help={t("activity.jobs.noneHelp")} />
+                <NoFailures />
               )}
               <LoadMore
                 query={jobs}
@@ -64,6 +66,14 @@ export function JobsPage() {
       </div>
     </div>
   );
+}
+
+/** Says that all is well only if the modules agree. */
+function NoFailures() {
+  const { t } = useTranslation();
+  const { data } = useQuery(healthQuery);
+  if (data?.length) return null;
+  return <Empty title={t("activity.jobs.none")} help={t("activity.jobs.noneHelp")} />;
 }
 
 function Failure({ failure }: { failure: JobFailure }) {
@@ -94,7 +104,7 @@ function Failure({ failure }: { failure: JobFailure }) {
         title: t("activity.jobs.retryFailed"),
         description: describeError(t, problem),
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: jobsKey }),
+    onSettled: () => refreshJobs(client),
   });
 
   return (

@@ -30,6 +30,7 @@ export type {
   DeleteResult,
   Filters,
   GroupEntry,
+  HealthProblem,
   Icon as StudioIcon,
   Label,
   PageAction,
@@ -323,6 +324,8 @@ type JobsModule = {
         { readonly before?: string },
         { readonly failures: readonly JobFailure[]; readonly schedules: readonly JobSchedule[] }
       >;
+      /** What went wrong and needs a person. The operator alone gets the messages meant for them. */
+      health: Declares<null, readonly Studio.HealthProblem[]>;
       retry: Declares<{ readonly id: string }, { readonly retried: boolean }>;
       /** Deletes a failed job and its data. */
       dismiss: Declares<{ readonly id: string }, { readonly dismissed: boolean }>;

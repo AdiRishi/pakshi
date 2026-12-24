@@ -13,12 +13,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { jobsModule } from "./activity.ts";
 import {
   arrive,
   coreServices,
   guestsModule,
   limitsModule,
-  jobsModule,
   siteModule,
   type Arrival,
 } from "./core.ts";
@@ -122,7 +122,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
   });
   const loaded: LoadedRelease = yield* loadModules(
     [
-      entry(jobsModule(jobs)),
+      entry(jobsModule(jobs, () => loaded.modules)),
       entry(teamModule),
       entry(
         studioModule(

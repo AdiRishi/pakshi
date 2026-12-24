@@ -10,7 +10,7 @@ import {
 } from "@repo/publish-worker";
 import * as Schema from "effect/Schema";
 
-import { type openLedger, verifyDeployment, type Deployment } from "./ledger.ts";
+import { openLedger, verifyDeployment, type Deployment, type Target } from "./ledger.ts";
 
 export const workerHost = {
   cloudflareToken,
@@ -147,4 +147,19 @@ export async function connect(ledger: ReturnType<typeof openLedger>, host: typeo
     transition,
     confirm,
   };
+}
+
+/** Connects to the Runtime of a finished deployment, once Cloudflare confirms that it is live. */
+export async function openRuntime(
+  resources: DisposableStack,
+  target: Target,
+  host: typeof workerHost,
+) {
+  const ledger = openLedger(resources, target, "existing");
+  const { runtime, upgrading } = ledger.state;
+  if (!runtime?.id || upgrading)
+    throw new Error("Finish the deployment or the Runtime upgrade first.");
+  const { staff, runtimeName, verify, headers } = await connect(ledger, host);
+  await verify(runtimeName, { id: runtime.id, versionId: runtime.versionId });
+  return { ledger, staff, headers };
 }

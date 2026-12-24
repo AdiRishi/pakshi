@@ -7,7 +7,7 @@ import { api, describeError } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
-import { jobsKey } from "./data.ts";
+import { refreshJobs } from "./data.ts";
 
 /** Deletes a failed job, whose data can include someone's address and message. */
 export function DismissJob({ failure: { id }, job }: { failure: JobFailure; job: string }) {
@@ -24,7 +24,7 @@ export function DismissJob({ failure: { id }, job }: { failure: JobFailure; job:
       });
       setConfirming(false);
     },
-    onSettled: () => client.invalidateQueries({ queryKey: jobsKey }),
+    onSettled: () => refreshJobs(client),
   });
   return (
     <>

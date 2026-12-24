@@ -132,6 +132,13 @@ export async function open(
     return result as OutputOf<ModuleOperations[Name]>;
   }
 
+  /** What needs a person, as Activity lists it. */
+  async function problems() {
+    const found = release.findStaffOperation("/api/jobs/health");
+    if (!found?.run) throw new Error("The Runtime has no health check.");
+    return during(release.runStaff(found.run(null), { ...visit, staff: member }));
+  }
+
   /** What Studio shows beside the inbox. */
   async function unread() {
     const found = release.findStaffOperation("/api/studio/badges");
@@ -238,6 +245,7 @@ export async function open(
     upload,
     staff,
     unread,
+    problems,
     download,
     issueGuest,
     visitor,
