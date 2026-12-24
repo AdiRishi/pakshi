@@ -149,10 +149,12 @@ export function makeRefunds(
               WHERE checkout_id = ?2 AND (refund_id = ?1 OR reference = ?3)), ?1),
             ?4, ?2, 'merchant:' || ?1, ?5, ?6, ?1, ?7 WHERE true
           ON CONFLICT (reference) DO UPDATE SET refund_id = excluded.refund_id, status = excluded.status,
-            due_at = CASE excluded.status WHEN 'pending' THEN payments_refunds.due_at ELSE 0 END
-          WHERE payments_refunds.amount = excluded.amount AND (payments_refunds.status = 'pending'
-            -- The buyer's bank can return a refund that the merchant had confirmed.
-            OR (payments_refunds.status = 'succeeded' AND excluded.status = 'failed'))`)
+            due_at = CASE excluded.status WHEN 'pending' THEN payments_refunds.due_at ELSE 0 END,
+            -- A refund that is paid after all has to be applied, or it could complete a full refund unseen.
+            notified_at = CASE excluded.status WHEN 'failed' THEN payments_refunds.notified_at END
+          WHERE payments_refunds.amount = excluded.amount
+            AND (payments_refunds.refund_id IS NULL OR payments_refunds.status != excluded.status)
+            AND NOT (payments_refunds.status = 'succeeded' AND excluded.status = 'pending')`)
             .bind(id, checkoutId, reference, kind, amount, now, status),
         ),
       ),

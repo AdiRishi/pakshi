@@ -116,6 +116,30 @@ it.effect("a refund the bank sends back can be refunded again without undoing th
   }),
 );
 
+it.effect("a refund saved as refused counts once the merchant says it was paid", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* paidBasket;
+    merchant.loseRefundReply = true;
+    const half = { checkoutId, idempotencyKey: "half", amount: 1110 };
+    expect(yield* checkout.refund(half)).toEqual({ status: "pending", refunded: 0 });
+    vi.spyOn(merchant.refunds, "start").mockResolvedValueOnce({ status: "rejected" });
+    expect(yield* checkout.refund(half)).toEqual({ status: "failed", refunded: 0 });
+
+    merchant.reported = { status: "pending" };
+    yield* checkout.reconcile({ checkoutId });
+    expect(yield* balanceOf(checkout, checkoutId)).toMatchObject({ pending: 1110, nextKey: null });
+    merchant.reported = {};
+    yield* checkout.reconcile({ checkoutId });
+    yield* checkout.drain();
+    expect(yield* balanceOf(checkout, checkoutId)).toMatchObject({
+      refunded: 1110,
+      applying: false,
+      attempts: [{ status: "succeeded", applied: true }],
+    });
+    expect(yield* orderFor(checkout, checkoutId)).toMatchObject({ refunded: 1110 });
+  }),
+);
+
 it.effect("a won dispute leaves the purchase alone, even if its notice never arrives", () =>
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* paidBasket;
@@ -125,7 +149,8 @@ it.effect("a won dispute leaves the purchase alone, even if its notice never arr
     yield* TestClock.adjust("1 day");
     yield* checkout.drain();
     expect(yield* checkout.access.read.resources("kim")).toEqual(listener);
-    expect((yield* balanceOf(checkout, checkoutId)).nextKey).not.toBeNull();
+    const balance = yield* balanceOf(checkout, checkoutId);
+    expect(balance.nextKey).not.toBeNull();
   }),
 );
 
