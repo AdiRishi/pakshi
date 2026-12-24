@@ -17,13 +17,13 @@ Call `createOrganization({ account, organization })` for a new account's persona
 
 Owners and organization admins manage every project. Members can create projects and work on their assigned projects. Whoever creates a project gets the first admin grant. An external grantee has no right to create projects in that organization.
 
-| Project role | Granted scopes                              |
-| ------------ | ------------------------------------------- |
-| `reader`     | `source.read`                               |
-| `builder`    | `source.read`, `source.write`               |
-| `publisher`  | `source.read`, `source.write` and `publish` |
-| `staff`      | `staff`                                     |
-| `admin`      | All scopes, including `manage`              |
+| Project role | Granted scopes                                          |
+| ------------ | ------------------------------------------------------- |
+| `reader`     | `source.read`                                           |
+| `builder`    | `source.read`, `source.write`                           |
+| `publisher`  | `source.read`, `source.write`, `publish` and `diagnose` |
+| `staff`      | `staff`                                                 |
+| `admin`      | All scopes, including `manage`                          |
 
 `projects.organizations(account)` lists memberships. `projects.list(account)` returns visible projects and effective roles. `grant` changes a project role. A null role removes the grant. Removing a membership deletes its grants and credentials. Rejoining starts with no previous grants.
 

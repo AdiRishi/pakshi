@@ -18,6 +18,8 @@ import {
   visibleProjectSchema,
 } from "@repo/cloud-contract";
 import { operatorSchema, projectSchema } from "@repo/domains";
+import { HealthProblem } from "@repo/studio-contract";
+import * as Schema from "effect/Schema";
 import { z } from "zod";
 
 import { cloudOrigin, ControlError } from "./http.ts";
@@ -26,6 +28,10 @@ const invitation = z.strictObject({
   token: z.string().regex(/^[a-f0-9]{64}$/u),
   expiresAt: z.int().positive(),
 });
+
+const decodeStatus = Schema.decodeUnknownSync(
+  Schema.Struct({ problems: Schema.Array(HealthProblem) }),
+);
 
 async function result<S extends z.ZodType>(response: Response, schema: S) {
   const parsed = schema.safeParse(await response.json().catch(() => null));
@@ -63,9 +69,13 @@ export function createAccounts(
 
   async function invited(response: Response) {
     const { token, expiresAt } = await result(response, invitation);
+    return { link: loginLink("invite", token), expiresAt };
+  }
+
+  function loginLink(kind: "invite" | "reset", token: string) {
     const link = new URL("/cloud/login", base);
-    link.hash = "invite=" + token;
-    return { link: link.href, expiresAt };
+    link.hash = kind + "=" + encodeURIComponent(token);
+    return link.href;
   }
 
   return {
@@ -76,6 +86,15 @@ export function createAccounts(
         body: JSON.stringify({ email: accountEmailSchema.parse(email) }),
       });
       return invited(response);
+    },
+    /** Lets somebody choose a new password. Only the operator of this Cloud may. */
+    async resetPassword(email: string) {
+      const response = await request("/auth/password-resets", {
+        method: "POST",
+        body: JSON.stringify({ email: accountEmailSchema.parse(email) }),
+      });
+      const { token } = await result(response, z.strictObject({ token: z.string().min(1) }));
+      return loginLink("reset", token);
     },
     async inviteToProject(project: string, input: z.input<typeof projectInvitationSchema>) {
       const response = await request(`/projects/${projectSchema.parse(project)}/invitations`, {
@@ -139,6 +158,16 @@ export function createAccounts(
         body: JSON.stringify(projectInputSchema.parse(input)),
       });
       return result(response, cloudProjectSchema);
+    },
+    /** The build that visitors have, with its source. */
+    async liveBuild(project: string) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/build`);
+      return response.bytes();
+    },
+    /** What needs a person on the live site, with the messages for whoever deploys it. */
+    async status(project: string) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/status`);
+      return decodeStatus(await response.json());
     },
     async grants(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/grants`);

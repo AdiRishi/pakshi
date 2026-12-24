@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 
-import { cloudSession, linkProject, logout, savePrivateFile, startLogin } from "@repo/cli-session";
-import { createAccounts } from "@repo/cloud-client";
+import { linkProject, logout, savePrivateFile, startLogin } from "@repo/cli-session";
 import {
   credentialScopeSchema,
   invitedRoleSchema,
@@ -13,22 +12,12 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-export const origin = Flag.String("origin").pipe(
-  Flag.optional,
-  Flag.map(Option.getOrUndefined),
-  Flag.withDescription("Cloud control origin. Defaults to PAKSHI_CLOUD_ORIGIN or the last login"),
-);
+import { origin, signedIn } from "./target.js";
 
 function report<A>(command: () => Promise<A>) {
   return Effect.tryPromise(command).pipe(
     Effect.flatMap((result) => Console.log(JSON.stringify(result))),
   );
-}
-
-async function signedIn(url?: string) {
-  const { origin, project, token } = await cloudSession(url);
-  if (!token) throw new Error("Run pakshi login to sign in to Pakshi Cloud.");
-  return { origin, project, client: createAccounts(origin, token) };
 }
 
 async function linked(url?: string) {

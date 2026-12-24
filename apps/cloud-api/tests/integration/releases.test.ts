@@ -185,8 +185,8 @@ it.each([
   expect((await control.current("walks")).route).toEqual(live);
 });
 
-it("keeps the operator's token away from a project's data, except to reset a password", async () => {
-  const { send, control, lee, editor } = await studio();
+it("keeps the operator's token away from a project's data", async () => {
+  const { send, control } = await studio();
   const email = "editor@example.com";
   for (const path of ["modules", "team", "api/content/config", "session"])
     expect((await send(staff + path, operator)).status).toBe(403);
@@ -204,9 +204,6 @@ it("keeps the operator's token away from a project's data, except to reset a pas
     expect(answer.status).toBe(403);
   }
   expect((await send(staff + "bootstrap", operator, { email })).status).toBe(403);
-  for (const headers of [lee.headers, editor, { Authorization: "Bearer wrong" }])
-    expect((await send(staff + "password-resets", headers, { email })).ok).toBe(false);
-  expect((await send(staff + "password-resets", operator, { email })).status).toBe(200);
 });
 
 it("gives a module the headers and body of a raw request, but no header with authority", async () => {

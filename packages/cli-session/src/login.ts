@@ -1,6 +1,7 @@
 import { setTimeout } from "node:timers/promises";
 
 import { ControlError, createAccounts } from "@repo/cloud-client";
+import { readOnlyScopes } from "@repo/cloud-contract";
 
 import { cloudSession, forgetSession, linkProject, saveSession } from "./store.ts";
 
@@ -44,7 +45,7 @@ export async function startLogin(options: LoginOptions) {
           if (!approved) continue;
           if (
             (project && approved.project !== project) ||
-            (options.readOnly && approved.scopes.some((scope) => scope !== "source.read"))
+            (options.readOnly && approved.scopes.some((scope) => !readOnlyScopes.includes(scope)))
           ) {
             throw new Error("The approved session does not match the requested login.");
           }

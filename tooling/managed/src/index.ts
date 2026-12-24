@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, parseEnv } from "node:util";
 
@@ -8,14 +8,13 @@ import { savePrivateFile } from "@repo/cli-session";
 import { createAccounts, createControl } from "@repo/cloud-client";
 import { cloudHost, projectStorage, syncDomains } from "@repo/cloud-host";
 import { readInstallation, type Installation } from "@repo/cloud-infra";
-import { deployRelease, issuePasswordReset, loadBuild, type Change } from "@repo/deploy";
+import { deployRelease, loadBuild, type Change } from "@repo/deploy";
 import { siteId } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
 import { cloudflareToken } from "@repo/provision";
 import { printReport, readDeployment } from "@repo/recovery-kit";
 import { decodeBuild } from "@repo/release-format";
 import { sharedPackages } from "@repo/runtime-assembly";
-import { restoreSource } from "@repo/site-build";
 import * as Redacted from "effect/Redacted";
 import { z } from "zod";
 
@@ -24,10 +23,9 @@ import { lockOperator, manageDomain } from "./domains.ts";
 
 const usage = `Usage: operator [--stage <name>] <command>
   invite <email>
+  reset-password <email>
   publish <project> <build-file> [--settings <file>] [--simulate-email]
   rollback <project> [build-id] [--settings <file>]
-  pull <project> <build-id> <directory>
-  reset-password <project> <email>
   inspect <project> [reference]
   backup <project> <directory>
   domain <project> <attach|verify|status|detach> <hostname> [options]`;
@@ -37,8 +35,7 @@ const commands = new Map<string, readonly [least: number, most: number]>([
   ["invite", [1, 1]],
   ["publish", [2, 2]],
   ["rollback", [1, 2]],
-  ["pull", [3, 3]],
-  ["reset-password", [2, 2]],
+  ["reset-password", [1, 1]],
   ["inspect", [1, 2]],
   ["backup", [2, 2]],
   ["domain", [1, Infinity]],
@@ -71,6 +68,13 @@ export async function runOperator(argv: string[], open = readInstallation) {
     return;
   }
 
+  if (command === "reset-password") {
+    const accounts = createAccounts(cloud.url, operatorToken);
+    const link = await accounts.resetPassword(positionals[0] ?? "");
+    console.log(JSON.stringify({ resetFile: await savePrivateFile(link) }));
+    return;
+  }
+
   const [project = "", ...args] = positionals;
   const api = createControl(cloud.url, operatorToken);
   // Refuses a project that nobody has created, before anything is read or created for it.
@@ -78,7 +82,7 @@ export async function runOperator(argv: string[], open = readInstallation) {
   const auth = { accountId: cloud.accountId, token: await cloudflareToken(cloud.accountId) };
   const target = { accountId: cloud.accountId, name: siteId(cloud.name, project) };
   const host = cloudHost({ ...cloud, auth, control: api }, project);
-  const [first = "", second = ""] = args;
+  const [first = ""] = args;
 
   switch (command) {
     case "publish":
@@ -113,10 +117,6 @@ export async function runOperator(argv: string[], open = readInstallation) {
       );
       return;
     }
-    case "pull":
-      await restoreSource(await loadBuild(host, first), resolve(second));
-      console.log(JSON.stringify({ buildId: first, destination: second }));
-      return;
     case "domain": {
       using db = new DatabaseSync(join(privateDirectory(cloud), "operator.sqlite"));
       lockOperator(db);
@@ -135,18 +135,6 @@ export async function runOperator(argv: string[], open = readInstallation) {
       );
       return;
     }
-    case "reset-password":
-      console.log(
-        JSON.stringify(
-          await issuePasswordReset({
-            staff: host.staff + "/",
-            authorization: "Bearer " + operatorToken,
-            email: first,
-            directory: privateDirectory(cloud),
-          }),
-        ),
-      );
-      return;
   }
 
   if (!route) throw new Error("Publish a site before inspecting or backing it up.");

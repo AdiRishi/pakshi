@@ -20,6 +20,7 @@ import {
   startLogin,
   type ReadSiteAccess,
 } from "./login.ts";
+import { issuePasswordReset, resetPassword } from "./password.ts";
 
 const invitation = z.strictObject({ email: accountEmailSchema });
 const password = z.string().min(12).max(128);
@@ -30,6 +31,7 @@ const accept = link.extend({
   password: password.optional(),
 });
 const credentials = invitation.extend({ password });
+const reset = credentials.extend({ token: z.string().min(1).max(128) });
 const pairing = z.strictObject({ code: pairingCodeSchema });
 
 export async function cloudInput<S extends z.ZodType>(request: Request, schema: S) {
@@ -113,6 +115,11 @@ export async function accountAuth(
     const { email } = await cloudInput(request, invitation);
     return Response.json(await inviteAccount(db, email));
   }
+  if (pathname === "/cloud/auth/password-resets" && method === "POST") {
+    if (!operator) throw new CloudError(403, "Only the operator of Pakshi Cloud can do this.");
+    const { email } = await cloudInput(request, invitation);
+    return Response.json(await issuePasswordReset(env, email));
+  }
   if (pathname === "/cloud/auth/session" && method === "DELETE") {
     if (secret) {
       await revokeLogin(db, secret);
@@ -128,6 +135,10 @@ export async function accountAuth(
   if (secret) throw new CloudError(401, "Use a browser session.");
   if (pathname === "/cloud/auth/session" && method === "POST") return signIn(request, env);
   if (pathname === "/cloud/auth/accept" && method === "POST") return join(request, env);
+  if (pathname === "/cloud/auth/password" && method === "PUT") {
+    await resetPassword(env, await cloudInput(request, reset));
+    return new Response(null, { status: 204 });
+  }
   if (pathname === "/cloud/auth/invitation" && method === "POST") {
     const { token } = await cloudInput(request, link);
     return Response.json(await readInvitation(db, token));

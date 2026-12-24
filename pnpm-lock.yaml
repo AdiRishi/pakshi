@@ -556,6 +556,9 @@ importers:
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../../cloud/contract
+      '@repo/cloudflare-account':
+        specifier: workspace:*
+        version: link:../../tooling/cloudflare-account
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -565,6 +568,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
       '@repo/email-contract':
         specifier: workspace:*
         version: link:../../modules/email/contract
@@ -586,6 +592,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@repo/release-format':
+        specifier: workspace:*
+        version: link:../../packages/release-format
       '@repo/runtime-assembly':
         specifier: workspace:*
         version: link:../../packages/runtime-assembly
@@ -601,6 +610,9 @@ importers:
       '@repo/standalone':
         specifier: workspace:*
         version: link:../../packages/standalone
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../packages/studio-contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -925,6 +937,12 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../domains
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../packages/studio-contract
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       zod:
         specifier: 'catalog:'
         version: 4.6.6

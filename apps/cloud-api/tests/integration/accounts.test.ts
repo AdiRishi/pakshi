@@ -31,6 +31,10 @@ async function cloud() {
         async managedStaff(_live: { readonly site: CallSite }, request: Request) {
           if (new URL(request.url).pathname === "/modules")
             return Response.json({ modules: ["forms", "booking"], permissions: declared });
+          if (new URL(request.url).pathname === "/api/jobs/health")
+            return Response.json([
+              { module: "payments", for: "operator", message: "Set STRIPE_KEY." },
+            ]);
           return Response.json({
             id: request.headers.get("X-Pakshi-Staff"),
             email: request.headers.get("X-Pakshi-Email"),
@@ -63,13 +67,17 @@ async function cloud() {
   return { ...installation, login, declared };
 }
 
-it("lets only the operator invite somebody who has no part in anything yet", async () => {
+it("lets only the operator invite and reset the password of somebody without a project", async () => {
   const { send, join } = await cloud();
-  const path = "/cloud/auth/invitations";
   const { headers } = await join(admin);
-  for (const actor of [headers, { Authorization: "Bearer stranger" }, { Origin: origin }])
-    expect((await send(path, actor, { email: editor })).status).toBe(403);
-  expect((await send(path, operator, { email: editor })).status).toBe(200);
+  for (const [path, email] of [
+    ["/cloud/auth/invitations", editor],
+    ["/cloud/auth/password-resets", admin],
+  ] as const) {
+    for (const actor of [headers, { Authorization: "Bearer stranger" }, { Origin: origin }])
+      expect((await send(path, actor, { email })).status).toBe(403);
+    expect((await send(path, operator, { email })).status).toBe(200);
+  }
 });
 
 it("creates a project where the login allows it, under a name that isn't reserved", async () => {
@@ -145,6 +153,25 @@ it("ends an invitation that is withdrawn before somebody accepts it", async () =
   );
   const accept = { token, password, name: "Guide" };
   expect((await send("/cloud/auth/accept", { Origin: origin }, accept)).status).toBe(410);
+});
+
+it("gives the live build and its health only to a login with the permission for each", async () => {
+  const { join, login, create, send } = await cloud();
+  const { headers, organization } = await join(admin);
+  const other = await join(editor);
+  await create(project, { headers, organization });
+  await env.RELEASES.put(`projects/walks/builds/${"b".repeat(64)}`, "the live build");
+  const read = (detail: string, actor: Headers) => send(`/cloud/projects/walks/${detail}`, actor);
+  const source = await login(headers, organization, ["source.read"]);
+  const investigator = await login(headers, organization, ["diagnose"]);
+  const build = await (await read("build", source)).arrayBuffer();
+  expect(new TextDecoder().decode(build)).toBe("the live build");
+  expect((await read("build", investigator)).status).toBe(403);
+  expect(await (await read("status", investigator)).json()).toEqual({
+    problems: [{ module: "payments", for: "operator", message: "Set STRIPE_KEY." }],
+  });
+  expect((await read("status", source)).status).toBe(403);
+  expect((await read("build", other.headers)).status).toBe(403);
 });
 
 it("issues a credential for no more than the login may do, until it is revoked", async () => {
@@ -263,11 +290,18 @@ it("ends everything that the old password opened when it is reset", async () => 
     role: "admin",
   });
   const { token } = await invited.json<{ token: string }>();
-  const recovery = await send(base + "password-resets", operator, { email: admin });
+  const recovery = await send("/cloud/auth/password-resets", operator, { email: admin });
   const reset = await recovery.json<{ token: string }>();
-  const change = { email: admin, token: reset.token, password: "a different walking trail" };
-  const changed = await send(base + "password-resets/complete", { Origin: origin }, change);
-  expect(changed.status).toBe(204);
+  const change = (email: string) =>
+    send(
+      "/cloud/auth/password",
+      { Origin: origin },
+      { email, token: reset.token, password: "a different walking trail" },
+      "PUT",
+    );
+  expect((await change(editor)).status).toBe(410);
+  expect((await change(admin)).status).toBe(204);
+  expect((await change(admin)).status).toBe(410);
   const ci = { Authorization: "Bearer " + credential };
   for (const actor of [cli, ci]) expect((await send("/cloud/auth/scopes", actor)).status).toBe(401);
   expect((await send("/cloud/organizations", headers)).status).toBe(401);

@@ -251,10 +251,10 @@ Before issuing a link as the operator, verify the person's identity and staff em
   pnpm exec pakshi reset-password lee@example.com --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
   ```
 
-- **Managed.** Run this command in the trusted Pakshi checkout. Only the operator of the installation can do this, because the account may belong to several projects.
+- **Managed.** Only the operator can do this, because the account opens every project the person works on. `pakshi reset-password` says whom to ask. Run this command in the trusted Pakshi checkout.
 
   ```sh
-  pnpm operator reset-password walks lee@example.com
+  pnpm operator reset-password lee@example.com
   ```
 
 Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Changing the password cancels every link of that account.
@@ -337,7 +337,7 @@ Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes
 - **Sensitive permissions are separate.** Transferring a project, billing, and managing the organization are not part of the normal selection.
 - **CI can use narrower credentials** that only allow what the job needs. They last for a year at most.
 
-`pakshi auth scopes` lists what the current session can do. `pakshi login --read-only` is meant for investigating problems. It leaves out raw logs by default, because they can contain personal information.
+`pakshi auth scopes` lists what the current session can do. `pakshi login --read-only` is meant for investigating problems. It allows reading the source and checking the health of the live site. It leaves out raw logs by default, because they can contain personal information.
 
 When a command is refused, the error must name the missing permission and what it applies to. For example, a session might be able to see that an email failed but not be allowed to resend it.
 
