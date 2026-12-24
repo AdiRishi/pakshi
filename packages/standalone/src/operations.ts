@@ -32,11 +32,18 @@ const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openH
   const releases = yield* attempt(history.releases);
   const release = releases.findLast(({ status }) => status === "live");
   const installed = yield* session.output;
-  if (!release || !installed || releases.some(({ status }) => status === "pending"))
-    return yield* new DeploymentError({ message: `Finish deploying ${name} first.` });
+  if (!release || !installed)
+    return yield* new DeploymentError({
+      message: `The first deployment of ${name} did not finish. Deploy it again, or delete what exists with pakshi destroy.`,
+    });
+  if (releases.some(({ status }) => status === "pending"))
+    return yield* new DeploymentError({
+      message: `The last deployment of ${name} did not finish. Deploy it again first.`,
+    });
   const token = Redacted.value(installed.staffToken);
   return {
     host,
+    history,
     hold,
     release,
     installed,
@@ -99,7 +106,7 @@ export function readStandalone(
 ) {
   return run(
     Effect.gen(function* () {
-      const { host, installed, release, token, build } = yield* openLive(target, openHost);
+      const { host, history, installed, release, token, build } = yield* openLive(target, openHost);
       const { runtime: runtimeVersion = "local", databaseId, filesBucketName } = installed;
       const report = yield* attempt(() =>
         readDeployment(
@@ -117,7 +124,8 @@ export function readStandalone(
       );
       if (operation.action !== "inspect") return report;
       const { headerFile } = yield* attempt(() => saveStaffHeader(target, token));
-      return { ...report, staff: host.staff + "/", headerFile };
+      const settings = yield* attempt(history.settings);
+      return { ...report, mode: settings?.mode, staff: host.staff + "/", headerFile };
     }),
   );
 }

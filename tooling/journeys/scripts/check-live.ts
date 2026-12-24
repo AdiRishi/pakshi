@@ -380,7 +380,10 @@ try {
   await checkForm(extended);
   await checkPhoto(extended);
   await checkJobs(extended);
-  await pakshi(second, ["inspect"]);
+  assert.partialDeepStrictEqual(JSON.parse(await pakshi(second, ["inspect"])), {
+    mode: "production",
+  });
+  await assert.rejects(pakshi(second, [...publish, "--simulate-email"]), /sends real email/u);
 
   // The first checkout has none of the live release's modules, and a new key for one of them.
   const rotated = { PAKSHI_VAULT_TOKEN: "key-two" };

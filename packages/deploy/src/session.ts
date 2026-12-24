@@ -10,6 +10,7 @@ import type { Provider } from "alchemy/Provider";
 import { State, type StateService } from "alchemy/State";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import { MinimumLogLevel } from "effect/References";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -80,7 +81,17 @@ function siteStack(
     /** Fails if something else in the account already uses one of the names. */
     check: <A>(resources: Resources<A>) => Effect.asVoid(plan(resources)),
     apply: Effect.fnUntraced(function* <A>(resources: Resources<A>, include?: readonly string[]) {
-      yield* Alchemist.apply(yield* plan(resources, include));
+      yield* Alchemist.apply(yield* plan(resources, include)).pipe(
+        // The plan found the name free, so this is ours. Cloudflare's answer to creating it was lost.
+        Effect.mapError((error) =>
+          Predicate.isTagged(error, "DatabaseAlreadyExists")
+            ? new DeploymentError({
+                message: `Cloudflare created the database of ${name}, but its answer got lost. Run the command again.`,
+                cause: error,
+              })
+            : error,
+        ),
+      );
     }),
     destroy: Effect.gen(function* () {
       yield* Alchemist.apply(

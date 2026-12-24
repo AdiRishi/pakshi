@@ -8,7 +8,7 @@ import { bundle, instead, outcome, records, seal, target } from "./host.ts";
 
 const config = { modules: [records({ bookings: { fields: { guest: { type: "text" } } } })] };
 const publish = (name: string) =>
-  deploy({ ...bundle, mode: "simulated", settings: {}, build: seal(name, config) });
+  deploy({ ...bundle, simulated: true, settings: {}, build: seal(name, config) });
 const ready = async () => (await fetch("https://walks.team.workers.dev/api/ready")).text();
 const api = `/client/v4/accounts/${target.accountId}`;
 const timeout = 120_000;

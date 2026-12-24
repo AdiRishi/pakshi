@@ -10,20 +10,31 @@ import {
   destroy,
   detachHostname,
   readStandalone,
+  readStatus,
+  rollback,
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
 import { cloudflareAccount } from "./cloudflare.ts";
 import { bundle, records, seal, target, vault, writeVault } from "./host.ts";
 
-const config = { modules: [records({ bookings: { fields: { guest: { type: "text" } } } })] };
+/** A definition of 20 kB, which is four times what one variable can hold. */
+const fields = Object.fromEntries(
+  Array.from({ length: 70 }, (_, number) => [
+    "question" + number,
+    { type: "text", label: `Question ${number} on the page where guests book a guided walk` },
+  ]),
+);
+const config = {
+  modules: [records({ bookings: { fields }, enquiries: { fields }, reviews: { fields } })],
+};
 const publish = (name: string, build: ReleaseBuild["config"] = config) =>
-  deploy({ ...bundle, mode: "simulated", settings: {}, build: seal(name, build) });
+  deploy({ ...bundle, simulated: true, settings: {}, build: seal(name, build) });
 const page = async (path: string) => (await fetch("https://walks.team.workers.dev" + path)).text();
 const refused = (text = "Refused by the test.") => new Response(text, { status: 400 });
 
 const readAccess = Schema.decodeUnknownSync(
-  Schema.Struct({ staff: Schema.String, headerFile: Schema.String }),
+  Schema.Struct({ staff: Schema.String, headerFile: Schema.String, mode: Schema.String }),
 );
 
 async function deployed(context: TestContext) {
@@ -44,7 +55,7 @@ await test("a deployment that stops leaves a working site, and the next one goes
   const attempt = (name: string) =>
     deploy({
       ...bundle,
-      mode: "production",
+      simulated: false,
       settings: { PAKSHI_VAULT_TOKEN: "key-" + name },
       build: seal(name, vaulted),
     });
@@ -120,18 +131,29 @@ await test("a deployment that stops leaves a working site, and the next one goes
   assert.deepEqual(await live(), { page: "last", key: "key-last" });
 });
 
-await test("a deployment survives passing database faults, also after a change was stored", async (context) => {
+await test("a deployment gets past lost answers of the database, or says to run it again", async (context) => {
   const account = cloudflareAccount(context);
-  let refused = 0;
-  let unheard = 0;
+  const once = (happens: () => boolean) => {
+    let left = 1;
+    return () => happens() && left-- > 0;
+  };
+  // Alchemy asks again, and then finds a database that it doesn't recognise as its own.
+  const created = once(() => account.names().includes("walks-data"));
+  account.loseAnswers((path) => path === "/d1/database" && created());
+  await assert.rejects(publish("calendar"), /Run the command again/u);
+
+  const busy = once(() => true);
   account.interrupt((_request, path) =>
-    path.startsWith("/d1/database") && ++refused % 90 === 1
+    path === "/d1/database" && busy()
       ? Response.json({ success: false, errors: [{ code: 7429 }] }, { status: 429 })
       : undefined,
   );
-  account.loseAnswers((path) => path.startsWith("/d1/database") && ++unheard % 60 === 1);
+  const [record] = [...account.databases.values()].filter(({ name }) => name === "walks-deploy");
+  const recorded = once(() => record?.db.prepare("SELECT 1 FROM releases").get() !== undefined);
+  account.loseAnswers((path) => path.endsWith("/query") && recorded());
   const release = await publish("calendar");
   assert.ok((await page("/api/ready")).startsWith(release.buildId));
+  assert.ok(!busy() && !recorded());
 });
 
 await test("pages are not replaced while they still reach the previous Runtime", async (context) => {
@@ -160,7 +182,7 @@ export class SiteWorkflow extends WorkflowEntrypoint { async run() {} }`),
 await test("a deployment repairs a Runtime that was deleted, with its queues and workflows", async (context) => {
   const account = cloudflareAccount(context);
   const build = seal("calendar", config, { workflows: [review] });
-  const publishAgain = () => deploy({ ...bundle, mode: "simulated", settings: {}, build });
+  const publishAgain = () => deploy({ ...bundle, simulated: true, settings: {}, build });
   await publishAgain();
   // Alchemy asks for a missing Worker again after 1, 2, 4 and 8 seconds before it makes a new one.
   const wait = globalThis.setTimeout;
@@ -191,7 +213,7 @@ await test("a release counts as live although a Worker it replaced could not be 
   const refuse = (answers: (request: Request) => boolean, answer = lost) =>
     account.interrupt((request) => (answers(request) ? answer() : undefined));
   const accept = refuse(({ url }) => url.endsWith("/schema/prepare"), refused);
-  const first = { ...bundle, mode: "simulated", settings: {} } as const;
+  const first = { ...bundle, simulated: true, settings: {} } as const;
   await assert.rejects(
     deploy({ ...first, build: seal("calendar", config, { workflows: [review] }) }),
     /Refused/u,
@@ -278,6 +300,7 @@ await test("a name that is taken stops the first deployment, and deleting the at
         assert.doesNotMatch(String(error), /--adopt/u);
         return true;
       });
+      await assert.rejects(readStatus(target), /Deploy it again, or delete what exists/u);
       await destroy(target);
       assert.deepEqual(account.names(), before);
     });
@@ -295,9 +318,25 @@ await test("inspect gives a new checkout the staff credential", async (context) 
   assert.equal(statSync(access.headerFile).mode & 0o777, 0o600);
 });
 
+await test("the first deployment decides whether a site is a test site", async (context) => {
+  cloudflareAccount(context);
+  const send = (page: string, simulated: boolean) =>
+    deploy({ ...bundle, simulated, settings: {}, build: seal(page, config) });
+  const mode = async () => readAccess(await readStandalone(target, { action: "inspect" })).mode;
+  await send("calendar", true);
+  await send("map", false);
+  assert.equal(await mode(), "simulated");
+  await rollback({ ...bundle, settings: {} });
+  assert.equal(await mode(), "simulated");
+  await destroy(target);
+  await send("calendar", false);
+  await assert.rejects(send("map", true), /a name of its own/u);
+  assert.equal(await mode(), "production");
+});
+
 await test("deleting a site removes everything it created", async (context) => {
-  const report = context.mock.method(console, "error");
   const account = await deployed(context);
+  const report = context.mock.method(console, "error");
   account.attach("walks.example", "walks");
   await destroy(target);
   assert.deepEqual(account.names(), []);

@@ -64,6 +64,8 @@ const output = {
   mainFields: ["module", "main"],
   format: "esm",
   write: false,
+  // A compiled module can keep an import that it uses nothing from. Leaving it out is right.
+  logOverride: { "ignored-bare-import": "silent" },
 } satisfies BuildOptions;
 const platform = ["cloudflare:*", "node:*"];
 
