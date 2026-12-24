@@ -1,13 +1,16 @@
 import {
+  action,
   Database,
   defineJob,
   defineModule,
+  fields,
   handleJob,
   Jobs,
   operation,
-  staffOperation,
+  page,
+  pageByOffset,
 } from "@pakshi/runtime";
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, sql } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { Effect, Schema } from "effect";
 
@@ -17,11 +20,7 @@ const seats = sqliteTable("reservations_seats", {
   requestedAt: text("requested_at").notNull(),
 });
 
-const Seat = Schema.Struct({
-  reference: Schema.NonEmptyString,
-  status: Schema.Literals(["reserved", "waiting"]),
-  requestedAt: Schema.String,
-});
+const Status = Schema.Literals(["reserved", "waiting"]);
 const Reference = Schema.Struct({ reference: Schema.NonEmptyString });
 
 const FillSeat = defineJob("fill-seat", Schema.Null);
@@ -53,7 +52,7 @@ export default defineModule({
       site: {
         reserve: operation(
           Reference,
-          Seat.fields.status,
+          Status,
           Effect.fnUntraced(function* ({ reference }) {
             const now = new Date().toISOString();
             // The count and the insert share one statement, so two people cannot take one seat.
@@ -72,27 +71,42 @@ export default defineModule({
           }),
         ),
       },
-      staff: {
-        list: staffOperation({
+      studio: [
+        page("seats", {
+          label: "Seats",
+          icon: "ticket",
           permission: "manage",
-          input: Schema.Null,
-          output: Schema.Array(Seat),
-          run: () => run(db.select().from(seats).orderBy(seats.status, asc(seats.requestedAt))),
+          fields: {
+            reference: fields.text(),
+            status: fields.select(["reserved", "waiting"]),
+            requestedAt: fields.datetime(),
+          },
+          list: pageByOffset(({ limit, offset }) =>
+            run(
+              db
+                .select({ id: seats.reference, ...getTableColumns(seats) })
+                .from(seats)
+                .orderBy(asc(seats.status), asc(seats.requestedAt), asc(seats.reference))
+                .limit(limit)
+                .offset(offset),
+            ),
+          ),
+          actions: {
+            release: action({
+              label: "Release seat",
+              confirm: "The next person on the waiting list gets it.",
+              run: Effect.fnUntraced(function* ({ id }) {
+                const [released] = yield* batch([
+                  db.delete(seats).where(eq(seats.reference, id)).returning(),
+                  // Saved with the change, so a freed seat is always offered to the next person.
+                  yield* jobs.save(FillSeat, null),
+                ]);
+                return { status: released.length ? "done" : "missing" } as const;
+              }),
+            }),
+          },
         }),
-        release: staffOperation({
-          permission: "manage",
-          input: Reference,
-          output: Schema.Struct({ released: Schema.Boolean }),
-          run: Effect.fnUntraced(function* ({ reference }) {
-            const [released] = yield* batch([
-              db.delete(seats).where(eq(seats.reference, reference)).returning(),
-              // Saved with the change, so a freed seat is always offered to the next person.
-              yield* jobs.save(FillSeat, null),
-            ]);
-            return { released: released.length > 0 };
-          }),
-        }),
-      },
+      ],
       jobs: [
         // The capacity check makes a repeated delivery harmless.
         handleJob(FillSeat, () =>

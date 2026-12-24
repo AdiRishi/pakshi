@@ -126,13 +126,13 @@ test("an independently installed module keeps its reservations when the SDK name
   expect(await reserve(next.site, "alice")).toBe("reserved");
 
   // Staff free the seat, and a background job gives it to the next person.
-  const released = await next.staff.post("api/reservations/release", {
-    data: { reference: "alice" },
+  const released = await next.staff.post("api/reservations/seats.run.release", {
+    data: { id: "alice", key: crypto.randomUUID(), input: {} },
   });
-  expect(await released.json()).toEqual({ released: true });
+  expect(await released.json()).toEqual({ status: "done" });
   await expect
-    .poll(async () => (await next.staff.post("api/reservations/list", { data: "null" })).json())
-    .toMatchObject([{ reference: "ben", status: "reserved" }]);
+    .poll(async () => (await next.staff.post("api/reservations/seats.list", { data: {} })).json())
+    .toMatchObject({ items: [{ reference: "ben", status: "reserved" }] });
 });
 
 test("an installed workflow keeps the promised terms and its SDK after a new build", async ({
