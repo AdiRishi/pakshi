@@ -23,7 +23,11 @@ export const organizationSchema = z.strictObject({
   role: organizationRoleSchema,
   personal: z.boolean(),
 });
-export const visibleProjectSchema = registeredProjectSchema.extend({ role: projectRoleSchema });
+export const cloudProjectSchema = registeredProjectSchema.extend({
+  site: z.url(),
+  studio: z.url(),
+});
+export const visibleProjectSchema = cloudProjectSchema.extend({ role: projectRoleSchema });
 
 export const loginRequestSchema = z.strictObject({
   project: projectSchema.optional(),
@@ -60,6 +64,16 @@ export const grantInputSchema = z.strictObject({
   email: accountEmailSchema,
   role: projectRoleSchema.nullable(),
   revision: z.int().positive(),
+});
+/** People who only work in the Studio are invited there, with their permissions. */
+export const invitedRoleSchema = projectRoleSchema.exclude(["staff"]);
+export const projectInvitationSchema = z.strictObject({
+  email: accountEmailSchema,
+  role: invitedRoleSchema,
+});
+export const organizationInvitationSchema = z.strictObject({
+  email: accountEmailSchema,
+  role: organizationRoleSchema,
 });
 export const membershipInputSchema = z.strictObject({
   email: accountEmailSchema,

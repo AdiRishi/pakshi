@@ -1,68 +1,17 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { media, seal, target, vault, writeVault } from "@repo/cloudflare-account";
+import { media, seal, vault, writeVault } from "@repo/cloudflare-account";
 import { encodeBuild } from "@repo/release-format";
 
 import { runOperator } from "../../src/index.ts";
-import { credential, installation, pakshiCloud } from "./cloud.ts";
+import { installation, pakshiCloud } from "./cloud.ts";
 
-const installed = {
-  "-api": [
-    { name: "RELEASES", type: "r2_bucket", bucket_name: "releases" },
-    { name: "SITES", type: "dispatch_namespace", namespace: "sites" },
-    { name: "RUNTIMES", type: "dispatch_namespace", namespace: "runtimes" },
-  ],
-  "-workflows": [{ name: "WORKFLOW_CODE", type: "r2_bucket", bucket_name: "workflow-code" }],
-};
-
-/** An installation that setup has already finished. */
 async function operator(context: TestContext) {
   const cloud = await pakshiCloud(context, ["walks"]);
-  cloud.account.interrupt((_request, path) => {
-    const [, part] = path.split(installation);
-    const [suffix = "", ...rest] = part?.split("/") ?? [];
-    const bindings = Object.entries(installed).find(([name]) => name === suffix)?.[1];
-    if (!bindings) return;
-    const result = {
-      tags: [installation],
-      deployments: [{ id: "live", versions: [{ version_id: "v1", percentage: 100 }] }],
-      ...(rest[0] === "versions" && { bindings }),
-    };
-    return Response.json({ success: true, errors: [], result });
-  });
-  mkdirSync("state/credentials", { recursive: true });
-  const project = {
-    project: "walks",
-    owner: "club",
-    mode: "production",
-  };
-  const grants = [
-    { operator: "guide", role: "publisher" },
-    { operator: "helper", role: "reader" },
-  ];
-  const other = { ...project, project: "rides", owner: "stranger", grants: [] };
-  writeFileSync(
-    "state/host.json",
-    JSON.stringify({
-      name: "club",
-      accountId: target.accountId,
-      projects: [{ ...project, grants }, other],
-    }),
-  );
-  for (const name of [
-    "installation",
-    "activation",
-    "operator-club",
-    "operator-guide",
-    "operator-helper",
-    "operator-stranger",
-    "runtime-walks",
-    "runtime-rides",
-    "record-walks",
-  ])
-    writeFileSync("state/credentials/" + name, credential(name));
   const output: string[] = [];
   context.mock.method(console, "log", (line: string) => output.push(line));
   const original = process.env;
@@ -70,8 +19,8 @@ async function operator(context: TestContext) {
   return {
     ...cloud,
     run: async (args: string[], env: Record<string, string> = {}) => {
-      process.env = { ...original, ...env };
-      await runOperator(["state", ...args]);
+      process.env = { ...original, ...env, CLOUDFLARE_API_TOKEN: "token" };
+      await runOperator(args, async () => cloud.installed);
       const report: { [name: string]: string } = JSON.parse(output.at(-1) ?? "{}");
       return report;
     },
@@ -81,7 +30,12 @@ async function operator(context: TestContext) {
 await test("the operator publishes a build, changes a key, rolls back and gets the source", async (context) => {
   const { run, live } = await operator(context);
   writeVault();
-  writeFileSync("state/modules.json", JSON.stringify({ vault: "../vault.ts" }));
+  const files = join(homedir(), ".pakshi/operator", installation);
+  mkdirSync(files, { recursive: true });
+  writeFileSync(
+    join(files, "modules.json"),
+    JSON.stringify({ vault: join(process.cwd(), "vault.ts") }),
+  );
   const builds = ["calendar", "map"].map((page) => {
     const build = seal(page, { modules: [vault] });
     writeFileSync(page, encodeBuild(build));
@@ -96,30 +50,17 @@ await test("the operator publishes a build, changes a key, rolls back and gets t
   const map = await live("walks");
   assert.deepEqual([map.build, map.key], [builds[1], "key-one"]);
   writeFileSync("walks.env", "PAKSHI_VAULT_TOKEN=key-two");
-  const { headerFile = "" } = await run(["rollback", "walks", "--settings", "walks.env"]);
+  await run(["rollback", "walks", "--settings", "walks.env"]);
   const calendar = await live("walks");
   assert.deepEqual([calendar.build, calendar.key], [builds[0], "key-two"]);
-  assert.equal(
-    readFileSync(headerFile, "utf8"),
-    "Authorization: Bearer " + credential("operator-club"),
-  );
   await run(["pull", "walks", builds[1] ?? "", "copy"]);
   assert.equal(readFileSync("copy/src/index.ts", "utf8"), "map");
-  await assert.rejects(
-    run(["inspect", "walks"], { PAKSHI_OPERATOR: "guide" }),
-    /Only the project owner/u,
-  );
 });
 
-await test("nothing is read or created for someone without a part in the project's releases", async (context) => {
+await test("the operator can't create anything for a project that nobody has created", async (context) => {
   const { run, account } = await operator(context);
   writeFileSync("calendar", encodeBuild(seal("calendar", { modules: [media] })));
   const before = account.names();
-  const env = { PAKSHI_OPERATOR: "helper" };
-  await assert.rejects(run(["publish", "walks", "calendar"], env), /helper may not publish walks/u);
+  await assert.rejects(run(["publish", "wlaks", "calendar"]), /pakshi projects create/u);
   assert.deepEqual(account.names(), before);
-  await assert.rejects(
-    run(["pull", "walks", "a".repeat(64), "copy"], { PAKSHI_OPERATOR: "stranger" }),
-    /Forbidden/u,
-  );
 });

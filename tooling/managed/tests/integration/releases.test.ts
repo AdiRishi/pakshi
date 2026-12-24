@@ -127,18 +127,19 @@ await test("a Runtime-only key stays with the live Runtime, and a refused one is
   const ship = (page: string, settings: Record<string, string>) =>
     deploy("walks", { build: seal(page, { modules: [locker] }), simulated: false, settings });
   const key = async () => account.liveBinding((await live("walks")).runtime, "PAKSHI_LOCKER_KEY");
-  await ship("one", { PAKSHI_LOCKER_KEY: "brass" });
+  await ship("one", { PAKSHI_LOCKER_KEY: "brass-key" });
   const resume = cloud.interrupt(async (path, send) =>
     path.endsWith("/route") ? refused() : send(),
   );
-  await assert.rejects(ship("two", { PAKSHI_LOCKER_KEY: "bent" }));
+  await assert.rejects(ship("two", { PAKSHI_LOCKER_KEY: "bent-key" }));
   resume();
   await ship("three", {});
-  assert.equal(await key(), "brass");
-  await ship("four", { PAKSHI_LOCKER_KEY: "steel" });
-  assert.equal(await key(), "steel");
+  assert.equal(await key(), "brass-key");
+  await ship("four", { PAKSHI_LOCKER_KEY: "steel-key" });
+  assert.equal(await key(), "steel-key");
   const saved = Buffer.from(record("walks").serialize());
-  for (const value of ["brass", "bent", "steel"]) assert.ok(!saved.includes(value), value);
+  for (const value of ["brass-key", "bent-key", "steel-key"])
+    assert.ok(!saved.includes(value), value);
 });
 
 await test("the deployment record keeps no secret in plain text", async (context) => {

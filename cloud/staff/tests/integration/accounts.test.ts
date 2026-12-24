@@ -8,6 +8,7 @@ import {
   authorizeProject,
   cloudError,
   initializeCloud,
+  inviteToProject,
   organizations,
   requireAccount,
 } from "../../src/index.ts";
@@ -41,7 +42,7 @@ function api(
     method,
     body: body ?? null,
   });
-  return accountAuth(request, bindings, path === "bootstrap", async () => ({
+  return accountAuth(request, bindings, path === "invitations", async () => ({
     modules: [],
     permissions: [],
   })).catch(cloudError);
@@ -55,7 +56,7 @@ const browser = (cookie = "") => ({
 });
 const current = (headers: HeadersInit) => new Request(origin + "/cloud/projects", { headers });
 const invite = (address = email) =>
-  api("bootstrap", bearer("operator"), JSON.stringify({ email: address }));
+  api("invitations", bearer("operator"), JSON.stringify({ email: address }));
 const redeem = (token: string) =>
   api("accept", browser(), JSON.stringify({ token, name: "Lee", password }));
 
@@ -81,9 +82,12 @@ async function join(address = email) {
   return { account, organization: personal.organization, headers };
 }
 
-async function joinStudio(account: string, address: string) {
-  const staff = directory(env.DB, "production:" + project);
-  const issued = await staff.bootstrap(address);
+/** Accepts an invitation from the owner of the project's Studio. */
+async function joinStudio(owner: string, account: string, address: string) {
+  const staff = directory(env.DB, project);
+  const inviter = await staff.session(owner);
+  assert(inviter);
+  const issued = await staff.invite(inviter, address, ["media.manage"]);
   assert(issued);
   const invitation = await staff.invitation(issued.token);
   assert(invitation);
@@ -111,6 +115,53 @@ it("redeems an invitation once and gives the account a personal organization", a
   ]);
   await api("session", headers, undefined, "DELETE");
   expect((await api("session", headers)).status).toBe(401);
+});
+
+it("gives the project role that an invitation names, and no longer once its sender loses theirs", async () => {
+  const { account, organization } = await join();
+  const guest = await join("guest@example.com");
+  const late = await join("late@example.com");
+  let { revision } = await projects.create({ account, organization, project });
+  const send = (from: string, address: string, role: "admin" | "publisher") =>
+    inviteToProject(env.DB, { account: from, project, email: address, role });
+  const accept = async (person: typeof guest, token: string) =>
+    (await api("accept", person.headers, JSON.stringify({ token }))).status;
+  await expect(send(guest.account, "late@example.com", "admin")).rejects.toMatchObject({
+    status: 409,
+  });
+
+  const { token } = await send(account, "guest@example.com", "admin");
+  expect(await accept(late, token)).toBe(401);
+  expect(await accept(guest, token)).toBe(200);
+  expect(await accept(guest, token)).toBe(410);
+  expect(await projects.list(guest.account)).toMatchObject([{ project, role: "admin" }]);
+
+  const pending = await send(guest.account, "late@example.com", "publisher");
+  revision = (await projects.list(account))[0]?.revision ?? 0;
+  await projects.grant({ account, project, member: guest.account, revision, role: "publisher" });
+  expect(await accept(late, pending.token)).toBe(410);
+  expect(await projects.list(late.account)).toEqual([]);
+});
+
+it("makes a project's creator the owner of its Studio, and gives people from there the staff role", async () => {
+  const { account, organization } = await join();
+  const editor = await join("editor@example.com");
+  await projects.create({ account, organization, project });
+  const staff = await joinStudio(account, editor.account, "editor@example.com");
+  expect(await staff.session(account)).toMatchObject({ owner: true });
+  expect(await staff.session(editor.account)).toMatchObject({
+    owner: false,
+    permissions: ["media.manage"],
+  });
+  expect(await projects.list(editor.account)).toMatchObject([{ project, role: "staff" }]);
+
+  // The owner hands the organization over and leaves.
+  await projects.setMember({ account, organization, member: editor.account, role: "owner" });
+  await projects.setMember({ account, organization, member: account, role: null });
+  expect(await staff.session(account)).toBeNull();
+  const [{ revision } = { revision: 0 }] = await projects.list(editor.account);
+  await projects.grant({ ...editor, project, member: editor.account, revision, role: "admin" });
+  expect(await staff.session(editor.account)).toMatchObject({ owner: true });
 });
 
 it("signs the terminal in once, after approval in a browser on the same origin", async () => {
@@ -212,7 +263,7 @@ it("requires a new Studio invitation after an outside developer loses staff acce
   };
   for (const removed of ["reader", null] as const) {
     await grant("staff");
-    const staff = await joinStudio(jo.account, "jo@example.com");
+    const staff = await joinStudio(account, jo.account, "jo@example.com");
     await grant(removed);
     await grant("staff");
     expect(await staff.session(jo.account)).toBeNull();

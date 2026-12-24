@@ -1,51 +1,9 @@
-import { createControl, type ControlConfig } from "@repo/cloud-client";
-import { workerName, type Pair } from "@repo/domains";
+import { projectSecret, workerName, type Pair } from "@repo/domains";
 import type { Session } from "@repo/permissions";
 import type { CallSite } from "@repo/site-callbacks/types";
-import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
-import control from "../../src/index.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      RELEASES: R2Bucket;
-      STAFF_DB: D1Database;
-    }
-  }
-}
-
-const bytes = (text: string) => new TextEncoder().encode(text);
-
-async function hash(token: string) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(token))).toHex();
-}
-const config: ControlConfig = {
-  operators: await Promise.all(
-    ["lee", "alex", "jo", "sam", "kim", "pat"].map(async (id) => ({
-      id,
-      tokenHash: await hash(id),
-    })),
-  ),
-  projects: [
-    {
-      project: "walks",
-      owner: "lee",
-      grants: [
-        { operator: "alex", role: "builder" },
-        { operator: "jo", role: "reader" },
-        { operator: "sam", role: "staff" },
-        { operator: "pat", role: "publisher" },
-      ],
-    },
-    {
-      project: "other",
-      owner: "kim",
-      grants: [],
-    },
-  ],
-};
+import { installed, operator, origin, type Headers } from "../cloud.ts";
 
 interface LiveSite {
   readonly site: CallSite;
@@ -117,140 +75,81 @@ const sites = {
   },
 };
 
-function bindings(settings: ControlConfig) {
-  return {
-    INSTALLATION: "club",
-    SITE_ADDRESS: "*.example.com",
-    CONTROL: settings,
-    ACTIVATION_TOKEN: "host",
-    RELEASES: env.RELEASES,
-    STAFF_DB: env.STAFF_DB,
-    STAFF_ORIGIN: "https://control",
-    STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
-    SITES: sites,
-    RUNTIMES: runtimes,
-    STAFF_TOKENS: JSON.stringify({ walks: "runtime-credential", other: "other-credential" }),
-  };
+const staff = "/projects/walks/staff/";
+const credential = "Bearer " + projectSecret("project-key", "runtime", "walks");
+
+/** Two projects of different people, without a deployment. */
+async function projects(workers = {}) {
+  const cloud = await installed({ SITES: sites, RUNTIMES: runtimes, ...workers });
+  const lee = await cloud.join("lee@example.com");
+  const kim = await cloud.join("kim@example.com");
+  await cloud.create("walks", lee);
+  await cloud.create("other", kim);
+  return { ...cloud, lee, kim, control: cloud.deployment() };
 }
 
-function send(request: Request, settings = config) {
-  return control.fetch(request, bindings(settings));
+/** The walks project with a live site, its owner and an editor. */
+async function studio() {
+  const cloud = await projects();
+  const { control, send, accept, lee } = cloud;
+  await control.switchTo("walks", pair(1));
+  const invitation = await send(staff + "invitations", lee.headers, {
+    email: "editor@example.com",
+    permissions: ["content.edit"],
+  });
+  const editor = await accept(invitation, staff + "invitations/accept");
+  const session = async (headers: Headers) =>
+    (await send(staff + "session", headers)).json<Session>();
+  return { ...cloud, editor, sessions: [await session(lee.headers), await session(editor)] };
 }
 
-function client(id: string, settings = config) {
-  return createControl("https://control", id, (request) => send(request, settings));
-}
-
-const owner = client("lee");
-const as = (operator: string) => ({ Authorization: "Bearer " + operator });
-const read = (project: string, path: string, headers: HeadersInit = {}) =>
-  send(new Request(`https://control/projects/${project}/staff/${path}`, { headers }));
-
-const staffBase = "https://control/projects/walks/staff/";
-
-function post(
-  path: string,
-  headers: HeadersInit,
-  body: Record<string, string | string[] | number>,
-) {
-  const requestHeaders = new Headers(headers);
-  requestHeaders.set("Content-Type", "application/json");
-  return send(
-    new Request(staffBase + path, {
-      method: "POST",
-      headers: requestHeaders,
-      body: JSON.stringify(body),
-    }),
-  );
-}
-
-async function accept(invitation: Response, name: string) {
-  expect(invitation.ok).toBe(true);
-  const { token } = await invitation.json<{ token: string }>();
-  const result = await post(
-    "invitations/accept",
-    { Origin: "https://control" },
-    {
-      token,
-      name,
-      password: "a long enough password",
-    },
-  );
-  expect(result.ok).toBe(true);
-  const Cookie = result.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0])
-    .join("; ");
-  return { headers: { Cookie, Origin: "https://control" }, session: await result.json<Session>() };
-}
-
-async function inviteEditor(permissions = ["content.edit"]) {
-  await owner.switchTo("walks", pair(1), "host");
-  const admin = await accept(
-    await post("bootstrap", as("lee"), { email: "lee@example.com" }),
-    "Lee",
-  );
-  const reader = await accept(
-    await post("invitations", admin.headers, {
-      email: "reader@example.com",
-      permissions,
-    }),
-    "Guide",
-  );
-  return { admin, reader };
-}
-
-it("changes a live site only with the right role and the host's approval", async () => {
-  for (const [actor, token] of [
-    ["lee", ""],
-    ["lee", "wrong"],
-    ["alex", "host"],
-    ["jo", "host"],
-    ["sam", "host"],
-    ["kim", "host"],
-  ] as const) {
-    const caller = client(actor);
-    await expect(caller.switchTo("walks", pair(1), token)).rejects.toMatchObject({ status: 403 });
-    const reach = { name: pair(1).runtime, path: "/schema/prepare", activationToken: token };
-    expect((await caller.runtime("walks", reach, { method: "POST" })).status).toBe(403);
+it("changes a live site only with the operator's token, and only for a project that exists", async () => {
+  const { send, deployment, control, lee } = await projects();
+  const reach = { name: pair(1).runtime, path: "/schema/prepare" };
+  for (const token of ["", "wrong", "operators"]) {
+    const stranger = deployment(token);
+    await expect(stranger.switchTo("walks", pair(1))).rejects.toMatchObject({ status: 401 });
+    expect((await stranger.runtime("walks", reach, { method: "POST" })).status).toBe(401);
   }
-  await expect(client("sam").current("walks")).rejects.toMatchObject({ status: 403 });
-  expect((await client("jo").current("walks")).route).toBeNull();
-  expect(await client("pat").switchTo("walks", pair(1), "host")).toMatchObject(pair(1));
+  expect((await send("/projects/walks/route", lee.headers, pair(1), "PUT")).status).toBe(401);
+  await expect(control.current("wlaks")).rejects.toMatchObject({ status: 404 });
+  expect(await control.current("walks")).toEqual({ hostname: "walks.example.com", route: null });
+  expect(await control.switchTo("walks", pair(1))).toMatchObject(pair(1));
 });
 
 it("lets a deployment reach a Runtime that has no visitors yet, with the Runtime's own token", async () => {
-  await owner.switchTo("walks", pair(1), "host");
+  const { control } = await projects();
+  await control.switchTo("walks", pair(1));
   const { runtime } = pair(2);
-  const reach = { name: runtime, path: "/schema/prepare?rollback", activationToken: "host" };
+  const reach = { name: runtime, path: "/schema/prepare?rollback" };
   const headers = { "X-Pakshi-Version": runtime, "X-Pakshi-Given": "[]" };
-  const answer = await owner.runtime("walks", reach, { method: "POST", headers, body: "{}" });
+  const answer = await control.runtime("walks", reach, { method: "POST", headers, body: "{}" });
   expect(await answer.json()).toMatchObject({
     name: runtime,
     path: "/schema/prepare",
     search: "?rollback",
-    authorization: "Bearer runtime-credential",
+    authorization: credential,
     headers: { "x-pakshi-version": runtime, "x-pakshi-given": "[]" },
     body: "{}",
   });
-  expect(await (await read("walks", "api/content/config", as("sam"))).json()).toMatchObject({
-    name: pair(1).runtime,
-  });
+  expect((await control.current("walks")).route).toMatchObject(pair(1));
 });
 
 it("never lets a late deployment replace a newer one, and accepts a repeated switch", async () => {
-  const change = (deployment: number) => owner.switchTo("walks", pair(deployment), "host");
+  const { control } = await projects();
+  const change = (deployment: number) => control.switchTo("walks", pair(deployment));
   await change(1);
   const live = await change(3);
   expect(await change(3)).toEqual(live);
   await expect(change(2)).rejects.toMatchObject({ status: 409 });
   // Another attempt at the same deployment has other Workers.
   const twin = { ...pair(4), deployment: 3 };
-  await expect(owner.switchTo("walks", twin, "host")).rejects.toMatchObject({ status: 409 });
-  expect((await owner.current("walks")).route).toEqual(live);
+  await expect(control.switchTo("walks", twin)).rejects.toMatchObject({ status: 409 });
+  expect((await control.current("walks")).route).toEqual(live);
 });
 
 it("refuses the Workers of another project, whatever the site says about itself", async () => {
+  const { control } = await projects();
   const own = pair(1);
   const { site, runtime } = pair(1, "other");
   for (const mixed of [
@@ -258,107 +157,73 @@ it("refuses the Workers of another project, whatever the site says about itself"
     { ...own, site },
     { ...own, site: own.site + "0" },
   ])
-    await expect(owner.switchTo("walks", mixed, "host")).rejects.toMatchObject({ status: 403 });
-  const reach = { name: runtime, path: "/schema/prepare", activationToken: "host" };
-  expect((await owner.runtime("walks", reach, { method: "POST" })).status).toBe(403);
-  expect((await owner.current("walks")).route).toBeNull();
+    await expect(control.switchTo("walks", mixed)).rejects.toMatchObject({ status: 403 });
+  const reach = { name: runtime, path: "/schema/prepare" };
+  expect((await control.runtime("walks", reach, { method: "POST" })).status).toBe(403);
+  expect((await control.current("walks")).route).toBeNull();
 });
 
 it.each([
   ["has a broken homepage", readiness("walks", pair(2)), 500],
   ["answers from a different Runtime", readiness("walks", pair(1)), 200],
 ] as const)("keeps the live site when the new one %s", async (_reason, answer, status) => {
-  const live = await owner.switchTo("walks", pair(1), "host");
-  const host = createControl("https://control", "lee", (request) =>
-    control.fetch(request, {
-      ...bindings(config),
-      SITES: {
-        get: () => ({
-          ...sites.get(""),
-          fetch: async (input) =>
-            new URL(new Request(input).url).pathname === "/"
-              ? new Response(null, { status })
-              : new Response(answer),
-        }),
-      },
-    }),
-  );
-  await expect(host.switchTo("walks", pair(2), "host")).rejects.toMatchObject({ status: 503 });
-  expect((await owner.current("walks")).route).toEqual(live);
+  const { control } = await projects({
+    SITES: {
+      get: (name: string) => ({
+        ...sites.get(name),
+        fetch: async (request: Request) => {
+          if (name !== pair(2).site) return sites.get(name).fetch(request);
+          return new URL(request.url).pathname === "/"
+            ? new Response(null, { status })
+            : new Response(answer);
+        },
+      }),
+    },
+  });
+  const live = await control.switchTo("walks", pair(1));
+  await expect(control.switchTo("walks", pair(2))).rejects.toMatchObject({ status: 503 });
+  expect((await control.current("walks")).route).toEqual(live);
 });
 
-it("gives an operator their role's staff permissions, and none of the shop's", async () => {
-  await owner.switchTo("walks", pair(1), "host");
-  await client("kim").switchTo("other", pair(1, "other"), "host");
-  expect((await read("walks", "api/content/config", as("jo"))).status).toBe(403);
-  const seen = async (project: string, actor: string) => {
-    const response = await read(project, "api/payments/list", as(actor));
-    return response.json<{ permissions: string }>();
-  };
-  const helper = await seen("walks", "sam");
-  expect(helper).toMatchObject({
-    authorization: "Bearer runtime-credential",
-    permissions: expect.stringContaining('"content.edit","content.publish"'),
-  });
-  // The test inbox can hold sign-in codes, so only the project's owner reads it.
-  expect(helper.permissions).not.toContain("email.test");
-  const { permissions } = await seen("walks", "lee");
-  expect(permissions).toContain("email.test");
-  // The Runtime refuses these, because it knows which permission the operation needs.
-  expect(permissions).not.toMatch(/payments|commerce/u);
-  expect(await seen("other", "kim")).toMatchObject({
-    authorization: "Bearer other-credential",
-  });
-});
-
-it("lets only the project's owner invite the first member, or reset a password with the host", async () => {
-  const { reader } = await inviteEditor();
-  const { email } = reader.session;
-  const approval = { "X-Pakshi-Activation": "host" };
-  for (const headers of [as("sam"), as("kim"), reader.headers]) {
-    expect((await post("bootstrap", headers, { email })).status).toBe(403);
-    expect((await post("password-resets", { ...headers, ...approval }, { email })).status).toBe(
-      403,
-    );
-  }
-  expect((await post("password-resets", as("lee"), { email })).status).toBe(403);
-  expect((await post("password-resets", { ...as("lee"), ...approval }, { email })).status).toBe(
-    200,
-  );
-  expect((await read("walks", "team", as("lee"))).status).toBe(403);
+it("keeps the operator's token out of every Studio, except to reset a password", async () => {
+  const { send, lee, editor } = await studio();
+  const email = "editor@example.com";
+  for (const path of ["modules", "team", "api/content/config", "session"])
+    expect((await send(staff + path, operator)).status).toBe(403);
+  expect((await send(staff + "bootstrap", operator, { email })).status).toBe(403);
+  for (const headers of [lee.headers, editor, { Authorization: "Bearer wrong" }])
+    expect((await send(staff + "password-resets", headers, { email })).ok).toBe(false);
+  expect((await send(staff + "password-resets", operator, { email })).status).toBe(200);
 });
 
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
-  const { admin, reader } = await inviteEditor();
+  const { send, lee, kim, editor, sessions } = await studio();
+  const [owner, member] = sessions;
+  assert(owner && member);
   const headers = {
-    ...reader.headers,
-    "X-Pakshi-Staff": admin.session.id,
+    ...editor,
+    "X-Pakshi-Staff": owner.id,
     "X-Pakshi-Permissions": '["payments.refund"]',
   };
   const path = "api/content/config";
-  expect(await (await read("walks", path, headers)).json()).toMatchObject({
+  expect(await (await send(staff + path, headers)).json()).toMatchObject({
     path: "/api/content/config",
-    authorization: "Bearer runtime-credential",
-    staff: reader.session.id,
+    authorization: credential,
+    staff: member.id,
     permissions: '["content.edit"]',
   });
-  expect((await read("other", path, headers)).status).toBe(401);
-  const removal = await send(
-    new Request(staffBase + "team/" + reader.session.id, {
-      headers: { ...admin.headers, "Content-Type": "application/json" },
-      method: "DELETE",
-    }),
-  );
+  expect((await send("/projects/other/staff/" + path, headers)).status).toBe(403);
+  expect((await send(staff + path, kim.headers)).status).toBe(403);
+  const removal = await send(staff + "team/" + member.id, lee.headers, undefined, "DELETE");
   expect(removal.ok).toBe(true);
-  expect((await read("walks", path, headers)).status).toBe(401);
+  expect((await send(staff + path, headers)).ok).toBe(false);
 });
 
 it("gives a module the headers and body of a raw request, but no header with authority", async () => {
-  const { reader } = await inviteEditor();
-  const upload = (headers: HeadersInit) =>
-    send(new Request(staffBase + "api/maps/tiles", { method: "POST", headers, body: "a tile" }));
+  const { send, editor } = await studio();
+  const upload = (headers: Headers) => send(staff + "api/maps/tiles", headers, { tile: 1 });
   const headers = {
-    ...reader.headers,
+    ...editor,
     "X-Upload-Offset": "4096",
     "Sec-Fetch-Site": "same-origin",
     "X-Pakshi-Owner": "1",
@@ -366,9 +231,9 @@ it("gives a module the headers and body of a raw request, but no header with aut
   };
   const received = await (await upload(headers)).json<{ headers: Record<string, string> }>();
   expect(received).toMatchObject({
-    body: "a tile",
+    body: '{"tile":1}',
     permissions: '["content.edit"]',
-    headers: { "x-upload-offset": "4096", authorization: "Bearer runtime-credential" },
+    headers: { "x-upload-offset": "4096", authorization: credential },
   });
   // The Runtime takes a browser's headers as a sign that the operator did not send the request.
   for (const name of ["cookie", "origin", "sec-fetch-site", "x-pakshi-owner", "x-pakshi-release"])
@@ -377,6 +242,7 @@ it("gives a module the headers and body of a raw request, but no header with aut
 });
 
 it("serves Studio under the staff prefix", async () => {
-  const page = await read("walks", "studio/");
+  const { send } = await installed();
+  const page = await send(staff + "studio/", { Origin: origin });
   expect(page.headers.get("Content-Type")).toContain("text/html");
 });

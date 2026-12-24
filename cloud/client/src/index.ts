@@ -20,8 +20,8 @@ import { controlBase, ControlError } from "./http.ts";
 
 export { cloudOrigin, ControlError } from "./http.ts";
 export { createAccounts } from "./accounts.ts";
-export { controlConfigSchema, projectAccessSchema, type ControlConfig } from "@repo/cloud-contract";
 
+/** What the operator of a Pakshi Cloud does with one project. Everybody else uses `createAccounts`. */
 export function createControl(
   url: string,
   token: string,
@@ -53,29 +53,15 @@ export function createControl(
       const response = await request(project, "");
       return currentSchema.parse(await response.json());
     },
-    async readDomain(
-      project: string,
-      hostname: string,
-      activationToken: string,
-    ): Promise<DomainStatus> {
-      const response = await request(project, `/domains/${customHostnameSchema.parse(hostname)}`, {
-        headers: { "X-Pakshi-Activation": activationToken },
-      });
+    async readDomain(project: string, hostname: string): Promise<DomainStatus> {
+      const response = await request(project, `/domains/${customHostnameSchema.parse(hostname)}`);
       return domainStatusSchema.parse(await response.json());
     },
-    async setDomain(
-      project: string,
-      change: DomainChange,
-      activationToken: string,
-    ): Promise<DomainClaim> {
+    async setDomain(project: string, change: DomainChange): Promise<DomainClaim> {
       const response = await request(
         project,
         `/domains/${customHostnameSchema.parse(change.hostname)}`,
-        {
-          method: "PUT",
-          headers: { "X-Pakshi-Activation": activationToken },
-          body: JSON.stringify(change),
-        },
+        { method: "PUT", body: JSON.stringify(change) },
       );
       return domainClaimSchema.parse(await response.json());
     },
@@ -85,22 +71,16 @@ export function createControl(
       return z.array(z.string()).parse(await response.json());
     },
     /** Sends one of the deployment's requests to a Runtime, which may have no visitors yet. */
-    runtime(
-      project: string,
-      { name, path, activationToken }: { name: string; path: string; activationToken: string },
-      init: RequestInit,
-    ) {
+    runtime(project: string, { name, path }: { name: string; path: string }, init: RequestInit) {
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${token}`);
-      headers.set("X-Pakshi-Activation", activationToken);
       const url = new URL(`/projects/${project}/runtimes/${name}${path}`, base);
       return send(new Request(url, { ...init, headers }));
     },
     /** Gives visitors this pair, all at once. Repeating it changes nothing. */
-    async switchTo(project: string, pair: Pair, activationToken: string): Promise<Route> {
+    async switchTo(project: string, pair: Pair): Promise<Route> {
       const response = await request(project, "/route", {
         method: "PUT",
-        headers: { "X-Pakshi-Activation": activationToken },
         body: JSON.stringify(pair),
       });
       return routeSchema.parse(await response.json());

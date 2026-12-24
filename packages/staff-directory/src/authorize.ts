@@ -14,7 +14,8 @@ interface StaffContext {
   readonly secret: string;
   readonly trusted: boolean;
   readonly site: () => Promise<SiteAccess>;
-  readonly hasAccess?: ((account: string) => Promise<boolean>) | undefined;
+  /** Asks whoever hosts the site. Somebody who accepts an invitation is `joining`. */
+  readonly hasAccess?: ((account: string, joining?: boolean) => Promise<boolean>) | undefined;
 }
 
 const email = Schema.Trim.check(Schema.isMaxLength(254), Schema.isPattern(regexes.email));
@@ -126,7 +127,7 @@ async function route(
       identity.accept({ email: pending.email, name: body.name, password: body.password }),
     );
     if (login instanceof Response) return login;
-    if (hasAccess && !(await hasAccess(login.user.id))) return error(403);
+    if (hasAccess && !(await hasAccess(login.user.id, true))) return error(403);
     const session = await staff.redeem(pending.id, login.user.id);
     return session ? Response.json(session, { headers: login.headers }) : error(410);
   }

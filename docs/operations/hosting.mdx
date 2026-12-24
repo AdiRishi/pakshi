@@ -130,6 +130,40 @@ Cloudflare includes 10,000 queues in an account, and [charges for more](https://
 
 A preview of a whole site needs a Runtime, a database and credentials of its own, and it must never reach production. Blocking outgoing network requests isn't enough. Workers for Platforms can filter the `fetch()` calls that a site makes, but that filter doesn't apply to service bindings. In a local prototype, a preview with all its network access blocked still saved a submission in the live inbox through a wrong binding.
 
+### Install Pakshi Cloud
+
+Whoever runs an installation is its **operator**. One command creates everything that the projects share, and running it again updates it. The [readme of the operator's tool](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md) has the steps. An installation needs a Cloudflare account with Workers for Platforms, and a domain.
+
+The Alchemy stack in `infra` creates these resources.
+
+| Resource | What it's for |
+| --- | --- |
+| Dispatcher | Receives every visitor and finds the project's Site Worker. |
+| Control Worker | Serves accounts, projects, Studio and the staff API, and switches releases. |
+| Background Worker | Runs jobs and schedules, and receives webhooks. |
+| SDK gateway and workflow host | Connect sites and open workflow runs to their Runtimes. |
+| Two dispatch namespaces | One holds the Site Workers and the other the Runtimes. |
+| Cloud database | Accounts, organizations, projects, roles and Studio members. |
+| Two buckets | Releases with their routes, and the code of workflows. |
+
+The stack makes three secrets. The first is the operator's token, which deploys projects and invites the first person. It opens no project's Studio. The second signs the sessions of accounts. The third is a key from which each project's own secrets are derived, so creating a project stores no new secret.
+
+**Anyone who can deploy Workers in the installation's Cloudflare account can read these secrets.** Alchemy keeps the record of the stack in a Worker of its own in that account, and encrypts each entry. The key is in the account's Secrets Store, which every Worker can be bound to. The machine of everyone who has run the command also holds a token that reads the record. So give access to the account only to people who may act as the operator, and keep nothing else there.
+
+A real installation refuses to delete its database, buckets, namespaces and secrets.
+
+### Give each project an address
+
+An installation has one pattern for its projects, such as `*.sites.example`. The project `walks` then has the address `walks.sites.example`. It works as soon as the project is published, without a public Worker or a DNS record of its own.
+
+**Use a domain that serves nothing else, not even Pakshi Cloud's own pages.**
+
+- The dispatcher's route covers every name that fits the pattern. A route wins over a Worker's custom domain, so it would take the traffic of another site there.
+- All projects share the domain, and a browser lets a site set a cookie for the whole domain. One customer's site can therefore send a cookie to another's. Every cookie that Pakshi sets has a name that starts with `__Host-`, which a different hostname can't replace. Sites should name their own cookies like that too. Only an entry in the [Public Suffix List](https://publicsuffix.org/) stops shared cookies completely.
+- Cloudflare's free certificate covers `walks.sites.example`, but no deeper name such as `walks.eu.sites.example`.
+
+A pattern can also have a fixed ending, such as `*-pakshi.example.com`. This is for tests on a domain that other sites use. Cloudflare has no wildcard DNS record for it, so each project needs a proxied `AAAA` record with the address `100::`.
+
 ### Connect a custom domain
 
 For [standalone hosting](/operations/domains), the CLI attaches a root domain or subdomain directly to the Site Worker. On a private managed installation, the operator can attach an unused subdomain in the host's account to the dispatcher. Managed projects must publish a fresh TXT proof for each assignment. The project's own address keeps working.
@@ -249,6 +283,6 @@ This costs an extra read for each request. If the dispatcher later caches these 
 
 ### The deployment record on managed hosting
 
-Each project has a database for its deployment record, as on standalone hosting. It holds every setting of the site, including the [Runtime-only ones](/operations/releases#change-provider-settings-and-secrets), so the host encrypts each entry with a key of that project. The key stays outside Cloudflare, with the operator's other credentials. Without it, nobody can deploy the project again.
+Each project has a database for its deployment record, as on standalone hosting. It holds every setting of the site, including the [Runtime-only ones](/operations/releases#change-provider-settings-and-secrets), so the host encrypts each entry with a key of that project. The key comes from the [installation's own](#install-pakshi-cloud). Without that one, nobody can deploy any project again.
 
 A deployed Site Worker can read the host's Cloudflare account ID and the project's internal name, because Alchemy adds both to each Worker. Neither gives access to anything.

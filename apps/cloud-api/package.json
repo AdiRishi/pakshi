@@ -22,6 +22,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@repo/cloud-client": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",

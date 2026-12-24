@@ -8,29 +8,29 @@
     "operator": "node src/index.ts"
   },
   "dependencies": {
+    "@repo/cli-session": "workspace:*",
     "@repo/cloud-client": "workspace:*",
     "@repo/cloud-host": "workspace:*",
+    "@repo/cloud-infra": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/hostnames": "workspace:*",
     "@repo/provision": "workspace:*",
-    "@repo/publish-worker": "workspace:*",
     "@repo/recovery-kit": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
     "@repo/site-build": "workspace:*",
+    "effect": "catalog:",
     "esbuild": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@repo/background": "workspace:*",
     "@repo/cloud-api": "workspace:*",
     "@repo/cloudflare-account": "workspace:*",
     "@repo/dispatch": "workspace:*",
+    "@repo/publish-worker": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
-    "@repo/sdk-gateway": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@repo/workflow-host": "workspace:*",
     "@types/node": "catalog:",
     "miniflare": "catalog:",
     "typescript": "catalog:"

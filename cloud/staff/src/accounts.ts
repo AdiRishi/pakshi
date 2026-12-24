@@ -6,11 +6,12 @@ import {
   pairingCodeSchema,
   projectMemberSchema,
 } from "@repo/cloud-contract";
-import { token, tokenHash } from "@repo/projects/database";
+import { tokenHash } from "@repo/projects/database";
 import { checkPassword } from "@repo/staff-directory";
 import { z } from "zod";
 
 import { bearer, browserAccount, CloudError, identity, type CloudBindings } from "./access.ts";
+import { acceptInvitation, inviteAccount, readInvitation } from "./invitations.ts";
 import {
   approveLogin,
   reviewLogin,
@@ -19,14 +20,14 @@ import {
   startLogin,
   type ReadSiteAccess,
 } from "./login.ts";
-import { initializeCloud } from "./schema.ts";
 
 const invitation = z.strictObject({ email: accountEmailSchema });
 const password = z.string().min(12).max(128);
-const accept = z.strictObject({
-  token: z.string().regex(/^[0-9a-f]{64}$/u),
-  name: z.string().trim().min(1).max(128),
-  password,
+const link = z.strictObject({ token: z.string().regex(/^[0-9a-f]{64}$/u) });
+const accept = link.extend({
+  // Somebody who has an account gives no name, and no password while signed in to it.
+  name: z.string().trim().max(128).default(""),
+  password: password.optional(),
 });
 const credentials = invitation.extend({ password });
 const pairing = z.strictObject({ code: pairingCodeSchema });
@@ -42,50 +43,45 @@ export async function cloudInput<S extends z.ZodType>(request: Request, schema: 
   return result.data;
 }
 
-export async function findAccount(db: D1Database, email: string) {
-  const account = await db
-    .prepare("SELECT id FROM staff_user WHERE email = ?")
-    .bind(email)
-    .first<string>("id");
-  if (!account) throw new CloudError(404, "Invite this person to Pakshi Cloud first.");
-  return account;
+/**
+ * Finds somebody who has accepted an invitation to the organization or to one of its projects.
+ * Cloud doesn't check email addresses, so an address alone never names a person to give access to.
+ */
+export async function findMember(db: D1Database, organization: string, email: string) {
+  return db
+    .prepare(`SELECT account FROM cloud_member JOIN staff_user ON id = account
+      WHERE organization = ? AND email = ?`)
+    .bind(organization, email)
+    .first<string>("account");
 }
 
-async function invite(db: D1Database, email: string) {
-  const secret = token();
-  const expiresAt = Date.now() + 48 * 60 * 60_000;
-  const result = await db
-    .prepare(`INSERT INTO cloud_invitation (email, token_hash, expires_at)
-      SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM staff_user WHERE email = ?1)
-      ON CONFLICT(email) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at`)
-    .bind(email, await tokenHash(secret), expiresAt)
-    .run();
-  if (!result.meta.changes) throw new CloudError(409, "This person already has a Cloud account.");
-  return Response.json({ token: secret, expiresAt });
-}
-
-async function signIn(request: Request, env: CloudBindings, joining: boolean) {
-  const db = env.STAFF_DB;
-  const auth = identity(env);
-  const input = joining
-    ? await cloudInput(request, accept)
-    : await cloudInput(request, credentials);
-  const email =
-    "token" in input
-      ? await db
-          .prepare(
-            `DELETE FROM cloud_invitation WHERE token_hash = ? AND expires_at > ? RETURNING email`,
-          )
-          .bind(await tokenHash(input.token), Date.now())
-          .first<string>("email")
-      : input.email;
-  if (!email) throw new CloudError(410, "This invitation is invalid or expired.");
-  const login = await checkPassword(db, env.STAFF_SECRET, email, () =>
-    "name" in input ? auth.accept({ ...input, email }) : auth.signIn(input),
+async function signIn(request: Request, env: CloudBindings) {
+  const input = await cloudInput(request, credentials);
+  const login = await checkPassword(env.STAFF_DB, env.STAFF_SECRET, input.email, () =>
+    identity(env).signIn(input),
   );
   if (login instanceof Response) return login;
-  const { name } = login.user;
+  const { email, name } = login.user;
   return Response.json({ email, name }, { headers: login.headers });
+}
+
+async function join(request: Request, env: CloudBindings) {
+  const db = env.STAFF_DB;
+  const { token, name, password } = await cloudInput(request, accept);
+  const { email } = await readInvitation(db, token);
+  const auth = identity(env);
+  const current = await auth.getSession(request.headers);
+  if (current?.email === email) {
+    await acceptInvitation(db, token, current.id);
+    return Response.json({ email, name: current.name });
+  }
+  if (!password) throw new CloudError(401, `Sign in as ${email}.`);
+  const login = await checkPassword(db, env.STAFF_SECRET, email, () =>
+    auth.accept({ email, name, password }),
+  );
+  if (login instanceof Response) return login;
+  await acceptInvitation(db, token, login.user.id);
+  return Response.json({ email, name: login.user.name }, { headers: login.headers });
 }
 
 export async function accountAuth(
@@ -106,11 +102,10 @@ export async function accountAuth(
     return Response.json(await startLogin(db, readOnly, project));
   }
   const secret = bearer(request, env);
-  if (pathname === "/cloud/auth/bootstrap" && method === "POST") {
-    if (!operator || !secret) throw new CloudError(403, "Operator and host approval required.");
+  if (pathname === "/cloud/auth/invitations" && method === "POST") {
+    if (!operator) throw new CloudError(403, "Only the operator of Pakshi Cloud can do this.");
     const { email } = await cloudInput(request, invitation);
-    await initializeCloud(db);
-    return invite(db, email);
+    return Response.json(await inviteAccount(db, email));
   }
   if (pathname === "/cloud/auth/session" && method === "DELETE") {
     if (secret) {
@@ -125,8 +120,12 @@ export async function accountAuth(
     return scopes ? Response.json(scopes) : new Response(null, { status: 202 });
   }
   if (secret) throw new CloudError(401, "Use a browser session.");
-  if (pathname === "/cloud/auth/session" && method === "POST") return signIn(request, env, false);
-  if (pathname === "/cloud/auth/accept" && method === "POST") return signIn(request, env, true);
+  if (pathname === "/cloud/auth/session" && method === "POST") return signIn(request, env);
+  if (pathname === "/cloud/auth/accept" && method === "POST") return join(request, env);
+  if (pathname === "/cloud/auth/invitation" && method === "POST") {
+    const { token } = await cloudInput(request, link);
+    return Response.json(await readInvitation(db, token));
+  }
   const { account, email, name } = await browserAccount(request, env);
   if (pathname === "/cloud/auth/session" && method === "GET") return Response.json({ email, name });
   if (pathname === "/cloud/auth/review" && method === "POST") {

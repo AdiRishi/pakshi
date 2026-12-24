@@ -243,10 +243,10 @@ Before issuing a link, verify the person's identity and staff email through a tr
   pnpm exec pakshi reset-password lee@example.com --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
   ```
 
-- **Managed.** Run this command in the trusted Pakshi checkout. The control Worker requires both the configured project owner's credential and the host's activation credential. One staff account can span several projects.
+- **Managed.** Run this command in the trusted Pakshi checkout. Only the operator of the installation can do this, because the account may belong to several projects.
 
   ```sh
-  pnpm --filter @repo/managed operator "$STATE" reset-password walks lee@example.com
+  pnpm operator reset-password walks lee@example.com
   ```
 
 Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Issuing another link for the same account replaces the first, even across managed projects.
@@ -278,9 +278,9 @@ The Site Worker never receives the staff session or any credentials belonging to
 
 ## Organizations and projects in Pakshi Cloud
 
-Pakshi Cloud uses Better Auth's [organization plugin](https://better-auth.com/docs/plugins/organization) for memberships and organization roles. Pakshi stores project and staff grants separately. A project editor needs no global user administration or impersonation privileges. The [admin plugin](https://better-auth.com/docs/plugins/admin) offers those capabilities, so its administrator role is unsuitable for Studio access.
+Accounts and sessions come from Better Auth. Pakshi Cloud keeps organizations, project roles and Studio permissions in its own tables.
 
-Every new account gets a personal organization with that person as its owner. Every saved project belongs to exactly one organization, and whoever creates a project becomes its first project admin. If someone belongs to several organizations, Console or the CLI asks which one should own the new project. The CLI remembers the project ID so a later login cannot change the target.
+Every new account gets a personal organization with that person as its owner. Every saved project belongs to exactly one organization, and whoever creates a project becomes its first project admin and owns its Studio. If someone belongs to several organizations, Console or the CLI asks which one should own the new project. The CLI remembers the project ID so a later login cannot change the target.
 
 | Role | What they can do |
 | --- | --- |
@@ -289,7 +289,24 @@ Every new account gets a personal organization with that person as its owner. Ev
 | Organization member | Create projects, and work on the ones they are assigned to. |
 | Project admin | Manage one project. |
 
-A developer outside the organization can be given access to a single project, with only the permissions they need.
+A project can also have publishers, builders and readers. A publisher can change the live site, a builder can upload source, and a reader can only read it. A developer outside the organization can have one of these roles in a single project.
+
+### Invite somebody
+
+**A role always comes with a link that the person accepts.** Pakshi Cloud doesn't check email addresses yet, so somebody could make an account with another person's address. If an address alone gave access, that account would get it.
+
+| Who invites | How | What the link gives |
+| --- | --- | --- |
+| The operator | `pnpm operator invite lee@example.com` | An account. This is how the first person gets in. |
+| A project admin | `pakshi projects invite lee@example.com --role publisher` | A role in the linked project. |
+| An organization owner | `pakshi organizations invite walkers lee@example.com --role member` | A place in the organization. |
+| The Studio's owner, or staff who manage the team | **Team** in Studio | Studio permissions. The person can't read source or publish. |
+
+The commands save the link in a private file and send no email. Give the link only to that person. It works once, for 48 hours, and only with an account for the invited address. Somebody without an account makes one on the same page.
+
+An invitation ends early if the person who sent it loses the role that allowed it. To withdraw one, use `pakshi projects grant` or `pakshi organizations member` with the role `remove`. The same commands change the role of somebody who has already joined.
+
+If the Studio's owner leaves the project, the next project admin who joins owns the Studio. An organization owner can also give themselves the role with `pakshi projects grant`.
 
 Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes the roles, staff grants, pending invitations, and credentials associated with that membership. The organization retains the project and source. If the person rejoins, the new membership cannot reactivate their old grants. The same applies when someone loses the `staff` or `admin` role on a project. They need a new Studio invitation if the role is restored. Their access to unrelated organizations and personal purchases stays intact.
 

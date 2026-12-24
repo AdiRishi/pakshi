@@ -16,6 +16,7 @@
     "docs:dev": "turbo run dev --filter=@repo/docs",
     "lint": "oxlint --disable-nested-config && oxfmt --check",
     "lint:fix": "oxlint --disable-nested-config --fix && oxfmt",
+    "operator": "node tooling/managed/src/index.ts",
     "plan": "pnpm --filter @repo/cloud-infra plan",
     "prepare": "effect-tsgo patch --typescript --oxlint",
     "preview:local": "turbo run preview-packages --filter=@repo/journeys && node tooling/package-checks/src/create-preview.ts",

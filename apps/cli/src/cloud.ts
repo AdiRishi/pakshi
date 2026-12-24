@@ -1,16 +1,10 @@
 import { spawn } from "node:child_process";
 
-import {
-  cloudSession,
-  linkProject,
-  logout,
-  savePrivateFile,
-  selectedOrigin,
-  startLogin,
-} from "@repo/cli-session";
+import { cloudSession, linkProject, logout, savePrivateFile, startLogin } from "@repo/cli-session";
 import { createAccounts } from "@repo/cloud-client";
 import {
   credentialScopeSchema,
+  invitedRoleSchema,
   organizationRoleSchema,
   projectRoleSchema,
 } from "@repo/cloud-contract";
@@ -102,35 +96,9 @@ const signOut = Command.make("logout", { origin }, (options) =>
   }),
 ).pipe(Command.withDescription("Revoke the CLI session and remove its local credential"));
 
-const email = Argument.String("email");
-const invite = Command.make("invite", { origin, email }, (options) =>
-  report(async () => {
-    const operator = process.env.PAKSHI_CLOUD_OPERATOR_TOKEN;
-    const activation = process.env.PAKSHI_CLOUD_ACTIVATION_TOKEN;
-    if (!operator || !activation || !process.env.PAKSHI_CLOUD_ORIGIN)
-      throw new Error(
-        "Set PAKSHI_CLOUD_ORIGIN, PAKSHI_CLOUD_OPERATOR_TOKEN and PAKSHI_CLOUD_ACTIVATION_TOKEN on the host.",
-      );
-    const address = await selectedOrigin(options.origin);
-    if (address !== (await selectedOrigin(process.env.PAKSHI_CLOUD_ORIGIN)))
-      throw new Error("Use the origin configured for the host credentials.");
-    const { token, expiresAt } = await createAccounts(address, operator).invite(
-      options.email,
-      activation,
-    );
-    const invitation = new URL("/cloud/login", address);
-    invitation.hash = "invite=" + token;
-    return { inviteFile: await savePrivateFile(invitation.href), expiresAt };
-  }),
-).pipe(
-  Command.withDescription(
-    "Save a private invitation for a new account using host operator credentials",
-  ),
-);
-
 export const auth = Command.make("auth").pipe(
   Command.withDescription("Manage Cloud CLI access"),
-  Command.withSubcommands([scopes, signOut, invite]),
+  Command.withSubcommands([scopes, signOut]),
 );
 
 const listProjects = Command.make("list", { origin }, (options) =>
@@ -141,6 +109,7 @@ const listProjects = Command.make("list", { origin }, (options) =>
 ).pipe(Command.withDescription("List visible Cloud projects, roles and revisions"));
 
 const project = Argument.String("project");
+const email = Argument.String("email");
 const link = Command.make("link", { origin, project }, (options) =>
   report(async () => {
     const { origin, client } = await signedIn(options.origin);
@@ -209,7 +178,37 @@ const grant = Command.make(
         revision: options.revision,
       });
     }),
-).pipe(Command.withDescription("Set or remove one account's project role"));
+).pipe(
+  Command.withDescription(
+    "Change or remove the project role of somebody who has accepted an invitation",
+  ),
+);
+
+/** The link gives access to whoever opens it, so it goes into a private file. */
+async function saveInvitation({ link, expiresAt }: { link: string; expiresAt: number }) {
+  return { inviteFile: await savePrivateFile(link), expiresAt };
+}
+
+const inviteToProject = Command.make(
+  "invite",
+  {
+    origin,
+    email,
+    role: Flag.Literals("role", invitedRoleSchema.options).pipe(
+      Flag.withDescription("What the person may do in the project"),
+    ),
+  },
+  (options) =>
+    report(async () => {
+      const { project, client } = await linked(options.origin);
+      const { email, role } = options;
+      return saveInvitation(await client.inviteToProject(project, { email, role }));
+    }),
+).pipe(
+  Command.withDescription(
+    "Save a private link that gives one person a project role. Invite staff in the Studio instead",
+  ),
+);
 
 const credential = Command.make(
   "credential",
@@ -250,7 +249,16 @@ const revoke = Command.make("revoke-credential", { origin, id: Argument.String("
 
 export const projects = Command.make("projects").pipe(
   Command.withDescription("Manage Cloud projects and access"),
-  Command.withSubcommands([listProjects, create, link, grants, grant, credential, revoke]),
+  Command.withSubcommands([
+    listProjects,
+    create,
+    link,
+    grants,
+    inviteToProject,
+    grant,
+    credential,
+    revoke,
+  ]),
 );
 
 const listOrganizations = Command.make("list", { origin }, (options) =>
@@ -275,6 +283,24 @@ const members = Command.make("members", { origin, organization }, (options) =>
   }),
 ).pipe(Command.withDescription("List an organization's members"));
 
+const inviteToOrganization = Command.make(
+  "invite",
+  {
+    origin,
+    organization,
+    email,
+    role: Flag.Literals("role", organizationRoleSchema.options).pipe(
+      Flag.withDescription("Owners and admins can do everything in each of its projects"),
+    ),
+  },
+  (options) =>
+    report(async () => {
+      const { client } = await signedIn(options.origin);
+      const { organization, email, role } = options;
+      return saveInvitation(await client.inviteToOrganization(organization, { email, role }));
+    }),
+).pipe(Command.withDescription("Save a private link that lets one person join the organization"));
+
 const member = Command.make(
   "member",
   {
@@ -290,9 +316,17 @@ const member = Command.make(
       await client.setMember(options.organization, { email: options.email, role });
       return { organization: options.organization, email: options.email, role };
     }),
-).pipe(Command.withDescription("Set or remove an organization's membership by email"));
+).pipe(
+  Command.withDescription("Change or remove the role of somebody who has accepted an invitation"),
+);
 
 export const organizations = Command.make("organizations").pipe(
   Command.withDescription("Manage organization memberships"),
-  Command.withSubcommands([listOrganizations, createOrganization, members, member]),
+  Command.withSubcommands([
+    listOrganizations,
+    createOrganization,
+    members,
+    inviteToOrganization,
+    member,
+  ]),
 );

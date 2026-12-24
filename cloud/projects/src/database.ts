@@ -42,12 +42,6 @@ export interface AccessRequest {
   scope: ProjectScope;
 }
 
-export function rolesFor(scope: ProjectScope) {
-  return Object.entries(roleScopes)
-    .filter(([, scopes]) => scopes.includes(scope))
-    .map(([role]) => role);
-}
-
 async function permission({ actor, project }: AccessRequest) {
   if ("account" in actor)
     return {

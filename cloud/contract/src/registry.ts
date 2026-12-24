@@ -4,8 +4,7 @@ import { z } from "zod";
 export const organizationRoleSchema = z.enum(["owner", "admin", "member"]);
 export type OrganizationRole = z.infer<typeof organizationRoleSchema>;
 
-export const releaseRole = z.enum(["reader", "builder", "publisher"]);
-export const projectRoleSchema = z.enum([...releaseRole.options, "admin", "staff"]);
+export const projectRoleSchema = z.enum(["reader", "builder", "publisher", "admin", "staff"]);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;
 
 export const credentialScopeSchema = z.enum(["source.read", "source.write", "publish"]);
