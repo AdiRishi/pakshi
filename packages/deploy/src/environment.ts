@@ -12,7 +12,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { attempt } from "./attempt.ts";
-import type { Host, RuntimeId } from "./host.ts";
+import type { Host } from "./host.ts";
+import type { Output } from "./session.ts";
 import type { OperatorSettings, OwnSettings } from "./settings.ts";
 
 export interface EnvironmentRelease {
@@ -36,7 +37,7 @@ export interface EnvironmentRelease {
   readonly retained: readonly ReleaseBuild[];
 }
 
-type Step = (runtime: { token: string; id: RuntimeId }) => Promise<void>;
+type Step = (created: Output) => Promise<void>;
 
 export interface Steps {
   /** Runs against the new Runtime before the Site Worker changes. */
@@ -150,12 +151,10 @@ const step = (type: "Prepare" | "Confirm", run: Step) =>
       release: string;
       /** Alchemy starts a step once the outputs it reads are ready. */
       after?: string | undefined;
-      token: Redacted.Redacted<string>;
-      id: RuntimeId;
+      created: Output;
     }) {
-      const { release, token, id } = input;
-      yield* attempt(() => run({ token: Redacted.value(token), id }));
-      return { id: release };
+      yield* attempt(() => run(input.created));
+      return { id: input.release };
     }),
   );
 
@@ -166,17 +165,17 @@ export const environment = Effect.fnUntraced(function* (
 ) {
   const props = yield* runtimeProps(host, release);
   const { STAFF_TOKEN: staffToken, DB: data, FILES: files } = props.env;
-  const { id, site: siteWorker } = yield* host.runtimeWorker(release, props);
-  const runtime = { release: release.id, token: staffToken, id };
-
-  // The Site Worker's binding depends on this step, so it cannot change if the step fails.
-  const prepared = yield* step("Prepare", steps.prepare)(runtime);
-  const site = yield* siteWorker(yield* siteProps(release, prepared.id));
-  yield* step("Confirm", steps.confirm)({ ...runtime, after: site.id });
-  return {
+  const { id: runtime, site: siteWorker } = yield* host.runtimeWorker(release, props);
+  const created = {
     staffToken,
-    runtime: id,
+    runtime,
     databaseId: data.databaseId,
     filesBucketName: files.bucketName,
   };
+
+  // The Site Worker's binding depends on this step, so it cannot change if the step fails.
+  const prepared = yield* step("Prepare", steps.prepare)({ release: release.id, created });
+  const site = yield* siteWorker(yield* siteProps(release, prepared.id));
+  yield* step("Confirm", steps.confirm)({ release: release.id, created, after: site.id });
+  return created;
 });

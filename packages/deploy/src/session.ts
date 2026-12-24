@@ -19,12 +19,14 @@ import type { Host, OpenHost } from "./host.ts";
 import { openStore, stage } from "./store.ts";
 import { checkTarget, type Target } from "./target.ts";
 
-const Output = Schema.Struct({
+/** What a deployment created, for the commands that come after it. */
+export const Output = Schema.Struct({
   staffToken: Schema.Redacted(Schema.NonEmptyString),
   runtime: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
   databaseId: Schema.NonEmptyString,
   filesBucketName: Schema.NonEmptyString,
 });
+export type Output = typeof Output.Type;
 const readOutput = Schema.decodeUnknownEffect(Schema.toType(Output));
 
 /** A name that something else in the account already has. */
@@ -118,6 +120,8 @@ export const openSession = Effect.fnUntraced(function* <H extends Host>(
     output: state
       .getOutput({ stack: name, stage })
       .pipe(Effect.flatMap((output) => (output ? readOutput(output) : Effect.undefined))),
+    /** Alchemy saves this itself, except when it can't delete something. */
+    saveOutput: (value: Output) => state.setOutput({ stack: name, stage, value }),
   };
 });
 

@@ -3,7 +3,14 @@ import { readFileSync, rmSync, statSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
 import { workflowBundle, type ReleaseBuild } from "@repo/release-format";
-import { attachHostname, deploy, destroy, detachHostname, readStandalone } from "@repo/standalone";
+import {
+  addresses,
+  attachHostname,
+  deploy,
+  destroy,
+  detachHostname,
+  readStandalone,
+} from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
 import { cloudflareAccount } from "./cloudflare.ts";
@@ -164,12 +171,45 @@ await test("a deployment repairs a Runtime that was deleted, with its queues and
   // Cloudflare drops the consumers of a Worker that is deleted.
   for (const queue of account.queues.values()) queue.consumers = [];
   assert.ok(account.deadLinks().some((name) => name.startsWith("walks-workflow")));
+  // Cloudflare can refuse a queue although the site is up already. Then no job would ever run.
+  const settle = account.interrupt((request, path) =>
+    request.method === "POST" && path.endsWith("/consumers") ? lost() : undefined,
+  );
+  await assert.rejects(publishAgain(), /Run the command again/u);
+  settle();
   await publishAgain();
   assert.deepEqual(account.deadLinks(), []);
   assert.deepEqual(
     [...account.queues.values()].map(({ consumers }) => consumers.length),
     [1, 1],
   );
+});
+
+await test("a release counts as live although a Worker it replaced could not be deleted", async (context) => {
+  const account = cloudflareAccount(context);
+  const workflows = () => [...account.scripts.keys()].filter((name) => name.includes("workflow"));
+  const refuse = (answers: (request: Request) => boolean, answer = lost) =>
+    account.interrupt((request) => (answers(request) ? answer() : undefined));
+  const accept = refuse(({ url }) => url.endsWith("/schema/prepare"), refused);
+  const first = { ...bundle, mode: "simulated", settings: {} } as const;
+  await assert.rejects(
+    deploy({ ...first, build: seal("calendar", config, { workflows: [review] }) }),
+    /Refused/u,
+  );
+  accept();
+  const kept = workflows();
+  assert.equal(kept.length, 1);
+
+  const allow = refuse(({ method }) => method === "DELETE");
+  const release = await publish("map");
+  assert.ok((await page("/api/ready")).startsWith(release.buildId));
+  assert.equal(release.runtimeVersion, account.liveVersion("walks-runtime"));
+  assert.deepEqual(workflows(), kept);
+  // The other commands work on it, and don't ask to finish the deployment first.
+  assert.equal((await addresses(target)).main, "https://walks.team.workers.dev");
+  allow();
+  await publish("list");
+  assert.deepEqual(workflows(), []);
 });
 
 await test("deployments keep every hostname, and detaching one leaves the others", async (context) => {

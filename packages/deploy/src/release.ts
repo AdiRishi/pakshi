@@ -5,6 +5,7 @@ import { refuseExposedSettings, type ReleaseBuild } from "@repo/release-format";
 import { requiredWorkflows, type WorkflowRevision } from "@repo/workflow-protocol";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { syncAddresses } from "./addresses.ts";
@@ -15,7 +16,7 @@ import type { Host, OpenHost, RuntimeId } from "./host.ts";
 import { assemble, buildModules, saveModules, type RuntimeBundle } from "./modules.ts";
 import { probe, verifyAssets } from "./probes.ts";
 import { runtimeClient, type Switch } from "./runtime.ts";
-import { openSession, run } from "./session.ts";
+import { openSession, run, type Output } from "./session.ts";
 import {
   selectSettings,
   type OperatorSettings,
@@ -275,8 +276,9 @@ const release = Effect.fnUntraced(function* (
   const record = { deployment, buildId: build.id, revision: revision.id, rollback };
   const label = releaseId(build.id, deployment);
   let begun: ReturnType<typeof runtimeClient> | undefined;
-  const connect = async ({ token, id }: { token: string; id: RuntimeId }) =>
-    runtimeClient({ send: await host.connect(id), token, id });
+  let created: Output | undefined;
+  const connect = async ({ staffToken, runtime: id }: Output) =>
+    runtimeClient({ send: await host.connect(id), token: Redacted.value(staffToken), id });
   /** Writes down which of the earlier deployments visitors have, before anything builds on it. */
   async function catchUp(runtime: ReturnType<typeof runtimeClient>) {
     const open = new Map<string, Switch>();
@@ -297,10 +299,10 @@ const release = Effect.fnUntraced(function* (
   }
 
   const steps = {
-    async prepare(connection: { token: string; id: RuntimeId }) {
+    async prepare(output: Output) {
       await saveBuild(host, build);
       await session.hold();
-      const runtime = await connect(connection);
+      const runtime = await connect(output);
       await runtime.initialize(host.environment);
       await session.hold();
       // Only code that the database has accepted, so an older checkout can't replace a newer module.
@@ -310,9 +312,9 @@ const release = Effect.fnUntraced(function* (
       // The live release can use the new values from here. If this deployment stops later, the
       // next one must not bring back a value that the operator has replaced.
       await history.saveSettings({ mode, values });
-      if (connection.id) {
+      if (output.runtime) {
         await session.hold();
-        await host.takeOver?.(connection.id, releases.length > 0);
+        await host.takeOver?.(output.runtime, releases.length > 0);
       }
       await history.start(record, revision.definition);
       begun = runtime;
@@ -320,14 +322,15 @@ const release = Effect.fnUntraced(function* (
       // The pages are replaced next.
       await session.hold();
     },
-    async confirm(connection: { token: string; id: RuntimeId }) {
-      const runtime = begun ?? (await connect(connection));
+    async confirm(output: Output) {
+      created = output;
+      const runtime = begun ?? (await connect(output));
       if (host.switchTo) {
         await session.hold();
         await host.switchTo(label);
       }
       await verifyAssets({ site: host.site, build });
-      await confirmSite(host.site, build.id, connection.id);
+      await confirmSite(host.site, build.id, output.runtime);
       await probe(fetch, new URL(host.site), {});
       await runtime.confirm(toSwitch(record));
       await runtime.selectWorkflows(build.workflows ?? [], deployment);
@@ -364,6 +367,14 @@ const release = Effect.fnUntraced(function* (
   const resources = environment(host, selected, steps);
   if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
   yield* session.stack.apply(resources).pipe(
+    // Alchemy only reports this once everything else has gone through.
+    Effect.catchTag("DestroyError", ({ failures, blocked }) => {
+      const left = [...failures, ...blocked].map(({ fqn }) => fqn).join(", ");
+      console.error(
+        `The release is live, but these could not be deleted: ${left}. The next deployment tries again.`,
+      );
+      return created ? session.saveOutput(created) : Effect.void;
+    }),
     Effect.catchCause((cause) => {
       const failed = Effect.failCause(cause);
       const runtime = begun;
