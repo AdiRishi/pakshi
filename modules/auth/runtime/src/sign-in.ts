@@ -8,6 +8,7 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { z } from "zod";
 
+import type { Visitor } from "./accounts.js";
 import { codeEmail, codeLifetimeSeconds } from "./code-email.js";
 import { consume } from "./limits.js";
 import { names, twoFactorTable } from "./tables.js";
@@ -27,20 +28,48 @@ interface SignInOptions extends AuthOptions {
   readonly countFailure: (reason: string) => Promise<void>;
 }
 
-/** Runs work once the reply is on its way. */
-type After = (work: () => Promise<void>) => void;
+/** What a request can ask the Runtime to do. */
+interface Work {
+  /** Runs work once the reply is on its way. */
+  readonly after: (work: () => Promise<void>) => void;
+  /** Deletes the account and saves the site's event in one commit. */
+  readonly remove: (visitor: Visitor) => Promise<void>;
+}
+
+/** For calls that only read or make codes. */
+const noWork: Work = {
+  after() {},
+  async remove() {
+    throw new Error("Only a visitor's own request can delete an account.");
+  },
+};
 
 const recentSignInSeconds = 10 * 60;
 
 const emailAddress = z.string().toLowerCase().pipe(z.email());
 
 const resetPath = "/email-otp/request-password-reset";
+const deletePath = "/delete-user";
+
+const passwordLimit = { action: "password", window: 300, max: 10 };
 
 const recipientLimits = new Map([
   ["/email-otp/send-verification-otp", { action: "code", window: 300, max: 3 }],
   [resetPath, { action: "code", window: 300, max: 3 }],
-  ["/sign-in/email", { action: "password", window: 300, max: 10 }],
+  ["/sign-in/email", passwordLimit],
 ]);
+
+/** Counts one attempt for this address, and refuses it beyond the limit. */
+async function spend(db: D1Database, address: string, limit: typeof passwordLimit) {
+  const key = `${limit.action}|${address.toLowerCase()}`;
+  const { allowed, retryAfter } = await consume(db, key, limit);
+  if (allowed) return;
+  throw new APIError(
+    "TOO_MANY_REQUESTS",
+    { code: "TOO_MANY_REQUESTS", message: "Too many requests. Please try again later." },
+    { "X-Retry-After": String(retryAfter) },
+  );
+}
 
 function isSignIn({ path = "" }) {
   return path.startsWith("/sign-in/");
@@ -79,19 +108,7 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           matcher: ({ path = "", request }) => request !== undefined && recipientLimits.has(path),
           handler: createAuthMiddleware(async ({ path, body }) => {
             const limit = recipientLimits.get(path);
-            if (!limit) return;
-            const recipient = String(body?.email).toLowerCase();
-            const { allowed, retryAfter } = await consume(
-              db,
-              `${limit.action}|${recipient}`,
-              limit,
-            );
-            if (allowed) return;
-            throw new APIError(
-              "TOO_MANY_REQUESTS",
-              { code: "TOO_MANY_REQUESTS", message: "Too many requests. Please try again later." },
-              { "X-Retry-After": String(retryAfter) },
-            );
+            if (limit) await spend(db, String(body?.email), limit);
           }),
         },
         {
@@ -113,6 +130,21 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           matcher: ({ path = "" }) =>
             path.startsWith("/two-factor/") && !path.startsWith("/two-factor/verify-"),
           handler: createAuthMiddleware({ use: [freshSessionMiddleware] }, async () => {}),
+        },
+        {
+          // Better Auth takes a recent sign-in or the password. Deleting an account needs both.
+          matcher: ({ path }) => path === deletePath,
+          handler: createAuthMiddleware({ use: [freshSessionMiddleware] }, async (ctx) => {
+            const { internalAdapter, session } = ctx.context;
+            if (!session) return;
+            if (ctx.body?.password) return spend(db, session.user.email, passwordLimit);
+            const account = await internalAdapter.findCredentialAccount(session.user.id);
+            if (account?.password)
+              throw new APIError("BAD_REQUEST", {
+                code: "INVALID_PASSWORD",
+                message: "Invalid password",
+              });
+          }),
         },
       ],
       after: [
@@ -149,7 +181,7 @@ export function openSignIn({
   }
 
   async function sendReset(origin: string, email: string, headers?: Headers) {
-    const { api, $context } = betterAuthAt(origin, () => {});
+    const { api, $context } = betterAuthAt(origin, noWork);
     // Every address gets a code, so wrong guesses are counted the same without an account.
     const code = await api.createVerificationOTP({ body: { email, type: "forget-password" } });
     const { internalAdapter } = await $context;
@@ -157,13 +189,23 @@ export function openSignIn({
     if (await internalAdapter.findUserByEmail(email)) await sendCode(email, code, headers);
   }
 
-  function betterAuthAt(origin: string, after: After) {
+  function betterAuthAt(origin: string, { after, remove }: Work) {
     return betterAuth({
       ...settings,
       baseURL: origin,
       basePath: "/__pakshi/auth",
       logger: { disabled: true },
-      disabledPaths: ["/email-otp/verify-email", "/forget-password/email-otp", "/verify-password"],
+      disabledPaths: [
+        "/email-otp/verify-email",
+        "/forget-password/email-otp",
+        "/verify-password",
+        "/delete-user/callback",
+      ],
+      user: {
+        ...settings.user,
+        // Better Auth then finds nothing left to delete, and clears the cookies.
+        deleteUser: { enabled: true, beforeDelete: ({ id, email }) => remove({ id, email }) },
+      },
       session: { ...settings.session, freshAge: recentSignInSeconds },
       emailAndPassword: { ...passwordPolicy, disableSignUp: true },
       advanced: {
@@ -173,7 +215,7 @@ export function openSignIn({
       rateLimit: {
         enabled: true,
         customStorage: { consume: (key, rule) => consume(db, key, rule) },
-        customRules: { "/get-session": false },
+        customRules: { "/get-session": false, [deletePath]: { window: 10, max: 3 } },
       },
       plugins: [
         protections(db, (email, headers) => {
@@ -197,10 +239,10 @@ export function openSignIn({
 
   return {
     /** Serves Better Auth's routes under `/__pakshi/auth/`. */
-    async handle(request: Request, after: After) {
+    async handle(request: Request, work: Work) {
       const { origin } = new URL(request.url);
       if (!(await serves(origin))) return new Response(null, { status: 403 });
-      const response = await betterAuthAt(origin, after).handler(request);
+      const response = await betterAuthAt(origin, work).handler(request);
       // Better Auth reports success even when the email failed.
       if (undelivered.has(request)) {
         return Response.json(
@@ -213,7 +255,7 @@ export function openSignIn({
     },
 
     async currentUser(cookie: string) {
-      const session = await betterAuthAt(canonical.origin, () => {}).api.getSession({
+      const session = await betterAuthAt(canonical.origin, noWork).api.getSession({
         headers: new Headers({ cookie }),
       });
       return session && identity(session.user);

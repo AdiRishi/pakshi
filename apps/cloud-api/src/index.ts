@@ -228,6 +228,8 @@ const staffOperatorGrants = [
 const ownerOperatorGrants = [
   "jobs.manage",
   "auth.manage",
+  "auth.delete",
+  "auth.visitors",
   // The test inbox holds sign-in codes.
   "email.test",
   ...staffOperatorGrants,

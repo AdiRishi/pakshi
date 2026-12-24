@@ -29,6 +29,7 @@ export {
   type Delivery,
   type PaidCheckout,
   type ScheduledRun,
+  type SiteEvents,
   type StaffMember,
 } from "./callbacks.js";
 export type { BatchResult, DataClient, RecordOf, Records } from "./data.js";

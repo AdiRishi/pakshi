@@ -28,7 +28,7 @@ function Account() {
       signInTitle={t.signIn}
       signInIntro={accountMessages[locale].signInIntro}
     >
-      {({ visitor, heading, onSignedOut, onSessionEnded }) => (
+      {({ visitor, heading, onSignedOut, onSessionEnded, onDeleted }) => (
         <>
           <div className="bg-foam">
             <div className="page pt-8 pb-12 sm:pt-16 sm:pb-16">
@@ -40,7 +40,12 @@ function Account() {
           </div>
           <MyBookings visitor={visitor} locale={locale} onSessionEnded={onSessionEnded} />
           <MyAudioWalks visitor={visitor} locale={locale} onSessionEnded={onSessionEnded} />
-          <SecuritySettings visitor={visitor} locale={locale} onSignedOut={onSessionEnded} />
+          <SecuritySettings
+            visitor={visitor}
+            locale={locale}
+            onSignedOut={onSessionEnded}
+            onDeleted={onDeleted}
+          />
         </>
       )}
     </VisitorPage>

@@ -11,11 +11,15 @@ export const names = {
 } satisfies Names;
 export const twoFactorTable = "auth_two_factor";
 
-/** The columns that staff can change. Better Auth reads and writes these tables itself. */
+/** The columns this module uses. Better Auth reads and writes these tables itself. */
 export const users = sqliteTable(names.user, {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
   twoFactorEnabled: integer("twoFactorEnabled", { mode: "boolean" }),
+});
+export const verifications = sqliteTable(names.verification, {
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
 });
 export const twoFactors = sqliteTable(twoFactorTable, { userId: text("userId").notNull() });
 
@@ -23,6 +27,24 @@ export const emailFailures = sqliteTable("auth_email_failures", {
   reason: text("reason").primaryKey(),
   count: integer("count").notNull(),
   lastAt: text("last_at").notNull(),
+});
+
+export const rateLimits = sqliteTable("auth_private_rate_limit", {
+  key: text("key").primaryKey(),
+  /** Milliseconds since 1970. */
+  expires: integer("expires").notNull(),
+});
+
+/** Changes to visitors' accounts. A year later the entry is deleted. */
+export const history = sqliteTable("auth_history", {
+  id: integer("id").primaryKey(),
+  at: text("at").notNull(),
+  /** Empty when the visitor made the change. */
+  staffId: text("staff_id"),
+  staffEmail: text("staff_email"),
+  action: text("action", { enum: ["two-step-off", "deleted"] }).notNull(),
+  /** Empty when the change was for every visitor. */
+  visitor: text("visitor"),
 });
 
 /** A sign-in that passed the old password must not finish with its second factor. */
@@ -55,6 +77,11 @@ export const migrations = [
     `CREATE TABLE auth_email_failures (
       reason TEXT PRIMARY KEY, count INTEGER NOT NULL, last_at TEXT NOT NULL
     ) STRICT`,
+    `CREATE TABLE auth_history (
+      id INTEGER PRIMARY KEY, at TEXT NOT NULL, staff_id TEXT, staff_email TEXT,
+      action TEXT NOT NULL, visitor TEXT
+    ) STRICT`,
+    "CREATE INDEX auth_history_at ON auth_history (at)",
   ],
 ] as const;
 

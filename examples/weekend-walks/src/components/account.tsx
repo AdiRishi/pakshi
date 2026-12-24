@@ -6,6 +6,7 @@ import { type Security, type Visitor, getSecurity, refusal, signOut } from "../a
 import type { Locale } from "../locale";
 import { messages } from "../messages";
 import { QuietButton } from "./account-fields";
+import { DeleteAccount } from "./delete-account";
 import { PasswordForm } from "./password-form";
 import { ReplaceBackupCodes, TurnOffTwoStep, TwoStepSetup } from "./two-step-forms";
 
@@ -51,25 +52,16 @@ export function SignedIn({ visitor, locale, onSignedOut }: SignedInProps) {
 interface SettingProps {
   title: string;
   heading: Ref<HTMLHeadingElement>;
-  enabled: boolean;
-  status: string;
+  /** A setting that is on or off. */
+  state?: { enabled: boolean; label: string };
   description: ReactNode;
   /** Announced once a change is saved. */
-  outcome: ReactNode;
+  outcome?: ReactNode;
   actions: ReactNode;
   children: ReactNode;
 }
 
-function Setting({
-  title,
-  heading,
-  enabled,
-  status,
-  description,
-  outcome,
-  actions,
-  children,
-}: SettingProps) {
+function Setting({ title, heading, state, description, outcome, actions, children }: SettingProps) {
   const id = useId();
   return (
     <section
@@ -85,11 +77,13 @@ function Setting({
         >
           {title}
         </h3>
-        <p
-          className={`rounded-full px-3 py-0.5 text-sm font-bold ${enabled ? "bg-sun" : "bg-ink/8"}`}
-        >
-          {status}
-        </p>
+        {state && (
+          <p
+            className={`rounded-full px-3 py-0.5 text-sm font-bold ${state.enabled ? "bg-sun" : "bg-ink/8"}`}
+          >
+            {state.label}
+          </p>
+        )}
       </div>
       <div className="mt-2 max-w-[34rem] leading-relaxed">{description}</div>
       <output className="block font-bold not-empty:mt-4">{outcome}</output>
@@ -99,10 +93,19 @@ function Setting({
   );
 }
 
-type Change = "password" | "set-up" | "replace-codes" | "turn-off";
+type Change = "password" | "set-up" | "replace-codes" | "turn-off" | "delete";
 type Outcome = "passwordSaved" | "twoStepEnabled" | "codesReplaced" | "twoStepDisabled";
 
-export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps) {
+interface SecuritySettingsProps extends SignedInProps {
+  onDeleted: () => void;
+}
+
+export function SecuritySettings({
+  visitor,
+  locale,
+  onSignedOut,
+  onDeleted,
+}: SecuritySettingsProps) {
   const t = accountMessages[locale];
   const [security, setSecurity] = useState<Security | null>(null);
   const [failed, setFailed] = useState(false);
@@ -110,6 +113,7 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const password = useRef<HTMLHeadingElement>(null);
   const twoStep = useRef<HTMLHeadingElement>(null);
+  const deletion = useRef<HTMLHeadingElement>(null);
 
   const endSession = useEffectEvent(onSignedOut);
 
@@ -130,14 +134,19 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
     };
   }, [visitor, failed]);
 
+  function focusOn(setting: Change | null) {
+    const heading = setting === "password" ? password : setting === "delete" ? deletion : twoStep;
+    heading.current?.focus();
+  }
+
   function open(next: Change) {
     setOutcome(null);
     setChange(next);
-    (next === "password" ? password : twoStep).current?.focus();
+    focusOn(next);
   }
 
   function close() {
-    (change === "password" ? password : twoStep).current?.focus();
+    focusOn(change);
     setChange(null);
   }
 
@@ -162,8 +171,10 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
           <Setting
             title={t.password}
             heading={password}
-            enabled={security.passwordEnabled}
-            status={security.passwordEnabled ? t.passwordSet : t.passwordNotSet}
+            state={{
+              enabled: security.passwordEnabled,
+              label: security.passwordEnabled ? t.passwordSet : t.passwordNotSet,
+            }}
             description={security.passwordEnabled ? t.passwordOn : t.passwordOff}
             outcome={outcome === "passwordSaved" && t.passwordSaved}
             actions={
@@ -185,8 +196,10 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
           <Setting
             title={t.twoStep}
             heading={twoStep}
-            enabled={security.mfaEnabled}
-            status={security.mfaEnabled ? t.twoStepIsOn : t.twoStepIsOff}
+            state={{
+              enabled: security.mfaEnabled,
+              label: security.mfaEnabled ? t.twoStepIsOn : t.twoStepIsOff,
+            }}
             description={
               security.mfaEnabled ? (
                 <>
@@ -232,6 +245,22 @@ export function SecuritySettings({ visitor, locale, onSignedOut }: SignedInProps
                 {...shared}
                 asksForPassword={security.passwordEnabled}
                 onTurnedOff={() => finish("twoStepDisabled", { mfaEnabled: false })}
+              />
+            )}
+          </Setting>
+          <Setting
+            title={t.deleteAccount}
+            heading={deletion}
+            description={t.deleteIntro}
+            actions={
+              !change && <QuietButton onClick={() => open("delete")}>{t.deleteAccount}</QuietButton>
+            }
+          >
+            {change === "delete" && (
+              <DeleteAccount
+                {...shared}
+                asksForPassword={security.passwordEnabled}
+                onDeleted={onDeleted}
               />
             )}
           </Setting>
