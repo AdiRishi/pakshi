@@ -1,41 +1,44 @@
+import type { DomainChange } from "@repo/cloud-contract";
 import { Argument, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 
-import { target } from "./target.js";
+import { findSite, site, type SiteFlags } from "./target.js";
 
-const site = { ...target, hostname: Argument.String("hostname") };
-const print = (addresses: { readonly main: string; readonly others: readonly string[] }) =>
-  console.log(JSON.stringify(addresses));
+/** Runs one of the commands on either host, and prints the site's addresses after it. */
+const change = (action: DomainChange["action"], description: string) =>
+  Command.make(action, { ...site, hostname: Argument.String("hostname") }, (input) =>
+    Effect.tryPromise(async () => {
+      const { hostname, ...options } = input;
+      const found = await findSite(options);
+      if (found.host === "cloud")
+        return found.client.changeDomain(found.project, { action, hostname });
+      const { attachHostname, chooseMainHostname, detachHostname } =
+        await import("@repo/standalone");
+      const run = { attach: attachHostname, main: chooseMainHostname, detach: detachHostname };
+      return run[action]({ ...found, hostname });
+    }).pipe(Effect.map((addresses) => console.log(JSON.stringify(addresses)))),
+  ).pipe(Command.withDescription(description));
 
-const attach = Command.make("attach", site, (input) =>
-  Effect.tryPromise(async () => {
-    const { attachHostname } = await import("@repo/standalone");
-    print(await attachHostname(input));
-  }),
-).pipe(Command.withDescription("Connect a hostname in the site's account beside the others"));
+async function readAddresses(options: SiteFlags) {
+  const found = await findSite(options);
+  if (found.host === "cloud") return found.client.addresses(found.project);
+  const { addresses } = await import("@repo/standalone");
+  return addresses(found);
+}
 
-const main = Command.make("main", site, (input) =>
-  Effect.tryPromise(async () => {
-    const { chooseMainHostname } = await import("@repo/standalone");
-    print(await chooseMainHostname(input));
-  }),
-).pipe(Command.withDescription("Choose the address for payment returns and links in email"));
-
-const detach = Command.make("detach", site, (input) =>
-  Effect.tryPromise(async () => {
-    const { detachHostname } = await import("@repo/standalone");
-    print(await detachHostname(input));
-  }),
-).pipe(Command.withDescription("Disconnect one hostname"));
-
-const status = Command.make("status", target, (input) =>
-  Effect.tryPromise(async () => {
-    const { addresses } = await import("@repo/standalone");
-    print(await addresses(input));
-  }),
+const status = Command.make("status", site, (options) =>
+  Effect.tryPromise(async () => console.log(JSON.stringify(await readAddresses(options)))),
 ).pipe(Command.withDescription("Show the main address and the others"));
 
 export const domain = Command.make("domain").pipe(
-  Command.withDescription("Manage the standalone site's hostnames"),
-  Command.withSubcommands([attach, main, detach, status]),
+  Command.withDescription("Manage the hostnames of a site"),
+  Command.withSubcommands([
+    change(
+      "attach",
+      "Connect a hostname beside the others. Run it again if it prints pending or DNS records",
+    ),
+    change("main", "Choose the address for payment returns and links in email"),
+    change("detach", "Disconnect one hostname"),
+    status,
+  ]),
 );

@@ -6,7 +6,7 @@ import {
   bucketObjects,
   siteDatabases,
   uploads,
-  type Host,
+  type HostnameHost,
   type Target,
 } from "@repo/deploy";
 import { workerDomains } from "@repo/hostnames";
@@ -23,13 +23,9 @@ import * as Schema from "effect/Schema";
 import { buildsBucket, placeholderScript, runtimeName, standaloneWorkers } from "./workers.ts";
 
 /** What standalone's other commands need beside a release. */
-export interface StandaloneHost extends Host {
+export interface StandaloneHost extends HostnameHost {
   readonly auth: CloudflareAuth;
   deleteDatabase(): Promise<void>;
-  readonly hostnames: Pick<
-    ReturnType<typeof workerDomains>,
-    "list" | "attach" | "detach" | "published"
-  >;
 }
 export type OpenHost = (target: Target) => Promise<StandaloneHost>;
 

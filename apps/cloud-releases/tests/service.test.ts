@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { createAccounts } from "@repo/cloud-client";
 import { maxBuild } from "@repo/cloud-contract";
-import { media, seal, seats } from "@repo/cloudflare-account";
+import { forms, media, seal, seats } from "@repo/cloudflare-account";
+import { createBackup, restoreBackup } from "@repo/recovery-kit";
 import { encodeBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
@@ -12,11 +18,26 @@ import { releaseServer, type Project } from "../container/service.ts";
 
 const parse = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 
-async function service(context: TestContext, release: Project["release"]) {
+const unused = () => Promise.reject(new Error("These tests only deploy."));
+
+async function service(
+  context: TestContext,
+  release: Project["release"],
+  source?: Awaited<ReturnType<Project["operations"]["source"]>>,
+  inspect: Project["operations"]["inspect"] = unused,
+) {
   const releases = releaseServer({
     project: "walks",
     internalName: "cloud-1a2b3c-walks",
     release,
+    operations: {
+      inspect,
+      addresses: unused,
+      attach: unused,
+      main: unused,
+      detach: unused,
+      source: async () => source ?? unused(),
+    },
   });
   const { server } = releases;
   server.listen(0, "127.0.0.1");
@@ -27,12 +48,13 @@ async function service(context: TestContext, release: Project["release"]) {
   const url = `http://127.0.0.1:${address.port}/`;
   const header = { command: "deploy", simulated: false, settings: {} };
   const send = (build: Uint8Array, signal?: AbortSignal) =>
-    fetch(url, {
+    fetch(url + "deployments", {
       method: "POST",
       body: Buffer.concat([Buffer.from(JSON.stringify(header) + "\n"), build]),
       ...(signal && { signal }),
     });
   return {
+    url,
     send,
     lines: async (build: Uint8Array) =>
       (await (await send(build)).text())
@@ -46,6 +68,59 @@ async function service(context: TestContext, release: Project["release"]) {
 
 const staff = "https://cloud.example/projects/walks/staff/";
 const page = (name: string) => encodeBuild(seal(name, { modules: [media] }));
+
+const files = new Map([["forms/a photo & more?.png", "photo"]]);
+const dump = `CREATE TABLE forms_submissions(id TEXT PRIMARY KEY) STRICT;
+INSERT INTO forms_submissions VALUES('enquiry-1');`;
+
+await test("a backup needs no turn, and what a customer restores is what the project had", async (context) => {
+  const folder = mkdtempDisposableSync(join(tmpdir(), "cloud-backup-"));
+  context.after(() => folder.remove());
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+  const { send, url, state } = await service(
+    context,
+    async () => {
+      await finished;
+      return { deployment: 2, staff };
+    },
+    {
+      databaseId: "walks-data",
+      moduleTables: async () => ["forms_submissions", "auth_private_session"],
+      exportDatabase: async (tables) => {
+        assert.deepEqual(tables, ["forms_submissions"]);
+        return { bookmark: "bookmark-1", sql: new Blob([dump]).stream() };
+      },
+      listFiles: async () => [...files].map(([key, body]) => ({ key, size: body.length })),
+      readFile: async (key) => new Blob([files.get(key) ?? assert.fail(key)]).stream(),
+    },
+  );
+  const deployment = send(page("next"));
+  while (!JSON.stringify(await state()).includes('"deploy"')) await sleep(5);
+  // The control Worker checks who asks and passes the rest of the path on.
+  const client = createAccounts("https://cloud.example", "credential", (request) =>
+    fetch(
+      new Request(request.url.replace("https://cloud.example/cloud/projects/walks/", url), request),
+    ),
+  );
+  const archive = join(folder.path, "archive");
+  const report = await createBackup({
+    directory: archive,
+    identity: { host: "managed", project: "walks", deployment: 1 },
+    build: seal("live", { modules: [forms()] }),
+    source: client.backup("walks"),
+  });
+  finish();
+  await (await deployment).text();
+  const directory = join(folder.path, "restored");
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  assert.partialDeepStrictEqual(report, {
+    bookmark: "bookmark-1",
+    files: { forms: 1 },
+    missing: [],
+  });
+  using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(db.prepare("SELECT id FROM forms_submissions").get()?.id, "enquiry-1");
+});
 
 await test("a deployment shows its steps and its result, and a second one waits for it", async (context) => {
   const order: string[] = [];
@@ -73,6 +148,21 @@ await test("a deployment shows its steps and its result, and a second one waits 
   ]);
   const [one, two] = ["first", "second"].map((name) => seal(name, { modules: [media] }).id);
   assert.deepEqual(order, [`start ${one}`, `end ${one}`, `start ${two}`, `end ${two}`]);
+});
+
+await test("a command that hangs keeps the container awake no longer than its customer", async (context) => {
+  const { url, state } = await service(
+    context,
+    () => assert.fail("Nobody deploys."),
+    undefined,
+    () => new Promise<never>(() => {}),
+  );
+  const customer = new AbortController();
+  const { signal } = customer;
+  await fetch(url + "inspection", { signal });
+  assert.deepEqual(await state(), { busy: true, deployment: null });
+  customer.abort();
+  while (JSON.stringify(await state()).includes("true")) await sleep(5);
 });
 
 await test("a deployment goes on when the customer's connection is lost, and says how it ended", async (context) => {

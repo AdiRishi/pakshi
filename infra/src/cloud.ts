@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { siteAddressSchema } from "@repo/domains";
+import { ownZone, siteAddressSchema } from "@repo/domains";
 import { rateLimit } from "@repo/publish-worker";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
@@ -30,11 +30,16 @@ const PrepareDatabase = Alchemy.Action(
     version: string | undefined;
   }) {
     const headers = { Authorization: "Bearer " + Redacted.value(input.token) };
-    // A new address, or a new version of a Worker, takes a moment to reach every location.
-    yield* Effect.tryPromise(async () => {
+    const initialize = async () => {
       const response = await fetch(input.url + "/cloud/initialize", { method: "POST", headers });
       if (!response.ok || (await response.text()) !== input.version)
         throw new Error(`The control Worker answered with HTTP ${response.status}.`);
+    };
+    // A new address, or a new version of a Worker, takes a moment to reach every location. Until
+    // then, wrong answers come between right ones.
+    yield* Effect.tryPromise(async () => {
+      await initialize();
+      await Promise.all(Array.from({ length: 10 }, initialize));
     }).pipe(Effect.retry({ times: 60, schedule: Schedule.spaced("2 seconds") }));
   }),
 );
@@ -82,20 +87,26 @@ export const cloud = Effect.gen(function* () {
       WORKFLOW_CODE: workflowCode,
     },
   });
+  const ownedZone = ownZone(address);
   const dispatcher = yield* Cloudflare.Worker("Dispatcher", {
     ...worker("dispatch"),
-    routes: [{ pattern: address + "/*" }],
+    // Requests for a customer's own domain arrive under its name, so they need the wider route.
+    routes: [ownedZone ? { pattern: "*/*", zoneName: ownedZone } : { pattern: address + "/*" }],
     env: { SITE_ADDRESS: address, ROUTES: releases, SITES: sites },
   });
-  if (address.startsWith("*.")) {
-    const zone = Cloudflare.Zone.Zone.lookup({ name: address.slice(2) });
-    // Cloudflare only runs a route for a name that has a proxied record. Nothing answers at this one.
-    yield* Cloudflare.DNS.Record("Address", {
-      zoneId: zone.zoneId,
-      name: address,
-      type: "AAAA",
-      content: "100::",
-      proxied: true,
+  if (ownedZone) {
+    const { zoneId } = Cloudflare.Zone.Zone.lookup({ name: ownedZone });
+    // Cloudflare only runs a route for a name that has a proxied record. Nothing answers at these.
+    const unused = { zoneId, type: "AAAA", content: "100::", proxied: true } as const;
+    yield* Cloudflare.DNS.Record("Address", { ...unused, name: address });
+    // Cloudflare for SaaS only takes in other domains once the zone has a fallback for them.
+    const fallback = yield* Cloudflare.DNS.Record("Fallback", {
+      ...unused,
+      name: "fallback." + ownedZone,
+    });
+    yield* Cloudflare.CustomHostname.FallbackOrigin("CustomerDomains", {
+      zoneId,
+      origin: fallback.name,
     });
   }
   const checks = yield* Cloudflare.Queues.Queue("Checks", {

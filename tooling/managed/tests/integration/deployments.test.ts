@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { test, type TestContext } from "node:test";
 
 import { projectService } from "@repo/cloud-releases";
-import { bundle, email, media, seal } from "@repo/cloudflare-account";
+import { bundle, email, forms, media, seal } from "@repo/cloudflare-account";
 import { encodeBuild } from "@repo/release-format";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -32,19 +32,23 @@ async function releaseService(context: TestContext, project: string) {
   context.after(() => service.close());
   const address = service.server.address();
   assert(address instanceof Object);
+  const { port } = address;
+  /** Returns every line of an answer. */
+  async function ask(path: string, init?: RequestInit) {
+    const response = await fetch(`http://127.0.0.1:${port}/${path}`, init);
+    return (await response.text())
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => parse(line));
+  }
   return {
     ...cloud,
-    /** Sends a command and returns every line of the answer. */
-    send: async (command: Schema.JsonObject, build: Uint8Array = new Uint8Array()) => {
-      const response = await fetch(`http://127.0.0.1:${address.port}/`, {
+    ask,
+    send: (command: Schema.JsonObject, build: Uint8Array = new Uint8Array()) =>
+      ask("deployments", {
         method: "POST",
         body: Buffer.concat([Buffer.from(JSON.stringify(command) + "\n"), build]),
-      });
-      return (await response.text())
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => parse(line));
-    },
+      }),
   };
 }
 
@@ -110,4 +114,26 @@ await test("a customer learns what an unexpected failure left behind, and nothin
   resume();
   assert.match(switched.answer, /The new release is live/u);
   assert.equal((await live("walks")).build, switched.id);
+});
+
+await test("a customer inspects a live project, without the names that Cloud gives its resources", async (context) => {
+  const { send, ask, installed } = await releaseService(context, "walks");
+  assert.deepEqual(await ask("inspection"), [{ error: "Deploy the project first." }]);
+  const build = seal("calendar", { modules: [forms()] });
+  await send({ command: "deploy", simulated: true, settings: {} }, encodeBuild(build));
+  const [report] = await ask("inspection");
+  assert.partialDeepStrictEqual(report, {
+    result: {
+      identity: { host: "managed", project: "walks", deployment: 1 },
+      buildId: build.id,
+      pendingEmails: null,
+      mode: "simulated",
+      staff: installed.url + "/projects/walks/staff/",
+    },
+  });
+  const main = "https://" + installed.address.replace("*", "walks");
+  assert.deepEqual(await ask("domains"), [{ result: { main, others: [] } }]);
+  const detach = JSON.stringify({ action: "detach", hostname: "www.club.example" });
+  const [refused] = await ask("domains", { method: "POST", body: detach });
+  assert.deepEqual(refused, { error: "www.club.example is not attached to this site." });
 });

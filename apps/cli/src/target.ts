@@ -78,4 +78,5 @@ export async function findSite(options: SiteFlags, newFolder?: string) {
   return { host: "standalone", accountId, name } as const;
 }
 
-export type CloudSite = Extract<Awaited<ReturnType<typeof findSite>>, { host: "cloud" }>;
+export type Site = Awaited<ReturnType<typeof findSite>>;
+export type CloudSite = Extract<Site, { host: "cloud" }>;

@@ -1,11 +1,11 @@
 ---
-title: "Connect a standalone domain"
-description: "Serve a standalone site on a root domain or subdomain in the same Cloudflare account, and disconnect it without losing the workers.dev address."
+title: "Connect a domain"
+description: "Serve a site on a domain of its own, choose its main address, and disconnect the domain again."
 ---
 
-Use these commands for a [standalone deployment](/operations/hosting#standalone-hosting). For a managed project, ask the host operator to [verify the hostname](/operations/hosting#connect-a-custom-domain).
+The commands are the same on both hosts. The examples are for a [standalone deployment](/operations/hosting#standalone-hosting). [On Pakshi Cloud](#on-pakshi-cloud), leave out `--account-id` and `--name`.
 
-Choose root domains such as `example.com` or subdomains such as `www.example.com`. Their zones must be active in the Cloudflare account that hosts the site. A site can have several hostnames.
+For a standalone site, choose root domains such as `example.com` or subdomains such as `www.example.com`. Their zones must be active in the Cloudflare account that hosts the site. A site can have several hostnames.
 
 ## Connect a hostname
 
@@ -15,13 +15,13 @@ pnpm exec pakshi domain attach example.com --account-id "$CLOUDFLARE_ACCOUNT_ID"
 
 The command attaches the hostname to the Site Worker beside the ones it already has. It needs no deployment. It first checks that the account has the zone, that no other Worker uses the hostname and that no A, AAAA or CNAME record is in the way. On a site with Auth, visitors can sign in on every hostname.
 
-Cloudflare then issues a certificate. The command waits for up to a minute until the hostname answers, and reports it as `pending` if it takes longer. Don't open the hostname before the command answers. Your network can otherwise remember for half an hour that it doesn't exist. After `pending`, run the same command again.
+Cloudflare then issues a certificate. The command waits for up to a minute until the hostname shows this site, and reports it as `pending` if it takes longer. Don't open the hostname before the command answers. Your network can otherwise remember for half an hour that it doesn't exist. After `pending`, run the same command again.
 
 Deployments and rollbacks never change the hostnames, including ones you add in the Cloudflare dashboard. The `workers.dev` address keeps working too. Studio and the staff API keep their own address.
 
 ## Choose the main address
 
-Payments return to the main address, and links in email use it. The first hostname you attach becomes the main one as soon as it answers. To choose another, run this command.
+Payments return to the main address, and links in email use it. The first hostname you attach becomes the main one as soon as it shows this site. To choose another, run this command.
 
 ```sh
 pnpm exec pakshi domain main www.example.com --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
@@ -44,3 +44,23 @@ pnpm exec pakshi domain detach example.com --account-id "$CLOUDFLARE_ACCOUNT_ID"
 The command detaches only the hostname you name, and visitors can no longer sign in there. It refuses to detach the main address. Choose another one first, which can be the `workers.dev` address.
 
 **Keep the hostname for seven days after you detach it.** Don't let its registration lapse and don't give it to anyone else before then. A visitor's sign-in lasts that long, and their browser still sends it to the old hostname. A new owner could use it on your main address.
+
+## On Pakshi Cloud
+
+Run the commands in a folder that is linked to the project, or add `--project`. You need the `manage` permission. Project admins have it, but a login only gets it if you tick **Change project roles and domains** when you approve it.
+
+1. **Ask for the records.** The domain can be with any DNS provider.
+
+   ```sh
+   pnpm exec pakshi domain attach www.example.com
+   ```
+
+   The command prints a CNAME and a TXT record, and `pending`.
+2. **Set both records** where the domain is managed. If the domain shows another site now, set the TXT record first and the CNAME last. Visitors can get an error between the CNAME and the certificate.
+3. **Run the same command again.** It connects the domain and waits up to a minute for its certificate. If it still says `pending`, run it again later. Each time, Cloudflare starts checking the domain again.
+
+Leave the TXT record in place. The domain keeps working without it, but `attach` then says `pending` again.
+
+A root domain such as `example.com` works only if its DNS provider can point one at another name. Some call this ALIAS, ANAME or CNAME flattening. Otherwise use `www.example.com`, and have the provider redirect the root domain to it.
+
+A domain belongs to one project at a time. Detach it there before you attach it to another. The new project gets a TXT record of its own. Any admin of the old project can detach it. If nobody of that project is left, ask the operator of this Pakshi Cloud.

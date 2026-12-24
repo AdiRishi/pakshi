@@ -22,7 +22,7 @@ async function release(
     change,
     openHost,
   );
-  const { headerFile } = await saveStaffHeader(target, Redacted.value(staffToken));
+  const { headerFile } = await saveStaffHeader(target, `Bearer ${Redacted.value(staffToken)}`);
   return { ...released, headerFile };
 }
 

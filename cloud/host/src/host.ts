@@ -1,17 +1,21 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { ControlError, type createControl } from "@repo/cloud-client";
 import {
   bucketObjects,
+  originOf,
+  readSettings,
   sealing,
   secrets,
   siteDatabases,
   type Host,
+  type HostnameHost,
   type OperatorSettings,
 } from "@repo/deploy";
 import {
+  ownZone,
   pairSchema,
   projectSecret,
   releaseKey,
@@ -19,6 +23,7 @@ import {
   siteId,
   workerName,
 } from "@repo/domains";
+import { customerDomains } from "@repo/hostnames";
 import { jobConsumers, jobQueues } from "@repo/provision";
 import type { CloudflareAuth } from "@repo/publish-worker";
 import { workflowCodeKey, workflowRevisions } from "@repo/workflow-protocol";
@@ -50,6 +55,13 @@ export interface Installation {
   readonly background: { readonly worker: string; readonly url: string };
 }
 
+/** What the other commands need beside a release. */
+export interface CloudHost extends HostnameHost {
+  findStorage(): Promise<{ readonly databaseId: string; readonly filesBucketName: string }>;
+  /** Whether the site only simulates email, webhooks and checkout. */
+  mode(): Promise<"production" | "simulated" | undefined>;
+}
+
 const rows = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ value: Schema.String })));
 const decodeSettings = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
@@ -59,10 +71,11 @@ const decodeSettings = Schema.decodeUnknownSync(
  * A project on Pakshi Cloud. Cloudflare keeps no versions of a Worker in a dispatch namespace, so
  * each deployment uploads a pair with new names. One route says which pair people reach.
  */
-export function cloudHost(cloud: Installation, project: string): Host {
+export function cloudHost(cloud: Installation, project: string): CloudHost {
   const { auth, control } = cloud;
   const key = Redacted.value(cloud.projectKey);
   const environment = siteId(cloud.name, project);
+  const site = siteHostname(cloud.address, project);
   const staff = `${cloud.url}/projects/${project}/staff`;
   // The old pair has to stay until visitors have the new one, so Alchemy must see two others.
   const attempt = randomBytes(6).toString("hex");
@@ -71,6 +84,15 @@ export function cloudHost(cloud: Installation, project: string): Host {
   const databases = siteDatabases(auth, environment);
   const encryption = passphraseEncryption({
     passphrase: Redacted.make(projectSecret(key, "record", project)),
+  });
+  const domains = customerDomains(auth, {
+    site,
+    proof: (hostname) =>
+      createHmac("sha256", projectSecret(key, "domains", project))
+        .update(hostname)
+        .digest("hex"),
+    claim: (hostname) => control.claimDomain(project, hostname),
+    release: (hostname) => control.releaseDomain(project, hostname),
   });
   const liveRoute = async () => (await control.current(project)).route;
   /** The settings that only the next Runtime will have. */
@@ -181,7 +203,13 @@ export function cloudHost(cloud: Installation, project: string): Host {
 
   return {
     ...databases,
-    site: "https://" + siteHostname(cloud.address, project),
+    async mode() {
+      const query = await databases.openDatabase(false);
+      if (!query) return undefined;
+      const sealed = await Effect.runPromise(Effect.provide(sealing(environment), encryption));
+      return (await readSettings(query, sealed))?.mode;
+    },
+    site: originOf(site),
     staff,
     publicUrl: `${cloud.background.url}/${project}/`,
     environment,
@@ -196,7 +224,17 @@ export function cloudHost(cloud: Installation, project: string): Host {
       const { bucket, key } = object(name);
       return bucket.writeObject(key, bytes);
     },
-    hostnames: { list: () => control.domains(project) },
+    hostnames: {
+      list: () => control.domains(project),
+      ...domains,
+      async attach(hostname) {
+        if (!ownZone(cloud.address))
+          throw new Error(
+            "This Pakshi Cloud can't connect domains, because it shares its zone with other sites.",
+          );
+        return domains.attach(hostname);
+      },
+    },
     async siteRelease() {
       const route = await liveRoute();
       return route ? `${route.buildId}:${route.deployment}` : undefined;

@@ -11,22 +11,10 @@ interface Bindings {
 const reject = (status: number) =>
   new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
-function redirect(request: Request, hostname: string) {
-  const url = new URL(request.url);
-  url.protocol = "https:";
-  url.host = hostname;
-  return Response.redirect(url.href, 307);
-}
-
 async function visit(request: Request, { SITE_ADDRESS, ROUTES, SITES }: Bindings) {
   const { hostname } = new URL(request.url);
-  let project = projectAt(SITE_ADDRESS, hostname);
-  if (!project) {
-    const claim = await readDomain(ROUTES, hostname);
-    if (claim?.state !== "active") return reject(404);
-    if (claim.primary) return redirect(request, claim.primary.hostname);
-    project = claim.project;
-  }
+  const project = projectAt(SITE_ADDRESS, hostname) ?? (await readDomain(ROUTES, hostname));
+  if (!project) return reject(404);
   const route = await readRoute(ROUTES, project);
   if (!route) return reject(404);
   const response = await dispatchSite(SITES, route.site).fetch(request);

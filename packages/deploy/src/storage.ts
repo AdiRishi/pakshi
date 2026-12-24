@@ -13,6 +13,12 @@ const readResults = Schema.decodeUnknownSync(
 );
 const existingDatabase = 7502;
 
+/** What Cloudflare calls the database and the bucket that hold a site's data. */
+export const storageNames = (site: string) => ({
+  database: site + "-data",
+  files: site + "-files",
+});
+
 /** Queries D1 through Cloudflare's API, and keeps a site's deployment record there. */
 export function siteDatabases(auth: CloudflareAuth, site: string) {
   const databaseName = site + "-deploy";
@@ -48,9 +54,9 @@ export function siteDatabases(auth: CloudflareAuth, site: string) {
       return result.results;
     };
 
-  async function findDatabase() {
-    const found = readDatabases(await database("?name=" + encodeURIComponent(databaseName)));
-    return found.find((entry) => entry.name === databaseName);
+  async function findDatabase(name = databaseName) {
+    const found = readDatabases(await database("?name=" + encodeURIComponent(name)));
+    return found.find((entry) => entry.name === name);
   }
 
   async function createDatabase() {
@@ -72,6 +78,13 @@ export function siteDatabases(auth: CloudflareAuth, site: string) {
 
   return {
     query,
+    /** Finds the site's data without its deployment record, so also while a deployment runs. */
+    async findStorage() {
+      const names = storageNames(site);
+      const found = await findDatabase(names.database);
+      if (!found) throw new Error(`There is no database for ${site}. Deploy it first.`);
+      return { databaseId: found.uuid, filesBucketName: names.files };
+    },
     async openDatabase(create: boolean) {
       const found = (await findDatabase()) ?? (create ? await createDatabase() : undefined);
       return found && query(found.uuid);

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
+    "@repo/hostnames": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/provision": "workspace:*",

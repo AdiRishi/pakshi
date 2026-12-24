@@ -592,6 +592,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
@@ -622,6 +625,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     linkDirectory: false
     publishDirectory: dist
 
@@ -719,6 +725,9 @@ importers:
       '@repo/cloudflare-account':
         specifier: workspace:*
         version: link:../../tooling/cloudflare-account
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -1058,12 +1067,18 @@ importers:
       '@repo/domains':
         specifier: workspace:*
         version: link:../domains
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../../packages/hostnames
       '@repo/provision':
         specifier: workspace:*
         version: link:../../packages/provision
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../../packages/publish-worker
+      '@repo/recovery-kit':
+        specifier: workspace:*
+        version: link:../../packages/recovery
       '@repo/workflow-protocol':
         specifier: workspace:*
         version: link:../../packages/workflow-protocol
@@ -3040,6 +3055,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(patch_hash=b345fcf1d2723780acc6c379097fcfa7f23637d533d6722f7cd778f791966b97)(@cloudflare/workers-types@5.20261217.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4))(effect@4.2.1)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@repo/hostnames':
+        specifier: workspace:*
+        version: link:../hostnames
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -4219,46 +4237,34 @@ importers:
       '@repo/cloud-client':
         specifier: workspace:*
         version: link:../../cloud/client
-      '@repo/cloud-host':
-        specifier: workspace:*
-        version: link:../../cloud/host
       '@repo/cloud-infra':
         specifier: workspace:*
         version: link:../../infra
-      '@repo/deploy':
-        specifier: workspace:*
-        version: link:../../packages/deploy
-      '@repo/domains':
-        specifier: workspace:*
-        version: link:../../cloud/domains
-      '@repo/hostnames':
-        specifier: workspace:*
-        version: link:../../packages/hostnames
-      '@repo/provision':
-        specifier: workspace:*
-        version: link:../../packages/provision
-      '@repo/recovery-kit':
-        specifier: workspace:*
-        version: link:../../packages/recovery
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.6
     devDependencies:
       '@repo/cloud-api':
         specifier: workspace:*
         version: link:../../apps/cloud-api
+      '@repo/cloud-host':
+        specifier: workspace:*
+        version: link:../../cloud/host
       '@repo/cloud-releases':
         specifier: workspace:*
         version: link:../../apps/cloud-releases
       '@repo/cloudflare-account':
         specifier: workspace:*
         version: link:../cloudflare-account
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       '@repo/dispatch':
         specifier: workspace:*
         version: link:../../apps/dispatch
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
       '@repo/publish-worker':
         specifier: workspace:*
         version: link:../../packages/publish-worker

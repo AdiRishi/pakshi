@@ -1,10 +1,14 @@
 import {
   accountEmailSchema,
+  addressesSchema,
+  bookmarkHeader,
   cloudProjectSchema,
   credentialInputSchema,
   deploymentSchema,
   grantInputSchema,
+  inspectionSchema,
   issuedCredentialSchema,
+  lineSchema,
   loginChallengeSchema,
   loginRequestSchema,
   membershipInputSchema,
@@ -15,9 +19,12 @@ import {
   projectInputSchema,
   projectInvitationSchema,
   projectMemberSchema,
-  releaseLineSchema,
+  deploymentHeader,
+  releaseSchema,
   sessionScopesSchema,
+  storedFilesSchema,
   visibleProjectSchema,
+  type DomainChange,
   type ReleaseCommand,
 } from "@repo/cloud-contract";
 import { operatorSchema, projectSchema } from "@repo/domains";
@@ -49,6 +56,22 @@ async function* lines(answer: Response) {
       yield* parts.filter(Boolean);
     }
   } catch {}
+}
+
+/** Reads the lines of an answer up to its result, and tells `report` each step. */
+async function follow<S extends z.ZodType>(
+  response: Response,
+  schema: S,
+  lost = "The connection to Pakshi Cloud ended early. Run the command again.",
+  report: (line: string) => void = () => undefined,
+): Promise<z.infer<S>> {
+  for await (const text of lines(response)) {
+    const line = lineSchema.parse(JSON.parse(text));
+    if ("result" in line) return schema.parse(line.result);
+    if ("error" in line) throw new Error(line.error);
+    report(line.progress);
+  }
+  throw new Error(lost);
 }
 
 async function result<S extends z.ZodType>(response: Response, schema: S) {
@@ -180,7 +203,64 @@ export function createAccounts(
     /** The build that visitors have, with its source. */
     async liveBuild(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/build`);
-      return response.bytes();
+      return {
+        bytes: await response.bytes(),
+        deployment: Number(response.headers.get(deploymentHeader)),
+      };
+    },
+    async inspect(project: string, reference?: string) {
+      const search = reference === undefined ? "" : "?" + new URLSearchParams({ reference });
+      const path = `/projects/${projectSchema.parse(project)}/inspection${search}`;
+      return follow(await request(path), inspectionSchema);
+    },
+    /** The main address and the others. */
+    async addresses(project: string) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/domains`);
+      return follow(response, addressesSchema);
+    },
+    async changeDomain(project: string, change: DomainChange) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/domains`, {
+        method: "POST",
+        body: JSON.stringify(change),
+      });
+      return follow(response, addressesSchema);
+    },
+    /** Reads a project's data for a backup, one part at a time. */
+    backup(project: string) {
+      const base = `/projects/${projectSchema.parse(project)}/backup`;
+      const bytes = ({ body }: Response) => {
+        if (!body) throw new Error("Pakshi Cloud sent no data.");
+        return body;
+      };
+      return {
+        async moduleTables() {
+          return result(await request(base + "/tables"), z.array(z.string()));
+        },
+        async exportDatabase(tables: readonly string[]) {
+          const response = await request(base + "/database", {
+            method: "POST",
+            body: JSON.stringify(tables),
+          });
+          return {
+            bookmark: response.headers.get(bookmarkHeader) ?? "",
+            /** Which deployment was live once the data was exported. */
+            deployment: Number(response.headers.get(deploymentHeader)),
+            sql: bytes(response),
+          };
+        },
+        async listFiles(prefix = "") {
+          const search = new URLSearchParams({ prefix });
+          return result(await request(`${base}/files?${search}`), storedFilesSchema);
+        },
+        async readFile(key: string) {
+          try {
+            return bytes(await request(`${base}/file?${new URLSearchParams({ key })}`));
+          } catch (error) {
+            if (error instanceof ControlError && error.status === 404) return null;
+            throw error;
+          }
+        },
+      };
     },
     /** What needs a person on the live site, with the messages for whoever deploys it. */
     async status(project: string) {
@@ -202,14 +282,11 @@ export function createAccounts(
         headers: { "Content-Type": "application/octet-stream" },
         body: new Blob([JSON.stringify(command) + "\n", ...(build ? [build] : [])]),
       });
-      for await (const text of lines(response)) {
-        const line = releaseLineSchema.parse(JSON.parse(text));
-        if ("result" in line) return line.result;
-        if ("error" in line) throw new Error(line.error);
-        report(line.progress);
-      }
-      throw new Error(
+      return follow(
+        response,
+        releaseSchema,
         "The connection to Pakshi Cloud ended before the deployment did. It can go on without you. Use pakshi status to see how it ends.",
+        report,
       );
     },
     async grants(project: string) {

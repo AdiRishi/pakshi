@@ -202,7 +202,7 @@ it("passes a deployment on only for somebody who may publish that project, witho
   expect(await (await deploy(publisher)).text()).toContain("Uploading the Runtime.");
   const [request] = received;
   assert(request);
-  expect(request.url).toBe(origin + "/rides");
+  expect(request.url).toBe(origin + "/rides/deployments");
   expect(await request.json()).toEqual({ command: "rollback" });
   expect(request.headers.has("Authorization")).toBe(false);
 
@@ -211,6 +211,37 @@ it("passes a deployment on only for somebody who may publish that project, witho
   expect((await status()).status).toBe(409);
   deployment = { command: "deploy", step: "Uploading the Runtime.", endedAt: null };
   expect(await (await status()).json()).toEqual({ problems: [], deployment });
+});
+
+it("lets an investigator look at a project, and only its admins change its domains or copy its data", async () => {
+  const asked: string[] = [];
+  const { join, login, create, send } = await cloud({
+    DEPLOYMENTS: {
+      async fetch(input: RequestInfo | URL) {
+        asked.push(new Request(input).url.slice(origin.length));
+        return new Response();
+      },
+    },
+  });
+  const { headers, organization } = await join(admin);
+  await create(project, { headers, organization });
+  const investigator = await login(headers, organization, ["diagnose", "publish"]);
+  const manager = await login(headers, organization, ["manage"]);
+  const look = ["inspection?reference=pk_1", "domains"];
+  const copy = ["backup/tables", "backup/files?prefix=forms", "backup/file?key=forms%2Fa"];
+  const read = (path: string, actor: Headers) => send("/cloud/projects/walks/" + path, actor);
+  for (const path of copy) expect((await read(path, investigator)).status).toBe(403);
+  for (const path of look) expect((await read(path, manager)).status).toBe(403);
+  const change = { action: "detach", hostname: "www.club.example" };
+  expect((await send("/cloud/projects/walks/domains", investigator, change)).status).toBe(403);
+  expect(asked).toEqual([]);
+  for (const path of look) await read(path, investigator);
+  for (const path of copy) await read(path, manager);
+  await send("/cloud/projects/walks/domains", manager, change);
+  expect(asked).toEqual([...look, ...copy, "domains"].map((path) => "/walks/" + path));
+  // If the project has nobody left, the operator can let go of its domain, and read nothing.
+  expect((await send("/cloud/projects/walks/domains", operator, change)).status).toBe(200);
+  expect((await read("backup/tables", operator)).status).toBe(403);
 });
 
 it("issues a credential for no more than the login may do, until it is revoked", async () => {

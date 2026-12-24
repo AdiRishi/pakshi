@@ -25,6 +25,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@repo/cloudflare-account": "workspace:*",
+    "@repo/recovery-kit": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "esbuild": "catalog:",

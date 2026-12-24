@@ -1,40 +1,48 @@
-import {
-  attempt,
-  DeploymentError,
-  openSession,
-  run,
-  syncAddresses,
-  type Host,
-  type Target,
-} from "@repo/deploy";
-import * as Effect from "effect/Effect";
+import { hostnames, loadBuild } from "@repo/deploy";
+import { cloudflareSource, inspectDeployment } from "@repo/recovery-kit";
 
-const openDeployed = Effect.fnUntraced(function* (target: Target, host: Host) {
-  const session = yield* openSession(target, async () => host, "existing");
-  const output = yield* session.output;
-  if (!output)
-    return yield* new DeploymentError({
-      message: `The first deployment of ${target.name} did not finish. Publish it again.`,
-    });
-  return { ...session, output };
-});
+import { cloudHost, type Installation } from "./host.ts";
 
-/** The database and the bucket that hold the project's data. */
-export function projectStorage(target: Target, host: Host) {
-  return run(
-    Effect.map(openDeployed(target, host), ({ output: { databaseId, filesBucketName } }) => ({
-      databaseId,
-      filesBucketName,
-    })),
-  );
-}
-
-/** Tells the Runtime which custom domains the project has now. */
-export function syncDomains(target: Target, host: Host) {
-  return run(
-    Effect.gen(function* () {
-      const { output, hold } = yield* openDeployed(target, host);
-      yield* attempt(() => syncAddresses(host, host.query(output.databaseId), hold));
-    }),
-  );
+/** What people do with a live project beside deploying it. */
+export function projectOperations(cloud: Installation, project: string) {
+  const host = cloudHost(cloud, project);
+  const { auth, control } = cloud;
+  const target = { accountId: auth.accountId, name: host.environment };
+  const open = async () => host;
+  let found: ReturnType<typeof host.findStorage> | undefined;
+  /** A project keeps its database and bucket, and a backup asks for each file. */
+  const storage = async () => {
+    found ??= host.findStorage();
+    try {
+      return { ...auth, ...(await found) };
+    } catch (error) {
+      found = undefined;
+      throw error;
+    }
+  };
+  return {
+    async inspect(reference?: string) {
+      const { route } = await control.current(project);
+      if (!route) throw new Error("Deploy the project first.");
+      const build = await loadBuild(host, route.buildId);
+      const report = await inspectDeployment({
+        ...(await storage()),
+        build,
+        ...(reference !== undefined && { reference }),
+      });
+      return {
+        identity: { host: "managed", project, deployment: route.deployment },
+        buildId: route.buildId,
+        ...report,
+        mode: await host.mode(),
+        staff: host.staff + "/",
+      };
+    },
+    addresses: () => hostnames.addresses(target, open),
+    attach: (hostname: string) => hostnames.attachHostname({ ...target, hostname }, open),
+    main: (hostname: string) => hostnames.chooseMainHostname({ ...target, hostname }, open),
+    detach: (hostname: string) => hostnames.detachHostname({ ...target, hostname }, open),
+    /** Reads the project's data for a backup, which the CLI writes on the customer's machine. */
+    source: async () => cloudflareSource(await storage()),
+  };
 }
