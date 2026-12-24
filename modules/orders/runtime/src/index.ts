@@ -10,6 +10,7 @@ import {
   operation,
   personInStudio,
   screen,
+  Site,
   staffOperation,
 } from "@pakshi/runtime";
 import {
@@ -23,6 +24,8 @@ import {
   OrderQuery,
   OrdersOptions,
   OrderUpdate,
+  OwnOrderPage,
+  OwnOrders,
   StaffOrder,
 } from "@repo/orders-contract";
 import * as Context from "effect/Context";
@@ -31,6 +34,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { openChanges } from "./changes.js";
 import { openPlacing } from "./placing.js";
 import { openRecords } from "./records.js";
 import { openRestock, Restock } from "./restock.js";
@@ -69,7 +73,8 @@ export default defineModule({
     Layer.effect(
       Orders,
       Effect.gen(function* () {
-        return openPlacing(yield* Database, yield* Jobs);
+        const database = yield* Database;
+        return openPlacing(database, openChanges(database, yield* Jobs, yield* Site));
       }),
     ),
   make: Effect.fnUntraced(function* ({ path }) {
@@ -85,7 +90,8 @@ export default defineModule({
     const records = openRecords(database);
     const visitors = openVisitors(database, records);
     const { restock, gaveUp, retry, resume } = openRestock(database, jobs, records, source);
-    const staff = openStaff(database, jobs, records, {
+    const save = openChanges(database, jobs, yield* Site);
+    const staff = openStaff(database, save, records, {
       payments: yield* Payments,
       source,
       linkAvailable: page !== null,
@@ -125,6 +131,13 @@ export default defineModule({
             return Option.isNone(query)
               ? null
               : yield* visitors.byCheckout(query.value, yield* buyer);
+          }),
+        ),
+        list: operation(
+          OwnOrders,
+          OwnOrderPage,
+          Effect.fnUntraced(function* (query) {
+            return yield* visitors.list(query, yield* buyer);
           }),
         ),
       },

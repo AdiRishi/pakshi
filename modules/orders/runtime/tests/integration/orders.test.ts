@@ -74,6 +74,39 @@ it.effect("only a sale whose amounts add up becomes an order", () =>
   }),
 );
 
+it.effect("orders placed at the same moment get numbers of their own, without gaps", () =>
+  Effect.gen(function* () {
+    const orders = yield* open();
+    const sales = Array.from({ length: 6 }, (_, index) => ({
+      ...map,
+      checkoutId: `sale-${index}`,
+      paymentId: `payment-${index}`,
+    }));
+    // Payments hands every sale over twice.
+    yield* Effect.forEach([...sales, ...sales], orders.fulfil, { concurrency: 12 });
+    const { items } = yield* orders.staff.list();
+    expect(new Set(items.map(({ number }) => number))).toEqual(new Set([1, 2, 3, 4, 5, 6]));
+  }),
+);
+
+it.effect("signed-in buyers see their own orders, newest first", () =>
+  Effect.gen(function* () {
+    const orders = yield* open();
+    const placed: string[] = [];
+    for (const name of ["first", "second", "third"]) {
+      placed.unshift(yield* orders.fulfil({ ...map, checkoutId: name, paymentId: name }));
+      yield* TestClock.adjust("1 second");
+    }
+    yield* orders.fulfil(parcel);
+    const recent = yield* orders.list(map.buyer, { limit: 2 });
+    const rest = yield* orders.list(map.buyer, { limit: 2, cursor: recent.nextCursor ?? "" });
+    expect(rest.nextCursor).toBeNull();
+    expect([...recent.items, ...rest.items].map(({ orderId }) => orderId)).toEqual(placed);
+    expect(recent.items[0]).not.toHaveProperty("paymentId");
+    expect((yield* orders.list("guest:stranger")).items).toEqual([]);
+  }),
+);
+
 it.effect("staff can search orders by buyer or item, and page through them", () =>
   Effect.gen(function* () {
     const orders = yield* open();
@@ -86,7 +119,7 @@ it.effect("staff can search orders by buyer or item, and page through them", () 
     expect([...page.items, ...next.items].map((order) => order.orderId).sort()).toEqual(
       [first, second].sort(),
     );
-    for (const q of ["cooper", "guidebook"])
+    for (const q of ["asha rao", "ASHA@walks", "cooper", "guidebook", "#2"])
       expect((yield* orders.staff.list({ q })).items).toMatchObject([{ orderId: second }]);
   }),
 );

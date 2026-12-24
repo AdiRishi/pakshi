@@ -36,5 +36,5 @@ await test("the held cart settles its saved stock and gift credit once after res
   });
   assert.equal(await run(restored.access.has("kim", "harbour")), true);
   assert.equal(delivered.length, 1);
-  assert.partialDeepStrictEqual(delivered, [{ payload: { id: checkoutId } }]);
+  assert.partialDeepStrictEqual(delivered, [{ payload: { checkout: { id: checkoutId } } }]);
 });

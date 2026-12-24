@@ -7,6 +7,7 @@ import {
   audio,
   cart,
   commerce,
+  contact,
   create,
   gift,
   map,
@@ -49,6 +50,25 @@ it.effect("a cart says what is missing until the buyer can get a quote for it", 
   }),
 );
 
+it.effect("goods need someone to write to, which can be the visitor's account", () =>
+  Effect.gen(function* () {
+    const { site } = yield* setup();
+    const guest = { ...owner, buyer: "guest:walker" };
+    const revision = yield* saved(site.saveCart({ ...cart, ...guest }));
+    expect(yield* site.prepare(guest)).toEqual({
+      status: "incomplete",
+      requirements: ["contact"],
+    });
+    const named = { ...cart, ...guest, revision, idempotencyKey: "contact", contact };
+    yield* saved(site.saveCart(named));
+    expect(yield* ready(site.prepare(guest))).toMatchObject({ contact });
+    yield* saved(site.saveCart(cart));
+    expect(yield* ready(site.prepare(owner))).toMatchObject({
+      contact: { name: "alex", email: "alex@walks.example" },
+    });
+  }),
+);
+
 it.effect("a guest cannot read or overwrite another cart by knowing its ID and revision", () =>
   Effect.gen(function* () {
     const { site } = yield* setup();
@@ -73,7 +93,7 @@ it.effect("signing in moves the guest's cart once, and never over another cart",
     const guest = { ...owner, buyer: "guest:session-1" };
     const delivery = { methodId: shipping.id, address };
     const revision = yield* saved(
-      site.saveCart({ ...cart, ...guest, delivery, giftCardCode: gift.code }),
+      site.saveCart({ ...cart, ...guest, delivery, contact, giftCardCode: gift.code }),
     );
     const quote = yield* ready(site.prepare(guest));
     const claim = { ...owner, guest: guest.buyer, revision };
@@ -86,8 +106,11 @@ it.effect("signing in moves the guest's cart once, and never over another cart",
       amount: 450,
       giftCard: 300,
       delivery: { address },
+      contact,
     });
-    expect(yield* site.cart(guest)).toMatchObject({ lines: [], hasGiftCard: false });
+    const left = yield* site.cart(guest);
+    expect(left).toMatchObject({ lines: [], hasGiftCard: false });
+    expect(left).not.toHaveProperty("contact");
     expect(yield* accept({ buyer: guest.buyer, quoteId: quote.id })).toEqual({ status: "changed" });
     const edit = { ...cart, lines: [], revision: moved, idempotencyKey: "clear" };
     const updated = yield* saved(site.saveCart(edit));

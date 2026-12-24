@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import type { Json } from "@pakshi/runtime";
 import { Effect } from "effect";
 
 import { edit, open, parcel, place, Stock, update } from "../orders.ts";
@@ -21,6 +22,60 @@ it.effect("staff pack, dispatch and deliver an order, and can't cancel one that 
       status: "delivered",
       tracking: "GB1",
     });
+  }),
+);
+
+it.effect("the site hears once about each change that was saved, also after a lost reply", () =>
+  Effect.gen(function* () {
+    const heard: Json[] = [];
+    let replies = 0;
+    const orders = yield* open({
+      async onChange(event) {
+        heard.push(event);
+        if (!replies++) throw new Error("The reply got lost.");
+        return null;
+      },
+    });
+    const placed = yield* place(orders, parcel);
+    const pack = { ...edit(placed), action: "pack" } as const;
+    // Two members of staff act on the same page. Only one of them can win.
+    const [packed, cancelled] = yield* Effect.all(
+      [orders.staff.update(pack), orders.staff.update({ ...pack, action: "cancel" })],
+      { concurrency: 2 },
+    );
+    expect([packed.status, cancelled.status].sort()).toEqual(["conflict", "updated"]);
+    yield* orders.work();
+    const activity = JSON.stringify(yield* orders.activity());
+    expect(activity).toContain("The reply got lost.");
+    expect(activity).not.toContain(parcel.contact.email);
+    yield* orders.work();
+    const change = packed.status === "updated" ? "packed" : "cancelled";
+    const { contact } = parcel;
+    const payload = { change, order: { number: 1, status: change, contact } };
+    expect(heard).toMatchObject([{ payload }, { payload }]);
+  }),
+);
+
+it.effect("the site hears about a parcel with its tracking number, and about money sent back", () =>
+  Effect.gen(function* () {
+    const heard: Json[] = [];
+    const orders = yield* open({ onChange: async (event) => (heard.push(event), null) });
+    const placed = yield* place(orders, parcel);
+    const packed = yield* update(orders, { ...edit(placed), action: "pack" });
+    heard.length = 0;
+    yield* update(orders, { ...edit(packed), action: "dispatch", tracking: "GB1" });
+    yield* orders.refund({ ...parcel, refunded: 500, change: 1 });
+    // The bank returned that refund to the shop, so the buyer has less than they were told.
+    yield* orders.refund({ ...parcel, refunded: 0, change: 2 });
+    // This one was refunded and sent back before there was an order.
+    const late = { ...parcel, checkoutId: "checkout-9", paymentId: "pay-9" };
+    yield* place(orders, late);
+    yield* orders.refund({ ...late, refunded: 0, change: 2 });
+    yield* orders.work();
+    expect(heard).toMatchObject([
+      { payload: { change: "dispatched", order: { status: "dispatched", tracking: "GB1" } } },
+      { payload: { change: "refunded", order: { status: "dispatched", refunded: 500 } } },
+    ]);
   }),
 );
 

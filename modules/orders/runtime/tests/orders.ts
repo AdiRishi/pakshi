@@ -12,6 +12,8 @@ import type {
   OrderPage,
   OrderQuery,
   OrderUpdate,
+  OwnOrderPage,
+  OwnOrders,
   StaffOrder,
 } from "@repo/orders-contract";
 import { env } from "cloudflare:workers";
@@ -33,6 +35,7 @@ const plain = { discount: 0, discountLabel: null, promotion: 0, rateBps: 0, tax:
 
 export const map: PaidOrder = {
   buyer: "user:harry",
+  contact: { name: "Harry Lime", email: "harry@walks.example", phone: "020 7946 0000" },
   checkoutId: "checkout-1",
   paymentId: "pay-1",
   amount: 800,
@@ -66,6 +69,7 @@ export const map: PaidOrder = {
 
 export const parcel: PaidOrder = {
   buyer: "user:robin",
+  contact: { name: "Asha Rao", email: "asha@walks.example" },
   checkoutId: "checkout-2",
   paymentId: "pay-2",
   amount: 2850,
@@ -180,6 +184,7 @@ export class Stock {
         accept: () => Effect.die("Nothing is sold here."),
         settle: () => Effect.succeed(null),
         release: () => Effect.succeed([]),
+        forget: () => [],
         refundGift: () => Effect.void,
         restock: (request) =>
           Effect.suspend(() => {
@@ -195,10 +200,12 @@ export class Stock {
 interface Options {
   /** Null while the site has switched the shop off. */
   readonly stock?: Stock | null;
+  /** The site's own code for `order.changed`. */
+  readonly onChange?: (event: Json) => Promise<null>;
 }
 
 /** Opens a release of a site that sells goods, as the buyer, staff and Payments see it. */
-export const open = Effect.fnUntraced(function* ({ stock = null }: Options = {}) {
+export const open = Effect.fnUntraced(function* ({ stock = null, onChange }: Options = {}) {
   const browser = shared();
   const payments = openPayments();
   const site = yield* openModules(
@@ -210,10 +217,12 @@ export const open = Effect.fnUntraced(function* ({ stock = null }: Options = {})
         { module: orders, options: { path: "/my-order" } },
         ...(stock ? [stock.module] : []),
       ],
+      handlers: onChange ? { "event:order.changed": onChange } : {},
     },
     browser,
   );
-  const json = (value: OrderChange | OrderList): Json => JSON.parse(JSON.stringify(value));
+  const json = (value: OrderChange | OrderList | OwnOrders): Json =>
+    JSON.parse(JSON.stringify(value));
   const handOver = (handover: Handover) =>
     site.call<null>("payments", "handover", "guest:desk", payments.later(handover));
   const staff = {
@@ -252,7 +261,11 @@ export const open = Effect.fnUntraced(function* ({ stock = null }: Options = {})
       }),
     byCheckout: ({ checkoutId }: OrderByCheckout, buyer: string | null) =>
       site.call<Order | null>("orders", "byCheckout", buyer ?? "guest:stranger", { checkoutId }),
+    list: (buyer: string, query: OwnOrders = {}) =>
+      site.call<OwnOrderPage>("orders", "list", buyer, json(query)),
     staff,
+    /** What people who look after jobs can see, including the jobs that failed. */
+    activity: () => site.staff<Json>("jobs", "list", {}),
     work: site.work,
     /** The hourly pass, and the work it starts. */
     resume: () => Effect.andThen(site.runSchedule("orders", "return-waiting-goods"), site.work()),

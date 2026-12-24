@@ -10,7 +10,7 @@ import type {
   Quote,
   Requirement,
 } from "@repo/commerce-contract";
-import { portion, price } from "@repo/quotes";
+import { portion, price, type Contact } from "@repo/quotes";
 import { Array, Clock, Effect, Option } from "effect";
 
 import type { Offer, Terms } from "./catalogue.js";
@@ -33,6 +33,7 @@ interface Item {
 
 interface Calculation {
   readonly cart: Cart;
+  readonly contact: Contact | null;
   readonly recipientId: string | null;
   readonly customerId: string | null;
   readonly catalogue: Terms;
@@ -51,6 +52,7 @@ function eligible(rule: Discount, now: number, net: number) {
 
 export const calculate = Effect.fnUntraced(function* ({
   cart,
+  contact,
   recipientId,
   customerId,
   catalogue,
@@ -86,12 +88,14 @@ export const calculate = Effect.fnUntraced(function* ({
     requirements.push("recipient");
   let selected: Quote["delivery"] = null;
   if (items.some(({ offer }) => offer.fulfilment.kind === "physical")) {
+    if (!contact?.name) requirements.push("contact");
     const result = delivery(cart, method, tax.country);
     if (result === "unavailable") return { status: "blocked", reason: "delivery" };
     if (result === "delivery" || result === "address") requirements.push(result);
     else selected = result;
   }
   if (Array.isArrayNonEmpty(requirements)) return { status: "incomplete", requirements };
+  if (!contact) return { status: "incomplete", requirements: ["contact"] };
 
   const discounted = Effect.fnUntraced(function* ({ offer, quantity, rateBps }: Item) {
     const {
@@ -169,6 +173,7 @@ export const calculate = Effect.fnUntraced(function* ({
       market,
       currency,
       recipientId,
+      contact,
       ...amounts,
       taxRevision: tax.revision,
       delivery: selected,

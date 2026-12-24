@@ -4,10 +4,10 @@ import { OrderQuantity, OrderTerms, StaffOrder } from "./orders.ts";
 
 export * from "./orders.ts";
 
-const { buyer, paymentId, checkoutId, currency, amount } = StaffOrder.fields;
+const { buyer, paymentId, checkoutId, currency, amount, contact } = StaffOrder.fields;
 const payment = { buyer, paymentId, checkoutId, currency, amount };
 
-export const PaidOrder = Schema.Struct({ ...payment, terms: OrderTerms }).check(
+export const PaidOrder = Schema.Struct({ ...payment, contact, terms: OrderTerms }).check(
   Schema.makeFilter(({ amount, terms }) => {
     const { lines, subtotal, discount, shipping, shippingTax, taxMode, tax, giftCard } = terms;
     if (!lines.some((line) => line.kind === "physical")) return false;

@@ -277,6 +277,8 @@ export function commerce(discounts: Discounts = {}) {
       giftChanges: staff("giftChanges"),
     },
     review,
+    deleteOldBaskets: () =>
+      Effect.flatMap(as(), (site) => site.runSchedule("commerce", "delete-old-baskets")),
     accept: Effect.fnUntraced(function* (
       claim: QuoteKey & Identity,
       open: (held: SQL) => readonly Statement[] = () => [],
@@ -301,6 +303,11 @@ export function commerce(discounts: Discounts = {}) {
     release: Effect.fnUntraced(function* ({ buyer, quoteId }: QuoteKey, closed: SQL) {
       const key = { quoteId, buyer: yield* known(buyer) };
       return yield* ask((source) => source.release(key, closed));
+    }),
+    forget: Effect.fnUntraced(function* ({ buyer, quoteId }: QuoteKey) {
+      const key = { quoteId, buyer: yield* known(buyer) };
+      const [first, ...others] = yield* ask((source) => Effect.succeed(source.forget(key, sql`1`)));
+      if (first) yield* database.batch([first, ...others]);
     }),
     restock: (input: QuoteRestock) => change((source) => source.restock(input)),
     refundGift: (input: Parameters<QuoteSource["refundGift"]>[0]) =>
@@ -408,6 +415,7 @@ export const address = {
   postalCode: "E1 2AB",
   country: "GB",
 };
+export const contact = { name: "Asha Rao", email: "asha@walks.example" };
 export const shipping = {
   ...collection,
   ...create("postage"),

@@ -8,11 +8,11 @@ import { priceSeat, tickets } from "../tickets.ts";
 
 const boxOffice = Effect.gen(function* () {
   const site = yield* storefront({ replacement: tickets });
-  const seat = Effect.fnUntraced(function* (userId: string) {
+  const seat = Effect.fnUntraced(function* (userId: string, name?: string) {
     const customerId = yield* customers.resolve(userId);
-    return yield* priceSeat(openDatabase(env.DB), { userId, customerId }, "B12");
+    return yield* priceSeat(openDatabase(env.DB), { userId, customerId }, "B12", name);
   });
-  return { ...site, kim: yield* seat("kim"), sam: yield* seat("sam") };
+  return { ...site, seat, kim: yield* seat("kim"), sam: yield* seat("sam") };
 });
 
 it.effect("another author's module can price a sale, and sells each seat once", () =>
@@ -28,6 +28,15 @@ it.effect("another author's module can price a sale, and sells each seat once", 
       needs: ["tickets", "orders"],
       amount: 1200,
     });
+  }),
+);
+
+it.effect("nobody can pay for a seat with a name that no order would accept", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, seat } = yield* boxOffice;
+    for (const name of ["", " ", "Kim "])
+      expect(yield* checkout.confirm(yield* seat("kim", name))).toEqual({ status: "incomplete" });
+    expect(merchant.sessions.size).toBe(0);
   }),
 );
 

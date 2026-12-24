@@ -9,8 +9,10 @@ import type {
   PurchaseKey,
   Terms,
 } from "@repo/payments-contract";
+import { Contact, type Quote } from "@repo/quotes";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { Checkouts } from "./checkouts.js";
 import { offerQuotes, sameSelection, type Selection } from "./offers.js";
@@ -32,6 +34,8 @@ interface Choice {
 }
 export interface StartCheckout extends PurchaseKey, Selection, Choice {
   readonly customerId: string | null;
+  /** From the buyer's account, for a purchase without contact details of its own. */
+  readonly account: Contact | null;
 }
 export interface ConfirmQuote extends QuoteClaim, Choice {
   readonly source: string;
@@ -44,6 +48,10 @@ function storedKey(key: CheckoutKey): PurchaseKey {
     "quoteId" in key ? `quote:${key.source}:${key.quoteId}` : "offer:" + key.idempotencyKey;
   return { buyer, idempotencyKey };
 }
+
+const isContact = Schema.is(Contact);
+/** Staff can't hand over goods without knowing whose they are, and Orders refuses such a sale. */
+const isAddressed = ({ delivery, contact }: Quote) => delivery === null || isContact(contact);
 
 export function openCheckout({
   checkouts,
@@ -61,6 +69,7 @@ export function openCheckout({
   /** Sells an offer that the site defines in code. */
   const start = Effect.fnUntraced(function* ({
     customerId,
+    account,
     presentation: requested,
     ...input
   }: StartCheckout) {
@@ -69,8 +78,11 @@ export function openCheckout({
     let fresh: Attempt | null = null;
     if (!row) {
       const now = yield* Clock.currentTimeMillis;
-      const quote = yield* quoteOffer(input, now);
+      const contact = input.contact ?? account;
+      if (!contact) return { status: "incomplete" } satisfies CheckoutResult;
+      const quote = yield* quoteOffer(input, contact, now);
       if (!quote) return { status: "invalid" } satisfies CheckoutResult;
+      if (!isAddressed(quote)) return { status: "incomplete" } satisfies CheckoutResult;
       const choice = requested ?? presentation;
       const terms = { source: null, quote, customerId, presentation: choice, returnUrl };
       if (!sameSelection(input, terms)) return { status: "invalid" } satisfies CheckoutResult;
@@ -106,6 +118,7 @@ export function openCheckout({
       const { terms: quote, customerId: owner } = review;
       if (owner !== customerId || quote.recipientId !== recipientId)
         return { status: "blocked", reason: "changed" } satisfies Confirmation;
+      if (!isAddressed(quote)) return { status: "incomplete" } satisfies Confirmation;
       const choice = requested ?? presentation;
       const terms = { source: name, quote, customerId: owner, presentation: choice, returnUrl };
       fresh = payments.attempt(key, terms, yield* Clock.currentTimeMillis);

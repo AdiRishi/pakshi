@@ -79,6 +79,9 @@ export const tickets = defineModule({
                 .set({ state: "released" })
                 .where(and(mine(key), eq(quotes.state, "held"), closed)),
             ]),
+          forget: (key, deleted) => [
+            db.delete(quotes).where(and(mine(key), eq(quotes.state, "released"), deleted)),
+          ],
           // These quotes never use a gift card.
           refundGift: () => Effect.void,
           restock: ({ quoteId }) =>
@@ -99,6 +102,7 @@ export const priceSeat = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   { userId, customerId }: { readonly userId: string; readonly customerId: string },
   seat: string,
+  name = userId,
 ) {
   const id = crypto.randomUUID();
   const buyer = "user:" + userId;
@@ -106,6 +110,7 @@ export const priceSeat = Effect.fnUntraced(function* (
     id,
     currency: "GBP",
     recipientId: customerId,
+    contact: { name, email: userId + "@walks.example" },
     lines: [
       {
         variantId: seat,

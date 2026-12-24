@@ -1,4 +1,4 @@
-import { currency, Quote, taxClass, TaxMode, TaxRates } from "@repo/quotes";
+import { Contact, currency, Quote, taxClass, TaxMode, TaxRates } from "@repo/quotes";
 import { Schema } from "effect";
 
 import { name } from "./name.ts";
@@ -99,7 +99,10 @@ export type CheckoutStatus = typeof CheckoutStatus.Type;
 
 export const CheckoutResult = Schema.Union([
   ...CheckoutStatus.members,
-  Schema.Struct({ status: Schema.Literals(["invalid", "unsupported", "conflict", "forbidden"]) }),
+  Schema.Struct({
+    /** An `incomplete` sale of goods has no name or email address to write to. */
+    status: Schema.Literals(["invalid", "incomplete", "unsupported", "conflict", "forbidden"]),
+  }),
 ]);
 export type CheckoutResult = typeof CheckoutResult.Type;
 
@@ -126,6 +129,8 @@ export const Start = Schema.Struct({
   recipient: Schema.optionalKey(name),
   subscriber: Schema.optionalKey(name),
   agreementId: Schema.optionalKey(name),
+  /** Without it, the account of a signed-in visitor supplies the details. */
+  contact: Schema.optionalKey(Contact),
 });
 
 /** Names a quote and the module that priced it. */

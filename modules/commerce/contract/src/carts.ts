@@ -1,11 +1,11 @@
 import * as Quotes from "@repo/quotes";
-import { Address } from "@repo/quotes";
+import { Address, Contact } from "@repo/quotes";
 import { Schema } from "effect";
 
 import { Fulfilment } from "./catalogue.ts";
 import { code, edit, market, name, positive, revision } from "./common.ts";
 
-export { Address };
+export { Address, Contact };
 export type Address = typeof Address.Type;
 export const CartLine = Schema.Struct({ variantId: name, quantity: positive });
 export type CartLine = typeof CartLine.Type;
@@ -20,6 +20,7 @@ export const Cart = Schema.Struct({
   delivery: Schema.optionalKey(
     Schema.Struct({ methodId: name, address: Schema.optionalKey(Address) }),
   ),
+  contact: Schema.optionalKey(Contact),
   discountCode: Schema.optionalKey(name),
   revision,
   hasGiftCard: Schema.Boolean,
@@ -29,6 +30,8 @@ export type Cart = typeof Cart.Type;
 export const SaveCart = Schema.Struct({
   ...cart,
   delivery: Schema.optional(Schema.Struct({ methodId: name, address: Schema.optional(Address) })),
+  /** Without it, the account of a signed-in visitor supplies the details. */
+  contact: Schema.optional(Contact),
   discountCode: Schema.optional(name),
   ...edit,
   giftCardCode: Schema.optional(Schema.NullOr(code)),
@@ -66,7 +69,7 @@ export const Quote = Schema.Struct({
 });
 export type Quote = typeof Quote.Type;
 
-export const Requirement = Schema.Literals(["recipient", "delivery", "address"]);
+export const Requirement = Schema.Literals(["recipient", "contact", "delivery", "address"]);
 export type Requirement = typeof Requirement.Type;
 export const PrepareResult = Schema.Union([
   Schema.Struct({

@@ -1,5 +1,5 @@
 import type { Payments, QuoteSource } from "@pakshi/payment-service";
-import type { Database, Jobs, Statement } from "@pakshi/runtime";
+import type { Database } from "@pakshi/runtime";
 import {
   OrderChange,
   type OrderList,
@@ -11,9 +11,9 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { restoration, transition } from "./lifecycle.js";
-import { encodeReturned, type Records, type SavedOrder } from "./records.js";
-import { encodeRestoration, saveRestock } from "./restock.js";
+import type { SaveChange } from "./changes.js";
+import { events, restoration, transition } from "./lifecycle.js";
+import type { Records, SavedOrder } from "./records.js";
 import { actions, orders } from "./tables.js";
 
 const encodeChange = Schema.encodeSync(Schema.fromJsonString(OrderChange));
@@ -22,6 +22,10 @@ const contains = (value: SQL, text: string) => sql`instr(lower(${value}), lower(
 const matches = (text: string) => sql`(${contains(sql`${orders.orderId}`, text)}
   OR ${contains(sql`${orders.checkoutId}`, text)} OR ${contains(sql`${orders.buyer}`, text)}
   OR ${contains(sql`${orders.paymentId}`, text)} OR ${contains(sql`${orders.tracking}`, text)}
+  OR CAST(${orders.number} AS TEXT) = ${text.replace(/^#/u, "")}
+  OR ${contains(sql`json_extract(contact, '$.name')`, text)}
+  OR ${contains(sql`json_extract(contact, '$.email')`, text)}
+  OR ${contains(sql`json_extract(contact, '$.phone')`, text)}
   OR ${contains(sql`json_extract(terms, '$.delivery.address.name')`, text)}
   OR ${contains(sql`json_extract(terms, '$.reference')`, text)}
   OR EXISTS (SELECT 1 FROM json_each(terms, '$.lines') line
@@ -30,9 +34,9 @@ const matches = (text: string) => sql`(${contains(sql`${orders.orderId}`, text)}
       OR ${contains(sql`json_extract(line.value, '$.variantId')`, text)}))`;
 
 export function openStaff(
-  { db, run, batch }: Database["Service"],
-  jobs: Jobs["Service"],
-  { find, select }: Records,
+  { db, run }: Database["Service"],
+  save: SaveChange,
+  { find, page }: Records,
   {
     payments,
     source,
@@ -64,24 +68,18 @@ export function openStaff(
     return order && (yield* detail(order));
   });
 
-  const list = Effect.fnUntraced(function* ({ q, status, cursor, limit = 25 }: OrderList) {
+  const list = Effect.fnUntraced(function* ({ q, status, ...paging }: OrderList) {
     const text = q?.trim();
-    const found = yield* select(
-      and(
-        text ? matches(text) : undefined,
-        status && eq(orders.status, status),
-        cursor === undefined
-          ? undefined
-          : sql`(${orders.createdAt}, ${orders.orderId}) < (
-              SELECT created_at, order_id FROM orders_records WHERE order_id = ${cursor})`,
-      ),
-      limit + 1,
+    const { items, nextCursor } = yield* page(
+      and(text ? matches(text) : undefined, status && eq(orders.status, status)),
+      paging,
     );
-    const page = found.slice(0, limit);
-    const sales = yield* payments.sales(page.map(({ checkoutId }) => checkoutId));
+    const sales = yield* payments.sales(items.map(({ checkoutId }) => checkoutId));
     return {
-      items: page.map(({ terms, ...order }) => ({
+      items: items.map(({ terms, ...order }) => ({
         orderId: order.orderId,
+        number: order.number,
+        contact: order.contact,
         checkoutId: order.checkoutId,
         createdAt: order.createdAt,
         status: order.status,
@@ -94,7 +92,7 @@ export function openStaff(
         stockReturn: order.stockReturn,
         balance: sales.get(order.checkoutId)?.balance ?? null,
       })),
-      nextCursor: found.length > limit ? (page.at(-1)?.orderId ?? null) : null,
+      nextCursor,
     } satisfies OrderPage;
   });
 
@@ -104,27 +102,11 @@ export function openStaff(
     const order = yield* find(eq(orders.orderId, orderId));
     if (!order) return { status: "missing" } satisfies OrderUpdate;
     const command = encodeChange(change);
-    const reviewed = and(eq(orders.orderId, orderId), eq(orders.revision, revision));
     if (order.revision === revision) {
       const next = transition(order, change);
       if (!next) return { status: "invalid" } satisfies OrderUpdate;
-      const back = restoration(order, change);
-      const save: Statement[] = back ? [yield* saveRestock(jobs, orderId)] : [];
-      yield* batch([
-        db.run(sql`INSERT INTO ${actions} (order_id, revision, command, restore)
-          SELECT order_id, revision, ${command}, ${back && encodeRestoration(back)}
-          FROM ${orders} WHERE ${reviewed}`),
-        db
-          .update(orders)
-          .set({
-            status: next.status,
-            tracking: next.tracking,
-            returned: encodeReturned(next.returned),
-            revision: crypto.randomUUID(),
-          })
-          .where(reviewed),
-        ...save,
-      ]);
+      const event = events[change.action];
+      yield* save(order, { next, command, restore: restoration(order, change), event });
     }
     const [accepted] = yield* run(
       db

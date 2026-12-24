@@ -236,7 +236,7 @@ Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored
    | `missing` | The restored database has no record of the sale. Close the session in the provider's dashboard. If the buyer paid, refund the payment and contact them. |
 
 5. Send stored notices to `webhooks/payments/<provider>` again, with the original body and headers. If a signature has expired, ask the provider to send the notice again.
-6. Compare stock, gift credit, orders and grants with what staff handed over. Then let the queue finish and check them again. Deduplicate site events by checkout ID.
+6. Compare stock, gift credit, orders and grants with what staff handed over. Then let the queue finish and check them again. Deduplicate site events by checkout ID. Order numbers carry on from the last order in the restored copy, so a new order can get a number that a lost one had. Check the invoices that were already sent.
 
 A sale paid entirely with gift credit has no provider session. Reconcile those sales and reversals against the latest store records.
 

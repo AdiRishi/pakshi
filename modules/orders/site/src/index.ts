@@ -1,7 +1,19 @@
-import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract/site";
+import type {
+  Order,
+  OrderByCheckout,
+  OrderQuery,
+  OwnOrderPage,
+  OwnOrders,
+} from "@repo/orders-contract/site";
 import { defineSiteModule } from "pakshi";
 
-export type { Order, OrderStatus, OrderTerms } from "@repo/orders-contract/site";
+export type {
+  Order,
+  OrderContact,
+  OrderEvent,
+  OrderStatus,
+  OrderTerms,
+} from "@repo/orders-contract/site";
 
 /**
  * Keeps an order for each sale of physical goods. `path` is the site's order page. A private link
@@ -20,6 +32,13 @@ export function orders({ path = "/order" }: { readonly path?: string } = {}) {
       /** Null until the payment is confirmed, and for a sale without physical goods. */
       byCheckout(input: OrderByCheckout) {
         return connection.invoke<Order | null>("byCheckout", input);
+      },
+      /**
+       * The current visitor's own orders, newest first. Empty without a visitor, as in a job. An
+       * order that they placed before they signed in belongs to the browser, not to the account.
+       */
+      list(query: OwnOrders = {}) {
+        return connection.invoke<OwnOrderPage>("list", query);
       },
     }),
   });

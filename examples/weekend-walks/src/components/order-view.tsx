@@ -126,7 +126,7 @@ const journeys = {
 
 export function OrderView({ order, locale }: { order: Order; locale: Locale }) {
   const t = shopMessages[locale];
-  const { status, terms, tracking, returned, amount, refunded, createdAt, orderId } = order;
+  const { status, terms, tracking, returned, amount, refunded, createdAt, number } = order;
   const { delivery } = terms;
   const steps: readonly Order["status"][] = journeys[delivery.kind];
   const reached = steps.indexOf(status);
@@ -188,7 +188,7 @@ export function OrderView({ order, locale }: { order: Order; locale: Locale }) {
           </div>
           <div>
             <dt className="text-slate-700">{t.reference}</dt>
-            <dd className="mt-1 break-all">{orderId}</dd>
+            <dd className="mt-1 tabular-nums">{number}</dd>
             <dd className="mt-1">
               {t.orderedOn(formatDay(dayKey(new Date(createdAt)), locale, { dateStyle: "long" }))}
             </dd>

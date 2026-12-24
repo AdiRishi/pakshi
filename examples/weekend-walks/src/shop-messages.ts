@@ -54,8 +54,12 @@ const en = {
   freeAbove: (price: string) => `Free on orders of ${price} or more`,
   address: "Delivery address",
   addressHint: "We post to addresses in the United Kingdom.",
+  contact: "Your details",
+  contactHint: "We use these to reach you about your order.",
+  emailInvalid: "Enter a full email address, such as name@example.com.",
   fields: {
     name: "Full name",
+    email: "Email address",
     line1: "Address",
     line2: "Flat, building or floor",
     city: "Town or city",
@@ -134,7 +138,7 @@ const en = {
   orderLoading: "Loading your order…",
   orderUnavailable: "We couldn't load your order. Check your connection and try again.",
   orderedOn: (date: string) => `Ordered on ${date}`,
-  reference: "Order reference",
+  reference: "Order number",
   steps: enSteps,
   readyToCollect: "Ready to collect",
   tracking: "Tracking reference",
@@ -194,8 +198,12 @@ const fr: ShopMessages = {
   freeAbove: (price) => `Gratuit à partir de ${price} d'achat`,
   address: "Adresse de livraison",
   addressHint: "Nous livrons uniquement au Royaume-Uni.",
+  contact: "Vos coordonnées",
+  contactHint: "Elles nous servent à vous joindre au sujet de votre commande.",
+  emailInvalid: "Saisissez une adresse e-mail complète, par exemple nom@example.com.",
   fields: {
     name: "Nom complet",
+    email: "Adresse e-mail",
     line1: "Adresse",
     line2: "Appartement, bâtiment ou étage",
     city: "Ville",
@@ -282,7 +290,7 @@ const fr: ShopMessages = {
   orderUnavailable:
     "Votre commande n'a pas pu être chargée. Vérifiez votre connexion internet et réessayez.",
   orderedOn: (date) => `Commande du ${date}`,
-  reference: "Référence de la commande",
+  reference: "Numéro de commande",
   steps: {
     placed: "Commande reçue",
     packed: "Préparée",

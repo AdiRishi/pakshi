@@ -66,7 +66,7 @@ End both constants with `as const`, and don't annotate them with a type such as 
 | --- | --- | --- | --- |
 | `harbour-audio` | Verified recipient | Access to Harbour Loop | Auth and Access |
 | `library-monthly` | Verified subscriber | Access to the library for each paid period | Auth, Access and Subscriptions |
-| `printed-map` | None, and guests can order | An order to collect at the meeting point | Orders |
+| `printed-map` | A name and an email address, and guests can order | An order to collect at the meeting point | Orders |
 
 The club sells audio directly to the signed-in listener. Another site could let a buyer purchase access for a different recipient. Enabling Auth leaves guest orders available for the map.
 
@@ -95,6 +95,8 @@ const checkout = await site.checkout.start({
 
 Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the listener's customer record through [Customers](/capabilities/identity#users-and-customers). Checkout saves that record's ID as the recipient. For `printed-map`, the SDK requires no recipient.
 
+Something to collect also needs a name and an email address, so that staff know who is coming. Pass them as `contact`. If the visitor has signed in, Pakshi can take both from their account. Without them, `start` returns `incomplete` and opens no payment.
+
 ### Show Stripe's form on the page
 
 With `presentation: "embedded"`, a `ready` checkout has the values for the provider's own browser code in `action`. Load [Stripe.js](https://docs.stripe.com/js) on the page and pass them on.
@@ -114,13 +116,17 @@ Use the `endive` version of Stripe.js, because the Stripe module asks for that v
 
 Checkout turns the offer into a quote with one line and accepts it at once. Everything after that is the same as for a cart. If the buyer changes their mind, `site.checkout.cancel({ idempotencyKey })` stops an unpaid purchase.
 
+A repeat of the same purchase with other contact details is a `conflict`, because the payment that is open already has the old ones. Cancel it and start another. The provider's page fills in the address and may not let the buyer change it.
+
+Each order has two references. The `number` counts up from 1 on each site without gaps, so it can go on an invoice. The long `orderId` goes in links.
+
 A guest who buys the map gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session, the guest's own browser or a private link before returning those details. Staff who can manage orders make the link in Studio. It opens the page set in `orders({ path: "/order" })` and works for 24 hours, or until staff make a new one.
 
 `presentation` chooses between a page on the provider's site and a form inside this one. [The adapter contract](/capabilities/payments#what-an-adapter-must-do) explains both.
 
 ## Sell a cart
 
-A guest has a printed map in the cart. They add Harbour Loop. The cart now needs a listener. If they remove the recording, they can proceed as a guest again. If they choose postage instead of collection, the site also needs a delivery address.
+A guest has a printed map in the cart. They add Harbour Loop. The cart now needs a listener. If they remove the recording, they can proceed as a guest again. The map needs a name and an email address too. If they choose postage instead of collection, the site also needs a delivery address.
 
 TypeScript cannot predict the contents of a cart. It can tell the agent what each result makes available.
 
@@ -139,7 +145,7 @@ switch (plan.status) {
 
 | Result | Meaning | What the site should do |
 | --- | --- | --- |
-| `incomplete` | Something is missing, such as a delivery address, or an account for a recording. | Ask for it, then prepare the cart again. |
+| `incomplete` | Something is missing. `requirements` names it, such as `contact`, `address`, or `recipient` for a recording. | Ask for it, then prepare the cart again. |
 | `blocked` | The purchase cannot go ahead. A provider might accept a one-off payment and a subscription separately but not together, for example. | Explain why. |
 | `ready` | The price and terms are settled. | Show the quote and ask the buyer to confirm. |
 
@@ -155,7 +161,7 @@ If Commerce doesn't take the goods, the Runtime keeps trying for about six hours
 
 ### Keep the cart when a guest signs in
 
-Pass both the guest credential and the signed-in visitor's cookie to `createClient`. After sign-in, call `site.commerce.claimCart({ cartId, revision })` with the guest cart's last saved revision. The Runtime moves the lines, address, discount and gift credit together. The site never needs to read the gift code back.
+Pass both the guest credential and the signed-in visitor's cookie to `createClient`. After sign-in, call `site.commerce.claimCart({ cartId, revision })` with the guest cart's last saved revision. The Runtime moves the lines, contact details, address, discount and gift credit together. The site never needs to read the gift code back.
 
 If the move succeeds, prepare a fresh quote for the signed-in buyer. If the response is lost, retry with the same revision. A changed guest cart, an existing cart with that ID on the account or an accepted quote returns `conflict`. Read the carts again. A payment the guest already opened stays with the guest.
 
@@ -181,7 +187,7 @@ While tax or delivery costs remain unknown, the site displays an estimate. Check
 
 ### What a quote fixes
 
-A quote records the buyer, the recipient, the version of the cart, the items, the charges, the currency, the delivery terms, and an expiry time. For a subscription, it states the first payment and the renewal price separately.
+A quote records the buyer, their contact details, the recipient, the version of the cart, the items, the charges, the currency, the delivery terms, and an expiry time. For a subscription, it states the first payment and the renewal price separately.
 
 If someone edits the price list, existing quotes keep their price until they expire. A new release does not affect them either, because the discount has already been calculated. If the cart, recipient, fulfilment rule, or delivery arrangements change, the buyer must review a new quote even if the total is unchanged.
 
@@ -210,6 +216,37 @@ Each module then does its part.
 - **Subscriptions** tracks recurring payments, and changes only the access that comes from them. Before a site can remove this module, its active subscriptions have to be cancelled or moved, because customers would otherwise keep paying for something they can no longer use.
 
 A site can also run code after payment. [Jobs and workflows](/architecture/execution#follow-one-delivery) traces how the club creates a journal for the listener and recovers from a lost reply.
+
+## Tell the buyer about an order
+
+A coordinator marks an order as sent and enters the tracking number. The club's own code writes the email.
+
+```ts title="Inside the handlers of defineSite"
+on("order.changed", async ({ site, change, order }) => {
+	if (change !== "dispatched") return
+	await site.email.send({
+		to: order.contact.email,
+		subject: `Order ${order.number} is on its way`,
+		text: `Tracking: ${order.tracking ?? "none"}`,
+	})
+})
+```
+
+| `change` | What happened |
+| --- | --- |
+| `packed` | The goods are packed. An order for collection is ready. |
+| `dispatched` | The parcel has left. `order.tracking` can still be empty. |
+| `tracked` | Staff added or corrected the tracking number of a parcel that had left. |
+| `delivered`, `collected` | The buyer has the goods. |
+| `cancelled` | Staff cancelled the order. The payment needs a refund of its own. |
+| `returned` | Goods came back. `order.returned` lists all of them. |
+| `refunded` | The buyer got money back, and `order.refunded` is the total. A full refund also cancels an order that hasn't left, without a second event. |
+
+`order` is what `site.orders.get` returns, as it was after this change. A handler has no visitor session, so it can't read the order itself.
+
+The Runtime saves the event [in the same commit](/architecture/execution#choose-how-to-start-the-work) as the change, so neither exists without the other. If two members of staff change the same order at once, only the first change is saved and announced. The site gets an event again if its reply is lost, and events can arrive out of order. If the bank sends a refund back to the shop, there is no event. Studio shows that to staff.
+
+A signed-in buyer can see their own orders with `site.orders.list()`, newest first. In a browser where nobody has signed in, it returns the orders made in that browser. Signing in later doesn't move those to the account.
 
 ## Tax on each line
 

@@ -1,6 +1,12 @@
 import type { Database } from "@pakshi/runtime";
-import { Order, OrderQuantity, OrderTerms, StockReturn } from "@repo/orders-contract";
-import { sql, type SQL } from "drizzle-orm";
+import {
+  OrderQuantity,
+  OrderTerms,
+  type Order,
+  type OwnOrders,
+  type StockReturn,
+} from "@repo/orders-contract";
+import { and, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -54,11 +60,32 @@ export function openRecords({ db, run }: Database["Service"]) {
       };
     });
   });
-  const find = Effect.fnUntraced(function* (where: SQL) {
+  const find = Effect.fnUntraced(function* (where: SQL | undefined) {
     const [order] = yield* select(where, 1);
     return order ?? null;
   });
-  return { select, find };
+  const page = Effect.fnUntraced(function* (
+    where: SQL | undefined,
+    { cursor, limit = 25 }: OwnOrders,
+  ) {
+    const after =
+      cursor === undefined
+        ? undefined
+        : sql`(${orders.createdAt}, ${orders.orderId}) < (
+            SELECT created_at, order_id FROM orders_records WHERE order_id = ${cursor})`;
+    const found = yield* select(and(where, after), limit + 1);
+    const items = found.slice(0, limit);
+    return { items, nextCursor: found.length > limit ? (items.at(-1)?.orderId ?? null) : null };
+  });
+  return { find, page };
 }
 export type Records = ReturnType<typeof openRecords>;
-export type SavedOrder = Effect.Success<ReturnType<Records["select"]>>[number];
+export type SavedOrder = NonNullable<Effect.Success<ReturnType<Records["find"]>>>;
+
+/** What the buyer may see. The payment and whoever bought it stay with staff. */
+export function receipt(order: SavedOrder): Order {
+  const { orderId, number, contact, checkoutId, createdAt, status, amount, currency } = order;
+  const { refunded, terms, tracking, returned } = order;
+  const summary = { orderId, number, contact, checkoutId, createdAt, status, amount, currency };
+  return { ...summary, refunded, terms, tracking, returned };
+}

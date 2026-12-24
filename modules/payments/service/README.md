@@ -76,12 +76,17 @@ release: (key, closed) =>
     db.update(quotes).set({ state: "released" })
       .where(and(mine(key), eq(quotes.state, "held"), closed)),
   ]),
+forget: (key, deleted) => [
+  db.delete(quotes).where(and(mine(key), eq(quotes.state, "released"), deleted)),
+],
 ```
 
 - `accept` commits the hold and the statements from `open` in one batch. Those statements save the checkout if `held` is true, so write `held` against your own tables.
 - `settle` runs after the buyer has paid. With `reclaim`, the hold may have ended and someone else may have taken the goods. **Check that they are still free**, or you sell them twice. Return null if they are gone. The sale then waits for staff to refund it, or for the goods to come back.
 - Without `reclaim`, `settle` only confirms a hold that is still there. Payments asks this before it reverses a sale.
 - `release` returns statements that Payments commits as it closes the checkout. Add `closed` to each condition. It is false if the buyer paid first.
+- `forget` returns statements that Payments commits as it deletes a checkout that nobody paid, 30 days later. Keep the quote until then, because a late payment can still settle it.
+- Each quote has the buyer's `contact`. Ask for it, or call `accountContact(user)` for a signed-in visitor. A sale of goods needs a name without spaces around it and a valid address. Otherwise `confirm` returns `incomplete` before anyone pays.
 - `buyer` is `user:<id>` or `guest:<id>`. Compare it in every method, so a buyer can only use their own quote.
 - For a signed-in buyer, save the ID from `Customers.resolve` with the quote and return it as `customerId` from `review`. Set the quote's `recipientId` to the same ID if the site has Access, and to null otherwise. Payments compares both with whoever confirms, and answers `changed` if they differ.
 - `settle`, `refundGift` and `restock` can run again for the same sale.

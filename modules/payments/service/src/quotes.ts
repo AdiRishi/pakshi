@@ -4,7 +4,7 @@ import type { SQL } from "drizzle-orm";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-export type { Quote, QuoteLine } from "@repo/quotes";
+export { accountContact, type Contact, type Quote, type QuoteLine } from "@repo/quotes";
 
 export interface QuoteKey {
   readonly buyer: string;
@@ -74,6 +74,12 @@ export interface QuoteSource {
    * condition of each write. It is false if the buyer paid first.
    */
   readonly release: (key: QuoteKey, closed: SQL) => Effect.Effect<readonly Statement[], Error>;
+  /**
+   * Statements that delete a purchase which nobody paid for, for the batch that deletes its
+   * checkout. Add `deleted` to the condition of each write. Until then, keep the purchase, because
+   * a late payment can still settle it.
+   */
+  readonly forget: (key: QuoteKey, deleted: SQL) => readonly Statement[];
   /** Returns gift credit once per idempotencyKey. Fails until it has. */
   readonly refundGift: (input: {
     readonly quoteId: string;

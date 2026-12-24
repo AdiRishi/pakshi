@@ -169,8 +169,8 @@ function browser(options: Settings = {}, address = "192.0.2.1") {
     const calls: { handler: string; id: string }[] = [];
     const callSite = async (handler: string, input: Json) => {
       // SAFETY: The Runtime sends this event in the form that `on` reads.
-      const { payload } = input as { payload: { id: string } };
-      calls.push({ handler, id: payload.id });
+      const { payload } = input as { payload: { visitor: { id: string } } };
+      calls.push({ handler, id: payload.visitor.id });
       return null;
     };
     const release = await site;

@@ -1,6 +1,7 @@
 import type { DiscountInput, DiscountProposal } from "@repo/commerce-contract/site";
 import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
 import { decodeValues, type Fields, type Label, type When as Conditions } from "@repo/fields/site";
+import type { Order, OrderContact, OrderEvent } from "@repo/orders-contract/site";
 import type { Json, JsonObject } from "@repo/protocol";
 
 import type { When } from "./conditions.js";
@@ -39,6 +40,10 @@ export interface PaidCheckout {
   )[];
   /** The site user who owns the purchase, or `null` for a guest. */
   readonly recipientId: string | null;
+  /** Whom to write to. The name is empty if a visitor's account has none and no goods were sold. */
+  readonly contact: OrderContact;
+  /** The order for the goods in this sale, with its number, or `null` without goods. */
+  readonly order: Order | null;
   /** Everything the recipient can now open. */
   readonly resources: readonly string[];
 }
@@ -47,16 +52,16 @@ export interface PaidCheckout {
 export interface SiteEvents {
   "checkout.paid": { readonly checkout: PaidCheckout };
   /**
+   * Staff changed an order, or the buyer got money back. `order` is as it was after that change.
+   * Events can arrive late or out of turn, so use `change` to say what happened.
+   */
+  "order.changed": { readonly change: OrderEvent; readonly order: Order };
+  /**
    * The visitor or staff deleted the account. Only the ID is left, so find your own records
    * by it and delete them, or remove what names the person.
    */
   "visitor.deleted": { readonly visitor: { readonly id: string } };
 }
-
-const payloadNames = {
-  "checkout.paid": "checkout",
-  "visitor.deleted": "visitor",
-} as const satisfies { [Name in keyof SiteEvents]: keyof SiteEvents[Name] };
 
 type JobInput<Rest> = { readonly id: string; readonly attempt: number } & Rest;
 
@@ -77,7 +82,7 @@ export function on<Site>(
     async run(site, input) {
       // SAFETY: The Runtime sends every event in this form.
       const { id, attempt, payload } = input as JobInput<{ payload: JsonObject }>;
-      const delivery = { site, deliveryId: id, attempt, [payloadNames[event]]: payload };
+      const delivery = { ...payload, site, deliveryId: id, attempt };
       // SAFETY: The overload typed `run` for the event that this payload belongs to.
       await run(delivery as never);
       return null;

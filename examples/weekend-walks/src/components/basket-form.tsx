@@ -10,6 +10,7 @@ import {
   type Quote,
   type Review,
   addressFields,
+  contactFields,
   prepareBasket,
 } from "../shop";
 import { shopMessages } from "../shop-messages";
@@ -17,8 +18,11 @@ import { QuietButton, TextButton } from "./account-fields";
 import { Button } from "./button";
 import { SignInStep } from "./sign-in-step";
 
-const addressInputs = [
+const contactInputs = [
   { name: "name", autoComplete: "name" },
+  { name: "email", autoComplete: "email" },
+] as const;
+const addressInputs = [
   { name: "line1", autoComplete: "address-line1" },
   { name: "line2", autoComplete: "address-line2" },
   { name: "city", autoComplete: "address-level2" },
@@ -27,7 +31,7 @@ const addressInputs = [
 
 const codeProblems = new Set<string>(["discount", "giftCard", "giftCardLength"]);
 
-type FieldName = (typeof addressInputs)[number]["name"];
+type FieldName = (typeof contactInputs | typeof addressInputs)[number]["name"];
 type Problem = "delivery" | "discount" | "giftCard" | "giftCardLength" | FieldName;
 
 interface BasketFormProps {
@@ -54,9 +58,10 @@ export function BasketForm({
   const alert = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
   const [methodId, setMethodId] = useState(basket.delivery?.methodId);
-  const [address, setAddress] = useState<Partial<Record<FieldName, string>>>(
-    basket.delivery?.address ?? {},
-  );
+  const [fields, setFields] = useState<Partial<Record<FieldName, string>>>({
+    ...basket.delivery?.address,
+    ...basket.contact,
+  });
   const [discountCode, setDiscountCode] = useState(basket.discountCode ?? "");
   const [giftCard, setGiftCard] = useState("");
   const [problems, setProblems] = useState<readonly Problem[]>([]);
@@ -99,6 +104,7 @@ export function BasketForm({
     if (review.status === "forbidden") return onNotice(t.blocked.other);
     if (review.status === "incomplete") {
       if (review.requirements.includes("recipient")) return setSigningIn(true);
+      if (review.requirements.includes("contact")) return setProblems(["name"]);
       return setProblems([review.requirements.includes("delivery") ? "delivery" : "line1"]);
     }
     switch (review.reason) {
@@ -119,16 +125,20 @@ export function BasketForm({
     if (busy || saving === "unanswered") return;
     onNotice(null);
     const found: Problem[] = [];
-    const entered = addressFields.safeParse({
-      ...address,
-      line2: address.line2?.trim() || undefined,
+    const contact = contactFields.safeParse(fields);
+    const address = addressFields.safeParse({
+      ...fields,
+      line2: fields.line2?.trim() || undefined,
       country: "GB",
     });
+    const missing = new Set(
+      [...(goods ? [contact] : []), ...(posted ? [address] : [])].flatMap(
+        ({ error }) => error?.issues.map(({ path }) => path[0]) ?? [],
+      ),
+    );
     if (goods && !method) found.push("delivery");
-    if (posted && !entered.success) {
-      const missing = new Set(entered.error.issues.map(({ path }) => path[0]));
-      found.push(...addressInputs.map(({ name }) => name).filter((name) => missing.has(name)));
-    }
+    for (const { name } of [...contactInputs, ...addressInputs])
+      if (missing.has(name)) found.push(name);
     const card = giftCard.trim();
     if (card && card.length < 16) found.push("giftCardLength");
     setProblems(found);
@@ -139,8 +149,9 @@ export function BasketForm({
       lines,
       delivery:
         goods && methodId
-          ? { methodId, ...(posted && entered.success && { address: entered.data }) }
+          ? { methodId, ...(posted && address.success && { address: address.data }) }
           : undefined,
+      contact: goods && contact.success ? contact.data : undefined,
       discountCode: discountCode.trim() || undefined,
       ...(card && { giftCardCode: card }),
     }))
@@ -186,6 +197,26 @@ export function BasketForm({
     problems.includes(name)
       ? ({ "aria-invalid": true, "aria-describedby": `${name}-problem` } as const)
       : {};
+  const input = ({ name, autoComplete }: { name: FieldName; autoComplete: string }) => (
+    <div key={name}>
+      <label htmlFor={name} className="mb-2 block font-bold">
+        {t.fields[name]}
+        {name === "line2" && <span className="ml-2 font-normal text-slate-700">{t.optional}</span>}
+      </label>
+      <input
+        id={name}
+        name={name}
+        type={name === "email" ? "email" : "text"}
+        autoComplete={autoComplete}
+        maxLength={256}
+        required={name !== "line2"}
+        value={fields[name] ?? ""}
+        {...invalid(name)}
+        onChange={({ target }) => setFields({ ...fields, [name]: target.value })}
+      />
+      {problemText(name, name === "email" ? t.emailInvalid : t.fieldMissing)}
+    </div>
+  );
   const warning =
     saving === "unanswered" ? t.saveUnanswered : saving === "refused" ? t.saveRefused : notice;
 
@@ -310,33 +341,19 @@ export function BasketForm({
           </fieldset>
         )}
 
+        {goods && (
+          <fieldset disabled={!hydrated} className="mt-10 min-w-0">
+            <legend className="text-2xl font-bold tracking-[-0.03em]">{t.contact}</legend>
+            <p className="mt-1 mb-5">{t.contactHint}</p>
+            <div className="grid max-w-[30rem] gap-5">{contactInputs.map(input)}</div>
+          </fieldset>
+        )}
+
         {posted && (
           <fieldset disabled={!hydrated} className="mt-10 min-w-0">
             <legend className="text-2xl font-bold tracking-[-0.03em]">{t.address}</legend>
             <p className="mt-1 mb-5">{t.addressHint}</p>
-            <div className="grid max-w-[30rem] gap-5">
-              {addressInputs.map(({ name, autoComplete }) => (
-                <div key={name}>
-                  <label htmlFor={name} className="mb-2 block font-bold">
-                    {t.fields[name]}
-                    {name === "line2" && (
-                      <span className="ml-2 font-normal text-slate-700">{t.optional}</span>
-                    )}
-                  </label>
-                  <input
-                    id={name}
-                    name={name}
-                    autoComplete={autoComplete}
-                    maxLength={256}
-                    required={name !== "line2"}
-                    value={address[name] ?? ""}
-                    {...invalid(name)}
-                    onChange={({ target }) => setAddress({ ...address, [name]: target.value })}
-                  />
-                  {problemText(name, t.fieldMissing)}
-                </div>
-              ))}
-            </div>
+            <div className="grid max-w-[30rem] gap-5">{addressInputs.map(input)}</div>
           </fieldset>
         )}
       </div>

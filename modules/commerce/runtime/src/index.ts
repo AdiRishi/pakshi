@@ -121,7 +121,7 @@ export default defineModule({
         ? Effect.flatMap(site.call(hook, input), decodeProposal)
         : Effect.succeed(null);
     };
-    const { cart, saveCart, claimCart, prepare } = cartOperations(database, discountFor);
+    const { cart, saveCart, claimCart, prepare, forget } = cartOperations(database, discountFor);
     const staff = staffOperations(database, yield* Payments);
 
     return {
@@ -197,10 +197,19 @@ export default defineModule({
             if (Option.isNone(request)) return { status: "blocked", reason: "invalid" } as const;
             const customerId = user && customers ? yield* customers.resolve(user.id) : null;
             const recipientId = sellsAccess ? customerId : null;
-            return yield* prepare({ ...request.value, buyer, customerId, recipientId });
+            return yield* prepare({ ...request.value, buyer, customerId, recipientId, user });
           }),
         ),
       },
+      schedules: [
+        {
+          name: "delete-old-baskets",
+          cron: "0 3 * * *",
+          timeZone: "UTC",
+          runInPreviews: true,
+          run: () => forget,
+        },
+      ],
       staff: {
         overview: staffOperation({
           permission: "manage",
