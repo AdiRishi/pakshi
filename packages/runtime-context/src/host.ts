@@ -1,12 +1,15 @@
 import {
   FileError,
+  ImageError,
   InvalidRelease,
   type Environment,
   type Files,
+  type Images,
   type Limiter,
   type Secrets,
 } from "@pakshi/runtime";
 import { settingPrefix } from "@repo/protocol";
+import { untilt, withoutMetadata } from "@repo/static-image";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -26,6 +29,35 @@ export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
     put: (key, body) => Effect.asVoid(attempt(() => bucket.put(path(key), body))),
     get: (key) => attempt(() => bucket.get(path(key))),
     delete: (keys) => attempt(() => bucket.delete(keys.map(path))),
+  };
+}
+
+/** Cloudflare's codes for a used-up plan, and for an image in a format it cannot read. */
+const overQuota = 9422;
+const unreadable = [9520, 9523];
+
+export function images(binding: Pick<ImagesBinding, "input">): Images["Service"] {
+  return {
+    resize: (image, { width }) =>
+      Effect.tryPromise({
+        try: async () => {
+          // Cloudflare's documentation does not say whether it turns a photo by itself.
+          const { bytes, turn } = untilt(image);
+          const copy = await binding
+            .input(new Blob([bytes]).stream())
+            .transform({ ...turn, width, fit: "scale-down" })
+            .output({ format: "image/webp" });
+          return withoutMetadata(new Uint8Array(await copy.response().arrayBuffer()));
+        },
+        catch: (error) => {
+          const code = error instanceof Error && "code" in error ? Number(error.code) : 0;
+          return new ImageError({
+            message: error instanceof Error ? error.message : "Cloudflare Images failed.",
+            reason:
+              code === overQuota ? "quota" : unreadable.includes(code) ? "unreadable" : "failed",
+          });
+        },
+      }),
   };
 }
 

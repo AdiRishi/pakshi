@@ -117,7 +117,7 @@ Each question accepts one file up to 8 MiB. A form can have eight file questions
 
 Use the visitor's guest credential for both requests. Send the raw file body in the upload request. A custom site can pass the incoming request to its SDK without parsing multipart data.
 
-```ts
+```ts check
 const result = await site.forms.upload("group-enquiry", {
   revision: displayedRevision,
   question: "waiver",

@@ -42,6 +42,8 @@ export class Invocation extends Context.Service<
     readonly after: (work: Effect.Effect<void>) => void;
     /** Calls the Site Worker of the release this request belongs to. */
     readonly callSite: ((handler: string, input: Json) => Promise<Json>) | null;
+    /** Asks the host whether a staff member holds a permission, such as "forms.publish". */
+    readonly allows: ((member: string, permission: string) => Promise<boolean>) | null;
   }
 >()("runtime/Invocation") {}
 

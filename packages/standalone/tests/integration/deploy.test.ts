@@ -378,40 +378,17 @@ await test("every site gets a private bucket for its modules and one timer", asy
   const stage = host.stageRuntime;
   host.stageRuntime = async (auth, runtime) => {
     assert.equal(runtime.filesBucketName, "walks-files");
-    assert.equal(runtime.mediaBucketName, "walks-images");
     return stage(auth, runtime);
   };
   await deploy(publish(save("library")), host);
   assert.deepEqual(schedules, ["* * * * *"]);
 });
 
-await test("a content-only site schedules publication and refuses an incompatible locale change", async (context) => {
-  const { host, active } = cloud(context);
-  const content = {
-    id: "content",
-    locales: ["en", "fr"],
-    defaultLocale: "en",
-    collections: {
-      walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
-    },
-  } as const;
-  const first = save("calendar", { content });
-  let schedules: readonly string[] | undefined;
-  host.configureWorker = async (_auth, worker) => {
-    if (worker.name === "walks-runtime") schedules = worker.schedules;
-  };
-  const initial = await deploy(publish(first), host);
-  assert.deepEqual(schedules, ["* * * * *"]);
-  const changed = sealBuild({ ...first, config: { content: { ...content, defaultLocale: "fr" } } });
-  await assert.rejects(deploy(publish(changed), host), /needs different modules/u);
-  assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
-});
-
 await test("an incompatible build leaves the live site and Runtime untouched", async (context) => {
   const { host, active } = cloud(context);
   const first = save("map");
   const initial = await deploy(publish(first), host);
-  const changed = sealBuild({ ...first, config: { ...first.config, auth: { id: "auth" } } });
+  const changed = sealBuild({ ...first, config: enquiries });
   await assert.rejects(deploy(publish(changed), host), /needs different modules/u);
   assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
   assert.equal(active.get(target.name + "-runtime")?.versionId, initial.runtimeVersion);

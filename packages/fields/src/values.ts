@@ -6,11 +6,16 @@ import * as Schema from "effect/Schema";
 import { richTextProblem } from "./rich-text.ts";
 import type { Field, Fields, ListItem, Value, Values } from "./types.ts";
 
-const isGroup = Schema.is(Schema.JsonObject);
-const decodeBlocks = Schema.decodeUnknownOption(
-  Schema.Array(Schema.Struct({ type: Schema.NonEmptyString, data: Schema.JsonObject })),
-  { onExcessProperty: "error" },
-);
+export const isGroup = Schema.is(Schema.JsonObject);
+const Block = Schema.Struct({
+  id: Schema.optionalKey(Schema.NonEmptyString),
+  type: Schema.NonEmptyString,
+  data: Schema.JsonObject,
+});
+export type Block = typeof Block.Type;
+const decodeBlocks = Schema.decodeUnknownOption(Schema.Array(Block), { onExcessProperty: "error" });
+/** Reads the value of a `blocks` field that has been checked before. */
+export const blocksIn = Schema.decodeUnknownSync(Schema.Array(Block));
 const identifier = Schema.NonEmptyString.check(Schema.isTrimmed());
 const isId = Schema.is(identifier);
 const isIdList = Schema.is(Schema.Array(identifier).check(Schema.isUnique()));

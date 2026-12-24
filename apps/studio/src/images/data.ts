@@ -1,4 +1,4 @@
-import { StaffError, type MediaAsset, type MediaPage } from "@pakshi/staff";
+import type { MediaAsset, MediaPage, MediaSize } from "@pakshi/staff";
 import {
   keepPreviousData,
   queryOptions,
@@ -14,12 +14,11 @@ const listKey = ["images", "list"] as const;
 export const imageQuery = (id: string) =>
   queryOptions({
     queryKey: ["images", "image", id],
-    queryFn: () =>
-      api.media.get(id).catch((error: Error) => {
-        if (error instanceof StaffError && error.status === 404) return null;
-        throw error;
-      }),
+    queryFn: () => api.media("get", { id }),
   });
+
+export const imageUrl = (id: string, size: MediaSize | "original") =>
+  api.moduleUrl("media", "file", { id, size });
 
 export interface ImageFilter {
   q?: string | undefined;
@@ -32,7 +31,7 @@ export function useImages({ q, folder, archived }: ImageFilter) {
   return useInfiniteQuery({
     queryKey: [...listKey, { q, folder, archived }],
     queryFn: ({ pageParam }) =>
-      api.media.list({
+      api.media("list", {
         ...(q && { q }),
         ...(folder !== undefined && { folder }),
         ...(archived && { archived }),

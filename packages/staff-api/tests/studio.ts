@@ -46,8 +46,6 @@ export function staff(shop: Shop, bindings = runtime) {
         find: () => null,
         run: () => Effect.die("No operation was found."),
       },
-      content: undefined,
-      media: undefined,
       workflows: undefined,
       initialize: Effect.succeed("walks"),
       handleSchema: async () => new Response(null, { status: 404 }),

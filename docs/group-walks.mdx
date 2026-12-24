@@ -21,7 +21,7 @@ The agent installs `@pakshi/forms` and registers Forms alongside Content. The ne
 export default defineSite({
 	collections: { walks },
 	modules: {
-		content: content(),
+		content: content({ locales: ["en"], defaultLocale: "en" }),
 		forms: forms({ definitions: { "group-enquiry": groupEnquiry } }),
 	},
 })
@@ -29,7 +29,7 @@ export default defineSite({
 
 The [form definition](/capabilities/forms#declare-the-form) supplies the first questions and lists the controls the page can render. A visitor enters an email address, a group size of five, and a preferred date. The site's server function sends the answers with the revision the visitor saw.
 
-```ts title="Submit a group enquiry"
+```ts title="Submit a group enquiry" check
 const result = await site.forms.submit("group-enquiry", {
 	revision: displayedRevision,
 	idempotencyKey: submissionKey,
@@ -92,7 +92,7 @@ A visitor requests five places and proposes Tuesday or Friday. The site's server
 
 When the visitor returns, **My bookings** shows the pending request. The club's code can read every booking, so it decides who sees each one. It takes the user ID from the session, and visitors cannot request a different group's bookings by changing the URL.
 
-```ts title="Load the group's bookings"
+```ts title="Load the group's bookings" check
 const user = await site.auth.requireUser()
 const { items } = await site.data.bookings.list({
 	where: { requestedBy: user.id },

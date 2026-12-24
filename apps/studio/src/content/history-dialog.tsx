@@ -12,7 +12,8 @@ import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { FieldChanges } from "./changes.tsx";
 import { historyQuery } from "./data.ts";
-import { decode, sameInputs } from "./inputs.ts";
+import { fieldLabel } from "./entries.ts";
+import { decode, readRejections, sameInputs } from "./inputs.ts";
 import type { EntryEditor } from "./use-entry-editor.ts";
 
 interface HistoryDialogProps {
@@ -70,6 +71,7 @@ function useActorName() {
   const { data: team } = useQuery({ ...teamQuery, enabled: can(session, "team.manage") });
   return (actor: string) => {
     if (actor === session.id) return t("content.history.you");
+    if (actor === "site") return t("content.history.site");
     return team?.members.find(({ id }) => id === actor)?.name ?? t("content.history.colleague");
   };
 }
@@ -97,7 +99,7 @@ function Version({
   const uiLocale = useLocale();
   const session = useSession();
   const actorName = useActorName();
-  const { id, action, actor, createdAt, data } = revision;
+  const { id, action, actor, createdAt, data, problems } = revision;
   const inputs = decode(fields, data);
   const current = sameInputs(inputs, editor.inputs);
 
@@ -118,6 +120,21 @@ function Version({
       </button>
       {expanded && (
         <div id={`version-${id}`} className="grid gap-3 px-3 pb-4">
+          {problems && (
+            <div className="text-beak-ink">
+              <p className="text-pretty">{t("content.history.unfit")}</p>
+              <ul className="mt-1 list-disc pl-5">
+                {[...readRejections(problems)].map(([path, problem]) => {
+                  const [name = path] = path.split(".");
+                  return (
+                    <li key={path}>
+                      {fieldLabel(name, fields[name])}: {t(`content.problem.${problem}`)}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
           {current ? (
             <p className="text-muted">{t("content.history.same")}</p>
           ) : (

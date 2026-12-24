@@ -1,5 +1,6 @@
 import { globSync } from "node:fs";
 
+import type { ContentOptions } from "@repo/content-contract";
 import type { DataOptions } from "@repo/data-contract";
 import type { FormsOptions } from "@repo/forms-contract";
 
@@ -227,6 +228,38 @@ export const bookingsGuide = `Take bookings
   Declare an index for each lookup a page or staff repeat, such as ["startsAt"] or
   ["dentist", "startsAt"]. Queries still work without one.`;
 
+export function contentGuide(
+  client: string,
+  { locales, defaultLocale, collections }: ContentOptions,
+) {
+  const guides = Object.entries(collections).map(([name, { fields }]) => {
+    const collection = `${client}[${JSON.stringify(name)}]`;
+    return `  const page = await ${collection}.list({ locale: ${JSON.stringify(defaultLocale)} })
+  const entry = await ${collection}.get(id)
+  Fields: ${Object.keys(fields).join(", ")}`;
+  });
+  return `Content · ${locales.join(", ")} (default ${defaultLocale})
+${guides.join("\n")}
+  list and get only return what is published. Staff edit and publish drafts in Studio.
+  Site code can also write drafts, for an import or to fill in a new field.
+  const result = await collection.drafts.update(id, { version, changes })
+  Handle saved, invalid, conflict and missing. Pass the version of the draft you read.
+  Never show a draft to visitors. Only staff publish and withdraw, one entry at a time in Studio.
+  delete(id, { version }) works for an entry that is not live or scheduled and that nothing
+  refers to.`;
+}
+
+export function mediaGuide(client: string) {
+  return `Media
+  const images = await ${client}.getMany(ids)
+  const response = await ${client}.read(id, "small", request)
+  Serve that response at an address of your own, such as /__pakshi/media/<id>/small, from
+  src/worker.ts. An image has variants with a size and a width for srcset.
+  In src/preview.tsx, draft.previewImages[id] has src and alt for an image in the draft.
+  Its Content-Security-Policy needs img-src data:.
+  Visitors can only read an image while a published entry shows it. Originals stay private.`;
+}
+
 export const callbacksGuide = `Staff actions, jobs and discounts
   Import { action, defineDiscount, defineSite, on, schedule } from "pakshi" in pakshi.config.ts.
   Give defineSite a second argument with the code Pakshi may run.
@@ -274,5 +307,7 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --owner "$OWNER_EMAIL"
   Use --simulate-email only for a dedicated test site. Keep the owner invitation private.
   Store .pakshi/builds and .pakshi/deployments together in private persistent storage.
-  You can add collections and optional fields.
-  Keep the installed modules, locales and provider settings unchanged.`;
+  You can add collections, optional fields and languages. A release is refused if entries still
+  use the language or field it takes away, and the message says what to do first.
+  Run pakshi upgrade before you publish a site with another module.
+  Keep offers, tax rates and provider settings unchanged.`;

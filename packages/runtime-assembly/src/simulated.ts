@@ -45,10 +45,9 @@ export function simulatedWorker(
     env: {
       DB: { type: "d1", id: "site" },
       JOBS: { type: "queue", name: jobQueue },
-      ...(config.content && { BACKFILL_LOADER: { type: "worker-loader" } }),
       ...(site && { SITE: { type: "worker", worker: site } }),
-      ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
       FILES: { type: "r2", name: "files" },
+      IMAGES: { type: "images" },
       LIMITER: { type: "rate-limit", namespace: "limits", simple: { limit: 20, period: 60 } },
       ...(config.payments && {
         PAYMENT_URL: { type: "text", value: settings.paymentUrl ?? "http://127.0.0.1/" },

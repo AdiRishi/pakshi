@@ -547,6 +547,7 @@ export const en = {
       unique: "Another live entry already uses this value.",
       reference: "This refers to an entry that no longer exists.",
       media: "This image no longer exists. Choose another.",
+      readOnly: "The website's own code sets this value, so you can't change it here.",
       other: "The server rejected this value.",
     },
     problems_one: "{{count}} field needs attention",
@@ -560,7 +561,6 @@ export const en = {
       opening: "Opening the preview",
       blocked: "Your browser blocked the preview tab",
       blockedHelp: "Allow pop-ups for Studio, then try again.",
-      unavailable: "This site can't show previews yet",
     },
     publish: {
       title: "Publish “{{entry}}”?",
@@ -588,7 +588,21 @@ export const en = {
       helpIn:
         "Visitors will no longer see this translation, and no other language is shown in its place. Your draft stays here, and you can publish it again.",
     },
+    delete: {
+      action: "Delete entry",
+      title: "Delete “{{entry}}”?",
+      help: "This removes the entry in every language, with its history and any scheduled publication. You can't undo it.",
+      done: "Entry deleted",
+      refused: "“{{entry}}” can't be deleted yet",
+      live: "Visitors can still see this entry. Withdraw it from the site first.",
+      liveIn:
+        "Visitors can still see this entry in {{languages}}. Withdraw it in each language first.",
+      referenced:
+        "These entries still use it, in a draft, a schedule or on the site. Change them first, then try again.",
+      more: "There may be more. Change these, then try again to see the rest.",
+    },
     history: {
+      unfit: "The site cancelled this publication, because the entry no longer fits its fields:",
       title: "History",
       help: "Open a version to compare it with the draft. Restoring one changes the draft, not the live site.",
       compare: "Restoring this version changes the draft like this:",
@@ -597,6 +611,7 @@ export const en = {
       unsaved: "Restoring replaces your unsaved changes.",
       you: "You",
       colleague: "Someone on the team",
+      site: "The website's own code",
       action: {
         save: "Saved",
         publish: "Published",
@@ -647,6 +662,7 @@ export const en = {
     folder: "Folder",
     folderHelp: "Choose a folder or type a new name. Use a slash for a folder inside another.",
     upload: "Upload images",
+    formats: "JPEG, PNG or WebP, up to 8 MB",
     uploadHelp:
       "Alt text describes an image to people who can't see it. You can add or change it later.",
     uploadAction: "Upload",
@@ -659,15 +675,18 @@ export const en = {
     waiting: "Images to upload",
     addMore: "Add more",
     remove: "Remove {{name}}",
-    refused:
-      "The server couldn't use this file. It may be animated or contain more than one picture. Export it as a new JPEG or PNG, then try again.",
-    rejected: {
-      type: "Studio accepts JPEG, PNG and WebP images.",
+    refused: {
+      type: "Studio accepts still JPEG, PNG and WebP images.",
       size: "This file is larger than 8 MB. Save a smaller version.",
-      pixels: "This image has more than 24 million pixels. Save a smaller version.",
-      unreadable: "This file is damaged, so Studio can't open it.",
-      detailed: "This image is too detailed to prepare for the web. Save a smaller version.",
+      pixels:
+        "This image has more than 24 million pixels, or a side longer than 12,000. Save a smaller version.",
+      unreadable: "This file is damaged. Export the image as a new JPEG or PNG.",
+      heic: "This photo is in Apple's HEIC format. Open Studio on the iPhone and upload it from there, and it arrives as a JPEG. For new photos, choose Settings, Camera, Formats, Most Compatible on the iPhone.",
+      quota:
+        "The site has used its image allowance for this month. The person who hosts it can raise the Cloudflare Images plan, and then you can upload this again.",
     },
+    failed:
+      "The site couldn't process this image just now. Try again. If it keeps failing, export the image as a new JPEG or PNG.",
     dimensions: "{{width}} × {{height}} pixels",
     added: "Added {{date}}",
     download: "Download the original",
@@ -1284,6 +1303,7 @@ export const en = {
       unique: "Another record already uses this value.",
       reference: "This refers to a record that no longer exists.",
       media: "This image no longer exists. Choose another.",
+      readOnly: "The website's own code sets this value, so you can't change it here.",
       other: "The site rejected this value.",
     },
   },
@@ -1508,6 +1528,7 @@ export const en = {
       formsPublish: "Publish forms",
       contentEdit: "Edit content",
       contentPublish: "Publish content",
+      mediaBrowse: "See images",
       mediaManage: "Manage images",
       commerceManage: "Manage the store",
       ordersRead: "View orders",
@@ -1524,6 +1545,7 @@ export const en = {
       formsPublish: "Put a saved draft live on the site.",
       contentEdit: "Write entries and translations, and save drafts.",
       contentPublish: "Put entries live, schedule them and withdraw them.",
+      mediaBrowse: "Look through the image library. Editing content includes this.",
       mediaManage: "Upload images, describe them and archive them.",
       commerceManage: "Edit products, stock, prices, taxes, shipping, discounts and gift cards.",
       ordersRead: "Search orders and see customer and delivery details.",

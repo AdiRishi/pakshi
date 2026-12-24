@@ -41,13 +41,13 @@ The agent registers the collection and enables Content. The `publishing` option 
 ```ts pakshi.config.ts
 export default defineSite({
 	collections: { walks },
-	modules: { content: content() },
+	modules: { content: content({ locales: ["en"], defaultLocale: "en" }) },
 })
 ```
 
 The homepage needs the next published walk. In a server function, `site` is the SDK client for the current request.
 
-```ts title="Load the next walk"
+```ts title="Load the next walk" check
 const { items } = await site.content.walks.list({
 	where: { startsAt: { gte: new Date() } },
 	orderBy: { startsAt: "asc" },

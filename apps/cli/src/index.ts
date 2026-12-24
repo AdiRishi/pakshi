@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ContentOptions } from "@repo/content-contract";
 import { DataOptions } from "@repo/data-contract";
 import { FormsOptions } from "@repo/forms-contract";
 import { launch } from "@repo/local-dev";
@@ -24,22 +25,15 @@ import {
   authGuide,
   bookingsGuide,
   callbacksGuide,
+  contentGuide,
   deploymentGuide,
   emailGuide,
   formsGuide,
+  mediaGuide,
   recordsGuide,
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
-import {
-  backfill,
-  build,
-  catalogue,
-  deploy,
-  publish,
-  reconcile,
-  rollback,
-  upgrade,
-} from "./release.js";
+import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
 import { owner, studioAccess } from "./studio.js";
 
 function localSite(options: {
@@ -91,16 +85,15 @@ const dev = Command.make(
           studioAccess(staff, headerFile, options.owner, options.resetPassword),
         );
         yield* Console.log(`Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}`);
-        const [endpoint, description] = modules.includes("content")
-          ? (["/content", "the collection definitions"] as const)
-          : modules.includes("media")
-            ? (["/media", "the media library"] as const)
-            : (["/modules", "enabled modules"] as const);
         yield* Console.log(
-          `Use curl --header "@${headerFile}" "${new URL(endpoint, staff).href}" to read ${description}.`,
+          `Use curl --header "@${headerFile}" "${new URL("/modules", staff).href}" to read enabled modules.`,
         );
         const post = (path: string, input: string) =>
           `curl --header "@${headerFile}" --json '${input}' "${new URL(path, staff).href}"`;
+        if (modules.includes("content"))
+          yield* Console.log(`Read the collections with ${post("/api/content/config", "null")}.`);
+        if (modules.includes("media"))
+          yield* Console.log(`Read the image library with ${post("/api/media/list", "{}")}.`);
         if (modules.includes("forms"))
           yield* Console.log(`Read the inbox with ${post("/api/forms/inbox", "{}")}.`);
         if (modules.includes("email"))
@@ -135,6 +128,7 @@ const check = Command.make("check", {}, () =>
   ),
 ).pipe(Command.withDescription("Build, typecheck and test the site with a disposable Runtime"));
 
+const decodeContent = Schema.decodeUnknownSync(ContentOptions);
 const decodeData = Schema.decodeUnknownSync(DataOptions);
 const decodeForms = Schema.decodeUnknownSync(FormsOptions);
 
@@ -154,6 +148,10 @@ const docs = Command.make("docs", {}, () =>
           yield* Console.log(formsGuide(operation, decodeForms(module.options)));
         } else if (module.id === "email") {
           yield* Console.log(emailGuide(operation));
+        } else if (module.id === "content") {
+          yield* Console.log(contentGuide(operation, decodeContent(module.options)));
+        } else if (module.id === "media") {
+          yield* Console.log(mediaGuide(operation));
         } else yield* Console.log(`${operation} · ${module.runtime}`);
         continue;
       }
@@ -222,34 +220,6 @@ const docs = Command.make("docs", {}, () =>
   To stop renewals, use ${operation}.cancelAtPeriodEnd(agreementId).`);
         continue;
       }
-      if (module.id === "media") {
-        yield* Console.log(
-          [
-            "Media",
-            `  const images = await ${operation}.getMany(ids)`,
-            `  const response = await ${operation}.read(id, "small")`,
-            "  Public reads require a published reference. Originals stay private.",
-          ].join("\n"),
-        );
-        continue;
-      }
-      if (module.id === "content") {
-        yield* Console.log(
-          `Content · ${module.locales.join(", ")} (default ${module.defaultLocale})`,
-        );
-        for (const [id, collection] of Object.entries(module.collections)) {
-          const client = `${operation}[${JSON.stringify(id)}]`;
-          yield* Console.log(
-            [
-              `  const page = await ${client}.list({ locale: ${JSON.stringify(module.defaultLocale)} })`,
-              `  const entry = await ${client}.get(id)`,
-              `  Fields: ${Object.keys(collection.fields).join(", ")}`,
-              "  Public reads only return published entries. Use Studio to edit and publish drafts.",
-            ].join("\n"),
-          );
-        }
-        continue;
-      }
     }
     if (!runtime.auth) yield* Console.log(addAuthGuide());
     if (!runtime.modules?.some(({ id }) => id === "email")) yield* Console.log(addEmailGuide);
@@ -273,7 +243,6 @@ Command.make("pakshi").pipe(
     deploy,
     publish,
     upgrade,
-    backfill,
     rollback,
     reconcile,
     resetPassword,

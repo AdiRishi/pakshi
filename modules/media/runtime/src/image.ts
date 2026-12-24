@@ -1,25 +1,47 @@
-import type { MediaUpload } from "@repo/media-contract/site";
+import { Images } from "@pakshi/runtime";
+import type { MediaSize, MediaUploaded } from "@repo/media-contract";
 import { inspectImage, InvalidMedia } from "@repo/static-image";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-export { InvalidMedia } from "@repo/static-image";
+type Reason = Extract<MediaUploaded, { status: "refused" }>["reason"];
+export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(
+  "Refused",
+  { reason: Schema.Literals(["type", "heic", "size", "pixels", "unreadable", "quota"]) },
+) {}
+const refused = (reason: Reason) => new Refused({ reason });
 
-export async function validateImages(input: MediaUpload) {
-  const original = inspectImage(await input.original.arrayBuffer(), true);
-  const needsLarge = original.width > 640;
-  if (Boolean(input.large) !== needsLarge) {
-    throw new InvalidMedia("Unexpected set of image sizes.");
-  }
-  async function variant(file: File, limit: number) {
-    const image = inspectImage(await file.arrayBuffer(), false);
-    const width = Math.min(limit, original.width);
-    const height = Math.max(1, Math.round((width * original.height) / original.width));
-    if (image.width !== width || image.height !== height) {
-      throw new InvalidMedia("The resized image has incorrect dimensions.");
-    }
-    return image;
-  }
-  const small = await variant(input.small, 640);
-  return input.large
-    ? { original, small, large: await variant(input.large, 1280) }
-    : { original, small };
-}
+const mostBytes = 8 * 1024 * 1024;
+/** Cloudflare Images accepts no longer side than this. */
+const longestSide = 12_000;
+const widths = { small: 640, large: 1280 } as const satisfies Record<MediaSize, number>;
+
+const inspect = (bytes: ArrayBuffer, original: boolean) =>
+  Effect.try({
+    try: () => inspectImage(bytes, original),
+    catch: (error) => refused(error instanceof InvalidMedia ? error.reason : "unreadable"),
+  });
+
+/** Checks an original and makes the copies that pages show, before anything is stored. */
+export const prepareImage = Effect.fnUntraced(function* (images: Images["Service"], file: File) {
+  if (file.size > mostBytes) return yield* refused("size");
+  const body = yield* Effect.promise(() => file.arrayBuffer());
+  const bytes = new Uint8Array(body);
+  const original = yield* inspect(body, true);
+  if (Math.max(original.width, original.height) > longestSide) return yield* refused("pixels");
+  const wanted: MediaSize[] = original.width > widths.small ? ["small", "large"] : ["small"];
+  const copies = yield* Effect.forEach(
+    wanted,
+    (size) =>
+      Effect.gen(function* () {
+        const copy = yield* images.resize(bytes, { width: widths[size] }).pipe(
+          // Any other failure can pass, so staff see that the upload failed and can repeat it.
+          Effect.mapError((error) => (error.reason === "failed" ? error : refused(error.reason))),
+        );
+        const { width, height } = yield* inspect(new Uint8Array(copy).buffer, false);
+        return { size, bytes: copy, width, height };
+      }),
+    { concurrency: "unbounded" },
+  );
+  return { bytes, original, copies };
+});

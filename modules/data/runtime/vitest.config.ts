@@ -6,5 +6,6 @@ export default workerTests({
     compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["DB"],
     r2Buckets: ["FILES"],
+    images: { binding: "IMAGES" },
   },
 });

@@ -39,7 +39,7 @@ function deliveries(installed: 0 | 1, channel: "notification" | "webhook") {
 
 export async function inspectDeployment(options: Inspection) {
   const { build, reference, send = fetch } = options;
-  const { content, media } = build.config;
+  const installed = new Set(build.config.modules?.map(({ id }) => id));
   const reported = reference !== undefined && supportReference.test(reference);
   if (reference !== undefined && !reported && !z.uuidv4().safeParse(reference).success) {
     throw new Error("Provide a valid form receipt, checkout ID or support reference.");
@@ -87,8 +87,8 @@ export async function inspectDeployment(options: Inspection) {
       ${email.failed} AS failedEmails,
       ${webhooks.pending} AS pendingWebhooks,
       ${webhooks.failed} AS failedWebhooks,
-      ${content ? "(SELECT count(*) FROM content_schedule WHERE due<=input.now)" : "NULL"} AS dueSchedules,
-      ${media ? stale : "NULL"} AS staleUploads,
+      ${installed.has("content") ? "(SELECT count(*) FROM content_schedules WHERE due_at<=input.now)" : "NULL"} AS dueSchedules,
+      ${installed.has("media") ? stale : "NULL"} AS staleUploads,
       coalesce(${accepted}, ${erased}, 'unknown') AS submission,
       ${email.status} AS delivery,
       ${webhooks.status} AS webhook

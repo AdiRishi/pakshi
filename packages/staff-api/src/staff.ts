@@ -1,5 +1,3 @@
-import type { makeContent } from "@pakshi/content-runtime";
-import type { makeMedia } from "@pakshi/media-runtime";
 import type { InvocationServices, StaffMember, StaffRequest } from "@pakshi/runtime";
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { isModuleOperation, requestGrants, type ModulePermission } from "@repo/permissions";
@@ -9,12 +7,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { routeContent } from "./content.ts";
-import { routeMedia } from "./media.ts";
 import { routeShop, type ShopServices } from "./shop.ts";
 
 export interface StaffBindings {
-  readonly SITE_ORIGIN?: string;
   readonly DB: D1Database;
   readonly STAFF_TOKEN?: string;
   readonly STAFF_SECRET?: string;
@@ -61,14 +56,12 @@ export interface StaffServices extends ShopServices {
   readonly workflows:
     | { handle(request: Request, operator: boolean): Promise<Response> }
     | undefined;
-  /** Prepares, switches and backfills releases for the deployment host. */
+  /** Prepares and switches releases for the deployment host. */
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; subject: string; text: string }[] }>)
     | undefined;
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
-  readonly content: ReturnType<typeof makeContent> | undefined;
-  readonly media: ReturnType<typeof makeMedia> | undefined;
 }
 
 /** Whether the operator sent this, from outside a browser. */
@@ -180,8 +173,7 @@ const route = Effect.fnUntraced(function* (
   env: StaffBindings,
   actor: Actor | "operator",
 ) {
-  const { config, operations, initialize, content, media, testCodes, handleSchema, workflows } =
-    services;
+  const { config, operations, initialize, testCodes, handleSchema, workflows } = services;
   const { method } = request;
   const { pathname } = new URL(request.url);
   const [, resource] = pathname.split("/");
@@ -209,18 +201,6 @@ const route = Effect.fnUntraced(function* (
       onFailure: (error) => new Response(error.message, { status: 400 }),
     });
   }
-  if (
-    pathname === "/preview-release" &&
-    method === "POST" &&
-    actor === "operator" &&
-    env.STAFF_PROJECT &&
-    content
-  ) {
-    const release = request.headers.get("X-Pakshi-Release");
-    if (!release) return new Response("Missing release", { status: 400 });
-    yield* Effect.promise(() => content.setPreviewRelease(release));
-    return new Response(release);
-  }
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
@@ -235,19 +215,6 @@ const route = Effect.fnUntraced(function* (
       return new Response("Forbidden", { status: 403 });
     }
     return yield* routeShop(request, services);
-  }
-  if (media && (pathname === "/media" || pathname.startsWith("/media/"))) {
-    return yield* Effect.promise(() => routeMedia(request, media));
-  }
-  if (pathname === "/content" && method === "GET") return Response.json(config.content ?? null);
-  if (pathname.startsWith("/content/") && content && config.content) {
-    return yield* routeContent({
-      request,
-      config: config.content,
-      content,
-      actor: actor === "operator" ? actor : actor.id,
-      siteOrigin: env.SITE_ORIGIN,
-    });
   }
   return notFound();
 });

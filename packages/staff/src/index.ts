@@ -1,10 +1,11 @@
 import type * as Commerce from "@repo/commerce-contract/site";
-import type * as Content from "@repo/content-contract/site";
+import type { ModuleOperations as ContentOperations } from "@repo/content-contract/staff";
 import type { ModuleOperations as DataOperations } from "@repo/data-contract/staff";
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
 import type { ModuleOperations as FormsOperations } from "@repo/forms-contract/staff";
-import type * as Media from "@repo/media-contract/site";
+import type { MediaUpload, MediaUploaded } from "@repo/media-contract/site";
+import type { ModuleOperations as MediaOperations } from "@repo/media-contract/staff";
 import type * as Orders from "@repo/orders-contract/site";
 import type { Invitation, Member, Session } from "@repo/permissions";
 import type { Json } from "@repo/protocol";
@@ -194,7 +195,8 @@ export type RefundResult =
   | { readonly status: "pending" | "succeeded" | "failed"; readonly refunded: number };
 
 export type {
-  ContentConfig,
+  Deletion,
+  StaffConfig as ContentConfig,
   Field,
   Fields,
   Collection,
@@ -209,18 +211,7 @@ export type {
   Draft as ContentDraft,
 } from "@repo/content-contract/site";
 
-interface EditorFields {
-  /** Every top-level field shown by the editor, including blank fields. */
-  readonly fields: readonly string[];
-}
-
-export type ContentWrite = Content.Write & EditorFields;
-export type Decision = Content.Decision & EditorFields;
-export type Schedule = Content.Schedule & EditorFields;
-export type Restore = Content.Restore & EditorFields;
-
 export type {
-  MediaConfig,
   MediaSize,
   MediaVariant,
   MediaView,
@@ -228,7 +219,9 @@ export type {
   MediaQuery,
   MediaPage,
   MediaUpdate,
+  MediaUpdated,
   MediaUpload,
+  MediaUploaded,
 } from "@repo/media-contract/site";
 
 export {
@@ -279,9 +272,6 @@ type StaffInput =
   | AcceptInvitation
   | Invite
   | Pick<Invite, "permissions">
-  | Content.Write
-  | Content.Decision
-  | Media.MediaUpdate
   | Commerce.SaveProduct
   | Commerce.SaveVariant
   | Commerce.SavePrice
@@ -300,8 +290,7 @@ type StaffInput =
   | Pick<StaffPayment, "checkoutId">
   | RefundInput
   | WorkflowStart
-  | WorkflowSignal
-  | FormData;
+  | WorkflowSignal;
 
 export class StaffError extends Error {
   readonly status: number;
@@ -317,22 +306,10 @@ function segment(id: string) {
   return encodeURIComponent(id);
 }
 
-function contentPath(collection: string, id?: string) {
-  const path = "content/" + segment(collection);
-  return id === undefined ? path : path + "/" + segment(id);
-}
-
-// Older Runtimes reject extra JSON properties but ignore query parameters on POST.
-function editorPath(path: string, fields: readonly string[]) {
-  const params = new URLSearchParams();
-  for (const field of fields) params.append("field", field);
-  return path + "?" + params;
-}
-
-function search(query: Content.DraftQuery | Media.MediaQuery | WorkflowQuery) {
+function search(query: WorkflowQuery) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && (value !== "" || key === "folder")) params.set(key, String(value));
+    if (value !== undefined && value !== "") params.set(key, String(value));
   }
   return params;
 }
@@ -373,6 +350,8 @@ export interface JobSchedule {
 
 type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output };
 type DataModule = { handlers?: { staff: DataOperations } };
+type ContentModule = { handlers?: { staff: ContentOperations } };
+type MediaModule = { handlers?: { staff: MediaOperations } };
 /** An editor changes what it reads, so the results are writable. */
 type FormsModule = {
   handlers?: {
@@ -409,12 +388,8 @@ export function createStaffClient(base: URL) {
       redirect: "error",
       cache: "no-store",
       method,
-      ...(body instanceof FormData
-        ? { body }
-        : {
-            headers: { "Content-Type": "application/json" },
-            body: body ? JSON.stringify(body) : null,
-          }),
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : null,
     });
     if (!response.ok) throw new StaffError(response.status);
     return response;
@@ -439,20 +414,6 @@ export function createStaffClient(base: URL) {
       if (!response.ok) throw new StaffError(response.status);
       return response.json();
     };
-  }
-
-  function decide<T = Content.Change>(
-    collection: string,
-    action: string,
-    { id, locale, version, fields }: Decision,
-    extra?: Pick<Content.Schedule, "at"> | Pick<Content.Restore, "revision">,
-  ) {
-    return request<T>(editorPath(contentPath(collection, id) + "/" + action, fields), "POST", {
-      id,
-      locale,
-      version,
-      ...extra,
-    });
   }
 
   return {
@@ -532,6 +493,23 @@ export function createStaffClient(base: URL) {
       return url.href;
     },
     data: callModule<DataModule>("data"),
+    content: callModule<ContentModule>("content"),
+    media: callModule<MediaModule>("media"),
+    async uploadImage({ original, alt, folder }: MediaUpload): Promise<MediaUploaded> {
+      const body = new FormData();
+      body.set("original", original);
+      body.set("alt", alt);
+      body.set("folder", folder);
+      const response = await fetch(new URL("api/media/upload", base), {
+        method: "POST",
+        credentials: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+        body,
+      });
+      if (!response.ok) throw new StaffError(response.status);
+      return response.json();
+    },
     forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),
     workflows: {
@@ -551,78 +529,6 @@ export function createStaffClient(base: URL) {
           type,
           payload,
         });
-      },
-    },
-    media: {
-      list(query: Media.MediaQuery = {}) {
-        return request<Media.MediaPage>("media?" + search(query));
-      },
-      get(id: string) {
-        return request<Media.MediaAsset | null>("media/" + segment(id));
-      },
-      upload({ original, small, large, alt, folder }: Media.MediaUpload) {
-        const form = new FormData();
-        form.set("original", original);
-        form.set("small", small);
-        if (large) form.set("large", large);
-        form.set("alt", alt);
-        form.set("folder", folder);
-        return request<Media.MediaAsset>("media", "POST", form);
-      },
-      update(id: string, { version, alt, folder, archived }: Media.MediaUpdate) {
-        return request<Media.MediaAsset>("media/" + segment(id), "PUT", {
-          version,
-          alt,
-          folder,
-          archived,
-        });
-      },
-      url(id: string, size: Media.MediaSize | "original") {
-        return new URL("media/" + segment(id) + "/" + segment(size), base).href;
-      },
-    },
-    content: {
-      config() {
-        return request<Content.ContentConfig | null>("content");
-      },
-      drafts(collection: string, query: Content.DraftQuery) {
-        return request<Content.DraftPage>(contentPath(collection) + "?" + search(query));
-      },
-      draft(collection: string, id: string, locale: string) {
-        return request<Content.Draft | null>(
-          contentPath(collection, id) + "?" + search({ locale }),
-        );
-      },
-      history(collection: string, id: string, locale: string) {
-        return request<Content.Revision[]>(
-          contentPath(collection, id) + "/history?" + search({ locale }),
-        );
-      },
-      save(collection: string, { id, locale, version, data, fields }: ContentWrite) {
-        return request<Content.Change>(editorPath(contentPath(collection), fields), "POST", {
-          ...(id !== undefined && { id }),
-          ...(version !== undefined && { version }),
-          locale,
-          data,
-        });
-      },
-      publish(collection: string, input: Decision) {
-        return decide(collection, "publish", input);
-      },
-      withdraw(collection: string, input: Decision) {
-        return decide(collection, "withdraw", input);
-      },
-      schedule(collection: string, input: Schedule) {
-        return decide(collection, "schedule", input, { at: input.at });
-      },
-      cancel(collection: string, input: Decision) {
-        return decide(collection, "cancel", input);
-      },
-      restore(collection: string, input: Restore) {
-        return decide(collection, "restore", input, { revision: input.revision });
-      },
-      preview(collection: string, input: Decision) {
-        return decide<Content.PreviewGrant>(collection, "preview", input);
       },
     },
     async session() {

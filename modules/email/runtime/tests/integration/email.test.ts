@@ -16,6 +16,7 @@ declare global {
       DB: D1Database;
       FILES: R2Bucket;
       LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -77,6 +78,7 @@ async function open({ live = false, secrets = from }: { live?: boolean; secrets?
       db: env.DB,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: { ...secrets },
       queue: {
         send: async (message) => void queued.push(message),

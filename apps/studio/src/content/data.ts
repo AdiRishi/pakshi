@@ -1,4 +1,4 @@
-import type { Collection, ContentConfig, ContentDraft } from "@pakshi/staff";
+import type { ContentConfig, ContentDraft } from "@pakshi/staff";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { createContext, use } from "react";
@@ -14,18 +14,20 @@ export function useConfig() {
   return config;
 }
 
+export type ContentCollection = ContentConfig["collections"][string];
+
 export const collectionKey = (collection: string) => ["content", collection] as const;
 
 export const entryQuery = (collection: string, id: string, locale: string) =>
   queryOptions({
     queryKey: [...collectionKey(collection), "entry", id, locale],
-    queryFn: () => api.content.draft(collection, id, locale),
+    queryFn: () => api.content("get", { collection, id, locale }),
   });
 
 export const historyQuery = (collection: string, id: string, locale: string) =>
   queryOptions({
     queryKey: [...collectionKey(collection), "history", id, locale],
-    queryFn: () => api.content.history(collection, id, locale),
+    queryFn: () => api.content("history", { collection, id, locale }),
   });
 
 /** One save moves the version of every language, so everything else about the collection is stale. */
@@ -39,12 +41,19 @@ export async function rememberDraft(client: QueryClient, draft: ContentDraft) {
   });
 }
 
+export async function forgetEntry(client: QueryClient, collection: string, id: string) {
+  for (const kind of ["entry", "history"])
+    client.removeQueries({ queryKey: [...collectionKey(collection), kind, id] });
+  // Other entries can show the title of the one that is gone.
+  await client.invalidateQueries({ queryKey: ["content"] });
+}
+
 /** The address of an entry nobody has saved. The server never issues it as an ID. */
 export const unsaved = "new";
 
 interface Place {
   collection: string;
-  definition: Collection;
+  definition: ContentCollection;
   locale: string;
 }
 

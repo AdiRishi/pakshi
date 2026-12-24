@@ -3,7 +3,14 @@ import { useRef, useState, type ComponentProps, type DragEvent, type ReactNode }
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
-import { acceptedTypes } from "./prepare.ts";
+
+const accepted = "image/jpeg,image/png,image/webp";
+
+/**
+ * Safari turns a HEIC photo into a JPEG if the site does not ask for HEIC. Other browsers would
+ * hide the photo without a word, so there staff can choose it and read what to do.
+ */
+const choosable = navigator.vendor.startsWith("Apple") ? accepted : accepted + ",.heic,.heif";
 
 interface ChooseFilesProps {
   variant?: ComponentProps<typeof Button>["variant"];
@@ -34,7 +41,7 @@ export function ChooseFiles({
         type="file"
         multiple
         hidden
-        accept={acceptedTypes}
+        accept={choosable}
         onChange={({ target }) => {
           const files = [...(target.files ?? [])];
           // Choosing the same file again must count as a change.

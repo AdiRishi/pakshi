@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  checkCompatibility,
-  issuePasswordReset,
-  prepareRelease,
-  probe,
-  verifyAssets,
-} from "@repo/deploy";
+import { checkCompatibility, issuePasswordReset, prepareRelease, verifyAssets } from "@repo/deploy";
 import {
   attachQueues,
   provisionBuckets,
@@ -85,21 +79,6 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (ledger.state.upgrading?.bindingsOnly) await finishWorkflowBindings(ledger, workers, host);
   const { owner, switching, runtime: installed } = ledger.state;
   const { auth, runtimeName, site, staff, headers } = workers;
-  async function openStudio(build: ReleaseBuild, release: string) {
-    if (build.config.content) {
-      await probe(
-        host.fetch,
-        new URL("/preview-release", staff),
-        {
-          method: "POST",
-          headers: { ...headers, "X-Pakshi-Release": release },
-        },
-        release,
-      );
-    }
-    await workers.transition("confirm");
-  }
-
   const verified =
     settings && installed ? settings.verify(installed, ledger.staffToken) : installed;
   if (switching) {
@@ -107,7 +86,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     if (installed?.id)
       await workers.verify(runtimeName, { id: installed.id, versionId: installed.versionId });
     const activated = await loadBuild(switching.buildId);
-    await openStudio(activated, activated.id + ":" + (ledger.deployment + 1));
+    await workers.transition("confirm");
     if (installed?.workflows)
       await selectWorkflows(
         host,
@@ -179,7 +158,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       source,
       owner,
       databaseId: database.databaseId,
-      ...(await host.provisionBuckets({ accountId, name, stateDirectory }, build.config)),
+      ...(await host.provisionBuckets({ accountId, name, stateDirectory })),
       ...(await host.provisionQueues({ accountId, name, stateDirectory })),
       config: build.config,
       ...runtimeSecrets(build.config, stateDirectory),
@@ -261,7 +240,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (!releases.some((entry) => !entry.unconfirmed)) await host.configureWorker(auth, { name });
   await verifyAssets({ site, build, fetch: host.fetch });
   const confirmed = await workers.confirm(build.id, runId, live, deployedRuntime);
-  await openStudio(build, release);
+  await workers.transition("confirm");
   if (ledger.state.runtime?.workflows)
     await selectWorkflows(host, workers, "activate", build, deployment, deployedRuntime.versionId);
   else if (current?.unconfirmed) await configureRuntime();

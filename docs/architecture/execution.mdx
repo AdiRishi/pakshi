@@ -19,7 +19,9 @@ Suppose the Runtime records a payment and then sends a message to a queue. If th
 
 To close that gap, the Runtime writes the follow-up work into the same database, in the same commit as the payment. The table that holds it is the **outbox**. After the commit, the Runtime hands each saved row to the queue and deletes it once the queue has accepted it. From then on, the queue owns the job, including its retries.
 
-A module chooses between the two with one service. `jobs.send` hands a job straight to the queue. `jobs.save` returns a statement for the batch that commits the change.
+A module chooses between the two with one service. `jobs.send` hands a job straight to the queue. `jobs.save` returns a statement for the batch that commits the change. Pass `{ at }` to run a saved job later. The check that runs every minute sends it, so a restored database still holds what is due. Nothing can recall a job that waits, so its handler checks that the work is still wanted.
+
+Pass `{ key }` when the same work may be saved again, such as an order's ID. Saving again replaces the payload and the time of a job that has not reached the queue yet. If the first one has reached it, both run, and the queue can deliver the older one last. So put the record's ID in the payload, and let the handler read the record as it is now.
 
 ## Follow one delivery
 

@@ -295,7 +295,7 @@ it("requires both a project role and live environment grants before passing a st
   await grant(2, "publisher");
   expect((await send(base + "commerce", other.headers)).status).toBe(403);
   expect((await send(base + "commerce", cli)).status).toBe(403);
-  expect((await send(base + "content", owner)).status).toBe(200);
+  expect((await send(base + "api/content/config", owner)).status).toBe(200);
 });
 
 it("keeps organization membership management separate from project administration", async () => {

@@ -55,6 +55,7 @@ const shop = (host?: Partial<Parameters<typeof startWithVisitors>[0]>) =>
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     RUN_ID: "walks",
     SITE_AUTH_SECRET: crypto.randomUUID(),
     STAFF_TOKEN: "private",

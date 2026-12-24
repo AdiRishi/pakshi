@@ -1,4 +1,4 @@
-import { StaffError, type MediaAsset, type MediaUpload } from "@pakshi/staff";
+import { StaffError, type MediaAsset, type MediaUpload, type MediaUploaded } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,15 +6,27 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 import { refreshImages, rememberImage } from "./data.ts";
-import { prepareImage, type Preparation } from "./prepare.ts";
+
+type Refusal = Extract<MediaUploaded, { status: "refused" }>["reason"];
 
 export interface UploadItem {
   key: string;
-  name: string;
+  file: File;
+  /** Shows the file from this computer while it waits. */
+  preview: string;
   alt: string;
-  preparation: Preparation | undefined;
+  refusal: Refusal | undefined;
   failure: Error | undefined;
 }
+
+const largestFile = 8 * 1024 * 1024;
+
+/** Uploading the same file again would not help. The allowance starts again each month. */
+export const isFinal = ({ refusal }: UploadItem) => refusal !== undefined && refusal !== "quota";
+
+const release = (items: readonly UploadItem[]) => {
+  for (const { preview } of items) URL.revokeObjectURL(preview);
+};
 
 /**
  * Holds the images a person has picked until each one is stored. An image leaves the list once it
@@ -27,9 +39,8 @@ export function useUploads(
   const client = useQueryClient();
   const [items, setItems] = useState<readonly UploadItem[]>([]);
   const [progress, setProgress] = useState<{ key: string; position: number; total: number }>();
-  const preparing = useRef(Promise.resolve());
   const run = useRef(0);
-  const send = useMutation({ mutationFn: (input: MediaUpload) => api.media.upload(input) });
+  const send = useMutation({ mutationFn: (input: MediaUpload) => api.uploadImage(input) });
 
   useEffect(
     () => () => {
@@ -45,52 +56,46 @@ export function useUploads(
   }
 
   function remove(key: string) {
+    release(items.filter((item) => item.key === key));
     setItems((current) => current.filter((item) => item.key !== key));
   }
 
   function add(files: readonly File[]) {
-    const added = files.map((file) => ({ key: crypto.randomUUID(), file }));
-    setItems((current) => [
-      ...current,
-      ...added.map(({ key, file }) => ({
-        key,
-        name: file.name,
-        alt: "",
-        preparation: undefined,
-        failure: undefined,
-      })),
-    ]);
-    // Decoding several large photos at once can exhaust a phone's memory.
-    for (const { key, file } of added) {
-      preparing.current = preparing.current
-        .then(async () => amend(key, { preparation: await prepareImage(file) }))
-        .catch((error) => {
-          amend(key, { preparation: { status: "rejected", reason: "unreadable" } });
-          reportError(error);
-        });
-    }
+    const added = files.map((file): UploadItem => ({
+      key: crypto.randomUUID(),
+      file,
+      preview: URL.createObjectURL(file),
+      alt: "",
+      refusal: file.size > largestFile ? "size" : undefined,
+      failure: undefined,
+    }));
+    setItems((current) => [...current, ...added]);
   }
 
   async function upload(folder: string) {
-    const ready = items.flatMap(({ key, alt, preparation }) =>
-      preparation?.status === "ready" ? { key, alt: alt.trim(), files: preparation.files } : [],
-    );
+    const ready = items.filter((item) => !isFinal(item));
     const current = ++run.current;
     const uploaded: MediaAsset[] = [];
-    for (const [index, { key, alt, files }] of ready.entries()) {
+    for (const [index, { key, alt, file }] of ready.entries()) {
       if (current !== run.current) break;
       setProgress({ key, position: index + 1, total: ready.length });
-      amend(key, { failure: undefined });
+      amend(key, { refusal: undefined, failure: undefined });
       try {
-        const asset = await send.mutateAsync({ ...files, alt, folder });
-        rememberImage(client, asset);
-        uploaded.push(asset);
+        const result = await send.mutateAsync({ original: file, alt: alt.trim(), folder });
+        if (result.status === "refused") {
+          amend(key, { refusal: result.reason });
+          // Every other image would need copies too.
+          if (result.reason === "quota") break;
+          continue;
+        }
+        rememberImage(client, result.image);
+        uploaded.push(result.image);
         remove(key);
       } catch (error) {
         if (!(error instanceof Error)) throw error;
         amend(key, { failure: error });
-        // Only a refusal of this one file leaves the others a chance.
-        if (!isRefusal(error)) break;
+        // Without an answer from the server, the next image would fail as well.
+        if (!(error instanceof StaffError)) break;
       }
     }
     if (uploaded.length) {
@@ -114,13 +119,10 @@ export function useUploads(
     cancel: () => {
       run.current++;
       setProgress(undefined);
+      release(items);
       setItems([]);
     },
   };
 }
 
 export type Uploads = ReturnType<typeof useUploads>;
-
-export function isRefusal(error: Error) {
-  return error instanceof StaffError && (error.status === 400 || error.status === 413);
-}

@@ -37,46 +37,44 @@ async function populate({ site, staff, headerFile }: z.infer<typeof ready>) {
   const header = await readFile(headerFile, "utf8");
   const authorization = header.replace(/^Authorization:\s*/iu, "").trim();
 
-  async function request<T>(path: string, schema: z.ZodType<T>, body?: Values) {
-    const response = await fetch(new URL(path, staff), {
-      method: body ? "POST" : "GET",
+  async function request<T>(operation: string, schema: z.ZodType<T>, input: Values | null) {
+    const response = await fetch(new URL("/api/content/" + operation, staff), {
+      method: "POST",
       headers: { authorization, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(input),
       redirect: "error",
     });
-    if (!response.ok) throw new Error(`Seeding ${path} failed (HTTP ${response.status}).`);
+    if (!response.ok) throw new Error(`Seeding failed at ${operation} (HTTP ${response.status}).`);
     const payload: unknown = await response.json();
     const result = schema.safeParse(payload);
     if (result.success) return result.data;
     const reason = rejected.safeParse(payload).data;
     throw new Error(
-      `Cannot seed ${path}. ${reason ? JSON.stringify(reason) : "Unexpected response."}`,
+      `Seeding failed at ${operation}. ${reason ? JSON.stringify(reason) : "Unexpected response."}`,
     );
   }
 
   const { collections } = await request(
-    "/content",
+    "config",
     z.object({
-      collections: z.record(z.string(), z.object({ fields: z.record(z.string(), z.unknown()) })),
+      collections: z.record(z.string(), z.object({ fieldsVersion: z.string() })),
     }),
+    null,
   );
 
   async function publish(collection: string, english: Values, french?: Values) {
     const definition = collections[collection];
     if (!definition) throw new Error(`Content collection ${collection} is missing.`);
-    const params = new URLSearchParams();
-    for (const field of Object.keys(definition.fields)) params.append("field", field);
-    const path = "/content/" + encodeURIComponent(collection);
+    const shown = { collection, fieldsVersion: definition.fieldsVersion };
     async function write(input: Values) {
-      const { draft } = await request(`${path}?${params}`, saved, input);
-      const action = `${path}/${encodeURIComponent(draft.id)}/publish?${params}`;
-      await request(action, saved, draft);
+      const { draft } = await request("save", saved, { ...shown, ...input });
+      await request("publish", saved, { ...shown, ...draft });
       return draft.id;
     }
 
     const id = await write({ locale: "en", data: english });
     if (french) {
-      const translation = await request(`${path}/${encodeURIComponent(id)}?locale=fr`, decision);
+      const translation = await request("get", decision, { collection, id, locale: "fr" });
       await write({ ...translation, data: { ...english, ...french } });
     }
     return id;

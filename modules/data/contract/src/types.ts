@@ -1,4 +1,6 @@
-import type { Fields, Problems, Value, Values } from "@repo/fields/site";
+import type { Fields, Filters, Problems, UniqueRule, Value, Values } from "@repo/fields/site";
+
+export type { Comparison, Filters, Scalar, UniqueRule } from "@repo/fields/site";
 
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type ActionDefinition = {
@@ -8,14 +10,6 @@ export type ActionDefinition = {
   /** What staff fill in before the action runs. */
   readonly input?: Fields;
 };
-
-export type UniqueRule =
-  | readonly string[]
-  /** Only covers records that match every condition. A select says yes or no for each option. */
-  | {
-      readonly fields: readonly string[];
-      readonly when: Readonly<Record<string, Scalar | Readonly<Record<string, boolean>>>>;
-    };
 
 export type DataCollection = {
   readonly label?: string;
@@ -31,23 +25,6 @@ export type DataOptions = {
   /** Published collections, which records can point at but the Content module stores. */
   readonly published: readonly string[];
 };
-
-export type Scalar = string | number | boolean;
-
-export type Comparison = {
-  readonly gt?: Scalar;
-  readonly gte?: Scalar;
-  readonly lt?: Scalar;
-  readonly lte?: Scalar;
-  readonly in?: readonly Scalar[];
-  /** Text to find anywhere in a text field. Ignores case for the letters A to Z. */
-  readonly contains?: string;
-  /** Finds records without a value. Blank text and an empty list count as empty. */
-  readonly empty?: true;
-};
-
-/** `null` finds records whose value was never set or was cleared. */
-export type Filters = Readonly<Record<string, Scalar | null | Comparison>>;
 
 export type GetInput = {
   readonly collection: string;

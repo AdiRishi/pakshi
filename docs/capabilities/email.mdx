@@ -9,7 +9,7 @@ A dental clinic confirms each visit by email and sends the receptionist a summar
 
 Install `@pakshi/email` and add `email: email()` to `modules` in the site's configuration. Every part of the site's server code can then call `site.email.send`: server functions, jobs, events, staff actions and workflows.
 
-```ts title="Confirm a visit"
+```ts title="Confirm a visit" check
 await site.email.send({
 	to: patient.email,
 	replyTo: "desk@clinic.example",

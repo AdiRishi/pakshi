@@ -2,6 +2,8 @@ import type { Field, Fields, Value, Values } from "./types.js";
 
 type Block<Variants extends Readonly<Record<string, Fields>>, Draft extends boolean> = {
   [Kind in keyof Variants]: {
+    /** Published collections give each block an ID, as Studio does. Send it back when you edit one. */
+    readonly id?: string;
     readonly type: Kind;
     readonly data: DataOf<Variants[Kind], Draft>;
   };

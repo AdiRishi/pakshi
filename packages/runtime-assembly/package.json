@@ -11,9 +11,11 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@pakshi/content-runtime": "workspace:*",
     "@pakshi/data-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",
+    "@pakshi/media-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/bindings": "workspace:*",
     "@repo/jobs": "workspace:*",

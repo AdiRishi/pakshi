@@ -72,6 +72,7 @@ catalog:
   oxlint: 1.98.0
   react-dom: 19.3.1
   react: 19.3.1
+  sharp: 0.35.6
   tailwindcss: 4.3.5
   tsdown: 0.23.11
   tldts: 7.6.10

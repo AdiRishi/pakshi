@@ -86,7 +86,7 @@ export async function runOperator(argv: string[]) {
     name: host.host + "-" + originalRuntime,
   };
   async function verifiedStorage(build: ReleaseBuild, runtime: string) {
-    const storage = await installedStorage(environmentTarget, build.config);
+    const storage = await installedStorage(environmentTarget);
     const runtimeVersion = await verifyRuntimeStorage(auth, {
       ...storage,
       name: runtime,

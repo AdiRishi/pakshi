@@ -11,8 +11,6 @@ The hostname selects the Site Worker. The host controls which Runtime that Worke
 
 The CLI creates the Site Worker, Runtime, and database in the team's Cloudflare account. A private service binding connects the Workers. The staff API gets its own address, separate from the site. The first deployment installs both Workers. Later site releases keep the installed Runtime until the operator [upgrades it](/operations/releases#upgrade-the-standalone-runtime).
 
-A site that uses Content needs the [Workers Paid plan](https://developers.cloudflare.com/workers/platform/pricing/). Its Runtime runs [backfill transforms](/architecture/migrations) in Dynamic Workers, which Cloudflare [doesn't offer on the Free plan](https://developers.cloudflare.com/dynamic-workers/pricing/).
-
 The CLI uses Alchemy to provision Cloudflare resources. Alchemy's shared state store can require an additional management Worker in the account. That record is only used during deployment. The site must keep serving visitors when Alchemy's store is unavailable, and it never needs Pakshi Cloud or Workers for Platforms.
 
 ## Managed hosting

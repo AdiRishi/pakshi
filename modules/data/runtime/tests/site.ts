@@ -11,6 +11,7 @@ declare global {
     interface Env {
       DB: D1Database;
       FILES: R2Bucket;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -37,6 +38,7 @@ export async function open(
       queue: { send: unused, sendBatch: unused },
       files: env.FILES,
       limiter: { limit: unused },
+      images: env.IMAGES,
       secrets: {},
       environment: {
         id: "clinic",

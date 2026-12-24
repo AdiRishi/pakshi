@@ -1,18 +1,15 @@
 import type { CommerceOptions } from "@pakshi/commerce-runtime";
 /**
- * TEMPORARY. Presents auth, content, media and commerce as modules, so the site's
+ * TEMPORARY. Presents auth and commerce as modules, so the site's
  * connection and the release loader have one path. Each port deletes its function here
  * and its settings from @repo/module-plan's builtin.ts. Build nothing new on this file.
  */
-import { makeContent } from "@pakshi/content-runtime";
 import { makeCustomers } from "@pakshi/customers-runtime";
-import { makeMedia } from "@pakshi/media-runtime";
 import { withdrawPaidEvent, type CheckoutPaid, type EnqueuePaid } from "@pakshi/payments-runtime";
 import {
   Caller,
   Database,
   defineModule,
-  Environment,
   Invocation,
   Site,
   Users,
@@ -20,13 +17,10 @@ import {
   type RuntimeModule,
 } from "@pakshi/runtime";
 import { DiscountProposal, type DiscountInput } from "@repo/commerce-contract";
-import { PublishedEntries, Query } from "@repo/content-contract";
 import { expireReports, initializeReports } from "@repo/diagnostics";
-import { MediaId, MediaIds, MediaSize } from "@repo/media-contract";
 import type { BuiltinConfig } from "@repo/module-plan";
 import type { Shop } from "@repo/payments-contract/api";
 import type { ModuleEntry } from "@repo/runtime-context";
-import { prepareCollectionChanges } from "@repo/schema-plan";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -41,10 +35,8 @@ export interface BuiltinBindings extends AuthBindings, ShopBindings {
   readonly MODE?: string;
   readonly STAFF_PROJECT?: string;
   readonly STAFF_ORIGIN?: string;
-  readonly MEDIA?: R2Bucket;
 }
 
-const isMediaIds = Schema.is(MediaIds);
 const readJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
 const none = Schema.Struct({});
 
@@ -67,16 +59,6 @@ const attempt = <A>(run: () => Promise<A>) =>
     try: run,
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
   });
-
-export function mediaService({ DB, MEDIA }: BuiltinBindings, config: BuiltinConfig) {
-  if (!config.media) return;
-  if (!MEDIA) throw new Error("Media requires a private storage binding.");
-  return makeMedia(DB, MEDIA);
-}
-
-export function contentService(env: BuiltinBindings, config: BuiltinConfig) {
-  return config.content && makeContent(env.DB, config.content, mediaService(env, config));
-}
 
 function authModule(env: BuiltinBindings, config: BuiltinConfig) {
   return defineModule({
@@ -107,88 +89,6 @@ function authModule(env: BuiltinBindings, config: BuiltinConfig) {
               const signIn = siteAuth(env, config);
               await signIn?.auth.initialize();
               await signIn?.mailbox?.initialize();
-            }),
-          ),
-      }),
-  });
-}
-
-function contentModule(env: BuiltinBindings, config: BuiltinConfig) {
-  const read = <A>(run: (content: NonNullable<ReturnType<typeof contentService>>) => Promise<A>) =>
-    attempt(async () => {
-      const content = contentService(env, config);
-      if (!content) throw new Error("Content is disabled.");
-      return run(content);
-    });
-  return defineModule({
-    name: "content",
-    options: none,
-    provides: [PublishedEntries],
-    layer: () =>
-      Layer.succeed(PublishedEntries, {
-        known: (collection, ids) => read((content) => content.known(collection, ids)),
-        get: (collection, ids) => read((content) => content.published(collection, ids)),
-        titles: (collection, choice) => read((content) => content.titles(collection, choice)),
-      }),
-    make: Effect.fnUntraced(function* () {
-      const { release } = yield* Environment;
-      return {
-        site: {
-          list: unported(
-            Schema.Struct({ collection: Schema.String, query: Query }),
-            ({ collection, query }) => read((content) => content.list(collection, query)),
-          ),
-          get: unported(
-            Schema.Struct({ collection: Schema.String, id: Schema.NonEmptyString, query: Query }),
-            ({ collection, id, query }) => read((content) => content.get(collection, id, query)),
-          ),
-          preview: unported(
-            Schema.Struct({ token: Schema.String, fallback: Schema.Boolean }),
-            ({ token, fallback }) =>
-              Schema.is(Schema.String.check(Schema.isUUID(4)))(token) &&
-              (release || !env.STAFF_ORIGIN)
-                ? read((content) => content.preview(token, fallback, release ?? ""))
-                : Effect.succeed(null),
-          ),
-        },
-        prepare: () =>
-          attempt(async () => {
-            const plan = contentService(env, config)?.plan;
-            const commit = plan && (await prepareCollectionChanges(env.DB, plan));
-            return commit ? attempt(commit) : Effect.void;
-          }),
-      };
-    }),
-  });
-}
-
-function mediaModule(env: BuiltinBindings, config: BuiltinConfig) {
-  return defineModule({
-    name: "media",
-    options: none,
-    make: () =>
-      Effect.succeed({
-        site: {
-          getMany: unported(Schema.Json, (ids) =>
-            attempt(async () => {
-              if (!isMediaIds(ids)) throw new Error("Invalid media IDs.");
-              return (await mediaService(env, config)?.getMany(ids)) ?? [];
-            }),
-          ),
-        },
-        /** `/<id>/<size>` */
-        http: (request) =>
-          attempt(async () => {
-            const [, id, size] = new URL(request.url).pathname.split("/");
-            const media = mediaService(env, config);
-            return media && Schema.is(MediaId)(id) && Schema.is(MediaSize)(size)
-              ? media.read(id, size)
-              : new Response(null, { status: 404 });
-          }),
-        prepare: () =>
-          Effect.succeed(
-            attempt(async () => {
-              await mediaService(env, config)?.initialize();
             }),
           ),
       }),
@@ -317,8 +217,6 @@ export function builtinModules(
   );
   const modules: RuntimeModule[] = [];
   if (config.auth) modules.push(authModule(env, config));
-  if (config.media) modules.push(mediaModule(env, config));
-  if (config.content) modules.push(contentModule(env, config));
   for (const name of ["payments", "commerce", "orders", "access", "subscriptions"] as const)
     if (config[name]) modules.push(shopModule(name, env, config, announce, variants));
   return modules.map((module) => ({ module, options: {} }));
@@ -328,19 +226,10 @@ export function builtinModules(
 export async function drainBuiltins(
   env: BuiltinBindings,
   config: BuiltinConfig,
-  {
-    shop,
-    canPublish,
-  }: {
-    readonly shop: ReturnType<typeof store>;
-    readonly canPublish: ((actor: string) => Promise<boolean>) | undefined;
-  },
+  shop: ReturnType<typeof store>,
 ) {
-  const content = contentService(env, config);
   await Promise.all([
     shop && Effect.runPromise(shop.drain),
     config.access && Effect.runPromise(expireReports(env.DB)),
-    content && canPublish && content.drain(canPublish),
-    mediaService(env, config)?.drain(),
   ]);
 }

@@ -275,7 +275,7 @@ test("previewing a new walk preserves its identity and shared fields when starti
   const previewButton = page.getByRole("button", { name: "Preview", exact: true });
   const finishPreview = Promise.withResolvers<void>();
   await page.route(
-    "**/content/walks?*",
+    "**/api/content/save",
     async (route) => {
       await finishPreview.promise;
       await route.continue();
@@ -297,7 +297,7 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await page.getByLabel("Title", { exact: true }).fill("Le bac");
   const finishSave = Promise.withResolvers<void>();
   await page.route(
-    "**/content/walks?*",
+    "**/api/content/save",
     async (route) => {
       await finishSave.promise;
       await route.continue();
@@ -315,6 +315,85 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /English/ }).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
+});
+
+test("staff can upload a photo and see why another file is refused", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await page.getByRole("link", { name: "Images", exact: true }).click();
+  await expect(page.getByText("JPEG, PNG or WebP, up to 8 MB")).toBeVisible();
+  const jetty = { ...(await photo(page, 1440)), name: "jetty.png" };
+  const drawing = { name: "map.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") };
+  const damaged = { ...(await photo(page, 320)), name: "damaged.png" };
+  damaged.buffer.fill(0, damaged.buffer.indexOf("IDAT") + 4, damaged.buffer.length - 16);
+  await page.locator('input[type="file"]').first().setInputFiles([damaged, drawing, jetty]);
+  const waiting = page.getByRole("dialog").getByRole("listitem");
+  await expect(waiting).toHaveCount(3);
+  await expect(waiting.nth(2).locator("img")).toHaveJSProperty("naturalWidth", 1440);
+  await waiting.nth(2).getByRole("textbox").fill("The west jetty");
+  const upload = page.getByRole("button", { name: "Upload 3 images" });
+  // Nothing is lost while the server is out of reach.
+  await page.context().setOffline(true);
+  await upload.click();
+  await expect(page.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await expect(waiting.nth(2).getByRole("textbox")).toHaveValue("The west jetty");
+  await page.context().setOffline(false);
+  // Files that fail stay behind, and the good one after them is uploaded.
+  await page.route("**/api/media/upload", (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await upload.click();
+  await expect(waiting).toHaveCount(2);
+  await expect(waiting.nth(0)).toContainText("couldn't process this image just now");
+  await expect(waiting.nth(1)).toContainText("accepts still JPEG, PNG and WebP");
+  await page.getByRole("button", { name: "Upload 1 image" }).click();
+  await expect(waiting.nth(0)).toContainText("This file is damaged");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  const tile = page.getByRole("link", { name: "The west jetty" });
+  await expect(tile.locator("img")).not.toHaveJSProperty("naturalWidth", 0);
+});
+
+test("staff can delete a leader only after the walk that names them has changed", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await page.getByRole("link", { name: "Walk leaders", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Maya Lund");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  const leader = page.url();
+
+  await page.getByRole("link", { name: "Walks", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Ferry walk");
+  await page.getByRole("combobox", { name: "Walk leader, Choose an entry" }).click();
+  await page.getByRole("option", { name: /Maya Lund/u }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  await page.goto(leader);
+  const remove = async () => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete entry" }).click();
+    await page.getByRole("button", { name: "Delete entry" }).click();
+  };
+  await remove();
+  const refusal = page.getByRole("alertdialog", { name: /be deleted yet/u });
+  const walk = page.waitForEvent("popup");
+  await refusal.getByRole("link", { name: "Ferry walk" }).click();
+  await using editor = await walk;
+  await editor.getByRole("button", { name: "Remove Maya Lund" }).click();
+  await editor.getByRole("button", { name: "Save draft" }).click();
+  await expect(editor.getByText("Draft saved", { exact: true })).toBeVisible();
+
+  await refusal.getByRole("button", { name: "Close" }).click();
+  await remove();
+  await expect(page.getByText("Entry deleted")).toBeVisible();
+  await expect(page.getByText("No entries yet")).toBeVisible();
 });
 
 test("tabs with old fields cannot save or publish a newer draft and keep their unsaved work", async ({
@@ -337,7 +416,9 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
     source.replace("fields: {", 'fields: { turnaround: text({ label: "Turnaround" }),'),
   );
   await expect(async () => {
-    const config = await authenticatedResponse(run.staff.get("content"));
+    const config = await authenticatedResponse(
+      run.staff.post("api/content/config", { data: "null" }),
+    );
     expect(await config.text()).toContain('"turnaround"');
   }).toPass({ timeout: 20_000 });
   await using author = await context.newPage();
@@ -382,7 +463,9 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
   await fresh.getByLabel("Turnaround").fill("Ready on Saturday");
   await writeFile(collection, source);
   await expect(async () => {
-    const config = await authenticatedResponse(run.staff.get("content"));
+    const config = await authenticatedResponse(
+      run.staff.post("api/content/config", { data: "null" }),
+    );
     expect(await config.text()).not.toContain('"turnaround"');
   }).toPass({ timeout: 20_000 });
   await context.clearCookies();

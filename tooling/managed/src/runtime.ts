@@ -126,7 +126,7 @@ export async function prepareRuntime({
       ...runtime,
       ...providers,
       name: script,
-      ...(await installedStorage(storage, config)),
+      ...(await installedStorage(storage)),
     };
     const installed = await verifyManagedProviders(auth, expected);
     if (installed !== fingerprint && (installed !== undefined || !allowLegacy))
@@ -210,7 +210,7 @@ export async function prepareRuntime({
       ...providers,
       databaseId,
       source: code,
-      ...(await provisionBuckets(storage, config)),
+      ...(await provisionBuckets(storage)),
       ...runtimeSecrets(config, credentials, name),
     };
     // A timed-out upload can still complete after a retry.

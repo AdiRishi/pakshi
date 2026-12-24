@@ -193,7 +193,7 @@ function useCandidates(collection: string, text: string, enabled: boolean) {
   return useQueries({
     queries: [...new Set([locale, defaultLocale])].map((searched) => ({
       queryKey: [...collectionKey(collection), "pick", searched, q],
-      queryFn: () => api.content.drafts(collection, { locale: searched, ...(q && { q }) }),
+      queryFn: () => api.content("list", { collection, locale: searched, ...(q && { q }) }),
       placeholderData: keepPreviousData,
       enabled,
     })),

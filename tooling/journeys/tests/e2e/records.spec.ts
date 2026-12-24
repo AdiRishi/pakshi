@@ -226,11 +226,19 @@ test("staff choose a published entry and never overwrite a change they have not 
   await expect(adding.getByRole("alert")).toContainText("already added and has changed since");
   await adding.getByRole("button", { name: "Cancel" }).click();
 
-  const { items } = await (await site.staff.get("content/leaders?locale=en")).json();
+  const content = async (operation: string, input: Schema.Json) =>
+    (await site.staff.post("api/content/" + operation, { data: JSON.stringify(input) })).json();
+  const { collections } = await content("config", null);
+  const { items } = await content("list", { collection: "leaders", locale: "en" });
   const [{ id, version }] = items;
-  await site.staff.post(`content/leaders/${id}/withdraw?field=name&field=bio`, {
-    data: { id, locale: "en", version },
+  const withdrawn = await content("withdraw", {
+    collection: "leaders",
+    fieldsVersion: collections.leaders.fieldsVersion,
+    id,
+    locale: "en",
+    version,
   });
+  expect(withdrawn).toMatchObject({ status: "saved" });
   await owner.reload();
   await expect(rota).toContainText("No longer available");
   await expect(rota).not.toContainText(id);

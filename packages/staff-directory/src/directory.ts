@@ -107,10 +107,12 @@ const withinGrants = `EXISTS (
     )))
 )`;
 
-export async function canPublish(
+/** Whether a member holds a permission now. The operator holds every one. */
+export async function memberAllows(
   db: D1Database,
   project: string,
   actor: string,
+  permission: string,
   hasAccess?: (account: string) => Promise<boolean>,
 ) {
   if (actor === "operator") return true;
@@ -120,7 +122,7 @@ export async function canPublish(
     .first<Pick<MemberRow, "owner" | "permissions"> & { user_id: string }>();
   return (
     row !== null &&
-    (row.owner === 1 || decodeGrants(row.permissions).includes("content.publish")) &&
+    (row.owner === 1 || decodeGrants(row.permissions).includes(permission)) &&
     (!hasAccess || (await hasAccess(row.user_id)))
   );
 }

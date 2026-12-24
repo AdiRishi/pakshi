@@ -105,6 +105,7 @@ async function start(standalone = true) {
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     JOBS: jobs.queue,
     CONFIG: config(8),
     RUN_ID: "walks",
@@ -267,6 +268,7 @@ it("keeps a job that is held before the request that sent it has finished", asyn
   await settle();
   jobs.queue.sendBatch = sendBatch;
   await confirm();
+  await env.DB.prepare("UPDATE jobs_saved SET due_at = '2020-01-01T00:00:00.000Z'").run();
   await runtime.drain();
   await jobs.deliver(runtime);
   expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);

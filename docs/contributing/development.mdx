@@ -59,6 +59,10 @@ Turborepo works out what is affected from imports. It cannot see that a change t
 
 Cache a test result only if the same inputs always give the same answer. The inputs include source files, configuration, sample data, migrations, and any environment variables the test reads. Never cache tests that use live services or a complete running site. Complete sites also use a lot of memory, so start by running one at a time and increase that only after measuring.
 
+### Compile the examples in these pages
+
+Add `check` after the title of a `ts` block, and `pnpm typecheck` compiles it against Weekend Walks. An error names the page and the line. Declare the values that an example takes for granted, such as `walkId`, in `apps/docs/examples.d.ts`. Leave the mark off a fragment that cannot compile alone, or that belongs to another site.
+
 ### Verify a change as a user
 
 After building a feature, an agent should also use it the way a person would. Give the agent a fresh local run, someone to act as, something to do, and a way to check the result from the other side. For example, after submitting a form as a visitor, look for it in the staff inbox. Then try something nearby that could fail, such as losing the reply.

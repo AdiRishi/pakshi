@@ -19,6 +19,9 @@ import {
 } from "miniflare";
 
 export const target = { accountId: "a".repeat(32), name: "walks" };
+const library = {
+  modules: [{ id: "media", runtime: "@pakshi/media-runtime", options: {} }],
+} as const;
 /** Forms with a webhook that needs two settings on the host. */
 export const enquiries = {
   modules: [
@@ -35,7 +38,7 @@ export const enquiries = {
 
 export function save(
   layout: string,
-  config: ReleaseBuild["config"] = { media: { id: "media" } },
+  config: ReleaseBuild["config"] = library,
   extraSource: ReleaseBuild["source"] = [],
 ) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
@@ -55,11 +58,14 @@ export function save(
   return build;
 }
 
-/** Stands in for the Runtime where a test never runs it. */
-export const runtimeNamed = (name: string) => `export const install = 0;
-export const SiteApi = 0;
-export const WorkflowOperations = 0;
-export default ${JSON.stringify(name)};`;
+/** Stands in for the Runtime where a test never runs a site on it. */
+export const runtimeNamed = (
+  name: string,
+) => `import { WorkerEntrypoint } from "cloudflare:workers";
+export const install = () => {};
+export class SiteApi extends WorkerEntrypoint {}
+export class WorkflowOperations extends WorkerEntrypoint {}
+export default { name: ${JSON.stringify(name)}, fetch: (request, env) => new Response(env.RUN_ID) };`;
 
 export function publish(build: ReleaseBuild) {
   return {
@@ -111,7 +117,7 @@ export function cloud(context: TestContext) {
       return { databaseId: "db-1", databaseName: "walks-db" };
     },
     async provisionBuckets({ name }) {
-      return { filesBucketName: name + "-files", mediaBucketName: name + "-images" };
+      return { filesBucketName: name + "-files" };
     },
     async provisionQueues() {
       return { queueName: "walks-jobs" };
@@ -216,8 +222,6 @@ export function cloud(context: TestContext) {
           assert.deepEqual(await request.json(), { email: "ada@example.com" });
           return Response.json({ token: resetToken });
         }
-        if (url.pathname === "/preview-release" && request.method === "POST")
-          return new Response(request.headers.get("X-Pakshi-Release"));
         if (url.pathname === "/modules") return Response.json({ modules: [], permissions: [] });
       }
       if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {

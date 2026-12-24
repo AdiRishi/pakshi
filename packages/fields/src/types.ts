@@ -1,6 +1,6 @@
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type FieldOptions = {
-  /** Permanent storage key for a top-level field. Defaults to the field name. */
+  /** Permanent storage key. Defaults to the field name. */
   readonly key?: string;
   readonly label?: string;
   readonly required?: boolean;
