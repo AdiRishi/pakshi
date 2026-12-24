@@ -83,37 +83,63 @@ it("spares a request when staff turn deletion off just before it commits", async
   expect(await kept(site)).toEqual([receipt]);
 });
 
+const files: FormDefinition = {
+  controls: ["file"],
+  required: {},
+  initialQuestions: [
+    { id: "photo", label: "Photo", control: "file", accept: ["image/png"], maxBytes: 100 },
+  ],
+};
+
+async function sendPhoto(site: Site) {
+  const photo = Uint8Array.fromBase64(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
+  );
+  const request = new Request("https://example.org", { method: "POST", body: photo });
+  const details = { filename: "a.png", type: "image/png", size: photo.length } as const;
+  const upload = await site.upload("trip", { revision: 1, question: "photo", ...details }, request);
+  if (upload.status !== "uploaded") throw new Error(upload.status);
+  const answers = { photo: upload.id };
+  return { answers, receipt: await site.accept("trip", { ...input, answers }) };
+}
+const storedFiles = async () => (await env.FILES.list()).objects;
+
+it("deletes a file right after its request, and tries again if the bucket is down", async () => {
+  let outages = 1;
+  const site = await open(
+    { definitions: { trip: files } },
+    {
+      files: {
+        put: env.FILES.put.bind(env.FILES),
+        get: env.FILES.get.bind(env.FILES),
+        async delete(keys: string | string[]) {
+          if (outages-- > 0) throw new Error("The bucket is down.");
+          await env.FILES.delete(keys);
+        },
+      },
+    },
+  );
+  const { receipt, answers } = await sendPhoto(site);
+  await site.staff("delete", { receipt });
+  expect((await site.download("attachment", { receipt, question: "photo" })).status).toBe(404);
+  expect(await site.submit("trip", { ...input, idempotencyKey: "again", answers })).toEqual({
+    status: "invalid",
+    errors: { photo: "file" },
+  });
+  expect(await storedFiles()).toHaveLength(1);
+  await site.deliver();
+  expect(await storedFiles()).toEqual([]);
+});
+
 it.each([false, true])(
-  "deletes the stored file of an erased request (preview: %s)",
+  "deletes the files of requests past their period on schedule (preview: %s)",
   async (preview) => {
-    const files: FormDefinition = {
-      controls: ["file"],
-      required: {},
-      initialQuestions: [
-        { id: "photo", label: "Photo", control: "file", accept: ["image/png"], maxBytes: 100 },
-      ],
-    };
     const site = await open({ definitions: { trip: files } }, { preview });
-    const photo = Uint8Array.fromBase64(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
-    );
-    const request = new Request("https://example.org", { method: "POST", body: photo });
-    const details = { filename: "a.png", type: "image/png", size: photo.length } as const;
-    const upload = await site.upload(
-      "trip",
-      { revision: 1, question: "photo", ...details },
-      request,
-    );
-    if (upload.status !== "uploaded") throw new Error(upload.status);
-    const answers = { photo: upload.id };
-    const receipt = await site.accept("trip", { ...input, answers });
-    await site.staff("delete", { receipt });
-    expect((await site.download("attachment", { receipt, question: "photo" })).status).toBe(404);
-    expect(await site.submit("trip", { ...input, idempotencyKey: "again", answers })).toEqual({
-      status: "invalid",
-      errors: { photo: "file" },
-    });
+    await sendPhoto(site);
+    await site.staff("setRetention", { form: "trip", days: 30, previous: null });
+    await age(31);
     await site.passTime();
-    expect((await env.FILES.list()).objects).toEqual([]);
+    expect(await kept(site)).toEqual([]);
+    expect(await storedFiles()).toEqual([]);
   },
 );

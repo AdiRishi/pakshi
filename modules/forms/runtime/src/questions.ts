@@ -52,10 +52,11 @@ export function openQuestions(
     for (const [form, definition] of definitions) {
       const current = yield* get(form);
       const questions = current?.questions ?? initialQuestions(definition);
-      const refused = [...validateQuestions(definition, questions)];
+      const refused = validateQuestions(definition, questions);
+      const mistakes = validateQuestions({ ...definition, required: {} }, []);
       for (const [id, reason] of refused) problems.push(`forms.${form}.${id}: ${reason}`);
       if (current) {
-        if (refused.length) published.push(form);
+        if (refused.size > mistakes.size) published.push(form);
         continue;
       }
       seeds.push(
@@ -65,7 +66,7 @@ export function openQuestions(
     }
     for (const form of published)
       problems.push(
-        `The live site already shows the ${form} form with these questions. Change them in Studio and publish the form, then deploy or roll back again. Or keep them, and deploy a release that supports them.`,
+        `The live site already shows the ${form} form with these questions. Change them in Studio and publish the form, then deploy or roll back again. If Studio refuses the change, first deploy a release that declares both the old and the new controls and does not require the question. Publish the form, then deploy this release.`,
       );
     if (problems.length) return yield* new InvalidRelease({ message: problems.join("\n") });
     const [seed, ...others] = seeds;

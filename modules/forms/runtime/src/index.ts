@@ -5,6 +5,7 @@ import {
   defineModule,
   Environment,
   Files,
+  handleJob,
   InvalidRelease,
   JobRefused,
   Jobs,
@@ -42,7 +43,7 @@ import { openDeliveries } from "./deliveries.js";
 import { openExport } from "./export.js";
 import { openInbox } from "./inbox.js";
 import { openQuestions } from "./questions.js";
-import { openRetention } from "./retention.js";
+import { DeleteFiles, openRetention } from "./retention.js";
 import { openSubmissions, type Visitor } from "./submit.js";
 import { migrations } from "./tables.js";
 import { openUploads } from "./uploads.js";
@@ -113,6 +114,7 @@ export default defineModule({
   },
   make: Effect.fnUntraced(function* (options) {
     const database = yield* Database;
+    const jobs = yield* Jobs;
     const limiter = yield* Limiter;
     const { mode } = yield* Environment;
     const { notify, webhook } = options;
@@ -123,7 +125,7 @@ export default defineModule({
         ? simulatedWebhook()
         : yield* openWebhook(yield* Secrets, setting(webhook))
       : null;
-    const deliveries = openDeliveries(database, yield* Jobs, {
+    const deliveries = openDeliveries(database, jobs, {
       notification: notify ? yield* notifier(notify) : null,
       webhook:
         sendWebhook &&
@@ -135,7 +137,7 @@ export default defineModule({
     const inbox = openInbox(database, deliveries);
     const submit = openSubmissions(database, limiter, questions, deliveries);
     const { upload, download, sweep } = openUploads(database, yield* Files, limiter, questions);
-    const retention = openRetention(database, questions);
+    const retention = openRetention(database, jobs, questions);
     const exportCsv = openExport(database, questions);
 
     /** `/upload/<form>`, with the file's details in the `input` parameter. */
@@ -172,7 +174,7 @@ export default defineModule({
         ),
       },
       http,
-      jobs: deliveries.handlers,
+      jobs: [...deliveries.handlers, handleJob(DeleteFiles, sweep)],
       schedules: [
         {
           name: "delete-old-requests",

@@ -29,7 +29,9 @@ export const groupEnquiry = defineForm({
 
 On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. You can change the Forms configuration with a later release. If staff have published a question that the new release could not show, or one that no longer satisfies `required`, the deployment stops and names it. A rollback stops in the same way. Change the question in Studio and publish the form first, or deploy a release that supports it.
+The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. You can change the Forms configuration with a later release. If staff have published a question that the new release could not show, or one that no longer satisfies `required`, the deployment stops and names it. A rollback stops in the same way. Change the question in Studio and publish the form first.
+
+Studio refuses a change that the live release does not support, such as a new control for a required question. Deploy a release that declares both controls and does not require the question. Publish the form, then deploy the release that requires the new control.
 
 ## Let staff edit the questions
 
@@ -273,7 +275,7 @@ Archiving a request hides it from the active inbox. To erase its answers, open i
 
 By default, the site keeps requests until someone deletes them. In the Inbox, choose **Keep requests** to set a period of 30, 90 or 365 days for one form. The period starts at submission, including for archived requests. Check the effect on older requests before confirming a shorter period. A schedule removes eligible requests every ten minutes. Changing the setting leaves form drafts untouched.
 
-Deletion removes the answers and stops attachment downloads. The scheduled cleanup removes the stored files. Notifications and webhooks that are still waiting are cancelled. A message already in flight can still arrive. Earlier backups, downloads and delivered messages keep their copies.
+Deletion removes the answers and stops attachment downloads. A job deletes the stored files straight away. If the bucket is unavailable, the job tries again, and the scheduled cleanup removes anything left. Notifications and webhooks that are still waiting are cancelled. A message already in flight can still arrive. Earlier backups, downloads and delivered messages keep their copies.
 
 The Runtime keeps the receipt, form ID, original timestamp, guest identifier and fingerprints of the retry key and answers. The visitor's own key signs the fingerprint of the answers, and the database only holds a hash of that key. Someone who copies the database cannot check a guess at the answers, as long as the site creates unpredictable keys. Retrying the same submission as the same guest returns its original receipt without restoring answers, files or queued notifications. A changed answer still returns `conflict`.
 

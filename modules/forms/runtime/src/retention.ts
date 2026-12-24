@@ -1,8 +1,9 @@
-import type { Database } from "@pakshi/runtime";
+import { defineJob, type Database, type Jobs } from "@pakshi/runtime";
 import type { Retention } from "@repo/forms-contract";
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { Questions } from "./questions.js";
 import { hashKey, signAnswers } from "./replay.js";
@@ -13,7 +14,14 @@ type Submission = typeof submissions.$inferSelect;
 const day = 86_400_000;
 const batchSize = 25;
 
-export function openRetention({ db, run, batch }: Database["Service"], questions: Questions) {
+/** Deletes the files of erased requests at once, so a backup rarely contains one. */
+export const DeleteFiles = defineJob("delete-files", Schema.Null);
+
+export function openRetention(
+  { db, run, batch }: Database["Service"],
+  jobs: Jobs["Service"],
+  questions: Questions,
+) {
   const get = Effect.fnUntraced(function* (
     form: string,
   ): Effect.fn.Return<Retention | null, Error> {
@@ -90,6 +98,7 @@ export function openRetention({ db, run, batch }: Database["Service"], questions
         .where(inArray(uploads.receipt, erased)),
       db.delete(deliveries).where(inArray(deliveries.receipt, erased)),
       db.delete(submissions).where(inArray(submissions.receipt, erased)),
+      yield* jobs.save(DeleteFiles, null),
     ]);
     return kept.length;
   });

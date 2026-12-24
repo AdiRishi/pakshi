@@ -1,7 +1,7 @@
 import type { FormDefinition, Question } from "@repo/forms-contract";
 import { expect, it } from "vitest";
 
-import { open } from "../site.ts";
+import { open, type Site } from "../site.ts";
 
 const form = "group-enquiry";
 const definition: FormDefinition = {
@@ -88,8 +88,38 @@ it("stops a release that cannot show a question, and says who can fix it", async
   expect(
     await refusal({ ...without, initialQuestions: definition.initialQuestions.slice(0, 2) }),
   ).toBe(
-    `${reason}\nThe live site already shows the group-enquiry form with these questions. Change them in Studio and publish the form, then deploy or roll back again. Or keep them, and deploy a release that supports them.`,
+    `${reason}\nThe live site already shows the group-enquiry form with these questions. Change them in Studio and publish the form, then deploy or roll back again. If Studio refuses the change, first deploy a release that declares both the old and the new controls and does not require the question. Publish the form, then deploy this release.`,
   );
+  expect(await refusal({ ...definition, locales: ["en", "en"] })).toBe(
+    "forms.group-enquiry.locales: Provide distinct, valid form locales.",
+  );
+});
+
+it("lets a required question change its control through a release that accepts both", async () => {
+  const ask = (control: "text" | "email") => [
+    { id: "contact", label: "Contact", control, required: true } as const,
+  ];
+  const requires = (control: "text" | "email"): FormDefinition => ({
+    controls: [control],
+    required: { contact: control },
+    initialQuestions: ask(control),
+  });
+  async function publishEmail({ staff }: Site) {
+    const draft = await staff("draft", { form });
+    if (!draft) throw new Error("Missing draft");
+    await staff("saveDraft", { form, version: draft.version, questions: ask("email") });
+    return staff("publish", { form, version: draft.version + 1 });
+  }
+  const before = await open({ definitions: { [form]: requires("text") } });
+  const next = { definitions: { [form]: requires("email") } };
+  await expect(open(next)).rejects.toThrow("If Studio refuses the change");
+  expect(await publishEmail(before)).toMatchObject({ status: "invalid" });
+
+  const both: FormDefinition = { ...requires("text"), controls: ["text", "email"], required: {} };
+  const between = await open({ definitions: { [form]: both } });
+  expect(await publishEmail(between)).toMatchObject({ status: "published" });
+  const after = await open(next);
+  expect(await after.get(form)).toMatchObject({ questions: ask("email") });
 });
 
 it("publishes a new feature only once a release supports it, then keeps staff's questions", async () => {
