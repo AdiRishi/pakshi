@@ -47,9 +47,13 @@
       "outputLogs": "errors-only"
     },
     "@repo/journeys#test": {
-      "dependsOn": ["preview-packages"],
-      "passThroughEnv": ["CI"],
-      "cache": false
+      "dependsOn": ["^compile", "preview-packages"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/examples/reservations/modules.json",
+        "$TURBO_ROOT$/examples/reservations/src/**"
+      ],
+      "env": ["CI", "E2E_PART"]
     },
     "dev": {
       "dependsOn": ["^compile"],
