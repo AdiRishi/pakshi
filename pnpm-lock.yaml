@@ -4239,6 +4239,12 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../package-checks
+      '@repo/provision':
+        specifier: workspace:*
+        version: link:../../packages/provision
+      '@repo/publish-worker':
+        specifier: workspace:*
+        version: link:../../packages/publish-worker
       '@repo/release-format':
         specifier: workspace:*
         version: link:../../packages/release-format
