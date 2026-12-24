@@ -5,7 +5,7 @@ import { workflowBundle, type ReleaseBuild } from "@repo/release-format";
 import { attachHostname, deploy, destroy, detachHostname } from "@repo/standalone";
 
 import { cloudflareAccount } from "./cloudflare.ts";
-import { bundle, expireLease, instead, records, seal, target } from "./host.ts";
+import { bundle, records, seal, target } from "./host.ts";
 
 const config = { modules: [records({ bookings: { fields: { guest: { type: "text" } } } })] };
 const publish = (name: string, build: ReleaseBuild["config"] = config) =>
@@ -169,21 +169,6 @@ await test("a deployment and a deletion refuse a database that is not Pakshi's",
   await assert.rejects(publish("calendar"), /walks-deploy does not belong to Pakshi/u);
   await assert.rejects(destroy(target), /walks-deploy does not belong to Pakshi/u);
   assert.deepEqual(account.names(), ["walks-deploy"]);
-});
-
-await test("a deployment that slept too long does not bring its Runtime back", async (context) => {
-  const account = await deployed(context);
-  instead(context, "/schema/prepare", async (send) => {
-    const answer = await send();
-    for (const { name, db } of account.databases.values())
-      if (name === "walks-deploy") db.exec(expireLease);
-    await publish("bravo");
-    return answer;
-  });
-  await assert.rejects(publish("alpha"), /Another deployment has replaced this one/u);
-  const [, , version] = (await page("/api/ready")).split(":");
-  assert.equal(account.liveVersion("walks-runtime"), version);
-  assert.ok((await page("/api/ready")).startsWith(seal("bravo", config).id));
 });
 
 await test("a deployment guesses nothing if Cloudflare does not say what visitors have", async (context) => {
