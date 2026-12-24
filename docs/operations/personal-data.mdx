@@ -11,12 +11,16 @@ Priya asks the walking club to delete everything it has about her. Staff can del
 | --- | --- | --- |
 | Records | Open the record and choose **Delete record**. This needs `data.delete`. | The record, straight away. Studio refuses while another record still refers to it, and names that record's collection. |
 | Inbox | Open the request and choose [**Delete request**](/capabilities/forms#delete-requests). This needs `forms.inbox.delete`. | The answers and uploaded files, and notifications that still wait. The Runtime keeps a receipt and fingerprints that contain no answers. |
-| Activity | Choose **Dismiss** beside each failed job that you don't want to run again. This needs `jobs.manage`. | The failed job with its data, such as the address and the text of an email. |
+| Activity | Choose **Dismiss** beside each failed job that you don't want to run again. This needs `jobs.manage`. | The failed job with its data, such as the address and the text of an email, or the order that the site's code should have heard about. |
 | Activity | Open a workflow run that has ended and choose **Delete run**. This needs `workflows.manage`. | The run's input, decisions and result, in the site's database and at Cloudflare. The reference stays, so it can't start another run by accident. |
 
-The list says why an email failed but not who it was for, so that people who only look after jobs don't see addresses. If you can't tell which one is Priya's, dismiss every failed email you no longer need. The Runtime deletes a failed job by itself 30 days after its last attempt.
+The list says why a job failed but not whose data it holds, so that people who only look after jobs don't see names or addresses. The reason is the error that the site's code threw, so [keep a customer's details out of it](/architecture/execution#give-pakshi-your-sites-code-to-run). If you can't tell which one is Priya's, dismiss every failed email you no longer need. The Runtime deletes a failed job by itself 30 days after its last attempt.
 
 Staff can't see the records of an [internal collection](/architecture/data#define-a-collection), so they can't delete them either. Keep a reference to the person's record there instead of a name or an address. If that isn't possible, the site needs an action that deletes them.
+
+Baskets and payments that nobody finished also hold a name, an email address and maybe a delivery address. The Runtime deletes them by itself, 30 days after the last change to the basket or the end of the payment. It keeps a payment that [staff settled by hand](/capabilities/payments#settle-a-payment-by-hand).
+
+A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
 
 ### Remove someone's photo
 
@@ -27,19 +31,17 @@ Staff can't see the records of an [internal collection](/architecture/data#defin
 
 Someone may have uploaded the same photo twice. Search for its name and look through the folder. Archiving is not enough, because an archived image stays in storage and pages that use it keep showing it.
 
-A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
-
 ## What a deletion doesn't cover
 
 | What stays | What the operator can do |
 | --- | --- |
-| **Backups and D1 Time Travel.** An archive keeps the data as it was. Cloudflare can restore the database to any minute of the last 30 days, or 7 on the free plan. Time Travel can't be turned off. | Delete archives when you no longer need them. Keep a list of the record IDs and receipts you deleted, and delete them again after a [restore](/operations/recovery#restore-a-database). |
+| **Backups and D1 Time Travel.** An archive keeps the data as it was, with the contact details of every order. Cloudflare can restore the database to any minute of the last 30 days, or 7 on the free plan. Time Travel can't be turned off. | Delete archives when you no longer need them. Keep a list of the record IDs and receipts you deleted, and delete them again after a [restore](/operations/recovery#restore-a-database). |
 | **Photos in backups.** An archive made before the deletion still holds the original and its copies. Time Travel brings back only the photo's name, alt text and size, because the bucket has no earlier versions. Studio then lists an image without a picture. | Delete those archives. After a restore, delete the image again. |
 | **Photos that were seen or saved.** A page that is already open keeps showing the photo, and a visitor or a search engine may have a copy. | Ask the search engine to remove it. |
 | **Emails that were sent, or still wait on the queue.** Nobody can recall a sent email. One that Cloudflare can't deliver yet keeps trying for almost six hours, and only then shows up as failed. | Check **Activity** again the next day. Cloudflare Email Service has [logs of its own](https://developers.cloudflare.com/email-service/observability/logs/). |
 | **The reference of a deleted workflow run.** It stays, so that the same reference can't start another run. | Use a record's ID as the reference, not a name or an address. |
-| **The visitor's account.** | The visitor can [delete it](/capabilities/identity#delete-an-account), or staff with `auth.delete` can in Studio, under **Visitors**. Orders stay, with any delivery address. Ask your accountant how long to keep them. |
-| **Payments, orders and subscriptions.** The site keeps them as evidence of the sale, and the payment provider has its own copy. | Ask your accountant how long to keep them. Request the deletion from Stripe, Razorpay or MIPS separately. |
+| **The visitor's account.** | The visitor can [delete it](/capabilities/identity#delete-an-account), or staff with `auth.delete` can in Studio, under **Visitors**. Orders stay, with the buyer's name, email address, phone number and any delivery address. Ask your accountant how long to keep them. |
+| **Payments, orders and subscriptions.** The site keeps them as evidence of the sale. A payment, its order and the basket behind it hold the buyer's contact details. The payment provider has its own copy, with the email address that Pakshi sent it. Studio can't remove these details from a sale, because a shop usually has to keep its orders for the tax office for years. | Ask your accountant how long that is, and name the period in the site's privacy notice. Request the deletion from Stripe, Razorpay or MIPS separately. |
 | **Copies outside the site.** These are CSV exports, webhook receivers and logs written by the site's code. | Delete them where they are kept. |
 | **Test inboxes.** Previews and local sites keep the email they would have sent. | Delete the preview, or send `null` to `POST /api/email/clearTestInbox`. |
 

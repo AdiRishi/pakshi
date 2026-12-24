@@ -8,7 +8,7 @@ Use this when staff should set the prices, when you can run out, or when people 
 This continues [Selling](/guide/selling). The items move from your code into Studio.
 
 ```sh
-pnpm add @pakshi/commerce
+pnpm add @pakshi/commerce @pakshi/email
 ```
 
 ## 1. Turn it on
@@ -16,15 +16,55 @@ pnpm add @pakshi/commerce
 ```diff title="pakshi.config.ts"
 +import { commerce } from "@pakshi/commerce";
  import { content } from "@pakshi/content";
++import { email } from "@pakshi/email";
+@@
+-import { defineSite } from "pakshi";
++import { type Client, defineSite, on } from "pakshi";
 @@
 -import { offers, tax } from "./src/offers.ts";
++import { emailWhenSent } from "./src/order-emails.ts";
+@@
+-export default defineSite({
++const definition = {
+   timeZone: "Europe/London",
 @@
 -    checkout: checkout({ offers, tax, returnPath: "/order" }),
 +    checkout: checkout({ returnPath: "/order" }),
 +    commerce: commerce(),
++    email: email(),
+     orders: orders({ path: "/order" }),
+   },
+-});
++};
++
++export type Site = Client<typeof definition>;
++
++export default defineSite(definition, [
++  on("order.changed", ({ site, change, order }) => emailWhenSent(site, change, order)),
++]);
 ```
 
-Delete `src/offers.ts`.
+```ts title="src/order-emails.ts"
+import type { Order, OrderEvent } from "@pakshi/orders";
+
+import type { Site } from "../pakshi.config.ts";
+
+/** Pakshi calls this after every change to an order, and again if it fails. */
+export async function emailWhenSent(site: Site, change: OrderEvent, order: Order) {
+  if (change !== "dispatched") return;
+  await site.email.send({
+    to: order.contact.email,
+    subject: `Order ${order.number} is on its way`,
+    text: [
+      "We’ve sent your parcel.",
+      ...(order.tracking ? [`Its tracking number is ${order.tracking}.`] : []),
+      ...order.terms.lines.map(({ title, quantity }) => `${quantity} × ${title}`),
+    ].join("\n"),
+  });
+}
+```
+
+Delete `src/offers.ts`. [Email](/guide/email#before-you-deploy) says what the live site needs to send email.
 
 ## 2. Set up the shop
 
@@ -81,21 +121,26 @@ const order = z.object({
     .array(z.object({ variantId: z.string(), quantity: z.int().min(1).max(99) }))
     .min(1)
     .max(50),
+  contact: z.object({ name: text, email: z.email().max(254) }),
   methodId: z.string(),
-  address: z.object({ name: text, line1: text, city: text, postalCode: text }).optional(),
+  address: z.object({ line1: text, city: text, postalCode: text }).optional(),
 });
 
 /** Works out what an order costs. This holds no stock and takes no money. */
 export const review = createServerFn({ method: "POST" })
   .validator(order)
-  .handler(async ({ context: { site }, data: { key, lines, methodId, address } }) => {
+  .handler(async ({ context: { site }, data: { key, lines, contact, methodId, address } }) => {
     if (!(await site.limit("review"))) return { status: "limited" } as const;
     // Each review is a basket of its own, so what the buyer agrees to can't change afterwards.
     const saved = await site.commerce.saveCart({
       ...region,
       cartId: key,
       lines,
-      delivery: { methodId, ...(address && { address: { ...address, country: "GB" } }) },
+      contact,
+      delivery: {
+        methodId,
+        ...(address && { address: { name: contact.name, ...address, country: "GB" } }),
+      },
       revision: null,
       idempotencyKey: key,
     });
@@ -205,13 +250,19 @@ function Shop() {
       .map(({ id }) => ({ variantId: id, quantity: Number(form.get(id) ?? 0) }))
       .filter(({ quantity }) => quantity > 0);
     if (!lines.length || !chosen) return setProblem("empty");
+    const contact = { name: field("name"), email: field("email") };
     const address = posted && {
-      name: field("name"),
       line1: field("line1"),
       city: field("city"),
       postalCode: field("postalCode"),
     };
-    const data = { key: crypto.randomUUID(), lines, methodId: chosen, address: address || undefined };
+    const data = {
+      key: crypto.randomUUID(),
+      lines,
+      contact,
+      methodId: chosen,
+      address: address || undefined,
+    };
     void run(async () => {
       const result = await review({ data });
       if (result.status === "ready") setPlan(result);
@@ -260,11 +311,15 @@ function Shop() {
               </label>
             ))}
           </fieldset>
+          <label>
+            Name <input name="name" required autoComplete="name" className="border" />
+          </label>
+          <label>
+            Email{" "}
+            <input name="email" type="email" required autoComplete="email" className="border" />
+          </label>
           {posted && (
             <>
-              <label>
-                Name <input name="name" required autoComplete="name" className="border" />
-              </label>
               <label>
                 Street and number{" "}
                 <input name="line1" required autoComplete="address-line1" className="border" />
@@ -331,7 +386,7 @@ function Shop() {
 
 ## Check it
 
-Run `pnpm check`, then `pnpm dev`, and set up the shop with the commands in step 2. Order two kits by post at `/shop`. After the simulated payment, one is left. An order for two more is refused. In Studio, cancel the order, and the two kits are back a moment later.
+Run `pnpm check`, then `pnpm dev`, and set up the shop with the commands in step 2. Order two kits by post at `/shop`. After the simulated payment, one is left. An order for two more is refused. In Studio, mark the order as packed and then as sent, with a tracking number. `pnpm dev` prints the command that shows the email to the buyer. Then order the last kit and cancel that order in Studio. The kit is back in stock a moment later.
 
 ## Before you deploy
 
@@ -339,11 +394,12 @@ The live shop starts empty, so staff set it up in Studio before you link to it. 
 
 ## If your case differs
 
+- **Other emails about an order:** `change` also says `packed`, `tracked` when staff add or correct a tracking number, `delivered`, `collected`, `cancelled`, `returned` and `refunded`. For goods to collect, `packed` means that they are ready. To confirm an order, use `checkout.paid`, as in [Selling](/guide/selling#if-your-case-differs).
 - **Discount codes and gift cards:** staff make them in Studio. Pass `discountCode` or `giftCardCode` to `saveCart`.
 - **A lower price for ten or more:** `defineDiscount("kit-small", ({ quantity }) => quantity >= 10 ? { percentOff: 15, label: "Group rate" } : null)` in `defineSite`, beside your [jobs](/guide/jobs).
 - **A basket that stays while people browse:** keep one `cartId` in the browser, read it with `site.commerce.cart({ cartId })`, and pass its `revision` to `saveCart`. [Checkout](/capabilities/checkout#sell-a-cart) explains it.
 
 ## Next
 
-- Email buyers and staff: [Email](/guide/email)
+- Send other email: [Email](/guide/email)
 - Put a test shop online: [Deploy](/guide/deploy)

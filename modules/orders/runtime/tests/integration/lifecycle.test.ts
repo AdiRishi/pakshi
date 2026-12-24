@@ -45,6 +45,9 @@ it.effect("the site hears once about each change that was saved, also after a lo
     );
     expect([packed.status, cancelled.status].sort()).toEqual(["conflict", "updated"]);
     yield* orders.work();
+    const activity = JSON.stringify(yield* orders.activity());
+    expect(activity).toContain("The reply got lost.");
+    expect(activity).not.toContain(parcel.contact.email);
     yield* orders.work();
     const change = packed.status === "updated" ? "packed" : "cancelled";
     const { contact } = parcel;

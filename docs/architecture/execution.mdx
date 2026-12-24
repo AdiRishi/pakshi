@@ -108,7 +108,8 @@ export default defineSite({ collections, modules }, [
 
 | Event | When it runs | What it carries |
 | --- | --- | --- |
-| `checkout.paid` | A payment is confirmed. | `checkout`, with its items, resources and the buyer's account ID |
+| `checkout.paid` | A payment is confirmed. | `checkout`, with its items, resources, the buyer's account ID and contact details, and the order for any goods |
+| `order.changed` | Staff [change an order](/capabilities/checkout#tell-the-buyer-about-an-order), or the buyer gets money back. | `change`, which says what happened, and `order` as it was after that |
 | `visitor.deleted` | A visitor or staff [delete an account](/capabilities/identity#remove-the-sites-own-records). | `visitor.id`, and nothing else about the person |
 
 Every handler receives the whole `site` client that a page gets. It can read and write all of the site's records and start its workflows. It carries no visitor session. To report a failure, throw. Staff see the message, so keep a customer's details out of it.

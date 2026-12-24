@@ -86,7 +86,7 @@ The SDK exposes a browser action only when the checkout is ready. The adapter su
 
 The site creates an idempotency key when the buyer decides to purchase, and sends the same key after a double-click, a timeout, or a page reload. If the buyer deliberately buys the same thing again, that needs a new key. When a buyer accepts a quote, the quote itself identifies the attempt.
 
-1. **Save first.** The Runtime [verifies the buyer or guest](/system#how-a-request-identifies-its-caller) and claims the key in the database. In the same commit, it saves the checkout ID, the buyer, the recipient, the agreed terms, the presentation, and the merchant account.
+1. **Save first.** The Runtime [verifies the buyer or guest](/system#how-a-request-identifies-its-caller) and claims the key in the database. In the same commit, it saves the checkout ID, the buyer, their contact details, the recipient, the agreed terms, the presentation, and the merchant account.
 2. **Only one request contacts the provider.** If two requests arrive together, only the one that claimed the key goes ahead. Payments records the chosen endpoint and sends a stable reference derived from the checkout ID. It saves the provider's payment ID when available.
 3. **Check every retry.** The Runtime verifies the caller again. Knowing a key does not establish ownership. The Runtime rejects a reused key with different purchase details.
 
@@ -99,6 +99,8 @@ A retry then gets one of these answers.
 | The payment has been verified. | The completed purchase, including anything still to be fulfilled. |
 | The provider refused to open the payment. | `rejected`. Nothing was charged, and the basket is free again. |
 | The payment was cancelled or its time ran out. | `expired`. The buyer can start again with a new key. |
+
+The adapter also gets the buyer's email address, so that the provider's form can start with it. Stripe's page and Razorpay's payment link use it. A provider refuses the whole payment over an address that it finds invalid, so the Runtime first checks for a dot in the domain and for quotes.
 
 ## Recover a lost reply
 
@@ -169,6 +171,8 @@ The provider normally sends a notice of a late payment. In case it gets lost, th
 Pakshi honours a verified late payment once. It takes the goods and gift credit again if they are still available. Otherwise the payment stays paid with fulfilment outstanding, and staff can restock the goods or refund it.
 
 The Runtime checks an open payment after waiting as long as the payment has already been open, and at least once an hour. Each check is a saved job that plans the next one. New payments get checked first, and abandoned ones don't hold them up. A site does no such work unless a payment is open, or expired within the last four days at a provider that can still take it.
+
+The Runtime deletes an expired or refused checkout 30 days later, with the buyer's name and address. It keeps one that [staff settled by hand](#settle-a-payment-by-hand).
 
 ## Confirm a payment
 
