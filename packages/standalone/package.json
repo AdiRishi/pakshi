@@ -25,7 +25,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@repo/content-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
     "@repo/runtime-worker": "workspace:*",

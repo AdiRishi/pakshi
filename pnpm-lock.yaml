@@ -3848,9 +3848,6 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@repo/content-contract':
-        specifier: workspace:*
-        version: link:../../modules/content/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan

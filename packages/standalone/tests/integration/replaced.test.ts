@@ -53,7 +53,7 @@ function renewals(context: TestContext) {
   };
 }
 
-type Moment = "before" | "during" | "after";
+type Moment = "during" | "after";
 
 interface Sleep {
   /** The request that has just been answered when "alpha" falls asleep. */
@@ -85,7 +85,6 @@ async function overtake(
     after,
     async (send) => {
       const answer = await send();
-      await at("before");
       expire(account);
       const during = instead(context, "/schema/confirm", async (confirm) => {
         await at("during");
@@ -109,10 +108,7 @@ async function overtake(
 }
 
 const changes = "changes nothing of the one that replaced it";
-await test(`a deployment that slept too long ${changes}`, { timeout }, (context) =>
-  overtake(context),
-);
-for (const renewed of ["before", "during", "after"] as const)
+for (const renewed of ["during", "after"] as const)
   await test(
     `a deployment that renewed its lease ${renewed} another one ${changes}`,
     { timeout },

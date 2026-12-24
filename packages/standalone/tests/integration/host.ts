@@ -11,12 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test, type TestContext } from "node:test";
+import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { StaffConfig } from "@repo/content-contract";
 import { sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { sharedPackages } from "@repo/runtime-assembly";
 import {
@@ -39,7 +38,7 @@ import * as Scope from "effect/Scope";
 import { build } from "esbuild";
 
 import { freePort, target } from "./ports.ts";
-import { routedAccount } from "./routed.ts";
+import type { routedAccount } from "./routed.ts";
 
 export { target };
 
@@ -76,13 +75,7 @@ export default class Site extends WorkerEntrypoint {
     if (pathname === "/release") return new Response(this.env.PAKSHI_RELEASE);
     return new Response(${JSON.stringify(page)});
   }
-  async pakshi({ handler, input }) {
-    if (handler === "schedule:broken") throw new Error("The printer is off.");
-    const operation = "commit";
-    const values = { handler, manual: input.manual };
-    await this.env.PAKSHI.invoke({ module: "data", operation, input: [
-      { type: "create", collection: "reports", id: crypto.randomUUID(), values },
-    ] });
+  async pakshi() {
     return null;
   }
 }`;
@@ -110,7 +103,7 @@ export function seal(
 }
 
 /** Forms as a build declares it, with one form named "walk". */
-export const forms = (options: { notify?: string; webhook?: string; more?: string[] } = {}) => {
+export const forms = (options: { notify?: string; more?: string[] } = {}) => {
   const { more = [], ...destinations } = options;
   const form = { controls: ["text"], required: {}, initialQuestions: [] };
   return {
@@ -143,7 +136,6 @@ export function records(
   collections: Record<
     string,
     {
-      label?: string;
       fields: Record<string, { type: string; key?: string }>;
       unique?: readonly (readonly string[])[];
     }
@@ -294,28 +286,16 @@ export function answer(context: TestContext, hostnames: readonly string[]) {
 const readRun = Schema.decodeUnknownSync(
   Schema.Struct({ status: Schema.String, output: Schema.optionalKey(Schema.Json) }),
 );
-const readContent = Schema.decodeUnknownSync(StaffConfig);
-const readStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }));
 const readRows = Schema.decodeUnknownSync(Schema.Array(Schema.Json));
 
-type Hosting = "standalone" | "routed";
-
-/** Runs a test on a host that replaces its Workers, and on one that switches a route. */
-export async function onEachHost(
-  name: string,
-  run: (context: TestContext, open: typeof account, hosting: Hosting) => Promise<void>,
-) {
-  for (const hosting of ["standalone", "routed"] as const)
-    await test(`${name} (${hosting})`, (context) =>
-      run(context, (inner) => account(inner, hosting), hosting));
-}
-
 /** Real Workers, D1 and R2 on this machine. Only the account's API is replaced. */
-export async function account(context: TestContext, hosting: Hosting = "standalone") {
+export async function account(
+  context: TestContext,
+  routed?: Awaited<ReturnType<typeof routedAccount>>,
+) {
   const directory = mkdtempDisposableSync(join(tmpdir(), "standalone-"));
   const original = process.cwd();
   process.chdir(directory.path);
-  const routed = hosting === "routed" ? await routedAccount() : undefined;
   const site = routed?.site ?? "http://localhost:" + (await freePort());
   const staff = routed?.staff ?? "http://localhost:" + (await freePort());
   const path = join(directory.path, "deploy.sqlite");
@@ -451,16 +431,6 @@ export async function account(context: TestContext, hosting: Hosting = "standalo
     /** Runs a staff operation of one module. */
     operate: (path: string, input: Schema.Json = null) =>
       staffApi("/api/" + path, { method: "POST", body: JSON.stringify(input) }),
-    /** Saves a new entry with the fields that Studio shows now. */
-    write: async (collection: string, data: Schema.JsonObject) => {
-      const operate = (path: string, input: Schema.Json) =>
-        staffApi("/api/content/" + path, { method: "POST", body: JSON.stringify(input) });
-      const { collections } = readContent(await (await operate("config", null)).json());
-      const fieldsVersion = collections[collection]?.fieldsVersion ?? "";
-      const entry = { collection, fieldsVersion, locale: "en", data };
-      const { status } = readStatus(await (await operate("save", entry)).json());
-      assert.equal(status, "saved");
-    },
     /** Has the live page call one operation of a module. */
     call: async (path: string, headers: Record<string, string> = {}, input: Schema.Json = null) =>
       (
@@ -495,12 +465,11 @@ export async function account(context: TestContext, hosting: Hosting = "standalo
 }
 
 /** Makes the Runtime refuse one kind of request until the returned function runs. */
-export function refuse(context: TestContext, path: string, times = Infinity) {
+export function refuse(context: TestContext, path: string) {
   const send = globalThis.fetch;
-  let left = times;
   const refusal = context.mock.method(globalThis, "fetch", (async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
-    if (url.pathname !== path || left-- <= 0) return send(input, init);
+    if (url.pathname !== path) return send(input, init);
     return new Response("Refused by the test.", { status: 409 });
   }) satisfies typeof fetch);
   return () => refusal.mock.restore();

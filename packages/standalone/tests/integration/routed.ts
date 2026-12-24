@@ -101,8 +101,6 @@ export async function routedAccount() {
     site: sites.origin,
     staff: staff.origin,
     workers,
-    /** The ports of the Workers that still run. */
-    running: () => [...runtimes.values()],
     close: () => {
       sites.server.close();
       staff.server.close();
