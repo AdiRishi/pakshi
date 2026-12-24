@@ -22,6 +22,8 @@ export type ActionDefinition = {
 };
 
 export type DataCollection = {
+  /** Only site code uses these records. Staff neither see nor change them. */
+  readonly internal?: true;
   readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];

@@ -1342,7 +1342,7 @@ export const en = {
       referenced:
         "A record in {{collection}} still refers to this one. Change or delete that record first.",
       referencedElsewhere:
-        "A record that this version of the site doesn't show still refers to this one. Ask the person who runs the site for help.",
+        "The site still keeps something for this record that Studio doesn't show. If the record has a button that ends it, such as Cancel, use that first. Otherwise, ask the person who runs the site for help.",
     },
     problem: {
       required: "Fill this in.",

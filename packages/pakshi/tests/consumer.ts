@@ -126,6 +126,15 @@ const config = defineSite(
 
 type Site = Client<typeof config>;
 
+defineSite({
+  collections: {
+    days: collection({ fields: { at: date({ required: true }) } }),
+    holds: collection({ internal: true, fields: { day: reference("days") } }),
+    // @ts-expect-error Staff see this collection, so it cannot point at an internal one.
+    guests: collection({ fields: { hold: reference("holds") } }),
+  },
+});
+
 export async function book(site: Site, slotId: string, patient: string) {
   const slot = await site.data.slots.get(slotId, { include: { dentist: true } });
   if (!slot) return "missing";

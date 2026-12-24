@@ -604,6 +604,17 @@ it("keeps trying to restore a rule after another release was refused", async () 
   expect(await book(staff, "nine")).toBe("duplicate");
 });
 
+it("asks the operator to change internal records, because staff cannot", async () => {
+  const internal = bookings({ unique: [["at"]], internal: true });
+  const { staff, minute } = await launchBroken(internal, bookings(), bookings());
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  log.mockRestore();
+  expect(await health(staff)).toMatchObject([
+    { module: "data", for: "operator", message: expect.stringContaining("visits allows one") },
+  ]);
+});
+
 it("settles one collection when another still has duplicates", async () => {
   const two = (visits: JsonObject, walks: JsonObject) => ({
     modules: [

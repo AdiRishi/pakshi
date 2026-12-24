@@ -60,6 +60,8 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
 - `readOnly: true` means staff can see the field but only the site's code can change it. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
 
+`internal: true` on a collection leaves it to the site's code. Studio and the staff API don't show or change its records, not even for the owner. Use it for records that must stay in step with others, such as [the steps of an appointment](#book-appointments-of-different-lengths). An internal collection can point at one that staff see, but not the other way round, and it can't have actions. A backup includes it. You can add or remove `internal` in any release. The stored records don't change, so removing it shows staff everything saved so far.
+
 ### Free a time when its booking is cancelled
 
 A dentist can see one patient at 09:00, but a cancelled appointment must not keep the time. Give the rule a condition, and it only counts the records that match.
@@ -231,10 +233,11 @@ The two indexes in the example serve different pages. The first lists walks for 
 
 ```ts title="Each step of a dentist's day belongs to one appointment"
 const steps = collection({
+	internal: true,
 	fields: {
-		dentist: reference("dentists", { required: true, readOnly: true }),
-		at: datetime({ required: true, readOnly: true }),
-		appointment: reference("appointments", { required: true, readOnly: true }),
+		dentist: reference("dentists", { required: true }),
+		at: datetime({ required: true }),
+		appointment: reference("appointments", { required: true }),
 	},
 	unique: [["dentist", "at"]],
 })
@@ -248,7 +251,7 @@ for (let passed = 0; passed < minutes; passed += 15)
 const { status } = await batch.commit() // "duplicate" when any step is taken
 ```
 
-To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there too. Otherwise staff could move a step or an appointment in Studio without the other. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
+To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there. Otherwise staff could move an appointment in Studio without its steps, which they don't see because the collection is `internal`. Staff book, move and cancel appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right. Studio refuses to delete an appointment that still has steps.
 
 ### Limit how often one visitor can book
 

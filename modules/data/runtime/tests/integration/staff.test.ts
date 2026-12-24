@@ -241,3 +241,73 @@ it("lists the IDs behind each reference and names them for staff", async () => {
     'The site has no "guides" collection.',
   );
 });
+
+const clinic = {
+  appointments: {
+    label: "Appointments",
+    fields: { patient: { type: "text", required: true } },
+  },
+  bookedTimes: {
+    internal: true,
+    fields: {
+      at: { type: "text", required: true, unique: true },
+      appointment: { type: "reference", collection: "appointments", required: true },
+    },
+  },
+} satisfies Collections;
+
+it("keeps an internal collection between the site's code and its database", async () => {
+  const site = await open(clinic);
+  const { id, version } = await add(site, "appointments", { patient: "Asha" });
+  const time = { at: "09:00", appointment: id };
+  const saved = await site.save({
+    type: "create",
+    collection: "bookedTimes",
+    id: "one",
+    values: time,
+  });
+  expect(
+    await site.invoke("get", { collection: "bookedTimes", id: "one", include: ["appointment"] }),
+  ).toEqual({
+    ...saved,
+    appointment: expect.objectContaining({ id, patient: "Asha" }),
+  });
+
+  await expect(site.staff("bookedTimes.list", {})).rejects.toThrow("Unknown staff operation.");
+  await expect(site.staff("bookedTimes.delete", { id: "one" })).rejects.toThrow(
+    "Unknown staff operation.",
+  );
+  await expect(site.staff("appointments.titles", { collection: "bookedTimes" })).rejects.toThrow(
+    'The site has no "bookedTimes" collection.',
+  );
+  expect(await site.staff("appointments.delete", { id, version: version ?? "" })).toEqual({
+    status: "referenced",
+  });
+
+  // Its records are untouched when staff may see them again.
+  const { bookedTimes, appointments } = clinic;
+  const visible = await open({ appointments, bookedTimes: { fields: bookedTimes.fields } });
+  expect(await visible.staff("bookedTimes.list", {})).toMatchObject({
+    items: [{ id: "one", ...time }],
+  });
+});
+
+it("refuses a release in which staff would meet an internal collection", async () => {
+  const slot = { type: "reference", collection: "bookedTimes" } as const;
+  const { appointments, bookedTimes } = clinic;
+  const book = { label: "Book", record: false } as const;
+  await expect(
+    open({ bookedTimes, appointments: { ...appointments, fields: { slot } } }),
+  ).rejects.toThrow(
+    "Staff see appointments.slot, so it cannot point at bookedTimes, which is internal.",
+  );
+  await expect(
+    open({
+      bookedTimes,
+      appointments: { ...appointments, actions: { book: { ...book, input: { slot } } } },
+    }),
+  ).rejects.toThrow("Staff see appointments.actions.book.slot");
+  await expect(
+    open({ appointments, bookedTimes: { ...bookedTimes, actions: { book } } }),
+  ).rejects.toThrow("Staff cannot see bookedTimes, so remove its actions or internal: true.");
+});

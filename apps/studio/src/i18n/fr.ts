@@ -1376,7 +1376,7 @@ export const fr: typeof en = {
       referenced:
         "Un dossier de la collection {{collection}} renvoie encore à celui-ci. Modifiez-le ou supprimez-le d'abord.",
       referencedElsewhere:
-        "Un dossier que cette version du site n'affiche pas renvoie encore à celui-ci. Demandez de l'aide à la personne qui gère le site.",
+        "Le site conserve encore pour ce dossier des données que Studio n'affiche pas. Si le dossier a un bouton qui y met fin, comme Annuler, utilisez-le d'abord. Sinon, demandez de l'aide à la personne qui gère le site.",
     },
     problem: {
       required: "Remplissez ce champ.",

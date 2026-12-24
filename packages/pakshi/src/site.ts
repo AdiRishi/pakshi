@@ -43,6 +43,8 @@ type CheckedRules<F extends Fields, Rules> = {
 
 interface PrivateCollection extends DefinedCollection {
   readonly publishing?: never;
+  /** Only site code uses these records. Studio and the staff API leave them out. */
+  readonly internal?: true;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
   readonly unique?: readonly UniqueRule[];
 }
@@ -50,6 +52,7 @@ interface PrivateCollection extends DefinedCollection {
 /** Drafts and published revisions, from the Content module. */
 export interface PublishedCollection extends DefinedCollection {
   readonly publishing: true;
+  readonly internal?: never;
 }
 
 interface DefinedCollection {
@@ -90,6 +93,9 @@ type PublishedNames<C extends AnyCollections> = {
 }[keyof C];
 type Published<C extends AnyCollections> = Pick<C, PublishedNames<C>>;
 type Private<C extends AnyCollections> = Omit<C, PublishedNames<C>>;
+type InternalNames<C extends AnyCollections> = {
+  [Name in keyof C]: C[Name] extends { internal: true } ? Name : never;
+}[keyof C];
 
 /** Lets a module type its client from the site's published collections. */
 export interface PublishedClient {
@@ -237,12 +243,19 @@ export type Client<Config> =
         Part<Config, "settings", Readonly<Record<string, string>>>
       >;
 
-/** A published entry can only point at other published entries. */
+/**
+ * A published entry can only point at other published entries. Records that staff see cannot
+ * point at internal ones, which Studio could neither name nor offer.
+ */
 type Valid<C extends AnyCollections> = {
   readonly [Name in keyof C]: {
     readonly fields: {
       readonly [K in References<C[Name]["fields"]>]: {
-        readonly collection: Name extends PublishedNames<C> ? PublishedNames<C> : keyof C;
+        readonly collection: Name extends PublishedNames<C>
+          ? PublishedNames<C>
+          : Name extends InternalNames<C>
+            ? keyof C
+            : Exclude<keyof C, InternalNames<C>>;
       };
     };
   };

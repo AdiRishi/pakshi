@@ -44,6 +44,7 @@ export const DataOptions = Schema.Struct({
   collections: Schema.Record(
     Schema.String,
     Schema.Struct({
+      internal: Schema.optionalKey(Schema.Literal(true)),
       label,
       fields: Fields,
       indexes: Schema.optionalKey(FieldGroups),
@@ -228,6 +229,19 @@ function checkOptions(
     throw new Error(`A unique rule needs at least one option of ${path} that counts.`);
 }
 
+/** Studio could neither name the record behind such a field nor offer another one. */
+function refuseInternal(
+  fields: Fields,
+  path: string,
+  collections: Data.DataOptions["collections"],
+) {
+  for (const [name, field] of Object.entries(fields))
+    if (field.type === "reference" && collections[field.collection]?.internal)
+      throw new Error(
+        `Staff see ${path}.${name}, so it cannot point at ${field.collection}, which is internal. Let ${field.collection} point at the other record instead.`,
+      );
+}
+
 const systemNames = ["id", "version", "createdAt", "updatedAt"];
 
 export function checkCollections({ collections, published }: Data.DataOptions) {
@@ -235,18 +249,25 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
   if (Object.hasOwn(collections, "batch"))
     throw new Error('Rename the collection "batch". The SDK uses that name.');
   const known = [...Object.keys(collections), ...published];
-  for (const [collection, { fields, indexes, unique = [], actions = {} }] of Object.entries(
-    collections,
-  )) {
+  for (const [
+    collection,
+    { internal, fields, indexes, unique = [], actions = {} },
+  ] of Object.entries(collections)) {
     checkFields(fields, collection, { collections: known });
+    if (!internal) refuseInternal(fields, collection, collections);
+    else if (Object.keys(actions).length)
+      throw new Error(`Staff cannot see ${collection}, so remove its actions or internal: true.`);
     checkGroups(fields, collection, indexes);
     for (const rule of unique) {
       checkGroups(fields, collection, ["when" in rule ? rule.fields : rule]);
       checkCondition(fields, collection, rule);
     }
     checkNames(Object.keys(actions), collection + ".actions");
-    for (const [action, { input = {} }] of Object.entries(actions))
-      checkFields(input, `${collection}.actions.${action}`, { collections: known });
+    for (const [action, { input = {} }] of Object.entries(actions)) {
+      const path = `${collection}.actions.${action}`;
+      checkFields(input, path, { collections: known });
+      refuseInternal(input, path, collections);
+    }
     for (const [field, { type, localized }] of Object.entries(fields)) {
       const path = `${collection}.${field}`;
       if (systemNames.includes(field)) throw new Error(`Rename ${path}. Every record has its own.`);
