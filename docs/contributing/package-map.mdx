@@ -14,7 +14,7 @@ For feature dependencies, see [which modules a site needs](/architecture/modules
 | Task | Start here | Then look at |
 | --- | --- | --- |
 | Add support for a new form control | `modules/forms/contract` | `modules/forms/site` for inference and `modules/forms/runtime` for validation |
-| Add an email service | `modules/email/service` | An adapter under `providers/` and `packages/runtime-assembly` |
+| Change how email is sent | `modules/email/runtime` | `modules/email/service` for other modules and `modules/email/contract` for the message |
 | Fix an unpublished reference appearing in search | `modules/content/runtime` | Visibility in `packages/queries` |
 | Resume an interrupted payment | `modules/payments/runtime` | Provider reconciliation, then the responsible fulfilment module |
 | Add a staff action | The owning module's contract | `packages/staff-api` and the corresponding Studio view |
@@ -106,8 +106,10 @@ Expand a folder to see its packages. The tables after the tree describe what eac
         <Tree.Folder name="runtime" openable={false} />
       </Tree.Folder>
       <Tree.Folder name="email">
+        <Tree.Folder name="contract" openable={false} />
         <Tree.Folder name="runtime" openable={false} />
         <Tree.Folder name="service" openable={false} />
+        <Tree.Folder name="site" openable={false} />
       </Tree.Folder>
       <Tree.Folder name="forms">
         <Tree.Folder name="contract" openable={false} />
@@ -183,12 +185,9 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="workflow-protocol" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="providers">
-      <Tree.Folder name="email" openable={false} />
       <Tree.Folder name="mips" openable={false} />
-      <Tree.Folder name="r2" openable={false} />
       <Tree.Folder name="razorpay" openable={false} />
       <Tree.Folder name="stripe" openable={false} />
-      <Tree.Folder name="test-inbox" openable={false} />
       <Tree.Folder name="test-payments" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="studio">
@@ -280,15 +279,14 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `modules/auth/runtime` | `@pakshi/auth-runtime` | Better Auth for site visitors, request limits and sign-in email wording. |
 | `modules/forms/contract` | `@repo/forms-contract` | Form schemas, submission receipts, staff operations and field compatibility. |
 | `modules/forms/site` | `@pakshi/forms` | Form definitions, typed submissions and optional notification settings. |
-| `modules/forms/runtime` | `@pakshi/forms-runtime` | Validate submissions, deduplicate retries, expose the staff inbox and request notifications. |
-| `modules/email/service` | `@pakshi/email-service` | Delivery interface for providers. Installing the contract configures no sender. |
-| `modules/email/runtime` | `@pakshi/email-runtime` | Resolve destinations, send mail and report delivery outcomes. |
-| `providers/test-inbox` | `@repo/test-inbox` | Capture email in local and preview environments. |
-| `providers/email` | `@repo/email-provider` | First production delivery adapter. Choose the vendor when implementing delivery. |
+| `modules/forms/runtime` | `@pakshi/forms-runtime` | Validate submissions, deduplicate retries, keep the staff inbox, and send notifications and webhooks. |
+| `modules/email/contract` | `@repo/email-contract` | The message, its limits and the staff operations of the test inbox. |
+| `modules/email/site` | `@pakshi/email` | `site.email.send` for site code. |
+| `modules/email/service` | `@pakshi/email-service` | The `Email` service that other modules use. |
+| `modules/email/runtime` | `@pakshi/email-runtime` | Send through Cloudflare Email Service, or keep email in the test inbox. |
 | `modules/media/contract` | `@repo/media-contract` | Media references, upload requests and delivery permissions. |
 | `modules/media/site` | `@pakshi/media` | Typed uploads and media references. |
 | `modules/media/runtime` | `@pakshi/media-runtime` | Media records, object access and retention. |
-| `providers/r2` | `@repo/r2` | R2 object access using the environment's bucket. |
 | `modules/content/contract` | `@repo/content-contract` | Structured content, block types and draft revisions. |
 | `modules/content/site` | `@pakshi/content` | Collection, field and block definitions with inferred content types. |
 | `modules/content/runtime` | `@pakshi/content-runtime` | Drafts, publishing and content revisions on top of site records. |

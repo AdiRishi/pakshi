@@ -110,7 +110,7 @@ Installing a newer CLI leaves the deployed Runtime in place. Use `pakshi upgrade
 Upgrade when a site adds a module that the installed Runtime does not contain. This includes the first collection without `publishing`, which adds the Data module.
 
 1. Use the site's original private `.pakshi` directory. Keep the saved build for the last confirmed deployment, even if you have built the site again since then.
-2. Supply the same email and webhook settings you used to publish. For a site whose modules come from an operator's catalogue, set [`PAKSHI_CATALOGUE`](/architecture/modules#install-an-independent-module) to the trusted catalogue.
+2. Supply the same module settings you used to publish, such as `PAKSHI_EMAIL_FROM`. For a site whose modules come from an operator's catalogue, set [`PAKSHI_CATALOGUE`](/architecture/modules#install-an-independent-module) to the trusted catalogue.
 3. Set `SITE` to the Site Worker name. If the site uses simulated delivery, add `--simulate-email` to the command.
 
 ```sh

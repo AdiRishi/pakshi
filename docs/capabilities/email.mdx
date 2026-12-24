@@ -1,0 +1,52 @@
+---
+title: "Email"
+description: "Site code and modules send email through one module. Cloudflare Queues retries a failure, and staff can see an email that never went out."
+---
+
+A dental clinic confirms each visit by email and sends the receptionist a summary every morning. Both are ordinary site code. The site decides who receives an email and what it says.
+
+## Send an email
+
+Install `@pakshi/email` and add `email: email()` to `modules` in the site's configuration. Every part of the site's server code can then call `site.email.send`: server functions, jobs, events, staff actions and workflows.
+
+```ts title="Confirm a visit"
+await site.email.send({
+	to: patient.email,
+	replyTo: "desk@clinic.example",
+	subject: "Your visit is confirmed",
+	text: "See you on Monday at 10:00.",
+	html: "<p>See you on <b>Monday at 10:00</b>.</p>",
+})
+```
+
+`to` takes one address or up to 50. Everyone sees the other addresses, so send separate emails to people who don't know each other. `text` is required, and `html` and `replyTo` are optional. The operator chooses the sender, and site code cannot change it. An invalid address or an empty subject throws an error that names the field.
+
+The site can send to any address. Check who is asking before you send to an address that a visitor typed. A page that emails any address on request will be used to send spam.
+
+## What happens after the call
+
+The call returns once the email is on the environment's [queue](/architecture/execution). If Cloudflare Email Service is busy, the queue tries again for about twenty minutes. If an address is blocked or the message is invalid, another attempt would fail too, so the Runtime stops at once. Either way, the email then appears under **Activity** in Studio with the reason, and staff with `jobs.manage` can send it again.
+
+**Delivery is at least once.** If a reply from Cloudflare is lost, the recipient can get the same email twice. Cloudflare has no key that would prevent this. A site handler that fails after it has sent an email will also send it again on the next attempt, so send the email last.
+
+The queue holds the message until it is sent, and a failed one stays in the database until it succeeds. Don't put a password or a sign-in code in it. A message can be up to 120 KB.
+
+## Set up a sender
+
+Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential.
+
+For production, [set up a sending domain](https://developers.cloudflare.com/email-service/) in Cloudflare Email Service. Set `PAKSHI_EMAIL_FROM` on the publisher to an address of that domain before the first deployment. A missing or malformed address stops the deployment and names the setting. Cloudflare only checks the domain when an email is sent, so send yourself one after the first deployment. The free Workers plan only sends to [addresses you have verified](https://developers.cloudflare.com/email-service/platform/limits/).
+
+Visitor sign-in still has a [sender of its own](/capabilities/identity).
+
+## Send from another module
+
+A module lists the `Email` service from `@pakshi/email-service` in `needs`.
+
+| Method | Use it when |
+| --- | --- |
+| `email.send(message)` | The email doesn't depend on a database change. It goes to the queue. |
+| `email.save(message)` | The email follows a change. The method returns a statement for the same batch, and nothing is sent unless the batch commits. |
+| `email.deliver(message)` | The email must go now, or its content must not be stored, as with a sign-in code. The method sends once and reports a failure to the caller. |
+
+A failure from `deliver` says whether it is `permanent`. Forms uses `deliver` in a [job of its own](/capabilities/forms#let-staff-read-submissions), because it shows the outcome beside each submission.

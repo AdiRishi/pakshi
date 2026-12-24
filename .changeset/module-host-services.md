@@ -1,0 +1,12 @@
+---
+"@pakshi/runtime": minor
+"@pakshi/staff": minor
+"pakshi": minor
+"@pakshi/cli": minor
+---
+
+Modules can store private files with `Files`, read the operator's settings with `Secrets`, and limit abuse with `Limiter`. A deployment passes on every `PAKSHI_<MODULE>_<NAME>` variable for the site's modules, and stops with the setting's name if one is missing.
+
+Declare staff downloads and uploads in `staffHttp`, and link to them with `staff.moduleUrl`. A staff operation can accept any one of several permissions. A job can fail for good with `JobRefused`, tell its module when the queue gives up, and be run again with `jobs.retry`.
+
+Pass the visitor's `address` to `createClient` so that modules can limit abuse by IP address.

@@ -76,7 +76,7 @@ The agent changes one setting in the existing Forms configuration.
 `}
 />
 
-That setting adds a dependency on Email. In a preview, Pakshi sends notifications to a test inbox. In production, the club connects an email provider and assigns a recipient to `duty`. The host checks both before the release goes live. The submission code stays the same.
+That setting needs the [Email module](/capabilities/email), which the site already uses. In a preview, notifications go to a test inbox. In production, the club sets a sender and an address for `duty` on the host. The deployment checks both before the release goes live. The submission code stays the same.
 
 If the provider goes offline on Friday, the organisers still see Friday's requests. Pakshi [saves the pending notification with the enquiry](/architecture/execution#choose-how-to-start-the-work) and retries delivery. Changing provider later leaves the form and its answers intact.
 
