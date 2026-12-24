@@ -8,11 +8,11 @@ This guide is for the operator, who installs Pakshi Cloud from a trusted checkou
 
 - A Cloudflare account with Workers for Platforms. Use one for Pakshi Cloud alone.
 - A domain that serves nothing else, as a zone in that account.
-- An Alchemy profile or a `CLOUDFLARE_API_TOKEN` for the account. The token needs permission to edit Workers, D1, R2, Queues, DNS records, Worker routes the Secrets Store and Containers.
-- A second token, which the installation keeps. Pakshi Cloud deploys every project with it, so it must not expire. This link opens Cloudflare's form with its permissions chosen. It can edit Workers, D1, R2 and Queues, and nothing else.
+- An Alchemy profile or a `CLOUDFLARE_API_TOKEN` for the account. The token needs permission to edit Workers, D1, R2, Queues, DNS records, Worker routes, certificates, the Secrets Store and Containers.
+- A second token, which the installation keeps. Pakshi Cloud deploys every project with it, so it must not expire. This link opens Cloudflare's form with its permissions chosen. It can edit Workers, D1, R2 and Queues. For customers' domains, it can also read zones and edit certificates, which include Cloudflare's custom hostnames. In the form, limit those two to the installation's zone.
 
   ```txt
-  https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%5D&name=Pakshi%20Cloud%20projects
+  https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22ssl_and_certificates%22%2C%22type%22%3A%22edit%22%7D%5D&name=Pakshi%20Cloud%20projects
   ```
 
 Set the account, the pattern for the addresses of projects, and the second token. Then run the installation from the root of the repository.
