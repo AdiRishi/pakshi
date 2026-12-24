@@ -1,11 +1,11 @@
 import type { ContentConfig, ContentDraft, Fields, Values } from "@pakshi/staff";
+import { titleField } from "@repo/fields/site";
 import { z } from "zod/mini";
 
 import { displayName } from "../format.ts";
 import { decode, isBlank, sameInput, sameInputs, type Inputs } from "./inputs.ts";
 
 const Title = z.catch(z.string(), "");
-const titleNames = ["title", "name", "heading", "label"];
 
 export function fieldLabel(name: string, field?: { label?: string }) {
   if (field?.label) return field.label;
@@ -16,14 +16,10 @@ export function collectionLabel(config: ContentConfig, collection: string) {
   return fieldLabel(collection, config.collections[collection]);
 }
 
-/** The site doesn't say which field names an entry, so this prefers the usual ones. */
+export { titleField };
+
 export function titleOf(fields: Fields, data: Values) {
-  const texts = Object.entries(fields).filter(([, field]) => field.type === "text");
-  const [name] =
-    texts.find(([key]) => titleNames.includes(key)) ??
-    texts.find(([, field]) => field.type === "text" && !field.multiline) ??
-    texts[0] ??
-    [];
+  const name = titleField(fields);
   return name === undefined ? "" : Title.parse(data[name]).trim();
 }
 

@@ -24,6 +24,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@repo/content-contract": "workspace:*",
     "@repo/data-contract": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/package-checks": "workspace:*",

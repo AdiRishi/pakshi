@@ -47,9 +47,11 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/data-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/payments": "workspace:*",
+    "@repo/data-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/sdk-client": "workspace:*",
     "@repo/testing": "workspace:*",

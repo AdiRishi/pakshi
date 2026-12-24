@@ -1,4 +1,13 @@
-import { checkFields, checkGroups, checkNames, FieldGroups, Fields, label } from "@repo/fields";
+import {
+  checkFields,
+  checkGroups,
+  checkNames,
+  FieldGroups,
+  Fields,
+  isScalarValue,
+  label,
+} from "@repo/fields";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type * as Data from "./types.ts";
@@ -10,14 +19,29 @@ export type GetInput = Data.GetInput;
 export type CountInput = Data.CountInput;
 export type ListInput = Data.ListInput;
 export type Operation = Data.Operation;
+export type UniqueRule = Data.UniqueRule;
 export type StoredRecord = Data.StoredRecord;
 export type RecordPage = Data.RecordPage;
 export type CommitResult = Data.CommitResult;
 export type StaffAction = Data.StaffAction;
 export type ActionResult = Data.ActionResult;
+export type EntriesInput = Data.EntriesInput;
+export type EntryTitle = Data.EntryTitle;
 
 const name = Schema.NonEmptyString;
 const names = Schema.Array(name).check(Schema.isUnique());
+const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+
+const UniqueRule = Schema.Union([
+  names.check(Schema.isNonEmpty()),
+  Schema.Struct({
+    fields: names.check(Schema.isNonEmpty()),
+    when: Schema.Record(
+      Schema.String,
+      Schema.Union([scalar, Schema.Record(Schema.String, Schema.Boolean)]),
+    ).check(Schema.isMinProperties(1)),
+  }),
+]) satisfies Schema.Codec<Data.UniqueRule>;
 
 export const DataOptions = Schema.Struct({
   collections: Schema.Record(
@@ -26,11 +50,15 @@ export const DataOptions = Schema.Struct({
       label,
       fields: Fields,
       indexes: Schema.optionalKey(FieldGroups),
-      unique: Schema.optionalKey(FieldGroups),
+      unique: Schema.optionalKey(Schema.Array(UniqueRule)),
       actions: Schema.optionalKey(
         Schema.Record(
           Schema.String,
-          Schema.Struct({ label: Schema.NonEmptyString, input: Schema.optionalKey(Fields) }),
+          Schema.Struct({
+            label: Schema.NonEmptyString,
+            record: Schema.optionalKey(Schema.Boolean),
+            input: Schema.optionalKey(Fields),
+          }),
         ),
       ),
     }),
@@ -38,7 +66,6 @@ export const DataOptions = Schema.Struct({
   published: names,
 }) satisfies Schema.Codec<Data.DataOptions>;
 
-const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
 const bound = Schema.optionalKey(scalar);
 const filters = Schema.Record(
   Schema.String,
@@ -51,6 +78,8 @@ const filters = Schema.Record(
         lt: bound,
         lte: bound,
         in: Schema.optionalKey(Schema.Array(scalar)),
+        contains: Schema.optionalKey(Schema.NonEmptyString),
+        empty: Schema.optionalKey(Schema.Literal(true)),
       }).check(Schema.isMinProperties(1)),
     ]),
   ),
@@ -85,11 +114,14 @@ const condition = {
   if: Schema.optionalKey(filters),
 };
 
+/** Recognises a repeat of the same write. */
+export const Key = Schema.NonEmptyString.check(Schema.isMaxLength(512));
+
 const operationInput = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("create"),
     ...target,
-    key: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(512))),
+    key: Schema.optionalKey(Key),
     values,
   }),
   Schema.Struct({
@@ -151,11 +183,24 @@ export const CommitResult = Schema.Union([
 ]) satisfies Schema.Codec<Data.CommitResult>;
 
 export const StaffAction = Schema.Struct({
-  ...target,
+  collection: name,
   action: name,
-  version: Schema.String,
+  id: Schema.optionalKey(target.id),
+  version: Schema.optionalKey(Schema.String),
+  key: Key,
   input: values,
 }) satisfies Schema.Codec<Data.StaffAction>;
+
+export const EntriesInput = Schema.Struct({
+  collection: name,
+  ids: Schema.optionalKey(names.check(Schema.isMaxLength(50))),
+  search: Schema.optionalKey(Schema.String),
+}) satisfies Schema.Codec<Data.EntriesInput>;
+
+export const EntryTitle = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+}) satisfies Schema.Codec<Data.EntryTitle>;
 
 /** What the site's own code may answer. */
 export const ActionReply = Schema.Union([
@@ -172,6 +217,47 @@ export const ActionResult = Schema.Union([
   Schema.Struct({ status: Schema.Literals(["missing", "conflict"]) }),
 ]) satisfies Schema.Codec<Data.ActionResult>;
 
+/** Kinds of field a rule's condition can compare. A moment or a reference is never a state. */
+const comparable = new Set(["text", "integer", "number", "boolean", "date", "money", "select"]);
+
+function checkCondition(fields: Fields, collection: string, rule: Data.UniqueRule) {
+  if (!("when" in rule)) return;
+  for (const [name, value] of Object.entries(rule.when)) {
+    const path = `${collection}.${name}`;
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    if (!field || !comparable.has(field.type))
+      throw new Error(`A unique rule cannot depend on ${path}. Use a plain field or a select.`);
+    if (!field.required)
+      throw new Error(
+        `Make ${path} required, with a default if records exist. A unique rule depends on it, and would miss a record without a value.`,
+      );
+    if (field.type === "select") checkOptions(path, field.options, value);
+    else if (Predicate.isObject(value) || !isScalarValue(field, value))
+      throw new Error(`A unique rule compares ${path} with a value the field does not accept.`);
+  }
+}
+
+/** Every option needs an answer, so that one added later cannot slip past the rule. */
+function checkOptions(
+  path: string,
+  options: readonly string[],
+  value: Data.Scalar | Readonly<Record<string, boolean>>,
+) {
+  const listed = options.map((option) => `"${option}"`).join(", ");
+  if (!Predicate.isObject(value))
+    throw new Error(
+      `${path} has the options ${listed}. Say whether each one counts, as true or false.`,
+    );
+  const missing = options.find((option) => !Object.hasOwn(value, option));
+  if (missing !== undefined)
+    throw new Error(`Say whether ${path} counts when it is "${missing}", in the unique rule.`);
+  const unknown = Object.keys(value).find((option) => !options.includes(option));
+  if (unknown !== undefined)
+    throw new Error(`A unique rule names "${unknown}". ${path} only has the options ${listed}.`);
+  if (!Object.values(value).includes(true))
+    throw new Error(`A unique rule needs at least one option of ${path} that counts.`);
+}
+
 const systemNames = ["id", "version", "createdAt", "updatedAt"];
 
 export function checkCollections({ collections, published }: Data.DataOptions) {
@@ -179,13 +265,18 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
   if (Object.hasOwn(collections, "batch"))
     throw new Error('Rename the collection "batch". The SDK uses that name.');
   const known = [...Object.keys(collections), ...published];
-  for (const [collection, { fields, indexes, unique, actions = {} }] of Object.entries(
+  for (const [collection, { fields, indexes, unique = [], actions = {} }] of Object.entries(
     collections,
   )) {
     checkFields(fields, collection, { collections: known });
     checkGroups(fields, collection, indexes);
-    checkGroups(fields, collection, unique);
+    for (const rule of unique) {
+      checkGroups(fields, collection, ["when" in rule ? rule.fields : rule]);
+      checkCondition(fields, collection, rule);
+    }
     checkNames(Object.keys(actions), collection + ".actions");
+    for (const [action, { input = {} }] of Object.entries(actions))
+      checkFields(input, `${collection}.actions.${action}`, { collections: known });
     for (const [field, { type, localized }] of Object.entries(fields)) {
       const path = `${collection}.${field}`;
       if (systemNames.includes(field)) throw new Error(`Rename ${path}. Every record has its own.`);

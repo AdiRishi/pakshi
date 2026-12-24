@@ -438,7 +438,7 @@ test("staff can confirm bookings with different development and built Worker nam
     const [offered] = readProposal((await sending).postDataJSON()).requestedDates;
     await visitor.getByRole("link", { name: "See my bookings" }).click();
     await owner.getByRole("link", { name: "Bookings", exact: true }).first().click();
-    const booking = owner.getByRole("listitem").filter({ hasText: "party@example.com" });
+    const booking = owner.getByRole("row").filter({ hasText: "party@example.com" });
     await booking.getByRole("button", { name: "Confirm a date" }).click();
     const dialog = owner.getByRole("dialog", { name: "Confirm a date" });
     await dialog.getByLabel("Date").fill("2099-05-18");
@@ -504,6 +504,7 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
       id: entry.id,
       version: entry.version,
       action: "confirm",
+      key: crypto.randomUUID(),
       input: { date },
     });
     return (await response.json()).status;
@@ -594,13 +595,17 @@ test("a shop can issue a private estimate for a rider's drop-off", async ({
   await expect(page.getByText(/Booked in for/u)).toBeVisible();
 
   await owner.getByRole("link", { name: "Repairs" }).click();
-  await owner.getByRole("button", { name: "Move to a stage" }).click();
+  async function choose(action: string) {
+    await owner.getByRole("button", { name: "Actions for Navy touring bike" }).click();
+    await owner.getByRole("menuitem", { name: action }).click();
+  }
+  await choose("Move to a stage");
   const stages = owner.getByRole("dialog", { name: "Move to a stage" });
   await stages.getByLabel("Stage").selectOption("received");
   await stages.getByRole("button", { name: "Move to a stage" }).click();
   await expect(stages).toHaveCount(0);
   const estimate = "Issue an estimate";
-  await owner.getByRole("button", { name: estimate }).click();
+  await choose(estimate);
   const dialog = owner.getByRole("dialog", { name: estimate });
   await dialog.getByLabel("What it covers").fill("New frame");
   await dialog.getByRole("button", { name: estimate }).click();

@@ -9,6 +9,7 @@ import {
   staffOperation,
   type InvocationServices,
 } from "@pakshi/runtime";
+import { PublishedEntries } from "@repo/content-contract";
 import {
   ActionReply,
   ActionResult,
@@ -16,16 +17,20 @@ import {
   CommitResult,
   CountInput,
   DataOptions,
+  EntriesInput,
+  EntryTitle,
   GetInput,
+  Key,
   ListInput,
   Operations,
   RecordPage,
   StaffAction,
   StoredRecord,
 } from "@repo/data-contract";
-import { Fields, validateValues, type Values } from "@repo/fields";
+import { Fields, validateValues, withDefaults, type Values } from "@repo/fields";
 import { eq } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { commit } from "./commit.js";
@@ -45,13 +50,18 @@ const Collections = Schema.Array(
       Schema.Struct({
         name: Schema.String,
         label: Schema.String,
+        record: Schema.Boolean,
         input: Schema.Union([Fields, EmptyInput]),
       }),
     ),
   }),
 );
 
-const StaffCreate = Schema.Struct({ collection: Schema.String, values: Schema.JsonObject });
+const StaffCreate = Schema.Struct({
+  collection: Schema.String,
+  key: Key,
+  values: Schema.JsonObject,
+});
 const StaffUpdate = Schema.Struct({
   collection: Schema.String,
   id: Schema.NonEmptyString,
@@ -67,6 +77,7 @@ export default defineModule({
   make: Effect.fnUntraced(function* (options) {
     const database = yield* Database;
     const site = yield* Site;
+    const published = yield* Effect.serviceOption(PublishedEntries);
     const tables = yield* Effect.try({
       try: () => {
         checkCollections(options);
@@ -83,10 +94,13 @@ export default defineModule({
       const rows: readonly Row[] = yield* database.run(
         database.db.select().from(target.table).where(eq(target.table.id, id)),
       );
-      const [record = null] = yield* complete(database, tables, target, rows, include);
+      const [record = null] = yield* complete(database, tables, target, rows, {
+        include,
+        published,
+      });
       return record;
     });
-    const list = (input: ListInput) => listRecords(database, tables, input);
+    const list = (input: ListInput) => listRecords(database, tables, input, published);
 
     /** Staff cannot set a field that only the site's own code may change. */
     const readOnly = Effect.fnUntraced(function* (collection: string, values: Values) {
@@ -104,22 +118,33 @@ export default defineModule({
       action,
       id,
       version,
+      key,
       input,
     }: StaffAction): Effect.fn.Return<ActionResult, Error, InvocationServices> {
       const { definition } = yield* findTable(tables, collection);
       const declared = definition.actions?.[action];
       if (!declared) return yield* new InvalidInput({ message: `Unknown action "${action}".` });
-      const errors = validateValues(declared.input ?? {}, input, true);
+      const fields = declared.input ?? {};
+      const values = withDefaults(fields, input);
+      const errors = validateValues(fields, values, true);
       if (Object.keys(errors).length) return { status: "invalid", errors };
-      const record = yield* get({ collection, id });
-      if (!record) return { status: "missing" };
-      if (record.version !== version) return { status: "conflict" };
+      let record: StoredRecord | null = null;
+      if (declared.record !== false) {
+        if (id === undefined || version === undefined)
+          return yield* new InvalidInput({
+            message: `The action "${action}" starts from a record. Send its id and version.`,
+          });
+        record = yield* get({ collection, id });
+        if (!record) return { status: "missing" };
+        if (record.version !== version) return { status: "conflict" };
+      }
       const { staff } = yield* Caller;
       return yield* site
         .call(`action:${collection}.${action}`, {
           staff: staff && { ...staff },
           record,
-          input,
+          key,
+          input: values,
         })
         .pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(ActionReply)),
@@ -129,6 +154,15 @@ export default defineModule({
         );
     });
 
+    /** Staff may choose a published entry without access to Content, so they see only its title. */
+    const entries = Effect.fnUntraced(function* ({ collection, ids, search = "" }: EntriesInput) {
+      if (Option.isNone(published) || !options.published.includes(collection))
+        return yield* new InvalidInput({
+          message: `The site publishes no collection called "${collection}".`,
+        });
+      return yield* published.value.titles(collection, ids ? { ids } : { search });
+    });
+
     return {
       prepare: ({ hides }) => prepareSchema(database, tables, hides),
       site: {
@@ -136,7 +170,7 @@ export default defineModule({
         list: operation(ListInput, RecordPage, list),
         count: operation(CountInput, Schema.Int, (input) => countRecords(database, tables, input)),
         commit: operation(Operations, CommitResult, (operations) =>
-          commit(database, tables, operations),
+          commit(database, tables, operations, published),
         ),
       },
       staff: {
@@ -151,11 +185,14 @@ export default defineModule({
                   name,
                   label: label ?? name,
                   fields,
-                  actions: Object.entries(actions).map(([action, { label, input = {} }]) => ({
-                    name: action,
-                    label,
-                    input,
-                  })),
+                  actions: Object.entries(actions).map(
+                    ([action, { label, record = true, input = {} }]) => ({
+                      name: action,
+                      label,
+                      record,
+                      input,
+                    }),
+                  ),
                 }),
               ),
             ),
@@ -176,12 +213,15 @@ export default defineModule({
           permission: "manage",
           input: StaffCreate,
           output: CommitResult,
-          run: Effect.fnUntraced(function* ({ collection, values }) {
+          run: Effect.fnUntraced(function* ({ collection, key, values }) {
             return (
               (yield* readOnly(collection, values)) ??
-              (yield* commit(database, tables, [
-                { type: "create", collection, id: crypto.randomUUID(), values },
-              ]))
+              (yield* commit(
+                database,
+                tables,
+                [{ type: "create", collection, id: crypto.randomUUID(), key, values }],
+                published,
+              ))
             );
           }),
         }),
@@ -192,9 +232,12 @@ export default defineModule({
           run: Effect.fnUntraced(function* ({ collection, id, version, changes }) {
             return (
               (yield* readOnly(collection, changes)) ??
-              (yield* commit(database, tables, [
-                { type: "update", collection, id, ifVersion: version, changes },
-              ]))
+              (yield* commit(
+                database,
+                tables,
+                [{ type: "update", collection, id, ifVersion: version, changes }],
+                published,
+              ))
             );
           }),
         }),
@@ -203,6 +246,12 @@ export default defineModule({
           input: StaffAction,
           output: ActionResult,
           run: act,
+        }),
+        entries: staffOperation({
+          permission: "manage",
+          input: EntriesInput,
+          output: Schema.Array(EntryTitle),
+          run: entries,
         }),
       },
     };

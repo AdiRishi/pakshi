@@ -154,7 +154,7 @@ A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS ad
 Set PAKSHI_FORMS_CRM_URL to a public HTTPS address.
 ```
 
-A module that needs another module's service lists it in `needs`. The other module lists it in `provides` and supplies a `layer`. TypeScript rejects a `make` that uses a service missing from `needs`, and the Runtime uses the same list to put modules in order. If the provider is absent, the release stops with the fix.
+A module that needs another module's service lists it in `needs`. The other module lists it in `provides` and supplies a `layer`. TypeScript rejects a `make` that uses a service missing from `needs`, and the Runtime uses the same list to put modules in order. If the provider is absent, the release stops with the fix. A module that can also work without the service reads it with `Effect.serviceOption` instead. Data does this with Content's `PublishedEntries`, which only answers with what a visitor could see.
 
 ```text title="A missing module"
 subscriptions needs Access. Add the access module to modules in pakshi.config.ts.

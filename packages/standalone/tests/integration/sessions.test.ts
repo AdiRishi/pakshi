@@ -313,7 +313,11 @@ await test("a release needs the old storage keys to rename fields and can roll b
   const booking = await runtime.dispatchFetch(staff + "/api/data/create", {
     ...operator,
     method: "POST",
-    body: JSON.stringify({ collection: "bookings", values: { guest: "Mina", leader: "Ada" } }),
+    body: JSON.stringify({
+      collection: "bookings",
+      key: "first",
+      values: { guest: "Mina", leader: "Ada" },
+    }),
   });
   assert.partialDeepStrictEqual(await booking.json(), { status: "saved" });
   const renamed = {

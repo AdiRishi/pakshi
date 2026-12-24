@@ -115,10 +115,11 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   await site.calendar.notes.list();
   // @ts-expect-error Published entries are read through Content.
   await site.data.walks.list();
-  const note = await site.data.notes.get("one");
-  const walk: string | null | undefined = note?.walkId;
-  // @ts-expect-error A record cannot expand an entry that Content stores.
-  await site.data.notes.get(walk ?? "", { include: { walk: true } });
+  const note = await site.data.notes.get("one", { include: { walk: true } });
+  const starts: Date | undefined = note?.walk?.data.startsAt;
+  console.log(starts, note?.walkId?.trim());
+  // @ts-expect-error An entry can be withdrawn, so it may be missing.
+  note?.walk.data.title.trim();
   // @ts-expect-error A misspelled collection must not resolve.
   await site.calendar.trails.list();
   // @ts-expect-error Staff operations are not on the site client.

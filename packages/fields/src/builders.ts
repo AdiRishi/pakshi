@@ -22,7 +22,7 @@ export const money = scalar("money");
 
 export function select<
   const Choices extends readonly [string, ...string[]],
-  const Options extends FieldOptions,
+  const Options extends FieldOptions & { readonly default?: NoInfer<Choices>[number] },
 >(
   options: Choices,
   settings?: Options,

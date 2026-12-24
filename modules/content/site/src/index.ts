@@ -2,7 +2,7 @@ import type { Collection, Entry, Page } from "@repo/content-contract/site";
 import type { Connection, PublishedClient, PublishingModule } from "pakshi";
 
 import { decodeEntry, encodeQuery, type Request } from "./transport.js";
-import type { ContentClient, Options } from "./types.js";
+import type { ContentClient, ContentEntry, Options } from "./types.js";
 
 export type {
   Collection,
@@ -21,10 +21,17 @@ type Languages = Pick<Options, "locales" | "defaultLocale">;
 
 type WithCollections<L, C> = L & { readonly collections: C };
 
+type EntriesIn<C extends Options> = {
+  readonly [Name in keyof C["collections"] & string]: ContentEntry<C, Name>;
+};
+
 /** Types `site.content` from the collections in `pakshi.config.ts`. */
 export interface TypedContent<L extends Languages> extends PublishedClient {
   readonly client: this["collections"] extends Options["collections"]
     ? ContentClient<WithCollections<L, this["collections"]>>
+    : never;
+  readonly entries: this["collections"] extends Options["collections"]
+    ? EntriesIn<WithCollections<L, this["collections"]>>
     : never;
 }
 

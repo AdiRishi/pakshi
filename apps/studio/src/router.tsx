@@ -25,6 +25,7 @@ import { OrdersPage, PaymentsPage } from "./orders/orders-page.tsx";
 import { PaymentDetailPage } from "./orders/payment-page.tsx";
 import { paymentStatuses, statuses } from "./orders/workflow.ts";
 import { RecordsPage } from "./records/records-page.tsx";
+import { RecordsView } from "./records/view.ts";
 import { useSession } from "./session.ts";
 import { areasFor, type Area } from "./shell/areas.ts";
 import { Shell } from "./shell/shell.tsx";
@@ -214,6 +215,7 @@ const recordsRoute = createRoute({
 const recordCollectionRoute = createRoute({
   getParentRoute: () => recordsRoute,
   path: "$collection",
+  validateSearch: RecordsView,
 });
 
 const contentRoute = createRoute({

@@ -16,9 +16,11 @@ import {
   type Encodable,
   type Fields,
   type Keys,
+  type NeededKeys,
   type References,
   type RequiredKeys,
   type ValueOf,
+  type Values,
 } from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
 import type { Connection } from "@repo/sdk-client";
@@ -47,30 +49,31 @@ type ReferenceIds<F extends Fields> = {
 
 export type RecordOf<F extends Fields> = System & DataOf<F> & ReferenceIds<F>;
 
-/** The records each reference can expand to. A published entry comes from `site.content`. */
-type TargetsOf<C extends Collections, F extends Fields> = {
-  readonly [K in References<F> as F[K] extends { collection: keyof C } ? K : never]: F[K] extends {
-    collection: infer Name extends keyof C;
-  }
-    ? RecordOf<C[Name]["fields"]>
+/** What each reference expands to. An entry can be withdrawn, so it may be missing. */
+type TargetsOf<C extends Collections, Entries, F extends Fields> = {
+  readonly [K in References<F>]: F[K] extends { collection: infer Name }
+    ? Name extends keyof C
+      ? Expansion<F[K], RecordOf<C[Name]["fields"]>, F[K] extends { required: true } ? never : null>
+      : Name extends keyof Entries
+        ? Expansion<F[K], Entries[Name], null>
+        : never
     : never;
 };
 
-type Expanded<F extends Fields, Targets, Include extends keyof Targets> = {
-  readonly [K in Include]: K extends keyof F
-    ? F[K] extends { many: true }
-      ? readonly Targets[K][]
-      : F[K] extends { required: true }
-        ? Targets[K]
-        : Targets[K] | null
-    : never;
-};
+type Expansion<F, Target, Missing> = F extends { many: true }
+  ? readonly Target[]
+  : Target | Missing;
 
-export type NewValues<F extends Fields> = {
-  readonly [K in RequiredKeys<F>]: ValueOf<F[K]>;
+type Given<F extends Fields, Needed extends keyof F> = {
+  readonly [K in Needed]: ValueOf<F[K]>;
 } & {
-  readonly [K in Exclude<keyof F, RequiredKeys<F>>]?: ValueOf<F[K]> | undefined;
+  readonly [K in Exclude<keyof F, Needed>]?: ValueOf<F[K]> | undefined;
 };
+
+/** A field with a default can be left out. */
+export type NewValues<F extends Fields> = Given<F, NeededKeys<F>>;
+/** What staff sent to an action, after its defaults were filled in. */
+export type ActionValues<F extends Fields> = Given<F, RequiredKeys<F>>;
 
 /** `null` clears an optional field. A field set to `undefined` is left alone. */
 export type Changes<F extends Fields> = {
@@ -89,9 +92,19 @@ type Comparable<F extends Fields> = { readonly [K in Plain<F>]: ValueOf<F[K]> } 
 } & Pick<System, "id" | "createdAt" | "updatedAt">;
 
 type Range<T> = Readonly<Record<"gt" | "gte" | "lt" | "lte", T>> & { readonly in: readonly T[] };
-type Filter<T> = T | null | AtLeastOne<Range<T>>;
+type Filter<T, More = unknown> = T | null | AtLeastOne<Range<T> & More>;
+/** Finds records without a value. Blank text and an empty list count as empty. */
+type Empty = { readonly empty: true };
+/** Finds text anywhere in the field. Ignores case for the letters A to Z. */
+type Contains = { readonly contains: string };
+
 export type Where<F extends Fields> = {
-  readonly [K in keyof Comparable<F>]?: Filter<Comparable<F>[K]>;
+  readonly [K in keyof Comparable<F>]?: Filter<
+    Comparable<F>[K],
+    K extends keyof F ? (K extends Keys<F, "text"> ? Contains & Empty : Empty) : unknown
+  >;
+} & {
+  readonly [K in Exclude<keyof F, keyof Comparable<F>>]?: Empty;
 };
 type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
 
@@ -176,11 +189,11 @@ export interface CollectionClient<F extends Fields, Targets> extends RecordsClie
   get<const Include extends keyof Targets>(
     id: string,
     options: Included<Targets, Include>,
-  ): Promise<(RecordOf<F> & Expanded<F, Targets, Include>) | null>;
+  ): Promise<(RecordOf<F> & Pick<Targets, Include>) | null>;
   get(id: string): Promise<RecordOf<F> | null>;
   list<const Include extends keyof Targets>(
     query: Query<F> & Included<Targets, Include>,
-  ): Promise<Page<RecordOf<F> & Expanded<F, Targets, Include>>>;
+  ): Promise<Page<RecordOf<F> & Pick<Targets, Include>>>;
   list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
 }
 
@@ -221,8 +234,11 @@ export type Batch<C extends Collections> = {
   commit(): Promise<BatchResult>;
 };
 
-export type DataClient<C extends Collections> = {
-  readonly [Name in keyof C]: CollectionClient<C[Name]["fields"], TargetsOf<C, C[Name]["fields"]>>;
+export type DataClient<C extends Collections, Entries = {}> = {
+  readonly [Name in keyof C]: CollectionClient<
+    C[Name]["fields"],
+    TargetsOf<C, Entries, C[Name]["fields"]>
+  >;
 } & {
   /** Collects changes to several records that must be saved together. */
   batch(): Batch<C>;
@@ -245,11 +261,18 @@ function encodeFilters(collection: string, filters: Loose) {
   return encodeValues(filters) as Filters;
 }
 
+/** Everything a reference can point at. The Data module stores the first kind. */
+export type Targets = {
+  readonly collections: Collections;
+  readonly published: Readonly<Record<string, { readonly fields: Fields }>>;
+};
+
 export function decodeRecord(
-  collections: Collections,
+  targets: Targets,
   collection: string,
   stored: StoredRecord,
 ): DecodedValues {
+  const { collections, published } = targets;
   const fields = collections[collection]?.fields ?? {};
   const record = decodeValues(fields, stored);
   record.createdAt = new Date(stored.createdAt);
@@ -258,14 +281,23 @@ export function decodeRecord(
     const value = stored[name];
     if (field.type !== "reference" || value == null) continue;
     const { collection: target } = field;
-    // SAFETY: The Runtime replaces a requested reference with the stored record.
-    const expand = (item: Json) => decodeRecord(collections, target, item as StoredRecord);
+    const entry = published[target];
+    const expand = (item: Json) => {
+      if (entry) {
+        // SAFETY: The Runtime replaced the reference with a published entry.
+        const { data, ...rest } = item as Values & { readonly data: Values };
+        return { ...rest, data: decodeValues(entry.fields, data) };
+      }
+      // SAFETY: The Runtime replaced the reference with the stored record.
+      return decodeRecord(targets, target, item as StoredRecord);
+    };
     record[name] = Array.isArray(value) ? value.map(expand) : expand(value);
   }
   return record;
 }
 
-export function dataClient(connection: Connection, collections: Collections) {
+export function dataClient(connection: Connection, targets: Targets) {
+  const { collections } = targets;
   function guard(collection: string, checks: LooseGuard = {}): Condition {
     for (const [name, value] of Object.entries(checks))
       if (value === undefined)
@@ -317,7 +349,7 @@ export function dataClient(connection: Connection, collections: Collections) {
   async function save(operation: Operation) {
     const result = await connection.invoke<CommitResult>("commit", [operation]);
     const { collection } = operation;
-    const decode = (record: StoredRecord) => decodeRecord(collections, collection, record);
+    const decode = (record: StoredRecord) => decodeRecord(targets, collection, record);
     switch (result.status) {
       case "saved":
         return result.record
@@ -344,7 +376,7 @@ export function dataClient(connection: Connection, collections: Collections) {
           id,
           ...include(options?.include),
         });
-        return record && decodeRecord(collections, name, record);
+        return record && decodeRecord(targets, name, record);
       },
       async list({
         where,
@@ -368,7 +400,7 @@ export function dataClient(connection: Connection, collections: Collections) {
           ...include(selected),
         });
         return {
-          items: page.items.map((record) => decodeRecord(collections, name, record)),
+          items: page.items.map((record) => decodeRecord(targets, name, record)),
           nextCursor: page.nextCursor,
         };
       },

@@ -66,6 +66,17 @@ export async function previewDraft(
     );
   }
 
+  if (draft.collection !== "services") {
+    return page(
+      "No preview",
+      <main className="page section">
+        <h1 className="heading">This page has no preview yet</h1>
+        <p className="mt-6 text-lg">Publish the entry to see it on the site.</p>
+      </main>,
+      404,
+    );
+  }
+
   return page(
     `${draft.data.name || "Untitled service"} | Draft`,
     <>

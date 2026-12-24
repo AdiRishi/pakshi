@@ -57,5 +57,5 @@ export async function runSiteCall(
   if (!callback) throw new Error(`This release has no ${handler} handler.`);
   const site: object = createClient(config, env.PAKSHI);
   // SAFETY: `defineSite` only accepts callbacks written for this site's client.
-  return callback.run(site as never, input, config.collections);
+  return callback.run(site as never, input, config);
 }

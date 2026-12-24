@@ -92,3 +92,4 @@ export {
   mediaReferences,
   validateValues,
 } from "@repo/fields";
+export { PublishedEntries } from "./service.ts";

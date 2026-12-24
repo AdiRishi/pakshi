@@ -1,4 +1,5 @@
 import type { Field, Fields } from "./types.ts";
+import { defaultOf, validateValues } from "./values.ts";
 
 export function storageKey(name: string, field: Field) {
   return field.key ?? name;
@@ -71,6 +72,13 @@ export function checkFields(fields: Fields, path: string, { collections, nested 
     if (nested && field.readOnly) throw new Error(`Make the parent of ${key} read-only instead.`);
     if (field.unique && (nested || !isScalar(field)))
       throw new Error(`Only top-level scalar fields can be unique. Check ${key}.`);
+    const preset = defaultOf(field);
+    if (preset !== undefined) {
+      if (nested) throw new Error(`Only top-level fields can have a default. Check ${key}.`);
+      if (field.unique) throw new Error(`Only one record could use the default of unique ${key}.`);
+      if (Object.keys(validateValues({ [name]: field }, { [name]: preset }, true)).length)
+        throw new Error(`${key} cannot use its default, because it does not accept that value.`);
+    }
     switch (field.type) {
       case "reference": {
         if (nested) throw new Error(`Move the reference at ${key} to a top-level field.`);

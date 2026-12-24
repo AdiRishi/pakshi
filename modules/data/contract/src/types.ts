@@ -3,16 +3,26 @@ import type { Fields, Problems, Value, Values } from "@repo/fields/site";
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type ActionDefinition = {
   readonly label: string;
+  /** `false` for an action on the collection, such as one that creates a record. */
+  readonly record?: boolean;
   /** What staff fill in before the action runs. */
   readonly input?: Fields;
 };
+
+export type UniqueRule =
+  | readonly string[]
+  /** Only covers records that match every condition. A select says yes or no for each option. */
+  | {
+      readonly fields: readonly string[];
+      readonly when: Readonly<Record<string, Scalar | Readonly<Record<string, boolean>>>>;
+    };
 
 export type DataCollection = {
   readonly label?: string;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
   /** Each rule allows one record per combination of values. A missing value is exempt. */
-  readonly unique?: readonly (readonly string[])[];
+  readonly unique?: readonly UniqueRule[];
   readonly actions?: Readonly<Record<string, ActionDefinition>>;
 };
 
@@ -30,9 +40,13 @@ export type Comparison = {
   readonly lt?: Scalar;
   readonly lte?: Scalar;
   readonly in?: readonly Scalar[];
+  /** Text to find anywhere in a text field. Ignores case for the letters A to Z. */
+  readonly contains?: string;
+  /** Finds records without a value. Blank text and an empty list count as empty. */
+  readonly empty?: true;
 };
 
-/** `null` finds records without a value. */
+/** `null` finds records whose value was never set or was cleared. */
 export type Filters = Readonly<Record<string, Scalar | null | Comparison>>;
 
 export type GetInput = {
@@ -113,8 +127,11 @@ export type CommitResult =
 export type StaffAction = {
   readonly collection: string;
   readonly action: string;
-  readonly id: string;
-  readonly version: string;
+  /** The record and the version staff saw. Left out when the action is on the collection. */
+  readonly id?: string;
+  readonly version?: string;
+  /** The same when a run is repeated after a lost reply, and new for every other run. */
+  readonly key: string;
   readonly input: Values;
 };
 
@@ -137,6 +154,17 @@ export type StaffCollection = {
   readonly actions: readonly {
     readonly name: string;
     readonly label: string;
+    /** Whether the action starts from a record. */
+    readonly record: boolean;
     readonly input: Fields;
   }[];
 };
+
+/** Published entries a record can point at, by ID or by part of the title. */
+export type EntriesInput = {
+  readonly collection: string;
+  readonly ids?: readonly string[];
+  readonly search?: string;
+};
+
+export type EntryTitle = { readonly id: string; readonly title: string };

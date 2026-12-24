@@ -16,7 +16,12 @@ export class DatabaseError extends Schema.TaggedError<
   /** Set when stored data refuses the write. Columns are written as "table.column". */
   constraint: Schema.optionalKey(
     Schema.Union([
-      Schema.Struct({ kind: Schema.Literal("unique"), columns: Schema.Array(Schema.String) }),
+      Schema.Struct({
+        kind: Schema.Literal("unique"),
+        columns: Schema.Array(Schema.String),
+        /** Named instead of the columns when the index holds an expression. */
+        index: Schema.optionalKey(Schema.String),
+      }),
       Schema.Struct({ kind: Schema.Literal("reference") }),
     ]),
   ),

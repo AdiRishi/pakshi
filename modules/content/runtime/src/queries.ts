@@ -10,7 +10,7 @@ import {
   type Value,
   type Values,
 } from "@repo/content-contract";
-import { isScalarValue, storageKey } from "@repo/fields";
+import { isScalarValue, storageKey, titleField } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -259,6 +259,45 @@ export function publicQueries(db: D1Database, config: ContentConfig) {
   }
 
   return {
+    known: async (collection: string, wanted: readonly string[]) => {
+      const { results } = await db
+        .prepare(`SELECT DISTINCT id FROM ${table(collection)}
+          WHERE withdrawn = 0 AND id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(wanted))
+        .all<{ id: string }>();
+      return results.map(({ id }) => id);
+    },
+    /** The published entries among these IDs, in the default language. */
+    published: async (collection: string, wanted: readonly string[]) => {
+      const locales = [config.defaultLocale];
+      const { results } = await db
+        .prepare(`SELECT id, locale, revision, data FROM ${visible(collection, locales)}
+          WHERE id IN (SELECT value FROM json_each(?2))`)
+        .bind(...locales, JSON.stringify(wanted))
+        .all<Row>();
+      const entries = results.map((row) => entry(collection, row));
+      return expand(collection, entries, locales, undefined);
+    },
+    titles: async (
+      collection: string,
+      choice: { readonly ids: readonly string[] } | { readonly search: string },
+    ) => {
+      const fields = fieldsOf(collection);
+      const name = titleField(fields);
+      const field = name === undefined ? undefined : fields[name];
+      const title = field && name ? `coalesce(${column(storageKey(name, field))}, '')` : "''";
+      const [condition, value] =
+        "ids" in choice
+          ? ["id IN (SELECT value FROM json_each(?2))", JSON.stringify(choice.ids)]
+          : [`instr(lower(${title}), lower(?2)) > 0`, choice.search];
+      const locales = [config.defaultLocale];
+      const { results } = await db
+        .prepare(`SELECT id, ${title} AS title FROM ${visible(collection, locales)}
+          WHERE ${condition} ORDER BY title, id LIMIT 50`)
+        .bind(...locales, value)
+        .all<{ id: string; title: string }>();
+      return results;
+    },
     list: (collection: string, query: Query) => read(collection, query),
     get: async (collection: string, id: string, query: Query) => {
       if (query.limit !== undefined || query.cursor || query.orderBy || query.where)
