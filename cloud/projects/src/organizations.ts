@@ -1,7 +1,12 @@
 import type { OrganizationRole } from "@repo/cloud-contract";
 import { operatorSchema } from "@repo/domains";
 
-import { RegistryError, type Destination } from "./database.ts";
+import { RegistryError } from "./database.ts";
+
+export interface Destination {
+  account: string;
+  organization: string;
+}
 
 export function organizationDirectory(db: D1Database) {
   async function createOrganization(input: Destination) {

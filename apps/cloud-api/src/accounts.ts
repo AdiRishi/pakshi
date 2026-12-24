@@ -4,7 +4,6 @@ import {
   membershipInputSchema,
   projectInputSchema,
   type ControlConfig,
-  type RegisteredProject,
 } from "@repo/cloud-contract";
 import {
   accountAuth,
@@ -24,10 +23,6 @@ import { createProjects } from "@repo/projects";
 import { z } from "zod";
 
 import { loginPage } from "./login.ts";
-
-function projectInfo({ project, organization, published, revision, preview }: RegisteredProject) {
-  return Response.json({ project, organization, published, revision, preview });
-}
 
 const organizationInput = z.strictObject({ organization: projectSchema });
 
@@ -66,7 +61,7 @@ export async function accounts(
       const session = await requireAccount(request, env, "projects.create", input.organization);
       if (config.projects.some((item) => item.project === input.project))
         throw new CloudError(409, "This project ID is reserved by the host.");
-      return projectInfo(await createAccountProject(db, session, input));
+      return Response.json(await createAccountProject(db, session, input));
     }
   }
 
@@ -96,7 +91,7 @@ export async function accounts(
     if (method === "GET") return Response.json(await projectMembers(db, key));
     const { role, email, revision } = await cloudInput(request, grantInputSchema);
     const member = await findAccount(db, email);
-    return projectInfo(
+    return Response.json(
       await projects.grant({ account: actor.account, project: key, member, role, revision }),
     );
   }

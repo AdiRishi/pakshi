@@ -86,12 +86,6 @@ export async function initializeCloud(db: D1Database) {
         AND substr(project, instr(project, ':') + 1)
         IN (SELECT project FROM cloud_project WHERE organization = OLD.organization);
     END`,
-    `CREATE TRIGGER IF NOT EXISTS cloud_transfer_access AFTER UPDATE OF organization ON cloud_project
-      WHEN OLD.organization IS NOT NEW.organization BEGIN
-      DELETE FROM cloud_cli_session WHERE project = OLD.project;
-      DELETE FROM staff_member WHERE project IN ('production:' || OLD.project, 'preview:' || OLD.project);
-      DELETE FROM staff_invitation WHERE project IN ('production:' || OLD.project, 'preview:' || OLD.project);
-    END`,
   ];
   await db.batch(statements.map((sql) => db.prepare(sql)));
 }

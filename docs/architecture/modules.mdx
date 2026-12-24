@@ -358,6 +358,10 @@ Modules can also call back into the site in two ways. A [hook](/capabilities/che
 
 Code that runs in the Runtime has access to everything the Runtime holds, so it has to be trusted. In standalone hosting, the operator decides which modules to install and pins their versions. Pakshi Cloud only runs versions from its own reviewed list. A site can request one of those by name, but it can never upload code into the Runtime.
 
+<Callout type="info" title="Not built yet">
+  Nobody can submit a module for that list. The first version of Pakshi Cloud will run only Pakshi's own modules, and refuse a site with any other before it uploads.
+</Callout>
+
 ## Install an independent module
 
 1. The site package calls `defineSiteModule` from `pakshi`. It gives the module's permanent `id`, the package that implements it in the Runtime, the JSON options, and a typed client. Installing it does not install Effect.

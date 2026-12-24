@@ -176,8 +176,6 @@ it("binds creation to the approved organization, checks reviewed revisions and s
   expect(await (await create(organization)).json()).toEqual({
     project,
     organization,
-    published: false,
-    preview: null,
     revision: 1,
   });
   expect(await (await send("/cloud/auth/scopes", cli)).json()).toMatchObject({
@@ -195,7 +193,7 @@ it("binds creation to the approved organization, checks reviewed revisions and s
   expect((await grant(1, "builder")).status).toBe(200);
   expect((await grant(1, null)).status).toBe(409);
   expect(await (await send("/cloud/projects", other.headers)).json()).toEqual([
-    { project, organization, published: false, preview: null, revision: 2, role: "builder" },
+    { project, organization, revision: 2, role: "builder" },
   ]);
   expect(
     (
@@ -224,9 +222,9 @@ it("limits issued credentials to the identity's approved project and scopes", as
     );
   expect((await issue("source.read", "other")).status).toBe(403);
   expect((await issue("staff")).status).toBe(400);
-  const denied = await issue("transfer");
+  const denied = await issue("publish");
   expect(denied.status).toBe(403);
-  expect(await denied.text()).toContain("transfer permission for walks");
+  expect(await denied.text()).toContain("publish permission for walks");
   const response = await issue("source.read");
   assert(response.ok);
   const { id, credential } = await response.json<{ id: string; credential: string }>();
@@ -380,7 +378,7 @@ it("spends approval on one new project and keeps it after a rejected name", asyn
   const { send, join, login } = controlWorker();
   const { headers, organization } = await join(admin);
   await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
-  const cli = await login(headers, organization, ["projects.create", "preview"], null);
+  const cli = await login(headers, organization, ["projects.create", "publish"], null);
   const create = (name: string) =>
     send("/cloud/projects", cli, JSON.stringify({ project: name, organization }));
   expect((await create(project)).status).toBe(409);
@@ -392,6 +390,6 @@ it("spends approval on one new project and keeps it after a rejected name", asyn
   const result = await success.json<{ project: string }>();
   expect(await (await send("/cloud/auth/scopes", cli)).json()).toMatchObject({
     project: result.project,
-    scopes: ["preview"],
+    scopes: ["publish"],
   });
 });

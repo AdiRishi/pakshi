@@ -51,7 +51,7 @@ An organization owner can change memberships. A project admin can grant an outsi
 Select **Issue and revoke CI credentials** and the scopes the job needs at login. Request each scope explicitly. The default lifetime is one hour.
 
 ```sh
-pakshi projects credential --scope source.read --scope preview --expires-in 1800
+pakshi projects credential --scope source.read --scope publish --expires-in 1800
 ```
 
 Put the contents of `credentialFile` in your CI secret store as `PAKSHI_CLOUD_TOKEN`. Set `PAKSHI_CLOUD_ORIGIN` to the same control origin in the job. Check access with `pakshi auth scopes`. Keep the returned ID so the issuer or project admin can run `pakshi projects revoke-credential "$ID"`.
@@ -60,6 +60,6 @@ Put the contents of `credentialFile` in your CI secret store as `PAKSHI_CLOUD_TO
 
 Use `requireAccount(request, env)` for account metadata. For a destination, supply the required scope and organization, such as `requireAccount(request, env, "projects.create", organization)`. Pass only the verified account to registry operations.
 
-For a project operation, call `authorizeProject(request, env, project, scope)` for each required scope. Pass the returned `actor` unchanged to the registry. Keep the actor, account ID, and artifact references inside the control Worker. The Runtime receives the environment's staff ID and the permitted operation grants.
+For a project operation, call `authorizeProject(request, env, project, scope)` for each required scope. Pass the returned `actor` unchanged to the registry. Keep the actor and the account ID inside the control Worker. The Runtime receives the environment's staff ID and the permitted operation grants.
 
 Use `.catch(cloudError)` on the route promise to return known authorization and registry errors. Keep the control Worker's generic response for unexpected failures.

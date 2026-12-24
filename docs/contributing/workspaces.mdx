@@ -17,7 +17,7 @@ The [workspace map](/contributing/package-map) suggests a package for each respo
 
 ```text
 pakshi/
-├── apps/        CLI, project generator, Studio, Console, Worker entrypoints
+├── apps/        CLI, project generator, Studio, Worker entrypoints
 ├── packages/    SDK, Runtime, storage, build and deployment libraries
 ├── modules/     Features, such as Forms and Payments
 ├── cloud/       Libraries used only by Pakshi Cloud
@@ -86,7 +86,7 @@ Site authors, hosts, and extension authors install different parts of Pakshi. On
 TypeScript follows an import into the source of another package and checks it with the importer's settings. If browser code imports a package that uses Worker types, the browser build can fail for reasons that have nothing to do with it.
 
 - **Compile** a package to JavaScript and type declarations if it is published, if packages for different environments use it, or if checking its source again and again is slow.
-- **Export the source** of a private package if everything that uses it runs in the same kind of environment, such as the UI components shared by Studio and Console. Edits then appear immediately during development.
+- **Export the source** of a private package if everything that uses it runs in the same kind of environment, such as the UI components that Studio's screens share. Edits then appear immediately during development.
 
 Compiling does not fix everything. If a published type mentions `D1Database`, everyone who installs the package needs Cloudflare's types. Test each published package by installing it in an empty project outside the repository, with `skipLibCheck` turned off, and run its JavaScript as well. A browser project must be able to import the SDK's types and configuration without Effect or any Worker types.
 

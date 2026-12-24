@@ -5,6 +5,10 @@ description: "Reviewing a preview, keeping an anonymous project, transferring ow
 
 A developer sends a preview to a client who forwards it to twenty colleagues. All twenty can try the site. None of them gains permission to edit it or take ownership. Pakshi Cloud issues separate links for each purpose.
 
+<Callout type="info" title="Not built yet">
+  Previews from the CLI, anonymous projects and transfers come after the first version of Pakshi Cloud. This page describes the planned design.
+</Callout>
+
 | Link | What it allows | When it stops working |
 | --- | --- | --- |
 | Visitor URL | Anyone can try the site with sample records and simulated services. | The preview expires or is stopped. |
@@ -51,6 +55,10 @@ The client can choose to keep the original developer on the project. That option
 ## Recover the source for a new agent
 
 The club asks [a different agent](/audio-walks#a-different-agent-takes-over) to change the calendar. The original developer has left and the latest draft contains an unfinished redesign. The agent needs the version visitors see. Pakshi Cloud therefore keeps a copy of the source behind every [build that could be deployed again](/operations/releases). Each project has a private Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The team doesn't need a GitHub account or any knowledge of Git.
+
+<Callout type="info" title="Not built yet">
+  The Git repositories and `pakshi pull` don't exist yet. Each stored build already contains the source it was made from, and the first `pakshi pull` will read it from there.
+</Callout>
 
 The copy includes the source, the lockfile, the `AGENTS.md` instructions, and the site's [migrations](/architecture/migrations#during-development-change-the-local-database-freely). It leaves out secrets, local Git history, installed packages, uploaded media, and personal data. Only Pakshi can create or move the references that mark each release.
 

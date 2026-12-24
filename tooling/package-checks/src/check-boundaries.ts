@@ -52,8 +52,6 @@ function checkTree(root: string, forbidden: RegExp) {
 for (const name of ["standalone", "runtime-worker", "local-dev", "deploy", "studio"]) {
   checkTree(`@repo/${name}`, /^cloud\//u);
 }
-checkTree("@repo/cloud-builder", /^packages\/(deploy|provision|publish-worker)$/u);
-checkTree("@repo/cloud-publisher", /^packages\/site-build$/u);
 for (const pkg of packages) {
   if (pkg.packageJson.name === "pakshi" || pkg.relativeDir.endsWith("/site")) {
     checkTree(

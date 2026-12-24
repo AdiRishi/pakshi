@@ -93,7 +93,7 @@ export async function reviewLogin(db: D1Database, account: string, code: string)
   if (request.project && !projects.length) {
     throw new CloudError(403, `Missing project access for ${request.project}.`);
   }
-  const choices = projects.map(({ project, organization, role, published, preview }) => {
+  const choices = projects.map(({ project, organization, role }) => {
     const owner = memberships.some(
       (entry) => entry.organization === organization && entry.role === "owner",
     );
@@ -103,8 +103,6 @@ export async function reviewLogin(db: D1Database, account: string, code: string)
       project,
       organization,
       role,
-      published,
-      preview,
       scopes: allowed(role, owner, readOnly, hasStaff),
     };
   });
