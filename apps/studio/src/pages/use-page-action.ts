@@ -2,7 +2,7 @@ import type { Row, Values } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
+import { api, describeError, refreshList } from "../api.ts";
 import { once } from "../attempts.ts";
 import { toasts } from "../components/toasts.tsx";
 import { usePage } from "./data.ts";
@@ -35,7 +35,7 @@ export function usePageAction(inDialog: boolean) {
     onSuccess: (result) => {
       if (result.status === "done") toasts.add({ title: result.message ?? t("records.saved") });
     },
-    onSettled: () => client.invalidateQueries({ queryKey: pagesKey(page) }),
+    onSettled: () => refreshList(client, pagesKey(page)),
   });
 
   function problem() {

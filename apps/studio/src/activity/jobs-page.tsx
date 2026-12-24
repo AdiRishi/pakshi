@@ -4,7 +4,7 @@ import { RotateCw } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, can, describeError } from "../api.ts";
+import { api, can, describeError, refreshList } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { Mark } from "../components/mark.tsx";
@@ -14,7 +14,7 @@ import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { SectionPicker } from "../shell/section-picker.tsx";
-import { healthQuery, jobsQuery, refreshJobs } from "./data.ts";
+import { healthQuery, jobsKey, jobsQuery } from "./data.ts";
 import { jobLabel } from "./details.ts";
 import { DismissJob } from "./dismiss-job.tsx";
 import { Health } from "./health.tsx";
@@ -68,11 +68,11 @@ export function JobsPage() {
   );
 }
 
-/** Says that all is well only if the modules agree. */
+/** Says that all is well only once the modules agree. */
 function NoFailures() {
   const { t } = useTranslation();
   const { data } = useQuery(healthQuery);
-  if (data?.length) return null;
+  if (data?.length !== 0) return null;
   return <Empty title={t("activity.jobs.none")} help={t("activity.jobs.noneHelp")} />;
 }
 
@@ -104,7 +104,7 @@ function Failure({ failure }: { failure: JobFailure }) {
         title: t("activity.jobs.retryFailed"),
         description: describeError(t, problem),
       }),
-    onSettled: () => refreshJobs(client),
+    onSettled: () => refreshList(client, jobsKey),
   });
 
   return (

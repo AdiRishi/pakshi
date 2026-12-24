@@ -3,11 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
+import { api, describeError, refreshList } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
-import { refreshJobs } from "./data.ts";
+import { jobsKey } from "./data.ts";
 
 /** Deletes a failed job, whose data can include someone's address and message. */
 export function DismissJob({ failure: { id }, job }: { failure: JobFailure; job: string }) {
@@ -24,7 +24,7 @@ export function DismissJob({ failure: { id }, job }: { failure: JobFailure; job:
       });
       setConfirming(false);
     },
-    onSettled: () => refreshJobs(client),
+    onSettled: () => refreshList(client, jobsKey),
   });
   return (
     <>

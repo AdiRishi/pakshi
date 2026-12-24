@@ -1,4 +1,5 @@
 import type { PageAction, Row } from "@pakshi/staff";
+import { useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
@@ -14,7 +15,24 @@ interface ActionDialogProps {
   /** Nothing when the action does not start from a row. */
   row?: Row;
   title?: string;
+  heading?: RefObject<HTMLElement | null>;
   onClose: () => void;
+}
+
+/** An action can take its button out of the list, or the whole row, and so can someone else. */
+function useClosing({ heading, onClose }: ActionDialogProps) {
+  const done = useRef(false);
+  return {
+    finish: () => {
+      done.current = true;
+      onClose();
+    },
+    finalFocus: () => {
+      if (!heading) return true;
+      if (!heading.current) return document.getElementById("content");
+      return done.current ? heading.current : true;
+    },
+  };
 }
 
 /** Whether staff have something to fill in or to read before the action runs. */
@@ -29,8 +47,11 @@ export function ActionDialog(props: ActionDialogProps) {
   );
 }
 
-function ActionForm({ action, row, title, onClose }: ActionDialogProps) {
+function ActionForm(props: ActionDialogProps) {
+  const { action, row, title, onClose } = props;
+  const { t } = useTranslation();
   const run = usePageAction(true);
+  const closing = useClosing(props);
   const form = usePageForm(newInputs(action.input));
   const label = readLabel(action.label);
   const confirm = action.confirm && readLabel(action.confirm);
@@ -41,6 +62,8 @@ function ActionForm({ action, row, title, onClose }: ActionDialogProps) {
       action={label}
       pending={run.isPending}
       problem={run.problem}
+      dismiss={t("common.goBack")}
+      finalFocus={closing.finalFocus}
       onClose={onClose}
       onSubmit={() => {
         if (!form.check()) return;
@@ -49,7 +72,7 @@ function ActionForm({ action, row, title, onClose }: ActionDialogProps) {
           {
             onSuccess: (result) => {
               if (result.status === "invalid") form.reject(result.errors);
-              if (result.status === "done") onClose();
+              if (result.status === "done") closing.finish();
             },
           },
         );
@@ -60,9 +83,11 @@ function ActionForm({ action, row, title, onClose }: ActionDialogProps) {
   );
 }
 
-function ActionQuestion({ action, row, title, onClose }: ActionDialogProps) {
+function ActionQuestion(props: ActionDialogProps) {
+  const { action, row, title, onClose } = props;
   const { t } = useTranslation();
   const run = usePageAction(true);
+  const closing = useClosing(props);
   const label = readLabel(action.label);
   return (
     <ConfirmDialog
@@ -75,11 +100,13 @@ function ActionQuestion({ action, row, title, onClose }: ActionDialogProps) {
       action={label}
       pending={run.isPending}
       problem={run.problem}
+      dismiss={t("common.goBack")}
+      finalFocus={closing.finalFocus}
       onCancel={onClose}
       onConfirm={() =>
         run.mutate(
           { row, action: action.name, input: {} },
-          { onSuccess: ({ status }) => status === "done" && onClose() },
+          { onSuccess: ({ status }) => status === "done" && closing.finish() },
         )
       }
     />

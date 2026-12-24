@@ -1,6 +1,6 @@
 import type { PageAction } from "@pakshi/staff";
 import { Ellipsis, Eye, Pencil } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../components/button.tsx";
@@ -13,7 +13,10 @@ import { usePageAction } from "./use-page-action.ts";
 
 /** The list refreshes behind a dialog, so the dialog keeps the version that staff opened. */
 export type Opened = Omit<ListedRow, "created"> &
-  ({ kind: "row" } | { kind: "action"; action: PageAction });
+  (
+    | { kind: "row" }
+    | { kind: "action"; action: PageAction; heading: RefObject<HTMLElement | null> }
+  );
 
 export interface RowProps extends ListedRow {
   onOpen: (opened: Opened) => void;
@@ -35,11 +38,11 @@ export function useRowActions({ row, title, texts, onOpen }: RowProps) {
     open: () => onOpen({ kind: "row", row, title, texts }),
     start: (action: PageAction) => {
       run.reset();
-      if (asksFirst(action)) onOpen({ kind: "action", action, row, title, texts });
+      if (asksFirst(action)) onOpen({ kind: "action", action, row, title, texts, heading });
       else
         run.mutate(
           { row, action: action.name, input: {} },
-          { onSettled: () => heading.current?.focus() },
+          { onSettled: () => (heading.current ?? document.getElementById("content"))?.focus() },
         );
     },
   };

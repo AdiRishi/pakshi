@@ -88,9 +88,15 @@ export const jobsModule = (jobs: JobsRuntime, modules: () => LoadedModules): Run
             screen("/activity/jobs", {
               label: { en: "Jobs", fr: "Tâches" },
               permission: "read",
-              badge: Effect.suspend(() =>
-                Effect.map(checkHealth(modules()), ({ length }) => length),
-              ),
+              // Every failed job counts, because staff see each one in the list.
+              badge: Effect.suspend(() => {
+                const others = new Map([...modules()].filter(([name]) => name !== "jobs"));
+                return Effect.zipWith(
+                  jobs.countFailed,
+                  checkHealth(others),
+                  (failed, { length }) => failed + length,
+                );
+              }),
             }),
           ]),
         ],

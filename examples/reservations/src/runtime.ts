@@ -45,6 +45,7 @@ export default defineModule({
     const jobs = yield* Jobs;
 
     const reserved = db.select({ total: count() }).from(seats).where(eq(seats.status, "reserved"));
+    const waiting = db.select({ total: count() }).from(seats).where(eq(seats.status, "waiting"));
     const find = (reference: string) =>
       db.select().from(seats).where(eq(seats.reference, reference));
 
@@ -76,6 +77,7 @@ export default defineModule({
           label: "Seats",
           icon: "ticket",
           permission: "manage",
+          badge: Effect.map(run(waiting), ([row]) => row?.total ?? 0),
           fields: {
             reference: fields.text(),
             status: fields.select(["reserved", "waiting"]),

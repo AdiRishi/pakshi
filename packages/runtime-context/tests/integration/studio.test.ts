@@ -338,7 +338,7 @@ it("counts what needs a person, and tells only the operator about the host's set
     { module: "ferry", for: "operator" },
     { module: "broken", for: "operator" },
   ]);
-  expect(await staff<Badges>("studio/badges")).toEqual({ "/activity/jobs": 4 });
+  expect(await staff<Badges>("studio/badges")).toEqual({ "/activity/jobs": 6 });
 });
 
 /** A module that only reports on itself, with whatever `health` a careless author wrote. */

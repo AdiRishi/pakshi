@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
+import { api, describeError, refreshList } from "../api.ts";
 import { once } from "../attempts.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
@@ -61,7 +61,7 @@ export function EditDialog({ opened, onClose }: EditDialogProps) {
       if (result.status === "duplicate")
         form.reject(Object.fromEntries(result.fields.map((field) => [field, "unique"])));
     },
-    onSettled: () => client.invalidateQueries({ queryKey: pagesKey(page) }),
+    onSettled: () => refreshList(client, pagesKey(page)),
   });
 
   function problem() {

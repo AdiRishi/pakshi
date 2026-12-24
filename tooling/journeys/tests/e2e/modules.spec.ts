@@ -130,12 +130,15 @@ test("an independently installed module keeps its reservations when the SDK name
   );
   expect(await reserve(next.site, "ben")).toBe("waiting");
   expect(await reserve(next.site, "alice")).toBe("reserved");
+  expect(await reserve(next.site, "cara")).toBe("waiting");
 
   // Studio draws the page that the module describes, and only offers what the module can do.
   await acceptInvitation(page, next.inviteFile);
-  await page.getByRole("link", { name: "Seats", exact: true }).click();
+  const menu = page.getByRole("link", { name: /^Seats/ });
+  await menu.click();
+  await expect(menu).toContainText("2 waiting");
   const seats = page.getByRole("rowheader");
-  await expect(seats).toHaveText(["alice", "ben"]);
+  await expect(seats).toHaveText(["alice", "ben", "cara"]);
   await expect(page.getByRole("button", { name: "Add record" })).toHaveCount(0);
   await expect(page.getByLabel("Add a filter")).toHaveCount(0);
   await page.getByRole("button", { name: "Show ben" }).click();
@@ -147,8 +150,19 @@ test("an independently installed module keeps its reservations when the SDK name
   const releasing = page.getByRole("alertdialog", { name: "Release seat for alice?" });
   await alice.getByRole("button", { name: "Release seat" }).click();
   await expect(releasing).toContainText("The next person on the waiting list gets it.");
-  await releasing.getByRole("button", { name: "Cancel" }).click();
-  await expect(seats).toHaveCount(2);
+  await releasing.getByRole("button", { name: "Go back" }).click();
+  await expect(seats).toHaveCount(3);
+
+  // The count follows at once, and the focus stays on the page although the row has gone.
+  const cara = page.getByRole("row").filter({ hasText: "cara" });
+  await cara.getByRole("button", { name: "Release seat" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Release seat for cara?" })
+    .getByRole("button", { name: "Release seat" })
+    .click();
+  await expect(seats).toHaveText(["alice", "ben"]);
+  await expect(menu).toContainText("1 waiting");
+  await expect(page.getByRole("region", { name: "Seats" })).toBeFocused();
 
   // Staff free the seat, and a background job gives it to the next person.
   await alice.getByRole("button", { name: "Release seat" }).click();

@@ -21,15 +21,19 @@ export interface Area {
   places: readonly Place[];
 }
 
-/** A group with one entry shows as that entry. */
+/** The group of the Runtime's own screens, where staff find what went wrong. */
+const activity = "activity";
+
+/** A group with one entry shows as that entry, except Activity, which staff know by its name. */
 function areaOf(entry: StudioEntry): Area[] {
   const places = placesIn([entry]);
   const [first, another] = places;
   if (!first) return [];
+  const grouped = another || (entry.type === "group" && entry.name === activity);
   return [
     {
       key: entry.type === "group" ? entry.name : entry.address,
-      label: readLabel(another ? entry.label : first.label),
+      label: readLabel(grouped ? entry.label : first.label),
       icon: iconFor(first.icon ?? entry.icon),
       first,
       places,
@@ -48,16 +52,20 @@ export function Sidebar() {
   const { t } = useTranslation();
   const areas = useAreas();
   return (
-    <nav aria-label={t("shell.nav")} className="mt-5 grid gap-0.5 overflow-y-auto p-0.5">
+    <nav
+      aria-label={t("shell.nav")}
+      className="mt-5 grid scroll-pb-10 gap-0.5 overflow-y-auto p-0.5"
+    >
       {areas.map(({ key, label, icon: Icon, first, places }) => (
         <Fragment key={key}>
           <Link
             to={first.address}
             activeOptions={{ includeSearch: false }}
-            // In a long list, whatever waits stays in view at the bottom.
+            // In a long list, a problem stays in view at the bottom.
             className={clsx(
               itemClass,
-              "has-data-waiting:bg-river has-data-waiting:sticky has-data-waiting:bottom-0 has-data-waiting:z-10",
+              key === activity &&
+                "has-data-waiting:bg-river has-data-waiting:sticky has-data-waiting:bottom-0 has-data-waiting:z-10",
             )}
           >
             <Icon aria-hidden className="group-aria-[current=page]:text-mint size-4" />

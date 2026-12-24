@@ -1,5 +1,5 @@
 import { createStaffClient, StaffError, type Session } from "@pakshi/staff";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 
 export const api = createStaffClient(new URL("../", location.href));
@@ -29,6 +29,12 @@ export const badgesQuery = queryOptions({
   queryFn: () => api.studio("badges", null),
   refetchInterval: 60_000,
 });
+
+/** Reads a list again after a change, with the counts in the navigation that depend on it. */
+export const refreshList = (client: QueryClient, list: QueryKey) =>
+  Promise.all(
+    [list, badgesQuery.queryKey].map((queryKey) => client.invalidateQueries({ queryKey })),
+  );
 
 export const formsQuery = queryOptions({
   queryKey: ["forms"],

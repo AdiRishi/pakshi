@@ -127,7 +127,7 @@ test("staff choose a published entry and never overwrite a change they have not 
   await changeElsewhere(owner, site.staffURL, "Cancelled");
   await announcing.getByRole("button", { name: "Announce" }).click();
   await expect(announcing.getByRole("alert")).toContainText("Someone else changed this record");
-  await announcing.getByRole("button", { name: "Cancel" }).click();
+  await announcing.getByRole("button", { name: "Go back" }).click();
   await rota.getByRole("button", { name: "Announce" }).click();
   await announcing.getByLabel("Message").fill("No walk today");
   await submitOffline(owner, announcing, "Announce");

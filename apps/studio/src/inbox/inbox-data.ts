@@ -10,7 +10,7 @@ import {
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError, submissionQuery, badgesQuery } from "../api.ts";
+import { api, badgesQuery, describeError, refreshList, submissionQuery } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 
 const inboxRoute = getRouteApi("/inbox");
@@ -106,10 +106,9 @@ export function useMark() {
       );
     },
     onSuccess: (_result, { change }) =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: badgesQuery.queryKey }),
-        change.archived !== undefined && client.invalidateQueries({ queryKey: inboxKey }),
-      ]),
+      change.archived === undefined
+        ? client.invalidateQueries({ queryKey: badgesQuery.queryKey })
+        : refreshList(client, inboxKey),
     onError: (error, { receipt }, previous) => {
       // Offline, the refetch below fails too.
       if (previous) applyMark(client, { receipt, change: previous });
@@ -157,10 +156,7 @@ export function useDelete(receipt: string) {
             })),
           },
       );
-      await Promise.all([
-        client.invalidateQueries({ queryKey: badgesQuery.queryKey }),
-        client.invalidateQueries({ queryKey: inboxKey }),
-      ]);
+      await refreshList(client, inboxKey);
     },
     onError: (error) =>
       toasts.add({

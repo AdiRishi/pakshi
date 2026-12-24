@@ -241,7 +241,7 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await fill(booking, "Chloe Lim");
   await booking.getByRole("button", { name: "Book an appointment" }).click();
   await expect(booking.getByRole("alert")).toContainText("That time is taken.");
-  await booking.getByRole("button", { name: "Cancel" }).click();
+  await booking.getByRole("button", { name: "Go back" }).click();
   const adding = owner.getByRole("dialog", { name: "Add record" });
   await owner.getByRole("button", { name: "Add record" }).click();
   await fill(adding, "Chloe Lim");

@@ -3,6 +3,7 @@ import type { en } from "./en.ts";
 export const fr: typeof en = {
   common: {
     cancel: "Annuler",
+    goBack: "Revenir",
     close: "Fermer",
     copied: "Copié",
     retry: "Réessayer",
@@ -90,7 +91,7 @@ export const fr: typeof en = {
     waiting: "{{count}} en attente",
     noAccess: "Vous n'avez encore accès à rien",
     noAccessHelp: "Demandez des autorisations à une personne qui gère l'équipe.",
-    areaDenied: "Vous n'avez pas accès à cette rubrique",
+    unavailable: "Cette page n'existe pas, ou vous n'y avez pas accès",
   },
   inbox: {
     title: "Demandes",
@@ -1410,8 +1411,7 @@ export const fr: typeof en = {
       gone: "Cette tâche n'est plus planifiée. Rechargez la page pour voir les tâches actuelles.",
       problems: "Problèmes",
       health: "À vérifier",
-      askOperator:
-        "Un problème concerne la personne qui gère le site. Demandez-lui de lancer pakshi status.",
+      askOperator: "Un problème concerne la personne qui gère le site. Demandez-lui de vérifier.",
       open: "Ouvrir",
       status: { retrying: "Nouvel essai prévu", failed: "Échec" },
       none: "Aucun problème",

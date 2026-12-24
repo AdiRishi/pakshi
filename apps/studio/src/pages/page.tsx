@@ -27,13 +27,12 @@ import { knownView } from "./view.ts";
 
 /** Draws any page that a module describes. */
 export function ModulePage() {
-  const { t } = useTranslation();
   const { module, page: name } = useParams({ from: "/pages/$module/$page" });
   const page = placesIn(useEntries()).find(
     (place): place is PageEntry =>
       place.type === "page" && place.module === module && place.name === name,
   );
-  if (!page) return <Empty title={t("error.notFound")} />;
+  if (!page) return null;
   return (
     <div className="h-full overflow-y-auto">
       <title>{readLabel(page.label)}</title>
@@ -129,6 +128,7 @@ function Rows({ page }: { page: PageEntry }) {
           action={opened.action}
           row={opened.row}
           title={opened.title}
+          heading={opened.heading}
           onClose={close}
         />
       )}

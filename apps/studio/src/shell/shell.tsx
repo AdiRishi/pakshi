@@ -87,7 +87,7 @@ function Opened() {
   if (below) return <Navigate to={below.address} replace />;
   return (
     <Empty
-      title={t(entries.length ? "shell.areaDenied" : "shell.noAccess")}
+      title={t(entries.length ? "shell.unavailable" : "shell.noAccess")}
       help={t("shell.noAccessHelp")}
     />
   );

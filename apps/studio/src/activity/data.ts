@@ -1,7 +1,7 @@
 import type { WorkflowList, WorkflowQuery } from "@pakshi/staff";
-import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { api, badgesQuery } from "../api.ts";
+import { api } from "../api.ts";
 
 export const jobsKey = ["jobs"];
 export const workflowsKey = ["workflows"];
@@ -24,12 +24,6 @@ export const healthQuery = queryOptions({
   queryFn: () => api.jobs("health", null),
   refetchInterval: 60_000,
 });
-
-/** The count beside Activity changes with the jobs. */
-export const refreshJobs = (client: QueryClient) =>
-  Promise.all(
-    [jobsKey, badgesQuery.queryKey].map((queryKey) => client.invalidateQueries({ queryKey })),
-  );
 
 const endedStatuses = new Set(["complete", "terminated", "errored", "timed_out", "missing_code"]);
 

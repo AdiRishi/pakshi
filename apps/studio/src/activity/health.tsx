@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { buttonClass } from "../components/button.tsx";
+import { LoadFailed } from "../components/states.tsx";
 import { readLabel } from "../i18n/index.ts";
 import { useOpens } from "../shell/entries.ts";
 import { healthQuery } from "./data.ts";
@@ -11,7 +12,8 @@ import { healthQuery } from "./data.ts";
 export function Health() {
   const { t } = useTranslation();
   const opens = useOpens();
-  const { data = [] } = useQuery(healthQuery);
+  const { data, error, refetch } = useQuery(healthQuery);
+  if (!data) return error && <LoadFailed error={error} retry={() => refetch()} />;
   const problems = data.filter(({ module }) => module !== "jobs");
   if (!problems.length) return null;
   return (

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -87,6 +88,9 @@ test("an owner runs a job and sees a decision through after lost replies", async
 
   // A deleted run takes its details with it, but its reference stays used.
   await page.getByRole("button", { name: "Delete run" }).click();
+  await loseReply(page, "/delete");
+  await confirm.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(confirm.getByRole("alert")).toBeVisible();
   await confirm.getByRole("button", { name: "Delete permanently" }).click();
   await expect(page.getByText("Run deleted")).toBeVisible();
   await expect(page.getByText("No workflow has run yet")).toBeVisible();
@@ -119,12 +123,18 @@ test("an owner runs a job and sees a decision through after lost replies", async
   // The count was read during the restart, and Studio asks again only once a minute.
   await page.reload();
   const jobs = page.getByRole("link", { name: /^Jobs/ });
-  await expect(jobs).toContainText("1 waiting");
+  await expect(jobs).toContainText("2 waiting");
   // The count stays in view from any page, however long the navigation is.
   await page.getByRole("link", { name: "Bookings", exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 480 });
   const area = page.getByRole("link", { name: /^Activity/ });
   await expect(area).toBeInViewport({ ratio: 1 });
+  // It never covers the link that has the keyboard focus.
+  const covered = page.getByRole("link", { name: "Gift cards" });
+  await covered.focus();
+  const [link, count] = [await covered.boundingBox(), await area.boundingBox()];
+  assert(link && count);
+  expect(link.y + link.height).toBeLessThanOrEqual(count.y);
   await area.click();
   await dismiss.first().click();
   await confirm.getByRole("button", { name: "Cancel" }).click();
@@ -137,4 +147,10 @@ test("an owner runs a job and sees a decision through after lost replies", async
   await expect(page.getByText("Failed job deleted").first()).toBeVisible();
   await expect(jobs).not.toContainText("waiting");
   await expect(page.getByText("No problems")).toBeVisible();
+
+  // Studio must not say that all is well when it could not ask.
+  await page.route("**/api/jobs/health", (route) => route.fulfill({ status: 500 }));
+  await page.reload();
+  await expect(page.getByText("This didn't load")).toBeVisible();
+  await expect(page.getByText("No problems")).toBeHidden();
 });

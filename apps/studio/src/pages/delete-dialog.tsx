@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
+import { api, describeError, refreshList } from "../api.ts";
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { readLabel } from "../i18n/index.ts";
@@ -33,7 +33,7 @@ export function DeleteDialog({ opened: { row, title }, onCancel, onDeleted }: De
       toasts.add({ title: t("records.delete.done") });
       onDeleted();
     },
-    onSettled: () => client.invalidateQueries({ queryKey: pagesKey(page) }),
+    onSettled: () => refreshList(client, pagesKey(page)),
   });
 
   function problem() {

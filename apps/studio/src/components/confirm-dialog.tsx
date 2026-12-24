@@ -14,6 +14,8 @@ interface ConfirmDialogProps {
   /** Why the last attempt changed nothing. */
   problem: string | undefined;
   onCancel: () => void;
+  /** What the button that changes nothing says. "Cancel" unless given. */
+  dismiss?: string;
   onConfirm: () => void;
   /** Where the focus goes on closing. `true` is what opened the dialog. */
   finalFocus?: () => HTMLElement | null | true;
@@ -28,6 +30,7 @@ export function ConfirmDialog({
   pending,
   problem,
   onCancel,
+  dismiss,
   onConfirm,
   finalFocus,
 }: ConfirmDialogProps) {
@@ -47,7 +50,7 @@ export function ConfirmDialog({
         </div>
       )}
       <DialogActions>
-        <Button onClick={onCancel}>{t("common.cancel")}</Button>
+        <Button onClick={onCancel}>{dismiss ?? t("common.cancel")}</Button>
         <Button variant={danger ? "danger" : "primary"} pending={pending} onClick={onConfirm}>
           {action}
         </Button>

@@ -1,4 +1,4 @@
-import type { WorkflowDetail } from "@pakshi/staff";
+import { StaffError, type WorkflowDetail } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
@@ -19,7 +19,14 @@ export function DeleteRun({ run: { id, key } }: { run: Pick<WorkflowDetail, "id"
   const [confirming, setConfirming] = useState(false);
   const deleted = useRef(false);
   const remove = useMutation({
-    mutationFn: () => api.workflows.delete(id),
+    mutationFn: async () => {
+      try {
+        await api.workflows.delete(id);
+      } catch (error) {
+        // After a lost reply, the run is already gone.
+        if (!(error instanceof StaffError && error.status === 404)) throw error;
+      }
+    },
     onSuccess: async () => {
       deleted.current = true;
       toasts.add({ title: t("activity.workflows.deleted") });

@@ -1,6 +1,7 @@
 export const en = {
   common: {
     cancel: "Cancel",
+    goBack: "Go back",
     close: "Close",
     copied: "Copied",
     retry: "Try again",
@@ -88,7 +89,7 @@ export const en = {
     waiting: "{{count}} waiting",
     noAccess: "You don't have access to anything yet",
     noAccessHelp: "Ask someone who manages your team to give you permissions.",
-    areaDenied: "You don't have access to this area",
+    unavailable: "This page doesn't exist, or you don't have access to it",
   },
   inbox: {
     title: "Inbox",
@@ -1374,7 +1375,7 @@ export const en = {
       gone: "This job is no longer on the schedule. Reload the page to see the current ones.",
       problems: "Problems",
       health: "What needs attention",
-      askOperator: "Something needs the person who runs the site. Ask them to run pakshi status.",
+      askOperator: "Something needs the person who runs the site. Ask them to check it.",
       open: "Open",
       status: { retrying: "Retrying", failed: "Failed" },
       none: "No problems",
