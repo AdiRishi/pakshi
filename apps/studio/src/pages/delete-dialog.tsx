@@ -58,7 +58,12 @@ export function DeleteDialog({ opened: { row, title }, onCancel, onDeleted }: De
     <ConfirmDialog
       danger
       title={t("records.delete.title", { record: title })}
-      description={t("records.delete.help")}
+      description={
+        <>
+          {page.confirmDelete && `${readLabel(page.confirmDelete)} `}
+          {t("records.delete.help")}
+        </>
+      }
       action={t("records.delete.confirm")}
       pending={remove.isPending}
       problem={problem()}

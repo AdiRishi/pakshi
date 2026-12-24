@@ -12,13 +12,7 @@ import {
   type InvocationServices,
   type RequestHandler,
 } from "@pakshi/runtime";
-import {
-  AuthOptions,
-  SiteUser,
-  TwoStepChoice,
-  VisitorChange,
-  VisitorChoice,
-} from "@repo/auth-contract";
+import { AuthOptions, SiteUser, TwoStepChoice, VisitorChoice } from "@repo/auth-contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -27,6 +21,7 @@ import { accountExists, openAccounts, type Visitor } from "./accounts.js";
 import { openEmailFailures } from "./email-failures.js";
 import { openSignIn } from "./sign-in.js";
 import { migrations, privateMigrations } from "./tables.js";
+import { visitorPages } from "./visitor-pages.js";
 
 const signInFor = Effect.fnUntraced(function* (options: typeof AuthOptions.Type) {
   const database = yield* Database;
@@ -77,6 +72,7 @@ export default defineModule({
         en: "For visitors who lost their authenticator and backup codes. Check who they are first.",
         fr: "Pour les visiteurs qui ont perdu leur application et leurs codes de secours. Vérifiez d'abord leur identité.",
       },
+      needs: "visitors",
     },
     delete: {
       label: { en: "Delete visitors' accounts", fr: "Supprimer les comptes des visiteurs" },
@@ -84,15 +80,16 @@ export default defineModule({
         en: "The account can't be brought back. Check who is asking first.",
         fr: "Le compte ne peut pas être récupéré. Vérifiez d'abord qui en fait la demande.",
       },
+      needs: "visitors",
     },
     visitors: {
       label: {
-        en: "See changes to visitors' accounts",
-        fr: "Voir les changements des comptes des visiteurs",
+        en: "See visitors' accounts",
+        fr: "Voir les comptes des visiteurs",
       },
       help: {
-        en: "Shows when an account was deleted or lost its two-step sign-in, and who did it.",
-        fr: "Affiche quand un compte a été supprimé ou a perdu sa connexion en deux étapes, et par qui.",
+        en: "Every account with its email address, and who deleted one or turned off two-step sign-in.",
+        fr: "Tous les comptes avec leur adresse e-mail, et qui en a supprimé un ou désactivé la connexion en deux étapes.",
       },
     },
   },
@@ -135,7 +132,7 @@ export default defineModule({
         ),
       },
       http,
-      studio: [failures.studio],
+      studio: [visitorPages(database, accounts), failures.studio],
       schedules: [
         {
           name: "clean-up",
@@ -157,12 +154,6 @@ export default defineModule({
           input: VisitorChoice,
           output: Schema.Struct({ deleted: Schema.Boolean }),
           run: accounts.removeChosen,
-        }),
-        history: staffOperation({
-          permission: "visitors",
-          input: Schema.Struct({ before: Schema.optionalKey(Schema.Int) }),
-          output: Schema.Array(VisitorChange),
-          run: accounts.history,
         }),
       },
     };

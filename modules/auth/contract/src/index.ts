@@ -23,20 +23,12 @@ export const SiteUser = Schema.Struct({
   name: Schema.String,
 }) satisfies Schema.Codec<Auth.SiteUser>;
 
-export const TwoStepChoice = Schema.Union([
-  Schema.Struct({ email: EmailAddress }),
-  Schema.Struct({ everyone: Schema.Literal(true) }),
-]) satisfies Schema.Codec<Auth.TwoStepChoice>;
-
-export const VisitorChoice = Schema.Union([
+const oneVisitor = [
   Schema.Struct({ email: EmailAddress }),
   Schema.Struct({ id: Schema.NonEmptyString }),
-]) satisfies Schema.Codec<Auth.VisitorChoice>;
-
-export const VisitorChange = Schema.Struct({
-  id: Schema.Int,
-  at: Schema.String,
-  staff: Schema.NullOr(Schema.Struct({ id: Schema.String, email: Schema.NullOr(Schema.String) })),
-  action: Schema.Literals(["two-step-off", "deleted"]),
-  visitor: Schema.NullOr(Schema.String),
-}) satisfies Schema.Codec<Auth.VisitorChange>;
+] as const;
+export const VisitorChoice = Schema.Union(oneVisitor) satisfies Schema.Codec<Auth.VisitorChoice>;
+export const TwoStepChoice = Schema.Union([
+  ...oneVisitor,
+  Schema.Struct({ everyone: Schema.Literal(true) }),
+]) satisfies Schema.Codec<Auth.TwoStepChoice>;

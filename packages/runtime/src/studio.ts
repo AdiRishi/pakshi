@@ -124,8 +124,12 @@ export interface PageDefinition<
   >;
   /** `changes` holds what staff changed. A cleared field is `null`. */
   readonly update?: Guarded<Permission, Studio.UpdateInput, Studio.SaveResult>;
-  /** Studio always asks first and names the row. */
-  readonly delete?: Guarded<Permission, Studio.DeleteInput, Studio.DeleteResult>;
+  /** Studio always asks first and names the row. `confirm` adds what else happens. */
+  readonly delete?: Guarded<Permission, Studio.DeleteInput, Studio.DeleteResult> & {
+    readonly confirm?: Label;
+  };
+  /** What an empty list says, unless a filter emptied it. */
+  readonly empty?: Label;
   readonly actions?: Readonly<Record<string, PageAction<Permission>>>;
 }
 
@@ -141,6 +145,8 @@ export interface StudioPage<Permission extends string = string> extends Shown<Pe
   readonly filters: readonly string[];
   readonly sorts: readonly string[];
   readonly orderBy?: Studio.PageEntry["orderBy"];
+  readonly confirmDelete?: Label;
+  readonly empty?: Label;
   readonly actions: readonly Studio.PageAction[];
   /** The Runtime serves each at `/api/<module>/<page>.<operation>`. */
   readonly operations: Readonly<Record<string, StaffOperation<Permission>>>;
@@ -340,7 +346,8 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     ),
   };
 
-  const { label, icon } = definition;
+  const { label, icon, empty } = definition;
+  const confirmDelete = definition.delete?.confirm;
   return {
     type: "page",
     name,
@@ -352,6 +359,8 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     filters,
     sorts,
     ...(usual && { orderBy: usual }),
+    ...(empty && { empty }),
+    ...(confirmDelete && { confirmDelete }),
     actions: actions.map(([action, { label, record, input, confirm, when }]) => ({
       name: action,
       label,

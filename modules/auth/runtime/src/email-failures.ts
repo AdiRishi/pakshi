@@ -41,6 +41,10 @@ export function openEmailFailures({ db, run, batch }: Database["Service"]) {
       page("failed-emails", {
         label: { en: "Failed sign-in emails", fr: "E-mails de connexion en échec" },
         permission: "read",
+        empty: {
+          en: "No sign-in email failed in the last seven days",
+          fr: "Aucun e-mail de connexion en échec depuis sept jours",
+        },
         fields: {
           reason: fields.text({ label: { en: "Reason", fr: "Raison" } }),
           count: fields.integer({ label: { en: "Failed", fr: "Échecs" } }),

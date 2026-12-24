@@ -1,4 +1,4 @@
-import type { TwoStepChoice, VisitorChange, VisitorChoice } from "./types.ts";
+import type { TwoStepChoice, VisitorChoice } from "./types.ts";
 
 type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output };
 
@@ -8,6 +8,4 @@ export type ModuleOperations = {
   turnOffTwoStep: Declares<TwoStepChoice, { readonly visitors: number }>;
   /** `deleted` is false when there is no such account. */
   deleteVisitor: Declares<VisitorChoice, { readonly deleted: boolean }>;
-  /** Changes to visitors' accounts, newest first. Pass the last one's ID to read on. */
-  history: Declares<{ readonly before?: number }, readonly VisitorChange[]>;
 };
