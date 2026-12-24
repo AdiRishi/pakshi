@@ -1,41 +1,70 @@
 ---
-title: "Image library"
-description: "Choose a photo for a walk, review it privately, and control when visitors can request it."
+title: "Files and images"
+description: "Keep photos, PDFs, recordings and other files in one library, and control who can open them."
 ---
 
 ## Add a photo to a walk
 
-1. In Studio, open **Images** and choose **Upload images**. Select one or more JPEG, PNG or WebP files.
+1. In Studio, open **Files** and choose **Upload files**. Select one or more JPEG, PNG or WebP files.
 2. Give the images a folder such as `Walks/Spring` and write alt text for each image. Leave alt text empty only for decorative images.
 3. Open a walk in **Content** and choose a photo. The starter shares the photo across languages. Add a **Photo description** in each translation to override the library's alt text.
 4. Save the draft and select **Preview**. Check the image and the meeting point together. Visitors still see the last published revision.
 5. Review and publish the walk. Open its public page to see the resized image.
 
+## Use other files
+
+The library takes any file, such as a PDF menu, a recording or a video. A field says which types it wants, and Studio offers staff only those.
+
+```ts
+menu: media({ label: "Menu", accept: ["application/pdf"] }),
+recording: media({ label: "Recording", accept: ["audio/*"], private: true }),
+```
+
+Without `accept`, a field takes JPEG, PNG and WebP images. [Files and downloads](/guide/files) has complete examples.
+
+### Private files
+
+A file is private or not from its upload on. A field with `private: true` takes only private files, and every other field only the rest. So staff can't publish a paid recording by mistake.
+
+- **A private file has no public address,** whatever uses it. The site's code decides who gets it, and hands it out with `site.media.readPrivate`. That function checks nothing itself.
+- **Staff need `media.private`** to see, upload or download one. Someone who chooses photos doesn't come across a patient's X-ray.
+- **A collection without `publishing: true`** can only have private files, because nobody publishes a record.
+
+The kind of a file never changes. If you add or remove `private` on a field that already has files, upload them again.
+
 ## Who can see a file
 
 | Caller | Access |
 | --- | --- |
-| Staff with `media.manage` | Upload, search, organise, download originals, edit descriptions, archive and restore. |
-| Staff with `media.delete` | [Delete an image](#delete-an-image) that nothing uses. |
-| Staff with `media.browse` | Search the library and open its images, including originals. `content.edit` and `content.publish` include this, so editors can select existing images. |
+| Staff with `media.manage` | Upload, search, organise, download, edit descriptions, archive and restore. |
+| Staff with `media.private` | Do the same with private files, as far as their other permissions go. |
+| Staff with `media.delete` | [Delete a file](#delete-a-file) that nothing uses. |
+| Staff with `media.browse` | Search the library and open its files, including the originals of images. `content.edit` and `content.publish` include this, so editors can choose existing files. |
 | A draft preview | Small copies of the images referenced by that draft. The site receives them with the single-use preview response. |
-| A public page | Resized copies and public metadata while at least one published entry references the image. |
+| A public page | A file, or the resized copies of an image, while at least one published entry uses it. |
+| The site's code | Any private file, for whoever it decides. |
 
-**Archive** removes an image from the picker. Existing pages keep showing it. To remove public access, withdraw or replace every live reference, including those in other languages.
+**Archive** removes a file from the picker. Existing pages keep showing it. To remove public access, withdraw or replace every live reference, including those in other languages.
 
-The Runtime checks each request against live references, so the image URL returns 404 on the first request after the last one goes. A browser keeps its copy but asks each time whether it may still show it. If it may, the answer is a 304 without the file. A page that is already open keeps showing the image, and Pakshi cannot recall a copy that a visitor saved.
+The Runtime checks each request against live references, so the address answers 404 on the first request after the last one goes. A browser keeps its copy but asks each time whether it may still show it. If it may, the answer is a 304 without the file. A page that is already open keeps showing an image, and Pakshi cannot recall a copy that a visitor saved.
 
-## Delete an image
+## Delete a file
 
-Open the image under **Images** and choose **Delete image**. The Runtime deletes the original and its copies from the bucket, and nothing brings them back except a [backup](/operations/recovery). If the bucket can't be reached, the image is gone from the library at once and the Runtime tries the files again within an hour.
+Open the file under **Files** and choose **Delete file**. The Runtime deletes it from the bucket, with the copies of an image, and nothing brings them back except a [backup](/operations/recovery). If the bucket can't be reached, the file is gone from the library at once and the Runtime tries again within an hour.
 
-Studio refuses while something needs the image, and lists up to ten places with a link to each. An entry needs it in a draft, in a scheduled publication or on the site, in any language. Take it out there and publish the change first.
+Studio refuses while something needs the file, and lists up to ten places with a link to each. An entry needs it in a draft, in a scheduled publication or on the site, in any language. A record needs it for as long as it points at it. Take it out there first, and publish the change to an entry.
 
-The history of an entry doesn't count. If staff restore an older revision that had the image, that field comes back empty.
+The history of an entry doesn't count. If staff restore an older revision that had the file, that field comes back empty.
 
 ## Files and storage
 
-Images are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Archived files stay until someone deletes them, so editors can restore older revisions. The Runtime cleans up uploads that stopped partway after 24 hours, and never shows them before that.
+Files are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files and their descriptions. Archived files stay until someone deletes them, so editors can restore older revisions. The Runtime cleans up uploads that stopped partway after 24 hours, and never shows them before that.
+
+**Uploads arrive in parts of 8 MiB.** If the connection drops, Studio sends the part again and goes on. After about half a minute it stops, and **Upload** continues with the same part. If someone closes the page, the upload starts again. A file can have 10,000 parts, which is about 78 GiB. That is the limit of the bucket, and there is no other.
+
+**A browser opens only a PDF, plain text, audio and video.** It saves every other file under its own name. An HTML page or an SVG could otherwise run its own code on the site's address. Players can seek, because the Runtime answers range requests.
+
+### Images
 
 The original must be a still JPEG, PNG or WebP image of at most 8 MiB and 24 million pixels, with no side over 12,000 pixels. The Runtime reads the real file type and size from its contents.
 
@@ -49,4 +78,4 @@ A draft preview includes at most 24 small images and 2 MiB of image data before 
 
 ## Show images on a page
 
-[Editable pages and photos](/guide/content) has the complete example. A group or a block can also hold an image. No address serves an original to visitors.
+[Editable pages and photos](/guide/content) has the complete example. A group or a block can also hold an image. No public address serves the original of an image, because a phone writes down where a photo was taken. The site's code can hand out the original of a private one.

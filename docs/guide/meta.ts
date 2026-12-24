@@ -8,6 +8,7 @@ export default defineMeta({
     "start",
     "records",
     "content",
+    "files",
     "bookings",
     "accounts",
     "jobs",

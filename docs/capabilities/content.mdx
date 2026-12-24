@@ -71,9 +71,9 @@ The visibility rule covers every route to the content, including lists, single l
 
 ### Media
 
-[Media](/capabilities/media) stores each upload in the environment's private bucket. An image is public while a live entry shows it. Content records which images each live translation uses, and Media checks that record on every request.
+[Media](/capabilities/media) stores each upload in the environment's private bucket. A file is public while a live entry uses it, unless its field is [private](/capabilities/media#private-files). Content records which images each live translation uses, and Media checks that record on every request.
 
-Media keeps files that older revisions refer to, so restoring a revision brings its images back, except any that staff have [deleted](/capabilities/media#delete-an-image) since.
+Media keeps files that older revisions refer to, so restoring a revision brings its images back, except any that staff have [deleted](/capabilities/media#delete-a-file) since.
 
 ## Work with drafts in site code
 
