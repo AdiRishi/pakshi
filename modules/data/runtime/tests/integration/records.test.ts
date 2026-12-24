@@ -379,6 +379,28 @@ it("filters, sorts and pages without losing or repeating records that tie", asyn
   );
 });
 
+it("reaches every record while a loop deletes each page it has read", async () => {
+  const { save, invoke } = await open(clinic);
+  const dentists = ["a", "b", "c", "d", "e"];
+  await save(
+    ...dentists.map(
+      (id) => ({ type: "create", collection: "dentists", id, values: { name: "Marlow" } }) as const,
+    ),
+  );
+  const query = { collection: "dentists", limit: 2 };
+  let cursor: string | null = null;
+  const seen: string[] = [];
+  do {
+    const page: RecordPage = await invoke("list", cursor ? { ...query, cursor } : query);
+    for (const { id } of page.items) {
+      seen.push(id);
+      await save({ type: "delete", collection: "dentists", id });
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+  expect(seen.toSorted()).toEqual(dentists);
+});
+
 it("finds text inside a field and records that lack a value", async () => {
   const { save, invoke } = await open({
     patients: {
