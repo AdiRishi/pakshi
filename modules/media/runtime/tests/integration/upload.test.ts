@@ -137,18 +137,33 @@ it("stores nothing when the allowance runs out before the second copy", async ()
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 
-it("fails, instead of blaming the image, when Cloudflare is unavailable for a moment", async () => {
+it("refuses an image that Cloudflare cannot read", async () => {
   const site = await open(failing(9523));
+  const refused = { status: "refused", reason: "unreadable" };
+  expect(await site.add(await scaled(1600, 1000))).toEqual(refused);
+  expect((await env.FILES.list()).objects).toEqual([]);
+});
+
+it("fails, instead of blaming the image, when Cloudflare is unavailable for a moment", async () => {
+  const site = await open(failing(9529));
   await expect(site.add(await scaled(1600, 1000))).rejects.toThrow("Cloudflare Images failed.");
   expect((await site.library()).items).toEqual([]);
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 
-it("gives a file with an unusable name one that a download can have", async () => {
+it("gives a file a name that a download can have, ending in what the file is", async () => {
   const names = [];
-  for (const name of ["../Harbour.png", "tide\ttable.png", ".."])
+  for (const name of ["../Harbour.PNG", "tide\ttable.png", "..", "invoice.zip", "page.html"])
     names.push((await media.upload(new File([await portrait.bytes()], name))).name);
-  expect(names).toEqual([".. Harbour.png", "tide table.png", "image"]);
+  names.push((await media.upload(new File([await rotated.bytes()], "jetty.jpeg"))).name);
+  expect(names).toEqual([
+    ".. Harbour.PNG",
+    "tide table.png",
+    "image.png",
+    "invoice.zip.png",
+    "page.html.png",
+    "jetty.jpeg",
+  ]);
 });
 
 it("rejects malformed and duplicate parts before writing a library entry", async () => {

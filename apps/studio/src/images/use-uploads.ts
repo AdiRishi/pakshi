@@ -1,4 +1,4 @@
-import type { MediaAsset, MediaUpload, MediaUploaded } from "@pakshi/staff";
+import { StaffError, type MediaAsset, type MediaUpload, type MediaUploaded } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -94,7 +94,8 @@ export function useUploads(
       } catch (error) {
         if (!(error instanceof Error)) throw error;
         amend(key, { failure: error });
-        break;
+        // Without an answer from the server, the next image would fail as well.
+        if (!(error instanceof StaffError)) break;
       }
     }
     if (uploaded.length) {

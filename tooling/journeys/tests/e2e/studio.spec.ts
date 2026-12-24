@@ -324,22 +324,31 @@ test("staff can upload a photo and see why another file is refused", async ({
   await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
   await acceptInvitation(page, run.inviteFile);
   await page.getByRole("link", { name: "Images", exact: true }).click();
+  await expect(page.getByText("JPEG, PNG or WebP, up to 8 MB")).toBeVisible();
   const jetty = { ...(await photo(page, 1440)), name: "jetty.png" };
   const drawing = { name: "map.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") };
-  await page.locator('input[type="file"]').first().setInputFiles([drawing, jetty]);
+  const damaged = { ...(await photo(page, 320)), name: "damaged.png" };
+  damaged.buffer.fill(0, damaged.buffer.indexOf("IDAT") + 4, damaged.buffer.length - 16);
+  await page.locator('input[type="file"]').first().setInputFiles([damaged, drawing, jetty]);
   const waiting = page.getByRole("dialog").getByRole("listitem");
-  await expect(waiting).toHaveCount(2);
-  await expect(waiting.nth(1).locator("img")).toHaveJSProperty("naturalWidth", 1440);
-  await waiting.nth(1).getByRole("textbox").fill("The west jetty");
-  // The site fails for a moment. Both files wait, with the text that staff typed.
+  await expect(waiting).toHaveCount(3);
+  await expect(waiting.nth(2).locator("img")).toHaveJSProperty("naturalWidth", 1440);
+  await waiting.nth(2).getByRole("textbox").fill("The west jetty");
+  const upload = page.getByRole("button", { name: "Upload 3 images" });
+  // Nothing is lost while the server is out of reach.
+  await page.context().setOffline(true);
+  await upload.click();
+  await expect(page.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await expect(waiting.nth(2).getByRole("textbox")).toHaveValue("The west jetty");
+  await page.context().setOffline(false);
+  // Files that fail stay behind, and the good one after them is uploaded.
   await page.route("**/api/media/upload", (route) => route.fulfill({ status: 500 }), { times: 1 });
-  await page.getByRole("button", { name: "Upload 2 images" }).click();
-  await expect(page.getByRole("alert")).toContainText("couldn't process this image just now");
+  await upload.click();
   await expect(waiting).toHaveCount(2);
-  await expect(waiting.nth(1).getByRole("textbox")).toHaveValue("The west jetty");
-  await page.getByRole("button", { name: "Upload 2 images" }).click();
-  await expect(waiting).toHaveCount(1);
-  await expect(page.getByRole("alert")).toHaveText(/accepts still JPEG, PNG and WebP/u);
+  await expect(waiting.nth(0)).toContainText("couldn't process this image just now");
+  await expect(waiting.nth(1)).toContainText("accepts still JPEG, PNG and WebP");
+  await page.getByRole("button", { name: "Upload 1 image" }).click();
+  await expect(waiting.nth(0)).toContainText("This file is damaged");
   await page.getByRole("button", { name: "Cancel" }).click();
   const tile = page.getByRole("link", { name: "The west jetty" });
   await expect(tile.locator("img")).not.toHaveJSProperty("naturalWidth", 0);

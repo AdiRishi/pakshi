@@ -6,8 +6,11 @@ export class ImageError extends Schema.TaggedError<ImageError, { readonly brand:
   "ImageError",
   {
     message: Schema.String,
-    /** The account has made every copy that its Cloudflare Images plan allows this month. */
-    quota: Schema.Boolean,
+    /**
+     * `quota` means that the account has made every copy its Cloudflare Images plan allows this
+     * month. `unreadable` means that Cloudflare cannot read this image. Anything else may pass.
+     */
+    reason: Schema.Literals(["quota", "unreadable", "failed"]),
   },
 ) {}
 

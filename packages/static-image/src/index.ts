@@ -1,8 +1,9 @@
-import { readExifOrientation } from "image-size/types/exif";
 import { JPG } from "image-size/types/jpg";
 import { PNG } from "image-size/types/png";
 import { View } from "image-size/types/view";
 import { WEBP } from "image-size/types/webp";
+
+import { orientationOf } from "./metadata.ts";
 
 export { untilt, withoutMetadata, type Turn } from "./metadata.ts";
 
@@ -102,8 +103,6 @@ function webp(view: View, original: boolean) {
       if (view.u8(start) & 2) reject("type");
     } else if (view.is(offset, "EXIF")) {
       if (!original) reject();
-      const exif = new View(view.buffer, view.byteOffset + start, length);
-      canvas.orientation = readExifOrientation(exif, exif.is(0, "Exif\0\0") ? 6 : 0) ?? 1;
     } else if (view.is(offset, "VP8 ") || view.is(offset, "VP8L")) {
       if (frame) reject();
       if (view.is(offset, "VP8L")) {
@@ -147,7 +146,8 @@ function isHeic(view: View) {
 }
 
 export function inspectImage(bytes: ArrayBuffer, original: boolean) {
-  const { type, width, height, orientation = 1 } = parse(new View(bytes), original);
+  const { type, width, height } = parse(new View(bytes), original);
+  const orientation = orientationOf(new Uint8Array(bytes));
   if (!width || !height || orientation < 1 || orientation > 8) reject();
   if (width * height > 24_000_000) reject("pixels");
   return orientation >= 5 ? { type, width: height, height: width } : { type, width, height };

@@ -30,9 +30,9 @@ Images are in the environment's private R2 bucket, under the Media module's own 
 
 The original must be a still JPEG, PNG or WebP image of at most 8 MiB and 24 million pixels, with no side over 12,000 pixels. The Runtime reads the real file type and size from its contents.
 
-iPhones save photos as HEIC unless **Settings**, **Camera**, **Formats** is set to **Most Compatible**. Studio refuses a HEIC file and says how to get a JPEG.
+iPhones save photos as HEIC unless **Settings**, **Camera**, **Formats** is set to **Most Compatible**. Studio refuses a HEIC file. Uploading from the iPhone itself avoids that, because its browser sends a JPEG.
 
-At upload, the Runtime asks [Cloudflare Images](https://developers.cloudflare.com/images/) for a WebP copy up to 640 pixels wide and, for wider originals, a second one up to 1280 pixels wide. The copies are upright and have no camera details such as the location. The bucket keeps them, so a public request never converts an image. If a copy cannot be made, nothing is stored. Studio says why and keeps the file and its alt text, so staff can try again.
+At upload, the Runtime asks [Cloudflare Images](https://developers.cloudflare.com/images/) for a WebP copy up to 640 pixels wide and, for wider originals, a second one up to 1280 pixels wide. The copies are upright and have no camera details such as the location. The bucket keeps them, so a public request never converts an image. If a copy cannot be made, nothing is stored. Studio says why, keeps the file and its alt text for another try, and goes on with the other files.
 
 Cloudflare counts each copy as one [transformation](https://developers.cloudflare.com/images/pricing/). Its free plan allows 5,000 a month, which is 2,500 wide photos. After that, uploads are refused until the next month or until the account has a paid plan, at $0.50 for each further 1,000. Images already in the library are not affected. `pakshi dev` makes the copies offline and uses none of the allowance.
 

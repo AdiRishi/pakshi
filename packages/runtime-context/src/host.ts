@@ -32,8 +32,9 @@ export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
   };
 }
 
-/** Cloudflare's code for an account that has used what its plan allows. */
+/** Cloudflare's codes for a used-up plan, and for an image in a format it cannot read. */
 const overQuota = 9422;
+const unreadable = [9520, 9523];
 
 export function images(binding: Pick<ImagesBinding, "input">): Images["Service"] {
   return {
@@ -48,11 +49,14 @@ export function images(binding: Pick<ImagesBinding, "input">): Images["Service"]
             .output({ format: "image/webp" });
           return withoutMetadata(new Uint8Array(await copy.response().arrayBuffer()));
         },
-        catch: (error) =>
-          new ImageError({
+        catch: (error) => {
+          const code = error instanceof Error && "code" in error ? Number(error.code) : 0;
+          return new ImageError({
             message: error instanceof Error ? error.message : "Cloudflare Images failed.",
-            quota: error instanceof Error && "code" in error && error.code === overQuota,
-          }),
+            reason:
+              code === overQuota ? "quota" : unreadable.includes(code) ? "unreadable" : "failed",
+          });
+        },
       }),
   };
 }

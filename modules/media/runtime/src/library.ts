@@ -35,14 +35,25 @@ const ready = eq(assets.status, "ready");
 
 const objectKey = (id: string, size: Size) => `${id}/${size}`;
 
-/** Some systems allow names that a download cannot have, such as ones with line breaks. */
-function fileName(name: string) {
+const endings = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+} as const;
+
+/**
+ * Some systems allow names that a download cannot have, such as ones with line breaks. A photo
+ * called `invoice.zip` would open as an archive, so the name ends in what the file is.
+ */
+function fileName(name: string, type: keyof typeof endings) {
   const cleaned = name
     .replaceAll(/[/\\\p{Cc}]+/gu, " ")
     .trim()
-    .slice(-255)
+    .slice(-250)
     .trim();
-  return /^\.{0,2}$/u.test(cleaned) ? "image" : cleaned;
+  const base = /^\.{0,2}$/u.test(cleaned) ? "image" : cleaned;
+  const [ending] = endings[type];
+  return endings[type].some((known) => base.toLowerCase().endsWith(known)) ? base : base + ending;
 }
 
 function view({ id, width, height, alt, variants }: Row): MediaView {
@@ -79,7 +90,7 @@ export const openLibrary = Effect.gen(function* () {
       db.insert(assets).values({
         id,
         status: "staging",
-        name: fileName(file.name),
+        name: fileName(file.name, type),
         type,
         width,
         height,

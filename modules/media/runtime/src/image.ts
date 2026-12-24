@@ -36,7 +36,7 @@ export const prepareImage = Effect.fnUntraced(function* (images: Images["Service
       Effect.gen(function* () {
         const copy = yield* images.resize(bytes, { width: widths[size] }).pipe(
           // Any other failure can pass, so staff see that the upload failed and can repeat it.
-          Effect.mapError((error) => (error.quota ? refused("quota") : error)),
+          Effect.mapError((error) => (error.reason === "failed" ? error : refused(error.reason))),
         );
         const { width, height } = yield* inspect(new Uint8Array(copy).buffer, false);
         return { size, bytes: copy, width, height };

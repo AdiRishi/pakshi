@@ -72,3 +72,27 @@ await test("a photo with broken or missing camera details is sent as it is", asy
   for (const bytes of [plain, broken])
     assert.deepEqual(untilt(bytes), { bytes: new Uint8Array(bytes), turn: {} });
 });
+
+await test("a photo with two orientations has the size of its copy, whichever a reader believes", async () => {
+  const photo = await marked("jpeg", 6);
+  const tiff = photo.indexOf("Exif\0\0") + 6;
+  const little = photo.readUInt16BE(tiff) === 0x4949;
+  const read = (offset: number) =>
+    little ? photo.readUInt16LE(offset) : photo.readUInt16BE(offset);
+  const write = (value: number, offset: number) =>
+    little ? photo.writeUInt16LE(value, offset) : photo.writeUInt16BE(value, offset);
+  const directory = tiff + 8;
+  const entries = Array.from({ length: read(directory) }, (_, entry) => directory + 2 + entry * 12);
+  const first = entries.find((entry) => read(entry) === 0x0112);
+  const other = entries.find((entry) => entry !== first);
+  assert.ok(first && other);
+  photo.copy(photo, other, first, first + 12);
+  write(1, Math.min(first, other) + 8);
+
+  const { bytes, turn } = untilt(photo);
+  assert.deepEqual(turn, {});
+  assert.deepEqual(new Set([read(first + 8), read(other + 8)]), new Set([1, 6]));
+  const { width, height } = inspectImage(new Uint8Array(photo).buffer, true);
+  assert.deepEqual([width, height], [64, 32]);
+  assert.equal((await sharp(bytes).metadata()).orientation, 1);
+});

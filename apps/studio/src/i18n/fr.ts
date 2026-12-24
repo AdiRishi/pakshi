@@ -680,6 +680,7 @@ export const fr: typeof en = {
     folderHelp:
       "Choisissez un dossier ou saisissez un nouveau nom. Une barre oblique place un dossier dans un autre.",
     upload: "Importer des images",
+    formats: "JPEG, PNG ou WebP, 8 Mo au maximum",
     uploadHelp:
       "Le texte alternatif décrit une image aux personnes qui ne la voient pas. Vous pourrez l'ajouter ou le modifier plus tard.",
     uploadAction: "Importer",
@@ -698,7 +699,7 @@ export const fr: typeof en = {
       pixels:
         "Cette image dépasse 24 millions de pixels, ou 12 000 sur un côté. Enregistrez une version plus petite.",
       unreadable: "Ce fichier est endommagé. Exportez l'image dans un nouveau fichier JPEG ou PNG.",
-      heic: "Cette photo est au format HEIC d'Apple. Exportez-la en JPEG, puis importez ce fichier. Pour les prochaines photos, choisissez Réglages, Appareil photo, Formats, Le plus compatible sur l'iPhone.",
+      heic: "Cette photo est au format HEIC d'Apple. Ouvrez Studio sur l'iPhone et importez-la depuis celui-ci : elle arrivera en JPEG. Pour les prochaines photos, choisissez Réglages, Appareil photo, Formats, Le plus compatible sur l'iPhone.",
       quota:
         "Le site a atteint sa limite d'images pour ce mois. La personne qui l'héberge peut changer de forfait Cloudflare Images. Vous pourrez alors réessayer.",
     },

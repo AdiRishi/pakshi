@@ -662,6 +662,7 @@ export const en = {
     folder: "Folder",
     folderHelp: "Choose a folder or type a new name. Use a slash for a folder inside another.",
     upload: "Upload images",
+    formats: "JPEG, PNG or WebP, up to 8 MB",
     uploadHelp:
       "Alt text describes an image to people who can't see it. You can add or change it later.",
     uploadAction: "Upload",
@@ -680,7 +681,7 @@ export const en = {
       pixels:
         "This image has more than 24 million pixels, or a side longer than 12,000. Save a smaller version.",
       unreadable: "This file is damaged. Export the image as a new JPEG or PNG.",
-      heic: "This photo is in Apple's HEIC format. Export it as a JPEG and upload that. For new photos, choose Settings, Camera, Formats, Most Compatible on the iPhone.",
+      heic: "This photo is in Apple's HEIC format. Open Studio on the iPhone and upload it from there, and it arrives as a JPEG. For new photos, choose Settings, Camera, Formats, Most Compatible on the iPhone.",
       quota:
         "The site has used its image allowance for this month. The person who hosts it can raise the Cloudflare Images plan, and then you can upload this again.",
     },

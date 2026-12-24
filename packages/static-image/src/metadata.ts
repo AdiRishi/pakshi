@@ -20,16 +20,38 @@ function exifOffset(view: DataView, text: (offset: number, length: number) => st
 
 const orientationTag = 0x0112;
 
-/** Where the EXIF data holds the orientation, as a 16-bit number. */
-function orientationIn(view: DataView, tiff: number) {
+/** Where the EXIF data holds orientations, as 16-bit numbers. The first one counts. */
+function orientationsIn(view: DataView, tiff: number) {
   const little = view.getUint16(tiff) === 0x4949;
   const directory = tiff + view.getUint32(tiff + 4, little);
+  const offsets: number[] = [];
   for (let entry = 0; entry < view.getUint16(directory, little); entry++) {
     const offset = directory + 2 + entry * 12;
-    if (view.getUint16(offset, little) === orientationTag) return { offset: offset + 8, little };
+    if (view.getUint16(offset, little) === orientationTag) offsets.push(offset + 8);
   }
-  return undefined;
+  return { offsets, little };
 }
+
+/** Reads the orientation of a photo and replaces it with a neutral one in these bytes. */
+function takeOrientation(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const text = (offset: number, length: number) =>
+    String.fromCharCode(...bytes.subarray(offset, offset + length));
+  try {
+    const tiff = exifOffset(view, text);
+    if (tiff === undefined) return 1;
+    const { offsets, little } = orientationsIn(view, tiff);
+    const [first] = offsets.map((offset) => view.getUint16(offset, little));
+    for (const offset of offsets) view.setUint16(offset, 1, little);
+    return first ?? 1;
+  } catch (error) {
+    // The metadata ends too early, so nothing else can read an orientation from it either.
+    if (error instanceof RangeError) return 1;
+    throw error;
+  }
+}
+
+export const orientationOf = (image: Uint8Array) => takeOrientation(new Uint8Array(image));
 
 export interface Turn {
   readonly flip?: "h" | "v";
@@ -58,21 +80,7 @@ const turns = new Map<number, Turn>([
  */
 export function untilt(image: Uint8Array): Upright {
   const bytes = new Uint8Array(image);
-  const view = new DataView(bytes.buffer);
-  const text = (offset: number, length: number) =>
-    String.fromCharCode(...bytes.subarray(offset, offset + length));
-  try {
-    const tiff = exifOffset(view, text);
-    const found = tiff === undefined ? undefined : orientationIn(view, tiff);
-    if (!found) return { bytes, turn: {} };
-    const turn = turns.get(view.getUint16(found.offset, found.little)) ?? {};
-    view.setUint16(found.offset, 1, found.little);
-    return { bytes, turn };
-  } catch (error) {
-    // The metadata ends too early, so nothing else can read an orientation from it either.
-    if (error instanceof RangeError) return { bytes, turn: {} };
-    throw error;
-  }
+  return { turn: turns.get(takeOrientation(bytes)) ?? {}, bytes };
 }
 
 const metadataFlags = 0x08 | 0x04;
