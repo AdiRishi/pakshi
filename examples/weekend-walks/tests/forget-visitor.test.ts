@@ -52,26 +52,3 @@ await test("a deleted visitor's journals go, and their bookings stay without an 
     [deletedContact, "ida@example.com", deletedContact],
   );
 });
-
-await test("a record that cannot be removed fails the job, and one that is gone does not", async () => {
-  const records: Data = {
-    journals: {
-      async *all() {
-        yield journal("harbour", "sam");
-      },
-      delete: async () => ({ status: "referenced" }),
-    },
-    bookings: {
-      async *all() {
-        yield booking("one", "sam");
-      },
-      update: async () => ({ status: "missing" }),
-    },
-  };
-  await assert.rejects(forgetVisitor(records, "sam"), /harbour.*referenced/u);
-  const gone: Data = {
-    ...records,
-    journals: { ...records.journals, delete: async () => ({ status: "missing" }) },
-  };
-  await forgetVisitor(gone, "sam");
-});

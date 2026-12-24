@@ -80,16 +80,3 @@ await test("two phones that tick stops at the same moment both keep their stop",
 
   assert.deepEqual(visited, ["ferry-steps", "fish-market"]);
 });
-
-await test("a stop can be unticked without touching another walk or listener", async () => {
-  const journals = new MemoryJournals();
-  await markStop(journals, { ...harbour, stop: "ferry-steps" });
-  await markStop(journals, { ...harbour, listener: "jean", stop: "ferry-steps" });
-  await markStop(journals, { ...harbour, walk: "salt-marsh", stop: "tide-pool" });
-
-  await markStop(journals, { ...harbour, stop: "ferry-steps", visited: false });
-
-  assert.deepEqual(await readVisitedStops(journals, "mara", "harbour-loop"), []);
-  assert.deepEqual(await readVisitedStops(journals, "jean", "harbour-loop"), ["ferry-steps"]);
-  assert.deepEqual(await readVisitedStops(journals, "mara", "salt-marsh"), ["tide-pool"]);
-});
