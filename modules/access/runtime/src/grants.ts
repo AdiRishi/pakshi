@@ -59,7 +59,7 @@ export function openMemberships({ db }: Database["Service"]): Memberships["Servi
             eq(memberships.agreementId, agreementId),
             eq(memberships.customerId, customerId),
             isNull(memberships.revokedAt),
-            refunded,
+            sql`(${refunded})`,
           ),
         ),
     cancel: (agreementId, cancelledAt, cancelled) =>
@@ -67,7 +67,11 @@ export function openMemberships({ db }: Database["Service"]): Memberships["Servi
         .update(memberships)
         .set({ revokedAt: cancelledAt })
         .where(
-          and(eq(memberships.agreementId, agreementId), isNull(memberships.revokedAt), cancelled),
+          and(
+            eq(memberships.agreementId, agreementId),
+            isNull(memberships.revokedAt),
+            sql`(${cancelled})`,
+          ),
         ),
   };
 }

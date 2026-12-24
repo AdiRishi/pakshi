@@ -44,6 +44,19 @@ it.effect("returns only resources owned by this account, including on a large li
   }),
 );
 
+it.effect("closing one pass leaves the others open, whatever condition the seller adds", () =>
+  Effect.gen(function* () {
+    const { read, passes, customer } = yield* setup;
+    const customerId = yield* customer("listener");
+    const pass = { checkoutId: "pass-1", agreementId: "pass-1", customerId };
+    yield* passes.open(pass);
+    yield* passes.close({ ...pass, checkoutId: "pass-2", agreementId: "pass-2" });
+    expect(yield* read.has("listener", "harbour-loop")).toBe(true);
+    yield* passes.close(pass);
+    expect(yield* read.has("listener", "harbour-loop")).toBe(false);
+  }),
+);
+
 it.effect("refunding one checkout preserves a second purchase of the same recording", () =>
   Effect.gen(function* () {
     const { read, purchases, purchase } = yield* setup;
