@@ -15,6 +15,7 @@ import {
   operation,
   type Invocation,
   type Json,
+  type JsonObject,
   type Statement,
 } from "@pakshi/runtime";
 import type * as Commerce from "@repo/commerce-contract";
@@ -284,6 +285,24 @@ export function commerce(discounts: Discounts = {}) {
     download: (file: string) =>
       Effect.flatMap(as(), (site) =>
         site.download("commerce", file, { language: "en", timeZone: "UTC" }),
+      ),
+    /** Saves a row on one of Studio's pages, as its form does. */
+    add: (page: "price-lists" | "list-prices", key: string, values: Record<string, Json>) =>
+      Effect.flatMap(as(), (site) =>
+        site.staff<{ readonly status: string }>("commerce", page + ".create", { key, values }),
+      ),
+    change: (
+      operation: "price-lists.update" | "price-lists.delete",
+      input: { readonly id: string; readonly version: string; readonly changes?: JsonObject },
+    ) =>
+      Effect.flatMap(as(), (site) =>
+        site.staff<{ readonly status: string }>("commerce", operation, input),
+      ),
+    rows: (page: "price-lists" | "list-prices") =>
+      Effect.flatMap(as(), (site) =>
+        site.staff<{
+          readonly items: readonly { readonly id: string; readonly version: string }[];
+        }>("commerce", page + ".list", {}),
       ),
     review,
     deleteOldBaskets: () =>

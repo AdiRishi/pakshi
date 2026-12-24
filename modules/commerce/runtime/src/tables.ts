@@ -46,6 +46,31 @@ export const prices = sqliteTable("commerce_prices", {
   revision: text("revision").notNull(),
 });
 
+export const priceLists = sqliteTable("commerce_price_lists", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  percentOff: integer("percent_off"),
+  everything: integer("everything", { mode: "boolean" }).notNull(),
+  /** Only for customers who can open this in Access. Null for everyone. */
+  audience: text("audience"),
+  startsAt: integer("starts_at"),
+  endsAt: integer("ends_at"),
+  active: integer("active", { mode: "boolean" }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const listPrices = sqliteTable("commerce_list_prices", {
+  id: text("id").primaryKey(),
+  listId: text("list_id").notNull(),
+  variantId: text("variant_id").notNull(),
+  market: text("market").notNull(),
+  currency: text("currency").notNull(),
+  amount: integer("amount").notNull(),
+  createdAt: integer("created_at").notNull(),
+  revision: text("revision").notNull(),
+});
+
 export const tax = sqliteTable("commerce_tax", {
   market: text("market").notNull(),
   currency: text("currency").notNull(),
@@ -187,6 +212,23 @@ export const migrations = [
     market TEXT NOT NULL, currency TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
     active INTEGER NOT NULL, revision TEXT NOT NULL,
     PRIMARY KEY(market,currency,variant_id)
+  ) STRICT`,
+    `CREATE TABLE commerce_price_lists (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, percent_off INTEGER CHECK (percent_off BETWEEN 1 AND 99),
+    everything INTEGER NOT NULL, audience TEXT, starts_at INTEGER, ends_at INTEGER,
+    active INTEGER NOT NULL, created_at INTEGER NOT NULL, revision TEXT NOT NULL
+  ) STRICT`,
+    `CREATE TABLE commerce_list_products (
+    list_id TEXT NOT NULL REFERENCES commerce_price_lists(id),
+    product_id TEXT NOT NULL REFERENCES commerce_products(id),
+    PRIMARY KEY(list_id,product_id)
+  ) STRICT`,
+    `CREATE TABLE commerce_list_prices (
+    id TEXT PRIMARY KEY, list_id TEXT NOT NULL REFERENCES commerce_price_lists(id),
+    variant_id TEXT NOT NULL, market TEXT NOT NULL, currency TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0), created_at INTEGER NOT NULL, revision TEXT NOT NULL,
+    UNIQUE(list_id,market,currency,variant_id),
+    FOREIGN KEY(market,currency,variant_id) REFERENCES commerce_prices(market,currency,variant_id)
   ) STRICT`,
     `CREATE TABLE commerce_tax (
     market TEXT NOT NULL, currency TEXT NOT NULL, country TEXT NOT NULL, mode TEXT NOT NULL,

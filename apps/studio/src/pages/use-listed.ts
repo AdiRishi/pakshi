@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod/mini";
 
 import { useClock } from "../clock.ts";
+import { titleField } from "../content/entries.ts";
 import type { Input } from "../content/inputs.ts";
 import { usePlainText } from "../content/plain-text.ts";
 import { formatMoment } from "../format.ts";
@@ -53,6 +54,7 @@ export function useListed(page: PageEntry, rows: readonly Row[]): readonly Liste
     return plainText(input);
   }
 
+  const named = titleField(page.fields);
   return rows.map((row) => {
     const added = Moment.parse(row["createdAt"]);
     const created =
@@ -60,7 +62,7 @@ export function useListed(page: PageEntry, rows: readonly Row[]): readonly Liste
     const title = rowTitle(page, row) || created || row.id;
     const texts = Object.entries(rowInputs(page, row)).flatMap(([name, input]) => {
       const text = read(input);
-      return text && text !== title ? [[name, text] as const] : [];
+      return text && name !== named ? [[name, text] as const] : [];
     });
     return { row, title, created, texts: new Map(texts) };
   });

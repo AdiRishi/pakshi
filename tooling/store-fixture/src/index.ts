@@ -9,6 +9,8 @@ import subscriptions from "@pakshi/subscriptions-runtime";
 import type {
   Cart,
   CartQuery,
+  Catalogue,
+  CatalogueQuery,
   DiscountInput,
   DiscountProposal,
   Prepare,
@@ -66,6 +68,8 @@ export interface Settings {
   readonly simulated?: boolean;
   /** The features this release has switched on besides Payments and sign-in. */
   readonly features?: readonly Feature[];
+  /** The groups of customers that Commerce has prices for. */
+  readonly groups?: Readonly<Record<string, string>>;
   /** Takes the place of the feature of the same name. */
   readonly replacement?: RuntimeModule;
   /** What the site does when it hears about a sale. */
@@ -181,7 +185,7 @@ export const openSite = Effect.fnUntraced(function* (
     access,
     subscriptions,
     orders: { module: ordersModule, options: { path: "/order" } },
-    commerce: commerceModule,
+    commerce: { module: commerceModule, options: { groups: settings.groups ?? {} } },
   };
   const checkout = {
     module: payments,
@@ -276,8 +280,14 @@ export const openSite = Effect.fnUntraced(function* (
         basket<SaveResult>("saveCart", edit),
       prepare: (request: Prepare & { readonly buyer: string }) =>
         basket<PrepareResult>("prepare", request),
+      catalogue: (query: CatalogueQuery & { readonly buyer: string }) =>
+        basket<Catalogue | null>("catalogue", query),
     },
     staff: {
+      priceLists: () =>
+        open.staff<{ readonly items: readonly JsonObject[] }>("commerce", "price-lists.list", {}),
+      addPriceList: (key: string, values: JsonObject) =>
+        open.staff<{ readonly status: string }>("commerce", "price-lists.create", { key, values }),
       overview: () => store("overview")(null),
       saveProduct: store("saveProduct"),
       saveVariant: store("saveVariant"),

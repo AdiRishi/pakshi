@@ -14,6 +14,7 @@ import { Clock, Effect, Schema } from "effect";
 
 import { findCard } from "./balances.js";
 import { terms } from "./catalogue.js";
+import type { Belongs } from "./price-lists.js";
 import { calculate, distinct, type DiscountFor } from "./pricing.js";
 import { carts, purchases, quotes } from "./tables.js";
 import { digest, write } from "./writes.js";
@@ -31,6 +32,7 @@ interface Preparation extends CartKey {
   readonly recipientId: string | null;
   readonly customerId: string | null;
   readonly user: SiteUser | null;
+  readonly belongs: Belongs;
 }
 
 export const quoteTerms = Schema.fromJsonString(Quote);
@@ -123,8 +125,8 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
 
   const prepare = Effect.fnUntraced(function* (
     request: Preparation,
-  ): Effect.fn.Return<PrepareResult, DatabaseError, Invocation> {
-    const { buyer, cartId, idempotencyKey, recipientId, customerId, user } = request;
+  ): Effect.fn.Return<PrepareResult, Error, Invocation> {
+    const { buyer, cartId, idempotencyKey, recipientId, customerId, user, belongs } = request;
     const found = yield* read(request);
     if (!found) return { status: "blocked", reason: "missing" };
     const { cart, giftHash } = found;
@@ -155,7 +157,7 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
 
     const previous = yield* replay();
     if (previous) return previous;
-    const catalogue = yield* terms(database, cart);
+    const catalogue = yield* terms(database, cart, belongs);
     const gift = giftHash ? yield* findCard(database, giftHash) : null;
     const contact: Contact | null = cart.contact ?? (user && accountContact(user));
     const result = yield* calculate({
