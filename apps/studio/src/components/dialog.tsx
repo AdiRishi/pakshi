@@ -10,8 +10,8 @@ interface DialogProps {
   /** Either one ignores a press outside the dialog, which would lose a choice or typed text. */
   modal?: "alert" | "form";
   size?: keyof typeof sizes;
-  /** Where the focus goes on closing. `true` is what opened the dialog. */
-  finalFocus?: () => HTMLElement | null | true;
+  /** Where the focus goes on closing. `true` is what opened the dialog, `false` leaves it to the caller. */
+  finalFocus?: () => HTMLElement | null | boolean;
   children: ReactNode;
 }
 

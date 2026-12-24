@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { keepFocus } from "../components/keep-focus.ts";
 import { Alert } from "../components/states.tsx";
 import { fieldLabel } from "../content/entries.ts";
 import { usePage } from "./data.ts";
@@ -29,7 +30,7 @@ function Card(props: RowProps) {
   const titleId = useId();
   const row = useRowActions(props);
   return (
-    <li className="border-line grid gap-3 border-b py-5 last:border-b-0">
+    <li ref={keepFocus} className="border-line grid gap-3 border-b py-5 last:border-b-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2

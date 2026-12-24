@@ -318,4 +318,15 @@ test("a cancelled appointment frees its time for reception and for patients on t
   const tom = (page: Page) => page.getByRole("row").filter({ hasText: "Tomorrow Tom" });
   await expect(away.getByText(zoneNote)).toBeVisible();
   await expect(tom(away)).toHaveText((await tom(owner).textContent()) ?? "");
+
+  // The patient cancels while the focus is on the button that would have done it.
+  const cancel = tom(owner).getByRole("button", { name: "Cancel appointment" });
+  await cancel.focus();
+  const { id } = (await visits()).find(
+    ({ patient }: { patient: string }) => patient === "Tomorrow Tom",
+  );
+  await request.post(new URL("/cancel/" + id, site.site).href);
+  await owner.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(cancel).toHaveCount(0);
+  await expect(owner.locator("#content:focus-within")).toBeVisible();
 });
