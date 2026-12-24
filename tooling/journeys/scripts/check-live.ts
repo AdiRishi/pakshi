@@ -409,7 +409,8 @@ try {
   assert.equal(await extended.call("vault/read"), "key-one");
   await finishReview(extended, review, "key-one");
   console.log("The live site kept its Runtime when the deployment was killed.");
-  await assert.rejects(pakshi(first, publish, refuse), /Connection lost/u);
+  // Only a rollback may hide the records that have come in since.
+  await assert.rejects(pakshi(first, ["rollback"], refuse), /Connection lost/u);
   assert.equal(await extended.call("vault/read"), "key-one");
   // Only a release that reads the key can bring a new one.
   const rotated = { PAKSHI_VAULT_TOKEN: "key-two" };
