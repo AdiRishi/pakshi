@@ -846,6 +846,8 @@ export const fr: typeof en = {
       sentBack:
         "Le remboursement est passé, mais la banque du client a renvoyé l'argent. Remboursez-le à nouveau ou payez-le autrement. Ce qu'un remboursement intégral a déjà annulé reste annulé.",
       returned: "Les articles retournés ont coûté {{amount}} après réductions, taxe comprise.",
+      reversesAll:
+        "Rembourser la totalité des {{amount}} restants annule tout l'achat, y compris ce que le client a gardé. Saisissez un montant inférieur pour conserver le reste.",
       uncertain: "Le remboursement a peut-être abouti. Vérifiez son état avant de réessayer.",
       problem: {
         invalid: "Le prestataire de paiement n'accepte pas ce montant. Vérifiez-le et réessayez.",

@@ -11,7 +11,7 @@ import { toasts } from "../components/toasts.tsx";
 import { UnitField } from "../components/unit-field.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney, moneyInput, parseMoney } from "../money.ts";
-import { returnedDue, saleTotals, type Sale } from "./refunds.ts";
+import { saleTotals, suggestedRefund, type Sale } from "./refunds.ts";
 import { beforeHandover } from "./workflow.ts";
 
 interface RefundDialogProps {
@@ -26,14 +26,17 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   const { checkoutId, currency, balance } = sale;
   const { refundable, giftCard, giftReturned } = saleTotals(sale);
   const [reviewedKey] = useState(balance?.nextKey);
-  const returned = returnedDue(sale);
-  const [value, setValue] = useState(() => moneyInput(returned || refundable, currency));
+  const suggested = suggestedRefund(sale);
+  const [value, setValue] = useState(() =>
+    suggested === undefined ? "" : moneyInput(suggested, currency),
+  );
   const [checked, setChecked] = useState(false);
   const money = (minor: number) => formatMoney(minor, currency, locale);
   const zeroDue = sale.amount === 0;
   const amount = zeroDue ? 0 : parseMoney(value, currency);
   const full = amount === refundable;
   const order = "terms" in sale;
+  const returnedValue = order ? sale.returnedValue : 0;
   const hasAccess = order
     ? sale.terms.lines.some((line) => line.kind === "access")
     : sale.hasAccess;
@@ -120,9 +123,14 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
           error={checked ? problem : undefined}
         />
       )}
-      {returned > 0 && (
+      {returnedValue > 0 && (
         <p className="text-muted text-pretty">
-          {t("orders.refund.returned", { amount: money(returned) })}
+          {t("orders.refund.returned", { amount: money(returnedValue) })}
+        </p>
+      )}
+      {suggested === undefined && !zeroDue && (
+        <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
+          {t("orders.refund.reversesAll", { amount: money(refundable) })}
         </p>
       )}
       {giftCard > giftReturned && (

@@ -153,7 +153,9 @@ Checkout calculates every line on its own and stores the result with the order.
 | VAT inside the price | £0.00 | £1.20 |
 | The buyer pays | £7.20 | £7.20 |
 
-Each line's `total` is what the buyer paid for it, after discounts and with tax. When goods come back, the order's `returnedValue` adds up the returned share of those totals. Studio suggests that amount for the refund. Postage is not part of it.
+Each line's `total` is what the buyer paid for it, after discounts and with tax. When goods come back, the order's `returnedValue` adds up the returned share of those totals. Studio suggests that amount for the refund, less what staff have already refunded. Postage is not part of it.
+
+A gift card can leave a small provider charge on a large order. If the suggestion would use up that charge, the refund would [reverse the whole purchase](#refunds-and-shipping) although the customer kept some of it. Studio then shows what the returned goods cost, leaves the amount empty and warns staff. They can refund less and add the difference to the gift card.
 
 Pakshi has no built-in tax tables. Staff set the rates.
 

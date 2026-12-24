@@ -824,6 +824,8 @@ export const en = {
       sentBack:
         "The refund went through, but the customer's bank sent the money back. Refund them again or pay them another way. Anything an earlier full refund reversed stays reversed.",
       returned: "The returned goods cost {{amount}} after discounts, with tax.",
+      reversesAll:
+        "Refunding all {{amount}} that is left reverses the whole purchase, including what the customer kept. Enter less to leave the rest in place.",
       uncertain: "The refund may have gone through. Check its status before trying again.",
       problem: {
         invalid: "The payment provider can't use this amount. Check it and try again.",
