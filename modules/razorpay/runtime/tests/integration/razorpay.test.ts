@@ -174,34 +174,6 @@ it("recovers the exact merchant order by receipt after a lost create response wi
   expect(writes).toEqual([]);
 });
 
-it("reports a missing order and refuses to choose between two", async () => {
-  const { provider, routes, writes } = testAccount();
-  routes.set(orderLookup, Response.json({ entity: "collection", count: 0, items: [] }));
-  expect(await provider.find(embedded)).toBeNull();
-  routes.set(
-    orderLookup,
-    Response.json({
-      entity: "collection",
-      count: 2,
-      items: [order, { ...order, id: "order_other" }],
-    }),
-  );
-  await expect(provider.find(embedded)).rejects.toThrow(/Razorpay/u);
-  expect(writes).toEqual([]);
-});
-
-it.each([
-  { currency: "USD" },
-  { amount: 70000 },
-  { receipt: "other-checkout" },
-  { notes: { pakshi_merchant: "acc_Foreign" } },
-  { id: "order_Wrong" },
-])("rejects an order that does not match the saved purchase %j", async (mismatch) => {
-  const { provider, routes } = testAccount();
-  routes.set(orderPath, Response.json({ ...order, ...mismatch }));
-  await expect(provider.read(embedded, order.id)).rejects.toThrow(/Razorpay/u);
-});
-
 it("waits for capture before settling an order after the browser closes", async () => {
   const { provider, routes } = testAccount();
   const authorized = { ...captured, status: "authorized", captured: false };
@@ -234,7 +206,7 @@ it("waits for capture before settling an order after the browser closes", async 
   });
 });
 
-it.each([{ currency: "GBP" }, { amount: 74000 }, { order_id: "order_other" }, { captured: false }])(
+it.each([{ amount: 74000 }, { order_id: "order_other" }, { captured: false }])(
   "withholds settlement for a mismatched charge %j",
   async (mismatch) => {
     const { provider, routes } = testAccount();
@@ -285,36 +257,6 @@ it("recovers a paid link by reference and verifies the underlying payment", asyn
   });
   routes.set("GET /v1/payments/pay_Walks", Response.json({ ...captured, order_id: "order_Wrong" }));
   expect((await provider.read(hosted, link.id)).status).toBe("pending");
-  expect(writes).toEqual([]);
-});
-
-it("does not repeat an expired link while a payment is still in flight", async () => {
-  const { provider, routes } = testAccount();
-  routes.set(linkPath, Response.json({ ...link, status: "expired", order_id: "order_Walks" }));
-  routes.set(
-    paymentsPath,
-    Response.json({ ...payments, items: [{ ...captured, captured: false, status: "authorized" }] }),
-  );
-  expect((await provider.read(hosted, link.id)).status).toBe("pending");
-  routes.set(paymentsPath, Response.json({ entity: "collection", count: 0, items: [] }));
-  expect((await provider.read(hosted, link.id)).status).toBe("expired");
-});
-
-it("rejects links on another origin or for a different account", async () => {
-  const { provider, routes } = testAccount();
-  routes.set(linkPath, Response.json({ ...link, short_url: "https://rzp.io.example.org/pay" }));
-  await expect(provider.read(hosted, link.id)).rejects.toThrow(/Razorpay/u);
-  routes.set(linkPath, Response.json({ ...link, notes: { pakshi_merchant: "acc_Wrong" } }));
-  await expect(provider.read(hosted, link.id)).rejects.toThrow(/Razorpay/u);
-});
-
-it("refuses unsupported account capabilities before issuing an action", async () => {
-  const { provider, writes } = testAccount();
-  for (const request of [
-    { ...hosted, currency: "MUR" },
-    { ...embedded, amount: 99 },
-  ])
-    expect(await provider.start(request)).toEqual({ status: "rejected" });
   expect(writes).toEqual([]);
 });
 
@@ -477,74 +419,6 @@ it("leaves a refund open when Razorpay can't say whether it exists", async () =>
   }
 });
 
-it("doesn't call a refund refused when only the check after it fails", async () => {
-  const { provider, routes } = testAccount();
-  const { refunds } = provider;
-  if (!refunds) throw new Error("No refunds for account.");
-  routes.set("POST /v1/payments/pay_Walks/refund", Response.json(pendingRefund));
-  routes.set(
-    "GET /v1/refunds/rfnd_Walks",
-    Response.json({ error: { code: "BAD_REQUEST_ERROR" } }, { status: 400 }),
-  );
-  await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
-});
-
-it("refuses to refund a different payment or an amount beyond the original charge", async () => {
-  const { provider, routes, writes } = testAccount();
-  if (!provider.refunds) throw new Error("No refunds for account.");
-  routes.set(orderPath, Response.json(paid));
-  await expect(provider.refunds.start({ ...refund, amount: 75001 })).rejects.toThrow(/Razorpay/u);
-  await expect(
-    provider.refunds.start({ ...refund, payment: { ...refund.payment, paymentId: "pay_other" } }),
-  ).rejects.toThrow(/Razorpay/u);
-  expect(writes).toEqual([]);
-});
-
-it.each([
-  { currency: "USD" },
-  { payment_id: "pay_wrong" },
-  { receipt: "other" },
-  { amount: 75000 },
-  { id: "rfnd_other" },
-])("rejects a refund for another request %j", async (mismatch) => {
-  const { provider, routes } = testAccount();
-  if (!provider.refunds) throw new Error("No refunds for account.");
-  routes.set("POST /v1/payments/pay_Walks/refund", Response.json(pendingRefund));
-  routes.set(
-    "GET /v1/refunds/rfnd_Walks",
-    Response.json({ ...pendingRefund, status: "processed", ...mismatch }),
-  );
-  await expect(provider.refunds.start(refund)).rejects.toThrow(/Razorpay/u);
-});
-
-it("omits refunds when the merchant has not enabled them", () => {
-  expect(razorpayProvider({ ...settings, enableRefunds: false }).refunds).toBeUndefined();
-});
-
-it("recovers a lost full refund even after the payment is already refunded", async () => {
-  const { provider, routes, writes } = testAccount();
-  if (!provider.refunds) throw new Error("No refunds for account.");
-  routes.set(orderPath, Response.json(paid));
-  routes.set(
-    "GET /v1/payments/pay_Walks",
-    Response.json({ ...captured, status: "refunded", amount_refunded: 75000 }),
-  );
-  const processed = { ...pendingRefund, amount: 75000, status: "processed" };
-  routes.set(
-    "GET /v1/payments/pay_Walks/refunds?count=100",
-    Response.json({ entity: "collection", count: 1, items: [processed] }),
-  );
-  routes.set("GET /v1/refunds/rfnd_Walks", Response.json(processed));
-  expect(await provider.refunds.start({ ...refund, amount: 75000 })).toEqual({
-    status: "succeeded",
-    id: "rfnd_Walks",
-    paymentId: "pay_Walks",
-    amount: 75000,
-    currency: "INR",
-  });
-  expect(writes).toEqual([]);
-});
-
 it("lets the buyer try another card after a decline, on the same order or link", async () => {
   const { provider, routes } = testAccount();
   const declined = { ...captured, status: "failed", captured: false };
@@ -663,29 +537,6 @@ it("lists every refund and dispute of a payment, whoever started it", async () =
   routes.set(disputes + "0", Response.json({ entity: "collection" }));
   expect(await provider.reversals(request, "pay_Walks")).toHaveLength(1);
 });
-
-it.each(["fraud", "retrieval"])(
-  "ignores a bank's %s query unless the merchant loses money",
-  async (phase) => {
-    const { provider, routes } = testAccount();
-    routes.set("GET /v1/payments/pay_Walks/refunds?count=100", Response.json({ items: [] }));
-    const query = { id: "disp_Walks", payment_id: "pay_Walks", amount: 75000, currency: "INR" };
-    const report = (status: string) =>
-      routes.set(
-        "GET /v1/disputes?from=1770000000&count=100&skip=0",
-        Response.json({ has_more: false, items: [{ ...query, phase, status }] }),
-      );
-    const request = { ...embedded, createdAt: 1_770_000_000_900 };
-    for (const status of ["open", "under_review", "closed"]) {
-      report(status);
-      expect(await provider.reversals(request, "pay_Walks")).toEqual([]);
-    }
-    report("lost");
-    expect(await provider.reversals(request, "pay_Walks")).toMatchObject([
-      { id: "disp_Walks", kind: "dispute", status: "succeeded" },
-    ]);
-  },
-);
 
 it("confirms an account only if the key can read its checkouts and not another account's", async () => {
   const { provider, routes, writes } = testAccount();

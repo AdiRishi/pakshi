@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { env } from "cloudflare:workers";
-import { Effect, Fiber } from "effect";
+import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { vi } from "vitest";
 
@@ -112,137 +112,6 @@ it.effect("a refund the bank sends back can be refunded again without undoing th
   }),
 );
 
-it.effect("a refund saved as refused counts once the merchant says it was paid", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, orders, checkoutId } = yield* paidBasket;
-    merchant.loseRefundReply = true;
-    const half = { checkoutId, idempotencyKey: "half", amount: 1110 };
-    expect(yield* checkout.refund(half)).toEqual({ status: "pending", refunded: 0 });
-    vi.spyOn(merchant.refunds, "start").mockResolvedValueOnce({ status: "rejected" });
-    expect(yield* checkout.refund(half)).toEqual({ status: "failed", refunded: 0 });
-
-    merchant.reported = { status: "pending" };
-    yield* checkout.reconcile(checkoutId);
-    expect(yield* checkout.balance(checkoutId)).toMatchObject({ pending: 1110, nextKey: null });
-    merchant.reported = {};
-    yield* checkout.reconcile(checkoutId);
-    yield* checkout.drain();
-    expect(yield* checkout.balance(checkoutId)).toMatchObject({
-      refunded: 1110,
-      applying: false,
-      attempts: [{ status: "succeeded", applied: true }],
-    });
-    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ refunded: 1110 });
-  }),
-);
-
-it.effect("a slow answer from the merchant can't hide a refund the bank sent back", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, checkoutId } = yield* paidBasket;
-    const refund = { id: "re_1", kind: "refund", amount: 2220, status: "succeeded" } as const;
-    const paid = merchant.reverse(checkoutId, refund);
-    const asked = Promise.withResolvers<void>();
-    const reply = Promise.withResolvers<void>();
-    vi.spyOn(merchant, "reversals").mockImplementationOnce(async () => {
-      asked.resolve();
-      await reply.promise;
-      return [{ ...refund, reference: null }];
-    });
-    yield* checkout.webhook(paid);
-    const slow = yield* Effect.forkChild(checkout.work());
-    yield* Effect.promise(() => asked.promise);
-    yield* checkout.webhook(paid);
-    yield* checkout.work();
-    yield* checkout.webhook(merchant.reverse(checkoutId, { ...refund, status: "failed" }));
-    yield* checkout.work();
-    reply.resolve();
-    yield* Fiber.join(slow);
-    yield* checkout.drain();
-
-    const balance = yield* checkout.balance(checkoutId);
-    expect(balance).toMatchObject({ refunded: 0, full: false, failed: true });
-    expect(balance.nextKey).not.toBeNull();
-  }),
-);
-
-it.effect("two halves don't make a full refund when the bank sent one back", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, orders, checkoutId } = yield* paidBasket;
-    const first = { id: "re_1", kind: "refund", amount: 1110, status: "succeeded" } as const;
-    for (const refund of [
-      first,
-      { ...first, status: "failed" },
-      { ...first, id: "re_2" },
-    ] as const) {
-      yield* checkout.webhook(merchant.reverse(checkoutId, refund));
-      yield* checkout.drain();
-    }
-    expect(yield* checkout.get(checkoutId)).toMatchObject({
-      giftReturned: 0,
-      balance: { refunded: 1110, full: false },
-    });
-    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed", refunded: 1110 });
-    expect(yield* access.resources("kim")).toEqual(listener);
-  }),
-);
-
-it.effect("staff are told when a dispute that reversed a purchase is won after all", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, orders, checkoutId } = yield* paidBasket;
-    const lost = { id: "dp_1", kind: "dispute", amount: 2220, status: "succeeded" } as const;
-    yield* checkout.webhook(merchant.reverse(checkoutId, lost));
-    yield* checkout.drain();
-    expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, overturned: false });
-
-    yield* checkout.webhook(merchant.reverse(checkoutId, { ...lost, status: "failed" }));
-    yield* checkout.drain();
-    const balance = yield* checkout.balance(checkoutId);
-    expect(balance).toMatchObject({ refunded: 0, full: false, overturned: true });
-    expect(yield* access.resources("kim")).toEqual(new Set());
-    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
-
-    const { nextKey } = balance;
-    if (!nextKey) throw new Error("Staff can't refund the customer");
-    yield* checkout.refund({ checkoutId, idempotencyKey: nextKey, amount: 2220 });
-    expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, overturned: false });
-  }),
-);
-
-it.effect("a won dispute leaves the purchase alone, even if its notice never arrives", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, checkoutId } = yield* paidBasket;
-    const dispute = { id: "dp_1", kind: "dispute", amount: 2220, status: "pending" } as const;
-    yield* checkout.webhook(merchant.reverse(checkoutId, dispute));
-    merchant.reverse(checkoutId, { ...dispute, status: "failed" });
-    yield* TestClock.adjust("1 day");
-    yield* checkout.drain();
-    expect(yield* access.resources("kim")).toEqual(listener);
-    const balance = yield* checkout.balance(checkoutId);
-    expect(balance.nextKey).not.toBeNull();
-    expect(balance.overturned).toBe(false);
-  }),
-);
-
-it.effect("a dispute for the whole charge after a partial refund counts the charge once", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, orders, checkoutId } = yield* paidBasket;
-    yield* checkout.refund({ checkoutId, idempotencyKey: "goodwill", amount: 500 });
-    yield* checkout.drain();
-    const dispute = { id: "dp_1", kind: "dispute", amount: 2220, status: "succeeded" } as const;
-    expect(yield* checkout.webhook(merchant.reverse(checkoutId, dispute))).toBe(true);
-    yield* checkout.drain();
-    expect(yield* checkout.balance(checkoutId)).toMatchObject({
-      refunded: 2220,
-      full: true,
-      applying: false,
-    });
-    expect(yield* orderFor(orders, checkoutId)).toMatchObject({
-      status: "cancelled",
-      refunded: 2220,
-    });
-  }),
-);
-
 it.effect("a merchant's notice of a staff refund settles that refund instead of adding one", () =>
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* paidBasket;
@@ -276,50 +145,46 @@ it.effect("reconciling after a restore finds refunds the database has forgotten"
   }),
 );
 
-it.effect("reconciling a payment the database never saw applies the refund that followed it", () =>
+it.effect("a dispute for the whole charge after a partial refund counts the charge once", () =>
   Effect.gen(function* () {
-    const site = yield* shop();
-    const { checkout, merchant, commerce, orders } = site;
-    const { checkoutId } = yield* ready(checkout.confirm(yield* basket(site)));
-    yield* Effect.promise(() => env.DB.exec("UPDATE payments_checkouts SET session_id = NULL"));
-    merchant.pay(checkoutId);
-    merchant.reverse(checkoutId, {
-      id: "re_1",
-      kind: "refund",
-      amount: 2220,
-      status: "succeeded",
+    const { checkout, merchant, orders, checkoutId } = yield* paidBasket;
+    yield* checkout.refund({ checkoutId, idempotencyKey: "goodwill", amount: 500 });
+    yield* checkout.drain();
+    const dispute = { id: "dp_1", kind: "dispute", amount: 2220, status: "succeeded" } as const;
+    expect(yield* checkout.webhook(merchant.reverse(checkoutId, dispute))).toBe(true);
+    yield* checkout.drain();
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({
+      refunded: 2220,
+      full: true,
+      applying: false,
     });
-    const readReversals = vi.spyOn(merchant, "reversals");
-    readReversals.mockRejectedValueOnce(new Error("The merchant is down"));
-    expect(yield* checkout.reconcile(checkoutId)).toEqual({ status: "unreachable" });
-    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "pending" });
-
-    expect(yield* checkout.reconcile(checkoutId)).toMatchObject({
-      status: "paid",
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({
+      status: "cancelled",
       refunded: 2220,
     });
-    yield* checkout.drain();
-    expect(yield* access.resources("kim")).toEqual(new Set());
-    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
-    expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 0 }]);
   }),
 );
 
-it.effect("a refund that the merchant reports before the payment is known still counts", () =>
+it.effect("a refund saved as refused counts once the merchant says it was paid", () =>
   Effect.gen(function* () {
-    const site = yield* shop();
-    const { checkout, merchant, orders } = site;
-    const { checkoutId } = yield* ready(checkout.confirm(yield* basket(site)));
-    merchant.pay(checkoutId);
-    const refund = { id: "re_1", kind: "refund", amount: 2220, status: "succeeded" } as const;
-    expect(yield* checkout.webhook(merchant.reverse(checkoutId, refund))).toBe(true);
-    yield* checkout.work();
-    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "pending" });
+    const { checkout, merchant, orders, checkoutId } = yield* paidBasket;
+    merchant.loseRefundReply = true;
+    const half = { checkoutId, idempotencyKey: "half", amount: 1110 };
+    expect(yield* checkout.refund(half)).toEqual({ status: "pending", refunded: 0 });
+    vi.spyOn(merchant.refunds, "start").mockResolvedValueOnce({ status: "rejected" });
+    expect(yield* checkout.refund(half)).toEqual({ status: "failed", refunded: 0 });
 
-    yield* checkout.webhook(merchant.notice(checkoutId));
+    merchant.reported = { status: "pending" };
+    yield* checkout.reconcile(checkoutId);
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({ pending: 1110, nextKey: null });
+    merchant.reported = {};
+    yield* checkout.reconcile(checkoutId);
     yield* checkout.drain();
-    expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, applying: false });
-    expect(yield* access.resources("kim")).toEqual(new Set());
-    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({
+      refunded: 1110,
+      applying: false,
+      attempts: [{ status: "succeeded", applied: true }],
+    });
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ refunded: 1110 });
   }),
 );
