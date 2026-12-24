@@ -54,3 +54,21 @@ export function connect(binding: ModuleBinding, module: string, credentials?: Cr
     request: (request: Request) => binding.request(module, request, credentials),
   };
 }
+
+/** Reads every page, one at a time. A caller that stops early asks for no more. */
+export async function* readAll<Item>(
+  readPage: (cursor?: string) => Promise<{
+    readonly items: readonly Item[];
+    readonly nextCursor: string | null;
+  }>,
+) {
+  let cursor: string | undefined;
+  do {
+    const { items, nextCursor } = await readPage(cursor);
+    yield* items;
+    cursor = nextCursor ?? undefined;
+  } while (cursor !== undefined);
+}
+
+/** The most that one page can hold. */
+export const largestPage = 100;

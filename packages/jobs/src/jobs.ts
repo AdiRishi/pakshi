@@ -9,7 +9,7 @@ import {
 } from "@pakshi/runtime";
 import type { Json } from "@repo/protocol";
 import { nextRun, type Schedule } from "@repo/scheduler";
-import { and, asc, desc, eq, exists, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, lte, or, sql, type SQL } from "drizzle-orm";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -401,8 +401,12 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
         })
         .from(failures)
         .where(
-          cursor &&
-            sql`(${failures.failedAt}, ${failures.id}) < (SELECT ${cursor.failedAt}, ${cursor.id} FROM ${cursor})`,
+          and(
+            // A local queue keeps the jobs that have not run yet here too.
+            gt(failures.attempts, 0),
+            cursor &&
+              sql`(${failures.failedAt}, ${failures.id}) < (SELECT ${cursor.failedAt}, ${cursor.id} FROM ${cursor})`,
+          ),
         )
         .orderBy(desc(failures.failedAt), desc(failures.id))
         .limit(100),
@@ -460,7 +464,14 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
 
   /** The jobs waiting for a retry, as a queue hands them over when it has given up on them. */
   const retrying = Effect.map(
-    Effect.suspend(() => run(db.select().from(failures).where(eq(failures.status, "retrying")))),
+    Effect.suspend(() =>
+      run(
+        db
+          .select()
+          .from(failures)
+          .where(and(eq(failures.status, "retrying"), gt(failures.attempts, 0))),
+      ),
+    ),
     (rows) =>
       rows.map(({ id, module, name, payload, attempts }): QueuedJob => {
         const body = { environment, id, module, name, payload: JSON.parse(payload) };

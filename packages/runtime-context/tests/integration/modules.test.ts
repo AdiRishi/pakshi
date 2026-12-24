@@ -12,6 +12,7 @@ import {
   staffRequest,
   Users,
   type RuntimeModule,
+  type Json,
 } from "@pakshi/runtime";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -252,8 +253,8 @@ it.each<{ problem: string; entries: Entries; message: string }>([
   },
   {
     problem: "invalid settings",
-    entries: [[weather, { today: "" }]],
-    message: "Invalid weather settings.",
+    entries: [[weather, { tomorrow: "Sun", today: "Rain" }]],
+    message: "Invalid weather settings. tomorrow: Unknown property. Accepted: today.",
   },
 ])("explains a $problem before anything starts", async ({ entries, message }) => {
   const error = await open(...entries).catch((cause: unknown) => cause);
@@ -286,6 +287,23 @@ it("resolves the signed-in user only through Auth, and a guest by their credenti
   expect(await whoami(guestsOnly, credential)).toEqual({ user: null, guest: true });
 });
 
+it("lets site code count one visitor under each name, and never without an address", async () => {
+  const release = await open([walks], [weather, { today: "Rain" }]);
+  const limit = (name: string, address?: string) =>
+    Effect.runPromise(
+      release.invoke(
+        { module: "limits", operation: "allow", input: { name }, credentials: { address } },
+        visit,
+      ),
+    );
+  const answers = [];
+  for (let call = 0; call < 21; call++) answers.push(await limit("book", "2001:db8::" + call));
+  expect(answers).toEqual([...Array(20).fill(true), false]);
+  expect(await limit("cancel", "2001:db8::1")).toBe(true);
+  expect(await limit("book", "2001:db8:0:1::1")).toBe(true);
+  await expect(limit("book")).rejects.toThrow(/site\.limit\("book"\) needs the visitor's address/u);
+});
+
 it("finds staff operations and webhooks by the module that declares them", async () => {
   const release = await open([walks], [weather, { today: "Rain" }]);
   const cancel = release.findStaffOperation("/api/walks/cancel");
@@ -316,10 +334,13 @@ it("finds staff operations and webhooks by the module that declares them", async
 
 it("names an unknown operation or a wrong input for the site's author", async () => {
   const release = await open([walks], [weather, { today: "Rain" }]);
-  const invoke = (operation: string, input: null | { town: number }) =>
+  const invoke = (operation: string, input: Json) =>
     Effect.runPromise(release.invoke({ module: "walks", operation, input }, visit));
   await expect(invoke("cancel", null)).rejects.toThrow("This site has no walks.cancel operation.");
-  await expect(invoke("forecast", { town: 4 })).rejects.toThrow("town");
+  await expect(invoke("forecast", { town: 4 })).rejects.toThrow("town: Expected string");
+  await expect(invoke("forecast", { city: "Rye" })).rejects.toThrow(
+    "city: Unknown property. Accepted: town.\ntown: Missing key",
+  );
   await expect(invoke("broken", null)).rejects.toThrow("Out of order");
 });
 

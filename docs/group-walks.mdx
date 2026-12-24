@@ -94,11 +94,12 @@ When the visitor returns, **My bookings** shows the pending request. The club's 
 
 ```ts title="Load the group's bookings" check
 const user = await site.auth.requireUser()
-const { items } = await site.data.bookings.list({
-	where: { requestedBy: user.id },
-})
+const bookings = site.data.bookings.all({ where: { requestedBy: user.id } })
 
-return items.map(({ requestedDates, confirmedDate }) => ({ requestedDates, confirmedDate }))
+return Array.fromAsync(bookings, ({ requestedDates, confirmedDate }) => ({
+	requestedDates,
+	confirmedDate,
+}))
 ```
 
 ## Confirm a date in Studio

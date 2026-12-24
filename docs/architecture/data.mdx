@@ -158,6 +158,7 @@ Published collections are read through `site.content`, which only ever returns p
 | --- | --- |
 | `get(id, { include })` | The record, or `null`. |
 | `list({ where, orderBy, include, limit, cursor })` | Up to 100 records, 25 by default, newest first unless you choose an order. |
+| `all({ where, orderBy, include })` | Every record that matches, for a `for await` loop or `Array.fromAsync`. `site.content` has it too. |
 | `count(where)` | How many records match. |
 | `create(values)` | `saved`, `invalid` or `duplicate`. |
 | `createIfAbsent(key, values)` | The same, and safe to repeat. A second call with the key returns the current record. |
@@ -175,16 +176,18 @@ A `where` value must match exactly, and every condition must hold. For anything 
 | `{ confirmedDate: null }` | Records whose value was never set or was cleared. |
 | `{ phone: { empty: true } }` | Records that would fail if the field were required. Blank text and an empty list count as empty. |
 
+`all` reads 100 records at a time, and each page counts as a call to the Runtime. The loop may change or delete records, but don't sort by a field that it changes. For many thousands of records, use a [workflow](/architecture/migrations#fill-a-new-field-on-a-live-site) that reads a page in each step.
+
 `include` puts the record a reference points at beside its ID. It also works for a reference to a collection with `publishing: true`, and then returns what `site.content` would show a visitor, in the default language.
 
 ```ts title="Today's appointments with their dentists"
 const { day } = localTime(new Date()) // from src/clinic-time.ts
-const { items } = await site.data.appointments.list({
+const today = site.data.appointments.all({
 	where: { startsAt: { gte: startOfDay(day), lt: startOfDay(day, 1) }, status: "booked" },
 	orderBy: { startsAt: "asc" },
 	include: { dentist: true },
 })
-const names = items.map(({ patient, dentist }) => [patient, dentist?.data.name])
+const names = await Array.fromAsync(today, ({ patient, dentist }) => [patient, dentist?.data.name])
 ```
 
 A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change.
@@ -246,6 +249,16 @@ const { status } = await batch.commit() // "duplicate" when any step is taken
 ```
 
 To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there too. Otherwise staff could move a step or an appointment in Studio without the other. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
+
+### Limit how often one visitor can book
+
+Anyone can call a server function, so a script could fill the clinic's calendar. `site.limit` counts calls by one visitor under a name you choose, and answers `false` after about 20 in a minute.
+
+```ts title="At the start of the booking function"
+if (!(await site.limit("book"))) return { status: "limited" }
+```
+
+It counts the visitor's `address`, which the starters pass to [`createClient`](/capabilities/forms#limit-spam). Without an address it throws, because it could not protect anything. A job, an event and a staff action have no visitor, so call it in the server function and not in code that they share. People in one office or on one mobile network can share an address, so limit what visitors do and not which pages they open.
 
 ## Save against the version the person saw
 

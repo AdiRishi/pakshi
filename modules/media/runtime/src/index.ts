@@ -98,7 +98,7 @@ export default defineModule({
         upload: staffRequest({
           permission: "manage",
           run: Effect.fnUntraced(function* (request) {
-            const upload = yield* Effect.promise(() => readUpload(request));
+            const upload = yield* readUpload(request);
             return upload instanceof Response
               ? upload
               : Response.json(yield* library.upload(upload));

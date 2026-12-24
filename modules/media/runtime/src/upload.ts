@@ -1,15 +1,15 @@
+import { decodeInput, InvalidInput } from "@pakshi/runtime";
 import { MediaUpload } from "@repo/media-contract";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import * as Effect from "effect/Effect";
 
-const decode = Schema.decodeUnknownOption(MediaUpload, { onExcessProperty: "error" });
+const decode = decodeInput(MediaUpload);
 /** Room for the largest original and the text beside it. A larger one gets its reason later. */
 const limit = 24 * 1024 * 1024;
 
 const refused = (status: number, message: string) => new Response(message, { status });
 
-/** Reads a multipart upload, or answers why it cannot be one. */
-export async function readUpload(request: Request): Promise<MediaUpload | Response> {
+/** Reads a multipart form, or answers why the request cannot hold one. */
+async function readForm(request: Request): Promise<FormData | Response> {
   if (request.method !== "POST") return refused(405, "Use POST to upload an image.");
   const type = request.headers.get("Content-Type");
   if (!type?.toLowerCase().startsWith("multipart/form-data"))
@@ -24,10 +24,15 @@ export async function readUpload(request: Request): Promise<MediaUpload | Respon
     chunks.push(chunk);
   }
   const multipart = new Response(new Blob(chunks), { headers: { "Content-Type": type } });
-  const parts = await multipart.formData().catch(() => null);
-  const entries = parts ? [...parts] : [];
-  const upload = decode(Object.fromEntries(entries));
-  return Option.isSome(upload) && Object.keys(upload.value).length === entries.length
-    ? upload.value
-    : refused(400, "Invalid image upload.");
+  return multipart.formData().catch(() => refused(400, "The multipart form is not complete."));
 }
+
+/** Reads what staff upload, or answers why it cannot be an upload. */
+export const readUpload = Effect.fnUntraced(function* (request: Request) {
+  const form = yield* Effect.promise(() => readForm(request));
+  if (form instanceof Response) return form;
+  const repeated = [...new Set(form.keys())].filter((name) => form.getAll(name).length > 1);
+  if (repeated.length)
+    return yield* new InvalidInput({ message: `Send ${repeated.join(", ")} only once.` });
+  return yield* decode(Object.fromEntries(form));
+});

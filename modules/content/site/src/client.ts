@@ -8,6 +8,7 @@ import type {
   SiteDeletion,
 } from "@repo/content-contract/site";
 import { encodeValues, type Encodable } from "@repo/fields/site";
+import { largestPage, readAll } from "@repo/sdk-client";
 import type { Connection } from "pakshi";
 
 import { decodeDraft, decodeEntry, encodeQuery, type Request } from "./transport.js";
@@ -32,17 +33,20 @@ export function contentClient(
         ? { ...result, draft: decodeDraft(collections, result.draft) }
         : result;
     };
+    async function list(query: Request = {}) {
+      const input = { collection, query: encodeQuery(query) };
+      const page = await connection.invoke<Page>("list", input);
+      return { ...page, items: page.items.map((entry) => decodeEntry(collections, entry)) };
+    }
     return {
       async get(id: string, query: Request = {}) {
         const input = { collection, id, query: encodeQuery(query) };
         const entry = await connection.invoke<Entry | null>("get", input);
         return entry && decodeEntry(collections, entry);
       },
-      async list(query: Request = {}) {
-        const input = { collection, query: encodeQuery(query) };
-        const page = await connection.invoke<Page>("list", input);
-        return { ...page, items: page.items.map((entry) => decodeEntry(collections, entry)) };
-      },
+      list,
+      all: (query?: Request) =>
+        readAll((cursor) => list({ ...query, limit: largestPage, ...(cursor && { cursor }) })),
       delete: (id: string, { locale = defaultLocale, version }: Reviewed) =>
         connection.invoke<SiteDeletion>("delete", { collection, id, locale, version }),
       drafts: {

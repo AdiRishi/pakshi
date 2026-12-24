@@ -54,11 +54,17 @@ type Lookup<C extends Options, Include extends string> = Pick<Query, "fallback">
   readonly include?: [Include] extends [never] ? never : Readonly<Record<Include, true>>;
 };
 
-type Search<C extends Options, F extends Fields, Include extends string> = Lookup<C, Include> &
-  Pick<Query, "limit" | "cursor"> & {
-    readonly where?: { readonly [K in Keys<F, Sortable | "reference">]?: Filter<F[K]> };
-    readonly orderBy?: { readonly [K in Keys<F, Sortable>]?: "asc" | "desc" };
-  };
+type Selection<C extends Options, F extends Fields, Include extends string> = Lookup<C, Include> & {
+  readonly where?: { readonly [K in Keys<F, Sortable | "reference">]?: Filter<F[K]> };
+  readonly orderBy?: { readonly [K in Keys<F, Sortable>]?: "asc" | "desc" };
+};
+
+type Search<C extends Options, F extends Fields, Include extends string> = Selection<
+  C,
+  F,
+  Include
+> &
+  Pick<Query, "limit" | "cursor">;
 
 interface CollectionClient<
   C extends Options,
@@ -82,6 +88,10 @@ interface CollectionClient<
       readonly items: readonly ContentEntry<C, N, Include>[];
     }
   >;
+  /** Every published entry that matches, for a `for await` loop. It reads 100 at a time. */
+  all<const Include extends References<F> = never>(
+    query?: Selection<C, F, Include>,
+  ): AsyncIterable<ContentEntry<C, N, Include>>;
 }
 
 /** What staff see in Studio. Keep it away from visitors. */

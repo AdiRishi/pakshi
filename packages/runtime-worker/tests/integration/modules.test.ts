@@ -187,13 +187,19 @@ it("lets staff run a module's operation only with the permission it declares", a
   expect(await seats()).toEqual([{ guest: "Mina" }]);
   const invalid = await staff("/api/booking/cancel", { name: "Mina" }, ["booking.manage"]);
   expect(invalid.status).toBe(400);
-  expect(await invalid.text()).toContain("name");
+  expect(await invalid.text()).toBe("name: Unknown property. Accepted: guest.\nguest: Missing key");
   const allowed = await staff("/api/booking/cancel", cancel, ["booking.manage"]);
   expect(await allowed.json()).toEqual({ cancelled: true });
   expect(await seats()).toEqual([]);
   // The operator's own token can do everything a staff owner can.
   expect(await (await staff("/api/booking/cancel", cancel)).json()).toEqual({ cancelled: false });
   expect((await staff("/api/booking/reserve", cancel)).status).toBe(404);
+  const headers = { Authorization: "Bearer private" };
+  const empty = await runtime.fetch(
+    new Request("https://staff.example/api/booking/cancel", { method: "POST", headers }),
+  );
+  expect(empty.status).toBe(400);
+  expect(await empty.text()).toBe("Send the operation's input as JSON.");
   const visitor = new Request("https://staff.example/api/booking/cancel", { method: "POST" });
   expect((await runtime.fetch(visitor)).status).toBe(401);
 });
@@ -315,7 +321,7 @@ it("waits before each retry when the database cannot say which release is live",
   expect(delays).toEqual([20, 80]);
 });
 
-it("lets staff run a job again after a local restart loses its queue", async () => {
+it("keeps every job when a local restart loses its queue", async () => {
   const { runtime, context, bindings, site, staff, calls, jobs, outage, failures, settle } =
     await start();
   outage.active = true;
@@ -334,7 +340,7 @@ it("lets staff run a job again after a local restart loses its queue", async () 
     method: "POST",
     headers: { authorization: `Bearer ${settings.STAFF_TOKEN}` },
   });
-  assert((await checked.fetch(initialize)).ok);
+  assert((await checked.fetch(initialize.clone())).ok);
   expect(await failures()).toMatchObject([{ status: "retrying" }]);
 
   const local = new Runtime(context, here);
@@ -356,6 +362,20 @@ it("lets staff run a job again after a local restart loses its queue", async () 
   });
   await lost.deliver(local);
   expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
+
+  // This job is still waiting when the Runtime starts again with an empty queue.
+  const visit = Object.assign(createExecutionContext(), { props: {} });
+  const visitor = siteClient(new SiteApi(visit, here));
+  await visitor.invoke("booking", "reserve", { guest: "Ida", walk: "forest" });
+  await waitOnExecutionContext(visit);
+  expect(await failures()).toEqual([]);
+  const next = memoryQueue();
+  const restarted = new Runtime(context, { ...here, JOBS: next.queue });
+  assert((await restarted.fetch(initialize.clone())).ok);
+  await next.deliver(restarted);
+  expect(calls).toMatchObject([{}, { handler: "event:walk", input: { walk: "forest" } }]);
+  const jobsLeft = "SELECT count(*) AS total FROM jobs_failures";
+  expect(await env.DB.prepare(jobsLeft).first("total")).toBe(0);
 });
 
 it("receives a webhook at the module's public address without a staff token", async () => {

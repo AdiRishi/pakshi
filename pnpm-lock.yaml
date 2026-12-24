@@ -2115,6 +2115,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/sdk-client':
+        specifier: workspace:*
+        version: link:../../../packages/sdk-client
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../tooling/typescript-config
