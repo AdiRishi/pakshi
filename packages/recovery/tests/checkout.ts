@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdtempDisposableSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 
 import type {
@@ -11,28 +10,18 @@ import type {
   Confirmation,
   PaymentWebhook,
 } from "@pakshi/payments-runtime";
-import { createBackup, restoreBackup, type BackupSource } from "@repo/recovery-kit";
-import { sealBuild } from "@repo/release-format";
+import { createBackup, restoreBackup } from "@repo/recovery-kit";
 import { openShop, type Shop } from "@repo/store-fixture";
 import { makeTestPayments } from "@repo/test-payments";
 import { Effect } from "effect";
-import { Miniflare } from "miniflare";
-import { z } from "zod";
+
+import { loadCopy, localSource, siteBuild, twoDatabases } from "./database.ts";
 
 const run = Effect.runPromise;
 export const buyer = "guest:walks";
+const build = siteBuild({ auth: { id: "auth" } });
 const siteOrigin = "https://walks.example";
 const origin = "https://merchant.example";
-const file = (path: string) => ({ path, bytes: Buffer.from("export default {}") });
-const build = sealBuild({
-  config: { auth: { id: "auth" } },
-  mainModule: "site.js",
-  modules: [file("site.js")],
-  assets: [],
-  source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
-    file,
-  ),
-});
 const identity = {
   host: "standalone",
   environment: "production",
@@ -42,87 +31,10 @@ const identity = {
   runtimeVersion: "walks-2",
 } as const;
 
-type Database = Parameters<typeof openShop>[0]["db"];
-
-function localSource(db: Database): BackupSource {
-  return {
-    async moduleTables() {
-      const { results } = await db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table'")
-        .all<{ name: string }>();
-      return results.map(({ name }) => name);
-    },
-    async exportDatabase(tables) {
-      const [dump] = await db
-        .prepare("PRAGMA miniflare_d1_export(?,?,?);")
-        .bind(0, 0, ...tables)
-        .raw<string[]>();
-      assert.ok(dump);
-      return { bookmark: "before-payment", sql: new Blob([dump.join("\n")]).stream() };
-    },
-    listFiles: async () => [],
-    async readFile() {
-      assert.fail("A checkout backup has no files.");
-    },
-    async readObject() {
-      assert.fail("A checkout backup has no objects.");
-    },
-  };
-}
-
-// Load the inspected rows before initialize() recreates the stock and gift balance triggers.
-async function loadCopy(path: string, target: Database) {
-  using copy = new DatabaseSync(path, { readOnly: true });
-  const table = z.object({ name: z.string(), sql: z.string() });
-  const statements = [target.prepare("PRAGMA defer_foreign_keys=ON")];
-  for (const row of copy
-    .prepare("SELECT name,sql FROM sqlite_schema WHERE type='table'")
-    .iterate()) {
-    const { name, sql } = table.parse(row);
-    statements.push(target.prepare(sql));
-    for (const record of copy.prepare(`SELECT * FROM "${name}"`).iterate()) {
-      const values = Object.values(record);
-      statements.push(
-        target
-          .prepare(`INSERT INTO "${name}" VALUES(${values.map(() => "?").join(",")})`)
-          .bind(...values),
-      );
-    }
-  }
-  await target.batch(statements);
-}
-
 export async function rehearsal(context: TestContext) {
   const root = mkdtempDisposableSync(join(tmpdir(), "checkout-"));
   context.after(() => root.remove());
-  const runtime = new Miniflare({
-    cf: false,
-    enableDevRegistry: false,
-    host: "127.0.0.1",
-    port: 0,
-    workers: [
-      {
-        config: {
-          name: "checkout",
-          compatibilityDate: "2026-12-01",
-          manifest: {
-            mainModule: "worker.mjs",
-            modulesRoot: process.cwd(),
-            modules: { "worker.mjs": { type: "esm", contents: "export default {}" } },
-          },
-          env: {
-            DB: { type: "d1", id: "original" },
-            RESTORED: { type: "d1", id: "restored" },
-          },
-        },
-      },
-    ],
-  });
-  context.after(() => runtime.dispose());
-  const { DB, RESTORED } = await runtime.getBindings<{
-    DB: Database;
-    RESTORED: Database;
-  }>();
+  const { DB, RESTORED } = await twoDatabases(context);
   const privateValue = crypto.randomUUID();
   await DB.batch([
     DB.prepare("CREATE TABLE site_user(id TEXT PRIMARY KEY, email TEXT NOT NULL) STRICT"),

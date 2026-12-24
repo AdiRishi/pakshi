@@ -202,43 +202,6 @@ const installed = "36ff6c30-6734-4594-953f-a46a74515890";
 const upgraded = "160ae71a-ae77-4953-bc2e-f9366b32ee77";
 const versions = "/workers/walks-runtime/versions";
 
-test("new and upgraded standalone Content installations can load isolated transforms", async () => {
-  const content = {
-    id: "content",
-    defaultLocale: "en",
-    locales: ["en"],
-    collections: { walks: { publishing: true, fields: { title: { type: "text" } } } },
-  } as const;
-  const loader = { name: "BACKFILL_LOADER", type: "worker_loader" };
-  let metadata = "";
-  let upload: unknown;
-  api(async (request, path, body) => {
-    if (path === "/workers/walks-runtime" || path === "/workers/walks")
-      return success({ tags: [owner] });
-    if (path === "/scripts/walks-runtime/versions") {
-      metadata = readMetadata(body?.get("metadata"));
-      return success({ id: "staged" });
-    }
-    if (path === versions + "/" + installed)
-      return success({ id: installed, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] });
-    if (path === versions && request.method === "POST") {
-      upload = await request.json();
-      return success({ id: upgraded });
-    }
-    return new Response(null, { status: 403 });
-  });
-  await stageRuntime(auth, { ...standaloneRuntime, config: { content } });
-  expect(JSON.parse(metadata)).toMatchObject({ bindings: expect.arrayContaining([loader]) });
-  await stageRuntimeUpgrade(auth, {
-    name: "walks-runtime",
-    versionId: installed,
-    source: "export default {}",
-    project: "walks",
-    hasContent: true,
-  });
-  expect(upload).toMatchObject({ bindings: expect.arrayContaining([loader]) });
-});
-
 test("an upgrade inherits the deployed Runtime bindings even after another version was uploaded", async () => {
   const bindings = [
     { name: "STAFF_SECRET", type: "secret_text" },
@@ -246,7 +209,7 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
     { name: "SITE_AUTH_SECRET", type: "secret_text" },
     { name: "PAKSHI_FORMS_CRM_SECRET", type: "secret_text" },
     { name: "DB", type: "d1", id: "walks" },
-    { name: "MEDIA", type: "r2_bucket", bucket_name: "private-photos" },
+    { name: "FILES", type: "r2_bucket", bucket_name: "private-files" },
     { name: "RUN_ID", type: "plain_text", text: "unchanged" },
     { name: "MODE", type: "plain_text", text: "production" },
     { name: "CONFIG", type: "json", json: { modules: [forms] } },
@@ -269,7 +232,6 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
     project: "walks",
     versionId: installed,
     source: "export default {}",
-    hasContent: false,
   });
   expect(result).toBe(upgraded);
   expect(deploy).toBe("false");
@@ -305,7 +267,6 @@ test("an upgrade cannot replace a missing staff secret or inherit from a differe
         project: "walks",
         versionId: installed,
         source: "new",
-        hasContent: false,
       }),
     ).rejects.toThrow(/Runtime bindings/);
   }
@@ -442,18 +403,17 @@ test("a production Runtime gets its storage, limiter and mail bindings", async (
     mode: "production",
     siteOrigin: "https://walks.example.org",
     settings: {},
-    config: { media: { id: "media" } },
+    config: {},
     filesBucketName: "walks-files",
-    mediaBucketName: "walks-photos",
   });
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
       { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
       { name: "DB", type: "d1", id: "database" },
-      { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-photos" },
       { name: "SITE_ORIGIN", type: "plain_text", text: "https://walks.example.org" },
       { name: "PREVIEW", type: "json", json: true },
       { name: "FILES", type: "r2_bucket", bucket_name: "walks-files" },
+      { name: "IMAGES", type: "images" },
       {
         name: "LIMITER",
         type: "ratelimit",
@@ -506,15 +466,6 @@ test("a Runtime receives only the operator's settings for its own modules, as se
   await publishRuntime(auth, { ...formsRuntime, mode: "simulated" });
   expect(metadata).not.toContain("PAKSHI_");
   expect(metadata).not.toContain("send_email");
-});
-
-test("published media never shares a bucket with modules' private files", async () => {
-  const runtime = { ...formsRuntime, config: { media: { id: "media" } } } as const;
-  api(() => success({ deployment_id: "deployed" }));
-  await expect(publishRuntime(auth, runtime)).rejects.toThrow(/own private R2 bucket/);
-  await expect(
-    publishRuntime(auth, { ...runtime, mediaBucketName: runtime.filesBucketName }),
-  ).rejects.toThrow(/own private R2 bucket/);
 });
 
 test("Auth restricts the production sender and gives simulated Runtimes no mail binding", async () => {
@@ -657,25 +608,22 @@ test("recovery reads the active deployment, even when the same version was deplo
 });
 
 test("an operator cannot back up another project's storage after a Runtime binding changes", async () => {
-  const config = { modules: [forms], media: { id: "media" } } as const;
+  const config = { modules: [forms] } as const;
   const runtime = {
     name: "walks",
     namespace: "runtimes",
     runId: "walks-installation",
     config,
     databaseId: "walks-d1",
-    mediaBucketName: "walks-images",
     filesBucketName: "walks-files",
   };
   const database = { name: "DB", type: "d1", id: "walks-d1" };
   const files = { name: "FILES", type: "r2_bucket", bucket_name: "walks-files" };
-  const media = { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-images" };
   api((_request, path) =>
     path.endsWith("/settings")
       ? success({
           bindings: [
             database,
-            media,
             files,
             { name: "RUN_ID", type: "plain_text", text: "walks-installation" },
             { name: "CONFIG", type: "json", json: config },
@@ -687,9 +635,6 @@ test("an operator cannot back up another project's storage after a Runtime bindi
   files.bucket_name = "repairs-files";
   await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
   files.bucket_name = "walks-files";
-  media.bucket_name = "repairs-images";
-  await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
-  media.bucket_name = "walks-images";
   database.id = "repairs-d1";
   await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
 });
@@ -720,7 +665,6 @@ test("a binding-only Runtime version keeps the deployed secrets and targets each
     versionId: installed,
     source: "trusted",
     project: "walks",
-    hasContent: false,
     workflows: [old, updated],
   });
   expect(upload).toMatchObject({

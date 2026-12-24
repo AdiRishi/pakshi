@@ -12,6 +12,7 @@ it("sends the site's own wording through the configured sender and keeps the cod
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     JOBS: memoryQueue().queue,
     CONFIG: {
       auth: {

@@ -73,18 +73,12 @@ interface Cloud extends Script {
     | "change-settings";
 }
 
-function build(
-  layout: string,
-  buckets: boolean,
-  site?: ReleaseBuild["config"]["site"],
-  asset?: string,
-) {
+function build(layout: string, site?: ReleaseBuild["config"]["site"], asset?: string) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   return sealBuild({
     config: {
       ...(site && { site }),
       auth: { id: "auth" },
-      ...(buckets && { media: { id: "media" } }),
       modules: [
         { id: "email", runtime: "@pakshi/email-runtime", options: {} },
         {
@@ -109,10 +103,9 @@ function build(
   });
 }
 
-function operator(t: TestContext, buckets = false) {
+function operator(t: TestContext) {
   const state = mkdtempDisposableSync(join(tmpdir(), "managed-publish-"));
   const database = new DatabaseSync(":memory:");
-  if (buckets) database.exec("CREATE TABLE media_assets (status TEXT, created_at INTEGER)");
   const original = process.env;
   t.after(() => {
     database.close();
@@ -382,7 +375,7 @@ function operator(t: TestContext, buckets = false) {
   };
   t.mock.method(globalThis, "fetch", send);
   function save(layout: string, site?: ReleaseBuild["config"]["site"], asset?: string) {
-    const release = build(layout, buckets, site, asset);
+    const release = build(layout, site, asset);
     const file = join(state.path, release.id);
     writeFileSync(file, encodeBuild(release));
     return { id: release.id, file };
@@ -735,7 +728,7 @@ await test("a replacement between upload and readback cannot become the approved
 });
 
 await test("a Runtime upgrade rebinds the exact saved site to the existing data and credentials", async (t) => {
-  const { save, publish, upgrade, run, current, scripts, sites, output, cloud } = operator(t, true);
+  const { save, publish, upgrade, run, current, scripts, sites, output, cloud } = operator(t);
   const source = 'throw new Error("site code must never run in the operator")';
   const first = save(source);
   await publish(first.file);
@@ -779,8 +772,8 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
   for (const name of [
     "WORKFLOW_ENVIRONMENT",
     "DB",
-    "MEDIA",
     "FILES",
+    "IMAGES",
     "LIMITER",
     "RUN_ID",
     "STAFF_TOKEN",

@@ -12,9 +12,6 @@ export function useSession() {
 }
 
 const permissionModule = {
-  "content.edit": "content",
-  "content.publish": "content",
-  "media.manage": "media",
   "commerce.manage": "commerce",
   "orders.read": "orders",
   "orders.manage": "orders",

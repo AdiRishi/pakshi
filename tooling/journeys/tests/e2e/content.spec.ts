@@ -1,10 +1,17 @@
-import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
-import { ContentConfig, Decision, type Write } from "@repo/content-contract";
+import { execFile } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
+import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
+import { Decision, StaffConfig, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
 import { authenticatedResponse } from "../http.ts";
 import { launch, launchDemo, test } from "../installed-site.ts";
 import { photo } from "./photo.ts";
+
+const run = promisify(execFile);
 
 const walk = {
   title: "Lighthouse Circuit",
@@ -21,34 +28,51 @@ const readGrant = Schema.decodeUnknownSync(
   Schema.Struct({ url: Schema.NonEmptyString, token: Schema.NonEmptyString }),
 );
 
+const readImage = Schema.decodeUnknownSync(
+  Schema.Struct({ image: Schema.Struct({ id: Schema.NonEmptyString }) }),
+);
+
+/** Opens a preview the way Studio does. */
+async function openPreview(page: Page, grant: ReturnType<typeof readGrant>) {
+  await page.evaluate(({ url, token }) => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = url;
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "token";
+    input.value = token;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+  }, grant);
+  await page.waitForURL(grant.url);
+}
+
 async function saved(pending: Promise<APIResponse>) {
   const response = await authenticatedResponse(pending);
   return readSaved(await response.json()).draft;
 }
 
 async function editor(staff: APIRequestContext, collection: string) {
-  const response = await authenticatedResponse(staff.get("content"));
-  const config = Schema.decodeUnknownSync(ContentConfig)(await response.json());
-  const definition = config.collections[collection];
+  const send = (operation: string, data: Schema.Json) =>
+    staff.post("api/content/" + operation, { data: JSON.stringify(data) });
+  const response = await authenticatedResponse(send("config", null));
+  const { collections } = Schema.decodeUnknownSync(StaffConfig)(await response.json());
+  const definition = collections[collection];
   if (!definition) throw new Error(`Missing collection ${collection}`);
-  const params = new URLSearchParams();
-  for (const field of Object.keys(definition.fields)) params.append("field", field);
-  const path = "content/" + encodeURIComponent(collection);
-
-  function action(name: "publish" | "withdraw" | "preview", data: Decision) {
-    return staff.post(`${path}/${encodeURIComponent(data.id)}/${name}`, { data, params });
-  }
-
-  function save(data: Write) {
-    return saved(staff.post(path, { data, params }));
-  }
+  const shown = { collection, fieldsVersion: definition.fieldsVersion };
+  const action = (name: "publish" | "withdraw" | "preview", { id, locale, version }: Decision) =>
+    send(name, { ...shown, id, locale, version });
+  const save = (data: Write) => saved(send("save", { ...shown, ...data }));
+  const read = (id: string, locale: string) => send("get", { collection, id, locale });
 
   async function grant(draft: Decision) {
     const response = await authenticatedResponse(action("preview", draft));
     return readGrant(await response.json());
   }
 
-  return { action, save, grant };
+  return { action, save, read, grant };
 }
 
 test("running a demo leaves a workshop's saved service list alone", async ({
@@ -111,6 +135,147 @@ test("the default site publishes a service without installing the club's other m
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+const fillSummaries = `import { defineWorkflow } from "pakshi/workflow";
+import config from "../../pakshi.config";
+
+export default defineWorkflow({
+  site: config,
+  input: { parse: () => null },
+  async run({ step, site }) {
+    const left: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const filled = await step.do("Page", async () => {
+        const { items, nextCursor } = await site.content.services.drafts.list({ limit: 1, cursor });
+        const skipped: string[] = [];
+        for (const { id, version, data } of items) {
+          if (!data.description) {
+            skipped.push(id);
+            continue;
+          }
+          const changes = { summary: data.description.slice(0, 11) };
+          await site.content.services.drafts.update(id, { version, changes });
+        }
+        return { skipped, nextCursor };
+      });
+      left.push(...filled.skipped);
+      cursor = filled.nextCursor ?? undefined;
+    } while (cursor);
+    return { left };
+  },
+});
+`;
+
+test("a workflow fills a new field on a site that already has entries", async ({ createSite }) => {
+  const cwd = await createSite("summaries");
+  const prices = { name: "Gallery frames", price: 48 };
+  let empty: Decision;
+  let live: Decision;
+  {
+    await using run = await launch(cwd);
+    const { save, action } = await editor(run.staff, "services");
+    empty = await save({ locale: "en", data: prices });
+    const data = { ...prices, description: "Solid oak, cut to size" };
+    live = await saved(action("publish", await save({ locale: "en", data })));
+  }
+  const collection = join(cwd, "src/collections/services.ts");
+  const fields = await readFile(collection, "utf8");
+  await writeFile(collection, fields.replace("fields: {", "fields: { summary: text(),"));
+  const config = join(cwd, "pakshi.config.ts");
+  const settings = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    settings
+      .replace("defineSite }", "defineSite, workflow }")
+      .replace("  modules: {", "  workflows: { summaries: workflow<null>() },\n  modules: {"),
+  );
+  await mkdir(join(cwd, "src/workflows"));
+  await writeFile(join(cwd, "src/workflows/summaries.ts"), fillSummaries);
+
+  await using run = await launch(cwd);
+  const started = await run.staff.post("workflows", {
+    data: { name: "summaries", key: "first", input: null },
+  });
+  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(
+    await started.json(),
+  );
+  await expect
+    .poll(async () => (await run.staff.get("workflows/" + id)).json())
+    .toMatchObject({ status: "complete", output: { left: [empty.id] } });
+  const { read } = await editor(run.staff, "services");
+  const draft = await (await read(live.id, "en")).json();
+  expect(draft.data).toMatchObject({ summary: "Solid oak, " });
+  expect(draft.live.data).toEqual({ ...prices, description: "Solid oak, cut to size" });
+});
+
+/** Follows the steps in the documentation, so a step that stops working fails here. */
+async function addPhotos(cwd: string) {
+  const guide = new URL("../../../../docs/capabilities/media.mdx", import.meta.url);
+  const page = await readFile(guide, "utf8");
+  const example = (title: string) => {
+    const [, rest] = page.split(`title="${title}"\n`);
+    if (!rest) throw new Error(`The guide has no example called ${title}`);
+    return rest.slice(0, rest.indexOf("\n```"));
+  };
+  const change = async (file: string, from: string | RegExp, to: string) => {
+    const source = await readFile(join(cwd, file), "utf8");
+    const changed = source.replace(from, () => to);
+    expect(changed, `${from} is not in ${file}`).not.toBe(source);
+    await writeFile(join(cwd, file), changed);
+  };
+  const addImport = (file: string, line: string) => change(file, /^/u, line + "\n");
+
+  await addImport("pakshi.config.ts", 'import { media } from "@pakshi/media";');
+  await change("pakshi.config.ts", /modules: \{[^]*?\n {2}\}/u, example("pakshi.config.ts"));
+  const services = "src/collections/services.ts";
+  await addImport(services, 'import { media } from "pakshi";');
+  const field = example("In the fields of src/collections/services.ts");
+  await change(services, "fields: {", "fields: {\n" + field);
+  await writeFile(join(cwd, "src/photos.ts"), example("src/photos.ts"));
+  await writeFile(join(cwd, "src/services.ts"), example("src/services.ts"));
+  await addImport("src/worker.ts", 'import { servePhoto } from "./photos";');
+  const client = "const site = createClient(config, PAKSHI);";
+  const serve = example("In src/worker.ts, after createClient");
+  await change("src/worker.ts", client, client + "\n" + serve);
+  const list = "src/components/service-list.tsx";
+  const [imported = "", , listed = ""] = example("In " + list).split("\n");
+  await addImport(list, imported);
+  await change(list, "export function ServiceList", listed + "\n\nexport function ServiceList");
+  await change(list, 'readonly Pick<Service, "id" | "data">[]', "readonly Listed[]");
+  await change(list, "map(({ id,", "map(({ id, photo,");
+  await change(list, "</h3>", "</h3>\n" + example("In the list item"));
+  const preview = example("In src/preview.tsx, where the page shows the draft");
+  const shown = "  return page(\n    `${draft.data.name";
+  await change("src/preview.tsx", shown, preview + "\n" + shown);
+  await change("src/preview.tsx", "services={[draft]}", "services={[service]}");
+}
+
+test("the media guide adds photos to the default site", async ({ createSite, page }) => {
+  const cwd = await createSite("photos");
+  await run("pnpm", ["add", "--prefer-offline", "@pakshi/media"], { cwd });
+  await addPhotos(cwd);
+  await run("pnpm", ["check"], { cwd });
+  await using site = await launch(cwd, "--fresh", "--built");
+  const uploaded = await authenticatedResponse(
+    site.staff.post("api/media/upload", {
+      multipart: { original: await photo(page, 1440), folder: "", alt: "A gilded frame" },
+    }),
+  );
+  const { image } = readImage(await uploaded.json());
+  const { save, grant, action } = await editor(site.staff, "services");
+  const data = { name: "Gilding", price: 90, photo: image.id };
+  const draft = await save({ locale: "en", data });
+
+  await openPreview(page, await grant(draft));
+  const shown = page.getByRole("img", { name: "A gilded frame" });
+  await expect(shown).toHaveJSProperty("naturalWidth", 640);
+
+  await saved(action("publish", draft));
+  await page.goto(site.site);
+  await expect(shown).toHaveAttribute("srcset", /small 640w, .*large 1280w/u);
+  await shown.evaluate((photo: HTMLImageElement) => photo.decode());
+});
+
 test("a stale publication leaves the draft private and its current preview works once", async ({
   weekendWalks,
   request,
@@ -148,12 +313,10 @@ test("withdrawing a French walk removes it from that calendar and keeps English 
 }) => {
   await using run = await launch(weekendWalks, "--fresh", "--built");
   const { site, staff } = run;
-  const { save, action } = await editor(staff, "walks");
+  const { save, read, action } = await editor(staff, "walks");
   const first = await save({ locale: "en", data: walk });
   const english = await saved(action("publish", first));
-  const frenchDraft = await authenticatedResponse(
-    staff.get(`content/walks/${english.id}?locale=fr`),
-  );
+  const frenchDraft = await authenticatedResponse(read(english.id, "fr"));
   const translation = await save({
     ...Schema.decodeUnknownSync(Decision)(await frenchDraft.json()),
     data: { ...walk, title: "Circuit du phare", meetingPoint: "Jetée ouest" },
@@ -186,49 +349,32 @@ test("a walk photo appears in private preview and is public only while the walk 
   const { site, staff, staffURL } = run;
   const { save, grant, action } = await editor(staff, "walks");
 
-  const small = await photo(page, 640);
   const uploaded = await authenticatedResponse(
-    staff.post("media", {
+    staff.post("api/media/upload", {
       multipart: {
         original: await photo(page, 1440),
-        small,
-        large: await photo(page, 1280),
         folder: "Walks",
         alt: "Jetty",
       },
     }),
   );
-  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }))(
-    await uploaded.json(),
-  );
+  const { id } = readImage(await uploaded.json()).image;
   const alt = "The west jetty at dawn";
   const draft = await save({ locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
   const photoURL = new URL(`/__pakshi/media/${id}/small`, site).href;
-  const privateDraft = new URL(`content/walks/${draft.id}?locale=en`, staffURL);
-  expect((await page.request.get(privateDraft.href)).status()).toBe(401);
-  expect((await page.request.get(new URL(`media/${id}/small`, staffURL).href)).status()).toBe(401);
+  const privateDraft = new URL("api/content/get", staffURL).href;
+  const input = { collection: "walks", id: draft.id, locale: "en" };
+  const headers = { origin: new URL(staffURL).origin };
+  expect((await page.request.post(privateDraft, { data: input, headers })).status()).toBe(401);
+  const privatePhoto = new URL(`api/media/file?id=${id}&size=small`, staffURL).href;
+  expect((await page.request.get(privatePhoto)).status()).toBe(401);
   expect((await page.request.get(photoURL)).status()).toBe(404);
 
   const preview = await grant(draft);
   expect(preview.url).toBe(new URL("/__pakshi/preview", site).href);
-  await page.evaluate(({ url, token }) => {
-    const form = document.createElement("form");
-    form.method = "post";
-    form.action = url;
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = "token";
-    input.value = token;
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-  }, preview);
-  await page.waitForURL(preview.url);
+  await openPreview(page, preview);
   const image = page.getByRole("img", { name: alt });
-  await expect(image).toHaveAttribute(
-    "src",
-    `data:image/png;base64,${small.buffer.toString("base64")}`,
-  );
+  await expect(image).toHaveAttribute("src", /^data:image\/webp;base64,/u);
   await expect(image).toHaveJSProperty("naturalWidth", 640);
 
   const live = await saved(action("publish", draft));
@@ -237,12 +383,14 @@ test("a walk photo appears in private preview and is public only while the walk 
   await image.evaluate((photo: HTMLImageElement) => photo.decode());
   const file = await page.request.get(photoURL);
   await expect(file).toBeOK();
-  expect(await file.body()).toEqual(small.buffer);
-  expect(file.headers()["cache-control"]).toContain("no-store");
+  expect(file.headers()["content-type"]).toBe("image/webp");
+  expect(file.headers()["cache-control"]).toBe("private, no-cache");
+  const known = { "If-None-Match": file.headers()["etag"] ?? "" };
+  expect((await page.request.get(photoURL, { headers: known })).status()).toBe(304);
   expect(
     (await page.request.get(new URL(`/__pakshi/media/${id}/original`, site).href)).status(),
   ).toBe(404);
 
   await saved(action("withdraw", live));
-  expect((await page.request.get(photoURL)).status()).toBe(404);
+  expect((await page.request.get(photoURL, { headers: known })).status()).toBe(404);
 });

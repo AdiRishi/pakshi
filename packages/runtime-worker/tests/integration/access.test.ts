@@ -15,6 +15,7 @@ declare global {
       DB: D1Database;
       FILES: R2Bucket;
       LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -48,6 +49,7 @@ const defaults = {
   DB: env.DB,
   FILES: env.FILES,
   LIMITER: env.LIMITER,
+  IMAGES: env.IMAGES,
   JOBS: memoryQueue().queue,
   CONFIG: release(),
   RUN_ID: "walks",

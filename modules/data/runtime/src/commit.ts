@@ -1,14 +1,14 @@
 import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
+import { filterBy, indexRules, insertIf, insertLinks } from "@repo/collections";
 import type { CommitResult, Operation } from "@repo/data-contract";
-import { validateValues, withDefaults, type Fields, type Value, type Values } from "@repo/fields";
-import { and, eq, exists, getTableColumns, notExists, sql, type SQL } from "drizzle-orm";
+import { validateValues, withDefaults, type Fields, type Values } from "@repo/fields";
+import { and, eq, exists, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { filterBy, findTable, idsIn, toRecords, type Published } from "./queries.js";
+import { findTable, idsIn, toRecords, type Published } from "./queries.js";
 import type { Row } from "./records.js";
-import { indexRules } from "./schema.js";
-import { refusals, type CollectionTable, type Tables } from "./tables.js";
+import { layout, queryable, refusals, type CollectionTable, type Tables } from "./tables.js";
 
 type Update = Extract<Operation, { type: "update" }>;
 
@@ -96,10 +96,10 @@ const duplicate = Effect.fnUntraced(function* (tables: Tables, error: DatabaseEr
   const { columns, index } = error.constraint;
   if (index !== undefined)
     for (const target of tables.values()) {
-      const rule = indexRules(target).find(({ name }) => name === index);
+      const rule = indexRules(target, layout(tables)).find(({ name }) => name === index);
       const { collection, tableName } = target;
       // The next release may have added a rule that this one does not know.
-      if (rule || index.startsWith(`${tableName}_one_per_`))
+      if (rule || index.startsWith(`${tableName}:one_per_`))
         return { status: "duplicate", collection, fields: rule?.fields ?? [] } as const;
     }
   const [owner] = columns[0]?.split(".") ?? [];
@@ -206,7 +206,7 @@ export const commit = Effect.fnUntraced(function* (
       refuse("missing", unless());
       if (input.ifVersion !== undefined)
         refuse("conflict", unless(eq(table.version, input.ifVersion)));
-      if (input.if) refuse("unmet", unless(yield* filterBy(database, target, input.if)));
+      if (input.if) refuse("unmet", unless(yield* filterBy(database, queryable(target), input.if)));
     } else if (input.key !== undefined) {
       refuse(
         "exists",
@@ -247,24 +247,9 @@ export const commit = Effect.fnUntraced(function* (
     }
     const stored = { version: crypto.randomUUID(), updatedAt: savedAt };
     if (input.type === "create") {
-      const row = new Map<string, Value | undefined>(
-        Object.entries({
-          ...values,
-          ...stored,
-          id: input.id,
-          createdAt: savedAt,
-          createKey: input.key,
-        }),
-      );
-      const columns = Object.entries(getTableColumns(table)).map(
-        ([name, column]) => sql`${sql.param(row.get(name) ?? null, column)}`,
-      );
-      writes.push(
-        db
-          .insert(table)
-          .select(sql`SELECT ${sql.join(columns, sql`, `)} WHERE ${allowed}`)
-          .returning(),
-      );
+      const { id: record, key: createKey } = input;
+      const row = { ...values, ...stored, id: record, createdAt: savedAt, createKey };
+      writes.push(insertIf(db, table, row, allowed).returning());
     } else {
       const added = Object.entries(input.by ?? {}).flatMap(([name, amount]) => {
         const { column, fallback = 0 } = target.columns.get(name) ?? {};
@@ -279,15 +264,12 @@ export const commit = Effect.fnUntraced(function* (
           .returning(),
       );
     }
-    for (const [name, { table: links }] of target.links) {
+    for (const [name, links] of target.links) {
       const ids = values[name];
       if (ids === undefined) continue;
       if (input.type === "update")
-        writes.push(db.delete(links).where(and(eq(links.record, input.id), allowed)));
-      writes.push(
-        db.insert(links).select(sql`SELECT ${input.id}, wanted.key, wanted.value
-          FROM json_each(${JSON.stringify(ids ?? [])}) AS wanted WHERE ${allowed}`),
-      );
+        writes.push(db.delete(links.table).where(and(eq(links.table.record, input.id), allowed)));
+      writes.push(insertLinks(db, links, input.id, Array.isArray(ids) ? ids : [], allowed));
     }
   }
 

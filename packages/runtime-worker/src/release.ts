@@ -1,6 +1,6 @@
 import type { EnqueuePaid } from "@pakshi/payments-runtime";
 import type { RuntimeModule } from "@pakshi/runtime";
-import { contentRemoval, releaseId, RuntimeConfig } from "@repo/module-plan";
+import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import type { Json } from "@repo/protocol";
 import { openRelease, type JobQueue, type Release } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
@@ -9,7 +9,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { announcePaid, builtinModules, type BuiltinBindings } from "./builtin.ts";
-import { currentDeployment, initializeReleases } from "./deployments.ts";
+import { currentDeployment, hasRun, initializeReleases, markRan } from "./deployments.ts";
 import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends BuiltinBindings, WorkflowBindings {
@@ -17,6 +17,7 @@ export interface Bindings extends BuiltinBindings, WorkflowBindings {
   readonly FILES: R2Bucket;
   readonly JOBS: JobQueue;
   readonly LIMITER: RateLimit;
+  readonly IMAGES: ImagesBinding;
   readonly RUN_ID: string;
   /** Set by the host for a preview environment. */
   readonly PREVIEW?: boolean;
@@ -82,6 +83,7 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
       queue: env.JOBS,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: moduleSecrets(env),
       environment: {
         id: env.RUN_ID,
@@ -153,24 +155,20 @@ export async function open(env: Bindings, selection: Selection = {}): Promise<Op
 
 /** Explains why a release cannot go live. Any other failure is unexpected. */
 export const isInvalidRelease = Schema.is(
-  Schema.Struct({
-    _tag: Schema.Literals(["InvalidRelease", "IncompatibleSchema"]),
-    message: Schema.String,
-  }),
+  Schema.TaggedStruct("InvalidRelease", { message: Schema.String }),
 );
 
-/** Checks a release against the stored data, applies its additive changes and saves it. */
+/** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
 export async function prepare(env: Bindings, config: RuntimeConfig, current?: RuntimeConfig) {
   await initializeReleases(env.DB);
   const { id, definition } = await releaseId(config);
-  const known = await env.DB.prepare("SELECT 1 FROM runtime_releases WHERE id=?").bind(id).first();
-  const hides = known !== null || isLocal(env);
-  if (!hides && current) {
-    const removed = contentRemoval(current, config);
-    if (removed) throw Object.assign(new Error(removed), { _tag: "InvalidRelease" });
-  }
+  if (current) await markRan(env.DB, (await releaseId(current)).id);
+  const hides = isLocal(env) || (await hasRun(env.DB, id));
   const release = await build(env, config, {});
-  const change = release.prepare({ hides });
+  const change = release.prepare({
+    hides,
+    live: (module) => current?.modules?.find(({ id }) => id === module)?.options,
+  });
   // Another initializer can install the same table after this one looked.
   await Effect.runPromise(
     Effect.retry(change, { times: 1, while: (error) => !isInvalidRelease(error) }),

@@ -8,8 +8,18 @@ const job = {
   payload: text("payload").notNull(),
 };
 
-/** Jobs committed with the change they follow. Each row goes once the queue has accepted it. */
-export const saved = sqliteTable("jobs_saved", { ...job, savedAt: text("saved_at").notNull() });
+/**
+ * Jobs committed with the change they follow. The minute check sends a row that is due, and
+ * the row goes once the queue has accepted it.
+ */
+export const saved = sqliteTable("jobs_saved", {
+  ...job,
+  dueAt: text("due_at").notNull(),
+  /** Changes each time the job is saved, so sending one copy never deletes a newer one. */
+  revision: text("revision").notNull(),
+  /** Tells which of two saves is the later one, after both have been sent. */
+  savedAt: text("saved_at").notNull(),
+});
 
 /** Jobs that failed. The queue still holds a `retrying` one. A `failed` one waits for staff. */
 export const failures = sqliteTable("jobs_failures", {
@@ -34,8 +44,9 @@ export const migrations = [
   [
     `CREATE TABLE jobs_saved (
       id TEXT PRIMARY KEY, module TEXT NOT NULL, name TEXT NOT NULL, payload TEXT NOT NULL,
-      saved_at TEXT NOT NULL
+      due_at TEXT NOT NULL, revision TEXT NOT NULL UNIQUE, saved_at TEXT NOT NULL
     ) STRICT`,
+    "CREATE INDEX jobs_saved_due ON jobs_saved (due_at)",
     `CREATE TABLE jobs_failures (
       id TEXT PRIMARY KEY, module TEXT NOT NULL, name TEXT NOT NULL, payload TEXT NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')), attempts INTEGER NOT NULL,

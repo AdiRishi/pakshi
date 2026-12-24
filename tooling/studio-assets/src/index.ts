@@ -16,7 +16,7 @@ export function serveStudio(request: Request, siteOrigin?: string) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Content-Security-Policy": `default-src 'self'; script-src '${scriptHash}'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'${preview}; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data:`,
+      "Content-Security-Policy": `default-src 'self'; script-src '${scriptHash}'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'${preview}; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data: blob:`,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     },

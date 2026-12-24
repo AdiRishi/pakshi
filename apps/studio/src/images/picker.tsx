@@ -59,6 +59,7 @@ export function ImagePicker({ title, field, chosen, onPick, onClose }: ImagePick
             </div>
             {canManage && <ChooseFiles onFiles={uploads.add}>{t("images.upload")}</ChooseFiles>}
           </div>
+          {canManage && <p className="text-muted text-right">{t("images.formats")}</p>}
           <FolderTabs
             folders={images.data?.pages[0]?.folders ?? []}
             value={filter.folder}

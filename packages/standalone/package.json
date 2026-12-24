@@ -13,7 +13,6 @@
   "dependencies": {
     "@repo/deploy": "workspace:*",
     "@repo/hostnames": "workspace:*",
-    "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",
@@ -30,6 +29,7 @@
     "@pakshi/access": "workspace:*",
     "@pakshi/auth": "workspace:*",
     "@pakshi/payments": "workspace:*",
+    "@repo/content-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/sdk-client": "workspace:*",

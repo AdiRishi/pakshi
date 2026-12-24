@@ -110,6 +110,29 @@ export async function preview(site: Client<typeof config>, token: string) {
   return draft?.data.name;
 }
 
+export async function importWalk(site: Client<typeof config>) {
+  const { walks } = site.calendar;
+  const created = await walks.drafts.createIfAbsent(
+    "feed:42",
+    { title: "Harbour", startsAt: new Date(), leader: "ada", assistants: ["lee"] },
+    { locale: "fr" },
+  );
+  if (created.status !== "saved") return null;
+  const { id, version, data } = created.draft;
+  const leader: string | null = data.leaderId;
+  const changed = await walks.drafts.update(id, {
+    locale: "fr",
+    version,
+    changes: { places: null, title: leader ?? undefined },
+  });
+  if (changed.status === "invalid") return Object.keys(changed.errors);
+  if (changed.status !== "saved") return changed.status;
+  const removed = await walks.delete(id, { locale: "fr", version: changed.draft.version });
+  if (removed.status === "scheduled" || removed.status === "live") return removed.locales;
+  const { items, nextCursor } = await walks.drafts.list({ limit: 50 });
+  return { items: items.length, nextCursor };
+}
+
 export async function rejectInvalidCalls(site: Client<typeof config>) {
   // @ts-expect-error Collections without publishing are the site's own records.
   await site.calendar.notes.list();
@@ -122,8 +145,14 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   note?.walk.data.title.trim();
   // @ts-expect-error A misspelled collection must not resolve.
   await site.calendar.trails.list();
-  // @ts-expect-error Staff operations are not on the site client.
+  // @ts-expect-error A published entry has no unversioned write.
   await site.calendar.walks.save({});
+  // @ts-expect-error Only staff publish.
+  await site.calendar.walks.publish("one", { version: "1" });
+  // @ts-expect-error Deleting needs the version that was read.
+  await site.calendar.walks.delete("one", {});
+  // @ts-expect-error A draft change is checked against the collection's fields.
+  await site.calendar.walks.drafts.create({ places: "twelve" });
   // @ts-expect-error Locale names come from the site configuration.
   await site.calendar.walks.get("one", { locale: "de" });
   // @ts-expect-error Unknown fields cannot broaden a filter.

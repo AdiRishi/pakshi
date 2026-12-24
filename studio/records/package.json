@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@pakshi/staff": "workspace:*",
-    "@repo/editing": "workspace:*",
     "@repo/ui": "workspace:*",
     "react": "catalog:"
   },

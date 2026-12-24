@@ -5,6 +5,25 @@ export function storageKey(name: string, field: Field) {
   return field.key ?? name;
 }
 
+/** `startsAt` is stored as `starts_at`, because SQLite ignores case in names. */
+export function snakeCase(name: string) {
+  return name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1_$2").toLowerCase();
+}
+
+/** Two fields that are written under one name would overwrite each other. */
+function checkStoredNames(entries: readonly (readonly [string, Field])[], path: string) {
+  const seen = new Map<string, string>();
+  for (const [name, field] of entries) {
+    const stored = snakeCase(storageKey(name, field));
+    const other = seen.get(stored);
+    if (other !== undefined)
+      throw new Error(
+        `${path}.${other} and ${path}.${name} would both be stored as "${stored}". Give one of them another key.`,
+      );
+    seen.set(stored, name);
+  }
+}
+
 const reserved = new Set(["constructor", "prototype", "__proto__"]);
 
 /** SQLite and Studio both treat names that differ only in case as the same. */
@@ -51,22 +70,25 @@ export function hasMediaFields(fields: Fields): boolean {
 
 interface Checks {
   readonly collections: readonly string[];
-  readonly nested?: boolean;
+  /** Whether a field inside a group or a block can have a storage key. */
+  readonly nestedKeys?: boolean;
 }
 
-export function checkFields(fields: Fields, path: string, { collections, nested = false }: Checks) {
+export function checkFields(fields: Fields, path: string, checks: Checks, nested = false) {
+  const { collections, nestedKeys = false } = checks;
   const names = Object.keys(fields);
   checkNames(names, path);
   const entries = Object.entries(fields);
-  if (!nested)
+  if (!nested || nestedKeys)
     checkNames(
       entries.map(([name, field]) => storageKey(name, field)),
       path,
     );
+  checkStoredNames(entries, path);
   const declared = new Set(names.map((name) => name.toLowerCase()));
   for (const [name, field] of entries) {
     const key = path + "." + name;
-    if (nested && field.key !== undefined)
+    if (nested && !nestedKeys && field.key !== undefined)
       throw new Error(`Only top-level fields can have storage keys. Check ${key}.`);
     if (nested && field.localized) throw new Error(`Localize the parent of ${key} instead.`);
     if (nested && field.readOnly) throw new Error(`Make the parent of ${key} read-only instead.`);
@@ -90,12 +112,12 @@ export function checkFields(fields: Fields, path: string, { collections, nested 
         break;
       }
       case "group":
-        checkFields(field.fields, key, { collections, nested: true });
+        checkFields(field.fields, key, checks, true);
         break;
       case "blocks":
         checkNames(Object.keys(field.blocks), key);
         for (const [type, block] of Object.entries(field.blocks))
-          checkFields(block, key + "." + type, { collections, nested: true });
+          checkFields(block, key + "." + type, checks, true);
         break;
     }
   }

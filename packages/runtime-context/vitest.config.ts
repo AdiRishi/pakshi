@@ -7,6 +7,7 @@ export default workerTests({
     compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["DB"],
     r2Buckets: ["FILES"],
+    images: { binding: "IMAGES" },
     ratelimits: { LIMITER: { namespace_id: "1", simple: { limit: 20, period: 60 } } },
     queueProducers: { JOBS: { queueName: "jobs" } },
     queueConsumers: {

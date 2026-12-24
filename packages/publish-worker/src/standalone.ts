@@ -10,7 +10,6 @@ const isSubdomain = Schema.is(Schema.Struct({ subdomain: Schema.NonEmptyString }
 const isWorker = Schema.is(Schema.Struct({ tags: Schema.Array(Schema.String) }));
 const isVersion = Schema.is(Schema.Struct({ id: Schema.NonEmptyString }));
 export const workerModule = "worker.mjs";
-export const backfillLoader = { name: "BACKFILL_LOADER", type: "worker_loader" } as const;
 const versionUuid = Schema.String.check(Schema.isUUID());
 const hasVersionUuid = Schema.is(Schema.Struct({ id: versionUuid }));
 const isRuntimeCode = Schema.is(
@@ -144,12 +143,10 @@ export async function stageRuntimeUpgrade(
     name,
     versionId,
     source,
-    hasContent,
     project,
     workflows,
   }: Activation & {
     source: string;
-    hasContent: boolean;
     project: string;
     workflows?: readonly WorkflowRevision[];
   },
@@ -185,9 +182,6 @@ export async function stageRuntimeUpgrade(
         ...(installed.bindings.some(({ name }) => name === "SITE")
           ? []
           : [{ name: "SITE", type: "service", service: project }]),
-        ...(hasContent && !installed.bindings.some(({ name }) => name === backfillLoader.name)
-          ? [backfillLoader]
-          : []),
         { name: "PAKSHI_VERSION", type: "version_metadata" },
         ...(workflows ? workflowBindings(name, workflows) : []),
       ],

@@ -14,9 +14,9 @@
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/runtime": "workspace:*",
     "@repo/jobs": "workspace:*",
-    "@repo/migrations": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
+    "@repo/static-image": "workspace:*",
     "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },

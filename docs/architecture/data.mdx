@@ -58,7 +58,7 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image from [Media](/capabilities/media), and only a published collection can use it.
 - `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
 - `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
-- `readOnly: true` means staff can see the field but only the site's code can change it. A published collection cannot use it, because only staff write published entries. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
+- `readOnly: true` means staff can see the field but only the site's code can change it. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
 
 ### Free a time when its booking is cancelled
 
@@ -141,7 +141,7 @@ We use Drizzle to build queries. When a D1 batch joins two tables that have a co
 
 The leader page needs the next ten walks led by one person. The site captures `asOf` when the visitor opens the page and reuses it when fetching subsequent pages.
 
-```ts title="Upcoming walks by leader"
+```ts title="Upcoming walks by leader" check
 const page = await site.content.walks.list({
 	where: { leader: leaderId, startsAt: { gte: asOf } },
 	orderBy: { startsAt: "asc" },
@@ -210,6 +210,8 @@ Every query works without an index. A collection of a few hundred records needs 
 - A dentist's page shows their week: `["dentist", "startsAt"]`.
 - A patient sees their own visits: `["patientUser", "startsAt"]`.
 
+A list of published entries without an `orderBy` is in the order of their IDs. If you filter one by a field and leave out the order, declare an index for that field alone, such as `["status"]`. An index for `["status", "startsAt"]` does not help there, and with `fallback: true` the query would read every entry with that status.
+
 Pakshi ends each index with the record's ID, so a page of records that share a value is as cheap as any other. It already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
 
 ### Suggest missing indexes
@@ -253,7 +255,7 @@ Every record therefore has a version that changes each time it is saved. The cal
 
 The [club's confirmation action](/group-walks#confirm-a-date-in-studio) checks the version twice. The Runtime checks it before it calls the site, which detects edits that happened while the coordinator was reviewing the request. The update checks again, which closes the gap between reading the record and saving it.
 
-```ts title="Save only if the reviewed booking is still current" {2}
+```ts title="Save only if the reviewed booking is still current" {2} check
 const { status } = await site.data.bookings.update(booking.id, {
 	ifVersion: booking.version,
 	changes: { confirmedDate: date },

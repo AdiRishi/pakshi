@@ -13,6 +13,7 @@ const permissionKeys = {
   "forms.publish": "formsPublish",
   "content.edit": "contentEdit",
   "content.publish": "contentPublish",
+  "media.browse": "mediaBrowse",
   "media.manage": "mediaManage",
   "commerce.manage": "commerceManage",
   "orders.read": "ordersRead",

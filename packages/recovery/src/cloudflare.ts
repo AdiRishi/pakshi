@@ -12,7 +12,6 @@ export interface DatabaseTarget {
 }
 
 interface CloudflareTarget extends DatabaseTarget {
-  readonly mediaBucketName?: string;
   readonly filesBucketName?: string;
 }
 
@@ -32,8 +31,6 @@ const progress = z.object({
   ]),
 });
 
-const mediaKey = z.tuple([z.literal("media"), z.uuidv4(), z.enum(["original", "small", "large"])]);
-
 const fileListing = z.object({
   success: z.literal(true),
   result: z.array(z.object({ key: z.string(), size: z.int().nonnegative() })),
@@ -42,9 +39,9 @@ const fileListing = z.object({
     .optional(),
 });
 
-function bucketUrl(accountId: string, name: string | undefined, contents: string) {
+function bucketUrl(accountId: string, name: string | undefined) {
   if (!name || !/^[a-z0-9-]+$/u.test(name))
-    throw new Error(`A backup of ${contents} requires a valid R2 bucket.`);
+    throw new Error("A backup of module files requires a valid R2 bucket.");
   return `${accountUrl(accountId)}/r2/buckets/${name}/objects`;
 }
 
@@ -124,7 +121,7 @@ export function databaseQuery(target: DatabaseTarget, send: typeof fetch) {
 }
 
 export function cloudflareSource(
-  { accountId, token, databaseId, mediaBucketName, filesBucketName }: CloudflareTarget,
+  { accountId, token, databaseId, filesBucketName }: CloudflareTarget,
   send: typeof fetch = fetch,
 ): Required<BackupSource> {
   const headers = { authorization: `Bearer ${token}` };
@@ -199,7 +196,7 @@ export function cloudflareSource(
     },
     async listFiles(prefix) {
       const operation = "R2 file listing";
-      const url = new URL(bucketUrl(accountId, filesBucketName, "module files"));
+      const url = new URL(bucketUrl(accountId, filesBucketName));
       url.searchParams.set("prefix", prefix);
       url.searchParams.set("per_page", "1000");
       const files = [];
@@ -218,18 +215,13 @@ export function cloudflareSource(
     },
     async readFile(key) {
       // A module can use any key, so a slash or a dot must not become part of the address.
-      const url = `${bucketUrl(accountId, filesBucketName, "module files")}/${encodeURIComponent(key)}`;
+      const url = `${bucketUrl(accountId, filesBucketName)}/${encodeURIComponent(key)}`;
       try {
         return await download("R2 file download", url, { headers });
       } catch (error) {
         if (error instanceof RefusedRequest && error.status === 404) return null;
         throw error;
       }
-    },
-    async readObject(key) {
-      if (!mediaKey.safeParse(key.split("/")).success) throw new Error("Invalid object key.");
-      const url = `${bucketUrl(accountId, mediaBucketName, "media")}/${key}`;
-      return download("R2 media download", url, { headers });
     },
   };
 }

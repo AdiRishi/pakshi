@@ -21,6 +21,7 @@ declare global {
       DB: D1Database;
       FILES: R2Bucket;
       LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -62,6 +63,7 @@ export async function open(
       db,
       files,
       limiter,
+      images: env.IMAGES,
       secrets,
       queue: {
         send,

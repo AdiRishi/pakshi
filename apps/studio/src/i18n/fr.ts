@@ -562,6 +562,7 @@ export const fr: typeof en = {
       unique: "Une autre fiche en ligne utilise déjà cette valeur.",
       reference: "Ce champ renvoie à une fiche qui n'existe plus.",
       media: "Cette image n'existe plus. Choisissez-en une autre.",
+      readOnly: "Le code du site définit cette valeur, vous ne pouvez pas la modifier ici.",
       other: "Le serveur a refusé cette valeur.",
     },
     problems_one: "{{count}} champ à corriger",
@@ -575,7 +576,6 @@ export const fr: typeof en = {
       opening: "Ouverture de l'aperçu",
       blocked: "Votre navigateur a bloqué l'onglet d'aperçu",
       blockedHelp: "Autorisez les fenêtres pop-up pour Studio, puis réessayez.",
-      unavailable: "Ce site ne peut pas encore afficher d'aperçu",
     },
     publish: {
       title: "Publier « {{entry}} » ?",
@@ -603,7 +603,21 @@ export const fr: typeof en = {
       helpIn:
         "Les visiteurs ne verront plus cette traduction, et aucune autre langue ne la remplace. Votre brouillon reste ici et vous pourrez le publier de nouveau.",
     },
+    delete: {
+      action: "Supprimer la fiche",
+      title: "Supprimer « {{entry}} » ?",
+      help: "La fiche disparaît dans toutes les langues, avec son historique et toute publication programmée. Cette action est définitive.",
+      done: "Fiche supprimée",
+      refused: "Impossible de supprimer « {{entry}} » pour le moment",
+      live: "Les visiteurs voient encore cette fiche. Retirez-la d'abord du site.",
+      liveIn:
+        "Les visiteurs voient encore cette fiche en {{languages}}. Retirez-la d'abord dans chaque langue.",
+      referenced:
+        "Ces fiches l'utilisent encore, dans un brouillon, une publication programmée ou sur le site. Modifiez-les d'abord, puis réessayez.",
+      more: "Il peut y en avoir d'autres. Modifiez celles-ci, puis réessayez pour voir la suite.",
+    },
     history: {
+      unfit: "Le site a annulé cette publication, car la fiche ne correspond plus à ses champs :",
       title: "Historique",
       help: "Ouvrez une version pour la comparer au brouillon. La rétablir modifie le brouillon, pas le site en ligne.",
       compare: "Rétablir cette version modifie le brouillon ainsi :",
@@ -612,6 +626,7 @@ export const fr: typeof en = {
       unsaved: "Rétablir cette version remplace vos modifications non enregistrées.",
       you: "Vous",
       colleague: "Un membre de l'équipe",
+      site: "Le code du site",
       action: {
         save: "Enregistrement",
         publish: "Publication",
@@ -665,6 +680,7 @@ export const fr: typeof en = {
     folderHelp:
       "Choisissez un dossier ou saisissez un nouveau nom. Une barre oblique place un dossier dans un autre.",
     upload: "Importer des images",
+    formats: "JPEG, PNG ou WebP, 8 Mo au maximum",
     uploadHelp:
       "Le texte alternatif décrit une image aux personnes qui ne la voient pas. Vous pourrez l'ajouter ou le modifier plus tard.",
     uploadAction: "Importer",
@@ -677,16 +693,18 @@ export const fr: typeof en = {
     waiting: "Images à importer",
     addMore: "En ajouter",
     remove: "Retirer {{name}}",
-    refused:
-      "Le serveur n'a pas pu utiliser ce fichier. Il est peut-être animé ou contient plusieurs images. Exportez-le dans un nouveau fichier JPEG ou PNG, puis réessayez.",
-    rejected: {
-      type: "Studio accepte les images JPEG, PNG et WebP.",
+    refused: {
+      type: "Studio accepte les images fixes JPEG, PNG et WebP.",
       size: "Ce fichier dépasse 8 Mo. Enregistrez une version plus petite.",
-      pixels: "Cette image dépasse 24 millions de pixels. Enregistrez une version plus petite.",
-      unreadable: "Ce fichier est endommagé et Studio ne peut pas l'ouvrir.",
-      detailed:
-        "Cette image est trop détaillée pour être préparée pour le web. Enregistrez une version plus petite.",
+      pixels:
+        "Cette image dépasse 24 millions de pixels, ou 12 000 sur un côté. Enregistrez une version plus petite.",
+      unreadable: "Ce fichier est endommagé. Exportez l'image dans un nouveau fichier JPEG ou PNG.",
+      heic: "Cette photo est au format HEIC d'Apple. Ouvrez Studio sur l'iPhone et importez-la depuis celui-ci : elle arrivera en JPEG. Pour les prochaines photos, choisissez Réglages, Appareil photo, Formats, Le plus compatible sur l'iPhone.",
+      quota:
+        "Le site a atteint sa limite d'images pour ce mois. La personne qui l'héberge peut changer de forfait Cloudflare Images. Vous pourrez alors réessayer.",
     },
+    failed:
+      "Le site n'a pas pu traiter cette image pour le moment. Réessayez. Si l'échec se répète, exportez-la dans un nouveau fichier JPEG ou PNG.",
     dimensions: "{{width}} × {{height}} pixels",
     added: "Ajoutée le {{date}}",
     download: "Télécharger l'original",
@@ -1316,6 +1334,7 @@ export const fr: typeof en = {
       unique: "Un autre dossier utilise déjà cette valeur.",
       reference: "Ce champ renvoie à un dossier qui n'existe plus.",
       media: "Cette image n'existe plus. Choisissez-en une autre.",
+      readOnly: "Le code du site définit cette valeur, vous ne pouvez pas la modifier ici.",
       other: "Le site a refusé cette valeur.",
     },
   },
@@ -1544,6 +1563,7 @@ export const fr: typeof en = {
       formsPublish: "Publier les formulaires",
       contentEdit: "Modifier le contenu",
       contentPublish: "Publier le contenu",
+      mediaBrowse: "Voir les images",
       mediaManage: "Gérer les images",
       commerceManage: "Gérer la boutique",
       ordersRead: "Consulter les commandes",
@@ -1561,6 +1581,7 @@ export const fr: typeof en = {
       formsPublish: "Mettre en ligne un brouillon enregistré.",
       contentEdit: "Écrire des fiches et des traductions, et enregistrer des brouillons.",
       contentPublish: "Mettre des fiches en ligne, les programmer et les retirer.",
+      mediaBrowse: "Parcourir la bibliothèque d'images. La modification du contenu l'inclut.",
       mediaManage: "Importer, décrire et archiver des images.",
       commerceManage:
         "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",

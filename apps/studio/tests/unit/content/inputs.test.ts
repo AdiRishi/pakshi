@@ -39,7 +39,7 @@ const walk: Values = {
     content: [{ type: "paragraph", content: [{ type: "text", text: "An easy morning." }] }],
   },
   access: { train: "Harbour Street", stepFree: false },
-  body: [{ type: "stop", data: { name: "Fish market", height: 3 } }],
+  body: [{ id: "market", type: "stop", data: { name: "Fish market", height: 3 } }],
 };
 
 function edited(name: keyof typeof fields, value: string) {
@@ -69,7 +69,7 @@ describe("saving an entry", () => {
   });
 
   it("keeps the content of a block type the site has since removed", () => {
-    const body = [{ type: "map", data: { zoom: 4 } }];
+    const body = [{ id: "area", type: "map", data: { zoom: 4 } }];
     expect(encode(decode(fields, { body }))["body"]).toEqual(body);
   });
 

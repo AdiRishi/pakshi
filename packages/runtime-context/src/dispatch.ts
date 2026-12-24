@@ -61,8 +61,21 @@ export function findStaffOperation(modules: LoadedModules, path: string): FoundO
   const [, api, module = "", name = "", ...rest] = path.split("/");
   if (api !== "api" || rest.length) return null;
   const handlers = modules.get(module)?.handlers;
-  const permissions = ({ permission }: Pick<StaffOperation, "permission">) =>
-    [permission].flat().map((id) => `${module}.${id}`);
+  const permissions = ({ permission }: Pick<StaffOperation, "permission">) => {
+    const own = [permission].flat().map((id) => `${module}.${id}`);
+    const including = [...modules].flatMap(
+      ([
+        other,
+        {
+          module: { permissions: declared },
+        },
+      ]) =>
+        Object.entries(declared).flatMap(([id, { includes = [] }]) =>
+          includes.some((included) => own.includes(included)) ? [`${other}.${id}`] : [],
+        ),
+    );
+    return [...own, ...including];
+  };
   const operation = own(handlers?.staff, name);
   if (operation) return { permissions: permissions(operation), run: operation.run };
   const request = own(handlers?.staffHttp, name);

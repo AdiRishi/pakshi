@@ -1,4 +1,4 @@
-import { StaffError, type MediaAsset } from "@pakshi/staff";
+import type { MediaAsset } from "@pakshi/staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { Archive, ArchiveRestore, Download } from "lucide-react";
@@ -15,7 +15,7 @@ import { toasts } from "../components/toasts.tsx";
 import { formatBytes } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
-import { imageQuery, refreshImages, rememberImage } from "./data.ts";
+import { imageQuery, imageUrl, refreshImages, rememberImage } from "./data.ts";
 import { FolderField } from "./folder-field.tsx";
 import { cleanFolder, folderLabel } from "./folders.ts";
 import { Photo } from "./photo.tsx";
@@ -77,11 +77,6 @@ function Details({ asset, onClose }: DetailsProps) {
   const folder = edits.folder ?? base.folder;
   const text: Text = { alt: alt.trim(), folder: cleanFolder(folder) };
   const dirty = text.alt !== base.alt || text.folder !== base.folder;
-  // A newer version replaces the text on screen only while there is nothing here to lose.
-  if (asset.version !== base.version && !dirty) {
-    setBase(asset);
-    setEdits({});
-  }
 
   async function accept(next: MediaAsset) {
     rememberImage(client, next);
@@ -90,18 +85,24 @@ function Details({ asset, onClose }: DetailsProps) {
 
   const restore = useMutation({
     mutationFn: ({ id, version, alt, folder }: MediaAsset) =>
-      api.media.update(id, { version, alt, folder, archived: false }),
-    onSuccess: (restored) => {
+      api.media("update", { id, version, alt, folder, archived: false }),
+    onSuccess: async (result) => {
+      if (result.status === "conflict") {
+        toasts.add({ type: "error", title: t("images.superseded") });
+        return refreshImages(client);
+      }
       toasts.add({ title: t("images.restored") });
-      return accept(restored);
+      return accept(result.image);
     },
     onError: fail,
   });
 
   const update = useMutation({
     mutationFn: (archived: boolean) =>
-      api.media.update(base.id, { ...text, version: base.version, archived }),
-    onSuccess: (saved) => {
+      api.media("update", { ...text, id: base.id, version: base.version, archived }),
+    onSuccess: async (result) => {
+      if (result.status === "conflict") return compare();
+      const saved = result.image;
       if (saved.archived && !base.archived) {
         const toast = toasts.add({
           title: t("images.archivedToast"),
@@ -121,10 +122,7 @@ function Details({ asset, onClose }: DetailsProps) {
       onClose(true);
       return accept(saved);
     },
-    onError: async (error) => {
-      if (error instanceof StaffError && error.status === 409) await compare().catch(fail);
-      else fail(error);
-    },
+    onError: fail,
   });
 
   function fail(error: Error) {
@@ -267,7 +265,7 @@ function File({ asset }: { asset: MediaAsset }) {
         </p>
       </div>
       <a
-        href={api.media.url(id, "original")}
+        href={imageUrl(id, "original")}
         download
         aria-label={t("images.download")}
         title={t("images.download")}

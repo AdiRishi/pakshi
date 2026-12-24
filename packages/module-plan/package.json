@@ -12,9 +12,6 @@
   },
   "dependencies": {
     "@repo/auth-contract": "workspace:*",
-    "@repo/content-contract": "workspace:*",
-    "@repo/fields": "workspace:*",
-    "@repo/media-contract": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "effect": "catalog:"

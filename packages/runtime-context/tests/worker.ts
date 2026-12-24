@@ -18,6 +18,7 @@ interface Bindings {
   readonly DB: D1Database;
   readonly FILES: R2Bucket;
   readonly LIMITER: RateLimit;
+  readonly IMAGES: ImagesBinding;
   readonly JOBS: JobQueue;
 }
 
@@ -56,6 +57,18 @@ export const kitchen = defineModule({
               notify,
               yield* jobs.save(Tidy, null),
             ]);
+            return null;
+          }),
+        ),
+        prepare: operation(
+          Schema.Struct({
+            order: Schema.String,
+            at: Schema.optionalKey(Schema.DateFromString),
+            key: Schema.optionalKey(Schema.String),
+          }),
+          Schema.Null,
+          Effect.fnUntraced(function* ({ order, ...options }) {
+            yield* batch([yield* jobs.save(Notify, { order, failures: 0 }, options)]);
             return null;
           }),
         ),
@@ -128,6 +141,7 @@ export function openKitchen(
       queue: env.JOBS,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: {},
       environment: {
         id: "kitchen",

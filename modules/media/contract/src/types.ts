@@ -1,25 +1,27 @@
-export interface MediaConfig {
-  readonly id: "media";
-}
-
+// Type aliases stay assignable to JSON, which interfaces are not.
 export type MediaSize = "small" | "large";
 
-export interface MediaVariant {
+export type MediaVariant = {
   readonly size: MediaSize;
   readonly width: number;
   readonly height: number;
-  readonly type: string;
-}
+  readonly type: "image/webp";
+};
 
-export interface MediaView {
+export type MediaView = {
   readonly id: string;
   readonly width: number;
   readonly height: number;
   readonly alt: string;
   readonly variants: readonly MediaVariant[];
-}
+};
 
-export interface MediaAsset extends MediaView {
+/** Small copies as data URLs, by image ID. */
+export type PreviewImages = Readonly<
+  Record<string, { readonly src: string; readonly alt: string }>
+>;
+
+export type MediaAsset = MediaView & {
   readonly name: string;
   readonly folder: string;
   readonly createdAt: number;
@@ -27,37 +29,52 @@ export interface MediaAsset extends MediaView {
   readonly bytes: number;
   readonly type: string;
   readonly version: string;
-}
+};
 
-export interface MediaQuery {
+export type MediaQuery = {
   readonly q?: string;
+  /** An empty name finds the images outside any folder. */
   readonly folder?: string;
   readonly archived?: boolean;
   readonly cursor?: string;
-}
+};
 
-export interface MediaPage {
+export type MediaPage = {
   readonly items: readonly MediaAsset[];
   readonly nextCursor: string | null;
   readonly folders: readonly string[];
-}
+};
 
-export interface MediaUpdate {
+export type MediaUpdate = {
+  readonly id: string;
+  /** The version staff saw. Nothing changes if someone else has replaced it. */
   readonly version: string;
   readonly alt: string;
   readonly folder: string;
   readonly archived: boolean;
-}
+};
 
-export interface MediaUpload {
+export type MediaUpdated =
+  | { readonly status: "saved"; readonly image: MediaAsset }
+  | { readonly status: "conflict" };
+
+export type MediaUpload = {
+  /** A still JPEG, PNG or WebP image. */
   readonly original: File;
-  readonly small: File;
-  readonly large?: File;
   readonly alt: string;
   readonly folder: string;
-}
+};
 
-export interface MediaApi {
-  mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]>;
-  mediaRead(id: string, size: MediaSize): Promise<Response>;
-}
+export type MediaUploaded =
+  | { readonly status: "saved"; readonly image: MediaAsset }
+  | {
+      /** Nothing was stored. */
+      readonly status: "refused";
+      /**
+       * `type` is not a still JPEG, PNG or WebP image. `heic` is a photo in the format that
+       * iPhones use, which staff can export as a JPEG. `size` is over 8 MiB. `pixels` is over
+       * 24 million pixels or 12,000 on one side. `unreadable` is damaged. `quota` means the
+       * account's Cloudflare Images plan allows no more copies this month.
+       */
+      readonly reason: "type" | "heic" | "size" | "pixels" | "unreadable" | "quota";
+    };

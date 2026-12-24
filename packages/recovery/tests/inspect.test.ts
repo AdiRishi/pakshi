@@ -13,6 +13,8 @@ const target = {
   token: "operator-token",
   databaseId: "7103231a-77db-462f-854f-483a23390fa5",
 };
+const media = { id: "media", runtime: "@pakshi/media-runtime", options: {} } as const;
+const content = { id: "content", runtime: "@pakshi/content-runtime", options: {} } as const;
 const forms = {
   id: "forms",
   runtime: "@pakshi/forms-runtime",
@@ -86,22 +88,15 @@ await test("inspection counts what waits and what failed, and explains one recei
     submissions +
       deliveries +
       `
-    CREATE TABLE content_schedule(due INTEGER);
-    INSERT INTO content_schedule VALUES(1000), (2000), (9999999999999);
+    CREATE TABLE content_schedules(due_at INTEGER);
+    INSERT INTO content_schedules VALUES(1000), (2000), (9999999999999);
     CREATE TABLE media_assets(status TEXT, created_at INTEGER);
     INSERT INTO media_assets VALUES
       ('staging', 0), ('discarding', 1000), ('ready', 1000), ('staging', unixepoch()*1000);
   `,
   );
   const build = release({
-    modules: [forms],
-    media: { id: "media" },
-    content: {
-      id: "content",
-      locales: ["en"],
-      defaultLocale: "en",
-      collections: { walks: { publishing: true, fields: { title: { type: "text" } } } },
-    },
+    modules: [forms, media, content],
   });
   assert.deepEqual(await inspectDeployment({ ...target, build, reference, send: d1(db) }), {
     submissions: 2,
@@ -291,7 +286,7 @@ await test("a media-only release reports only uploads eligible for cleanup", asy
       ('staging', unixepoch('now', '-25 hours')*1000),
       ('ready', unixepoch('now', '-25 hours')*1000);
   `);
-  const build = release({ media: { id: "media" } });
+  const build = release({ modules: [media] });
   assert.deepEqual(await inspectDeployment({ ...target, build, send: d1(db) }), {
     submissions: null,
     pendingEmails: null,

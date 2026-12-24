@@ -31,6 +31,8 @@ export interface JobMessage {
   readonly module: string;
   readonly name: string;
   readonly payload: Json;
+  /** When the job was saved, by the database's clock. A job sent straight to the queue has none. */
+  readonly savedAt?: string;
 }
 
 export interface JobQueue {
@@ -104,6 +106,7 @@ function isDeadLetterQueue(queue: string) {
 
 const isRefused = Schema.is(JobRefused);
 const iso = (at: number) => new Date(at).toISOString();
+const databaseTime = sql<string>`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
 const size = (value: Json) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
 const scheduleKey = ({ module, name }: Pick<OwnedSchedule, "module" | "name">) =>
@@ -126,32 +129,31 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
   const flush = Effect.fnUntraced(function* (which: SQL | undefined) {
     for (;;) {
       const rows = yield* run(
-        db.select().from(saved).where(which).orderBy(asc(saved.savedAt)).limit(100),
+        db.select().from(saved).where(which).orderBy(asc(saved.dueAt)).limit(100),
       );
       const chunk: { body: JobMessage }[] = [];
       let total = 0;
-      for (const { id, module, name, payload } of rows) {
+      for (const { id, module, name, payload, savedAt } of rows) {
         const bytes = new TextEncoder().encode(payload).length + 500;
         if (chunk.length && total + bytes > maxBatch) break;
-        chunk.push({ body: { environment, id, module, name, payload: JSON.parse(payload) } });
+        chunk.push({
+          body: { environment, id, module, name, payload: JSON.parse(payload), savedAt },
+        });
         total += bytes;
       }
       if (!chunk.length) return;
       yield* enqueue(() => queue.sendBatch(chunk));
-      // A job can be held again under its ID before this runs, and that row must stay.
-      const sent = JSON.stringify(rows.slice(0, chunk.length).map((row) => [row.id, row.savedAt]));
+      // A job can be saved or held again under its ID before this runs, and that row must stay.
+      const sent = JSON.stringify(rows.slice(0, chunk.length).map(({ revision }) => revision));
       yield* run(
-        db.delete(saved).where(
-          sql`(${saved.id}, ${saved.savedAt}) IN (
-            SELECT value ->> 0, value ->> 1 FROM json_each(${sent}))`,
-        ),
+        db.delete(saved).where(sql`${saved.revision} IN (SELECT value FROM json_each(${sent}))`),
       );
       if (chunk.length === rows.length && rows.length < 100) return;
     }
   });
 
-  const sendSaved = (id: string) =>
-    flush(isSaved([id])).pipe(
+  const sendSaved = (revision: string) =>
+    flush(eq(saved.revision, revision)).pipe(
       Effect.catch(({ message }) =>
         Effect.sync(() => console.error(`A saved job will be sent later. ${message}`)),
       ),
@@ -185,28 +187,41 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
           queue.send({ environment, id: crypto.randomUUID(), module, name, payload: value }),
         ),
       ),
-    save: Effect.fnUntraced(function* ({ name, payload: codec }, payload, key?: string) {
+    save: Effect.fnUntraced(function* ({ name, payload: codec }, payload, { key, at } = {}) {
       const value = yield* encode(name, codec, payload);
-      const { after } = yield* Invocation;
       const id = key === undefined ? crypto.randomUUID() : JSON.stringify([module, name, key]);
-      after(sendSaved(id));
-      const now = yield* Clock.currentTimeMillis;
+      const revision = crypto.randomUUID();
+      if (!at) (yield* Invocation).after(sendSaved(revision));
+      const dueAt = at?.toISOString() ?? iso((yield* Clock.currentTimeMillis) + sweepAfter);
+      const change = { payload: JSON.stringify(value), dueAt, revision, savedAt: databaseTime };
       return db
         .insert(saved)
-        .values({ id, module, name, payload: JSON.stringify(value), savedAt: iso(now) })
-        .onConflictDoNothing();
+        .values({ id, module, name, ...change })
+        .onConflictDoUpdate({ target: saved.id, set: change });
     }),
   });
 
-  /** Puts a message back among the saved jobs, for the first check of the next live release. */
-  const hold = Effect.fnUntraced(function* ({ id, module, name, payload }: JobMessage) {
-    // No request will send this one, so the check need not wait for that.
-    const savedAt = iso((yield* Clock.currentTimeMillis) - sweepAfter);
+  /**
+   * Puts a message back among the saved jobs, for the next live release. The queue can deliver two
+   * saves of one job in either order, so the later save keeps its payload.
+   */
+  const hold = Effect.fnUntraced(function* (message: JobMessage) {
+    const { id, module, name, payload, savedAt = "" } = message;
+    const dueAt = iso(yield* Clock.currentTimeMillis);
+    const revision = crypto.randomUUID();
     yield* run(
       db
         .insert(saved)
-        .values({ id, module, name, payload: JSON.stringify(payload), savedAt })
-        .onConflictDoUpdate({ target: saved.id, set: { savedAt } }),
+        .values({ id, module, name, payload: JSON.stringify(payload), dueAt, revision, savedAt })
+        .onConflictDoUpdate({
+          target: saved.id,
+          set: {
+            revision,
+            payload: sql`CASE WHEN excluded.saved_at > ${saved.savedAt}
+              THEN excluded.payload ELSE ${saved.payload} END`,
+            savedAt: sql`max(${saved.savedAt}, excluded.saved_at)`,
+          },
+        }),
     );
   });
 
@@ -222,12 +237,13 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       eq(schedules.nextAt, at),
     );
     const payload = JSON.stringify({ scheduledAt: at, manual: false });
-    const now = iso(yield* Clock.currentTimeMillis);
+    const dueAt = iso(yield* Clock.currentTimeMillis);
     const [started] = yield* batch([
       db
         .insert(saved)
         .select(
-          sql`SELECT ${`${module}:${name}:${at}`}, ${module}, ${`schedule:${name}`}, ${payload}, ${now}
+          sql`SELECT ${`${module}:${name}:${at}`}, ${module}, ${`schedule:${name}`}, ${payload}, ${dueAt},
+            ${crypto.randomUUID()}, ${databaseTime}
             WHERE ${exists(
               db
                 .select({ found: sql`1` })
@@ -248,14 +264,13 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
    */
   const tick = Effect.fnUntraced(function* () {
     const now = yield* Clock.currentTimeMillis;
-    const overdue = iso(now - sweepAfter);
     const old = sql`failed_at <= ${iso(now - keepFailures)}
       AND (status = 'failed' OR failed_at <= ${iso(now - keepRetrying)})`;
     const rows = yield* run(
       db.all<{ module: string | null; name: string; cron: string; timezone: string; at: string }>(
         sql`SELECT module, name, cron, timezone, next_at AS at FROM jobs_schedules
           UNION ALL SELECT NULL, 'saved', '', '', '' WHERE EXISTS (
-            SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})
+            SELECT 1 FROM jobs_saved WHERE due_at <= ${iso(now)})
           UNION ALL SELECT NULL, 'failures', '', '', '' WHERE EXISTS (
             SELECT 1 FROM jobs_failures WHERE ${old})`,
       ),
@@ -296,7 +311,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     const [change, ...others] = changes;
     if (change) yield* batch([change, ...others]);
     if (started.length || found("saved"))
-      yield* flush(or(isSaved(started), lte(saved.savedAt, overdue)));
+      yield* flush(or(isSaved(started), lte(saved.dueAt, iso(now))));
   });
 
   const recordFailure = Effect.fnUntraced(function* (

@@ -6,6 +6,7 @@ import {
   Environment,
   Files,
   handleJob,
+  Images,
   Invocation,
   Jobs,
   Limiter,
@@ -13,6 +14,8 @@ import {
   Secrets,
   Site,
   SiteError,
+  Staff,
+  StaffError,
   staffOperation,
   Users,
   type CoreServices,
@@ -30,7 +33,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { moduleFiles, moduleLimiter, moduleSecrets, visitorNetwork, type Bucket } from "./host.ts";
+import {
+  images,
+  moduleFiles,
+  moduleLimiter,
+  moduleSecrets,
+  visitorNetwork,
+  type Bucket,
+} from "./host.ts";
 
 /** Each event the site listens to is a job of its own, so staff can see which one failed. */
 const siteEvent = (handler: string) => defineJob(handler, Schema.Json);
@@ -43,6 +53,19 @@ const callSite = Effect.fnUntraced(function* (handler: string, input: Json) {
     catch: (error) =>
       new SiteError({ message: error instanceof Error ? error.message : String(error) }),
   });
+});
+
+const moduleStaff = (module: string): Staff["Service"] => ({
+  allows: Effect.fnUntraced(function* (member, permission) {
+    const { allows } = yield* Invocation;
+    if (!allows)
+      return yield* new StaffError({ message: "This host cannot check a member's access here." });
+    return yield* Effect.tryPromise({
+      try: () => allows(member, `${module}.${permission}`),
+      catch: (error) =>
+        new StaffError({ message: error instanceof Error ? error.message : String(error) }),
+    });
+  }),
 });
 
 /** Runs the site's own handlers for events and schedules, as background jobs. */
@@ -198,6 +221,7 @@ interface CoreOptions {
   readonly environment: Environment["Service"];
   readonly files: Bucket;
   readonly limiter: RateLimit;
+  readonly images: Pick<ImagesBinding, "input">;
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
 }
@@ -209,6 +233,7 @@ export function coreServices({
   environment,
   files,
   limiter,
+  images: imagesBinding,
   secrets,
   site,
 }: CoreOptions) {
@@ -222,7 +247,9 @@ export function coreServices({
         : Effect.fail(new SiteError({ message: `The site has no ${handler} handler.` })),
     event: (handler, payload, key) =>
       handlers.has(handler)
-        ? Effect.map(siteJobs.save(siteEvent(handler), payload, key), (statement) => [statement])
+        ? Effect.map(siteJobs.save(siteEvent(handler), payload, { key }), (statement) => [
+            statement,
+          ])
         : Effect.succeed([]),
   };
   return (module: string): Context.Context<CoreServices> =>
@@ -230,8 +257,10 @@ export function coreServices({
       Context.add(Environment, environment),
       Context.add(Site, siteService),
       Context.add(Files, moduleFiles(files, module)),
+      Context.add(Images, images(imagesBinding)),
       Context.add(Limiter, moduleLimiter(limiter, environment.id, module)),
       Context.add(Secrets, moduleSecrets(secrets, module, environment.mode)),
+      Context.add(Staff, moduleStaff(module)),
       Context.add(Jobs, jobs.forModule(module)),
     );
 }
@@ -240,6 +269,8 @@ export function coreServices({
 export interface Arrival {
   readonly waitUntil: (work: Promise<unknown>) => void;
   readonly callSite: Invocation["Service"]["callSite"];
+  /** Only a host that keeps staff accounts can answer. */
+  readonly allows?: Invocation["Service"]["allows"];
   readonly credentials?: Credentials | undefined;
   readonly staff?: StaffMember | null;
 }
@@ -254,7 +285,7 @@ export const arrive = <A, E>(
   effect: Effect.Effect<A, E, InvocationServices>,
   database: Database["Service"],
   services: Context.Context<never>,
-  { waitUntil, callSite: call, credentials = {}, staff = null }: Arrival,
+  { waitUntil, callSite: call, allows = null, credentials = {}, staff = null }: Arrival,
 ): Effect.Effect<A, E> =>
   Effect.gen(function* () {
     const { cookie, guest, address } = credentials;
@@ -281,7 +312,7 @@ export const arrive = <A, E>(
     };
     return yield* effect.pipe(
       Effect.provideService(Caller, caller),
-      Effect.provideService(Invocation, { callSite: call, after }),
+      Effect.provideService(Invocation, { callSite: call, allows, after }),
       Effect.ensuring(Effect.sync(() => waitUntil(Effect.runPromise(finish)))),
     );
   });

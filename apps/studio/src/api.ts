@@ -52,7 +52,7 @@ export const retentionQuery = (form: string) =>
 
 export const contentQuery = queryOptions({
   queryKey: ["content"],
-  queryFn: () => api.content.config(),
+  queryFn: () => api.content("config", null),
   // Collections only change with a release, which also replaces Studio's page.
   staleTime: Infinity,
 });

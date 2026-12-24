@@ -2,14 +2,14 @@
 
 `@repo/jobs` sends jobs to Cloudflare Queues for the Runtime and any managed host. Module authors use the `Jobs` service from `@pakshi/runtime` instead. [Jobs and workflows](../../docs/architecture/execution.mdx) describes the behaviour they can rely on.
 
-| Function                                                                 | Use                                                                                                                                      |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `makeJobs({ database, queue, environment, schedules })`                  | Create the jobs of one environment. `automatic: false` leaves a schedule for staff to run by hand, as in most previews.                  |
-| `forModule(name)`                                                        | The `Jobs` service for one module. `send` goes straight to the queue. `save` returns a statement for the caller's batch.                 |
-| `tick()`                                                                 | Run every minute. It saves the schedules that are due, sends any saved job the queue never received, and deletes failures after 30 days. |
-| `deliver(job, handle)`                                                   | Run one message. `false` asks the queue to try again.                                                                                    |
-| `report(before)`, `retry(id)`, `dismiss(id)`, `runNow(module, name, id)` | Read failures and schedules, run them by hand, and delete a failure.                                                                     |
-| `consumeJobs(batch, run)`                                                | Acknowledge or retry each message in a Worker's `queue` handler.                                                                         |
+| Function                                                                 | Use                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `makeJobs({ database, queue, environment, schedules })`                  | Create the jobs of one environment. `automatic: false` leaves a schedule for staff to run by hand, as in most previews.                                                                               |
+| `forModule(name)`                                                        | The `Jobs` service for one module. `send` goes straight to the queue. `save` returns a statement for the caller's batch, and takes a later time in `at` and a `key` for work that may be saved again. |
+| `tick()`                                                                 | Run every minute. It saves the schedules that are due, sends any saved job the queue never received, and deletes failures after 30 days.                                                              |
+| `deliver(job, handle)`                                                   | Run one message. `false` asks the queue to try again.                                                                                                                                                 |
+| `report(before)`, `retry(id)`, `dismiss(id)`, `runNow(module, name, id)` | Read failures and schedules, run them by hand, and delete a failure.                                                                                                                                  |
+| `consumeJobs(batch, run)`                                                | Acknowledge or retry each message in a Worker's `queue` handler.                                                                                                                                      |
 
 ## Set up the queues
 

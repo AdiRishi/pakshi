@@ -56,6 +56,7 @@ export function LibraryPage() {
                 </ChooseFiles>
               )}
             </div>
+            {canManage && <p className="text-muted -mt-2 text-right">{t("images.formats")}</p>}
             <div className="flex flex-wrap gap-2">
               <div className="min-w-0 flex-1 basis-56">
                 <SearchBox

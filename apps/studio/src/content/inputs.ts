@@ -4,6 +4,7 @@ import { z } from "zod/mini";
 import { moneyInput, parseMoney } from "../money.ts";
 import { isBlankDocument, RichText } from "./document.ts";
 
+/** The key is the block's ID, by which the site recognises a block that was moved or edited. */
 export type Block =
   | { key: string; type: string; known: true; data: Inputs }
   /** The site no longer declares this block type, so Studio keeps its data untouched. */
@@ -61,7 +62,10 @@ const Ids = z.catch(
   [],
 );
 const Group = z.catch(z.record(z.string(), z.json()), {});
-const Blocks = z.catch(z.array(z.object({ type: z.string(), data: Group })), []);
+const Blocks = z.catch(
+  z.array(z.object({ id: z.optional(z.string()), type: z.string(), data: Group })),
+  [],
+);
 
 function decodeRichText(value: Value | undefined): InputValues["richText"] {
   if (value === undefined || value === null) return {};
@@ -104,9 +108,9 @@ function decodeInput(field: Field, value: Value | undefined): Input {
       return {
         type: field.type,
         field,
-        value: Blocks.parse(value).map(({ type, data }) => {
+        value: Blocks.parse(value).map(({ id, type, data }) => {
           const fields = Object.hasOwn(field.blocks, type) ? field.blocks[type] : undefined;
-          const key = crypto.randomUUID();
+          const key = id ?? crypto.randomUUID();
           return fields
             ? { key, type, known: true, data: decode(fields, data) }
             : { key, type, known: false, data };
@@ -168,7 +172,7 @@ export function isBlank(input: Input): boolean {
   }
 }
 
-function encodeInput(input: Input): Value | undefined {
+function encodeInput(input: Input, withIds: boolean): Value | undefined {
   if (input.type === "boolean") return input.value;
   if (isBlank(input)) return undefined;
   switch (input.type) {
@@ -183,38 +187,43 @@ function encodeInput(input: Input): Value | undefined {
     case "reference":
       return input.field.many ? input.value : input.value[0];
     case "group":
-      return encode(input.value);
+      return encode(input.value, withIds);
     case "blocks":
       return input.value.map((block) => ({
+        ...(withIds && { id: block.key }),
         type: block.type,
-        data: block.known ? encode(block.data) : block.data,
+        data: block.known ? encode(block.data, withIds) : block.data,
       }));
     default:
       return input.value;
   }
 }
 
+/** What staff can change. The site refuses a value for a field that only its own code sets. */
+export const editable = (inputs: Inputs): Inputs =>
+  Object.fromEntries(Object.entries(inputs).filter(([, { field }]) => !field.readOnly));
+
 /** Leaves blank fields out, so an untouched field and a cleared one are the same. */
-export function encode(inputs: Inputs): Values {
+export function encode(inputs: Inputs, withIds = true): Values {
   const values: Record<string, Value> = {};
   for (const [name, input] of Object.entries(inputs)) {
-    const value = encodeInput(input);
+    const value = encodeInput(input, withIds);
     if (value !== undefined) values[name] = value;
   }
   return values;
 }
 
 export function sameInput(a: Input | undefined, b: Input | undefined) {
-  return JSON.stringify(a && encodeInput(a)) === JSON.stringify(b && encodeInput(b));
+  return JSON.stringify(a && encodeInput(a, false)) === JSON.stringify(b && encodeInput(b, false));
 }
 
 export function sameInputs(a: Inputs, b: Inputs) {
-  return JSON.stringify(encode(a)) === JSON.stringify(encode(b));
+  return JSON.stringify(encode(a, false)) === JSON.stringify(encode(b, false));
 }
 
 /** Copies a value under fresh block keys, so two languages never share an identity. */
 export function copyInput(input: Input): Input {
-  return decodeInput(input.field, encodeInput(input));
+  return decodeInput(input.field, encodeInput(input, false));
 }
 
 export function blankInputs(fields: Fields) {
@@ -240,11 +249,12 @@ export type Problem =
   | "unique"
   | "reference"
   | "media"
+  | "readOnly"
   | "other";
 export type Problems = ReadonlyMap<string, Problem>;
 
 const Rejection = z.catch(
-  z.enum(["required", "invalid", "unique", "reference", "media", "other"]),
+  z.enum(["required", "invalid", "unique", "reference", "media", "readOnly", "other"]),
   "other",
 );
 
@@ -261,7 +271,7 @@ export function findProblems(inputs: Inputs, goingLive: boolean) {
       const path = prefix + name;
       const blank = isBlank(input);
       if (goingLive && blank && input.field.required && input.type !== "boolean") {
-        problems.set(path, "required");
+        problems.set(path, input.field.readOnly ? "readOnly" : "required");
         continue;
       }
       if (

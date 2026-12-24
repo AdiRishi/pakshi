@@ -34,6 +34,12 @@ An early design had site authors declare their permission rules, and Pakshi enfo
 
 Pakshi protects its own infrastructure and the guarantees of its own modules. The site is responsible for its business rules.
 
+## Only staff publish content
+
+A person reviews an entry before visitors see it. Site code can prepare drafts, for an import or to fill a new field. It cannot publish or withdraw an entry, or delete one that staff have scheduled.
+
+The cost is that staff publish each entry of a large import in Studio, one at a time.
+
 ## Use D1, with one database for each environment
 
 Each environment gets its own D1 database by default. Separate databases isolate schema changes and let each site upgrade independently. The publisher must bind the database to the correct Runtime. On managed hosting, the [SDK gateway](/operations/hosting#verify-the-runtime-connection) must route each site to that Runtime. An operator can choose Postgres for a site that needs it.

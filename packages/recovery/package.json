@@ -15,11 +15,14 @@
     "@repo/diagnostics": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
-    "@repo/schema-plan": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@pakshi/payments-runtime": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/store-fixture": "workspace:*",
     "@repo/test-payments": "workspace:*",
     "@repo/typescript-config": "workspace:*",

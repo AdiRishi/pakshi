@@ -6,14 +6,17 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "compile": "tsc"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "compile": "tsc",
+    "test": "node --test tests/**/*.test.ts"
   },
   "dependencies": {
     "image-size": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "sharp": "catalog:",
     "typescript": "catalog:"
   }
 }

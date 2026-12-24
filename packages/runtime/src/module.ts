@@ -7,14 +7,25 @@ import type * as Scope from "effect/Scope";
 
 import type { Database } from "./database.js";
 import type { Files } from "./files.js";
+import type { Images } from "./images.js";
 import type { JobHandler, Jobs, Schedule } from "./jobs.js";
 import type { Limiter } from "./limiter.js";
 import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
 import type { Secrets } from "./secrets.js";
 import type { Environment, Site } from "./site.js";
+import type { Staff } from "./staff.js";
 
 /** Available to every module. */
-export type CoreServices = Database | Files | Jobs | Limiter | Secrets | Site | Environment;
+export type CoreServices =
+  | Database
+  | Files
+  | Images
+  | Jobs
+  | Limiter
+  | Secrets
+  | Site
+  | Staff
+  | Environment;
 
 /** Stops a release before it goes live. Name the setting or field and how to fix it. */
 export class InvalidRelease extends Schema.TaggedError<
@@ -42,15 +53,23 @@ export interface ModuleHandlers<Permission extends string = string> {
    * The Runtime installs every module's migrations, then runs every check, and only then
    * applies the changes the checks returned. `hides` is true
    * when stored data may disappear from view, because this release has run here before.
+   * `live` holds the module's options in the release that visitors see now, if there is one.
    */
   readonly prepare?: (release: {
     readonly hides: boolean;
+    readonly live: JsonObject | undefined;
   }) => Effect.Effect<Effect.Effect<void, Error>, Error>;
 }
 
 type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Identifier<
   Needs[number]
 >;
+
+interface PermissionOptions {
+  readonly label: string;
+  /** Permissions of other modules that this work needs, such as "media.browse". */
+  readonly includes?: readonly string[];
+}
 
 interface ModuleDefinition<
   Options,
@@ -66,7 +85,7 @@ interface ModuleDefinition<
   readonly needs?: Needs;
   /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
   readonly provides?: Offers;
-  readonly permissions?: Readonly<Record<Permission, { readonly label: string }>>;
+  readonly permissions?: Readonly<Record<Permission, PermissionOptions>>;
   /** The first entry is migration 1. Append new ones and never edit an installed one. */
   readonly migrations?: readonly (readonly [string, ...string[]])[];
   /**
@@ -116,7 +135,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly name: string;
   readonly needs: readonly string[];
   readonly provides: readonly string[];
-  readonly permissions: Readonly<Record<string, { readonly label: string }>>;
+  readonly permissions: Readonly<Record<string, PermissionOptions>>;
   readonly migrations: readonly (readonly [string, ...string[]])[];
   readonly requiredFiles: string | null;
   readonly configure: (

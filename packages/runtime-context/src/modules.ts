@@ -5,11 +5,12 @@ import {
   type RuntimeModule,
   tablePrefix,
 } from "@pakshi/runtime";
-import { MigrationError, prepareMigrations } from "@repo/migrations";
 import { settingPrefix, type JsonObject } from "@repo/protocol";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
+
+import { MigrationError, prepareMigrations } from "./migrations.ts";
 
 /** A module this release uses, with the site's settings for it. */
 export interface ModuleEntry {
@@ -133,11 +134,17 @@ const fileQueries = Effect.fnUntraced(function* (d1: D1Database, modules: Loaded
   return changes;
 });
 
+export interface PreparedRelease {
+  readonly hides: boolean;
+  /** A module's options in the release that visitors see now. */
+  readonly live?: (module: string) => JsonObject | undefined;
+}
+
 /** Installs migrations, checks every module against the stored data, then applies its changes. */
 export const prepareModules = Effect.fnUntraced(function* (
   d1: D1Database,
   modules: LoadedModules,
-  release: { readonly hides: boolean },
+  { hides, live }: PreparedRelease,
 ) {
   const migrate = (run: () => Promise<void>) =>
     Effect.tryPromise({
@@ -157,8 +164,8 @@ export const prepareModules = Effect.fnUntraced(function* (
   });
   yield* migrate(() => apply());
   const changes: Effect.Effect<void, Error>[] = [];
-  for (const { handlers } of modules.values())
-    if (handlers.prepare) changes.push(yield* handlers.prepare(release));
+  for (const [name, { handlers }] of modules)
+    if (handlers.prepare) changes.push(yield* handlers.prepare({ hides, live: live?.(name) }));
   const queries = yield* fileQueries(d1, modules);
   for (const change of changes) yield* change;
   yield* Effect.promise(() => d1.batch(queries));

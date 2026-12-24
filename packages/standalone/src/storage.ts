@@ -15,7 +15,7 @@ export async function verifiedStorage(
 ) {
   const { name, accountId, runtime, database, owner } = state;
   if (!runtime?.id || !database) throw new Error("Confirm the standalone Runtime first.");
-  const storage = await host.installedStorage({ name, accountId, stateDirectory }, config);
+  const storage = await host.installedStorage({ name, accountId, stateDirectory });
   if (database.databaseId !== storage.databaseId)
     throw new Error("The deployment database differs from the provisioned database.");
   const worker = name + "-runtime";

@@ -100,7 +100,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       }
       const address = photoAddress.safeParse(url.pathname.slice(photoPath.length).split("/"));
       if (!address.success) return new Response(null, { status: 404 });
-      return createClient(config, env.PAKSHI).media.read(...address.data);
+      return createClient(config, env.PAKSHI).media.read(...address.data, request);
     }
 
     // Local sites share a hostname, and browser cookies ignore ports.
