@@ -247,9 +247,18 @@ export async function basket(checkout: Checkout, recipientId: string, credit = 3
   const market = { market: "uk", currency: "GBP" };
   const active = { revision: null, active: true };
   const productId = "harbour";
-  const map = { ...active, id: "map", productId, title: "Printed map", idempotencyKey: "map" };
+  const taxClass = "standard";
+  const map = {
+    ...active,
+    taxClass,
+    id: "map",
+    productId,
+    title: "Printed map",
+    idempotencyKey: "map",
+  };
   const audio = {
     ...active,
+    taxClass,
     id: "audio",
     productId,
     title: "Audio guide",
@@ -282,7 +291,7 @@ export async function basket(checkout: Checkout, recipientId: string, credit = 3
     staff.saveTax({
       ...market,
       country: "GB",
-      rateBps: 0,
+      rates: { standard: 0 },
       mode: "inclusive",
       taxShipping: false,
       revision: null,

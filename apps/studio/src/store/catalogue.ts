@@ -9,6 +9,7 @@ import type {
 import { displayName } from "../format.ts";
 
 export const maxName = 256;
+export const standardTax = "standard";
 
 export interface Region {
   market: string;
@@ -58,6 +59,15 @@ export function mainRegion(overview: Overview) {
   return regionsOf(overview).toSorted((left, right) => pricesIn(right) - pricesIn(left))[0];
 }
 
+/** Every class that a tax rule or a variant already uses. */
+export function taxClasses({ taxes, variants }: Overview) {
+  const used = [
+    ...taxes.flatMap(({ rates }) => Object.keys(rates)),
+    ...variants.map(({ taxClass }) => taxClass),
+  ];
+  return [...new Set([standardTax, ...used])];
+}
+
 export function stockOf({ stock }: Overview, variantId: string): Stock | undefined {
   return stock.find((item) => item.variantId === variantId);
 }
@@ -76,7 +86,8 @@ export function variantState(overview: Overview, variant: Variant, region: Regio
   const price = priceOf(overview, variant.id, region);
   if (!price) return "unpriced";
   if (!price.active) return "hidden";
-  if (!overview.taxes.some((rule) => sameRegion(rule, region))) return "untaxed";
+  const tax = overview.taxes.find((rule) => sameRegion(rule, region));
+  if (tax?.rates[variant.taxClass] === undefined) return "untaxed";
   const stocked = variant.fulfilment.kind === "access" || stockOf(overview, variant.id)?.available;
   return stocked ? "onSale" : "soldOut";
 }

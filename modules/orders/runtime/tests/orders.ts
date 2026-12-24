@@ -12,6 +12,8 @@ declare global {
   }
 }
 
+const plain = { discount: 0, discountLabel: null, promotion: 0, rateBps: 0, tax: 0 };
+
 export const map: Orders.PaidOrder = {
   buyer: "guest:harbour",
   checkoutId: "checkout-1",
@@ -21,12 +23,23 @@ export const map: Orders.PaidOrder = {
   terms: {
     reference: "printed-map",
     lines: [
-      { variantId: "map", kind: "physical", title: "Printed map", unitPrice: 800, quantity: 1 },
+      {
+        ...plain,
+        variantId: "map",
+        kind: "physical",
+        title: "Printed map",
+        unitPrice: 800,
+        quantity: 1,
+        rateBps: 1429,
+        tax: 100,
+        total: 800,
+      },
     ],
     delivery: { kind: "collection", label: "Clock tower" },
     subtotal: 800,
     discount: 0,
     shipping: 0,
+    shippingTax: 0,
     tax: 100,
     taxMode: "inclusive",
     giftCard: 0,
@@ -42,8 +55,18 @@ export const parcel: Orders.PaidOrder = {
   terms: {
     reference: "quote-7",
     lines: [
-      { variantId: "audio", kind: "access", title: "Harbour Loop", quantity: 1, unitPrice: 800 },
       {
+        ...plain,
+        variantId: "audio",
+        kind: "access",
+        title: "Harbour Loop",
+        quantity: 1,
+        unitPrice: 800,
+        tax: 80,
+        total: 880,
+      },
+      {
+        ...plain,
         variantId: "map",
         kind: "physical",
         title: "Printed map",
@@ -51,8 +74,19 @@ export const parcel: Orders.PaidOrder = {
         unitPrice: 800,
         discount: 200,
         discountLabel: "Pair",
+        promotion: 1,
+        tax: 140,
+        total: 1539,
       },
-      { variantId: "guide", kind: "physical", title: "Guidebook", quantity: 1, unitPrice: 400 },
+      {
+        ...plain,
+        variantId: "guide",
+        kind: "physical",
+        title: "Guidebook",
+        quantity: 1,
+        unitPrice: 400,
+        total: 400,
+      },
     ],
     delivery: {
       kind: "shipping",
@@ -66,8 +100,9 @@ export const parcel: Orders.PaidOrder = {
       },
     },
     subtotal: 2800,
-    discount: 200,
-    shipping: 300,
+    discount: 201,
+    shipping: 301,
+    shippingTax: 30,
     tax: 250,
     taxMode: "exclusive",
     giftCard: 300,

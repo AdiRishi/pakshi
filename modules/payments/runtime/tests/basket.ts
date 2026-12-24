@@ -55,6 +55,7 @@ export const stockShop = Effect.fnUntraced(function* (checkout: Checkout, credit
         title,
         productId: id,
         fulfilment,
+        taxClass: "standard",
         active: true,
       }),
     );
@@ -82,7 +83,7 @@ export const stockShop = Effect.fnUntraced(function* (checkout: Checkout, credit
       ...market,
       country: "GB",
       mode: "exclusive",
-      rateBps: 1000,
+      rates: { standard: 1000 },
       taxShipping: false,
     }),
   );

@@ -39,8 +39,15 @@ export const OrderLine = Schema.Struct({
   productId: Schema.optionalKey(name),
   variantTitle: Schema.optionalKey(name),
   unitPrice: positive,
-  discount: Schema.optionalKey(Schema.Natural),
-  discountLabel: Schema.optionalKey(Schema.NullOr(name)),
+  discount: Schema.Natural,
+  discountLabel: Schema.NullOr(name),
+  /** This line's share of the promotion code. */
+  promotion: Schema.Natural,
+  rateBps: Schema.Natural,
+  /** Part of `total`, whether the price included it or checkout added it. */
+  tax: Schema.Natural,
+  /** What the buyer paid for the line, after discounts and with tax. */
+  total: Schema.Natural,
 });
 export type OrderLine = typeof OrderLine.Type;
 
@@ -51,6 +58,8 @@ export const OrderTerms = Schema.Struct({
   subtotal: Schema.Natural,
   discount: Schema.Natural,
   shipping: Schema.Natural,
+  shippingTax: Schema.Natural,
+  /** The tax on every line and on the delivery fee. */
   tax: Schema.Natural,
   taxMode: Schema.Literals(["inclusive", "exclusive"]),
   giftCard: Schema.Natural,
@@ -98,13 +107,18 @@ export type Order = typeof Order.Type;
 export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: Schema.Natural });
 export type RefundEvidence = typeof RefundEvidence.Type;
 
-export const StaffOrder = Schema.Struct({
+export const SavedOrder = Schema.Struct({
   ...Order.fields,
   buyer: identifier,
   paymentId: identifier,
   revision: uuid,
   refunds: Schema.Array(RefundEvidence),
   stockPending: Schema.Boolean,
+});
+export const StaffOrder = Schema.Struct({
+  ...SavedOrder.fields,
+  /** What the buyer paid for the goods that came back, with tax and without postage. */
+  returnedValue: Schema.Natural,
 });
 export type StaffOrder = typeof StaffOrder.Type;
 

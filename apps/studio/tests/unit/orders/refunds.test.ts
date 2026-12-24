@@ -1,7 +1,7 @@
 import type { RefundHistory } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { saleTotals } from "../../../src/orders/refunds.ts";
+import { saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
 
 const balance: RefundHistory = {
   applying: false,
@@ -124,4 +124,67 @@ it("shows gift credit as returning only after a zero-due reversal and as returne
     giftPending: false,
     giftReturned: 1300,
   });
+});
+
+const priced = { discount: 0, discountLabel: null, promotion: 0, rateBps: 0, tax: 0 };
+const maps = {
+  ...priced,
+  kind: "physical",
+  variantId: "map",
+  title: "Map",
+  quantity: 2,
+  unitPrice: 550,
+  total: 1100,
+} as const;
+const recording = {
+  ...priced,
+  kind: "access",
+  variantId: "audio",
+  title: "Audio",
+  quantity: 1,
+  unitPrice: 1100,
+  total: 1100,
+} as const;
+
+/** Two £5.50 maps, an £11 recording and £3.20 postage. */
+const order = {
+  amount: 2520,
+  refunded: 0,
+  refunds: [],
+  giftReturned: 0,
+  balance,
+  returned: [{ variantId: "map", quantity: 1 }],
+  returnedValue: 550,
+  terms: {
+    reference: "quote",
+    lines: [maps, recording],
+    delivery: { kind: "collection", label: "Clock tower" },
+    subtotal: 2200,
+    discount: 0,
+    shipping: 320,
+    shippingTax: 0,
+    tax: 0,
+    taxMode: "inclusive",
+    giftCard: 0,
+  },
+} satisfies Parameters<typeof suggestedRefund>[0];
+
+it("suggests what the returned goods cost, less what staff already refunded", () => {
+  expect(suggestedRefund(order)).toBe(550);
+  expect(suggestedRefund({ ...order, balance: { ...balance, refunded: 250 } })).toBe(300);
+  expect(suggestedRefund({ ...order, returned: [], returnedValue: 0 })).toBe(2520);
+});
+
+it("suggests nothing when it would reverse goods the customer kept", () => {
+  const giftCard = { ...order, amount: 520, terms: { ...order.terms, giftCard: 2000 } };
+  expect(suggestedRefund(giftCard)).toBeUndefined();
+  expect(suggestedRefund({ ...order, balance: { ...balance, refunded: 550 } })).toBeUndefined();
+});
+
+it("suggests the rest of the charge once everything in the order came back", () => {
+  const terms = { ...order.terms, giftCard: 900, lines: [maps] };
+  const returned = [{ variantId: "map", quantity: 2 }];
+  expect(suggestedRefund({ ...order, amount: 520, terms, returned, returnedValue: 1100 })).toBe(
+    520,
+  );
 });

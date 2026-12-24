@@ -38,6 +38,7 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     productId: "map",
     title: "Folded",
     fulfilment: { kind: "physical" },
+    taxClass: "standard",
     active: true,
     revision: null,
     idempotencyKey: "variant",
@@ -47,7 +48,7 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     ...market,
     country: "GB",
     mode: "inclusive",
-    rateBps: 2000,
+    rates: { standard: 2000 },
     taxShipping: false,
     idempotencyKey: "tax",
   });
@@ -74,7 +75,7 @@ it("saves a regional offer and stock, preserving the original revision on a retr
     products: [{ id: "map", title: "Harbour trail" }],
     variants: [{ id: variantId, productId: "map" }],
     prices: [{ variantId, amount: 800, currency: "GBP" }],
-    taxes: [{ market: "uk", rateBps: 2000 }],
+    taxes: [{ market: "uk", rates: { standard: 2000 } }],
     shipping: [{ label: "First class", amount: 250, freeAbove: 2000 }],
     stock: [{ variantId, available: 20 }],
   });

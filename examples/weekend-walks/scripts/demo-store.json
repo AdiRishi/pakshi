@@ -35,7 +35,8 @@
       "active": true,
       "fulfilment": {
         "kind": "physical"
-      }
+      },
+      "taxClass": "zero"
     },
     {
       "revision": null,
@@ -46,7 +47,8 @@
       "active": true,
       "fulfilment": {
         "kind": "physical"
-      }
+      },
+      "taxClass": "zero"
     },
     {
       "revision": null,
@@ -58,7 +60,8 @@
       "fulfilment": {
         "kind": "access",
         "resource": "harbour-loop"
-      }
+      },
+      "taxClass": "standard"
     },
     {
       "revision": null,
@@ -69,7 +72,8 @@
       "active": true,
       "fulfilment": {
         "kind": "physical"
-      }
+      },
+      "taxClass": "standard"
     }
   ],
   "prices": [
@@ -141,8 +145,11 @@
       "currency": "GBP",
       "country": "GB",
       "mode": "inclusive",
-      "rateBps": 2000,
-      "taxShipping": true
+      "taxShipping": true,
+      "rates": {
+        "standard": 2000,
+        "zero": 0
+      }
     }
   ],
   "delivery": [
