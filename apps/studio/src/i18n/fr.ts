@@ -1049,6 +1049,8 @@ export const fr: typeof en = {
       dispute: "Le prestataire ne répond plus au sujet d'un litige de {{amount}} depuis un jour",
       disputeHelp:
         "Cherchez le litige dans le tableau de bord du prestataire et indiquez comment il s'est terminé.",
+      noAccess:
+        "Demandez à une personne autorisée à rembourser les paiements de consulter le tableau de bord du prestataire.",
       record:
         "Votre adresse e-mail et l'heure sont conservées avec ce paiement. Cette action est définitive.",
       unpaid: {

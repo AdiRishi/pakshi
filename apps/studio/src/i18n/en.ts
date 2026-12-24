@@ -1020,6 +1020,7 @@ export const en = {
       refundHelp: "Look for the refund in the provider's dashboard and record what happened.",
       dispute: "The provider hasn't answered about a dispute over {{amount}} for a day",
       disputeHelp: "Look for the dispute in the provider's dashboard and record how it ended.",
+      noAccess: "Ask someone who can refund payments to look in the provider's dashboard.",
       record: "Your email address and the time are kept with this payment. You can't undo this.",
       unpaid: {
         action: "Nobody paid",

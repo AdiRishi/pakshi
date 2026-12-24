@@ -5,6 +5,7 @@ import { ArrowLeft, Banknote } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { can } from "../api.ts";
 import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
@@ -68,12 +69,13 @@ function Details({ payment }: { payment: StaffPayment }) {
     settled,
   } = payment;
   const clock = useClock();
+  const canRefund = can(session, "payments.refund");
   const canFindOrder = hasGoods && delivery === "done" && opens("/orders");
 
   return (
     <article>
       <SaleHeader title={t("payments.name", { id: shortId(checkoutId) })} createdAt={createdAt}>
-        {balance.nextKey && (
+        {canRefund && balance.nextKey && (
           <Button icon={<Banknote aria-hidden />} onClick={() => setRefunding(true)}>
             {t("orders.action.refund")}
           </Button>
