@@ -111,8 +111,11 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
   context.after(() => local.dispose());
 
   /** Answers a request to the control Worker before that does, or after it. */
-  let intercept: (path: string, send: () => Promise<Response>) => Promise<Response> = (_, send) =>
-    send();
+  let intercept: (
+    path: string,
+    send: () => Promise<Response>,
+    body: string,
+  ) => Promise<Response> = (_, send) => send();
   const send = globalThis.fetch;
   context.mock.method(globalThis, "fetch", (async (input, init) => {
     const request = new Request(input, init);
@@ -121,21 +124,22 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
     if (!control && !projects.some((project) => hostname(project) === host))
       return send(input, init);
     const { method } = request;
+    const body = method === "GET" ? "" : await request.text();
     const forward = async () => {
       const found = await local.getWorker(control ? "control" : "dispatcher");
       const answer = await found.fetch(
         new LocalRequest(href, {
           method,
           headers: [...request.headers],
-          body: method === "GET" ? null : await request.text(),
+          body: body || null,
         }),
       );
-      return new Response(await answer.arrayBuffer(), {
+      return new Response(answer.status === 204 ? null : await answer.arrayBuffer(), {
         status: answer.status,
         headers: [...answer.headers],
       });
     };
-    return control ? intercept(pathname, forward) : forward();
+    return control ? intercept(pathname, forward, body) : forward();
   }) satisfies typeof fetch);
 
   /** What the stack in `infra` tells the operator. */
@@ -178,6 +182,12 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
       .bind(project)
       .run();
 
+  function database(project: string, kind: "deploy" | "data") {
+    const name = `${siteId(installation, project)}-${kind}`;
+    const found = [...account.databases.values()].find((entry) => entry.name === name);
+    if (!found) throw new Error(`There is no ${name}.`);
+    return found.db;
+  }
   const uploaded = (project: string) =>
     [...account.scripts.keys()].filter((name) => name.startsWith(project + "-"));
   const visit = (project: string, path: string) => fetch(`https://${hostname(project)}${path}`);
@@ -199,13 +209,10 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
     },
     /** The names of the Workers that the project has now. */
     uploaded,
+    visit,
     /** The project's deployment record as it is in its database. */
-    record: (project: string) => {
-      const name = siteId(installation, project) + "-deploy";
-      const found = [...account.databases.values()].find((database) => database.name === name);
-      if (!found) throw new Error(`There is no ${name}.`);
-      return found.db;
-    },
+    record: (project: string) => database(project, "deploy"),
+    data: (project: string) => database(project, "data"),
     interrupt(answer: typeof intercept) {
       intercept = answer;
       return () => {

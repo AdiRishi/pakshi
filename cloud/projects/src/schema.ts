@@ -15,7 +15,10 @@ export async function initializeProjects(db: D1Database) {
     `CREATE TABLE IF NOT EXISTS cloud_project (
       project TEXT PRIMARY KEY,
       organization TEXT NOT NULL REFERENCES cloud_organization(id),
-      revision INTEGER NOT NULL DEFAULT 1
+      revision INTEGER NOT NULL DEFAULT 1,
+      deleted_at INTEGER,
+      deleted_by TEXT,
+      erased_at INTEGER
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS cloud_owner ON cloud_project(organization)",
     `CREATE TABLE IF NOT EXISTS cloud_domain (
@@ -48,7 +51,7 @@ export async function initializeProjects(db: D1Database) {
         CASE WHEN m.role IN ('owner', 'admin') THEN 'admin' ELSE g.role END AS role
       FROM cloud_project p JOIN cloud_member m USING (organization)
       LEFT JOIN cloud_grant g USING (project, organization, account)
-      WHERE m.role IN ('owner', 'admin') OR g.role IS NOT NULL`,
+      WHERE p.deleted_at IS NULL AND (m.role IN ('owner', 'admin') OR g.role IS NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS cloud_credential (
       id TEXT PRIMARY KEY,
       project TEXT NOT NULL REFERENCES cloud_project(project),

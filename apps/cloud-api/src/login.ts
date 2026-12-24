@@ -6,7 +6,7 @@ const permissions: Record<SessionScope, string> = {
   "source.write": "Upload source and builds",
   publish: "Publish to production",
   diagnose: "Look into problems of the live site, including enquiries and purchases",
-  manage: "Change project roles and domains, and download all of its data",
+  manage: "Change project roles and domains, download all of its data, and delete the project",
   staff: "Use my current Studio permissions",
   "organizations.manage": "Manage organization members and create organizations",
   "credentials.manage": "Issue and revoke CI credentials",

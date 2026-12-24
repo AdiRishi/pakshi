@@ -25,6 +25,7 @@ import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
 import { accounts } from "./accounts.ts";
+import { closing, requestDeletion } from "./deletion.ts";
 import { switchRoute } from "./releases.ts";
 
 /** How the Runtime reaches the live Site Worker. It finds the live release in its database. */
@@ -55,6 +56,8 @@ interface Bindings {
   RUNTIMES: RuntimeNamespace;
   /** Counts what each visitor tries before they have signed in. */
   LIMITER: RateLimit;
+  /** Runs the workflows of every project. */
+  WORKFLOWS: Pick<Workflow, "deleteBatch">;
   /** Runs the deployments. It has the Cloudflare token and trusts this Worker. */
   DEPLOYMENTS: Pick<Fetcher, "fetch">;
   VERSION: WorkerVersionMetadata;
@@ -201,8 +204,6 @@ async function reachRuntime(request: Request, env: Bindings, project: string, re
   return env.RUNTIMES.get(name).fetch(new Request(url, { method, body, headers }));
 }
 
-const deployments = (env: Bindings, project: string) => `${env.STAFF_ORIGIN}/${project}`;
-
 /** What the release service does for a project, each with the permission that it takes. */
 const services = [
   [/^POST deployments$/u, "publish"],
@@ -221,7 +222,7 @@ async function forward(request: Request, env: Bindings) {
   // The operator can let go of a domain when nobody of the project is left to do it.
   if (path !== "domains" || !isOperator(request, env.OPERATOR_TOKEN))
     await authorizeProject(request, env, project, scope);
-  const url = `${deployments(env, project)}/${path}${search}`;
+  const url = `${env.STAFF_ORIGIN}/${project}/${path}${search}`;
   const response = await env.DEPLOYMENTS.fetch(url, { method, body });
   if (path !== "backup/database") return response;
   // The CLI has the live build already, and this tells it whether the data is from the same one.
@@ -240,7 +241,7 @@ async function readLive(request: Request, env: Bindings) {
   const route = await readRoute(env.RELEASES, project);
   const deployment =
     detail === "status"
-      ? await (await env.DEPLOYMENTS.fetch(deployments(env, project))).json()
+      ? await (await env.DEPLOYMENTS.fetch(`${env.STAFF_ORIGIN}/${project}`)).json()
       : null;
   if (!route)
     return deployment
@@ -286,6 +287,8 @@ async function operate(
     return new Response(`Create ${project} with pakshi projects create first.`, { status: 404 });
   const { method } = request;
   const bucket = env.RELEASES;
+  const deletion = await closing(request, env, project, operation);
+  if (deletion) return deletion;
   if (operation === undefined && method === "GET") {
     const route = await readRoute(bucket, project);
     return Response.json({ hostname: siteHostname(env.SITE_ADDRESS, project), route });
@@ -344,7 +347,11 @@ async function handle(request: Request, env: Bindings) {
     }
     const response = await accounts(request, env, operator, (name) => readSiteAccess(env, name));
     return (
-      response ?? (await readLive(request, env)) ?? (await forward(request, env)) ?? notFound()
+      response ??
+      (await readLive(request, env)) ??
+      (await requestDeletion(request, env, operator)) ??
+      (await forward(request, env)) ??
+      notFound()
     );
   }
   if (resource !== "projects" || !projectSchema.safeParse(project).success) return notFound();

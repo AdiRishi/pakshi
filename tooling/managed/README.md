@@ -99,6 +99,16 @@ pnpm operator domain walks detach www.club.example
 
 If that's the main address of the site, choose the project's own address first, such as `pnpm operator domain walks main walks.sites.example`.
 
+## Delete an abandoned project
+
+A project's admins [delete it themselves](../../docs/operations/hosting.mdx#delete-a-project). If all of them are gone, you can do it. Deleting can't be undone. If you can still reach one of its people, [reset their password](#reset-a-studio-password) first, so that they can make a backup.
+
+```sh
+pnpm operator delete-project walks --confirm walks
+```
+
+Use the same command if a customer's deletion keeps failing. It shows you the error that the customer only sees as an ID. The release service also tries again by itself, at first after a minute and later once an hour.
+
 ## Uninstall
 
 This deletes every project for good. Tell the customers first, and [back up](../../docs/operations/recovery.mdx) what somebody still needs. `<installation>` stands for the `name` that the installation printed, such as `cloud-768727`.

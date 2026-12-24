@@ -43,6 +43,7 @@ export async function installed(workers: Partial<Bindings> = {}) {
     SITES: missing,
     RUNTIMES: missing,
     DEPLOYMENTS: { fetch: async () => Response.json(null) },
+    WORKFLOWS: { deleteBatch: async () => ({ deleted: [], errors: [] }) },
     ...workers,
   };
 

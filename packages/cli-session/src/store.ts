@@ -84,6 +84,12 @@ export async function linkProject(origin: string, project: string, cwd = process
   await write(join(directory(cwd, "projects", true), name), projectSchema.parse(project));
 }
 
+/** Forgets which project a folder belongs to, if it's this one. */
+export async function unlinkProject(origin: string, project: string, cwd = process.cwd()) {
+  const link = join(directory(cwd, "projects", false), key(origin));
+  if ((await read(link)) === project) await rm(link);
+}
+
 export async function saveSession(origin: string, token: string) {
   const dir = directory(homedir(), "cloud", true);
   await write(join(dir, key(origin)), token);

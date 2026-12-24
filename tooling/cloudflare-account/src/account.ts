@@ -169,7 +169,7 @@ export function cloudflareAccount(context: TestContext) {
     return success([{ success: true, results, meta: {} }]);
   }
 
-  async function serveBuckets(request: Request, path: string) {
+  async function serveBuckets(request: Request, path: string, search: URLSearchParams) {
     const [, name, part, ...key] = path.split("/");
     const details = (bucket: string) => ({
       name: bucket,
@@ -196,8 +196,15 @@ export function cloudflareAccount(context: TestContext) {
     if (part !== "objects") return success({ rules: [] });
     const object = key.join("/");
     if (!object) {
-      if (request.method === "DELETE") objects.clear();
-      return page([...objects.keys()].map((entry) => ({ key: entry })));
+      if (request.method === "DELETE")
+        for (const entry of Schema.decodeUnknownSync(Schema.Array(Schema.String))(
+          await request.json(),
+        ))
+          objects.delete(entry);
+      const listed = [...objects.keys()].filter((entry) =>
+        entry.startsWith(search.get("prefix") ?? ""),
+      );
+      return page(listed.map((entry) => ({ key: entry })));
     }
     if (request.method === "PUT") {
       objects.set(object, new Uint8Array(await request.arrayBuffer()));
@@ -403,6 +410,13 @@ export function cloudflareAccount(context: TestContext) {
     body: Body,
   ) {
     const [, , , name = "", part] = path.split("/");
+    const [tag] = search.get("tags")?.split(":") ?? [];
+    if (!name)
+      return page(
+        [...scripts].flatMap(([id, found]) =>
+          tag !== undefined && metadataOf(found)?.tags?.includes(tag) ? [{ id }] : [],
+        ),
+      );
     const script = scripts.get(name);
     if (!part && request.method === "GET")
       return script ? success({ script: { id: name, tag: script.id } }) : failure(404, 10007);

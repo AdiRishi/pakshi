@@ -177,6 +177,7 @@ export const cloud = Effect.gen(function* () {
       SITES: sites,
       RUNTIMES: runtimes,
       DEPLOYMENTS: deployments,
+      WORKFLOWS: Cloudflare.Workflow("DynamicWorkflow", { scriptName: workflows.workerName }),
       LIMITER: Cloudflare.Workers.RateLimit("LIMITER", rateLimit),
       VERSION: Cloudflare.Workers.VersionMetadata("VERSION"),
     },

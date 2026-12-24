@@ -25,6 +25,9 @@ export const addressesSchema = z.strictObject({
     .optional(),
 });
 
+/** What the deletion of a project ends with. */
+export const deletionSchema = z.strictObject({ project: z.string() });
+
 export const storedFilesSchema = z.array(
   z.strictObject({ key: z.string(), size: z.int().nonnegative() }),
 );

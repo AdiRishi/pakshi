@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-import { saveStaffHeader } from "@repo/cli-session";
+import { saveStaffHeader, unlinkProject } from "@repo/cli-session";
 import { maxBuild, tooLarge, type ReleaseCommand } from "@repo/cloud-contract";
 import { encodeBuild } from "@repo/release-format";
 import { deploymentRuntime, MissingModule, requireOwnModules } from "@repo/runtime-assembly";
@@ -14,7 +14,7 @@ import * as Option from "effect/Option";
 
 import { printProblems } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
-import { findSite, site, target, type CloudSite, type SiteFlags } from "./target.js";
+import { findSite, site, type CloudSite, type SiteFlags } from "./target.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
 const settings: Record<string, string> = {};
@@ -197,16 +197,33 @@ export const rollback = Command.make(
 export const destroy = Command.make(
   "destroy",
   {
-    ...target,
+    ...site,
     confirm: Flag.String("confirm").pipe(
-      Flag.withDescription("Repeat the site name to delete its content, records and uploads"),
+      Flag.withDefault(""),
+      Flag.withDescription(
+        "Repeat the name of the site or project to delete its content, records and uploads",
+      ),
     ),
   },
-  ({ confirm, ...site }) =>
+  ({ confirm, ...options }) =>
     Effect.tryPromise(async () => {
-      if (confirm !== site.name) throw new Error(`Pass --confirm ${site.name} to delete the site.`);
+      const found = await findSite(options);
+      const name = found.host === "cloud" ? found.project : found.name;
+      if (confirm !== name)
+        throw new Error(
+          `This deletes ${name} with all of its data for good. Back it up first with pakshi backup. Subscriptions and open payment pages go on at the payment provider. To delete it, pass --confirm ${name}.`,
+        );
+      if (found.host === "cloud") {
+        await found.client.destroy(name, console.error);
+        await unlinkProject(found.origin, name);
+        console.log(JSON.stringify({ project: name, status: "destroyed" }));
+        return;
+      }
+      const { accountId } = found;
       const { destroy } = await import("@repo/standalone");
-      await destroy(site);
-      console.log(JSON.stringify({ ...site, status: "destroyed" }));
+      await destroy({ accountId, name });
+      console.log(JSON.stringify({ accountId, name, status: "destroyed" }));
     }),
-).pipe(Command.withDescription("Delete a standalone site and all of its data"));
+).pipe(
+  Command.withDescription("Delete a site or a Pakshi Cloud project with all of its data, for good"),
+);
