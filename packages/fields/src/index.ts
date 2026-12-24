@@ -4,6 +4,7 @@ export {
   checkNames,
   hasMediaFields,
   isScalar,
+  shownFields,
   snakeCase,
   storageKey,
 } from "./names.ts";

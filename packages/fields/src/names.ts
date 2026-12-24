@@ -38,6 +38,10 @@ export function checkNames(names: readonly string[], path: string) {
   }
 }
 
+/** The fields that staff may see. */
+export const shownFields = (fields: Fields): Fields =>
+  Object.fromEntries(Object.entries(fields).filter(([, { internal }]) => !internal));
+
 /** A field with one plain value, which can be sorted, indexed and unique. */
 export function isScalar(field: Field) {
   switch (field.type) {
@@ -92,6 +96,11 @@ export function checkFields(fields: Fields, path: string, checks: Checks, nested
       throw new Error(`Only top-level fields can have storage keys. Check ${key}.`);
     if (nested && field.localized) throw new Error(`Localize the parent of ${key} instead.`);
     if (nested && field.readOnly) throw new Error(`Make the parent of ${key} read-only instead.`);
+    if (nested && field.internal) throw new Error(`Make the parent of ${key} internal instead.`);
+    if (field.internal && field.required && defaultOf(field) === undefined)
+      throw new Error(
+        `Give ${key} a default. Staff cannot fill in an internal field, so they could not add anything without one.`,
+      );
     if (field.unique && (nested || !isScalar(field)))
       throw new Error(`Only top-level scalar fields can be unique. Check ${key}.`);
     const preset = defaultOf(field);

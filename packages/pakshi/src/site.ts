@@ -255,7 +255,9 @@ type Valid<C extends AnyCollections> = {
           ? PublishedNames<C>
           : Name extends InternalNames<C>
             ? keyof C
-            : Exclude<keyof C, InternalNames<C>>;
+            : C[Name]["fields"][K] extends { internal: true }
+              ? keyof C
+              : Exclude<keyof C, InternalNames<C>>;
       };
     };
   };

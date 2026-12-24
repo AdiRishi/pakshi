@@ -75,6 +75,8 @@ export interface Layout {
    * have. Those fields can then be renamed with a key, or hidden by a rollback.
    */
   readonly keepsNested: boolean;
+  /** What else an author can do with a field that still has values, besides renaming it. */
+  readonly dropped?: string;
 }
 
 /** What decides whether a stored value still means the same. Labels and rules do not. */
@@ -331,8 +333,13 @@ export function refuse(message: string) {
   return new InvalidRelease({ message });
 }
 
-export const disappeared = (collection: string, name: string, total: number) =>
-  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name.split(".").at(-1)}" on the new one. Otherwise restore it.`;
+export const disappeared = (
+  collection: string,
+  name: string,
+  total: number,
+  otherwise = "Otherwise restore it.",
+) =>
+  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name.split(".").at(-1)}" on the new one. ${otherwise}`;
 
 export const collectionDisappeared = (collection: string, total: number) =>
   `The collection ${collection} disappeared. Records stored: ${total}. Restore the collection.`;
@@ -732,7 +739,10 @@ export const prepareSchema = Effect.fnUntraced(function* (
           reference && field.many
             ? yield* countStored(`${target.tableName}_${key}`, sql`1`)
             : yield* countStored(target.tableName, sql`${quoted(key)} IS NOT NULL`);
-        if (total) return yield* refuse(disappeared(collection, fieldOfKey(key, field), total));
+        if (total)
+          return yield* refuse(
+            disappeared(collection, fieldOfKey(key, field), total, layout.dropped),
+          );
       }
       for (const column of columns.values())
         if (!stored.has(column.key))

@@ -16,6 +16,7 @@ const options = {
   unique: flag,
   localized: flag,
   readOnly: flag,
+  internal: flag,
 };
 const plain = Schema.optionalKey(Schema.String);
 const amount = Schema.optionalKey(Schema.Finite);

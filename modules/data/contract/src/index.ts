@@ -236,7 +236,7 @@ function refuseInternal(
   collections: Data.DataOptions["collections"],
 ) {
   for (const [name, field] of Object.entries(fields))
-    if (field.type === "reference" && collections[field.collection]?.internal)
+    if (!field.internal && field.type === "reference" && collections[field.collection]?.internal)
       throw new Error(
         `Staff see ${path}.${name}, so it cannot point at ${field.collection}, which is internal. Let ${field.collection} point at the other record instead.`,
       );
@@ -266,6 +266,8 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
     for (const [action, { input = {} }] of Object.entries(actions)) {
       const path = `${collection}.actions.${action}`;
       checkFields(input, path, { collections: known });
+      const [hidden] = Object.entries(input).filter(([, field]) => field.internal);
+      if (hidden) throw new Error(`Staff fill in ${path}.${hidden[0]}, so it cannot be internal.`);
       refuseInternal(input, path, collections);
     }
     for (const [field, { type, localized }] of Object.entries(fields)) {

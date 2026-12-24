@@ -311,3 +311,31 @@ it("refuses a release in which staff would meet an internal collection", async (
     open({ appointments, bookedTimes: { ...bookedTimes, actions: { book } } }),
   ).rejects.toThrow("Staff cannot see bookedTimes, so remove its actions or internal: true.");
 });
+
+it("keeps an internal field to the site's code, and refuses one that staff would have to fill in", async () => {
+  const patient = { type: "text", required: true } as const;
+  const token = { type: "text", internal: true } as const;
+  const site = await open({ visits: { fields: { token, patient } } });
+  await site.save({
+    type: "create",
+    collection: "visits",
+    id: "one",
+    values: { patient: "Asha", token: "t-1" },
+  });
+  const { items } = await site.staff<RowPage>("visits.list", {});
+  expect(items).toEqual([expect.not.objectContaining({ token: "t-1" })]);
+  expect(await site.staff("visits.titles", { collection: "visits" })).toEqual([
+    { id: "one", title: "Asha" },
+  ]);
+  await expect(site.staff("visits.list", { where: { token: "t-1" } })).rejects.toThrow(
+    'cannot filter by "token"',
+  );
+  const update = { id: "one", version: items[0]?.version ?? "", changes: { token: "t-2" } };
+  expect(await site.staff("visits.update", update)).toMatchObject({ status: "invalid" });
+  expect(await site.invoke("get", { collection: "visits", id: "one" })).toMatchObject({
+    token: "t-1",
+  });
+  await expect(
+    open({ visits: { fields: { patient, token: { ...token, required: true } } } }),
+  ).rejects.toThrow("Give visits.token a default.");
+});

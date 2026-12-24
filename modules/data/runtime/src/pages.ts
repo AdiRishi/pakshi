@@ -20,6 +20,7 @@ import {
 import {
   isScalar,
   readableName,
+  shownFields,
   titleField,
   type Field,
   type Fields,
@@ -154,7 +155,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
   }
 
   function pageOf(collection: string, definition: DataCollection): StudioPage<"manage" | "delete"> {
-    const { fields } = definition;
+    const fields = shownFields(definition.fields);
     return page(collection, {
       label: labelOf(collection),
       permission: "manage",
