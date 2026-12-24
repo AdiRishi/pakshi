@@ -1399,6 +1399,12 @@ export const en = {
       more: "Show earlier problems",
     },
     workflows: {
+      delete: "Delete run",
+      deleteTitle: "Delete {{run}}?",
+      deleteHelp:
+        "This removes what the run was given, its decisions and its result. You can't undo this. The reference stays, so it can't start another run.",
+      deleteAction: "Delete permanently",
+      deleted: "Run deleted",
       list: "Workflow runs",
       show: "Show",
       all: "All",
@@ -1470,7 +1476,7 @@ export const en = {
         "What this run is about, such as a booking number. Each reference starts a workflow once.",
       referenceRequired: "Enter a reference.",
       startConflict:
-        "This reference already has a run with different details, or a new version of the site is being published. Check the list, then use another reference or try again in a minute.",
+        "This reference already has a run with different details or one that staff deleted, or a new version of the site is being published. Check the list, then use another reference or try again in a minute.",
       startMissing: "The current version of the site no longer has this workflow.",
       startRepeat: "You can press Start again with the same details. It won't start twice.",
       decide: "Send a decision",

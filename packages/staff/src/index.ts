@@ -462,6 +462,10 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
       get(id: string) {
         return request<WorkflowDetail>("workflows/" + segment(id));
       },
+      /** Deletes an ended run and everything it knows. Its reference cannot start another. */
+      async delete(id: string) {
+        await send("workflows/" + segment(id) + "/delete", "POST");
+      },
       /** A run accepts one payload for each event type. */
       signal(id: string, { type, payload }: WorkflowSignal) {
         return request<WorkflowReport>("workflows/" + segment(id) + "/signals", "POST", {

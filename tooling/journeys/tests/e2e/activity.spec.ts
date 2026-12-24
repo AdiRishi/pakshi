@@ -85,6 +85,19 @@ test("an owner runs a job and sees a decision through after lost replies", async
   await expect(dialog.getByLabel("Booking ID", { exact: true })).toHaveValue("");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
+  // A deleted run takes its details with it, but its reference stays used.
+  await page.getByRole("button", { name: "Delete run" }).click();
+  await confirm.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByText("Run deleted")).toBeVisible();
+  await expect(page.getByText("No workflow has run yet")).toBeVisible();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await dialog.getByLabel("Reference").fill("bay-1");
+  await dialog.getByLabel("Name", { exact: true }).fill("bookingId");
+  await dialog.getByLabel("Value").fill("bay-1");
+  await dialog.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("one that staff deleted");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
   // Emails that failed, one for each language, keep their text and addresses until staff act.
   await callStaff(run.staff, "email/setTestInbox", { available: false });
   await page.getByRole("link", { name: "Jobs", exact: true }).click();
@@ -103,6 +116,10 @@ test("an owner runs a job and sees a decision through after lost replies", async
     await page.getByRole("link", { name: "Jobs", exact: true }).click();
     await expect(dismiss).toHaveCount(2, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
+  // The count was read during the restart, and Studio asks again only once a minute.
+  await page.reload();
+  const jobs = page.getByRole("link", { name: /^Jobs/ });
+  await expect(jobs).toContainText("1 waiting");
   await dismiss.first().click();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(dismiss).toHaveCount(2);
@@ -112,5 +129,6 @@ test("an owner runs a job and sees a decision through after lost replies", async
     await expect(dismiss).toHaveCount(left);
   }
   await expect(page.getByText("Failed job deleted").first()).toBeVisible();
+  await expect(jobs).not.toContainText("waiting");
   await expect(page.getByText("No problems")).toBeVisible();
 });

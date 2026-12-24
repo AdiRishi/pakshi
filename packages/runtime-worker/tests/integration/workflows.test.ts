@@ -65,6 +65,9 @@ class Host implements ManagedWorkflowHost {
   async send(run: WorkflowRun, decision: WorkflowSignal) {
     this.decisions.set(run.id, decision);
   }
+  async delete(run: WorkflowRun) {
+    this.instances.delete(run.id);
+  }
 }
 
 const config = (season: string) => ({
@@ -186,6 +189,12 @@ it("limits starts and decisions to authorised staff and release selection to the
   });
   const changed = { ...signal, payload: { approved: false } };
   expect((await runtime.fetch(staff(path + "/signals", changed, member))).status).toBe(409);
+  expect((await runtime.fetch(staff(path + "/delete", null, reader))).status).toBe(403);
+  expect((await runtime.fetch(staff(path + "/delete", null, member))).status).toBe(204);
+  expect((await runtime.fetch(staff(path, undefined, member))).status).toBe(404);
+  const again = await runtime.fetch(staff("workflows", start, member));
+  expect(again.status).toBe(409);
+  expect(await again.text()).toContain("Staff deleted the run with this reference");
 });
 
 it("recovers an acknowledged start and staff signal on the retained revision during a drain", async () => {

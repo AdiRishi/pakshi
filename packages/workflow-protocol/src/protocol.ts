@@ -82,6 +82,8 @@ export interface WorkflowHost {
   create(run: WorkflowRun): Promise<void>;
   status(run: WorkflowRun): Promise<WorkflowProgress>;
   send(run: WorkflowRun, signal: WorkflowSignal): Promise<void>;
+  /** Deletes an ended run with its history. Does nothing if the host no longer has it. */
+  delete(run: WorkflowRun): Promise<void>;
 }
 
 export interface ManagedWorkflowHost extends WorkflowHost {

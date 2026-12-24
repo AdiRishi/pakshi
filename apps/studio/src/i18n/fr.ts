@@ -1436,6 +1436,12 @@ export const fr: typeof en = {
       more: "Afficher les problèmes précédents",
     },
     workflows: {
+      delete: "Supprimer l'exécution",
+      deleteTitle: "Supprimer {{run}} ?",
+      deleteHelp:
+        "Les données de départ, les décisions et le résultat sont supprimés définitivement. La référence est conservée et ne peut pas lancer une autre exécution.",
+      deleteAction: "Supprimer définitivement",
+      deleted: "Exécution supprimée",
       list: "Processus lancés",
       show: "Afficher",
       all: "Tous",
@@ -1508,7 +1514,7 @@ export const fr: typeof en = {
         "Ce que concerne ce processus, par exemple un numéro de réservation. Chaque référence lance un processus une seule fois.",
       referenceRequired: "Saisissez une référence.",
       startConflict:
-        "Cette référence existe déjà avec d'autres détails, ou une nouvelle version du site est en cours de publication. Vérifiez la liste, puis choisissez une autre référence ou réessayez dans une minute.",
+        "Cette référence existe déjà avec d'autres détails, son exécution a été supprimée, ou une nouvelle version du site est en cours de publication. Vérifiez la liste, puis choisissez une autre référence ou réessayez dans une minute.",
       startMissing: "La version actuelle du site ne contient plus ce processus.",
       startRepeat:
         "Vous pouvez appuyer à nouveau sur Lancer avec les mêmes détails. Le processus ne sera pas lancé deux fois.",

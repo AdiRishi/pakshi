@@ -205,6 +205,11 @@ it.each(["standalone", "managed"] as const)(
     await current.signal(next.id);
     await expect.poll(async () => (await current.inspect(next.id))?.status).toBe("complete");
     expect(await current.payment("bay-10")).toEqual({ cents: 1500, hours: 24, release: "summer" });
+
+    expect(await current.atCloudflare(next)).toBe("complete");
+    expect(await current.remove(next.id)).toBe(true);
+    expect(await current.inspect(next.id)).toBeNull();
+    expect(await current.atCloudflare(next)).toContain("instance.not_found");
   },
 );
 

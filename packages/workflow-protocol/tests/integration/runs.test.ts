@@ -41,6 +41,11 @@ class Engine implements WorkflowHost {
     return { status: this.statusAtHost };
   }
 
+  async delete(run: WorkflowRun) {
+    if (this.offline) throw new Error("Internal host details");
+    this.instances.delete(run.id);
+  }
+
   async send(run: WorkflowRun, event: WorkflowSignal) {
     if (!this.acceptingEvents) throw new Error("Signal unavailable");
     this.events.set(run.id, event);
@@ -291,4 +296,35 @@ it("gives a run the release that started it, whatever is live when it resumes", 
   assert(pin);
   await runs.workflowInvoke(pin, { module: "walks", operation: "decision", input: null });
   expect(connected).toEqual(["spring"]);
+});
+
+it("deletes what an ended run knows and keeps only its reference", async () => {
+  const host = new Engine();
+  const runs = await open(host);
+  await runs.activate([original]);
+  const { id } = await runs.start(booking);
+  await runs.signal(id, approval);
+  await expect(runs.remove(id)).rejects.toThrow(WorkflowConflict);
+  host.statusAtHost = "complete";
+  expect(await runs.inspect(id)).toMatchObject({ status: "complete" });
+
+  host.offline = true;
+  await expect(runs.remove(id)).rejects.toThrow("Internal host details");
+  expect(await runs.inspect(id)).toMatchObject({ status: "complete" });
+  host.offline = false;
+  expect(await runs.remove(id)).toBe(true);
+  expect(host.instances.size).toBe(0);
+  expect(await runs.inspect(id)).toBeNull();
+  expect(await runs.list()).toMatchObject({ workflows: [{ fields: null }], runs: [] });
+  expect(await runs.remove(id)).toBe(false);
+  const stored = await env.DB.batch(
+    ["workflow_runs", "workflow_signals", "workflow_outputs"].map((table) =>
+      env.DB.prepare(`SELECT * FROM ${table}`),
+    ),
+  );
+  const text = JSON.stringify(stored.map(({ results }) => results));
+  expect(text).toContain(booking.key);
+  expect(text).not.toContain("Bay");
+  expect(text).not.toContain("dec-8");
+  await expect(runs.start(booking)).rejects.toThrow("Staff deleted the run with this reference");
 });

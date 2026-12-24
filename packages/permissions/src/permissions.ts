@@ -54,7 +54,10 @@ const routes: [RegExp, Permission[]][] = [
   ],
   [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
-  [/^(?:POST \/workflows(?:\/[^/]+\/signals)?|GET \/workflows(?:\/[^/]+)?)$/, ["workflows.manage"]],
+  [
+    /^(?:POST \/workflows(?:\/[^/]+\/(?:signals|delete))?|GET \/workflows(?:\/[^/]+)?)$/,
+    ["workflows.manage"],
+  ],
 ];
 
 /** What a module declares. The Runtime checks the permission, because it knows the module. */

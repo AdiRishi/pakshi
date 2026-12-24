@@ -124,6 +124,8 @@ export function workflowService(
     const [, resource, id, action, extra] = pathname.split("/");
     if (resource !== "workflows" || !id || extra !== undefined) return notFound();
     if (method === "GET" && !action) return result(await runs.inspect(id));
+    if (method === "POST" && action === "delete")
+      return (await runs.remove(id)) ? new Response(null, { status: 204 }) : notFound();
     if (method === "POST" && action === "signals")
       return result(await runs.signal(id, await request.json()));
     return notFound();

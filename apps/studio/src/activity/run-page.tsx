@@ -13,6 +13,7 @@ import { useLocale } from "../i18n/index.ts";
 import { desktop } from "../inbox/inbox-data.ts";
 import { hasEnded, runQuery } from "./data.ts";
 import { DecisionDialog } from "./decision-dialog.tsx";
+import { DeleteRun } from "./delete-run.tsx";
 import { fieldLabel, plainResult } from "./details.ts";
 import { Fact, Technical } from "./technical.tsx";
 
@@ -112,6 +113,7 @@ function Run({ run }: { run: WorkflowDetail }) {
           )}
         </Technical>
       </div>
+      {ended && <DeleteRun run={run} />}
       {deciding && <DecisionDialog run={run} onClose={() => setDeciding(false)} />}
     </article>
   );
