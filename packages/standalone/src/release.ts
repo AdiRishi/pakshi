@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { probe, verifyAssets } from "@repo/deploy";
 import { releaseId as identify } from "@repo/module-plan";
-import type { ReleaseBuild } from "@repo/release-format";
+import { refuseExposedSettings, type ReleaseBuild } from "@repo/release-format";
 import { requiredWorkflows, type WorkflowRevision } from "@repo/workflow-protocol";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -271,9 +271,15 @@ const release = Effect.fnUntraced(function* (
     deployed.set(id, { config: release.config, name });
   }
   const mode = "mode" in change ? change.mode : (saved?.mode ?? "production");
-  const { providers, values } = yield* attempt(() =>
-    selectSettings(mode, saved?.values ?? {}, change.settings, [...deployed.values()]),
+  const { providers, own, values } = yield* attempt(() =>
+    selectSettings(mode, saved?.values ?? {}, change.settings, [...deployed.values()], {
+      build,
+      live,
+    }),
   );
+  // A build that was live before can't be edited any more, and may have to come back.
+  if (!releases.some(({ buildId, status }) => status === "live" && buildId === build.id))
+    yield* attempt(async () => refuseExposedSettings(build, own.site));
   const source = yield* attempt(() =>
     assemble(host, target, [...deployed.values()], modules, providers),
   );
@@ -374,6 +380,7 @@ const release = Effect.fnUntraced(function* (
     directory: session.directory,
     build,
     providers,
+    own,
     id: label,
     deployment,
     source,

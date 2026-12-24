@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 
 import { attempt } from "./attempt.ts";
 import type { Host } from "./host.ts";
+import type { OperatorSettings, OwnSettings } from "./settings.ts";
 import { buildsBucket, runtimeName } from "./target.ts";
 
 export interface EnvironmentRelease {
@@ -34,6 +35,7 @@ export interface EnvironmentRelease {
   readonly source: string;
   /** This release's configuration and that of each other one the Runtime still has to run. */
   readonly providers: ReturnType<typeof checkProviders>;
+  readonly own: OwnSettings;
   readonly workflows: {
     readonly pins: readonly WorkflowRevision[];
     readonly code: ReadonlyMap<string, Uint8Array>;
@@ -58,6 +60,8 @@ const uploads = {
 };
 const toJson = Schema.decodeUnknownSync(Schema.Json);
 const published = { enabled: true, previewsEnabled: false };
+const secrets = (settings: OperatorSettings) =>
+  Record.map(settings, (value) => Redacted.make(value));
 
 /** A Worker on this machine must keep the address that the Runtime was given. */
 function address(host: Host, origin: string) {
@@ -141,7 +145,7 @@ const runtimeWorker = Effect.fnUntraced(function* (release: EnvironmentRelease) 
       WORKFLOW_ENVIRONMENT: environment,
       WORKFLOW_REVISIONS: workflowRevisions(workflows.pins),
       ...(mode === "production" && { EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL") }),
-      ...Record.map(settings, (value) => Redacted.make(value)),
+      ...secrets(settings),
     },
   });
   yield* worker.bind("SITE", { bindings: [{ type: "service", name: "SITE", service: name }] });
@@ -169,6 +173,7 @@ const runtimeWorker = Effect.fnUntraced(function* (release: EnvironmentRelease) 
         // Alchemy registers a Workflow through a binding on the Worker that defines it.
         RUNS: Cloudflare.Workflows.Workflow("Runs-" + revision, { className: "SiteWorkflow" }),
         RUNTIME_VERSION: uploaded,
+        ...secrets(release.own.workflows),
       },
     });
     const { className, scriptName, workflowName } = env.RUNS;
@@ -229,6 +234,7 @@ export const environment = Effect.fnUntraced(function* (release: EnvironmentRele
       }),
       PAKSHI_BUILD_ID: build.id,
       PAKSHI_RELEASE: id,
+      ...secrets(release.own.site),
     },
   });
   yield* step("Confirm", steps.confirm)({ ...runtime, after: site.versionId });
