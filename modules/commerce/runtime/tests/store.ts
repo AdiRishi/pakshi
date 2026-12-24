@@ -342,7 +342,7 @@ export const tax = {
   rates: { standard: 0 },
   taxShipping: false,
 } satisfies Commerce.SaveTax;
-export const collection = {
+const collection = {
   ...create("pickup"),
   ...uk,
   id: "pickup",
@@ -377,19 +377,17 @@ export const setup = Effect.fnUntraced(function* () {
   const shop = commerce();
   const { staff } = shop;
   const productRevision = yield* saved(staff.saveProduct(product));
-  const variantRevision = yield* saved(staff.saveVariant(variant));
+  yield* saved(staff.saveVariant(variant));
   const priceRevision = yield* saved(staff.savePrice(price));
   const stockRevision = yield* saved(staff.adjustStock(stock));
   const taxRevision = yield* saved(staff.saveTax(tax));
-  const methodRevision = yield* saved(staff.saveShipping(collection));
+  yield* saved(staff.saveShipping(collection));
   return {
     ...shop,
     productRevision,
-    variantRevision,
     priceRevision,
     stockRevision,
     taxRevision,
-    methodRevision,
   };
 });
 
