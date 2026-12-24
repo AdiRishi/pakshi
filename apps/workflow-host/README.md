@@ -30,11 +30,11 @@ A `pending` start or `signal_pending` issue means D1 saved the work. Recovery ch
 
 ### Standalone
 
-Use the ordinary [standalone release commands](../../README.md). Grant the operator permission to manage Cloudflare Workflows and Workers. Upgrade a Runtime that predates workflow support before publishing the first workflow.
+Use the ordinary [standalone release commands](../../README.md#deploy-to-your-own-cloudflare-account). Grant the operator permission to manage Cloudflare Workflows and Workers.
 
-The CLI gives each revision its own private Worker. Its only binding calls `WorkflowOperations` on the installed Runtime. New bindings can change the Runtime version ID. The CLI reads the installed code and inherits the credentials and storage from that exact version. Only `pakshi upgrade` selects new Runtime code.
+The CLI gives each revision its own private Worker, which reaches the site's data through `WorkflowOperations` on the Runtime. A deployment keeps the Worker of every revision that the new release, the live release or an open run needs. It deletes the others.
 
-If activation loses its reply, retry the same release. The CLI checks the exact pending version before switching the site. While a site switch is unresolved, new starts return HTTP 409. Staff can still send decisions and retry existing keys. Use [standalone reconciliation](../../docs/operations/releases.mdx#recover-a-standalone-activation) for unresolved requests. A trusted operator can send `POST workflow-catalogue/recover` to run one recovery turn.
+If a deployment stops, run the same command again. While a site switch is unresolved, new starts return HTTP 409. Staff can still send decisions and retry existing keys. A trusted operator can send `POST workflow-catalogue/recover` to run one recovery turn.
 
 ### Managed
 

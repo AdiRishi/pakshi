@@ -9,9 +9,45 @@ The hostname selects the Site Worker. The host controls which Runtime that Worke
 
 ## Standalone hosting
 
-The CLI creates the Site Worker, Runtime, and database in the team's Cloudflare account. A private service binding connects the Workers. The staff API gets its own address, separate from the site. The first deployment installs both Workers. Later site releases keep the installed Runtime until the operator [upgrades it](/operations/releases#upgrade-the-standalone-runtime).
+The CLI creates the Site Worker, the Runtime, a database and private buckets in the team's Cloudflare account. A private service binding connects the Workers. The staff API gets its own address, separate from the site. Every deployment installs the Runtime that ships with the CLI, together with the build's modules.
 
-The CLI uses Alchemy to provision Cloudflare resources. Alchemy's shared state store can require an additional management Worker in the account. That record is only used during deployment. The site must keep serving visitors when Alchemy's store is unavailable, and it never needs Pakshi Cloud or Workers for Platforms.
+Every site has a queue for [background jobs](/architecture/execution#rules-for-running-deliveries). On the Free plan, Cloudflare [deletes a queued message after 24 hours](https://developers.cloudflare.com/queues/platform/pricing/). A job is lost if the Runtime can neither run it nor record its failure in that time, for example during a long database outage. On the Paid plan, the Runtime has about 50 hours.
+
+### What the CLI creates
+
+One Alchemy stack owns everything a site uses. A site name can have up to 53 characters. For a site named `walks`, look for these names in the Cloudflare dashboard.
+
+| Resource | Name | What it holds |
+| --- | --- | --- |
+| Worker | `walks` | The site. |
+| Worker | `walks-runtime` | The Runtime, Studio and the staff API. |
+| Worker | `walks-workflow-…` | One [workflow revision](/architecture/execution#keeping-old-workflow-code-available) that a release or an open run still needs. |
+| D1 database | `walks-data` | Content, records, submissions and purchases. |
+| D1 database | `walks-deploy` | The deployment record. |
+| R2 buckets | `walks-builds`, `walks-files` | Deployed builds and module code, and the private files of every module, such as images and uploads. |
+| Queues | `walks-jobs`, `walks-jobs-dead` | Background jobs, and the ones that failed every attempt. |
+
+The CLI creates every bucket on the first deployment. If you remove a module, its tables and files stay where they are, and a later release that restores the module finds them again.
+
+The deployment record holds the release history, the generated secrets, the provider settings and Alchemy's state. It stores them as readable text, and Alchemy's state repeats the secrets and settings. **Anyone who can read `walks-deploy` can read every secret and provider setting of the site.** Give access to the Cloudflare account only to people who may know them. The deployed site never uses this database.
+
+If the record is damaged, [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can return it to an earlier minute. It can't bring back a database that was deleted, so don't delete `walks-deploy`. The next deployment asks Cloudflare which release visitors have, and continues from that one even if the restored record is older. Without the database, the next deployment stops, because the CLI never takes over an existing Worker, database, bucket or queue. The data stays where it is, and you can only deploy under another name.
+
+If someone deletes or breaks `walks-runtime`, run `pakshi deploy` again. The CLI reads what it needs from the databases and installs the Runtime again, with its queues and workflows. A workflow run that was open when the Runtime was deleted can't reach the new one. Its next step fails after about five minutes of retries. Start that run again.
+
+### Who can deploy
+
+Any checkout, teammate or CI job can deploy with an Alchemy profile or an API token for the account. The token needs permission to edit Workers, D1, R2 and Queues. It also needs Workflows access for a site with workflows, and permission to read zones and DNS records for a custom domain. No local file has to travel with the site. The CLI writes the staff header to `.pakshi/deployments` in the checkout that ran it.
+
+The deployment record has a lock, so a second deployment of the site waits for up to 90 seconds. If a deployment is killed, its lock expires after one minute. A deployment that slept for longer than that, on a closed laptop for example, checks the lock before it changes the live site or the record. If another one has taken over, it stops and says so.
+
+### Delete a site
+
+This command deletes the Workers, the databases, every bucket, both queues with any waiting jobs, and the deployment record. Nothing can be recovered afterwards. [Back up the site](/operations/recovery#rehearse-a-recovery) first.
+
+```sh
+pnpm exec pakshi destroy --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --confirm "$SITE"
+```
 
 ## Managed hosting
 
@@ -68,7 +104,7 @@ These platform limits are not enough by themselves. A single cheap request can s
 
 ### Connect a custom domain
 
-For [standalone hosting](/operations/domains), the CLI attaches a single unused subdomain directly to the Site Worker. On a private managed installation, the operator can attach an unused subdomain in the host's account to the dispatcher. Managed projects must publish a fresh TXT proof for each assignment. Keep the original `workers.dev` address for deployment checks and draft previews.
+For [standalone hosting](/operations/domains), the CLI attaches a root domain or subdomain directly to the Site Worker. On a private managed installation, the operator can attach an unused subdomain in the host's account to the dispatcher. Managed projects must publish a fresh TXT proof for each assignment. Keep the original `workers.dev` address for deployment checks and draft previews.
 
 For domains in other accounts, Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/) to connect customer domains. Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
 
@@ -88,7 +124,7 @@ The host receives the credentials privately and asks the adapter to verify the a
 
 A site that needs payments can still run in a preview with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
 
-A purchase stays with the account it began with, because the buyer may still pay. Standalone hosting cannot set new keys for a provider yet. A deployment stops if any provider setting differs from the installed one. To move to another provider, put it first in `providers` and keep the old one after it.
+A purchase stays with the account it began with, because the buyer may still pay. Pakshi still refuses real payments on both hosts. To move to another provider, put it first in `providers` and keep the old one after it.
 
 A site can use one account with each provider. A release that would disconnect an account with [unfinished payments](/operations/releases#check-for-unfinished-payments) stops, and names the account. After the move, Pakshi [cannot refund the old account's sales](/capabilities/payments#choose-who-takes-payments) or hear about their disputes.
 
