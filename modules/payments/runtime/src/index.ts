@@ -202,6 +202,11 @@ export default defineModule({
     });
     const deliver = yield* openDelivery(checkouts, source);
     const resume = Effect.andThen(checkouts.resume, refunds.resume);
+    const forget = checkouts.forget(({ buyer, terms }) => {
+      if (terms.source === null) return () => [];
+      const from = source(terms.source);
+      return from && ((deleted) => from.forget({ buyer, quoteId: terms.quote.id }, deleted));
+    });
     const staff = openStaff(database);
 
     const recheck = Effect.fnUntraced(function* (plan: Checkouts["checkAt"], checkoutId: string) {
@@ -370,6 +375,13 @@ export default defineModule({
           cron: "0 * * * *",
           timeZone: "UTC",
           run: () => resume,
+        },
+        {
+          name: "delete-unpaid-checkouts",
+          cron: "0 3 * * *",
+          timeZone: "UTC",
+          runInPreviews: true,
+          run: () => forget,
         },
       ],
       staff: {

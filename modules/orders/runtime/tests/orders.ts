@@ -184,6 +184,7 @@ export class Stock {
         accept: () => Effect.die("Nothing is sold here."),
         settle: () => Effect.succeed(null),
         release: () => Effect.succeed([]),
+        forget: () => [],
         refundGift: () => Effect.void,
         restock: (request) =>
           Effect.suspend(() => {

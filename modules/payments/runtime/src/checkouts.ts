@@ -1,7 +1,7 @@
 import type { PaymentProvider, PaymentRequest, PaymentSession } from "@pakshi/payment-service";
 import type { Database, Jobs, Statement } from "@pakshi/runtime";
 import type { Attempt, PurchaseKey } from "@repo/payments-contract";
-import { and, eq, gt, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -337,6 +337,49 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
       }
   });
 
+  /**
+   * Deletes unpaid checkouts 30 days later, with what their buyers entered. `forgetting` deletes
+   * the purchase in the same batch. It returns null while its module is switched off, and then both
+   * wait. A checkout that staff settled by hand stays, because it can still be reconciled.
+   */
+  const forget = Effect.fnUntraced(function* (
+    forgetting: (row: Checkout) => ((deleted: SQL) => readonly Statement[]) | null,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const unpaid = and(
+      inArray(checkouts.status, ["expired", "rejected"]),
+      lt(checkouts.expiresAt, now - 30 * 24 * hour),
+      or(isNull(checkouts.lateUntil), lte(checkouts.lateUntil, now)),
+      isNull(checkouts.settledBy),
+    );
+    for (let after = ""; ;) {
+      const rows = yield* run(
+        db
+          .select()
+          .from(checkouts)
+          .where(and(unpaid, gt(checkouts.checkoutId, after)))
+          .orderBy(checkouts.checkoutId)
+          .limit(50),
+      );
+      const [first, ...others] = rows.flatMap((row) => {
+        const statements = forgetting(row);
+        const { checkoutId } = row;
+        const deleted = sql`NOT EXISTS (SELECT 1 FROM payments_checkouts
+          WHERE checkout_id = ${checkoutId})`;
+        return statements
+          ? [
+              db.delete(checkouts).where(and(unpaid, eq(checkouts.checkoutId, checkoutId))),
+              ...statements(deleted),
+            ]
+          : [];
+      });
+      if (first) yield* batch([first, ...others]);
+      const last = rows.at(-1);
+      if (!last) return;
+      after = last.checkoutId;
+    }
+  });
+
   /** Runs a delivery that failed for good again. `false` if none has, or if a retry is running. */
   const retry = Effect.fnUntraced(function* (checkoutId: string) {
     const failedJob = (yield* find(checkoutId))?.failedJob;
@@ -374,6 +417,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     applied,
     gaveUp,
     resume,
+    forget,
     retry,
   };
 }

@@ -37,7 +37,7 @@ export const quoteTerms = Schema.fromJsonString(Quote);
 const encodeTerms = Schema.encodeSync(quoteTerms);
 
 export function cartOperations(database: Database["Service"], discountFor: DiscountFor) {
-  const { db, run } = database;
+  const { db, run, batch } = database;
 
   const read = Effect.fnUntraced(function* ({ buyer, cartId }: CartKey) {
     const [row] = yield* run(
@@ -181,5 +181,19 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
     return (yield* replay()) ?? { status: "blocked", reason: "changed" };
   });
 
-  return { cart, saveCart, claimCart, prepare };
+  /**
+   * Deletes the baskets that nobody has changed for 30 days, with their addresses. One that became
+   * a purchase stays until Payments forgets its checkout.
+   */
+  const forget = Effect.gen(function* () {
+    const before = (yield* Clock.currentTimeMillis) - 30 * 24 * 60 * 60_000;
+    yield* batch([
+      db.run(sql`DELETE FROM commerce_quotes AS q WHERE json_extract(terms,'$.expiresAt')<${before}
+        AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE quote_id=q.id)`),
+      db.run(sql`DELETE FROM commerce_carts AS c WHERE saved_at<${before}
+        AND NOT EXISTS (SELECT 1 FROM commerce_quotes WHERE buyer=c.buyer AND cart_id=c.id)`),
+    ]);
+  });
+
+  return { cart, saveCart, claimCart, prepare, forget };
 }

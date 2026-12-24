@@ -393,6 +393,11 @@ export const openSite = Effect.fnUntraced(function* (
     loseCheck,
     loseQueue,
     waiting,
+    /** What each module does once a day with what nobody finished. */
+    cleanUp: Effect.fnUntraced(function* () {
+      yield* open.runSchedule("payments", "delete-unpaid-checkouts");
+      if (enabled.includes("commerce")) yield* open.runSchedule("commerce", "delete-old-baskets");
+    }),
     /** What Activity says needs a person. */
     problems: () => open.staff<readonly HealthProblem[]>("jobs", "health", null),
     /** How many copies of a job the queue holds. */

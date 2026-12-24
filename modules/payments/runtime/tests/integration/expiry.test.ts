@@ -55,6 +55,50 @@ it.effect("an abandoned checkout gives its stock, credit and basket back after 3
   }),
 );
 
+it.effect("30 days after a payment ran out, nothing is left of what the buyer entered", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* storefront();
+    const paid = yield* ready(checkout.start({ ...recording, idempotencyKey: "paid" }));
+    merchant.pay(paid.checkoutId);
+    yield* checkout.webhook(merchant.notice(paid.checkoutId));
+    const { checkoutId } = yield* ready(checkout.start(recording));
+    yield* TestClock.adjust("1 hour");
+    yield* checkout.drain();
+    yield* TestClock.adjust("29 days");
+    yield* checkout.cleanUp();
+    expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({ status: "expired" });
+    yield* TestClock.adjust("2 days");
+    yield* checkout.cleanUp();
+    expect(yield* checkout.status({ buyer, checkoutId })).toBeNull();
+    expect(yield* checkout.status({ buyer, ...paid })).toMatchObject({ status: "paid" });
+  }),
+);
+
+it.effect("an unpaid basket is gone after 30 days, but one that was paid late keeps waiting", () =>
+  Effect.gen(function* () {
+    const site = yield* shop();
+    const { checkout, merchant, commerce, orders } = site;
+    const claim = yield* basket(site);
+    const { checkoutId } = yield* ready(checkout.confirm(claim));
+    yield* checkout.cancel(claim);
+    const again = yield* quoteFor(commerce);
+    yield* ready(checkout.confirm(again));
+    yield* checkout.cancel(again);
+    yield* count(commerce, "sold-out", -5);
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    yield* checkout.work();
+
+    yield* TestClock.adjust("31 days");
+    yield* checkout.cleanUp();
+    yield* checkout.cleanUp();
+    expect(yield* checkout.confirm(again)).toEqual({ status: "blocked", reason: "missing" });
+    yield* count(commerce, "new-print", 5);
+    yield* checkout.work();
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed" });
+  }),
+);
+
 it.effect("the merchant learns when each session must stop taking payment", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(1_770_000_000_000);

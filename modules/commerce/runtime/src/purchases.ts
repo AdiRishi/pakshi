@@ -151,5 +151,11 @@ export function purchaseOperations(database: Database["Service"]) {
     ];
   });
 
-  return { review, accept, settle, release };
+  /** The quote and the basket behind it go with the next look for old ones. */
+  const forget = ({ buyer, quoteId }: QuoteKey, deleted: SQL): readonly Statement[] => [
+    db.run(sql`DELETE FROM commerce_purchases
+      WHERE quote_id=${quoteId} AND buyer=${buyer} AND state='released' AND (${deleted})`),
+  ];
+
+  return { review, accept, settle, release, forget };
 }

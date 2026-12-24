@@ -68,6 +68,28 @@ it.effect("only one of two quotes for the same cart can claim the purchase", () 
   }),
 );
 
+it.effect("a basket is deleted 30 days after its last change, unless it became a purchase", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    const abandoned = yield* attempt(other.buyer);
+    const accepted = yield* attempt(owner.buyer);
+    yield* shop.accept(accepted);
+    yield* release(shop, accepted);
+    yield* TestClock.adjust("29 days");
+    yield* shop.deleteOldBaskets();
+    expect(yield* shop.site.cart(other)).toMatchObject({ contact });
+    yield* TestClock.adjust("2 days");
+    yield* shop.deleteOldBaskets();
+    expect(yield* shop.site.cart(other)).toBeNull();
+    expect(yield* shop.review(abandoned)).toBeNull();
+    // A late payment can still settle this one, until Payments forgets the checkout.
+    expect(yield* shop.review(accepted)).toMatchObject({ state: "released", terms: { contact } });
+    yield* shop.forget(accepted);
+    yield* shop.deleteOldBaskets();
+    expect(yield* shop.site.cart(owner)).toBeNull();
+  }),
+);
+
 it.effect("competing buyers cannot oversell, and a retry gets the original acceptance", () =>
   Effect.gen(function* () {
     const { accept, staff } = yield* setup();

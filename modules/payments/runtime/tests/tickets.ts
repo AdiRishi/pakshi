@@ -79,6 +79,9 @@ export const tickets = defineModule({
                 .set({ state: "released" })
                 .where(and(mine(key), eq(quotes.state, "held"), closed)),
             ]),
+          forget: (key, deleted) => [
+            db.delete(quotes).where(and(mine(key), eq(quotes.state, "released"), deleted)),
+          ],
           // These quotes never use a gift card.
           refundGift: () => Effect.void,
           restock: ({ quoteId }) =>

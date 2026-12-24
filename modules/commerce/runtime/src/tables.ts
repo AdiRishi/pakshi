@@ -216,6 +216,7 @@ export const migrations = [
     FOREIGN KEY(buyer,cart_id) REFERENCES commerce_carts(buyer,id),
     UNIQUE(buyer,idempotency_key)
   ) STRICT`,
+    `CREATE INDEX commerce_cart_quotes ON commerce_quotes(buyer,cart_id)`,
     `CREATE TABLE commerce_purchases (
     quote_id TEXT PRIMARY KEY REFERENCES commerce_quotes(id),
     buyer TEXT NOT NULL, cart_id TEXT NOT NULL, revision TEXT NOT NULL, checkout_id TEXT UNIQUE,
