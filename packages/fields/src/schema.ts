@@ -30,6 +30,13 @@ const item = Schema.Union([
   Schema.Struct(select),
 ]) satisfies Schema.Codec<Types.ListItem>;
 
+/** Such as `application/pdf` or `audio/*`. */
+const FileType = Schema.String.check(
+  Schema.isPattern(/^(?:\*|[a-z0-9]+)\/(?:\*|[a-z0-9.+-]+)$/u, {
+    message: "Use a type such as application/pdf or audio/*.",
+  }),
+);
+
 export const Fields = Schema.Record(
   Schema.String,
   Schema.suspend((): Schema.Codec<Types.Field> => Field),
@@ -59,7 +66,13 @@ export const Field = Schema.Union([
     max: plain,
     default: plain,
   }),
-  Schema.Struct({ type: Schema.Literals(["media", "richText"]), ...options }),
+  Schema.Struct({ type: Schema.Literal("richText"), ...options }),
+  Schema.Struct({
+    type: Schema.Literal("media"),
+    ...options,
+    accept: Schema.optionalKey(Schema.NonEmptyArray(FileType)),
+    private: flag,
+  }),
   Schema.Struct({
     ...options,
     ...select,
