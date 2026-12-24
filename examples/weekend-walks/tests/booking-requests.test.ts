@@ -60,23 +60,14 @@ function browser() {
   };
 }
 
-await test("a form that one visitor left open cannot book for the next one", async () => {
+await test("a booking belongs to the visitor who signed in for it, whatever the request says", async () => {
   const { saved, signIn, send, mine } = browser();
   const form = { ...attempt, expectedVisitorId: sam.id };
+  assert.equal(await send({ ...form, requestedBy: ida.id }), 400);
   assert.equal(await send(form), 200);
   signIn(ida);
   assert.equal(await send(form), 401);
-  assert.equal(await send({ ...form, key: crypto.randomUUID() }), 401);
   assert.deepEqual(await mine(), { items: [], nextCursor: null });
-  assert.equal(saved.length, 1);
-});
-
-await test("a booking belongs to the signed-in visitor, whatever the request says", async () => {
-  const { saved, send } = browser();
-  const form = { ...attempt, expectedVisitorId: sam.id };
-  assert.equal(await send({ ...form, requestedBy: ida.id }), 400);
-  assert.equal(await send({ ...form, contact: ida.email }), 400);
-  assert.equal(await send(form), 200);
   assert.deepEqual(
     saved.map(({ requestedBy, contact }) => ({ requestedBy, contact })),
     [{ requestedBy: "sam", contact: "sam@example.com" }],

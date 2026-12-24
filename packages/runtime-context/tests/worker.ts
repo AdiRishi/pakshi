@@ -32,7 +32,6 @@ export const kitchen = defineModule({
   name: "kitchen",
   options: Schema.Struct({
     closing: Schema.NullOr(Schema.String),
-    closesInPreviews: Schema.Boolean,
   }),
   migrations: [
     [
@@ -40,7 +39,7 @@ export const kitchen = defineModule({
       "CREATE TABLE kitchen_attempts (job TEXT, attempt INTEGER, note TEXT) STRICT",
     ],
   ],
-  make: Effect.fnUntraced(function* ({ closing, closesInPreviews }) {
+  make: Effect.fnUntraced(function* ({ closing }) {
     const { db, run, batch } = yield* Database;
     const jobs = yield* Jobs;
     const attempts = (id: string, attempt: number, note: string) =>
@@ -64,7 +63,7 @@ export const kitchen = defineModule({
           Schema.Struct({
             order: Schema.String,
             at: Schema.optionalKey(Schema.DateFromString),
-            key: Schema.optionalKey(Schema.String),
+            key: Schema.String,
           }),
           Schema.Null,
           Effect.fnUntraced(function* ({ order, ...options }) {
@@ -111,7 +110,6 @@ export const kitchen = defineModule({
                 name: "close",
                 cron: closing,
                 timeZone: "Europe/London",
-                runInPreviews: closesInPreviews,
                 run: ({ id, attempt, scheduledAt, manual }) =>
                   attempts(
                     id,
@@ -128,12 +126,11 @@ interface Settings {
   readonly preview?: boolean;
   /** When the kitchen closes each day, or null if this release has no schedule. */
   readonly closing?: string | null;
-  readonly closesInPreviews?: boolean;
 }
 
 export function openKitchen(
   env: Bindings,
-  { preview = false, closing = "0 22 * * *", closesInPreviews = false }: Settings = {},
+  { preview = false, closing = "0 22 * * *" }: Settings = {},
 ) {
   return Effect.runPromise(
     openRelease({
@@ -153,7 +150,7 @@ export function openKitchen(
         release: null,
       },
       site: { handlers: ["event:order.placed"], schedules: [] },
-      modules: [{ module: kitchen, options: { closing, closesInPreviews } }],
+      modules: [{ module: kitchen, options: { closing } }],
     }),
   );
 }

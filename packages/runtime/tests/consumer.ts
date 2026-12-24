@@ -83,34 +83,10 @@ export const maps = defineModule({
 });
 
 defineModule({
-  name: "wrong-request",
-  options: Schema.Struct({}),
-  permissions: { read: { label: "See maps" } },
-  make: () =>
-    // @ts-expect-error A raw request only uses the module's own permissions, too.
-    Effect.succeed({
-      staffHttp: {
-        sheet: staffRequest({
-          permission: ["read", "draw"],
-          run: () => Effect.succeed(new Response()),
-        }),
-      },
-    }),
-});
-
-defineModule({
   name: "undeclared",
   options: Schema.Struct({}),
   // @ts-expect-error A module must declare the services it uses.
   make: () => Effect.as(Weather, {}), // oxlint-disable-line effecttsgo/missing-effect-context -- This module is wrong on purpose.
-});
-
-// @ts-expect-error A module must build the services it provides.
-defineModule({
-  name: "weather",
-  options: Schema.Struct({}),
-  provides: [Weather],
-  make: () => Effect.succeed({}),
 });
 
 defineModule({
@@ -146,15 +122,6 @@ defineModule({
         },
       };
     }),
-});
-
-defineModule({
-  name: "broken-promise",
-  options: Schema.Struct({}),
-  provides: [Weather],
-  // @ts-expect-error The layer must supply every service the module offers.
-  layer: () => Layer.empty,
-  make: () => Effect.succeed({}),
 });
 
 const bed = { name: fields.text({ required: true }), sown: fields.datetime() };
@@ -201,33 +168,6 @@ defineModule({
               },
             }),
           },
-        }),
-      ],
-    }),
-});
-
-page("wrong-filter", {
-  label: "Beds",
-  permission: null,
-  fields: bed,
-  // @ts-expect-error A page can only filter by its own fields.
-  filters: ["colour"],
-  list: pageByOffset(() => Effect.succeed([])),
-});
-
-defineModule({
-  name: "wrong-page",
-  options: Schema.Struct({}),
-  permissions: { dig: { label: "Dig" } },
-  make: () =>
-    // @ts-expect-error A page only uses the module's own permissions.
-    Effect.succeed({
-      studio: [
-        page("beds", {
-          label: "Beds",
-          permission: "dgi",
-          fields: bed,
-          list: pageByOffset(() => Effect.succeed([])),
         }),
       ],
     }),

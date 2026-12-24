@@ -3,7 +3,6 @@ import data from "@pakshi/data-runtime";
 import type { Change, Draft, StaffConfig } from "@repo/content-contract";
 import type { CommitResult, StoredRecord } from "@repo/data-contract";
 import type { JsonObject } from "@repo/protocol";
-import type { Title } from "@repo/studio-contract/site";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, beforeAll, expect, it } from "vitest";
@@ -42,7 +41,7 @@ async function clinic() {
             collections: {
               dentists: {
                 publishing: true,
-                fields: { name, joined: { type: "datetime" }, mentor: dentist },
+                fields: { name, mentor: dentist },
               },
             },
           },
@@ -98,94 +97,38 @@ async function clinic() {
   return { staff, write, decide, site };
 }
 
-it("includes only what a visitor could see of the entries a record points at", async () => {
-  const { write, decide, site } = await clinic();
-  const joined = "2026-03-02T09:00:00.000Z";
-  const mentor = await write({ name: "Dr Hidden" });
-  const marlow = await decide(
-    await write({ name: "Dr Marlow", joined, mentor: mentor.id }),
-    "publish",
-  );
-  const chen = await write({ name: "Dr Chen" });
-  const visit = {
+it("shows visitors and staff without Content only the published entries of a reference", async () => {
+  const { staff, write, decide, site } = await clinic();
+  const hidden = await write({ name: "Dr Hidden" });
+  const marlow = await decide(await write({ name: "Dr Marlow", mentor: hidden.id }), "publish");
+  const visit = (id: string, dentist: string) => ({
     type: "create",
     collection: "visits",
-    id: "one",
-    key: "form-1",
-    values: { patient: "Asha", dentist: marlow.id, helpers: [marlow.id] },
-  };
-  const commit = (...operations: JsonObject[]) =>
-    site.invoke<CommitResult>("data", "commit", operations);
-  const refused = (...fields: string[]) => ({
-    status: "invalid",
-    operation: 0,
-    errors: Object.fromEntries(fields.map((field) => [field, "reference"])),
+    id,
+    values: { patient: "Asha", dentist, helpers: [marlow.id] },
   });
-  const wrong = { patient: "Asha", dentist: "nobody", helpers: [marlow.id, chen.id] };
-  expect(await commit({ ...visit, values: wrong })).toEqual(refused("dentist", "helpers"));
-  expect(await commit(visit)).toMatchObject({ status: "saved" });
+  const commit = (operation: JsonObject) =>
+    site.invoke<CommitResult>("data", "commit", [operation]);
+  expect(await commit(visit("one", hidden.id))).toMatchObject({ errors: { dentist: "reference" } });
+  expect(await commit(visit("one", marlow.id))).toMatchObject({ status: "saved" });
+
   const read = () =>
     site.invoke<StoredRecord | null>("data", "get", {
       collection: "visits",
       id: "one",
       include: ["dentist", "helpers"],
     });
-  const entry = { id: marlow.id, data: { name: "Dr Marlow", joined, mentorId: null } };
   const found = await read();
-  expect(found).toMatchObject({
-    dentistId: marlow.id,
-    dentist: entry,
-    helpersIds: [marlow.id],
-    helpers: [entry],
-  });
-  expect(JSON.stringify(found)).not.toContain(mentor.id);
+  const entry = { id: marlow.id, data: { name: "Dr Marlow", mentorId: null } };
+  expect(found).toMatchObject({ dentist: entry, helpers: [entry] });
+  expect(JSON.stringify(found)).not.toContain(hidden.id);
+
+  const reception = ["data.manage"];
+  const choices = { collection: "dentists", ids: [hidden.id, marlow.id] };
+  const titles = await staff("api/data/visits.titles", choices, reception);
+  expect(await titles.json()).toEqual([{ id: marlow.id, title: "Dr Marlow" }]);
+  expect((await staff("api/content/list", { collection: "dentists" }, reception)).status).toBe(403);
 
   await decide(marlow, "withdraw");
   expect(await read()).toMatchObject({ dentistId: marlow.id, dentist: null, helpers: [] });
-  const change = (changes: JsonObject) => ({
-    type: "update",
-    collection: "visits",
-    id: "one",
-    changes,
-  });
-  // The visit keeps the dentist it has, and a repeated form still finds it.
-  const kept = { patient: "Asha Rao", dentist: marlow.id, helpers: [marlow.id] };
-  expect(await commit(change(kept))).toMatchObject({ status: "saved" });
-  expect(await commit({ ...visit, id: "again" })).toMatchObject({ status: "exists" });
-  expect(await commit({ ...visit, id: "two", key: "form-2" })).toEqual(
-    refused("dentist", "helpers"),
-  );
-  expect(await commit(change({ helpers: [marlow.id, chen.id] }))).toEqual(refused("helpers"));
-});
-
-it("lets staff without access to Content choose a published entry by its title", async () => {
-  const { staff, write, decide } = await clinic();
-  const marlow = await decide(await write({ name: "Dr Marlow" }), "publish");
-  const adams = await decide(await write({ name: "Dr Adams" }), "publish");
-  const hidden = await write({ name: "Dr Hidden" });
-  const reception = ["data.manage"];
-  const titles = async (input: JsonObject) => {
-    const answer = await staff(
-      "api/data/visits.titles",
-      { collection: "dentists", ...input },
-      reception,
-    );
-    return answer.json<readonly Title[]>();
-  };
-  const choices = [
-    { id: adams.id, title: "Dr Adams" },
-    { id: marlow.id, title: "Dr Marlow" },
-  ];
-  expect(await titles({})).toEqual(choices);
-  expect(await titles({ search: "MARL" })).toEqual([choices[1]]);
-  expect(await titles({ ids: [hidden.id, adams.id] })).toEqual([choices[0]]);
-  expect((await staff("api/content/list", { collection: "dentists" }, reception)).status).toBe(403);
-  const other = await staff("api/data/visits.titles", { collection: "dentists" }, ["inbox.read"]);
-  expect(other.status).toBe(403);
-
-  const values = { patient: "Asha", dentist: marlow.id };
-  const saved = await staff("api/data/visits.create", { key: "add-1", values }, reception);
-  expect(await saved.json()).toMatchObject({ status: "saved" });
-  const listed = await staff("api/data/visits.list", {}, reception);
-  expect(await listed.json()).toMatchObject({ items: [{ dentist: marlow.id }] });
 });

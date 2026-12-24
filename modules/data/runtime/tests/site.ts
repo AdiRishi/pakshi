@@ -1,7 +1,6 @@
 import type { CommitResult, DataCollection, Operation } from "@repo/data-contract";
 import type { Json } from "@repo/protocol";
 import { openRelease } from "@repo/runtime-context";
-import type { StudioEntry } from "@repo/studio-contract/site";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 
@@ -79,24 +78,11 @@ export async function open(
     // SAFETY: The module encodes each result with the schema this contract type comes from.
     return result as Result;
   };
-  /** The pages that Studio offers the owner. */
-  const pages = async () => {
-    const found = release.findStaffOperation("/api/studio/entries");
-    if (!found?.run) throw new Error("Studio has no entries.");
-    const owner = { id: "ada", email: null, owner: true, permissions: [] };
-    const entries = await Effect.runPromise(
-      release.runStaff(found.run(null), { ...visit, staff: owner }),
-    );
-    // SAFETY: The module encodes each result with the schema this contract type comes from.
-    return (entries as readonly StudioEntry[]).flatMap((entry) =>
-      entry.type === "group" ? entry.entries.filter((item) => item.type === "page") : [],
-    );
-  };
   const commit = (...operations: Operation[]) => invoke<CommitResult>("commit", operations);
   async function save(...operations: Operation[]) {
     const result = await commit(...operations);
     if (result.status !== "saved") throw new Error(JSON.stringify(result));
     return result.record;
   }
-  return { invoke, staff, pages, commit, save, settle };
+  return { invoke, staff, commit, save, settle };
 }

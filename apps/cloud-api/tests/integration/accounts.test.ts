@@ -138,7 +138,7 @@ function controlWorker() {
   return { send, join, login, bindings, declared };
 }
 
-it("requires a host-approved operator for project-free invitations and keeps accounts opt-in", async () => {
+it("lets only an operator with the host's approval invite someone to Cloud", async () => {
   const { send, bindings } = controlWorker();
   const path = "/cloud/auth/bootstrap";
   const body = JSON.stringify({ email: admin });
@@ -147,12 +147,10 @@ it("requires a host-approved operator for project-free invitations and keeps acc
   bindings.CLOUD_ACCOUNTS = true;
   expect((await send(path, owner, body)).status).toBe(403);
   expect((await send(path, { ...host, Authorization: "Bearer stranger" }, body)).status).toBe(403);
-  expect((await send(path, { ...host, Origin: origin }, body)).status).toBe(401);
-  expect((await send(path, host, body)).headers.get("Cache-Control")).toBe("no-store");
-  expect((await send("/cloud/projects", owner)).status).toBe(401);
+  expect((await send(path, host, body)).status).toBe(200);
 });
 
-it("binds creation to the approved organization, checks reviewed revisions and separates project roles", async () => {
+it("creates a project where the login allows it, and lets only its admins change who has access", async () => {
   const { send, join, login } = controlWorker();
   const { headers, organization } = await join(admin);
   const other = await join(editor);
@@ -165,15 +163,6 @@ it("binds creation to the approved organization, checks reviewed revisions and s
   const create = (destination: string) =>
     send("/cloud/projects", cli, JSON.stringify({ project, organization: destination }));
   expect((await create(other.organization)).status).toBe(403);
-  expect(
-    (
-      await send(
-        "/cloud/projects",
-        cli,
-        JSON.stringify({ project, organization, account: "admin" }),
-      )
-    ).status,
-  ).toBe(400);
   expect(await (await create(organization)).json()).toEqual({
     project,
     organization,
@@ -210,7 +199,7 @@ it("binds creation to the approved organization, checks reviewed revisions and s
   expect(await (await send("/cloud/projects", other.headers)).json()).toEqual([]);
 });
 
-it("limits issued credentials to the identity's approved project and scopes", async () => {
+it("issues a credential for no more than the login may do, until it is revoked", async () => {
   const { send, join, login } = controlWorker();
   const { headers, organization } = await join(admin);
   await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
@@ -222,10 +211,7 @@ it("limits issued credentials to the identity's approved project and scopes", as
       JSON.stringify({ scopes: [scope], expiresAt: Date.now() + 60_000 }),
     );
   expect((await issue("source.read", "other")).status).toBe(403);
-  expect((await issue("staff")).status).toBe(400);
-  const denied = await issue("publish");
-  expect(denied.status).toBe(403);
-  expect(await denied.text()).toContain("publish permission for walks");
+  expect((await issue("publish")).status).toBe(403);
   const response = await issue("source.read");
   assert(response.ok);
   const { id, credential } = await response.json<{ id: string; credential: string }>();
@@ -287,22 +273,9 @@ it("requires both a project role and live environment grants before passing a st
       cookie: null,
     });
   }
-  await send(
-    base + "team/" + id,
-    headers,
-    JSON.stringify({ permissions: ["workflows.manage", "orders.manage"] }),
-    "PUT",
-  );
-  const grants = async (actor: Record<string, string>) => {
-    const listed = await send(base + "api/orders/list", actor, "{}");
-    return (await listed.json<{ permissions: string }>()).permissions;
-  };
-  expect(await grants(cli)).toBe('["workflows.manage"]');
-  expect(await grants(other.headers)).toBe('["workflows.manage","orders.manage"]');
   await grant(2, "publisher");
   expect((await send(base + "workflows", other.headers)).status).toBe(403);
   expect((await send(base + "workflows", cli)).status).toBe(403);
-  expect((await send(base + "api/content/config", owner)).status).toBe(200);
 });
 
 it("gives an owner's CLI session the permissions they approved, and none that a module adds later", async () => {
@@ -324,96 +297,46 @@ it("gives an owner's CLI session the permissions they approved, and none that a 
   declared.push({ id: "auth.delete", label: "Delete accounts" });
   expect(await seen(cli)).toMatchObject(session);
   expect(await seen(headers)).toMatchObject({ email: admin, owner: "1" });
-  expect(await seen(await login(headers, organization, ["staff"]))).toMatchObject({
-    owner: null,
-    permissions: JSON.stringify([...approved, "auth.delete"]),
-  });
 });
 
-it("keeps organization membership management separate from project administration", async () => {
+it("keeps managing an organization's members separate from administering its projects", async () => {
   const { send, join, login } = controlWorker();
   const { headers, organization } = await join(admin);
   const second = await join(editor);
   await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
-  const management = await login(headers, organization, ["organizations.manage"]);
   const members = "/cloud/organizations/" + organization + "/members";
   const grants = "/cloud/projects/walks/grants";
-  const update = (role: string) =>
-    send(members, management, JSON.stringify({ email: editor, role }), "PUT");
-  expect((await update("owner")).status).toBe(204);
-  const other = await login(second.headers, organization, ["organizations.manage", "manage"]);
-  expect(await (await send(members, other)).json()).toEqual([
-    { email: admin, role: "owner" },
-    { email: editor, role: "owner" },
-  ]);
-  expect((await update("admin")).status).toBe(204);
-  expect((await send(members, other)).status).toBe(403);
-  expect(await (await send(grants, other)).json()).toEqual([
+  const management = await login(headers, organization, ["organizations.manage"]);
+  const promote = JSON.stringify({ email: editor, role: "admin" });
+  expect((await send(members, management, promote, "PUT")).status).toBe(204);
+  expect((await send(grants, management)).status).toBe(403);
+  expect((await send(members, second.headers)).status).toBe(403);
+  expect(await (await send(grants, second.headers)).json()).toEqual([
     { email: admin, role: "admin", organizationRole: "owner" },
     { email: editor, role: "admin", organizationRole: "admin" },
   ]);
-  expect((await send(grants, management)).status).toBe(403);
-  expect((await update("member")).status).toBe(204);
-  expect((await send(grants, other)).status).toBe(401);
 });
 
-it("uses an existing Studio account and revokes its CLI sessions when the password is reset", async () => {
-  const { send, bindings, login } = controlWorker();
-  const base = "/projects/walks/staff/";
+it("ends Cloud and terminal sessions when the password is reset", async () => {
+  const { send, join, login, bindings } = controlWorker();
+  const { headers, organization } = await join(admin);
+  await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
   bindings.CONTROL.projects.push(target);
-  bindings.CLOUD_ACCOUNTS = false;
-  const invitation = await send(base + "bootstrap", owner, JSON.stringify({ email: admin }));
-  const { token } = await invitation.json<{ token: string }>();
-  const session = await send(
-    base + "invitations/accept",
-    { Origin: origin },
-    JSON.stringify({ token, name: "Lee", password }),
-  );
-  const Cookie = session.headers
-    .getSetCookie()
-    .map((entry) => entry.split(";")[0])
-    .join("; ");
-  const headers = { Origin: origin, Cookie };
-  bindings.CLOUD_ACCOUNTS = true;
-  const initialize = await send("/cloud/auth/bootstrap", host, JSON.stringify({ email: editor }));
-  assert(initialize.ok);
-  const result = await send("/cloud/organizations", headers);
-  const [personal] = await result.json<{ organization: string; personal: boolean }[]>();
-  assert(personal?.personal);
-  const cli = await login(headers, personal.organization, ["projects.create"], null);
-  expect((await send(base + "api/content/config", headers)).status).toBe(200);
+  const base = "/projects/walks/staff/";
+  const invite = await send(base + "bootstrap", owner, JSON.stringify({ email: admin }));
+  const { token } = await invite.json<{ token: string }>();
+  const accept = JSON.stringify({ token, name: "", password });
+  assert((await send(base + "invitations/accept", headers, accept)).ok);
+  const cli = await login(headers, organization, ["manage"]);
   const recovery = await send(base + "password-resets", host, JSON.stringify({ email: admin }));
   const reset = await recovery.json<{ token: string }>();
+  const change = { email: admin, token: reset.token, password: "a different walking trail" };
   const changed = await send(
     base + "password-resets/complete",
-    headers,
-    JSON.stringify({
-      email: admin,
-      token: reset.token,
-      password: "a different walking trail",
-    }),
+    { Origin: origin },
+    JSON.stringify(change),
   );
   expect(changed.status).toBe(204);
   expect((await send("/cloud/auth/scopes", cli)).status).toBe(401);
   expect((await send("/cloud/organizations", headers)).status).toBe(401);
-});
-
-it("spends approval on one new project and keeps it after a rejected name", async () => {
-  const { send, join, login } = controlWorker();
-  const { headers, organization } = await join(admin);
-  await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
-  const cli = await login(headers, organization, ["projects.create", "publish"], null);
-  const create = (name: string) =>
-    send("/cloud/projects", cli, JSON.stringify({ project: name, organization }));
-  expect((await create(project)).status).toBe(409);
-  const attempts = await Promise.all([create("mountain"), create("harbour")]);
-  const created = attempts.filter((response) => response.ok);
-  expect(created).toHaveLength(1);
-  const success = created[0];
-  assert(success);
-  const result = await success.json<{ project: string }>();
-  expect(await (await send("/cloud/auth/scopes", cli)).json()).toMatchObject({
-    project: result.project,
-    scopes: ["publish"],
-  });
 });

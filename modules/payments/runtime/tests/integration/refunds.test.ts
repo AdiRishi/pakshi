@@ -64,6 +64,21 @@ it.effect("access survives partial refunds and ends with the one that completes 
   }),
 );
 
+it.effect("a refund cannot be larger than what is left of the charge", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, request, checkoutId } = yield* paid;
+    yield* checkout.refund({ ...request, amount: 200 });
+    yield* checkout.drain();
+    const next = { checkoutId, idempotencyKey: "return-2" };
+    expect(yield* checkout.refund({ ...next, amount: 601 })).toEqual({ status: "excess" });
+    expect(merchant.issued.size).toBe(1);
+    expect(yield* checkout.refund({ ...next, amount: 600 })).toEqual({
+      status: "succeeded",
+      refunded: 800,
+    });
+  }),
+);
+
 it.effect("two staff refunding from the same page reserve the balance once until it fails", () =>
   Effect.gen(function* () {
     const { checkout, merchant, request, checkoutId } = yield* paid;

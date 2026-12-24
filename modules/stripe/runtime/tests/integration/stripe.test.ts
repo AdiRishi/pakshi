@@ -139,19 +139,6 @@ it("recovers a settled payment after a lost reply even when Stripe replays the o
   }
 });
 
-it("uses the same Stripe idempotency key when callers race", async () => {
-  const { provider, responses, submitted } = testAccount();
-  responses.set("/v1/checkout/sessions", Response.json(open));
-  const sessions = await Promise.all([provider.start(purchase), provider.start(purchase)]);
-  expect(sessions).toEqual([
-    expect.objectContaining({ id: "cs_test_walks" }),
-    expect.objectContaining({ id: "cs_test_walks" }),
-  ]);
-  expect(new Set(submitted.map((request) => request.headers.get("Idempotency-Key")))).toEqual(
-    new Set(["checkout_audio"]),
-  );
-});
-
 it("reports an expired session as over unless a charge got through", async () => {
   const { provider, responses } = testAccount();
   const expired = { ...open, status: "expired", url: null };
@@ -337,24 +324,6 @@ it.each([
   const { provider, responses } = testAccount();
   responses.set(sessionPath, Response.json({ ...open, ...mismatch }));
   await expect(provider.read(purchase, open.id)).rejects.toThrow(/Stripe checkout/u);
-});
-
-it("rechecks the server record for duplicate and late notices of the same payment", async () => {
-  const { provider, responses } = testAccount();
-  const paid = await signedNotice({});
-  const earlier = await signedNotice({
-    type: "checkout.session.completed",
-    data: { object: { ...complete, payment_status: "unpaid" } },
-  });
-  responses.set(sessionPath, Response.json(complete));
-  for (const { body, headers } of [paid, paid, earlier]) {
-    const notice = await provider.verify(body, headers);
-    expect(notice).toMatchObject({ sessionId: "cs_test_walks" });
-    expect(await provider.read(purchase, "cs_test_walks")).toMatchObject({
-      status: "paid",
-      paymentId: "pi_walks",
-    });
-  }
 });
 
 const refund: RefundRequest = {

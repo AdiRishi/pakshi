@@ -1,14 +1,9 @@
-import type { AccessProblem, ProblemReport } from "@repo/access-contract";
 import type { SiteUser } from "@repo/auth-contract/site";
 import type {
   Cart,
   CartQuery,
-  Catalogue,
-  CatalogueQuery,
   ClaimCart,
   Forbidden,
-  Prepare,
-  PrepareResult,
   SaveCart,
   SaveResult,
 } from "@repo/commerce-contract";
@@ -16,58 +11,35 @@ import type { Entry, Page, Query } from "@repo/content-contract";
 import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
 import type { RuntimeConfig } from "@repo/module-plan";
 import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract";
-import type {
-  CheckoutResult,
-  CheckoutStatus,
-  Confirm,
-  Confirmation,
-  Recovery,
-  Start,
-} from "@repo/payments-contract";
+import type { CheckoutResult, CheckoutStatus, Recovery, Start } from "@repo/payments-contract";
 import type { Credentials, Json, ModuleBinding } from "@repo/protocol";
 import type { JobMessage, JobQueue } from "@repo/runtime-context";
 import { connect } from "@repo/sdk-client";
-import type { Pass } from "@repo/subscriptions-contract";
 
 import type Runtime from "../src/index.ts";
 
-type Find = { input: typeof Recovery.Type; result: CheckoutStatus | null };
 type Shop = {
-  prepare: { input: Prepare; result: PrepareResult | Forbidden };
-  catalogue: { input: CatalogueQuery; result: Catalogue | null };
   cart: { input: CartQuery; result: Cart | null };
   claimCart: { input: ClaimCart; result: SaveResult | Forbidden };
   saveCart: { input: SaveCart; result: SaveResult | Forbidden };
   resources: { input: readonly string[] | null; result: string[] };
-  reportProblem: { input: AccessProblem; result: ProblemReport };
-  list: { input: null; result: Pass[] };
   get: { input: OrderQuery; result: Order | null };
   byCheckout: { input: OrderByCheckout; result: Order | null };
-  cancelAtPeriodEnd: { input: string; result: boolean };
   start: { input: typeof Start.Type; result: CheckoutResult };
   status: { input: string; result: CheckoutStatus | null };
-  recover: Find;
-  cancel: Find;
-  confirm: { input: typeof Confirm.Type; result: Confirmation };
+  recover: { input: typeof Recovery.Type; result: CheckoutStatus | null };
 };
 
 const shopModules = {
   start: "payments",
   status: "payments",
   recover: "payments",
-  cancel: "payments",
-  prepare: "commerce",
-  confirm: "payments",
-  catalogue: "commerce",
   cart: "commerce",
   claimCart: "commerce",
   saveCart: "commerce",
   get: "orders",
   byCheckout: "orders",
   resources: "access",
-  reportProblem: "access",
-  list: "subscriptions",
-  cancelAtPeriodEnd: "subscriptions",
 } as const satisfies Record<keyof Shop, string>;
 
 interface Installation {
@@ -103,7 +75,6 @@ export function siteClient(binding: ModuleBinding) {
   ) => connect(binding, module, credentials).invoke<Output>(operation, input);
   return {
     invoke,
-    connection: (module: string, credentials: Credentials) => connect(binding, module, credentials),
     shop: <Name extends keyof Shop>(
       operation: Name,
       input: Shop[Name]["input"],

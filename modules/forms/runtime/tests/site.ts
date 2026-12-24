@@ -32,13 +32,9 @@ type InputOf<Operation> = Operation extends { input?: (input: infer Input) => vo
 type OutputOf<Operation> = Operation extends { output?: infer Output } ? Output : never;
 
 interface Options {
-  readonly db?: D1Database;
   readonly files?: Pick<R2Bucket, "put" | "get" | "delete">;
-  readonly limiter?: RateLimit;
   readonly live?: boolean;
-  readonly preview?: boolean;
   readonly secrets?: Readonly<Record<string, string>>;
-  readonly withEmail?: boolean;
 }
 
 const maxAttempts = 3;
@@ -46,23 +42,15 @@ const maxAttempts = 3;
 /** Opens a release of a site with these forms, as its visitors, staff and queue see it. */
 export async function open(
   options: FormsOptions,
-  {
-    db = env.DB,
-    files = env.FILES,
-    limiter = env.LIMITER,
-    live = false,
-    preview = false,
-    secrets = {},
-    withEmail = true,
-  }: Options = {},
+  { files = env.FILES, live = false, secrets = {} }: Options = {},
 ) {
   let queued: { body: JobMessage; attempts: number }[] = [];
   const send = async (body: JobMessage) => void queued.push({ body, attempts: 1 });
   const release = await Effect.runPromise(
     openRelease({
-      db,
+      db: env.DB,
       files,
-      limiter,
+      limiter: env.LIMITER,
       images: env.IMAGES,
       moduleSecret: "one long secret for each environment",
       secrets,
@@ -77,7 +65,7 @@ export async function open(
         siteOrigin: "https://walks.example",
         publicUrl: "https://staff.example/",
         mode: live ? "live" : "simulated",
-        preview,
+        preview: false,
         release: null,
       },
       site: { handlers: [], schedules: [] },
@@ -86,7 +74,7 @@ export async function open(
           module: forms,
           options: { ...options },
         },
-        ...(withEmail ? [{ module: email, options: {} }] : []),
+        { module: email, options: {} },
       ],
     }),
   );
@@ -133,21 +121,6 @@ export async function open(
     return result as OutputOf<ModuleOperations[Name]>;
   }
 
-  /** What needs a person, as Activity lists it. */
-  async function problems() {
-    const found = release.findStaffOperation("/api/jobs/health");
-    if (!found?.run) throw new Error("The Runtime has no health check.");
-    return during(release.runStaff(found.run(null), { ...visit, staff: member }));
-  }
-
-  /** What Studio shows beside the inbox. */
-  async function unread() {
-    const found = release.findStaffOperation("/api/studio/badges");
-    if (!found?.run) throw new Error("Studio has no badges.");
-    const badges = await during(release.runStaff(found.run(null), { ...visit, staff: member }));
-    return Object(badges)["/inbox"];
-  }
-
   async function download(name: "export" | "attachment", query: Record<string, string>) {
     const found = release.findStaffOperation("/api/forms/" + name);
     if (!found?.raw) throw new Error("Unknown staff request.");
@@ -158,15 +131,13 @@ export async function open(
   const issueGuest = () => invoke<string>("guests", "issue", { credential: null });
   const visitor = await issueGuest();
 
-  const submitRaw = (form: string, input: Json, guest?: string, address?: string) =>
+  const submit = (form: string, input: SubmitInput, guest = visitor, address?: string) =>
     invoke<SubmitResult>(
       "forms",
       "submit",
-      { form, input },
-      { ...(guest && { guest }), ...(address && { address }) },
+      { form, input: JSON.parse(JSON.stringify(input)) },
+      { guest, ...(address && { address }) },
     );
-  const submit = (form: string, input: SubmitInput, guest = visitor, address?: string) =>
-    submitRaw(form, JSON.parse(JSON.stringify(input)), guest, address);
 
   async function accept(form: string, input: SubmitInput, guest?: string) {
     const result = await submit(form, input, guest);
@@ -201,19 +172,6 @@ export async function open(
     }
   }
 
-  async function runSchedule() {
-    await send({
-      environment: "walks",
-      id: crypto.randomUUID(),
-      module: "forms",
-      name: "schedule:delete-old-requests",
-      payload: { scheduledAt: new Date().toISOString(), manual: false },
-    });
-    await deliver();
-    const failures = await rows("SELECT error FROM jobs_failures");
-    return failures.map(({ error }) => error);
-  }
-
   /** Lets the clock reach the next run of every schedule. */
   async function passTime() {
     await Effect.runPromise(release.tick());
@@ -228,30 +186,16 @@ export async function open(
     await during(release.runStaff(found.run({ available }), { ...visit, staff: member }));
   }
 
-  /** What staff do under Activity. */
-  async function retryJob(id: string) {
-    const found = release.findStaffOperation("/api/jobs/retry");
-    if (!found?.run) throw new Error("Unknown staff operation.");
-    return during(release.runStaff(found.run({ id }), { ...visit, staff: member }));
-  }
-
   return {
     get: (form: string) => invoke("forms", "get", form),
-    retryJob,
-    /** The IDs of the jobs that the queue holds. */
-    waiting: () => queued.map(({ body }) => body.id),
     submit,
-    submitRaw: (form: string, input: Json) => submitRaw(form, input, visitor),
     accept,
     upload,
     staff,
-    unread,
-    problems,
     download,
     issueGuest,
     visitor,
     deliver,
-    runSchedule,
     passTime,
     setTestInbox,
   };
@@ -267,48 +211,25 @@ export async function sentEmail(): Promise<EmailMessage[]> {
   return sent.map(({ message }) => JSON.parse(String(message)));
 }
 
-/** Runs `change` just before the first new row of `table`, as another request could. */
-export function beforeWrite<A>(table: string, change: () => Promise<A>) {
-  let writing = false;
-  const database: Pick<D1Database, "prepare" | "batch"> = {
-    prepare(query) {
-      writing ||= query.startsWith(`insert into "${table}"`);
-      return env.DB.prepare(query);
-    },
-    async batch<Row>(statements: D1PreparedStatement[]) {
-      if (writing) {
-        writing = false;
-        await change();
-      }
-      return env.DB.batch<Row>(statements);
-    },
-  };
-  // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
-  return database as D1Database;
+export const photo = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
+);
+
+/** Sends a request of a new visitor whose only answer is a photo, and returns its receipt. */
+export async function sendPhoto(site: Site, form: string, filename: string) {
+  const guest = await site.issueGuest();
+  const upload = await site.upload(
+    form,
+    { revision: 1, question: "photo", filename, type: "image/png", size: photo.length },
+    new Request("https://example.org/attachment", { method: "POST", body: photo }),
+    guest,
+  );
+  if (upload.status !== "uploaded") throw new Error(upload.status);
+  const answers = { photo: upload.id };
+  return site.accept(form, { revision: 1, idempotencyKey: filename, answers }, guest);
 }
 
-/** Counts the rows that the queries prepared through `db` read when they run again. */
-export function countReads() {
-  const queries: D1PreparedStatement[] = [];
-  const database: Pick<D1Database, "prepare" | "batch"> = {
-    prepare(query) {
-      const statement = env.DB.prepare(query);
-      const bind = statement.bind.bind(statement);
-      statement.bind = (...values) => {
-        if (/^select/iu.test(query)) queries.push(bind(...values));
-        return bind(...values);
-      };
-      return statement;
-    },
-    batch: (statements) => env.DB.batch(statements),
-  };
-  const rowsRead = async () => {
-    const results = await env.DB.batch(queries.splice(0));
-    return results.reduce((total, { meta }) => total + meta.rows_read, 0);
-  };
-  // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
-  return { db: database as D1Database, rowsRead };
-}
+export const storedFiles = async () => (await env.FILES.list()).objects.map(({ key }) => key);
 
 /** Saves requests straight to the table, because submitting hundreds would be slow. */
 export const fill = (form: string, count: number) =>

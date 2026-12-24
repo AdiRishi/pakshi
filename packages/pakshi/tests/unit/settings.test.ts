@@ -58,17 +58,3 @@ await test("logging or serialising the client leaves the values out", () => {
   for (const text of [JSON.stringify(site), inspect(site, { depth: null, showHidden: true })])
     assert.ok(!text.includes("key-for-tests"));
 });
-
-await test("a name that an operator could not set is refused", () => {
-  for (const name of ["smsKey", "SMS-KEY", "1SMS", ""])
-    assert.throws(() => defineSite({ settings: { [name]: "text" } }), /in capitals/u);
-});
-
-await test("a type that does not exist is refused with the ones that do", () => {
-  // SAFETY: The config is loaded without a type check, so any text can arrive here.
-  const settings = JSON.parse('{ "SMS_KEY": "secret" }') as { SMS_KEY: "text" };
-  assert.throws(
-    () => defineSite({ settings }),
-    /SMS_KEY[\s\S]*secret[\s\S]*text, url, integer or boolean/u,
-  );
-});

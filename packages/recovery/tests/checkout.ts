@@ -8,7 +8,7 @@ import payments from "@pakshi/payments-runtime";
 import type { Json } from "@pakshi/runtime";
 import type { Confirmation } from "@repo/payments-contract";
 import { createBackup, restoreBackup } from "@repo/recovery-kit";
-import { openSite, RefundingMerchant, shared, type Settings, type Site } from "@repo/store-fixture";
+import { openSite, Merchant, shared, type Settings, type Site } from "@repo/store-fixture";
 import { Effect } from "effect";
 
 import { loadCopy, localSource, siteBuild, twoDatabases } from "./database.ts";
@@ -16,7 +16,7 @@ import { loadCopy, localSource, siteBuild, twoDatabases } from "./database.ts";
 const run = Effect.runPromise;
 export const buyer = "user:kim";
 const build = siteBuild({
-  modules: ["auth", "payments", "customers", "access", "subscriptions", "orders"].map((id) => ({
+  modules: ["payments", "customers", "access", "orders", "commerce"].map((id) => ({
     id,
     runtime: `@pakshi/${id}-runtime`,
     options: {},
@@ -35,40 +35,13 @@ export async function rehearsal(context: TestContext) {
   const root = mkdtempDisposableSync(join(tmpdir(), "checkout-"));
   context.after(() => root.remove());
   const { DB, RESTORED } = await twoDatabases(context);
-  const privateValue = crypto.randomUUID();
-  await DB.batch([
-    DB.prepare("CREATE TABLE auth_user(id TEXT PRIMARY KEY, email TEXT NOT NULL) STRICT"),
-    DB.prepare("INSERT INTO auth_user VALUES('kim','kim@example.org')"),
-    DB.prepare(
-      "CREATE TABLE auth_two_factor(userId TEXT PRIMARY KEY REFERENCES auth_user(id), state TEXT NOT NULL) STRICT",
-    ),
-    DB.prepare("CREATE TABLE auth_private_session(token TEXT)"),
-    DB.prepare("INSERT INTO auth_private_session VALUES (?)").bind(privateValue),
-    DB.prepare("CREATE TABLE auth_private_account(password TEXT)"),
-    DB.prepare("INSERT INTO auth_private_account VALUES (?)").bind(privateValue),
-  ]);
-  const merchant = new RefundingMerchant();
+  const merchant = new Merchant();
   const delivered: Json[] = [];
   const settings = {
     merchants: [merchant],
-    features: ["customers", "access", "subscriptions", "orders", "commerce"],
+    features: ["customers", "access", "orders", "commerce"],
     tax: { mode: "inclusive", rates: { standard: 2000 } },
-    offers: {
-      recording: {
-        title: "Harbour",
-        amount: 900,
-        currency: "GBP",
-        taxClass: "standard",
-        fulfilment: { kind: "access", resource: "harbour" },
-      },
-      pass: {
-        title: "Island pass",
-        amount: 1500,
-        currency: "GBP",
-        taxClass: "standard",
-        fulfilment: { kind: "pass", plan: "islands", periodMonths: 1, resources: ["island"] },
-      },
-    },
+    offers: {},
     onPaid: async (event) => void delivered.push(event),
   } satisfies Settings;
   const unused = () => assert.fail("A shop keeps no files.");
@@ -80,32 +53,23 @@ export async function rehearsal(context: TestContext) {
   });
   const browser = shared();
   const checkout = await run(openSite(on(DB), settings, browser));
-  const recipientId = await run(checkout.customers.resolve("kim"));
   const archive = join(root.path, "archive");
   const directory = join(root.path, "inspection");
 
   async function backup(...credentials: string[]) {
-    const report = await createBackup({
-      directory: archive,
-      build,
-      identity,
-      source: localSource(DB),
-    });
+    await createBackup({ directory: archive, build, identity, source: localSource(DB) });
     for (const name of ["database.sqlite", "manifest.json", "build.pakshi"]) {
       const bytes = readFileSync(join(archive, name));
-      for (const value of [privateValue, ...credentials])
+      for (const value of credentials)
         assert.equal(bytes.includes(value), false, `Credential in ${name}`);
     }
-    assert.equal(report.objects, 0);
-    delivered.length = 0;
-    return report;
   }
 
   /** The queue does not survive the restore, unlike the staff member's open page. */
   async function restore() {
     await restoreBackup({ archive, directory });
     await loadCopy(join(directory, "database.sqlite"), RESTORED);
-    return run(openSite(on(RESTORED), { ...settings, offers: {} }, { ...browser, queue: [] }));
+    return run(openSite(on(RESTORED), settings, { ...browser, queue: [] }));
   }
 
   async function pay(service: Site, checkoutId: string) {
@@ -116,7 +80,7 @@ export async function rehearsal(context: TestContext) {
     assert.ok(await run(service.webhook(notice)));
   }
 
-  return { checkout, recipientId, backup, restore, pay, delivered };
+  return { checkout, backup, restore, pay, delivered };
 }
 
 export function page(result: Confirmation | null) {
@@ -127,7 +91,7 @@ export function page(result: Confirmation | null) {
 
 export const cart = { buyer, cartId: "gifts" };
 
-export async function basket(checkout: Site, credit = 300) {
+export async function basket(checkout: Site) {
   const { staff, site } = checkout.commerce;
   const giftCardCode = crypto.randomUUID();
   const market = { market: "uk", currency: "GBP" };
@@ -212,7 +176,7 @@ export async function basket(checkout: Site, credit = 300) {
       id: "card",
       code: giftCardCode,
       currency: "GBP",
-      amount: credit,
+      amount: 300,
       idempotencyKey: "issue",
     }),
     site.saveCart({

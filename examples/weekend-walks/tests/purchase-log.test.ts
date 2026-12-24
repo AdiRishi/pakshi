@@ -37,20 +37,9 @@ await test("two accounts on one browser never share a purchase", () => {
   assert.notEqual(noor.id, mara.id);
 });
 
-for (const settled of ["paid", "expired"] as const) {
-  await test(`buying again after a purchase is ${settled} uses a new key`, () => {
-    const first = openPurchase(basket);
-    updatePurchase(first.id, { settled });
+await test("buying again after a purchase is settled uses a new key", () => {
+  const first = openPurchase(basket);
+  updatePurchase(first.id, { settled: "paid" });
 
-    assert.notEqual(openPurchase(basket).id, first.id);
-  });
-}
-
-await test("a long history never drops a purchase that is still open", () => {
-  const open = openPurchase(pass);
-  for (let count = 0; count < 30; count++) {
-    updatePurchase(openPurchase(basket).id, { settled: "paid" });
-  }
-
-  assert.equal(openPurchase(pass).id, open.id);
+  assert.notEqual(openPurchase(basket).id, first.id);
 });

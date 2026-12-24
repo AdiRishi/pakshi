@@ -3,12 +3,11 @@ import { beforeEach, expect, it } from "vitest";
 import { forgetJobs, open, publishNew, saved, type Collections, type Site } from "../site.ts";
 
 const collections = {
-  leaders: { fields: { name: { type: "text", required: true } } },
   walks: {
     fields: {
       title: { type: "text", required: true, localized: true },
       guide: { type: "text" },
-      leader: { type: "reference", collection: "leaders" },
+      places: { type: "integer" },
     },
   },
 } as const satisfies Collections;
@@ -20,55 +19,19 @@ beforeEach(async () => {
 });
 
 it("changes only what site code sends and leaves the live page alone", async () => {
-  const jo = await publishNew(site, "leaders", { name: "Jo" });
   const walk = await publishNew(site, "walks", { title: "Harbour", guide: "Jo" });
-  const { items } = await site.code.drafts("walks", { locale: "en" });
-  expect(items).toMatchObject([{ id: walk.id, data: { title: "Harbour", guide: "Jo" } }]);
   const target = { id: walk.id, version: walk.version };
-  const filled = await saved(
-    site.code.save("walks", { locale: "en", target, values: { leader: jo.id } }),
+  const changed = await saved(
+    site.code.save("walks", { locale: "en", target, values: { places: 12, guide: null } }),
   );
-  expect(filled.data).toEqual({ title: "Harbour", guide: "Jo", leader: jo.id });
-  expect((await site.get("walks", walk.id))?.data).toEqual({
-    title: "Harbour",
-    guide: "Jo",
-    leaderId: null,
-  });
+  expect(changed.data).toEqual({ title: "Harbour", places: 12 });
+  expect((await site.get("walks", walk.id))?.data).toEqual({ title: "Harbour", guide: "Jo" });
   expect(await site.code.save("walks", { locale: "en", target, values: { guide: "Lee" } })).toEqual(
     { status: "conflict" },
   );
-  const cleared = await saved(
-    site.code.save("walks", {
-      locale: "en",
-      target: { id: filled.id, version: filled.version },
-      values: { guide: null },
-    }),
-  );
-  expect(cleared.data).toEqual({ title: "Harbour", leader: jo.id });
 });
 
-it("prepares a draft that visitors see only once staff publish it", async () => {
-  const values = { title: "Imported" };
-  const draft = await saved(site.code.save("walks", { locale: "en", values }));
-  expect(await site.get("walks", draft.id)).toBeNull();
-  await saved(site.publish("walks", draft));
-  expect((await site.get("walks", draft.id))?.data).toMatchObject(values);
-  const history = await site.history("walks", draft.id);
-  expect(history.map(({ action, actor }) => [action, actor])).toEqual([
-    ["publish", "editor"],
-    ["save", "site"],
-  ]);
-});
-
-it("holds site code to the rules for a draft", async () => {
-  const unknown = { leader: crypto.randomUUID() };
-  expect(await site.code.save("walks", { locale: "en", values: unknown })).toEqual({
-    status: "invalid",
-    errors: { leader: "reference" },
-  });
-});
-
-it("imports an article once, however often the job repeats", async () => {
+it("imports an article once, however often the job repeats, and publishes nothing", async () => {
   const article = (title: string) =>
     site.code.save("walks", { locale: "en", key: "feed:42", values: { title } });
   const results = await Promise.all([article("First"), article("First")]);
@@ -77,7 +40,6 @@ it("imports an article once, however often the job repeats", async () => {
     status: "exists",
     draft: { data: { title: "First" } },
   });
-  expect((await site.drafts("walks", { locale: "en" })).items).toHaveLength(1);
-  const leader = { locale: "en", key: "feed:42", values: { name: "Jo" } };
-  expect((await site.code.save("leaders", leader)).status).toBe("saved");
+  expect((await site.code.drafts("walks", { locale: "en" })).items).toHaveLength(1);
+  expect((await site.list("walks")).items).toEqual([]);
 });

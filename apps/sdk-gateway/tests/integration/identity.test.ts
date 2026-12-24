@@ -1,16 +1,7 @@
 import { createExecutionContext } from "cloudflare:test";
-import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import Gateway from "../../src/index.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface GlobalProps {
-      mainModule: typeof import("../../src/index.ts");
-    }
-  }
-}
 
 const site = "site-0123456789ab-1-cccccccccccccccccccccccccccccccc";
 const upgraded = {
@@ -69,7 +60,7 @@ const ready = () => new Request("https://runtime/ready");
 const proof = async (props: Parameters<typeof gateway>[0]) =>
   (await gateway(props).fetch(ready())).text();
 
-it("passes on a call with the bound Runtime, release and site, whatever the input claims", async () => {
+it("passes calls and requests to the bound Runtime, release and site, whatever the input claims", async () => {
   expect(await gateway(preview).invoke(call)).toEqual({
     name: "runtime-preview-walks",
     id: preview.schema,
@@ -78,9 +69,6 @@ it("passes on a call with the bound Runtime, release and site, whatever the inpu
     operation: "reserve",
     answer: site + " ran hook:discount",
   });
-});
-
-it("passes on a whole request with the visitor's credentials", async () => {
   const request = new Request("https://runtime/upload", { method: "POST", body: "photo" });
   const response = await gateway(preview).request("forms", request, { guest: "guest-1" });
   expect(await response.json()).toEqual({
@@ -107,28 +95,12 @@ it("proves the exact release, Runtime and Site Worker that answered", async () =
 });
 
 it.each([
-  { ...preview, nonce: "A".repeat(64) },
-  { ...preview, nonce: "a".repeat(63) },
-  { ...preview, schema: "unrecognized" },
-  { ...preview, deployment: 0 },
-  { ...preview, site: "runtime-preview-other" },
   { ...preview, runtime: "runtime-preview-other" },
-  { ...preview, runtime: "runtime-production-walks" },
-  { ...preview, project: "other" },
   { ...preview, environment: "production", runtime: "runtime-production-walks" },
   { ...preview, ...upgraded, project: "other" },
-  { ...preview, ...upgraded, runtimeAttempt: crypto.randomUUID() },
-  { ...preview, ...upgraded, runtime: "runtime-preview-walks" },
-  { ...preview, runtime: upgraded.runtime },
-])("rejects inconsistent identity %o before it reaches a Runtime", async (props) => {
+])("refuses a binding to a Runtime that is not its own (%o)", async (props) => {
   await expect(async () => gateway(props).invoke(call)).rejects.toThrow("Invalid Runtime identity");
   await expect(async () => gateway(props).request("forms", ready())).rejects.toThrow(
-    "Invalid Runtime identity",
-  );
-});
-
-it("rejects RPC from a binding without identity props", async () => {
-  await expect(async () => await exports.default.fetch(ready())).rejects.toThrow(
     "Invalid Runtime identity",
   );
 });

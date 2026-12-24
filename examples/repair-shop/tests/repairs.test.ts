@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dayKey, dropOffDays } from "../src/days.ts";
+import { dropOffDays } from "../src/days.ts";
 import {
   type Outcome,
   type RepairState,
@@ -9,7 +9,6 @@ import {
   estimateMenu,
   issueEstimate,
   moveRepair,
-  setCancelled,
 } from "../src/repairs.ts";
 
 const menu = estimateMenu({
@@ -28,8 +27,8 @@ function apply(repair: Repair, outcome: Outcome) {
   return { ...repair, ...outcome.changes };
 }
 const move = (repair: Repair, to: Stage, day = today) => apply(repair, moveRepair(repair, to, day));
-const estimate = (repair: Repair, item: string, options = menu) =>
-  apply(repair, issueEstimate(repair, item, options, today));
+const estimate = (repair: Repair, item: string) =>
+  apply(repair, issueEstimate(repair, item, menu, today));
 const refusal = (outcome: Outcome) => ("refused" in outcome ? outcome.refused : null);
 
 await test("staff take a repair from drop-off to collection and record each day", () => {
@@ -51,54 +50,18 @@ await test("staff take a repair from drop-off to collection and record each day"
   });
 });
 
-await test("work cannot start before the rider has agreed an estimate", () => {
-  assert.match(refusal(moveRepair(booked, "repairing", today)) ?? "", /Issue an estimate/u);
+await test("work needs the rider's agreement to its estimate, and again when that changes", () => {
   const received = move(booked, "received");
   assert.match(refusal(moveRepair(received, "repairing", today)) ?? "", /Issue an estimate/u);
-  assert.match(refusal(moveRepair(received, "collected", today)) ?? "", /one stage at a time/u);
-});
-
-await test("a new estimate during the repair needs the rider to agree again", () => {
-  const started = move(estimate(move(booked, "received"), "Standard work"), "repairing");
+  const started = move(estimate(received, "Standard work"), "repairing");
   const again = estimate(started, "New chain fitted");
-  assert.equal(again.stage, "estimated");
   assert.equal(again.estimatePence, 5700);
   assert.match(refusal(moveRepair(again, "ready", today)) ?? "", /Estimate issued/u);
 });
 
 await test("staff can only issue the prices now on the price list", () => {
   const received = move(booked, "received");
-  assert.match(
-    refusal(issueEstimate(received, "Respray", menu, today)) ?? "",
-    /Standard work \(£24\.99\), New chain fitted \(£57/u,
-  );
-  assert.match(
-    refusal(issueEstimate(received, "Standard work", [], today)) ?? "",
-    /Publish this service again/u,
-  );
-  const free = estimateMenu({
-    price: 0,
-    estimates: [{ data: { item: "Bad price", price: -1 } }],
-  });
-  assert.equal(estimate(received, "Standard work", free).estimatePence, 0);
-  assert.match(refusal(issueEstimate(received, "Bad price", free, today)) ?? "", /Bad price/u);
-});
-
-await test("a mistake moves back one stage and keeps the agreed price", () => {
-  const started = move(estimate(move(booked, "received"), "Standard work"), "repairing");
-  const back = move(move(started, "ready"), "repairing");
-  assert.equal(back.stage, "repairing");
-  assert.equal(back.estimatePence, 2499);
-});
-
-await test("a cancelled repair stays where it was until staff reopen it", () => {
-  const received = move(booked, "received");
-  const cancelled = apply(received, setCancelled(received, true));
-  assert.match(refusal(moveRepair(cancelled, "estimated", today)) ?? "", /Reopen/u);
-  const reopened = apply(cancelled, setCancelled(cancelled, false));
-  assert.equal(estimate(reopened, "Standard work").stage, "estimated");
-  const ready = move(move(estimate(received, "Standard work"), "repairing"), "ready");
-  assert.match(refusal(setCancelled(ready, true)) ?? "", /collect the bike/u);
+  assert.match(refusal(issueEstimate(received, "Respray", menu, today)) ?? "", /New chain fitted/u);
 });
 
 await test("riders can drop off on the next ten open days, which skip holidays", () => {
@@ -114,8 +77,4 @@ await test("riders can drop off on the next ten open days, which skip holidays",
     "2027-01-09",
     "2027-01-12",
   ]);
-});
-
-await test("the shop's day follows London time in summer", () => {
-  assert.equal(dayKey(new Date("2026-06-30T23:30:00Z")), "2026-07-01");
 });

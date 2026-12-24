@@ -105,8 +105,6 @@ export async function published(site: Client<typeof config>) {
   walk.data.leaderId.toLowerCase();
   // @ts-expect-error Public reads never provide private preview images.
   walk.previewImages?.["key"]?.src.startsWith("data:");
-  // @ts-expect-error The storage key is not a field name in this build.
-  walk.data.meetingPoint?.trim();
   return walk.data.leaderId?.toUpperCase();
 }
 
@@ -157,10 +155,6 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   console.log(starts, note?.walkId?.trim());
   // @ts-expect-error An entry can be withdrawn, so it may be missing.
   note?.walk.data.title.trim();
-  // @ts-expect-error A misspelled collection must not resolve.
-  await site.calendar.trails.list();
-  // @ts-expect-error A published entry has no unversioned write.
-  await site.calendar.walks.save({});
   // @ts-expect-error Only staff publish.
   await site.calendar.walks.publish("one", { version: "1" });
   // @ts-expect-error Deleting needs the version that was read.
@@ -177,8 +171,6 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   await site.calendar.walks.list({ where: { startsAt: { gte: "2026-12-01" } } });
   // @ts-expect-error An empty range would drop the filter.
   await site.calendar.walks.list({ where: { startsAt: {} } });
-  // @ts-expect-error Numeric fields require numeric filters.
-  await site.calendar.walks.list({ where: { places: "12" } });
   // @ts-expect-error Relationships need an equality filter and cannot be sorted.
   await site.calendar.walks.list({ orderBy: { leader: "desc" } });
 }

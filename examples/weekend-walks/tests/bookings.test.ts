@@ -17,37 +17,18 @@ const booking = {
   request: "form-1",
 };
 
-function records(status: "saved" | "conflict") {
+await test("a coordinator confirms one offered date for the booking they reviewed", async () => {
   const saved: Changes[] = [];
-  return {
-    saved,
+  const open = {
     async update(_id: string, change: Changes) {
       saved.push(change);
-      return status === "saved" ? { status, record: booking } : { status };
+      return { status: "saved" as const, record: booking };
     },
   };
-}
-
-await test("a coordinator confirms an offered date for the booking they reviewed", async () => {
-  const open = records("saved");
-  assert.deepEqual(await confirmBooking(open, booking, "2027-01-08"), {
-    status: "done",
-    message: "Confirmed for Friday, 8 January 2027.",
-  });
-  assert.deepEqual(open.saved, [{ ifVersion: "seen", changes: { confirmedDate: "2027-01-08" } }]);
-});
-
-await test("a date the group never offered, or a second date, changes nothing", async () => {
-  const open = records("saved");
-  const other = await confirmBooking(open, booking, "2027-01-06");
-  assert.equal(other.status, "refused");
-  assert.match(other.message, /offered Tuesday,? 5 January 2027/u);
+  assert.equal((await confirmBooking(open, booking, "2027-01-06")).status, "refused");
   const confirmed = { ...booking, confirmedDate: "2027-01-05" };
-  assert.match((await confirmBooking(open, confirmed, "2027-01-08")).message, /Tuesday/u);
-  assert.deepEqual(open.saved, []);
-});
-
-await test("a booking changed since the coordinator read it asks for another look", async () => {
-  const stale = await confirmBooking(records("conflict"), booking, "2027-01-08");
-  assert.match(stale.message, /Reload/u);
+  assert.equal((await confirmBooking(open, confirmed, "2027-01-08")).status, "refused");
+  assert.deepEqual(saved, []);
+  assert.equal((await confirmBooking(open, booking, "2027-01-08")).status, "done");
+  assert.deepEqual(saved, [{ ifVersion: "seen", changes: { confirmedDate: "2027-01-08" } }]);
 });

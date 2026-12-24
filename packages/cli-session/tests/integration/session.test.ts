@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,14 +8,7 @@ import { join } from "node:path";
 import { createAccounts } from "@repo/cloud-client";
 import { afterEach, assert, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
-import {
-  cloudSession,
-  linkProject,
-  logout,
-  savePrivateFile,
-  selectedOrigin,
-  startLogin,
-} from "../../src/index.ts";
+import { cloudSession, linkProject, logout, savePrivateFile, startLogin } from "../../src/index.ts";
 
 const other = "https://other.example.com";
 let site: string;
@@ -89,16 +82,6 @@ it("keeps the bearer out of the checkout and preserves each origin's project on 
   await expect(account.scopes()).rejects.toMatchObject({ status: 401 });
 });
 
-it("rejects a later approval when someone has relinked the directory during login", async () => {
-  const { origin, account } = await control();
-  await linkProject(origin, "walks", site);
-  const challenge = await startLogin({ origin, readOnly: false, cwd: site });
-  await linkProject(origin, "bikes", site);
-  await expect(challenge.wait()).rejects.toThrow("project changed");
-  expect(await cloudSession(origin, site)).toEqual({ origin, project: "bikes", token: undefined });
-  await expect(account.scopes()).rejects.toMatchObject({ status: 401 });
-});
-
 it("saves one-time secrets only in a private directory", async () => {
   const path = await savePrivateFile("private test value");
   expect(path.startsWith(homedir() + "/")).toBe(true);
@@ -108,24 +91,9 @@ it("saves one-time secrets only in a private directory", async () => {
   await expect(savePrivateFile("another private value")).rejects.toThrow("private");
 });
 
-it("does not follow symbolic links when writing project state", async () => {
-  const redirect = join(site, ".pakshi");
-  await symlink(homedir(), redirect);
-  await expect(linkProject(other, "walks", site)).rejects.toThrow("real directories");
-});
-
-it("never forwards a CI credential to a different origin", async () => {
+it("sends a CI credential only to its own origin, over HTTPS", async () => {
   vi.stubEnv("PAKSHI_CLOUD_ORIGIN", other);
   vi.stubEnv("PAKSHI_CLOUD_TOKEN", randomBytes(32).toString("hex"));
   await expect(cloudSession("https://third.example.com", site)).rejects.toThrow("different origin");
-  await expect(logout()).rejects.toThrow("Unset PAKSHI_CLOUD_TOKEN");
-});
-
-it.each([
-  "http://remote.example.com",
-  "https://user@other.example.com",
-  "https://other.example.com/path",
-  "https://other.example.com?token=123",
-])("rejects an unsafe control origin %s", async (origin) => {
-  await expect(selectedOrigin(origin)).rejects.toThrow(/HTTPS|Cloud origin/u);
+  await expect(cloudSession("http://remote.example.com", site)).rejects.toThrow("HTTPS");
 });

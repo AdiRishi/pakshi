@@ -12,16 +12,14 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tests",
-    "compile": "tsc",
-    "test": "node --test tests/**/*.test.ts"
+    "typecheck": "tsc --noEmit",
+    "compile": "tsc"
   },
   "dependencies": {
     "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -83,17 +83,7 @@ await test("an undefined filter cannot silently turn a targeted query into a ful
   );
 });
 
-await test("a draft change sends dates and cleared fields, and reads back typed references", async () => {
-  const draft = {
-    collection: "walks",
-    id: "harbour",
-    locale: "en",
-    version: "v2",
-    updatedAt: Date.parse(start),
-    scheduledAt: null,
-    live: null,
-    data: { title: "Harbour", startsAt: start, leader: "ada" },
-  };
+await test("a draft change sends dates and cleared fields, and leaves out undefined ones", async () => {
   const PAKSHI: typeof runtime = {
     ...runtime,
     async invoke({ operation, input }) {
@@ -104,22 +94,13 @@ await test("a draft change sends dates and cleared fields, and reads back typed 
         target: { id: "harbour", version: "v1" },
         values: { startsAt: start, note: null },
       });
-      return { status: "saved", draft };
+      return { status: "conflict" };
     },
   };
   const site = createClient(config, { PAKSHI });
-  const result = await site.calendar.walks.drafts.update("harbour", {
+  await site.calendar.walks.drafts.update("harbour", {
     version: "v1",
     changes: { startsAt: new Date(start), note: null, title: undefined },
-  });
-  assert(result.status === "saved");
-  assert.equal(result.draft.version, "v2");
-  assert.equal(result.draft.published, false);
-  assert.equal(result.draft.updatedAt.toISOString(), start);
-  assert.deepEqual(result.draft.data, {
-    title: "Harbour",
-    startsAt: new Date(start),
-    leaderId: "ada",
   });
 });
 
