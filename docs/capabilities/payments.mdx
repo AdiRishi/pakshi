@@ -118,8 +118,10 @@ Staff can refund a payment in the provider's dashboard, and a buyer's bank can d
 | Dispute | What happens |
 | --- | --- |
 | Open | The customer keeps the purchase. Staff can't refund the disputed amount as well. Studio shows the payment as disputed. |
-| Won | Nothing changes. |
+| Won | Nothing changes, unless the dispute had already counted as lost. |
 | Lost | The disputed amount counts as refunded. |
+
+In rare cases, a bank [changes a lost dispute to won](https://docs.stripe.com/disputes/how-disputes-work). The amount then no longer counts as refunded, but a purchase that the loss reversed stays reversed. Studio tells staff, who can refund the customer or arrange a new purchase.
 
 An early inquiry from the bank takes no money, so Pakshi ignores it until it becomes a dispute. Stripe calls these warnings. Razorpay calls them the fraud and retrieval phases, and Pakshi records one of those only if the merchant loses. mIPS reports neither refunds nor disputes.
 

@@ -101,6 +101,10 @@ export function RefundProgress({ sale }: { sale: Sale }) {
         {t(refundSentBack(balance) ? "orders.refund.sentBack" : "orders.refund.problem.failed")}
       </p>
     );
+  if (balance.overturned)
+    return (
+      <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t("orders.refund.overturned")}</p>
+    );
   return null;
 }
 
@@ -113,6 +117,7 @@ export function RefundLabel({ balance, currency }: { balance: RefundBalance; cur
     if (balance.pending) return t("orders.refund.pending", { amount: money(balance.pending) });
     if (balance.applying) return t("orders.refund.updating");
     if (balance.failed) return t("orders.refund.failed");
+    if (balance.overturned) return t("orders.refund.dispute.overturned");
     if (balance.full) return t("orders.refundedFull");
     if (balance.refunded) return t("orders.refundedPart", { amount: money(balance.refunded) });
     return null;

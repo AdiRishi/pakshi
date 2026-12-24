@@ -6,6 +6,7 @@ import { saleTotals } from "../../../src/orders/refunds.ts";
 const balance: RefundHistory = {
   applying: false,
   disputed: false,
+  overturned: false,
   attempts: [],
   failed: false,
   full: false,

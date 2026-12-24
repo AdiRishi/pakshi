@@ -168,6 +168,28 @@ it.effect("a returned refund that goes through after all can complete a full ref
   }),
 );
 
+it.effect("staff are told when a dispute that reversed a purchase is won after all", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* paidBasket;
+    const lost = { id: "dp_1", kind: "dispute", amount: 2220, status: "succeeded" } as const;
+    yield* checkout.webhook(merchant.reverse(checkoutId, lost));
+    yield* checkout.drain();
+    expect(yield* balanceOf(checkout, checkoutId)).toMatchObject({ full: true, overturned: false });
+
+    yield* checkout.webhook(merchant.reverse(checkoutId, { ...lost, status: "failed" }));
+    yield* checkout.drain();
+    const balance = yield* balanceOf(checkout, checkoutId);
+    expect(balance).toMatchObject({ refunded: 0, full: false, overturned: true });
+    expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
+    expect(yield* orderFor(checkout, checkoutId)).toMatchObject({ status: "cancelled" });
+
+    const { nextKey } = balance;
+    if (!nextKey) throw new Error("Staff can't refund the customer");
+    yield* checkout.refund({ checkoutId, idempotencyKey: nextKey, amount: 2220 });
+    expect(yield* balanceOf(checkout, checkoutId)).toMatchObject({ full: true, overturned: false });
+  }),
+);
+
 it.effect("a won dispute leaves the purchase alone, even if its notice never arrives", () =>
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* paidBasket;
@@ -179,6 +201,7 @@ it.effect("a won dispute leaves the purchase alone, even if its notice never arr
     expect(yield* checkout.access.read.resources("kim")).toEqual(listener);
     const balance = yield* balanceOf(checkout, checkoutId);
     expect(balance.nextKey).not.toBeNull();
+    expect(balance.overturned).toBe(false);
   }),
 );
 

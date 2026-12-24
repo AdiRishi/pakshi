@@ -98,6 +98,8 @@ export interface RefundBalance {
   readonly applying: boolean;
   /** The buyer's bank is reviewing part of the charge. */
   readonly disputed: boolean;
+  /** A dispute that had counted as lost was won, and the customer hasn't been refunded in full. */
+  readonly overturned: boolean;
   /** Includes a confirmed reversal of a zero-due sale. */
   readonly full: boolean;
   readonly failed: boolean;

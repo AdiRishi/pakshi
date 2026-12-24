@@ -831,7 +831,14 @@ export const fr: typeof en = {
       failed: "Remboursement refusé",
       history: "Historique des remboursements",
       state: { pending: "En attente de confirmation", succeeded: "Remboursé", failed: "Refusé" },
-      dispute: { pending: "Contesté", succeeded: "Litige perdu", failed: "Litige gagné" },
+      dispute: {
+        pending: "Contesté",
+        succeeded: "Litige perdu",
+        failed: "Litige gagné",
+        overturned: "Litige perdu puis gagné",
+      },
+      overturned:
+        "Ce litige a d'abord été compté comme perdu, puis la banque vous a donné raison et l'argent vous revient. Ce que la perte a annulé reste annulé. Contactez le client et remboursez-le s'il ne reçoit pas son achat.",
       disputed:
         "La banque du client conteste ce paiement. Répondez au litige dans le tableau de bord du prestataire de paiement. Le client garde son achat, sauf si vous perdez.",
       confirming:

@@ -61,6 +61,7 @@ function balance({ attempts, terms }: Row) {
   let applying = false;
   let disputed = false;
   let full = false;
+  let overturned = false;
   for (const attempt of attempts) {
     if (attempt.status === "pending") {
       pending += attempt.amount;
@@ -72,9 +73,10 @@ function balance({ attempts, terms }: Row) {
       // A zero-due sale is reversed only once there is a successful local refund.
       full = refunded === terms.amount;
     }
+    overturned ||= attempt.kind === "dispute" && attempt.status === "failed" && attempt.applied;
   }
   const failed = attempts.findLast(({ kind }) => kind === "refund")?.status === "failed";
-  return { refunded, pending, applying, disputed, full, failed };
+  return { refunded, pending, applying, disputed, overturned: overturned && !full, full, failed };
 }
 
 function history(row: Row) {

@@ -809,7 +809,14 @@ export const en = {
       failed: "Refund declined",
       history: "Refund history",
       state: { pending: "Awaiting confirmation", succeeded: "Refunded", failed: "Declined" },
-      dispute: { pending: "Disputed", succeeded: "Dispute lost", failed: "Dispute won" },
+      dispute: {
+        pending: "Disputed",
+        succeeded: "Dispute lost",
+        failed: "Dispute won",
+        overturned: "Lost dispute won back",
+      },
+      overturned:
+        "This dispute first counted as lost, then the bank decided for you and the money is yours again. Anything the loss reversed stays reversed. Contact the customer, and refund them if they aren't getting what they bought.",
       disputed:
         "The customer's bank is disputing this payment. Answer the dispute in the payment provider's dashboard. The customer keeps the purchase unless you lose.",
       confirming:
