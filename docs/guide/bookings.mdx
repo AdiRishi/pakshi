@@ -445,7 +445,7 @@ export const bookAppointment = createServerFn({ method: "POST" })
 ```
 
 ```tsx title="src/routes/book.tsx"
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { bookAppointment, bookingSearch, openBooking } from "../appointments";
@@ -465,6 +465,8 @@ const messages = {
 };
 
 function Book() {
+  // On a slow phone, the form is visible before its code has loaded. What people type then is lost.
+  const ready = useHydrated();
   const { day, treatments, dentists, times } = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -499,76 +501,78 @@ function Book() {
     <main className="page section">
       <h1 className="heading">Book an appointment</h1>
       <form onSubmit={submit} className="mt-8 grid max-w-md gap-4">
-        <label>
-          Treatment{" "}
-          <select
-            name="treatment"
-            required
-            value={search.treatment ?? ""}
-            onChange={({ target }) => navigate({ search: { ...search, treatment: target.value } })}
-            className="border"
-          >
-            <option value="">Choose one</option>
-            {treatments.map(({ id, name, minutes }) => (
-              <option key={id} value={id}>
-                {name} ({minutes} minutes)
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Dentist{" "}
-          <select
-            value={search.dentist ?? ""}
-            onChange={({ target }) =>
-              navigate({ search: { ...search, dentist: target.value || undefined } })
-            }
-            className="border"
-          >
-            <option value="">Anyone</option>
-            {dentists.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Day{" "}
-          <input
-            type="date"
-            value={day}
-            onChange={({ target }) =>
-              target.value && navigate({ search: { ...search, day: target.value } })
-            }
-            className="border"
-          />
-        </label>
-        {search.treatment && (
-          <fieldset>
-            <legend>Time</legend>
-            {times.length === 0 && <p>No free times on this day.</p>}
-            {times.map((time) => (
-              <label key={time} className="mr-4">
-                <input type="radio" name="time" value={time} required /> {time}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        <label>
-          Your name <input name="patient" required autoComplete="name" className="border" />
-        </label>
-        <label>
-          Your phone <input name="phone" type="tel" required minLength={5} className="border" />
-        </label>
-        <label>
-          Your email{" "}
-          <input name="email" type="email" required autoComplete="email" className="border" />
-        </label>
-        <button disabled={sending || times.length === 0} className="border p-2">
-          Book
-        </button>
-        {message && <p role="status">{message}</p>}
+        <fieldset disabled={!ready} className="contents">
+          <label>
+            Treatment{" "}
+            <select
+              name="treatment"
+              required
+              value={search.treatment ?? ""}
+              onChange={({ target }) => navigate({ search: { ...search, treatment: target.value } })}
+              className="border"
+            >
+              <option value="">Choose one</option>
+              {treatments.map(({ id, name, minutes }) => (
+                <option key={id} value={id}>
+                  {name} ({minutes} minutes)
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Dentist{" "}
+            <select
+              value={search.dentist ?? ""}
+              onChange={({ target }) =>
+                navigate({ search: { ...search, dentist: target.value || undefined } })
+              }
+              className="border"
+            >
+              <option value="">Anyone</option>
+              {dentists.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Day{" "}
+            <input
+              type="date"
+              value={day}
+              onChange={({ target }) =>
+                target.value && navigate({ search: { ...search, day: target.value } })
+              }
+              className="border"
+            />
+          </label>
+          {search.treatment && (
+            <fieldset>
+              <legend>Time</legend>
+              {times.length === 0 && <p>No free times on this day.</p>}
+              {times.map((time) => (
+                <label key={time} className="mr-4">
+                  <input type="radio" name="time" value={time} required /> {time}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <label>
+            Your name <input name="patient" required autoComplete="name" className="border" />
+          </label>
+          <label>
+            Your phone <input name="phone" type="tel" required minLength={5} className="border" />
+          </label>
+          <label>
+            Your email{" "}
+            <input name="email" type="email" required autoComplete="email" className="border" />
+          </label>
+          <button disabled={sending || times.length === 0} className="border p-2">
+            Book
+          </button>
+          {message && <p role="status">{message}</p>}
+        </fieldset>
       </form>
     </main>
   );

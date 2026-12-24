@@ -1,3 +1,4 @@
+import { useHydrated } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import type { useBasket } from "../basket";
@@ -51,6 +52,7 @@ export function BasketForm({
   const t = shopMessages[locale];
   const form = useRef<HTMLFormElement>(null);
   const alert = useRef<HTMLDivElement>(null);
+  const hydrated = useHydrated();
   const [methodId, setMethodId] = useState(basket.delivery?.methodId);
   const [address, setAddress] = useState<Partial<Record<FieldName, string>>>(
     basket.delivery?.address ?? {},
@@ -277,7 +279,7 @@ export function BasketForm({
         </ul>
 
         {goods && (
-          <fieldset className="mt-12 min-w-0">
+          <fieldset disabled={!hydrated} className="mt-12 min-w-0">
             <legend className="mb-4 text-2xl font-bold tracking-[-0.03em]">{t.delivery}</legend>
             <div className="grid gap-3">
               {catalogue.shipping.map(({ id, label, amount, freeAbove }) => (
@@ -309,7 +311,7 @@ export function BasketForm({
         )}
 
         {posted && (
-          <fieldset className="mt-10 min-w-0">
+          <fieldset disabled={!hydrated} className="mt-10 min-w-0">
             <legend className="text-2xl font-bold tracking-[-0.03em]">{t.address}</legend>
             <p className="mt-1 mb-5">{t.addressHint}</p>
             <div className="grid max-w-[30rem] gap-5">
@@ -365,6 +367,7 @@ export function BasketForm({
                 autoCapitalize="characters"
                 maxLength={256}
                 value={discountCode}
+                readOnly={!hydrated}
                 {...invalid("discount")}
                 onChange={({ target }) => setDiscountCode(target.value)}
               />
@@ -400,6 +403,7 @@ export function BasketForm({
                   spellCheck={false}
                   maxLength={256}
                   value={giftCard}
+                  readOnly={!hydrated}
                   {...invalid("giftCardLength")}
                   onChange={({ target }) => setGiftCard(target.value)}
                 />

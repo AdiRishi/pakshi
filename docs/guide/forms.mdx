@@ -112,7 +112,7 @@ export const sendMessage = createServerFn({ method: "POST" })
 
 ```tsx title="src/routes/contact.tsx"
 import { projectForm } from "@pakshi/forms";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useHydrated } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { openContactForm, sendMessage } from "../contact";
@@ -125,6 +125,8 @@ export const Route = createFileRoute("/contact")({
 const inputTypes = { text: "text", email: "email", phone: "tel" } as const;
 
 function Contact() {
+  // On a slow phone, the form is visible before its code has loaded. What people type then is lost.
+  const ready = useHydrated();
   const published = Route.useLoaderData();
   const [form, setForm] = useState(published);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -187,35 +189,37 @@ function Contact() {
     <main className="page section">
       <h1 className="heading">Contact us</h1>
       <form onSubmit={submit} noValidate className="mt-8 grid max-w-md gap-4">
-        {visible.steps
-          .flatMap((step) => step.questions)
-          .map(({ id, label, control, required }) => {
-            const field = {
-              id,
-              required,
-              value: answers[id] ?? "",
-              className: "block w-full border",
-              onChange: ({ target }: { target: { value: string } }) =>
-                setAnswers({ ...answers, [id]: target.value }),
-            };
-            return (
-              <div key={id}>
-                <label htmlFor={id}>
-                  {label} {!required && "(optional)"}
-                </label>
-                {control === "textarea" ? (
-                  <textarea {...field} rows={5} />
-                ) : control === "text" || control === "email" || control === "phone" ? (
-                  <input {...field} type={inputTypes[control]} />
-                ) : null}
-                {errors[id] && <p role="alert">Please check this answer.</p>}
-              </div>
-            );
-          })}
-        {notice && <p role="alert">{notice}</p>}
-        <button disabled={sending} className="border p-2">
-          Send
-        </button>
+        <fieldset disabled={!ready} className="contents">
+          {visible.steps
+            .flatMap((step) => step.questions)
+            .map(({ id, label, control, required }) => {
+              const field = {
+                id,
+                required,
+                value: answers[id] ?? "",
+                className: "block w-full border",
+                onChange: ({ target }: { target: { value: string } }) =>
+                  setAnswers({ ...answers, [id]: target.value }),
+              };
+              return (
+                <div key={id}>
+                  <label htmlFor={id}>
+                    {label} {!required && "(optional)"}
+                  </label>
+                  {control === "textarea" ? (
+                    <textarea {...field} rows={5} />
+                  ) : control === "text" || control === "email" || control === "phone" ? (
+                    <input {...field} type={inputTypes[control]} />
+                  ) : null}
+                  {errors[id] && <p role="alert">Please check this answer.</p>}
+                </div>
+              );
+            })}
+          {notice && <p role="alert">{notice}</p>}
+          <button disabled={sending} className="border p-2">
+            Send
+          </button>
+        </fieldset>
       </form>
     </main>
   );

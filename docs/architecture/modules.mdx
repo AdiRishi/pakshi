@@ -316,7 +316,7 @@ Media's `Media` service lets another module decide which images visitors can see
 
 ## Offer operations that work on lists
 
-The club's library shows twenty audio walks. A loop over `site.access.has` would make twenty calls. On managed hosting, each can cross more than one Worker. That can exceed Cloudflare's [32 Worker invocations per request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits).
+The club's library shows twenty audio walks. A loop over `site.access.has` would make twenty calls, one after the other, and the listener waits for all of them. Cloudflare also [limits the calls of one request](/decisions#run-the-site-and-the-runtime-as-two-workers).
 
 The SDK should let the site load the page with two calls. In this example, `recordings` is a publishable collection the club defines for its library. The second operation checks all the visible recordings for the current listener.
 
@@ -330,7 +330,7 @@ return items.map(item => ({
 }))
 ```
 
-Provide a list version of any operation that a page might repeat. During local development, detect repeated calls and suggest the list version by name. Report the number of calls that you observed separately from the estimated number of Worker invocations, because managed hosting adds extra ones.
+Provide a list version of any operation that a page might repeat.
 
 The SDK uses Worker RPC to reach the Runtime. Keep that hidden. Site authors should never have to open a connection, dispose of an object, or think about where a Worker runs.
 
