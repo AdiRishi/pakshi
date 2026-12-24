@@ -74,7 +74,9 @@ function AudioWalks() {
                         ? t.unlocked
                         : item
                           ? t.firstStopFree(formatMoney(item.unitPrice, locale))
-                          : t.passOnly}
+                          : product
+                            ? t.notOnSale
+                            : t.passOnly}
                     </p>
                     <Link
                       to="/$locale/audio/$walk"

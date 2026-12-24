@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { audioMessages } from "../audio-messages";
-import type { WalkId } from "../audio-walks";
+import { type WalkId, audioWalks } from "../audio-walks";
 import type { Listening } from "../listening";
 import type { Locale } from "../locale";
 import { formatMoney } from "../money";
@@ -17,7 +17,7 @@ import { SignInStep } from "./sign-in-step";
 
 interface WalkOffersProps {
   walk: WalkId;
-  /** The shop's recording of this walk, unless only the pass includes it. */
+  /** The shop's recording of this walk, if it is on sale. */
   item: CatalogueItem | undefined;
   visitor: Listening["visitor"];
   locale: Locale;
@@ -60,6 +60,7 @@ export function WalkOffers({ walk, item, visitor, locale }: WalkOffersProps) {
           <BasketButton item={item} locale={locale} />
         </div>
       )}
+      {!item && audioWalks[walk].product && <p className="mt-6 leading-relaxed">{t.notOnSale}</p>}
       <div className={item ? "border-ink/15 mt-7 border-t pt-7" : "mt-6"}>
         <h3 className="text-xl font-bold tracking-tight">{t.pass}</h3>
         <p className="mt-1 mb-4 leading-relaxed">{t.passHint}</p>
