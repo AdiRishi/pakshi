@@ -106,6 +106,21 @@ function stream(value: string) {
   });
 }
 
+/** A private bucket with these files. */
+function bucket(files: Readonly<Record<string, string>> = {}) {
+  return {
+    listFiles: async (module: string) =>
+      Object.entries(files)
+        .filter(([key]) => key.startsWith(module + "/"))
+        .map(([key, body]) => ({ key, size: Buffer.byteLength(body) })),
+    async readFile(key: string) {
+      const body = files[key];
+      if (body === undefined) throw new Error("Missing R2 object");
+      return stream(body);
+    },
+  } satisfies Partial<BackupSource>;
+}
+
 const applicationTables = [
   "site_user",
   "site_two_factor",
@@ -123,6 +138,7 @@ const applicationTables = [
 
 function backup(directory: string, sql = dump, missing?: string) {
   const source: BackupSource = {
+    ...bucket(),
     moduleTables: async () => [...applicationTables, "site_session", "staff_member"],
     async exportDatabase(tables) {
       assert.deepEqual(new Set(tables), new Set(applicationTables));
@@ -203,7 +219,12 @@ await test("rehearsal preserves the build, submission, draft, ready media and no
 const formsOnly = sealBuild({ ...build, config: { modules: [forms] } });
 
 function databaseSource(db: DatabaseSync | undefined, exported: string) {
-  const target = { accountId: "account", databaseId: identity.databaseId, token: "operator" };
+  const target = {
+    accountId: "account",
+    databaseId: identity.databaseId,
+    token: "operator",
+    filesBucketName: "walks-files",
+  };
   return cloudflareSource(target, async (input, init) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/query")) {
@@ -214,6 +235,8 @@ function databaseSource(db: DatabaseSync | undefined, exported: string) {
       const results = db.prepare(sql).all(...params);
       return Response.json({ success: true, result: [{ success: true, results }] });
     }
+    if (new URL(request.url).pathname.endsWith("/walks-files/objects"))
+      return Response.json({ success: true, result: [], result_info: { is_truncated: false } });
     if (request.url.endsWith("/export")) {
       return Response.json({
         success: true,
@@ -551,6 +574,7 @@ await test("a restored release binds renamed Content fields to the saved project
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
   const source: BackupSource = {
+    ...bucket(),
     databaseId: identity.databaseId,
     async exportDatabase(tables) {
       assert.ok(tables.includes("collection_fields"));
@@ -634,8 +658,9 @@ const registration = sealBuild({
   },
 });
 
-function registrationBackup(directory: string, bytes: string) {
+function registrationBackup(directory: string, bytes: string, size = bytes.length) {
   const source: BackupSource = {
+    listFiles: async (module) => (module === "forms" ? [{ key: `forms/${claimed}`, size }] : []),
     moduleTables: async () => ["forms_revisions", "forms_submissions", "forms_uploads"],
     async exportDatabase(tables) {
       assert.ok(tables.includes("forms_uploads"));
@@ -655,20 +680,23 @@ function registrationBackup(directory: string, bytes: string) {
       `);
       return { bookmark: "registration-checkpoint", sql };
     },
-    async readObject(key) {
+    async readFile(key) {
       assert.equal(key, `forms/${claimed}`);
       return stream(bytes);
+    },
+    async readObject() {
+      throw new Error("No media configured");
     },
   };
   return createBackup({ directory, identity, build: registration, source });
 }
 
-await test("only claimed attachments and their rows survive backup and restore", async () => {
+await test("an attachment and the row that names it survive backup and restore", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "attachments-"));
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
   const report = await registrationBackup(archive, "%PDF-");
-  assert.equal(report.counts.forms_uploads, 1);
+  assert.equal(report.counts.forms_uploads, 3);
   assert.equal(report.objects, 1);
   assert.equal(report.bytes, 5);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
@@ -685,8 +713,8 @@ await test("attachment size mismatches and same-size corruption leave no partial
   using temp = mkdtempDisposableSync(join(tmpdir(), "damaged-attachments-"));
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
-  await assert.rejects(registrationBackup(archive, "%PDF"), /incomplete/);
-  await assert.rejects(registrationBackup(archive, "%PDF-1"), /exceeds/);
+  await assert.rejects(registrationBackup(archive, "%PDF", 5), /incomplete/);
+  await assert.rejects(registrationBackup(archive, "%PDF-1", 5), /exceeds/);
   assert.deepEqual(readdirSync(temp.path), []);
   await registrationBackup(archive, "%PDF-");
   const file = join(archive, "forms", claimed);
@@ -694,6 +722,55 @@ await test("attachment size mismatches and same-size corruption leave no partial
   writeFileSync(file, "other");
   await assert.rejects(restoreBackup({ archive, directory }), /object checksums/);
   assert.equal(existsSync(directory), false);
+});
+
+await test("a backup keeps the files of every module the release installs, whatever their keys", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "module-files-"));
+  const archive = join(temp.path, "archive");
+  const directory = join(temp.path, "inspection");
+  const files = {
+    "maps/harbour.svg": "<svg>harbour</svg>",
+    "maps/tiles": "index",
+    "maps/tiles/4/2.png": "tile",
+    "maps/../../escape": "outside",
+    "maps/..": "parent",
+    "maps/": "root",
+    "maps/été #1?.txt": "summer",
+    "maps/empty": "",
+    ["maps/" + "long".repeat(200)]: "deep",
+  };
+  const report = await createBackup({
+    directory: archive,
+    identity,
+    build: sealBuild({
+      ...build,
+      config: { modules: [{ id: "maps", runtime: "@walks/maps", options: {} }] },
+    }),
+    source: {
+      ...bucket({ ...files, "removed/old.txt": "old" }),
+      moduleTables: async () => ["maps_sheets"],
+      exportDatabase: async () => ({
+        bookmark: "maps",
+        sql: stream("CREATE TABLE maps_sheets(id TEXT PRIMARY KEY) STRICT;"),
+      }),
+      async readObject() {
+        throw new Error("No media configured");
+      },
+    },
+  });
+  assert.equal(report.objects, 9);
+  assert.equal(report.bytes, 54);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  assert.deepEqual(readdirSync(temp.path).sort(), ["archive", "inspection"]);
+  const restored = readdirSync(join(directory, "maps"));
+  assert.deepEqual(
+    restored.map((name) => readFileSync(join(directory, "maps", name), "utf8")).sort(),
+    Object.values(files).sort(),
+  );
+  assert.equal(
+    readFileSync(join(directory, "maps", encodeURIComponent("tiles/4/2.png")), "utf8"),
+    "tile",
+  );
 });
 
 await test("a backup includes every table the release's modules own, and no others", async () => {
@@ -712,6 +789,7 @@ await test("a backup includes every table the release's modules own, and no othe
     build: moduleBuild,
     identity,
     source: {
+      ...bucket(),
       async moduleTables() {
         return [table, "oldmodule_orders", "staff_member", "dogkennel_unsafe-name"];
       },

@@ -178,9 +178,6 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
-  if (tables.includes("forms_uploads")) {
-    db.exec("DELETE FROM forms_uploads WHERE receipt IS NULL");
-  }
   if (tables.includes("media_assets")) {
     db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
   }
@@ -221,15 +218,6 @@ async function ingest(db: DatabaseSync, stream: ReadableStream<Uint8Array>) {
   if (quote || (pending + decoder.decode()).trim()) throw new Error("Truncated dump");
 }
 
-const attachment = z.object({
-  id: z.uuidv4(),
-  status: z.literal("ready"),
-  receipt: z.string().min(1),
-  size: z
-    .int()
-    .positive()
-    .max(8 * 1024 * 1024),
-});
 const variant = z.strictObject({
   size: z.enum(["small", "large"]),
   type: z.enum(["image/png", "image/jpeg", "image/webp"]),
@@ -267,13 +255,7 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
     const count = db.prepare(`SELECT count(*) AS n FROM "${name}"`).get()?.n;
     counts[name] = z.int().nonnegative().parse(count);
   }
-  const objects = new Map<string, number | null>();
-  if (tables.includes("forms_uploads")) {
-    for (const row of db.prepare("SELECT id, status, receipt, size FROM forms_uploads").iterate()) {
-      const { id, size } = attachment.parse(row);
-      objects.set("forms/" + id, size);
-    }
-  }
+  const media = new Map<string, number | null>();
   if (tables.includes("media_assets")) {
     if (
       db
@@ -292,10 +274,10 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
       if (sizes.join() !== "small" && sizes.join() !== "small,large")
         throw new Error("Invalid media variants.");
       const base = "media/" + id + "/";
-      objects.set(base + "original", bytes);
-      objects.set(base + "small", small_bytes);
-      if (sizes.includes("large")) objects.set(base + "large", null);
+      media.set(base + "original", bytes);
+      media.set(base + "small", small_bytes);
+      if (sizes.includes("large")) media.set(base + "large", null);
     }
   }
-  return { counts, objects };
+  return { counts, media };
 }

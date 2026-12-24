@@ -95,7 +95,7 @@ pnpm exec pakshi backup "$ARCHIVE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name 
 pnpm --filter @repo/managed operator "$STATE" backup walks "$ARCHIVE"
 ```
 
-The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the originals and responsive files for ready images, including archived ones. For forms with file questions, the archive includes attachments claimed by a submission. It excludes unclaimed uploads, even if they are still valid. An incomplete export leaves no finished archive.
+The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the originals and responsive files for ready images, including archived ones. It also copies the private files of every module in the release. An upload that no request has claimed yet is included with its row, and the live site deletes both after about an hour. An incomplete export leaves no finished archive.
 
 Treat the archive as private customer data. It includes form answers, content revisions and source code. Keep an encrypted copy in separate storage. Keep the host credentials, deployment state and staff access records separately. The archive excludes staff sessions, guest credentials and preview grants.
 
@@ -105,7 +105,7 @@ Use the site CLI to restore an archive from either host. Use a trusted archive. 
 pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"
 ```
 
-Compare the returned build ID, bookmark, table counts and media counts with the backup report. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. The command runs no site code. It keeps delivery and schedule records in separate evidence tables so inspecting them cannot send mail or publish a draft.
+Compare the returned build ID, bookmark, table counts and media counts with the backup report. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. Each module's files are in a folder with its name, and the rest of the key is URL-encoded, as in `forms/<upload ID>`. A key too long for a file name is replaced with its SHA-256 hash. The command runs no site code. It renames the tables of scheduled publications and paid events, so they start with `evidence_`. Other tables keep their names, including `forms_deliveries` and saved jobs. Never point a live Runtime at the restored database, because it would send that work again.
 
 For Forms, the archive includes retention periods and the records used to recognise retries after deletion. Before resuming writes after a recovery, reconcile deletions that happened after the backup. Otherwise a restore could bring back erased answers or files.
 

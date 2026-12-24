@@ -10,6 +10,7 @@ export class FileError extends Schema.TaggedError<FileError, { readonly brand: u
 
 /**
  * The environment's private bucket. Each module has its own keys and cannot reach another's.
+ * Backups include every file.
  * Nothing here has a public address, so a module serves its files through its own requests.
  */
 export class Files extends Context.Service<

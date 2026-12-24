@@ -32,6 +32,10 @@ export interface BackupSource {
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
+  /** Everything a module keeps in the private bucket. Its keys start with `<module>/`. */
+  listFiles(module: string): Promise<readonly { readonly key: string; readonly size: number }[]>;
+  readFile(key: string): Promise<ReadableStream<Uint8Array>>;
+  /** An image in the media library, which has a bucket of its own. */
   readObject(key: string): Promise<ReadableStream<Uint8Array>>;
 }
 
@@ -126,18 +130,35 @@ async function transfer(stream: AsyncIterable<Uint8Array>, destination?: string,
   return { bytes, sha256: hash.digest("hex") };
 }
 
-async function copyObjects(
-  path: string,
-  keys: Map<string, number | null>,
-  read: (key: string) => Promise<AsyncIterable<Uint8Array>>,
-) {
+/**
+ * Where an archive keeps a module's file. A module can use any key, so everything after its
+ * name becomes one file name that cannot leave the folder or clash with another key.
+ */
+function filePath(key: string) {
+  const [, module, name] = /^([a-z][a-z0-9-]*)\/(.*)$/su.exec(key) ?? [];
+  if (module === undefined || name === undefined) throw new Error("Invalid object key.");
+  const encoded = encodeURIComponent(name).replace(/^\.+/u, (dots) => "%2E".repeat(dots.length));
+  // File systems allow 255 bytes in a name.
+  const safe = encoded && encoded.length <= 255 ? encoded : checksum(Buffer.from(name));
+  return `${module}/${safe}`;
+}
+
+interface StoredObject {
+  readonly key: string;
+  /** Relative to the archive. */
+  readonly path: string;
+  readonly size: number | null;
+  readonly read: () => Promise<AsyncIterable<Uint8Array>>;
+}
+
+async function copyObjects(directory: string, objects: readonly StoredObject[]) {
   const checksums: Record<string, string> = {};
   let bytes = 0;
-  for (const [key, size] of keys) {
-    const file = join(path, key);
+  for (const { key, path, size, read } of objects) {
+    const file = join(directory, path);
     mkdirSync(dirname(file), { mode: 0o700, recursive: true });
-    const result = await transfer(await read(key), file, size ?? 2 * 1024 * 1024);
-    if (!result.bytes || (size !== null && size !== result.bytes))
+    const result = await transfer(await read(), file, size ?? 2 * 1024 * 1024);
+    if (size === null ? !result.bytes : size !== result.bytes)
       throw new Error("An object is missing or incomplete.");
     bytes += result.bytes;
     checksums[key] = result.sha256;
@@ -173,8 +194,19 @@ export async function createBackup(options: {
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
-    const { counts, objects } = inspectSnapshot(file, tables);
-    const { bytes, checksums } = await copyObjects(path, objects, (key) => source.readObject(key));
+    const { counts, media } = inspectSnapshot(file, tables);
+    const objects: StoredObject[] = [...media].map(([key, size]) => ({
+      key,
+      path: key,
+      size,
+      read: () => source.readObject(key),
+    }));
+    for (const { id } of modules ?? []) {
+      // Listing after the export finds every file that the exported rows can name.
+      for (const { key, size } of await source.listFiles(id))
+        objects.push({ key, path: filePath(key), size, read: () => source.readFile(key) });
+    }
+    const { bytes, checksums } = await copyObjects(path, objects);
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
@@ -184,7 +216,7 @@ export async function createBackup(options: {
       bookmark,
       createdAt: new Date().toISOString(),
       counts,
-      objects: objects.size,
+      objects: objects.length,
       bytes,
       checksums,
     });
@@ -221,15 +253,31 @@ export async function restoreBackup({
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
     const inventory = Object.keys(expected.counts).map((name) => name.replace(/^evidence_/u, ""));
-    const { counts, objects } = inspectSnapshot(
+    const { counts, media } = inspectSnapshot(
       file,
       backupTables(build, expected.format, inventory),
     );
-    if (!isDeepStrictEqual(counts, expected.counts) || objects.size !== expected.objects)
-      throw new Error("The restored counts differ from the manifest.");
-    const copied = await copyObjects(path, objects, async (key) =>
-      localStream(archivePath(root, key)),
+    const files = Object.keys(expected.checksums).filter(
+      (key) => key !== database && key !== release && !media.has(key),
     );
+    if (
+      !isDeepStrictEqual(counts, expected.counts) ||
+      media.size + files.length !== expected.objects
+    )
+      throw new Error("The restored counts differ from the manifest.");
+    const stored = (key: string, location: string, size?: number | null): StoredObject => {
+      const source = archivePath(root, location);
+      return {
+        key,
+        path: location,
+        size: size === undefined ? lstatSync(source).size : size,
+        read: async () => localStream(source),
+      };
+    };
+    const copied = await copyObjects(path, [
+      ...[...media].map(([key, size]) => stored(key, key, size)),
+      ...files.map((key) => stored(key, filePath(key))),
+    ]);
     const verified = { ...copied.checksums, [database]: copy.sha256, [release]: checksum(data) };
     if (!isDeepStrictEqual(verified, expected.checksums) || copied.bytes !== expected.bytes)
       throw new Error("Invalid object checksums or size.");
