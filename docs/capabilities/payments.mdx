@@ -20,7 +20,7 @@ modules: {
 
 The first provider takes new payments. To move to another one, put it first and keep the old one after it. Each checkout saves its provider and merchant account, so old payments and refunds still reach the right one.
 
-The operator sets the ID and the keys of the account on the host, such as `PAKSHI_STRIPE_MERCHANT` and `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
+The operator sets the ID and the keys of the account on the host, such as `PAKSHI_STRIPE_MERCHANT` and `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. With Stripe, use a normal secret key, which starts with `sk_test_`. Pakshi also accepts one with limited permissions, which starts with `rk_test_`, but nobody has tested that yet. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
 
 Before a release goes live, Payments tries each account whose settings came with it. If the key doesn't work or belongs to another account, or if the provider doesn't answer, the release stops and the site keeps the settings it had. A release that brings no new settings for an account doesn't try it, so a shop can still change its home page while its provider is down. The exception is a provider that the live release doesn't use, for example after a rollback. Its saved keys may be old, so Payments tries them again.
 
@@ -64,7 +64,7 @@ Studio shows the provider and the account of each payment, so staff know which d
 Local sites and previews use a test merchant with its own payment page, whichever provider the site has chosen. They need no keys.
 
 <Callout type="warning" title="Pakshi cannot take real payments yet">
-  The provider modules accept test keys only, and nothing has run against a real provider.
+  The provider modules accept test keys only. Stripe has been [tested in its test mode](/contributing/verification#stripe-in-test-mode). Razorpay and mIPS have only run against stand-ins, because we have no account there.
 </Callout>
 
 A provider module is an ordinary [module](/architecture/modules#define-a-module), so anyone can publish one. It lists `PaymentProvider("<its name>")` from `@pakshi/payment-service` in `provides`, and returns an adapter. A provider with its own payment page needs nothing else. A form inside the site uses the embedded action with `provider: "other"`. No real provider has used that action yet.

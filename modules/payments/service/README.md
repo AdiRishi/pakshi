@@ -40,7 +40,7 @@ export default defineModule({
 
 The site adds the module and names it in `checkout({ providers: ["acme-pay"] })`. A misspelt name stops the release.
 
-The Stripe, Razorpay and mIPS modules have passed local tests with controlled HTTP. The [provider sandbox and launch checks](../../../docs/contributing/verification.mdx#before-accepting-live-payments) remain open.
+The Stripe module has run against [Stripe's test mode](../../../docs/contributing/verification.mdx#stripe-in-test-mode). The Razorpay and mIPS modules have only passed local tests with controlled HTTP. Their sandbox checks and the [launch checks](../../../docs/contributing/verification.mdx#before-accepting-live-payments) remain open.
 
 ## Price sales in your own module
 

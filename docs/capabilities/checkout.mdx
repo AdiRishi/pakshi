@@ -95,6 +95,23 @@ const checkout = await site.checkout.start({
 
 Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the listener's customer record through [Customers](/capabilities/identity#users-and-customers). Checkout saves that record's ID as the recipient. For `printed-map`, the SDK requires no recipient.
 
+### Show Stripe's form on the page
+
+With `presentation: "embedded"`, a `ready` checkout has the values for the provider's own browser code in `action`. Load [Stripe.js](https://docs.stripe.com/js) on the page and pass them on.
+
+```html title="In the page"
+<script src="https://js.stripe.com/endive/stripe.js"></script>
+<div id="payment"></div>
+```
+
+```ts title="After checkout is ready"
+const { publishableKey, clientSecret } = checkout.action
+const form = await Stripe(publishableKey).createEmbeddedCheckoutPage({ clientSecret })
+form.mount("#payment")
+```
+
+Use the `endive` version of Stripe.js, because the Stripe module asks for that version of Checkout. After the payment, Stripe sends the buyer to the site's `returnPath`. There, read the checkout again with `site.checkout.recover({ idempotencyKey })`. It can still be `pending` for a moment.
+
 Checkout turns the offer into a quote with one line and accepts it at once. Everything after that is the same as for a cart. If the buyer changes their mind, `site.checkout.cancel({ idempotencyKey })` stops an unpaid purchase.
 
 A guest who buys the map gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session, the guest's own browser or a private link before returning those details. Staff who can manage orders make the link in Studio. It opens the page set in `orders({ path: "/order" })` and works for 24 hours, or until staff make a new one.
