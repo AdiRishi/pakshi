@@ -39,7 +39,7 @@ export function TaxDialog({ overview, region, tax, onClose }: TaxDialogProps) {
   const save = useSave({
     operation: "saveTax",
     send: (input: Input<"saveTax">, idempotencyKey) =>
-      api.commerce.saveTax({ ...input, idempotencyKey }),
+      api.commerce("saveTax", { ...input, idempotencyKey }),
     done: t(region ? "store.tax.saved" : "store.region.saved"),
     onSaved: onClose,
   });

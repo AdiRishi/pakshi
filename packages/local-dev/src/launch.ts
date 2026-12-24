@@ -16,7 +16,6 @@ import {
 } from "@repo/site-build";
 import type { SiteWorker } from "@repo/site-callbacks/dispatch";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
-import type { StaffBindings } from "@repo/staff-api";
 import {
   getDefaultDevRegistryPath,
   getWorkerRegistry,
@@ -155,9 +154,9 @@ export async function launch({
 
   await initializeRuntime(runtime, token, runId);
   if (storeFile) {
-    if (!current.config.commerce) throw new Error("Enable Commerce before seeding a store.");
-    const { DB } = await runtime.getBindings<StaffBindings>();
-    await seedStore(DB, storeFile);
+    if (!current.config.modules?.some(({ id }) => id === "commerce"))
+      throw new Error("Enable Commerce before seeding a store.");
+    await seedStore(runtime, authorization, storeFile);
   }
   await activate(current);
 

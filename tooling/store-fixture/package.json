@@ -19,10 +19,10 @@
     "@pakshi/payment-service": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@pakshi/subscriptions-runtime": "workspace:*",
+    "@repo/commerce-contract": "workspace:*",
     "@repo/module-fixture": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/payments-contract": "workspace:*",
-    "@repo/runtime-context": "workspace:*",
     "@repo/studio-contract": "workspace:*",
     "@repo/subscriptions-contract": "workspace:*",
     "effect": "catalog:"

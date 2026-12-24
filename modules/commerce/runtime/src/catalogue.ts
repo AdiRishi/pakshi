@@ -1,0 +1,156 @@
+import type { Database } from "@pakshi/runtime";
+import type { Cart, CatalogueQuery, Discount, ShippingRule } from "@repo/commerce-contract";
+import { and, asc, eq, sql, type InferSelectModel } from "drizzle-orm";
+import { Effect } from "effect";
+
+import { discounts, prices, products, shipping, stock, tax, variants } from "./tables.js";
+
+type Core = Database["Service"];
+
+function method({ freeAbove, ...rule }: InferSelectModel<typeof shipping>): ShippingRule {
+  return freeAbove === null ? rule : { ...rule, freeAbove };
+}
+
+function discount({ startsAt, endsAt, ...rule }: InferSelectModel<typeof discounts>): Discount {
+  return {
+    ...rule,
+    ...(startsAt !== null && { startsAt }),
+    ...(endsAt !== null && { endsAt }),
+  };
+}
+
+/** Everything staff have entered, whether it is on sale or not. */
+export const overview = Effect.fnUntraced(function* ({ db, batch }: Core) {
+  const [product, variant, price, taxes, methods, rules] = yield* batch([
+    db.select().from(products).orderBy(asc(products.id)),
+    db.select().from(variants).orderBy(asc(variants.id)),
+    db
+      .select()
+      .from(prices)
+      .orderBy(asc(prices.market), asc(prices.currency), asc(prices.variantId)),
+    db.select().from(tax).orderBy(asc(tax.market), asc(tax.currency)),
+    db
+      .select()
+      .from(shipping)
+      .orderBy(asc(shipping.market), asc(shipping.currency), asc(shipping.id)),
+    db
+      .select()
+      .from(discounts)
+      .orderBy(asc(discounts.market), asc(discounts.currency), asc(discounts.code)),
+  ]);
+  return {
+    products: product,
+    variants: variant,
+    prices: price,
+    taxes,
+    shipping: methods.map(method),
+    discounts: rules.map(discount),
+  };
+});
+
+/** What the shop sells in one market. In a batch, two columns with the same name need an alias. */
+const listing = ({ db }: Core, { market, currency }: CatalogueQuery, only?: readonly string[]) =>
+  db
+    .select({
+      productId: variants.productId,
+      variantId: prices.variantId,
+      title: products.title,
+      variantTitle: sql<string>`${variants.title}`.as("variant_title"),
+      description: products.description,
+      fulfilment: variants.fulfilment,
+      taxClass: variants.taxClass,
+      variantRevision: variants.revision,
+      unitPrice: prices.amount,
+      available: sql<
+        number | null
+      >`CASE WHEN json_extract(${variants.fulfilment},'$.kind')='physical'
+        THEN COALESCE(${stock.onHand}-${stock.held},0) END`.as("available"),
+    })
+    .from(prices)
+    .innerJoin(variants, eq(variants.id, prices.variantId))
+    .innerJoin(products, eq(products.id, variants.productId))
+    .leftJoin(stock, eq(stock.variantId, variants.id))
+    .where(
+      and(
+        eq(prices.market, market),
+        eq(prices.currency, currency),
+        eq(prices.active, true),
+        eq(variants.active, true),
+        eq(products.active, true),
+        // D1 allows 100 bound values, and a cart can have 100 lines.
+        only && sql`${variants.id} IN (SELECT value FROM json_each(${JSON.stringify(only)}))`,
+      ),
+    )
+    .orderBy(asc(products.id), asc(variants.id));
+
+const taxFor = ({ db }: Core, { market, currency }: CatalogueQuery) =>
+  db
+    .select()
+    .from(tax)
+    .where(and(eq(tax.market, market), eq(tax.currency, currency)));
+
+export const catalogue = Effect.fnUntraced(function* (
+  database: Core,
+  { market, currency }: CatalogueQuery,
+) {
+  const { db, batch } = database;
+  const [items, taxes, methods] = yield* batch([
+    listing(database, { market, currency }),
+    taxFor(database, { market, currency }),
+    db
+      .select()
+      .from(shipping)
+      .where(
+        and(
+          eq(shipping.market, market),
+          eq(shipping.currency, currency),
+          eq(shipping.active, true),
+        ),
+      )
+      .orderBy(asc(shipping.id)),
+  ]);
+  return { market, currency, items, tax: taxes[0] ?? null, shipping: methods.map(method) };
+});
+
+/** What a cart's price depends on, as it is now. */
+export const terms = Effect.fnUntraced(function* (
+  database: Core,
+  { market, currency, lines, discountCode, delivery }: Cart,
+) {
+  const { db, batch } = database;
+  const ids = lines.map((line) => line.variantId);
+  const [items, taxes, methods, rules] = yield* batch([
+    listing(database, { market, currency }, ids),
+    taxFor(database, { market, currency }),
+    db
+      .select()
+      .from(shipping)
+      .where(
+        and(
+          eq(shipping.market, market),
+          eq(shipping.currency, currency),
+          eq(shipping.active, true),
+          sql`${shipping.id} = ${delivery?.methodId ?? null}`,
+        ),
+      ),
+    db
+      .select()
+      .from(discounts)
+      .where(
+        and(
+          eq(discounts.market, market),
+          eq(discounts.currency, currency),
+          eq(discounts.active, true),
+          sql`${discounts.code} = ${discountCode ?? null}`,
+        ),
+      ),
+  ]);
+  return {
+    offers: new Map(items.map((offer) => [offer.variantId, offer])),
+    tax: taxes[0],
+    method: methods.map(method)[0],
+    discount: rules.map(discount)[0],
+  };
+});
+export type Terms = Effect.Success<ReturnType<typeof terms>>;
+export type Offer = Terms["offers"] extends Map<string, infer Item> ? Item : never;

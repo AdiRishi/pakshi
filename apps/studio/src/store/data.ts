@@ -1,4 +1,15 @@
-import type { CommerceSaveResult } from "@pakshi/staff";
+import type {
+  AdjustGiftCard,
+  AdjustStock,
+  CommerceSaveResult,
+  IssueGiftCard,
+  SaveDiscount,
+  SavePrice,
+  SaveProduct,
+  SaveShipping,
+  SaveTax,
+  SaveVariant,
+} from "@pakshi/staff";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,32 +18,39 @@ import { api, describeError } from "../api.ts";
 import { once } from "../attempts.ts";
 import { toasts } from "../components/toasts.tsx";
 
-type Commerce = typeof api.commerce;
+interface Writes {
+  saveProduct: SaveProduct;
+  saveVariant: SaveVariant;
+  savePrice: SavePrice;
+  saveTax: SaveTax;
+  saveShipping: SaveShipping;
+  saveDiscount: SaveDiscount;
+  adjustStock: AdjustStock;
+  issueGiftCard: IssueGiftCard;
+  adjustGiftCard: AdjustGiftCard;
+}
 
 /** What staff decide in a write. Studio adds the idempotency key when it sends it. */
-export type Input<Operation extends Exclude<keyof Commerce, "overview">> = Omit<
-  Parameters<Commerce[Operation]>[0],
-  "idempotencyKey"
->;
+export type Input<Operation extends keyof Writes> = Omit<Writes[Operation], "idempotencyKey">;
 
 const commerceKey = ["commerce"];
 
 export const overviewQuery = queryOptions({
   queryKey: [...commerceKey, "overview"],
-  queryFn: () => api.commerce.overview(),
+  queryFn: () => api.commerce("overview", null),
   refetchInterval: 60_000,
 });
 
 export const stockChangesQuery = (variantId: string) =>
   queryOptions({
     queryKey: [...commerceKey, "stock", variantId],
-    queryFn: () => api.commerce.stockChanges({ variantId }),
+    queryFn: () => api.commerce("stockChanges", { variantId }),
   });
 
 export const giftChangesQuery = (giftCardId: string) =>
   queryOptions({
     queryKey: [...commerceKey, "gift", giftCardId],
-    queryFn: () => api.commerce.giftChanges({ giftCardId }),
+    queryFn: () => api.commerce("giftChanges", { giftCardId }),
   });
 
 interface SaveOptions<Draft> {

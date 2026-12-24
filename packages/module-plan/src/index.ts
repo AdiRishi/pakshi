@@ -1,8 +1,9 @@
+import { AuthConfig } from "@repo/auth-contract";
 import { SiteOptions, TimeZone } from "@repo/site-callbacks";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
-import { BuiltinConfig, builtinNames, BuiltinSettings, validateBuiltins } from "./builtin.ts";
+import { BuiltinConfig, builtinNames } from "./builtin.ts";
 
 export { installedSettings, type BuiltinConfig } from "./builtin.ts";
 
@@ -15,7 +16,7 @@ const Module = Schema.Struct({
 });
 export type Module = typeof Module.Type;
 
-type Settings = Module | (typeof BuiltinSettings)["Type"];
+type Settings = Module | AuthConfig;
 
 /** What `pakshi.config.ts` declares, without its functions. */
 export interface SiteConfig {
@@ -35,7 +36,7 @@ export function readSite(declared: Declared): SiteConfig {
   if (Object.hasOwn(declared.modules, ""))
     throw new Error('Give each module a name in pakshi.config.ts, such as "checkout".');
   const modules = Record.map(declared.modules, (module) =>
-    "runtime" in module ? Module : BuiltinSettings,
+    "runtime" in module ? Module : AuthConfig,
   );
   const Site = Schema.Struct({
     modules: Schema.Struct(modules),
@@ -64,9 +65,6 @@ export function moduleNames(config: RuntimeConfig): string[] {
 
 export function validateModules(config: RuntimeConfig) {
   if (!moduleNames(config).length) throw new Error("Enable at least one module.");
-  validateBuiltins(config, {
-    sells: config.modules?.some(({ id }) => id === "payments") ?? false,
-  });
 }
 
 export function planModules({ modules, timeZone, site }: SiteConfig): RuntimeConfig {

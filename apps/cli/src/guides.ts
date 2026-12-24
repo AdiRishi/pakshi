@@ -139,6 +139,16 @@ export function membershipsGuide(client: string) {
   To stop renewals, use ${client}.cancelAtPeriodEnd(agreementId).`;
 }
 
+export function storeGuide(client: string) {
+  return `Store
+  const catalogue = await ${client}.catalogue({ market, currency })
+  const cart = await ${client}.cart({ cartId })
+  const plan = await ${client}.prepare({ cartId })
+  After the buyer accepts a ready quote, pass plan.quote to the checkout's confirm.
+  Name a saved quote again with ${client}.quote(quoteId).
+  Use ${client}.saveCart with all lines, the last revision and a fresh key for each edit.`;
+}
+
 export function ordersGuide(client: string, { path }: OrdersOptions) {
   return `Orders
   const order = await ${client}.byCheckout({ checkoutId })

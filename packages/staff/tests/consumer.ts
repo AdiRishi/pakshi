@@ -118,11 +118,11 @@ export async function releaseDog(staff: StaffClient, stay: string): Promise<bool
 }
 
 export async function receiveStock({ commerce }: StaffClient, idempotencyKey: string) {
-  const shop: CommerceOverview = await commerce.overview();
+  const shop: CommerceOverview = await commerce("overview", null);
   const item = shop.stock[0];
   if (!item) return;
   const { variantId, revision } = item;
-  const saved: CommerceSaveResult = await commerce.adjustStock({
+  const saved: CommerceSaveResult = await commerce("adjustStock", {
     variantId,
     revision,
     delta: 3,
@@ -130,7 +130,7 @@ export async function receiveStock({ commerce }: StaffClient, idempotencyKey: st
     idempotencyKey,
   });
   if (saved.status !== "saved") return saved.status;
-  const changes: readonly BalanceChange[] = await commerce.stockChanges({ variantId });
+  const changes: readonly BalanceChange[] = await commerce("stockChanges", { variantId });
   return { revision: saved.revision, changes };
 }
 
@@ -170,7 +170,7 @@ export async function refund({ payments }: StaffClient, q: string) {
 
 export async function invalidShopRequests({ commerce, orders, payments }: StaffClient) {
   // @ts-expect-error A stock adjustment needs the reviewed revision.
-  await commerce.adjustStock({
+  await commerce("adjustStock", {
     variantId: "map",
     delta: 1,
     reason: "Count",

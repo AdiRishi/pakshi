@@ -1,21 +1,25 @@
-import {
+import type { Invocation } from "@pakshi/runtime";
+import type {
+  Cart,
+  CartLine,
+  Discount,
+  DiscountInput,
   DiscountProposal,
-  type Cart,
-  type CartLine,
-  type Discount,
-  type DiscountInput,
-  type GiftCard,
-  type PrepareResult,
-  type Quote,
-  type Requirement,
+  GiftCard,
+  PrepareResult,
+  Quote,
+  Requirement,
 } from "@repo/commerce-contract";
-import { delivery } from "@repo/fulfilment";
-import type { Offer, terms } from "@repo/product-catalogue";
 import { portion, price } from "@repo/quotes";
-import { Array, Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option } from "effect";
 
-export type DiscountHook = (input: DiscountInput) => DiscountProposal | Promise<DiscountProposal>;
-const proposal = Schema.decodeUnknownSync(DiscountProposal, { onExcessProperty: "error" });
+import type { Offer, Terms } from "./catalogue.js";
+import { delivery } from "./delivery.js";
+
+/** Asks the site's own code what it takes off a line. Null if it has no say or gives nothing. */
+export type DiscountFor = (
+  input: DiscountInput,
+) => Effect.Effect<DiscountProposal, Error, Invocation>;
 
 export function distinct(lines: readonly CartLine[]) {
   return new Set(lines.map((item) => item.variantId)).size === lines.length;
@@ -31,9 +35,9 @@ interface Calculation {
   readonly cart: Cart;
   readonly recipientId: string | null;
   readonly customerId: string | null;
-  readonly catalogue: Awaited<ReturnType<typeof terms>>;
+  readonly catalogue: Terms;
   readonly gift: GiftCard | null;
-  readonly hooks: ReadonlyMap<string, DiscountHook>;
+  readonly discountFor: DiscountFor;
   readonly id: string;
 }
 
@@ -51,9 +55,9 @@ export const calculate = Effect.fnUntraced(function* ({
   customerId,
   catalogue,
   gift,
-  hooks,
+  discountFor,
   id,
-}: Calculation): Effect.fn.Return<PrepareResult> {
+}: Calculation): Effect.fn.Return<PrepareResult, never, Invocation> {
   const { offers, tax, method, discount } = catalogue;
   const { market, currency } = cart;
   const rates = new Map(Object.entries(tax?.rates ?? {}));
@@ -100,11 +104,8 @@ export const calculate = Effect.fnUntraced(function* ({
       taxClass,
       unitPrice,
     } = offer;
-    const hook = hooks.get(variantId);
     const input = { market, currency, productId, variantId, unitPrice, quantity, customerId };
-    const adjustment = hook
-      ? yield* Effect.tryPromise(async () => proposal(await hook(input)))
-      : null;
+    const adjustment = yield* discountFor(input);
     return {
       productId,
       variantId,

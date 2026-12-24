@@ -1,42 +1,26 @@
-import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import { SaveResult } from "@repo/commerce-contract";
-import { Clock, Effect, Option, Schema } from "effect";
+import { sql, type SQL } from "drizzle-orm";
+import { Effect, Schema } from "effect";
 
-export type Database = Pick<D1Database, "prepare" | "batch">;
-export const table = `CREATE TABLE IF NOT EXISTS commerce_writes (
-  operation TEXT NOT NULL, owner TEXT NOT NULL, idempotency_key TEXT NOT NULL,
-  fingerprint TEXT NOT NULL, revision TEXT UNIQUE NOT NULL,
-  PRIMARY KEY(operation,owner,idempotency_key)
-) STRICT`;
-
-export function command<A>(
-  schema: Schema.Codec<A>,
-  run: (input: A, now: number) => Promise<SaveResult>,
-) {
-  const parse = Schema.decodeUnknownOption(schema, { onExcessProperty: "error" });
-  return Effect.fnUntraced(function* (input: A): Effect.fn.Return<SaveResult> {
-    const data = parse(input);
-    if (Option.isNone(data)) return { status: "invalid" };
-    const now = yield* Clock.currentTimeMillis;
-    return yield* Effect.promise(() => run(data.value, now));
+export const digest = (text: string) =>
+  Effect.promise(async () => {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return new Uint8Array(bytes).toHex();
   });
-}
-
-export async function digest(text: string) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return new Uint8Array(bytes).toHex();
-}
-
-type Value = string | number | null;
 
 interface Write {
   operation: string;
   owner?: string;
   input: { readonly idempotencyKey: string };
-  condition: string;
-  params: readonly Value[];
-  statements: (revision: string) => D1PreparedStatement[];
+  condition: SQL;
+  /** `saved` is false when a race was lost or the request was answered before. */
+  statements: (revision: string, saved: SQL) => readonly Statement[];
 }
+
+const decodeRows = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown));
+/** The rows of a batch's last statement, which reads what the batch left. */
+export const rowsOf = (replies: readonly unknown[]) => decodeRows(replies.at(-1));
 
 const receipt = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -45,32 +29,27 @@ const receipt = Schema.decodeUnknownSync(
   }),
 );
 
-// Each batch gets a fresh revision. A losing race or a retry cannot run the
-// dependent writes, even when its idempotency key names a successful request.
-export const guard = "EXISTS (SELECT 1 FROM commerce_writes WHERE revision=?)";
-
-export async function write(
-  db: Database,
-  { operation, owner = "", input, condition, params, statements }: Write,
-): Promise<SaveResult> {
+/** Runs a request once for each idempotency key. A repeat gets the first answer. */
+export const write = Effect.fnUntraced(function* (
+  { db, batch }: Database["Service"],
+  { operation, owner = "", input, condition, statements }: Write,
+): Effect.fn.Return<SaveResult, DatabaseError> {
+  // Only this batch knows the revision, so a retry or a lost race cannot run the other writes.
   const revision = crypto.randomUUID();
-  const fingerprint = await digest(JSON.stringify(input));
-  const key = [operation, owner, input.idempotencyKey];
-  const result = await db.batch([
-    db
-      .prepare(`INSERT INTO commerce_writes(operation,owner,idempotency_key,fingerprint,revision)
-      SELECT ?,?,?,?,? WHERE ${condition} ON CONFLICT DO NOTHING`)
-      .bind(...key, fingerprint, revision, ...params),
-    ...statements(revision),
-    db
-      .prepare(`SELECT revision,fingerprint FROM commerce_writes
-      WHERE operation=? AND owner=? AND idempotency_key=?`)
-      .bind(...key),
+  const fingerprint = yield* digest(JSON.stringify(input));
+  const { idempotencyKey } = input;
+  const replies = yield* batch([
+    db.run(sql`INSERT INTO commerce_writes(operation,owner,idempotency_key,fingerprint,revision)
+      SELECT ${operation},${owner},${idempotencyKey},${fingerprint},${revision}
+      WHERE ${condition} ON CONFLICT DO NOTHING`),
+    ...statements(revision, sql`EXISTS (SELECT 1 FROM commerce_writes WHERE revision=${revision})`),
+    db.all(sql`SELECT revision,fingerprint FROM commerce_writes
+      WHERE operation=${operation} AND owner=${owner} AND idempotency_key=${idempotencyKey}`),
   ]);
-  const row = result.at(-1)?.results[0];
+  const [row] = rowsOf(replies);
   if (!row) return { status: "conflict" };
   const saved = receipt(row);
   return saved.fingerprint === fingerprint
     ? { status: "saved", revision: saved.revision }
     : { status: "conflict" };
-}
+});

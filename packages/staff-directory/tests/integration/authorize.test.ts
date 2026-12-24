@@ -291,16 +291,14 @@ it("applies grant changes and removal to an active session before the next opera
   const token = await tokenOf(await invite(send, "sam@example.com", ["workflows.manage"]));
   const sam = await signedIn(await accept(token, "Sam"));
   expect(await sam.send("GET", "/workflows")).toMatchObject({ id: sam.session.id });
-  expect(await sam.send("GET", "/commerce")).toMatchObject({ status: 403 });
   expect(await sam.send("GET", "/team")).toMatchObject({ status: 403 });
   const path = "/team/" + sam.session.id;
-  const permissions = ["commerce.manage"];
+  const permissions = ["content.edit"];
   expect(await send("PUT", path, JSON.stringify({ permissions }))).toMatchObject({ status: 204 });
   expect(await sam.send("GET", "/workflows")).toMatchObject({ status: 403 });
-  expect(await sam.send("GET", "/commerce")).toMatchObject({ permissions });
   expect(await send("DELETE", path)).toMatchObject({ status: 204 });
   expect(await sam.send("GET", "/session")).toMatchObject({ status: 401 });
-  expect(await sam.send("GET", "/commerce")).toMatchObject({ status: 401 });
+  expect(await sam.send("GET", "/workflows")).toMatchObject({ status: 401 });
 });
 
 it("answers whether a member still holds a permission, in one project at a time", async () => {

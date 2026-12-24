@@ -6,6 +6,9 @@
     ".": "./dist/index.js",
     "./site": {
       "types": "./dist/site.d.ts"
+    },
+    "./operations": {
+      "types": "./dist/operations.d.ts"
     }
   },
   "scripts": {

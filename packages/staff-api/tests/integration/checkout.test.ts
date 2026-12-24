@@ -153,7 +153,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     balance: { attempts: [{ amount: 200 }] },
   });
   expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(true);
-  expect(await api.commerce.overview()).toMatchObject({
+  expect(await api.commerce("overview", null)).toMatchObject({
     giftCards: [{ balance: 0 }],
     stock: [{ onHand: 4 }],
   });
@@ -172,7 +172,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
   await settle();
   await api.payments("refund", rest);
   await settle();
-  expect(await api.commerce.overview()).toMatchObject({
+  expect(await api.commerce("overview", null)).toMatchObject({
     giftCards: [{ balance: 300 }],
     stock: [{ onHand: 5 }],
   });
@@ -217,7 +217,7 @@ it("reverses a gift-funded sale exactly once without claiming a cash refund", as
       balance: { full: true, refunded: 0, applying: false },
     },
   ]);
-  expect(await api.commerce.overview()).toMatchObject({
+  expect(await api.commerce("overview", null)).toMatchObject({
     giftCards: [{ balance: 1500 }],
     stock: [{ onHand: 5 }],
   });

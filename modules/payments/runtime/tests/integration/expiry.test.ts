@@ -4,7 +4,7 @@ import { RefundingMerchant } from "@repo/store-fixture";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
-import { basket, orderFor, quoteFor, shop } from "../basket.ts";
+import { address, basket, orderFor, quoteFor, shop } from "../basket.ts";
 import { access, buyer, ready, recording, storefront, type Checkout } from "../storefront.ts";
 
 const cart = { buyer, cartId: "walks" };
@@ -12,6 +12,17 @@ const cart = { buyer, cartId: "walks" };
 const balances = Effect.fnUntraced(function* ({ staff }: Checkout["commerce"]) {
   const { stock, giftCards } = yield* staff.overview();
   return { map: stock[0], card: giftCards[0] };
+});
+
+const count = Effect.fnUntraced(function* (
+  { staff }: Checkout["commerce"],
+  idempotencyKey: string,
+  delta: number,
+) {
+  const map = (yield* staff.overview()).stock[0];
+  if (!map) throw new Error("Missing stock");
+  const { revision } = map;
+  yield* staff.adjustStock({ variantId: "map", reason: "Count", revision, idempotencyKey, delta });
 });
 
 it.effect("an abandoned checkout gives its stock, credit and basket back after 35 minutes", () =>
@@ -282,30 +293,53 @@ it.effect("a late payment waits for new stock and then ships once", () =>
     const claim = yield* basket(site);
     const { checkoutId } = yield* ready(checkout.confirm(claim));
     yield* checkout.cancel(claim);
-    const { staff } = commerce;
-    const count = Effect.fnUntraced(function* (idempotencyKey: string, delta: number) {
-      const map = (yield* staff.overview()).stock[0];
-      if (!map) throw new Error("Missing stock");
-      const { revision } = map;
-      yield* staff.adjustStock({
-        variantId: "map",
-        reason: "Count",
-        revision,
-        idempotencyKey,
-        delta,
-      });
-    });
-    yield* count("gone", -4);
+    yield* count(commerce, "gone", -4);
     merchant.pay(checkoutId);
     yield* checkout.webhook(merchant.notice(checkoutId));
     yield* checkout.drain();
     expect(yield* orders.site.byCheckout({ checkoutId }, buyer)).toBeNull();
-    yield* count("new-print", 3);
-    yield* TestClock.adjust("1 hour");
-    yield* checkout.drain();
-    yield* checkout.drain();
+    yield* count(commerce, "new-print", 3);
+    yield* checkout.work();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed" });
     expect(yield* balances(commerce)).toMatchObject({ map: { onHand: 2, held: 0 } });
+  }),
+);
+
+it.effect("goods from a cancelled order go to the late payment that waits for them", () =>
+  Effect.gen(function* () {
+    const site = yield* shop();
+    const { checkout, merchant, commerce, orders } = site;
+    const first = yield* ready(checkout.confirm(yield* basket(site)));
+    merchant.pay(first.checkoutId);
+    yield* checkout.webhook(merchant.notice(first.checkoutId));
+    yield* checkout.work();
+
+    const guest = { buyer: "guest:walker", cartId: "maps" };
+    yield* commerce.site.saveCart({
+      ...guest,
+      market: "uk",
+      currency: "GBP",
+      revision: null,
+      idempotencyKey: "maps",
+      lines: [{ variantId: "map", quantity: 2 }],
+      delivery: { methodId: "post", address },
+    });
+    const prepared = yield* commerce.site.prepare(guest);
+    if (prepared.status !== "ready") throw new Error(prepared.status);
+    const claim = { buyer: guest.buyer, source: "commerce", quoteId: prepared.quote.id };
+    const { checkoutId } = yield* ready(checkout.confirm(claim));
+    yield* checkout.cancel(claim);
+    yield* count(commerce, "sold-out", -3);
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    yield* checkout.work();
+    expect(yield* orders.site.byCheckout({ checkoutId }, guest.buyer)).toBeNull();
+
+    const { orderId, revision } = yield* orderFor(orders, first.checkoutId);
+    yield* orders.staff.update({ orderId, revision, action: "cancel" });
+    yield* checkout.work();
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed" });
+    expect(yield* balances(commerce)).toMatchObject({ map: { onHand: 0, held: 0 } });
   }),
 );
 

@@ -1,11 +1,29 @@
 import { expect, it } from "@effect/vitest";
-import type { Json } from "@pakshi/runtime";
+import { Customers } from "@pakshi/customer-service";
+import customersModule from "@pakshi/customers-runtime";
+import { defineModule, type Json } from "@pakshi/runtime";
 import { Merchant, RefundingMerchant } from "@repo/store-fixture";
-import { Effect } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { basket, orderFor, shop } from "../basket.ts";
-import { access, buyer, customers, ready } from "../storefront.ts";
+import { access, buyer, ready } from "../storefront.ts";
+
+/** The account's customer record, as if it had been replaced since. */
+const customerCalled = (customerId: string) =>
+  defineModule({
+    name: "customers",
+    options: Schema.Struct({}),
+    provides: [Customers],
+    migrations: customersModule.migrations,
+    layer: () =>
+      Layer.succeed(Customers, {
+        resolve: () => Effect.succeed(customerId),
+        lookup: () => Effect.succeed(customerId),
+        userId: () => Effect.succeed(null),
+      }),
+    make: () => Effect.succeed({}),
+  });
 
 it.effect(
   "one accepted mixed quote keeps its prices, recipient and delivery through a release change",
@@ -18,11 +36,8 @@ it.effect(
         status: "blocked",
         reason: "missing",
       });
-      const gift = yield* commerce.site.prepare({
-        buyer,
-        cartId: "walks",
-        recipientId: yield* customers.resolve("sally"),
-      });
+      const renamed = yield* deploy({ replacement: customerCalled("sally") });
+      const gift = yield* renamed.commerce.site.prepare({ buyer, cartId: "walks" });
       if (gift.status !== "ready") throw new Error(gift.status);
       expect(yield* checkout.confirm({ ...claim, quoteId: gift.quote.id })).toEqual({
         status: "blocked",

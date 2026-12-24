@@ -28,7 +28,7 @@ export function AdjustGiftDialog({ card, onClose }: { card: GiftCard; onClose: (
   const save = useSave({
     operation: "adjustGiftCard",
     send: (input: Input<"adjustGiftCard">, idempotencyKey) =>
-      api.commerce.adjustGiftCard({ ...input, idempotencyKey }),
+      api.commerce("adjustGiftCard", { ...input, idempotencyKey }),
     done: t("store.gift.saved"),
     onSaved: onClose,
   });

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -25,7 +24,7 @@ import {
   restoreBackup,
   type BackupSource,
 } from "@repo/recovery-kit";
-import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
+import { decodeBuild, sealBuild } from "@repo/release-format";
 import { z } from "zod";
 
 const identity = {
@@ -168,7 +167,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and no
   const directory = join(temp.path, "inspection");
   const report = await backup(archive);
   assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
-    format: 3,
+    format: 5,
   });
   assert.equal(report.bookmark, "d1-checkpoint");
   assert.deepEqual(report.identity, identity);
@@ -293,28 +292,6 @@ await test("a rollback keeps payments and customer records, and distinguishes em
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
 });
 
-await test("a missing gift ledger prevents publication of a partial store backup", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "partial-store-"));
-  using db = new DatabaseSync(":memory:");
-  const exported =
-    formTables +
-    `
-    CREATE TABLE commerce_gift_cards(id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL,
-      currency TEXT NOT NULL, balance INTEGER NOT NULL, held INTEGER NOT NULL,
-      active INTEGER NOT NULL, expires_at INTEGER, revision TEXT NOT NULL) STRICT;`;
-  db.exec(exported);
-  await assert.rejects(
-    createBackup({
-      directory: join(temp.path, "archive"),
-      identity,
-      build: formsOnly,
-      source: databaseSource(db, exported),
-    }),
-    /incomplete/,
-  );
-  assert.deepEqual(readdirSync(temp.path), []);
-});
-
 await test("a failed schema query cannot downgrade a Forms backup", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "failed-forms-"));
   const source = databaseSource(undefined, formTables);
@@ -353,52 +330,6 @@ await test("a Forms-only archive preserves migration checksums and rejects an om
     copy.prepare("SELECT checksum FROM runtime_migrations WHERE module='forms' AND number=1").get()
       ?.checksum,
     "a".repeat(64),
-  );
-});
-
-await test("only a pre-MFA archive can restore users without a factor table", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-auth-"));
-  const archive = join(temp.path, "archive");
-  mkdirSync(archive);
-  const release = sealBuild({ ...build, config: { auth: { id: "auth" } } });
-  writeFileSync(join(archive, "build.pakshi"), encodeBuild(release));
-  {
-    using db = new DatabaseSync(join(archive, "database.sqlite"));
-    db.exec(
-      "CREATE TABLE site_user(id TEXT PRIMARY KEY) STRICT; INSERT INTO site_user VALUES ('visitor')",
-    );
-  }
-  const digest = (file: string) =>
-    createHash("sha256")
-      .update(readFileSync(join(archive, file)))
-      .digest("hex");
-  function writeManifest(format: number) {
-    writeFileSync(
-      join(archive, "manifest.json"),
-      JSON.stringify({
-        format,
-        identity,
-        buildId: release.id,
-        bookmark: "checkpoint",
-        createdAt: "2026-12-23T00:00:00.000Z",
-        counts: { site_user: 1 },
-        objects: 0,
-        bytes: 0,
-        checksums: {
-          "build.pakshi": digest("build.pakshi"),
-          "database.sqlite": digest("database.sqlite"),
-        },
-      }),
-    );
-    writeFileSync(join(archive, "manifest.sha256"), digest("manifest.json"));
-  }
-  writeManifest(1);
-  const restored = await restoreBackup({ archive, directory: join(temp.path, "inspection") });
-  assert.deepEqual(restored.counts, { site_user: 1 });
-  writeManifest(2);
-  await assert.rejects(
-    restoreBackup({ archive, directory: join(temp.path, "incomplete") }),
-    /incomplete/,
   );
 });
 

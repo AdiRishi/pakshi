@@ -103,7 +103,7 @@ function build(
     return { module, options };
   });
   const { order = [] } = config;
-  const builtin = builtinModules(env, config, config.site?.handlers ?? []);
+  const builtin = builtinModules(env, config);
   const ordered = [...builtin, ...modules].toSorted(
     (a, b) => order.indexOf(a.module.name) - order.indexOf(b.module.name),
   );

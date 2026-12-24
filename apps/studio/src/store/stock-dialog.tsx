@@ -37,7 +37,7 @@ export function StockDialog({ overview, variant, onClose }: StockDialogProps) {
   const save = useSave({
     operation: "adjustStock",
     send: (input: Input<"adjustStock">, idempotencyKey) =>
-      api.commerce.adjustStock({ ...input, idempotencyKey }),
+      api.commerce("adjustStock", { ...input, idempotencyKey }),
     done: t("store.stock.saved"),
     onSaved: onClose,
   });

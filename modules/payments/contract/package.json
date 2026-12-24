@@ -9,15 +9,13 @@
     },
     "./operations": {
       "types": "./dist/operations.d.ts"
-    },
-    "./api": "./dist/api.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "compile": "node src/generate.ts && tsc"
   },
   "dependencies": {
-    "@repo/commerce-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/quotes": "workspace:*",
     "effect": "catalog:"

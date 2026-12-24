@@ -1,4 +1,4 @@
-import type * as Commerce from "@repo/commerce-contract/site";
+import type { ModuleOperations as CommerceOperations } from "@repo/commerce-contract/operations";
 import type { ModuleOperations as ContentOperations } from "@repo/content-contract/staff";
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
@@ -187,17 +187,6 @@ type StaffInput =
   | AcceptInvitation
   | Invite
   | Pick<Invite, "permissions">
-  | Commerce.SaveProduct
-  | Commerce.SaveVariant
-  | Commerce.SavePrice
-  | Commerce.SaveTax
-  | Commerce.SaveShipping
-  | Commerce.SaveDiscount
-  | Commerce.AdjustStock
-  | Commerce.IssueGiftCard
-  | Commerce.AdjustGiftCard
-  | Commerce.StockQuery
-  | Commerce.GiftQuery
   | WorkflowStart
   | WorkflowSignal;
 
@@ -268,6 +257,7 @@ type PageOperations = {
   [action: `run.${string}`]: Declares<Studio.ActionInput, Studio.ActionResult>;
 };
 type Page = { handlers?: { staff: PageOperations } };
+type CommerceModule = { handlers?: { staff: CommerceOperations } };
 type ContentModule = { handlers?: { staff: ContentOperations } };
 type MediaModule = { handlers?: { staff: MediaOperations } };
 type OrdersModule = { handlers?: { staff: OrdersOperations } };
@@ -350,44 +340,6 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
   }
 
   return {
-    commerce: {
-      overview() {
-        return request<Commerce.Overview>("commerce");
-      },
-      saveProduct(input: Commerce.SaveProduct) {
-        return request<Commerce.SaveResult>("commerce/save-product", "POST", input);
-      },
-      saveVariant(input: Commerce.SaveVariant) {
-        return request<Commerce.SaveResult>("commerce/save-variant", "POST", input);
-      },
-      savePrice(input: Commerce.SavePrice) {
-        return request<Commerce.SaveResult>("commerce/save-price", "POST", input);
-      },
-      saveTax(input: Commerce.SaveTax) {
-        return request<Commerce.SaveResult>("commerce/save-tax", "POST", input);
-      },
-      saveShipping(input: Commerce.SaveShipping) {
-        return request<Commerce.SaveResult>("commerce/save-shipping", "POST", input);
-      },
-      saveDiscount(input: Commerce.SaveDiscount) {
-        return request<Commerce.SaveResult>("commerce/save-discount", "POST", input);
-      },
-      adjustStock(input: Commerce.AdjustStock) {
-        return request<Commerce.SaveResult>("commerce/adjust-stock", "POST", input);
-      },
-      issueGiftCard(input: Commerce.IssueGiftCard) {
-        return request<Commerce.SaveResult>("commerce/issue-gift-card", "POST", input);
-      },
-      adjustGiftCard(input: Commerce.AdjustGiftCard) {
-        return request<Commerce.SaveResult>("commerce/adjust-gift-card", "POST", input);
-      },
-      stockChanges(query: Commerce.StockQuery) {
-        return request<readonly Commerce.BalanceChange[]>("commerce/stock-changes", "POST", query);
-      },
-      giftChanges(query: Commerce.GiftQuery) {
-        return request<readonly Commerce.BalanceChange[]>("commerce/gift-changes", "POST", query);
-      },
-    },
     /** Calls the staff operations of any module, typed from its Runtime declaration. */
     module: callModule,
     /** The address of a module's download, or of anything else it answers without JSON. */
@@ -399,6 +351,7 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
     },
     /** A page of any module, as in `staff.page("data", "bookings")("list", {})`. */
     page: (module: string, page: string) => callModule<Page>(module, page),
+    commerce: callModule<CommerceModule>("commerce"),
     content: callModule<ContentModule>("content"),
     media: callModule<MediaModule>("media"),
     async uploadImage({ original, alt, folder }: MediaUpload): Promise<MediaUploaded> {

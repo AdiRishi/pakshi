@@ -53,7 +53,7 @@ function IssueForm({ overview, onClose, onIssued }: IssueFormProps) {
   const save = useSave({
     operation: "issueGiftCard",
     send: (input: Issued, idempotencyKey) =>
-      api.commerce.issueGiftCard({ ...input, idempotencyKey }),
+      api.commerce("issueGiftCard", { ...input, idempotencyKey }),
     onSaved: onIssued,
   });
   const id = name.trim();

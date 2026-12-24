@@ -21,7 +21,7 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
   const save = useSave({
     operation: "saveProduct",
     send: (input: Input<"saveProduct">, idempotencyKey) =>
-      api.commerce.saveProduct({ ...input, idempotencyKey }),
+      api.commerce("saveProduct", { ...input, idempotencyKey }),
     done: t("store.product.saved"),
     onSaved: ({ id }) => {
       onClose();
