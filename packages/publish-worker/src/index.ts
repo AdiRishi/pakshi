@@ -48,6 +48,7 @@ export type WorkerBinding = { name: string } & (
   | { type: "plain_text" | "secret_text"; text: string }
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }
+  | { type: "queue"; queue_name: string }
   | { type: "send_email"; destination_address: string }
   | { type: "send_email"; allowed_sender_addresses: [string] }
 );
@@ -183,6 +184,8 @@ interface Runtime {
   name: string;
   source: string;
   databaseId: string;
+  /** Carries background jobs. */
+  queueName: string;
   mediaBucketName?: string;
   formFilesBucketName?: string;
   paymentUrl?: string;
@@ -304,6 +307,7 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
   const { email, authEmailFrom: sender, webhook } = providers;
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
+    { name: "JOBS", type: "queue", queue_name: runtime.queueName },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
     { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },
     { name: "RUN_ID", type: "plain_text", text: runId },
@@ -361,6 +365,7 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
 
 interface ManagedRuntime extends Runtime {
   namespace: string;
+  preview: boolean;
   workflowHost?: {
     service: string;
     environment: string;
@@ -371,6 +376,7 @@ interface ManagedRuntime extends Runtime {
 export async function publishRuntime(auth: CloudflareAuth, runtime: ManagedRuntime) {
   const providers = checkProviders(runtime);
   const bindings = runtimeBindings(runtime, providers);
+  if (runtime.preview) bindings.push({ name: "PREVIEW", type: "json", json: true });
   if (runtime.workflowHost) {
     const { service, environment, props } = runtime.workflowHost;
     bindings.push(
@@ -418,7 +424,7 @@ interface Gateway {
   name: string;
   namespace: string;
   service: string;
-  props: Record<string, string>;
+  props: Record<string, string | number>;
 }
 
 type Site = {
@@ -431,7 +437,8 @@ type Site = {
       owner: string;
       service: string;
       release: string;
-      schema?: string | undefined;
+      schema: string;
+      deployment: number;
       namespace?: never;
     }
 );
@@ -448,7 +455,7 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
     ...(site.namespace === undefined
       ? {
           entrypoint: "SiteApi",
-          props: { release: site.release, ...(site.schema && { schema: site.schema }) },
+          props: { release: site.release, schema: site.schema, deployment: site.deployment },
         }
       : { props: site.props }),
   };
@@ -474,7 +481,9 @@ const isSiteBindings = Schema.is(
         entrypoint: Schema.optionalKey(Schema.Null),
         environment: Schema.optionalKey(Schema.NullOr(Schema.Literal("production"))),
         cross_account_grant: Schema.optionalKey(Schema.Null),
-        props: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+        props: Schema.optionalKey(
+          Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number])),
+        ),
       }),
       Schema.Struct({ name: Schema.Literal("ASSETS"), type: Schema.Literal("assets") }),
     ]),

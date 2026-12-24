@@ -14,9 +14,9 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/commerce-contract": "workspace:*",
-    "@repo/jobs": "workspace:*",
-    "@repo/records": "workspace:*",
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/protocol": "workspace:*",
+    "@repo/scheduler": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

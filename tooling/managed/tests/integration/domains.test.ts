@@ -25,6 +25,8 @@ const release = {
 };
 const route = {
   ...release,
+  installationBuild: release.buildId,
+  schema: "d".repeat(64),
   site: siteName(release),
   runtime: "runtime-production-walks",
   hostname: canonical,

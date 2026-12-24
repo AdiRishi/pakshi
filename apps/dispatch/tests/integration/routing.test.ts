@@ -18,6 +18,8 @@ declare global {
 const build = {
   project: "weekend-walks",
   buildId: "a".repeat(64),
+  schema: "b".repeat(64),
+  installationBuild: "a".repeat(64),
   deployment: 7,
   attempt: "b34c2b85-de06-48ad-94b1-bd3f31046409",
   hostname: "club.example",

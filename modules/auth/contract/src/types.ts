@@ -15,8 +15,3 @@ export interface SiteUser {
   readonly email: string;
   readonly name: string;
 }
-
-export interface AuthApi {
-  authHandle(request: Request): Promise<Response>;
-  authUser(cookie?: string): Promise<SiteUser | null>;
-}

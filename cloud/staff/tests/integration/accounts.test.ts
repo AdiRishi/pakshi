@@ -76,7 +76,7 @@ async function join(address = email) {
 }
 
 async function joinStudio(account: string, address: string) {
-  const staff = directory(env.DB, "production:" + project, []);
+  const staff = directory(env.DB, "production:" + project);
   const issued = await staff.bootstrap(address);
   assert(issued);
   const invitation = await staff.invitation(issued.token);

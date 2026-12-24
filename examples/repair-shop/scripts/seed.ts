@@ -1,8 +1,8 @@
-import type { ContentEntry } from "@pakshi/content";
+import type { DataOf } from "pakshi";
 
-import type config from "../pakshi.config.ts";
+import type { services } from "../src/collections/services.ts";
 
-type Service = ContentEntry<typeof config.modules.content, "services">["data"];
+type Service = DataOf<typeof services.fields>;
 
 export async function seed(
   publish: (collection: "services", data: Service) => Promise<string>,

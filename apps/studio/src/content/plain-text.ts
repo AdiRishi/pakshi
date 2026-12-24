@@ -1,8 +1,9 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
-import { formatMoment } from "../format.ts";
+import { formatDate, formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
+import { formatMoney, parseMoney } from "../money.ts";
 import { richTextToPlain } from "./document.ts";
 import { fieldLabel } from "./entries.ts";
 import type { Input, Inputs } from "./inputs.ts";
@@ -28,11 +29,22 @@ function toPlainText(input: Input, reading: Reading): string {
   const { t, locale, imageName } = reading;
   switch (input.type) {
     case "text":
+    case "list":
       return input.value.trim();
+    case "select":
+      return input.value && fieldLabel(input.value);
     case "media":
       return input.value && imageName(input.value);
     case "number":
+    case "integer":
       return input.value && Number(input.value).toLocaleString(locale);
+    case "money": {
+      const { currency } = input.field;
+      const amount = parseMoney(input.value, currency);
+      return amount === undefined ? input.value : formatMoney(amount, currency, locale);
+    }
+    case "date":
+      return input.value && formatDate(input.value, locale);
     case "datetime":
       return input.value && formatMoment(Date.parse(input.value), locale);
     case "boolean":

@@ -1,6 +1,5 @@
 import type { RefundInput } from "@pakshi/payments-runtime";
-import type { JsonObject } from "@repo/protocol";
-import type { JobInvocation } from "@repo/site-callbacks";
+import type { JsonObject, SiteCall } from "@repo/protocol";
 import { waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
@@ -8,7 +7,45 @@ import { assert, expect, it, onTestFinished, vi } from "vitest";
 import type Runtime from "../../src/index.ts";
 import { startWithVisitors } from "../visitors.ts";
 
-const shop = (host?: Partial<ConstructorParameters<typeof Runtime>[1]>) =>
+const shopConfig = {
+  auth: { id: "auth" },
+  access: { id: "access" },
+  subscriptions: { id: "subscriptions" },
+  orders: { id: "orders", path: "/order" },
+  commerce: { id: "commerce" },
+  payments: {
+    id: "payments",
+    presentation: "hosted",
+    returnPath: "/checkout",
+    offers: {
+      audio: {
+        title: "Harbour Loop",
+        amount: 800,
+        currency: "GBP",
+        fulfilment: { kind: "access", resource: "harbour" },
+      },
+      map: {
+        title: "Folded map",
+        amount: 325,
+        currency: "GBP",
+        fulfilment: { kind: "order", collection: "Ferry steps" },
+      },
+      monthly: {
+        title: "All walks",
+        amount: 1500,
+        currency: "GBP",
+        fulfilment: {
+          kind: "pass",
+          plan: "library",
+          resources: ["harbour", "marsh"],
+          periodMonths: 1,
+        },
+      },
+    },
+  },
+} as const;
+
+const shop = (host?: Partial<Parameters<typeof startWithVisitors>[0]>) =>
   startWithVisitors({
     DB: env.DB,
     RUN_ID: "walks",
@@ -17,43 +54,7 @@ const shop = (host?: Partial<ConstructorParameters<typeof Runtime>[1]>) =>
     MODE: "simulated",
     SITE_ORIGIN: "https://walks.example",
     PAYMENT_URL: "https://staff.example/projects/walks/staff/",
-    CONFIG: {
-      auth: { id: "auth" },
-      access: { id: "access" },
-      subscriptions: { id: "subscriptions" },
-      orders: { id: "orders", path: "/order" },
-      commerce: { id: "commerce" },
-      payments: {
-        id: "payments",
-        presentation: "hosted",
-        returnPath: "/checkout",
-        offers: {
-          audio: {
-            title: "Harbour Loop",
-            amount: 800,
-            currency: "GBP",
-            fulfilment: { kind: "access", resource: "harbour" },
-          },
-          map: {
-            title: "Folded map",
-            amount: 325,
-            currency: "GBP",
-            fulfilment: { kind: "order", collection: "Ferry steps" },
-          },
-          monthly: {
-            title: "All walks",
-            amount: 1500,
-            currency: "GBP",
-            fulfilment: {
-              kind: "pass",
-              plan: "library",
-              resources: ["harbour", "marsh"],
-              periodMonths: 1,
-            },
-          },
-        },
-      },
-    },
+    CONFIG: shopConfig,
     ...host,
   });
 
@@ -118,20 +119,15 @@ it("delivers the purchase to the original listener after sign-out without a retu
 it("keeps a purchase made during a release for the handler that release adds", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
-  const delivered: JobInvocation[] = [];
-  const { runtime, site, login, context } = await shop({
+  const delivered: SiteCall[] = [];
+  const { runtime, site, login, context, jobs } = await shop({
     STAFF_PROJECT: "walks",
     STAFF_ORIGIN: "https://staff.example",
     STAFF_SECRET: crypto.randomUUID(),
     PAYMENT_URL: "https://staff.example/",
     SITE: {
-      async job(input) {
-        delivered.push(input);
-      },
-      async staffAction() {
-        return { status: "forbidden" };
-      },
-      async discount() {
+      async pakshi(call) {
+        delivered.push(call);
         return null;
       },
     },
@@ -144,7 +140,10 @@ it("keeps a purchase made during a release for the handler that release adds", a
         body: JSON.stringify(body),
       }),
     );
-  const prepared = await post("prepare", { callbacks: [{ kind: "checkout.paid", version: 1 }] });
+  const prepared = await post("prepare", {
+    ...shopConfig,
+    site: { handlers: ["event:checkout.paid"], schedules: [] },
+  });
   assert(prepared.ok);
   const release = { deployment: 1, version: "first", revision: await prepared.text() };
   assert((await post("begin", release)).ok);
@@ -164,8 +163,16 @@ it("keeps a purchase made during a release for the handler that release adds", a
   assert((await post("confirm", release)).ok);
   vi.setSystemTime(Date.now() + 60_000);
   await runtime.scheduled();
-  await runtime.scheduled();
-  expect(delivered).toMatchObject([{ checkout: { id: purchase.checkoutId, offer: "audio" } }]);
+  await waitOnExecutionContext(context);
+  await jobs.deliver(runtime);
+  expect(delivered).toMatchObject([
+    {
+      handler: "event:checkout.paid",
+      input: {
+        payload: { id: purchase.checkoutId, offer: "audio", recipientId: listener.id },
+      },
+    },
+  ]);
 });
 
 it("withdraws a refunded recording without waiting for the next scheduled run", async () => {
@@ -192,6 +199,22 @@ it("withdraws a refunded recording without waiting for the next scheduled run", 
   expect(await result.json()).toMatchObject({ status: "succeeded" });
   await waitOnExecutionContext(context);
   expect(await site.shop("resources", null, { cookie })).toEqual([]);
+});
+
+it("lets only the buyer cancel a checkout, and tells staff what the provider says", async () => {
+  const { runtime, site } = await shop();
+  const guest = await site.guest();
+  const purchase = await site.shop("start", { offer: "map", idempotencyKey: "one" }, { guest });
+  assert(purchase.status === "ready");
+  const { checkoutId } = purchase;
+  const claim = { idempotencyKey: "one" };
+  expect(await site.shop("cancel", claim, { guest: await site.guest() })).toBeNull();
+  expect(await site.shop("status", checkoutId, { guest })).toMatchObject({ status: "ready" });
+  expect(await site.shop("cancel", claim, { guest })).toEqual({ checkoutId, status: "expired" });
+  const reconciled = await manage(runtime, "payments/reconcile", { checkoutId });
+  expect(await reconciled.json()).toEqual({ checkoutId, status: "expired" });
+  const detail = await manage(runtime, "payments/get", { checkoutId });
+  expect(await detail.json()).toMatchObject({ status: "expired", giftReturned: 0 });
 });
 
 it("requires both the guest and the signed-in buyer to move a basket", async () => {

@@ -1,360 +1,386 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import { drainQueue, retryDelays, type SqlCondition } from "@repo/delivery";
-import { makeScheduler, Schedule } from "@repo/scheduler";
+import { Invocation, JobError, type Database, type Jobs, type Statement } from "@pakshi/runtime";
+import type { Json } from "@repo/protocol";
+import { nextRun, type Schedule } from "@repo/scheduler";
+import { and, asc, desc, eq, exists, lte, or, sql, type SQL } from "drizzle-orm";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
-import { type Handler, InvalidJobsConfig } from "./handlers.ts";
+import { failures, saved, schedules } from "./tables.ts";
 
-export interface JobsOptions {
-  readonly db: Pick<D1Database, "prepare" | "batch">;
-  readonly environmentId: string;
-  readonly revision: string;
-  readonly preview: boolean;
-  readonly handlers: readonly Handler[];
-  readonly schedules?: readonly Schedule[];
-}
+const deadSuffix = "-dead";
 
-interface Subscriber {
-  readonly handler: string;
-  readonly version: number;
-}
-
-export interface JobEvent extends Subscriber {
-  readonly key: string;
-  readonly payload: Schema.Json;
-}
-
-export type DeliveryInfo = Subscriber & {
-  readonly deliveryId: string;
-  readonly attempts: number;
-  /** Null for a delivery saved before the Runtime recorded this time. */
-  readonly createdAt: number | null;
-  /** Staff started this run of a schedule by hand. */
-  readonly manual: boolean;
-} & (
-    | { readonly status: "pending"; readonly dueAt: number; readonly error: string | null }
-    | { readonly status: "paused"; readonly dueAt: null; readonly error: string | null }
-    | { readonly status: "failed"; readonly dueAt: null; readonly error: string }
-    | { readonly status: "sent"; readonly dueAt: null; readonly error: null }
-  );
-
-type DeliveryRow<Info> = Info extends DeliveryInfo
-  ? Omit<Info, "manual"> & { readonly manual: number }
-  : never;
-
-export interface DeliveryQuery {
-  readonly status?: DeliveryInfo["status"];
-  readonly before?: string;
-}
-
-export interface ScheduleInfo {
+export interface JobMessage {
+  /** One queue can serve several environments. */
+  readonly environment: string;
+  readonly id: string;
+  readonly module: string;
   readonly name: string;
-  readonly cron: string;
-  readonly timezone: string;
-  readonly nextAt: number | null;
+  readonly payload: Json;
 }
 
-export interface JobsReport {
-  readonly deliveries: readonly DeliveryInfo[];
-  readonly schedules: readonly ScheduleInfo[];
+export interface JobQueue {
+  send(message: JobMessage): Promise<object | void>;
+  sendBatch(messages: { body: JobMessage }[]): Promise<object | void>;
 }
 
-interface StoredEvent extends Subscriber {
-  readonly payload: string;
+/** A message as Cloudflare hands it over. `dead` means the queue has given up on it. */
+export interface QueuedJob {
+  readonly body: JobMessage;
+  readonly attempts: number;
+  readonly dead: boolean;
 }
 
-const compatible = `c.environment_id = job_deliveries.environment_id
-  AND c.handler = job_deliveries.handler AND c.version = job_deliveries.version
-  AND (c.preview = 0 OR event_key ->> 0 <> 'schedule')`;
-const active = `EXISTS (SELECT 1 FROM job_config c
-  WHERE ${compatible} AND c.revision = ? AND c.preview = ?)`;
-
-const validHandler = Schema.is(
-  Schema.Struct({
-    name: Schedule.fields.handler,
-    version: Schedule.fields.version,
-  }),
-);
-
-const handlerKey = (name: string, version: number) => `${version}:${name}`;
-
-export function makeJobs({
-  db,
-  environmentId,
-  revision,
-  preview,
-  handlers,
-  schedules = [],
-}: JobsOptions) {
-  const registry = new Map(handlers.map((entry) => [handlerKey(entry.name, entry.version), entry]));
-
-  const insert = (
-    { handler, version, key, payload }: Omit<JobEvent, "key"> & { readonly key: readonly string[] },
-    guard: SqlCondition,
-  ) =>
-    db
-      .prepare(`INSERT INTO job_deliveries
-        (delivery_id, environment_id, event_key, handler, version, payload, created_at)
-        SELECT hex(randomblob(16)), ?, ?, ?, ?, ?, unixepoch() * 1000 WHERE ${guard.where}
-        ON CONFLICT(environment_id, event_key) DO NOTHING`)
-      .bind(
-        environmentId,
-        JSON.stringify(key),
-        handler,
-        version,
-        JSON.stringify(payload),
-        ...guard.values,
-      );
-
-  const scheduler = makeScheduler({ db, environmentId, revision, preview, prepare: insert });
-
-  const initialize = () =>
-    Effect.promise(async () => {
-      await db.batch([
-        db.prepare(`CREATE TABLE IF NOT EXISTS job_deployments (
-            environment_id TEXT PRIMARY KEY,
-            deployment INTEGER NOT NULL
-          ) STRICT`),
-        db.prepare(`CREATE TABLE IF NOT EXISTS job_config (
-            environment_id TEXT NOT NULL,
-            revision TEXT NOT NULL,
-            preview INTEGER NOT NULL,
-            handler TEXT NOT NULL,
-            version INTEGER NOT NULL,
-            PRIMARY KEY (environment_id, handler, version)
-          ) STRICT`),
-        db.prepare(`CREATE TABLE IF NOT EXISTS job_deliveries (
-            delivery_id TEXT PRIMARY KEY,
-            environment_id TEXT NOT NULL,
-            event_key TEXT NOT NULL,
-            handler TEXT NOT NULL,
-            version INTEGER NOT NULL CHECK (version > 0),
-            payload TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'failed', 'sent')),
-            attempts INTEGER NOT NULL DEFAULT 0,
-            previous_attempts INTEGER NOT NULL DEFAULT 0,
-            due_at INTEGER NOT NULL DEFAULT 0,
-            lease TEXT,
-            error TEXT,
-            created_at INTEGER,
-            UNIQUE (environment_id, event_key)
-          ) STRICT`),
-        db.prepare(`CREATE INDEX IF NOT EXISTS job_due ON job_deliveries(environment_id, due_at)
-            WHERE status = 'pending'`),
-        db.prepare(`CREATE TABLE IF NOT EXISTS job_retries (
-            delivery_id TEXT NOT NULL,
-            attempts INTEGER NOT NULL,
-            error TEXT NOT NULL,
-            actor_id TEXT NOT NULL,
-            retried_at INTEGER NOT NULL,
-            PRIMARY KEY (delivery_id, attempts)
-          ) STRICT`),
-        ...scheduler.initialize(),
-      ]);
-      const created = db.prepare(
-        "SELECT 1 FROM pragma_table_info('job_deliveries') WHERE name = 'created_at'",
-      );
-      if (await created.first()) return;
+/** Cloudflare retries, delays and finally dead-letters whatever `run` does not finish. */
+export async function consumeJobs(
+  { queue, messages }: MessageBatch<JobMessage>,
+  run: (job: QueuedJob) => Promise<boolean>,
+) {
+  await Promise.all(
+    messages.map(async (message) => {
+      const { body, attempts } = message;
+      let finished = false;
       try {
-        await db.prepare("ALTER TABLE job_deliveries ADD COLUMN created_at INTEGER").run();
+        finished = await run({ body, attempts, dead: isDeadLetterQueue(queue) });
       } catch (error) {
-        // Two initializers can both observe the old schema.
-        if (!(await created.first())) throw error;
+        // The other messages may be finished, so this failure must not reach the queue.
+        console.error(`${body.module} job ${body.name} could not run: ${String(error)}`);
       }
+      if (finished) message.ack();
+      else message.retry();
+    }),
+  );
+}
+
+export interface OwnedSchedule extends Schedule {
+  readonly module: string;
+}
+
+interface Options {
+  readonly database: Database["Service"];
+  readonly queue: JobQueue;
+  readonly environment: string;
+  /** What this release runs by the clock. The list is only complete once its modules are built. */
+  readonly schedules: () => readonly OwnedSchedule[];
+  /** Previews only run schedules by hand. */
+  readonly automatic: boolean;
+}
+
+/** Cloudflare accepts 128 KB in a message and 256 KB in a batch. */
+const maxMessage = 120_000;
+const maxBatch = 240_000;
+/** Leaves time for the request that saved a job to send it. */
+const sweepAfter = 30_000;
+
+/** Names the dead-letter queue, so one consumer can tell the two apart. */
+export function deadLetterQueue(queue: string) {
+  return queue + deadSuffix;
+}
+
+function isDeadLetterQueue(queue: string) {
+  return queue.endsWith(deadSuffix);
+}
+
+const iso = (at: number) => new Date(at).toISOString();
+const size = (value: Json) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+
+const scheduleKey = ({ module, name }: Pick<OwnedSchedule, "module" | "name">) =>
+  JSON.stringify([module, name]);
+
+export function makeJobs({ database, queue, environment, schedules: owned, automatic }: Options) {
+  const { db, run, batch } = database;
+
+  const enqueue = <A>(send: () => Promise<A>) =>
+    Effect.tryPromise({
+      try: send,
+      catch: (error) =>
+        new JobError({ message: error instanceof Error ? error.message : "The queue failed." }),
     });
 
-  /** Whether staff have anything to see: a configured handler or a saved delivery. */
-  const reportable = () =>
-    Effect.promise(async () => {
-      // An upgraded Runtime can receive a sign-in before it creates its tables.
-      const initialized = await db
-        .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'job_config'")
-        .first();
-      if (!initialized) return false;
-      const found = await db
-        .prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM job_config WHERE environment_id = ?1)
-          OR EXISTS (SELECT 1 FROM job_deliveries WHERE environment_id = ?1)`)
-        .bind(environmentId)
-        .first();
-      return found !== null;
-    });
+  const isSaved = (ids: readonly string[]) =>
+    sql`${saved.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
 
-  const configure = Effect.fnUntraced(function* (deployment?: number) {
-    const guard: SqlCondition =
-      deployment === undefined
-        ? { where: "1", values: [] }
-        : {
-            where:
-              "NOT EXISTS (SELECT 1 FROM job_deployments WHERE environment_id = ? AND deployment >= ?)",
-            values: [environmentId, deployment],
-          };
-    if (deployment !== undefined) {
-      // A managed recovery scan can race a publish. Check again inside the write batch.
-      const newer = yield* Effect.promise(() =>
-        db
-          .prepare(`SELECT 1 WHERE ${guard.where}`)
-          .bind(...guard.values)
-          .first(),
+  /** Sends committed jobs. One can be sent twice after a lost reply, which every job must allow. */
+  const flush = Effect.fnUntraced(function* (which: SQL | undefined) {
+    for (;;) {
+      const rows = yield* run(
+        db.select().from(saved).where(which).orderBy(asc(saved.savedAt)).limit(100),
       );
-      if (!newer) return;
-    }
-    if (!handlers.every(validHandler) || registry.size !== handlers.length) {
-      return yield* new InvalidJobsConfig({
-        message: "Each handler needs a unique name and version.",
-      });
-    }
-    for (const schedule of schedules) {
-      if (!registry.has(handlerKey(schedule.handler, schedule.version))) {
-        return yield* new InvalidJobsConfig({
-          message: `Schedule "${schedule.name}" needs handler "${schedule.handler}" version ${schedule.version}.`,
-        });
+      const chunk: { body: JobMessage }[] = [];
+      let total = 0;
+      for (const { id, module, name, payload } of rows) {
+        const bytes = new TextEncoder().encode(payload).length + 500;
+        if (chunk.length && total + bytes > maxBatch) break;
+        chunk.push({ body: { environment, id, module, name, payload: JSON.parse(payload) } });
+        total += bytes;
       }
+      if (!chunk.length) return;
+      yield* enqueue(() => queue.sendBatch(chunk));
+      // A job can be held again under its ID before this runs, and that row must stay.
+      const sent = JSON.stringify(rows.slice(0, chunk.length).map((row) => [row.id, row.savedAt]));
+      yield* run(
+        db.delete(saved).where(
+          sql`(${saved.id}, ${saved.savedAt}) IN (
+            SELECT value ->> 0, value ->> 1 FROM json_each(${sent}))`,
+        ),
+      );
+      if (chunk.length === rows.length && rows.length < 100) return;
     }
-    const changes = yield* Effect.mapError(
-      scheduler.configure(schedules, guard),
-      (message) => new InvalidJobsConfig({ message }),
-    );
-    const keys = handlers.map(({ name, version }) => [name, version]);
-    yield* Effect.promise(() =>
-      db.batch([
-        db
-          .prepare(`DELETE FROM job_config WHERE environment_id = ? AND ${guard.where}`)
-          .bind(environmentId, ...guard.values),
-        db
-          .prepare(`INSERT INTO job_config (environment_id, revision, preview, handler, version)
-          SELECT ?, ?, ?, value ->> 0, value ->> 1 FROM json_each(?) WHERE ${guard.where}`)
-          .bind(environmentId, revision, Number(preview), JSON.stringify(keys), ...guard.values),
-        ...changes,
-        ...(deployment === undefined
-          ? []
-          : [
-              db
-                .prepare(`INSERT INTO job_deployments VALUES (?, ?)
-            ON CONFLICT(environment_id) DO UPDATE SET deployment = excluded.deployment
-            WHERE deployment < excluded.deployment`)
-                .bind(environmentId, deployment),
-            ]),
-      ]),
-    );
   });
 
-  const prepareEvent = (event: JobEvent, guard: SqlCondition) =>
-    insert({ ...event, key: ["event", event.handler, event.key] }, guard);
-
-  const prepare = (
-    event: JobEvent,
-    { onlyIfChanged = false }: { readonly onlyIfChanged?: boolean } = {},
-  ) => prepareEvent(event, { where: onlyIfChanged ? "changes() = 1" : "1", values: [] });
-
-  const enqueue = (event: JobEvent) =>
-    Effect.promise(async () => (await prepare(event).run()).meta.changes === 1);
-
-  const emit = (event: JobEvent) =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        prepareEvent(event, {
-          where:
-            "EXISTS (SELECT 1 FROM job_config WHERE environment_id=? AND handler=? AND version=?)",
-          values: [environmentId, event.handler, event.version],
-        }).run(),
+  const sendSaved = (id: string) =>
+    flush(isSaved([id])).pipe(
+      Effect.catch(({ message }) =>
+        Effect.sync(() => console.error(`A saved job will be sent later. ${message}`)),
       ),
     );
 
-  const drain = () =>
-    drainQueue<StoredEvent>(db, {
-      table: "job_deliveries",
-      columns: "handler, version, payload",
-      scope: {
-        where: `environment_id = ? AND ${active}`,
-        values: [environmentId, revision, Number(preview)],
-      },
-      delays: retryDelays,
-      send: Effect.fnUntraced(function* (delivery, deadline) {
-        const handler = registry.get(handlerKey(delivery.handler, delivery.version));
-        if (!handler) return yield* Effect.fail("Handler unavailable");
-        const remaining = deadline - (yield* Clock.currentTimeMillis);
-        if (remaining <= 0) return yield* Effect.fail("Handler timed out");
-        yield* handler.dispatch(delivery).pipe(
-          Effect.catchDefect(() => Effect.fail("Handler failed")),
-          Effect.timeoutOrElse({
-            duration: remaining,
-            orElse: () => Effect.fail("Handler timed out"),
-          }),
-        );
-      }),
-    });
-
-  const list = (options: DeliveryQuery = {}) =>
-    Effect.promise(async () => {
-      const rows = await db
-        .prepare(`WITH deliveries AS (
-          SELECT rowid AS position, delivery_id AS deliveryId, handler, version,
-            previous_attempts + attempts AS attempts, error, due_at,
-            created_at AS createdAt, event_key ->> 0 = 'manual' AS manual,
-            CASE WHEN status = 'pending' AND NOT EXISTS (
-              SELECT 1 FROM job_config c WHERE ${compatible}
-            ) THEN 'paused' ELSE status END AS status
-          FROM job_deliveries WHERE environment_id = ?1
-        )
-        SELECT deliveryId, handler, version, attempts, status, error, createdAt, manual,
-          CASE WHEN status = 'pending' THEN due_at END AS dueAt
-        FROM deliveries WHERE (?2 IS NULL OR status = ?2) AND
-          (?3 IS NULL OR position < (SELECT rowid FROM job_deliveries
-            WHERE environment_id = ?1 AND delivery_id = ?3))
-        ORDER BY position DESC LIMIT 100`)
-        .bind(environmentId, options.status ?? null, options.before ?? null)
-        .all<DeliveryRow<DeliveryInfo>>();
-      return rows.results.map((row): DeliveryInfo => ({ ...row, manual: row.manual === 1 }));
-    });
-
-  const report = (options: DeliveryQuery): Effect.Effect<JobsReport> =>
-    Effect.all({
-      deliveries: list(options),
-      schedules: Effect.promise(async () => {
-        const { results } = await db
-          .prepare(`SELECT name, cron, timezone, next_at AS nextAt FROM job_schedules
-            WHERE environment_id = ? AND revision = ? ORDER BY name`)
-          .bind(environmentId, revision)
-          .all<ScheduleInfo>();
-        return results;
-      }),
-    });
-
-  const retry = Effect.fnUntraced(function* (deliveryId: string, actorId: string) {
-    const now = yield* Clock.currentTimeMillis;
-    const [audit] = yield* Effect.promise(() =>
-      db.batch([
-        db
-          .prepare(`INSERT INTO job_retries (delivery_id, attempts, error, actor_id, retried_at)
-          SELECT delivery_id, previous_attempts + attempts, error, ?, ?
-          FROM job_deliveries WHERE environment_id = ? AND delivery_id = ?
-            AND status = 'failed' AND ${active}`)
-          .bind(actorId, now, environmentId, deliveryId, revision, Number(preview)),
-        db
-          .prepare(`UPDATE job_deliveries
-          SET status = 'pending', previous_attempts = previous_attempts + attempts,
-              attempts = 0, due_at = 0, lease = NULL, error = NULL
-          WHERE delivery_id = ? AND changes() = 1`)
-          .bind(deliveryId),
-      ]),
+  function encode<Payload>(name: string, codec: Schema.Codec<Payload, Json>, payload: Payload) {
+    return Schema.encodeEffect(codec)(payload).pipe(
+      Effect.mapError(({ message }) => new JobError({ message })),
+      Effect.filterOrFail(
+        (value) => size(value) <= maxMessage,
+        () =>
+          new JobError({ message: `The payload of ${name} is too large. Send the record's ID.` }),
+      ),
     );
-    return audit?.meta.changes === 1;
+  }
+
+  const forModule = (module: string): Jobs["Service"] => ({
+    send: ({ name, payload: codec }, payload) =>
+      Effect.flatMap(encode(name, codec, payload), (value) =>
+        enqueue(() =>
+          queue.send({ environment, id: crypto.randomUUID(), module, name, payload: value }),
+        ),
+      ),
+    save: Effect.fnUntraced(function* ({ name, payload: codec }, payload) {
+      const value = yield* encode(name, codec, payload);
+      const { after } = yield* Invocation;
+      const id = crypto.randomUUID();
+      after(sendSaved(id));
+      const now = yield* Clock.currentTimeMillis;
+      return db.insert(saved).values({
+        id,
+        module,
+        name,
+        payload: JSON.stringify(value),
+        savedAt: iso(now),
+      });
+    }),
   });
 
-  return {
-    initialize,
-    configure,
-    prepare,
-    enqueue,
-    emit,
-    tick: scheduler.tick,
-    trigger: scheduler.trigger,
-    drain,
-    list,
-    reportable,
-    report,
-    retry,
-  };
+  /** Puts a message back among the saved jobs, for the first check of the next live release. */
+  const hold = Effect.fnUntraced(function* ({ id, module, name, payload }: JobMessage) {
+    // No request will send this one, so the check need not wait for that.
+    const savedAt = iso((yield* Clock.currentTimeMillis) - sweepAfter);
+    yield* run(
+      db
+        .insert(saved)
+        .values({ id, module, name, payload: JSON.stringify(payload), savedAt })
+        .onConflictDoUpdate({ target: saved.id, set: { savedAt } }),
+    );
+  });
+
+  /** Saves the run that is due and moves the schedule on. Only one of two overlapping checks can. */
+  const startDue = Effect.fnUntraced(function* (
+    { module, name }: OwnedSchedule,
+    at: string,
+    nextAt: string,
+  ) {
+    const waiting = and(
+      eq(schedules.module, module),
+      eq(schedules.name, name),
+      eq(schedules.nextAt, at),
+    );
+    const payload = JSON.stringify({ scheduledAt: at, manual: false });
+    const now = iso(yield* Clock.currentTimeMillis);
+    const [started] = yield* batch([
+      db
+        .insert(saved)
+        .select(
+          sql`SELECT ${`${module}:${name}:${at}`}, ${module}, ${`schedule:${name}`}, ${payload}, ${now}
+            WHERE ${exists(
+              db
+                .select({ found: sql`1` })
+                .from(schedules)
+                .where(waiting),
+            )}`,
+        )
+        .onConflictDoNothing()
+        .returning({ id: saved.id }),
+      db.update(schedules).set({ nextAt, lastAt: at }).where(waiting),
+    ]);
+    return started.map(({ id }) => id);
+  });
+
+  /**
+   * Runs every minute and needs one query when nothing is due. It compares the stored times
+   * with the live release, so a release needs no step of its own to change its schedules.
+   */
+  const tick = Effect.fnUntraced(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const overdue = iso(now - sweepAfter);
+    const rows = yield* run(
+      db.all<{ module: string | null; name: string; cron: string; timezone: string; at: string }>(
+        sql`SELECT module, name, cron, timezone, next_at AS at FROM jobs_schedules
+          UNION ALL SELECT NULL, '', '', '', '' WHERE EXISTS (
+            SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})`,
+      ),
+    );
+    const stored = new Map<string, OwnedSchedule & { readonly at: string }>();
+    for (const { module, ...row } of rows)
+      if (module !== null) stored.set(scheduleKey({ module, name: row.name }), { module, ...row });
+
+    const changes: Statement[] = [];
+    const started: string[] = [];
+    for (const schedule of automatic ? owned() : []) {
+      const { module, name, cron, timezone } = schedule;
+      const known = stored.get(scheduleKey(schedule));
+      stored.delete(scheduleKey(schedule));
+      const same = known?.cron === cron && known.timezone === timezone;
+      if (same && known.at > iso(now)) continue;
+      const nextAt = iso(nextRun(schedule, now));
+      // After an outage a schedule runs once for the time it missed, then catches up.
+      if (same) started.push(...(yield* startDue(schedule, known.at, nextAt)));
+      else
+        changes.push(
+          db
+            .insert(schedules)
+            .values({ module, name, cron, timezone, nextAt })
+            .onConflictDoUpdate({
+              target: [schedules.module, schedules.name],
+              set: { cron, timezone, nextAt },
+            }),
+        );
+    }
+    for (const { module, name } of stored.values())
+      changes.push(
+        db.delete(schedules).where(and(eq(schedules.module, module), eq(schedules.name, name))),
+      );
+    const [change, ...others] = changes;
+    if (change) yield* batch([change, ...others]);
+    if (started.length || rows.some(({ module }) => module === null))
+      yield* flush(or(isSaved(started), lte(saved.savedAt, overdue)));
+  });
+
+  const recordFailure = Effect.fnUntraced(function* (
+    { id, module, name, payload }: JobMessage,
+    failure: Pick<typeof failures.$inferInsert, "status" | "attempts" | "error">,
+  ) {
+    const failedAt = iso(yield* Clock.currentTimeMillis);
+    // The dead-letter queue does not repeat why the last attempt failed.
+    const error = failure.status === "failed" ? sql`${failures.error}` : failure.error;
+    const attempts = failure.status === "failed" ? sql`${failures.attempts}` : failure.attempts;
+    yield* run(
+      db
+        .insert(failures)
+        .values({ id, module, name, payload: JSON.stringify(payload), ...failure, failedAt })
+        .onConflictDoUpdate({
+          target: failures.id,
+          set: { status: failure.status, attempts, error, failedAt },
+        }),
+    );
+  });
+
+  /** Runs one message. `false` asks the queue to try again. */
+  const deliver = Effect.fnUntraced(function* (
+    { body, attempts, dead }: QueuedJob,
+    handle: (message: JobMessage, attempt: number) => Effect.Effect<void, Error>,
+  ) {
+    if (dead)
+      return yield* recordFailure(body, {
+        status: "failed",
+        attempts,
+        error: "The job stopped before it could report an error.",
+      }).pipe(Effect.isSuccess);
+    const exit = yield* Effect.exit(handle(body, attempts));
+    if (Exit.isSuccess(exit)) {
+      yield* Effect.ignore(run(db.delete(failures).where(eq(failures.id, body.id))));
+      return true;
+    }
+    const cause = Cause.squash(exit.cause);
+    const error = cause instanceof Error ? cause.message : String(cause);
+    console.error(`${body.module} job ${body.name} failed on attempt ${attempts}: ${error}`);
+    yield* Effect.ignore(recordFailure(body, { status: "retrying", attempts, error }));
+    return false;
+  });
+
+  const report = Effect.fnUntraced(function* (before?: string) {
+    const cursor = before
+      ? db.select().from(failures).where(eq(failures.id, before)).as("cursor")
+      : undefined;
+    const listed = yield* run(
+      db
+        .select({
+          id: failures.id,
+          module: failures.module,
+          name: failures.name,
+          status: failures.status,
+          attempts: failures.attempts,
+          error: failures.error,
+          failedAt: failures.failedAt,
+        })
+        .from(failures)
+        .where(
+          cursor &&
+            sql`(${failures.failedAt}, ${failures.id}) < (SELECT ${cursor.failedAt}, ${cursor.id} FROM ${cursor})`,
+        )
+        .orderBy(desc(failures.failedAt), desc(failures.id))
+        .limit(100),
+    );
+    const stored = new Map(
+      (yield* run(db.select().from(schedules))).map((row) => [scheduleKey(row), row]),
+    );
+    const now = yield* Clock.currentTimeMillis;
+    const planned = owned().map((schedule) => {
+      const known = stored.get(scheduleKey(schedule));
+      const same = known?.cron === schedule.cron && known.timezone === schedule.timezone;
+      const nextAt = same ? known.nextAt : iso(nextRun(schedule, now));
+      return { ...schedule, nextAt: automatic ? nextAt : null, lastAt: known?.lastAt ?? null };
+    });
+    return { failures: listed, schedules: planned };
+  });
+
+  /** Sends a failed job again under the same ID. */
+  const retry = Effect.fnUntraced(function* (id: string) {
+    const [row] = yield* run(
+      db
+        .update(failures)
+        .set({ status: "retrying" })
+        .where(and(eq(failures.id, id), eq(failures.status, "failed")))
+        .returning(),
+    );
+    if (!row) return false;
+    const { module, name } = row;
+    const payload: Json = JSON.parse(row.payload);
+    yield* enqueue(() => queue.send({ environment, id, module, name, payload })).pipe(
+      Effect.tapError(() =>
+        run(db.update(failures).set({ status: "failed" }).where(eq(failures.id, id))),
+      ),
+    );
+    return true;
+  });
+
+  /** Runs a schedule now and leaves its next automatic time alone. */
+  const runNow = Effect.fnUntraced(function* (module: string, name: string, id: string) {
+    if (!owned().some((schedule) => schedule.module === module && schedule.name === name))
+      return false;
+    const payload = { scheduledAt: iso(yield* Clock.currentTimeMillis), manual: true };
+    yield* enqueue(() =>
+      queue.send({
+        environment,
+        id,
+        module,
+        name: `schedule:${name}`,
+        payload,
+      }),
+    );
+    return true;
+  });
+
+  return { forModule, tick, hold, deliver, report, retry, runNow };
 }
+
+export type JobsRuntime = ReturnType<typeof makeJobs>;

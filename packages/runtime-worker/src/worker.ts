@@ -1,578 +1,386 @@
-import { makeContent } from "@pakshi/content-runtime";
-import { emailHistory, makeEmail } from "@pakshi/email-runtime";
-import { makeForms } from "@pakshi/forms-runtime";
-import { makeMedia } from "@pakshi/media-runtime";
-import type { AuthApi, SiteUser } from "@repo/auth-contract/site";
-import type { ContentApi, Entry, Page, Query } from "@repo/content-contract";
-import { expireReports, initializeReports } from "@repo/diagnostics";
-import { checkEmail, cloudflareEmail, InvalidEmail } from "@repo/email-provider";
-import {
-  type PublishedForm,
-  type SiteApi as SiteContract,
-  SubmitInput,
-  type SubmitResult,
-  UploadInput,
-  type UploadResult,
-} from "@repo/forms-contract";
-import { MediaId, MediaIds, MediaSize, type MediaApi, type MediaView } from "@repo/media-contract";
-import type { Shop, ShopBinding, Visitor } from "@repo/payments-contract/api";
-import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
-import {
-  type Changes,
-  type RecordQuery,
-  type RecordsApi,
-  type InvokeStaff,
-  type Values,
-  type WriteResult,
-} from "@repo/records";
-import { ModuleCatalogue } from "@repo/runtime-rpc";
-import type { InvokeDiscount, InvokeJob, JobRelease } from "@repo/site-callbacks/types";
+import type { StaffMember } from "@pakshi/runtime";
+import { InvalidEmail } from "@repo/email-provider";
+import { validateModules } from "@repo/module-plan";
+import type { Credentials, Json, ModuleBinding, ModuleCall } from "@repo/protocol";
+import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/runtime-context";
+import type { CallSite } from "@repo/site-callbacks/types";
 import { handleStaff } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
-import { makeTestInbox } from "@repo/test-inbox";
 import type { WorkflowRun, WorkflowRuntime } from "@repo/workflow-protocol";
 import { WorkflowUnavailable } from "@repo/workflow-protocol/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
-import { identifyGuest, initializeGuests, issueGuest } from "./guests.ts";
+import { handleBackfill } from "./backfill.ts";
 import {
-  incompatibleSchema,
-  planInstallation,
-  activeRelease,
-  handleSchema,
-  privateRecords,
-  projectRelease,
-  local,
-  runtimeDiscounts,
-  runtimeJobs,
+  announcePaid,
+  contentService,
+  drainBuiltins,
+  formsService,
+  mediaService,
+  notifications,
+} from "./builtin.ts";
+import {
+  decodeConfig,
+  liveRelease,
+  open,
+  prepare,
+  isInvalidRelease,
+  siteCaller,
+  switchRelease,
+  type Bindings as ReleaseBindings,
+  type OpenRelease,
+  type Selection,
 } from "./release.ts";
-import { store, visitShop, type ShopBindings } from "./shop.ts";
-import { webhook, type WebhookBindings } from "./webhook.ts";
+import { store } from "./shop.ts";
 import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
-interface Bindings extends ShopBindings, WebhookBindings, WorkflowBindings {
-  readonly MEDIA?: R2Bucket;
-  readonly FORM_FILES?: R2Bucket;
-  readonly FORM_REPLAY_SECRET?: string;
-  readonly EMAIL?: SendEmail;
-  readonly EMAIL_FROM?: string;
-  readonly EMAIL_TO?: string;
-  readonly EMAIL_DESTINATION?: string;
+export interface Bindings extends ReleaseBindings, WorkflowBindings {
+  readonly BACKFILL_LOADER?: WorkerLoader;
+  readonly STAFF_TOKEN?: string;
+  readonly STAFF_SECRET?: string;
+  readonly PAKSHI_VERSION?: WorkerVersionMetadata;
 }
 
-const hasSender = Schema.is(Schema.Struct({ send: Schema.declare(Predicate.isFunction) }));
-
-function notifications(env: Bindings) {
-  const route = checkEmail({
-    mode: env.MODE,
-    notify: env.CONFIG.forms?.notify,
-    email: { from: env.EMAIL_FROM, to: env.EMAIL_TO, destination: env.EMAIL_DESTINATION },
-  });
-  if (!route) return;
-  if (route === "simulated") {
-    const inbox = makeTestInbox(env.DB);
-    return { inbox, email: makeEmail(env.DB, inbox) };
-  }
-  if (!hasSender(env.EMAIL)) {
-    throw new InvalidEmail("Connect Cloudflare Email Service for forms.notify.");
-  }
-  return { inbox: undefined, email: makeEmail(env.DB, cloudflareEmail(env.EMAIL, route)) };
+/** Which release answers, and how to reach its Site Worker. */
+interface Connection extends Selection {
+  readonly site?: CallSite | undefined;
 }
 
-function mediaService({ CONFIG, DB, MEDIA }: Bindings) {
-  if (!CONFIG.media) return;
-  if (!MEDIA) throw new Error("Media requires a private storage binding.");
-  return makeMedia(DB, MEDIA);
+const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
+
+/** What a managed host says about the environment it routes to. */
+export interface ManagedRelease extends Connection {
+  readonly deployment: number;
 }
 
-function collectionChange<A>(run: () => Promise<A>) {
-  return Effect.tryPromise({
-    try: run,
-    catch(error) {
-      if (incompatibleSchema(error)) return error;
-      throw error;
-    },
-  });
+function siteWorker({ SITE }: Bindings): CallSite | undefined {
+  return SITE && ((call) => SITE.pakshi(call));
 }
 
-function workflows(env: Bindings) {
-  return workflowService(env, {
-    invoke: (request) =>
-      runSite(
-        SiteApi.catalogue.invoke(env.DB, env.CONFIG, request, async () => ({
-          user: null,
-          guestId: null,
-        })),
-      ),
-  });
-}
-
-function assemble(
-  env: Bindings,
-  context: ExecutionContext,
-  release?: JobRelease,
-  invokeJob?: InvokeJob,
-  handlersReady = false,
-) {
-  const shop = store(env, context, { handlersReady });
-  const runs = workflows(env);
-  const delivery = notifications(env);
-  const signIn = siteAuth(env);
-  const media = mediaService(env);
-  const records = privateRecords(env);
-  const content = env.CONFIG.content && makeContent(env.DB, env.CONFIG.content, media);
-  const forms =
-    env.CONFIG.forms &&
-    makeForms({
-      db: env.DB,
-      options: env.CONFIG.forms,
-      files: env.FORM_FILES,
-      webhook: webhook(env.CONFIG.forms.webhook, env.MODE, env),
-      replaySecret: env.FORM_REPLAY_SECRET,
-      email: delivery?.email ?? emailHistory(env.DB),
-    });
-  const initialize = Effect.gen(function* () {
-    const initialization = yield* SiteApi.catalogue.plan(env.DB, env.CONFIG);
-    const jobs = runtimeJobs(env);
-    yield* jobs.initialize();
-    yield* initializeGuests(env.DB);
-    if (runs) yield* Effect.promise(runs.initialize);
-    if (env.STAFF_PROJECT) yield* Effect.promise(() => initializeStaff(env.DB));
-    if (delivery) {
-      if (delivery.inbox) yield* delivery.inbox.initialize();
-      yield* delivery.email.initialize();
-    }
-    if (signIn) {
-      yield* Effect.promise(() => signIn.auth.initialize());
-      if (signIn.mailbox) yield* Effect.promise(signIn.mailbox.initialize);
-    }
-    if (shop) yield* shop.initialize;
-    if (env.CONFIG.access) yield* initializeReports(env.DB);
-    const initialForms = forms && (yield* forms.prepareInitialization());
-    if (media) yield* Effect.promise(() => media.initialize());
-    const plan = yield* collectionChange(() => planInstallation(env, records, content));
-    for (const step of initialization) {
-      if (step === "collections") {
-        if (plan) yield* collectionChange(plan.commit);
-      } else if (step === "forms") {
-        if (initialForms) yield* initialForms.seed;
-      } else yield* step;
-    }
-    if (local(env)) yield* jobs.configure();
-    return env.RUN_ID;
-  });
+function visit(context: ExecutionContext, { site, label }: Connection) {
   return {
-    ...shop?.staff,
-    shop,
-    records,
-    forms,
-    content,
-    media,
-    notifications: delivery,
-    jobs: () => runtimeJobs(env, release, invokeJob),
-    workflows: runs,
-    handleSchema: (request: Request) => handleSchema(env, request),
-    initialize,
-    testCodes: signIn?.mailbox?.list,
+    waitUntil: (work: Promise<unknown>) => context.waitUntil(work),
+    callSite: siteCaller(site, label),
   };
 }
 
-async function runSite<A>(operation: Effect.Effect<A>) {
+/** The site sees what it did wrong. Anything else is logged here, without its details. */
+async function answer<A>(name: string, effect: Effect.Effect<A, Error>) {
   try {
-    return await Effect.runPromise(operation);
-  } catch {
+    return await Effect.runPromise(effect);
+  } catch (error) {
+    if (isInvalidInput(error)) throw new Error(error.message);
+    console.error(`${name} failed: ${error instanceof Error ? error.message : String(error)}`);
     throw new Error("The Runtime could not complete the request.");
   }
 }
 
-const isIdentifier = Schema.is(Schema.NonEmptyString);
-const decodeSubmission = Schema.decodeOption(SubmitInput);
-const decodeUpload = Schema.decodeOption(UploadInput);
-
-const releaseProps = Schema.is(Schema.Struct({ release: Schema.NonEmptyString }));
-const hasSchema = Schema.is(Schema.Struct({ schema: Schema.NonEmptyString }));
-const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
-
-async function readContent<A>(
-  env: Bindings,
-  read: (content: ReturnType<typeof makeContent>) => Promise<A>,
-) {
-  if (!env.CONFIG.content) throw new Error("Content is disabled.");
-  try {
-    return await read(makeContent(env.DB, env.CONFIG.content, mediaService(env)));
-  } catch {
-    throw new Error("The Runtime could not complete the content request.");
-  }
+function connect(env: Bindings, context: ExecutionContext, connection: Connection): ModuleBinding {
+  return {
+    async invoke(call) {
+      const { release } = await open(env, connection);
+      return answer(
+        `${call.module}.${call.operation}`,
+        release.invoke(call, visit(context, connection)),
+      );
+    },
+    async request(module, request, credentials) {
+      const { release } = await open(env, connection);
+      return answer(
+        `A ${module} request`,
+        release.request(module, request, { ...visit(context, connection), credentials }),
+      );
+    },
+  };
 }
 
-const isMediaId = Schema.is(MediaId);
-const isMediaIds = Schema.is(MediaIds);
-const isMediaSize = Schema.is(MediaSize);
+const isSiteProps = Schema.is(
+  Schema.Struct({
+    release: Schema.optionalKey(Schema.NonEmptyString),
+    schema: Schema.optionalKey(Schema.NonEmptyString),
+    deployment: Schema.optionalKey(Schema.Int),
+  }),
+);
 
-export class SiteApi
-  extends WorkerEntrypoint<Bindings>
-  implements
-    SiteContract,
-    ContentApi,
-    MediaApi,
-    AuthApi,
-    RecordsApi,
-    ModuleBinding,
-    ShopBinding<Shop>
-{
-  static readonly catalogue = new ModuleCatalogue();
-
-  async shop<K extends keyof Shop>(
-    operation: K,
-    input: Shop[K]["input"],
-    visitor: Visitor,
-    schema?: string,
-    invoke?: InvokeDiscount,
-  ) {
-    const user =
-      visitor.cookie && operation !== "catalogue" ? await this.authUser(visitor.cookie) : null;
-    try {
-      const props = this.ctx.props;
-      const discounts =
-        operation === "prepare"
-          ? await runtimeDiscounts(
-              this.env,
-              this.env.STAFF_PROJECT
-                ? {
-                    schema: hasSchema(props) ? props.schema : undefined,
-                    ...(releaseProps(props) && { release: props.release }),
-                  }
-                : { schema },
-              invoke,
-            )
-          : undefined;
-      return await visitShop(this.env, operation, input, visitor, user, this.ctx, discounts);
-    } catch {
-      throw new Error("The Runtime could not complete the shop request.");
-    }
+/** The Site Worker's private connection. Its properties name the release it was built for. */
+export class SiteApi extends WorkerEntrypoint<Bindings> implements ModuleBinding {
+  #connection(): Connection {
+    const { schema, release, deployment } = isSiteProps(this.ctx.props) ? this.ctx.props : {};
+    return { site: siteWorker(this.env), id: schema, label: release, deployment };
   }
 
-  invoke(request: ModuleRequest) {
-    const { DB, CONFIG } = this.env;
-    return runSite(
-      SiteApi.catalogue.invoke(DB, CONFIG, request, async ({ cookie, guest }) => ({
-        user: cookie ? await this.authUser(cookie) : null,
-        guestId: guest ? await runSite(identifyGuest(DB, guest)) : null,
-      })),
-    );
+  invoke(call: ModuleCall): Promise<Json> {
+    return connect(this.env, this.ctx, this.#connection()).invoke(call);
   }
 
-  async authHandle(request: Request): Promise<Response> {
-    const service = siteAuth(this.env);
-    if (!service) return new Response(null, { status: 404 });
-    return service.auth.handle(request);
-  }
-
-  async authUser(cookie?: string): Promise<SiteUser | null> {
-    if (cookie !== undefined && !isIdentifier(cookie)) return null;
-    const service = siteAuth(this.env);
-    if (!service) return null;
-    try {
-      return await service.auth.currentUser(cookie);
-    } catch {
-      throw new Error("Could not read the visitor session.");
-    }
-  }
-
-  #projection() {
-    const props = this.ctx.props;
-    return projectRelease(this.env, hasSchema(props) ? props.schema : undefined);
-  }
-
-  async #records(cookie?: string) {
-    const user = await this.authUser(cookie);
-    if (!user) return null;
-    const records = privateRecords(await this.#projection());
-    return records && { records, owner: user.id };
-  }
-
-  async recordCreate(
-    collection: string,
-    key: string,
-    values: Values,
-    cookie?: string,
-    retryOnly?: boolean,
-  ): Promise<WriteResult> {
-    const access = await this.#records(cookie);
-    if (!access) return { status: "forbidden" };
-    return access.records.create(
-      access.owner,
-      collection,
-      key,
-      values,
-      retryOnly ? "retryOnly" : "create",
-    );
-  }
-
-  async recordCreateIfAbsent(
-    collection: string,
-    key: string,
-    values: Values,
-    cookie?: string,
-  ): Promise<WriteResult> {
-    const access = await this.#records(cookie);
-    if (!access) return { status: "forbidden" };
-    return access.records.create(access.owner, collection, key, values, "ifAbsent");
-  }
-
-  async recordGet(collection: string, id: string, cookie?: string) {
-    const access = await this.#records(cookie);
-    if (!access) return null;
-    return access.records.get(collection, id, access.owner);
-  }
-
-  async recordUpdate(
-    collection: string,
-    id: string,
-    ifVersion: string,
-    changes: Changes,
-    cookie?: string,
-  ): Promise<WriteResult> {
-    const access = await this.#records(cookie);
-    if (!access) return { status: "forbidden" };
-    return access.records.update(collection, id, ifVersion, changes, access.owner);
-  }
-
-  async recordList(collection: string, query?: RecordQuery | string, cookie?: string) {
-    const access = await this.#records(cookie);
-    if (!access) return null;
-    return access.records.list(collection, access.owner, query);
-  }
-
-  async mediaGetMany(ids: readonly string[]): Promise<readonly MediaView[]> {
-    if (!isMediaIds(ids)) throw new Error("Invalid media IDs.");
-    const media = mediaService(this.env);
-    if (!media) return [];
-    return media.getMany(ids);
-  }
-
-  async mediaRead(id: string, size: MediaSize): Promise<Response> {
-    const media = mediaService(this.env);
-    if (!media || !isMediaId(id) || !isMediaSize(size)) return new Response(null, { status: 404 });
-    return media.read(id, size);
-  }
-
-  async contentList(collection: string, query: Query): Promise<Page> {
-    return readContent(await this.#projection(), (content) => content.list(collection, query));
-  }
-
-  async contentGet(collection: string, id: string, query: Query): Promise<Entry | null> {
-    if (!isIdentifier(id)) return null;
-    return readContent(await this.#projection(), (content) => content.get(collection, id, query));
-  }
-
-  async contentPreview(token: string, fallback?: boolean): Promise<Entry | null> {
-    if (!isToken(token)) return null;
-    const props = this.ctx.props;
-    const release = releaseProps(props) ? props.release : "";
-    if (this.env.STAFF_ORIGIN && !release) return null;
-    return readContent(await this.#projection(), (content) =>
-      content.preview(token, fallback === true, release),
-    );
+  request(module: string, request: Request, credentials?: Credentials): Promise<Response> {
+    return connect(this.env, this.ctx, this.#connection()).request(module, request, credentials);
   }
 
   override async fetch(request: Request): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/ready") {
-      await this.#projection();
+      await open(this.env, this.#connection());
       return new Response(this.env.RUN_ID, { headers: { "Cache-Control": "no-store" } });
     }
     return new Response("Not found", { status: 404 });
   }
-
-  guest(credential?: string) {
-    return runSite(issueGuest(this.env.DB, credential));
-  }
-
-  async get(formId: string): Promise<PublishedForm | null> {
-    if (!isIdentifier(formId)) return null;
-    const { forms } = assemble(this.env, this.ctx);
-    return forms ? runSite(forms.get(formId)) : null;
-  }
-
-  async upload(
-    formId: string,
-    input: UploadInput,
-    request: Request,
-    credential: string | undefined,
-  ): Promise<UploadResult> {
-    if (!this.env.FORM_FILES) return { status: "forbidden" };
-    const guest = await runSite(identifyGuest(this.env.DB, credential));
-    if (!guest) return { status: "forbidden" };
-    const { forms } = assemble(this.env, this.ctx);
-    if (!forms) return { status: "forbidden" };
-    const upload = decodeUpload(input);
-    if (
-      !isIdentifier(formId) ||
-      Option.isNone(upload) ||
-      !(request instanceof Request) ||
-      !request.body ||
-      request.bodyUsed ||
-      request.body.locked
-    ) {
-      return { status: "invalid", errors: { form: "file" } };
-    }
-    return runSite(forms.upload(formId, upload.value, request, guest));
-  }
-
-  async submit(
-    formId: string,
-    input: SubmitInput,
-    credential: string | undefined,
-  ): Promise<SubmitResult> {
-    const guest = await runSite(identifyGuest(this.env.DB, credential));
-    if (!guest) return { status: "forbidden" };
-    const submission = decodeSubmission(input);
-    if (!isIdentifier(formId) || Option.isNone(submission)) {
-      return { status: "invalid", errors: { form: "Invalid submission" } };
-    }
-    const { forms, notifications } = assemble(this.env, this.ctx);
-    if (!forms) return { status: "forbidden" };
-    const result = await runSite(forms.submit(formId, submission.value, guest));
-    if (this.env.CONFIG.forms?.webhook && result.status === "accepted") {
-      this.ctx.waitUntil(Effect.runPromise(forms.drainWebhooks()));
-    }
-    if (notifications && result.status === "accepted") {
-      this.ctx.waitUntil(Effect.runPromise(notifications.email.drain()));
-    }
-    return result;
-  }
 }
 
-type Collections = ContentApi & RecordsApi;
-type CollectionCall = {
-  [K in keyof Collections]: [method: K, args: Parameters<Collections[K]>];
-}[keyof Collections];
+function workflows(env: Bindings, context: ExecutionContext, deployment?: number) {
+  const site = siteWorker(env);
+  return workflowService(env, (id) => connect(env, context, { id, site }), deployment);
+}
 
-function workflowConnection(env: Bindings, allowed: boolean) {
-  const service = allowed && workflows(env);
+function workflowConnection(env: Bindings, context: ExecutionContext, allowed: boolean) {
+  const service = allowed && workflows(env, context);
   if (!service) throw new WorkflowUnavailable();
   return service;
 }
 
+/** What a retained workflow Worker can reach. It is bound to one revision of the code. */
 export class WorkflowOperations
   extends WorkerEntrypoint<Bindings, { revision: string }>
   implements WorkflowRuntime
 {
-  workflowInput(run: WorkflowRun) {
-    return workflowConnection(this.env, this.ctx.props.revision === run.revision).workflowInput(
-      run,
-    );
+  #service(run: WorkflowRun) {
+    return workflowConnection(this.env, this.ctx, this.ctx.props.revision === run.revision);
   }
 
-  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
-    return workflowConnection(this.env, this.ctx.props.revision === run.revision).workflowInvoke(
-      run,
-      request,
-    );
+  workflowInput(run: WorkflowRun) {
+    return this.#service(run).workflowInput(run);
+  }
+
+  workflowInvoke(run: WorkflowRun, call: ModuleCall) {
+    return this.#service(run).workflowInvoke(run, call);
+  }
+
+  workflowRequest(run: WorkflowRun, module: string, request: Request) {
+    return this.#service(run).workflowRequest(run, module, request);
   }
 }
 
+function shopFor(
+  env: Bindings,
+  context: ExecutionContext,
+  live: OpenRelease,
+  connection: Connection,
+  ready: () => Promise<boolean>,
+) {
+  const defer = (work: Effect.Effect<void>) => context.waitUntil(Effect.runPromise(work));
+  return store(env, live.config, {
+    defer,
+    announce: (event) =>
+      live.release
+        .within("payments", announcePaid(env, ready)(event), visit(context, connection))
+        .pipe(Effect.mapError((error) => (error instanceof Error ? error.message : error))),
+  });
+}
+
 export default class Runtime extends SiteApi implements WorkflowRuntime {
+  #workflows() {
+    return workflowConnection(this.env, this.ctx, !!this.env.WORKFLOW_HOST);
+  }
+
   workflowInput(run: WorkflowRun) {
-    return workflowConnection(this.env, !!this.env.WORKFLOW_HOST).workflowInput(run);
+    return this.#workflows().workflowInput(run);
   }
 
-  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
-    return workflowConnection(this.env, !!this.env.WORKFLOW_HOST).workflowInvoke(run, request);
+  workflowInvoke(run: WorkflowRun, call: ModuleCall) {
+    return this.#workflows().workflowInvoke(run, call);
   }
 
-  async ready(revision?: string) {
-    await projectRelease(this.env, revision);
+  workflowRequest(run: WorkflowRun, module: string, request: Request) {
+    return this.#workflows().workflowRequest(run, module, request);
+  }
+
+  #requireManaged() {
+    if (this.env.STAFF_PROJECT) throw new Error("The Runtime is standalone.");
+  }
+
+  async ready(id?: string) {
+    await open(this.env, { id });
     return this.env.RUN_ID;
   }
 
-  async collection(revision: string, ...[method, args]: CollectionCall) {
-    const site = new SiteApi(this.ctx, await projectRelease(this.env, revision));
-    switch (method) {
-      case "recordCreate":
-        return site.recordCreate(...args);
-      case "recordCreateIfAbsent":
-        return site.recordCreateIfAbsent(...args);
-      case "recordGet":
-        return site.recordGet(...args);
-      case "recordUpdate":
-        return site.recordUpdate(...args);
-      case "recordList":
-        return site.recordList(...args);
-      case "contentList":
-        return site.contentList(...args);
-      case "contentGet":
-        return site.contentGet(...args);
-      case "contentPreview":
-        return site.contentPreview(...args);
+  /** The managed gateway passes on the site's two calls and the release it verified. */
+  managedInvoke(connection: Connection, call: ModuleCall) {
+    this.#requireManaged();
+    return connect(this.env, this.ctx, connection).invoke(call);
+  }
+
+  managedRequest(
+    connection: Connection,
+    module: string,
+    request: Request,
+    credentials?: Credentials,
+  ) {
+    this.#requireManaged();
+    return connect(this.env, this.ctx, connection).request(module, request, credentials);
+  }
+
+  managedStaff(release: ManagedRelease, request: Request) {
+    this.#requireManaged();
+    return this.#staff(request, release);
+  }
+
+  /** The managed host owns the queue. `false` asks it to deliver the job again. */
+  async managedJob(connection: ManagedRelease, job: QueuedJob) {
+    this.#requireManaged();
+    return this.#deliver(await open(this.env, connection), connection, job);
+  }
+
+  #deliver({ release }: OpenRelease, connection: Connection, job: QueuedJob) {
+    return Effect.runPromise(release.deliver(job, visit(this.ctx, connection)));
+  }
+
+  override async queue(batch: MessageBatch<JobMessage>) {
+    const { env } = this;
+    const live = await liveRelease(env);
+    const current = live ?? (await open(env));
+    const connection = { site: siteWorker(env) };
+    await consumeJobs(batch, async (job) => {
+      // Recording a failure needs no handler, so any release can do it.
+      if (live || job.dead) return this.#deliver(current, connection, job);
+      // The pending release may be the only one that knows this job.
+      await Effect.runPromise(current.release.hold(job.body));
+      return true;
+    });
+  }
+
+  async #initialize() {
+    const { env } = this;
+    if (env.STAFF_PROJECT) await initializeStaff(env.DB);
+    await prepare(env, env.CONFIG);
+    return env.RUN_ID;
+  }
+
+  async #prepareRelease(request: Request, current: OpenRelease | undefined) {
+    if (!current) return new Response("A release is in progress.", { status: 409 });
+    let config;
+    try {
+      config = decodeConfig(await request.text());
+      validateModules(config);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unknown settings.";
+      return new Response(`Invalid release. ${reason}`, { status: 400 });
+    }
+    try {
+      return new Response((await prepare(this.env, config, current.config)).id);
+    } catch (error) {
+      if (isInvalidRelease(error)) return new Response(error.message, { status: 400 });
+      throw error;
     }
   }
 
-  async managedRecords(request: Request, invoke: InvokeStaff) {
-    if (this.env.STAFF_PROJECT) return new Response(null, { status: 403 });
-    return this.#staff(request, invoke);
+  async #changeRelease(request: Request, current: OpenRelease | undefined) {
+    const { env } = this;
+    const action = new URL(request.url).pathname.slice("/schema/".length);
+    if (action === "prepare") return this.#prepareRelease(request, current);
+    if (action === "backfill") {
+      const content = current?.config.content;
+      if (!env.STAFF_PROJECT || !content || !env.BACKFILL_LOADER)
+        return new Response(null, { status: 404 });
+      return handleBackfill(request, env.DB, content, env.BACKFILL_LOADER);
+    }
+    return switchRelease(env, action, await request.text());
   }
 
-  async managedJobs(request: Request, release: JobRelease, invoke: InvokeJob) {
-    if (this.env.STAFF_PROJECT) return new Response(null, { status: 403 });
-    return this.#staff(request, undefined, release, invoke);
-  }
-
-  async activateJobs(revision: string, release: JobRelease) {
-    if (this.env.STAFF_PROJECT) throw new Error("The Runtime is standalone.");
-    const env = await projectRelease(this.env, revision);
-    await Effect.runPromise(runtimeJobs(env, release).configure(release.deployment));
-  }
-
-  async #staff(
-    request: Request,
-    invoke?: InvokeStaff,
-    managed?: JobRelease,
-    invokeJob?: InvokeJob,
-  ) {
+  async #staff(request: Request, managed?: ManagedRelease) {
+    const { env } = this;
     const { pathname } = new URL(request.url);
-    if (/^\/jobs(?:\/|$)/u.test(pathname) && !this.env.STAFF_PROJECT && !managed)
-      return new Response(null, { status: 403 });
-    const selected =
-      pathname === "/schema/backfill" || /^\/(content|records|jobs)(\/|$)/u.test(pathname)
-        ? await activeRelease(
-            this.env,
-            request.headers.get("X-Pakshi-Schema") ?? undefined,
-            managed,
-          )
-        : { env: this.env };
-    if (!selected) return new Response("A release is in progress.", { status: 503 });
-    const { env, release } = selected;
-    return handleStaff(request, env, () => assemble(env, this.ctx, release, invokeJob), invoke);
+    // The first request creates the tables that record releases.
+    if (pathname === "/initialize") return this.#answerStaff(request, await open(env), managed);
+    const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
+    if (!live && (pathname.startsWith("/content") || pathname.startsWith("/api/")))
+      return new Response("A release is in progress.", { status: 503 });
+    return this.#answerStaff(request, live, managed);
+  }
+
+  async #answerStaff(
+    request: Request,
+    live: OpenRelease | undefined,
+    managed: ManagedRelease | undefined,
+  ) {
+    const { env, ctx } = this;
+    const current = live ?? (await open(env));
+    const { config, release } = current;
+    const connection = managed ?? { site: siteWorker(env) };
+    const during = visit(ctx, connection);
+    const shop = shopFor(env, ctx, current, connection, async () => live !== undefined);
+    return handleStaff(request, env, {
+      ...shop?.staff,
+      config,
+      operations: {
+        permissions: release.permissions,
+        find: (path) => {
+          const operation = release.findStaffOperation(path);
+          return (
+            operation && {
+              permission: operation.permission,
+              run: (input: Json, staff: StaffMember) =>
+                release.runStaffOperation(operation, input, { ...during, staff }),
+            }
+          );
+        },
+      },
+      workflows: workflows(env, ctx, managed?.deployment),
+      testCodes: siteAuth(env, config)?.mailbox?.list,
+      initialize: Effect.tryPromise({
+        try: () => this.#initialize(),
+        catch(error) {
+          if (isInvalidRelease(error)) return error;
+          throw error;
+        },
+      }),
+      handleSchema: (change: Request) => this.#changeRelease(change, live),
+      content: contentService(env, config),
+      media: mediaService(env, config),
+      forms: formsService(env, config),
+      notifications: notifications(env, config),
+    });
   }
 
   override async fetch(request: Request) {
+    const { env, ctx } = this;
     try {
-      const { STAFF_PROJECT: project, STAFF_ORIGIN: origin } = this.env;
+      const url = new URL(request.url);
+      const { STAFF_PROJECT: project, STAFF_ORIGIN: origin } = env;
       if (project) {
-        const url = new URL(request.url);
         const allowed = origin
           ? url.origin === origin
           : project === "local" && url.hostname === "127.0.0.1" && url.protocol === "http:";
         if (!allowed) return new Response("Forbidden", { status: 403 });
         if (url.pathname === "/studio" || url.pathname.startsWith("/studio/")) {
-          const asset = serveStudio(request, this.env.SITE_ORIGIN);
+          const asset = serveStudio(request, env.SITE_ORIGIN);
           if (asset) return asset;
         }
       }
-      if (this.env.PAYMENT_URL && request.url.startsWith(this.env.PAYMENT_URL + "test-payments/")) {
-        const shop = store(this.env, this.ctx);
+      if (url.pathname.startsWith("/webhooks/")) {
+        const live = await liveRelease(env);
+        // Providers send a webhook again after a failure.
+        if (!live) return new Response("A release is in progress.", { status: 503 });
+        return await answer(
+          `The webhook ${url.pathname}`,
+          live.release.webhook(request, visit(ctx, { site: siteWorker(env) })),
+        );
+      }
+      if (env.PAYMENT_URL && request.url.startsWith(env.PAYMENT_URL + "test-payments/")) {
+        const live = await liveRelease(env);
+        const connection = { site: siteWorker(env) };
+        // A managed host sends no release here, so its next drain announces the purchase.
+        const ready = env.STAFF_PROJECT !== undefined && live !== undefined;
+        const current = live ?? (await open(env));
+        const shop = shopFor(env, ctx, current, connection, async () => ready);
         if (shop) return await shop.fetch(request);
       }
       return await this.#staff(request);
     } catch (error) {
       if (error instanceof InvalidEmail) return new Response(error.message, { status: 400 });
+      console.error(error instanceof Error ? error.message : String(error));
       return new Response("The Runtime could not complete the request.", { status: 500 });
     }
   }
@@ -581,47 +389,21 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     return this.drain();
   }
 
-  async drain(
-    authorize?: (actor: string) => Promise<boolean>,
-    revision?: string,
-    managed?: JobRelease,
-    invokeJob?: InvokeJob,
-  ) {
-    const selected = await activeRelease(this.env, revision, managed);
-    const env = selected?.env;
-    const {
-      forms,
-      media,
-      notifications: delivery,
-      content,
-      shop,
-      workflows,
-    } = assemble(env ?? this.env, this.ctx, selected?.release, invokeJob, managed !== undefined);
-    const { DB, STAFF_PROJECT: project } = this.env;
+  /** Cron runs this every minute, for the environment's own Worker or for a managed host. */
+  async drain(authorize?: (actor: string) => Promise<boolean>, managed?: ManagedRelease) {
+    const { env, ctx } = this;
+    const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
+    const { DB, STAFF_PROJECT: project } = env;
     const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
-    const jobs =
-      env &&
-      (project || managed) &&
-      (env.CONFIG.callbacks || selected?.release) &&
-      runtimeJobs(env, selected?.release, invokeJob);
-    // A managed route can switch before its handlers are registered.
-    if (managed && jobs && selected.release)
-      await Effect.runPromise(jobs.configure(managed.deployment));
+    const current = live ?? (await open(env));
+    const connection = managed ?? { site: siteWorker(env) };
     await Promise.all([
-      shop && Effect.runPromise(shop.drain),
-      jobs && Effect.runPromise(jobs.recover(selected?.release?.deployment)),
-      this.env.CONFIG.access && Effect.runPromise(expireReports(DB)),
-      delivery && Effect.runPromise(delivery.email.drain()),
-      forms &&
-        Effect.runPromise(
-          Effect.andThen(
-            forms.expire(),
-            Effect.all([forms.sweep(), forms.drainWebhooks()], { concurrency: "unbounded" }),
-          ),
-        ),
-      env && content && check && content.drain(check),
-      media?.drain(),
-      workflows?.recover(),
+      live && Effect.runPromise(live.release.tick()),
+      drainBuiltins(env, current.config, {
+        shop: shopFor(env, ctx, current, connection, async () => live !== undefined),
+        canPublish: live && check,
+      }),
+      workflows(env, ctx)?.recover(),
     ]);
   }
 }

@@ -101,18 +101,16 @@ The CLI seals each workflow separately from the Site Worker. Keep the [workflow 
 
 On standalone hosting, a new workflow binding requires a new Cloudflare version of the Runtime. The CLI reuses the installed source, run ID, storage and credentials. The Runtime version ID can change without a Pakshi upgrade. If the binding change stops during activation, retry the interrupted site release. The CLI confirms the exact pending Runtime version before switching the site. While the site switch is unresolved, a fresh workflow start returns HTTP 409. Retries with an existing business key, staff decisions and running steps can continue.
 
-On managed hosting, the control Worker stores the selected revisions in the R2 route and confirms them in D1. A new start can return HTTP 409 while those records differ. Retry the same build or wait for scheduled recovery. Keep earlier Runtime scripts while open runs still use their SDK connections.
+On managed hosting, the control Worker stores the selected revisions in the R2 route and confirms them in D1. A new start can return HTTP 409 while those records differ. A start from site code fails with the same message and [can be repeated with its key](/architecture/execution#start-a-run-and-send-a-decision). Retry the same build or wait for scheduled recovery. Keep earlier Runtime scripts while open runs still use their SDK connections.
 
 ## Upgrade the standalone Runtime
 
 Installing a newer CLI leaves the deployed Runtime in place. Use `pakshi upgrade` to install the Runtime that comes with the CLI. The command supports the `modules-v2` SDK contract within the installed Pakshi major version.
 
-On an older installation that only recorded a bundle fingerprint, upgrade before publishing a new site build with private records. The host cannot establish which query and edit operations the installed Runtime supports. You can still retry an existing release or roll back to a previously deployed build.
-
-For Forms, the upgrade requires the retention tables and the original replay secret. Sites that predate retention need a compatible intermediate release to install them. The CLI stops before it moves traffic if either prerequisite is missing.
+Upgrade when a site adds a module that the installed Runtime does not contain. This includes the first collection without `publishing`, which adds the Data module.
 
 1. Use the site's original private `.pakshi` directory. Keep the saved build for the last confirmed deployment, even if you have built the site again since then.
-2. Supply the same email and webhook settings you used to publish. For a site with approved extensions, set [`PAKSHI_CATALOGUE`](/architecture/modules#install-an-independent-module) to the trusted catalogue.
+2. Supply the same email and webhook settings you used to publish. For a site whose modules come from an operator's catalogue, set [`PAKSHI_CATALOGUE`](/architecture/modules#install-an-independent-module) to the trusted catalogue.
 3. Set `SITE` to the Site Worker name. If the site uses simulated delivery, add `--simulate-email` to the command.
 
 ```sh
@@ -120,8 +118,6 @@ pnpm exec pakshi upgrade --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
 The CLI checks the saved build and both deployed Workers. It stages a new version of the same Runtime Worker. Cloudflare [inherits the bindings from the exact deployed version](https://developers.cloudflare.com/api/workers/versions/methods/create/), including the database, buckets, and secrets. Staff and visitors stay signed in. The CLI never rebuilds or uploads the site.
-
-Older ledgers record one fingerprint for the Runtime code and provider settings together. The CLI checks those settings against the source of the recorded Worker version before it accepts a separate provider fingerprint. If verification fails, restore the original settings and check your access to that Worker version.
 
 After activation, the CLI waits for the new Runtime to initialize and report its [Worker version ID](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/). An earlier version can still answer requests while the change reaches Cloudflare locations. The CLI checks the staff API and verifies the public site. Expect a new `runtimeVersion` and a higher `deployment` number. The `buildId`, `siteVersion`, and `runId` stay the same. A subsequent [site rollback](#roll-back) keeps the upgraded Runtime.
 

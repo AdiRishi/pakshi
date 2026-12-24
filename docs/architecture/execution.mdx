@@ -17,15 +17,17 @@ The first durable record determines when the Runtime can acknowledge the request
 
 Suppose the Runtime records a payment and then sends a message to a queue. If the Worker stops between those two steps, the payment is saved but nobody is told to fulfil it. The queue cannot retry a message that it never received.
 
-To close that gap, the Runtime writes the follow-up work into the same database, in the same commit as the payment. Each piece of work is called a **delivery**, and the table that holds them is the **outbox**. The queue is then only a way to tell the Runtime that something is waiting.
+To close that gap, the Runtime writes the follow-up work into the same database, in the same commit as the payment. The table that holds it is the **outbox**. After the commit, the Runtime hands each saved row to the queue and deletes it once the queue has accepted it. From then on, the queue owns the job, including its retries.
+
+A module chooses between the two with one service. `jobs.send` hands a job straight to the queue. `jobs.save` returns a statement for the batch that commits the change.
 
 ## Follow one delivery
 
 For each purchase of Harbour Loop, the club's [`checkout.paid` handler](/audio-walks#remember-the-last-stop) creates a journal for the listener. Access to the recording must survive a failure in this optional site code.
 
-When the payment clears, the Runtime saves the verified payment and the pending journal delivery together. The diagram calls this delivery `D`. The delivery records which handler to call, which version of the event it expects, and how many attempts have been made.
+When the payment clears, the Runtime saves the verified payment and the pending event together. The diagram calls the job that carries this event `D`. It records which handler to call and what to send. It keeps the same ID on every attempt.
 
-The queue wakes the Runtime, which claims the delivery for a limited time and calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the journal, but its reply is lost.
+The queue delivers `D` to the Runtime, which calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the journal, but its reply is lost.
 
 ```mermaid
 ---
@@ -39,158 +41,179 @@ config:
     mirrorActors: false
 ---
 sequenceDiagram
-    accTitle: A delivery survives a lost reply
-    accDescr: The Runtime saves the payment and pending delivery D before notifying the queue. When the first reply is lost, a second attempt finds the existing journal and completes the same delivery.
+    accTitle: A job survives a lost reply
+    accDescr: The Runtime saves the payment and job D together, then hands D to the queue. When the first reply is lost, the queue delivers D again, and the second attempt finds the existing journal and completes.
     participant Q as Queue
     participant R as Runtime
     participant S as Site handler
     Note over R: Save payment + D
-    R-)Q: Work waiting
-    Q->>R: Run due work
-    Note over R: Claim D
-    R->>S: Deliver D
+    R-)Q: Send D
+    Note over R: Delete saved row
+    Q->>R: Deliver D
+    R->>S: Call handler
     S->>R: Save if absent
     S--xR: Reply lost
-    Note over R: Claim expires
-    R->>S: Retry D
+    R-->>Q: Try again
+    Q->>R: Deliver D again
+    R->>S: Call handler
     S->>R: Save if absent
     S-->>R: Success
-    Note over R: Complete D
+    R-->>Q: Done
 ```
 
-**Only a successful reply completes a delivery.** The Runtime cannot tell whether a lost reply means that the handler failed, so it has to call the handler again. Every handler must therefore be safe to run twice.
+**Only a successful reply completes a job.** The Runtime cannot tell whether a lost reply means that the handler failed, so it has to call the handler again. Every handler must therefore be safe to run twice.
 
-The handler uses the checkout ID as its key. If a retry replaced the journal, a walker who already marked two stops would lose both entries. `createIfAbsent` leaves the existing journal intact. A handler that calls an outside service needs equivalent protection, such as an idempotency key that service supports.
+The handler uses the listener and the walk as its key. If a retry replaced the journal, a walker who already marked two stops would lose both entries. `createIfAbsent` leaves the existing journal intact. A handler that calls an outside service needs equivalent protection, such as sending `deliveryId` as the idempotency key that service supports.
 
 ### Rules for running deliveries
 
-The Runtime processes pending deliveries as follows. Directly queued tasks carry their own inputs or a record reference. An outbox notification only needs to identify the environment.
+- **Look for forgotten work.** A check every minute sends any saved row that the queue never received. When nothing is waiting, it costs one small query.
+- **Let the queue retry.** A failed job waits and runs again, up to ten times over about twenty minutes. The Runtime keeps no leases or retry timers of its own.
+- **Keep what fails for good.** When the queue gives up, it moves the job to a second queue. The Runtime has about 50 hours to record it from there, so a database outage does not lose it. It saves the job with its error so authorised staff can run it again under the same ID. Staff must be able to see that an email failed even though the submission itself is safe.
+- **Let a fix repair old work.** A job runs on the live release's code, so a corrected handler can finish old work. If the live release has no handler for a job, the job fails and staff can see it. Removing a handler from the code must never discard work that is still pending.
+- **Wait for a switch to finish.** While a standalone release is changing over, the Runtime saves its jobs again instead of running them, because the new release may be the only one that knows them. The first check after the release is confirmed sends them, with all their attempts.
+- **Share one queue between managed sites.** Each message names its environment. Pakshi Cloud passes it to that environment's Runtime. Use a separate queue for Pakshi Cloud's own operations.
 
-- **Look for forgotten work.** Scan regularly for due deliveries, so that they still run if the queue message was never sent.
-- **Send only the environment ID for an outbox notification.** The Runtime looks up what is due when the message arrives, so a late or repeated message causes no harm.
-- **Limit each turn.** Process a set number of deliveries for a set time, then ask for another turn. Otherwise one busy site could delay every other site that shares the queue. Use a separate queue for Pakshi Cloud's own operations.
-- **Wait longer after each failure, then stop.** After the last attempt, keep the delivery and its error, and let authorised staff run it again. Staff must be able to see that an email failed even though the submission itself is safe.
-- **Let a fix repair old work.** Run the current version of the handler if it still accepts the saved event, so that a corrected handler can finish old deliveries. If it doesn't, pause those deliveries and report them. Removing a handler from the code must never discard work that is still pending.
+A message on the queue carries the job's data, up to 120 KB. Send a record's ID when the data is larger or may change.
 
-## Register callbacks in the Site Worker
+## Give Pakshi your site's code to run
 
-Pass the callbacks as the second argument to `defineSite` in `pakshi.config.ts`. Each handler gets the SDK for the modules you installed. The build saves the declarations in the manifest. The functions stay in the Site Worker.
+Pass the site's handlers as the second argument to `defineSite`. The build saves their names, schedules and labels in the release. The functions stay in the Site Worker.
 
-```ts title="The club's weekly report and recording purchases"
-import { defineSite, on, schedule } from "pakshi"
-
-export default defineSite({ modules }, [
+```ts title="The club's journal, staff action and weekly check"
+export default defineSite({ collections, modules }, [
+	on("checkout.paid", async ({ site, checkout }) => {
+		if (!checkout.recipientId) return
+		for (const walk of checkout.resources)
+			await startJournal(site.data.journals, checkout.recipientId, walk)
+	}),
+	action("bookings", "confirm", {
+		label: "Confirm a date",
+		input: { date: date({ label: "Date", required: true }) },
+		run: ({ site, record, input }) => confirmBooking(site.data.bookings, record, input.date),
+	}),
 	schedule({
-		name: "weekly-groups",
+		name: "check-calendar",
 		cron: "0 9 * * MON",
 		timezone: "Europe/London",
-		run: async ({ site, scheduledAt, deliveryId }) =>
-			sendBookingReport(site, scheduledAt, deliveryId),
-	}),
-	on("checkout.paid", async ({ site, checkout }) => {
-		if (checkout.offer !== "harbour-audio" || !checkout.recipientId) return
-		await startJournal(site, checkout.id, checkout.recipientId)
+		run: ({ site, scheduledAt }) => checkCalendar(site, scheduledAt),
 	}),
 ])
 ```
 
-The club supplies `sendBookingReport` and `startJournal`. A paid handler can use `createIfAbsent` with the checkout ID to create a record for the saved recipient. To create one record for each resource in `checkout.resources`, use `checkout.id + ":" + resource` as the key. The Runtime resolves the recipient's account and checks that the resource belongs to the purchase. The handler has no visitor session to read other records. Check the write result and throw if the write failed.
+Every handler receives the whole `site` client that a page gets. It can read and write all of the site's records and start its workflows. It carries no visitor session. To report a failure, throw. Staff see the message, so keep a customer's details out of it.
 
-Add the private `job` method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. A site with a [discount hook](/capabilities/checkout#apply-a-custom-discount) also needs `discount`. Keep both methods off public HTTP routes.
+Add one method beside `fetch` on the default `WorkerEntrypoint` in `src/worker.ts`. The Runtime calls it over a private connection. Do not route public requests to it. `pakshi check` stops if a site declares handlers without it.
 
-```ts title="Imports in src/worker.ts"
-import { runDiscount, runJob, type DiscountInvocation, type JobInvocation } from "pakshi/server"
-```
-
-```ts title="Methods inside the existing class"
-job(input: JobInvocation) {
-	return runJob(config, this.env, input)
-}
-
-discount(input: DiscountInvocation) {
-	return runDiscount(config, this.env, input)
+```ts title="Inside the class in src/worker.ts"
+pakshi(call: SiteCall) {
+	return runSiteCall(config, this.env, call)
 }
 ```
 
-When an existing standalone Runtime lacks the private connection to the Site Worker, [upgrade it](/operations/releases#upgrade-the-standalone-runtime) before publishing callbacks. Later site releases can add or remove handlers without replacing the Runtime.
+`SiteCall` and `runSiteCall` come from `pakshi/server`.
 
 ## Schedule a recurring job
 
-Every Monday, the organisers review the week's confirmed groups. The report runs at 09:00 in London. Each schedule needs a unique name, a five-field cron expression, and an IANA time zone.
+Every Monday, the organisers review the week's confirmed groups. The agent can run the club's report at 09:00 local time without waiting for someone to open the calendar.
+
+```ts title="The club's weekly report"
+schedule({
+	name: "weekly-groups",
+	cron: "0 9 * * MON",
+	timezone: "Europe/London",
+	run: sendBookingReport,
+})
+```
 
 The scheduler stores the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
 
-The environment, the schedule, and the intended time together identify each run. The scheduler saves the delivery before advancing the schedule. If the scheduler crashes and repeats a check, it finds that the delivery already exists.
+The Runtime saves the job for each run in the same commit that moves the schedule to its next time. If two checks overlap, only one of them can move the schedule, so the run happens once. After an outage, a schedule that missed several times runs once, and `scheduledAt` is the earliest time it missed.
 
-On managed hosting, one shared scheduler checks every site, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. Anonymous previews never run schedules automatically, but the author can start a run by hand to test it.
+Each check compares the stored times with the schedules of the live release, so a deployment or a rollback needs no step of its own to change them. A new or edited schedule starts from the first check after the release is confirmed, and never runs for an earlier time. A deployment that stops halfway delays it until then. A schedule that did not change runs once for the time it missed and carries on. A schedule that the release no longer has stops. A cron expression that can never run stops the release before the switch.
 
-### Inspect and retry jobs
+On managed hosting, one shared scheduler checks every site, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. Previews never run schedules automatically, but staff can start a run by hand to test it.
 
-In Studio, the site's staff owner can open **Activity** to see each schedule, run it now, and retry a failed delivery. Studio hides this page on a site without jobs or workflows, and with a Runtime too old to report them.
+### See and retry jobs
 
-You can also use the staff API for the selected environment. The standalone operator, the managed project owner, and the site's staff owner can start and retry jobs. Managed operators with the staff role can read the report.
+In Studio, **Activity** shows each schedule with its next run, and the jobs that failed. Staff with `jobs.read` can see them. Staff with `jobs.manage` can run a schedule now and try a failed job again. The Runtime does not keep a history of jobs that succeeded.
 
 | Request | Result |
 | --- | --- |
-| `GET /jobs` | Read the schedules and the latest 100 deliveries. Filter by `status` or use the last delivery ID as `before` for the next page. |
-| `POST /jobs/trigger` | Send `{"name":"weekly-groups","key":"test-1"}`. A repeat with the same key schedules no further work. A manual run keeps the next automatic time. |
-| `POST /jobs/{deliveryId}/retry` | Retry a failed delivery after fixing the cause. The Runtime keeps its ID, records who retried it, and continues the attempt count. |
+| `POST /api/jobs/list` | The schedules and the latest 100 failures. Pass the last failure's ID as `before` for the next page. A `retrying` job is still on the queue. A `failed` one waits for staff. |
+| `POST /api/jobs/run` | Send `{"module":"site","name":"weekly-groups","id":"<new UUID>"}`. The schedule keeps its next automatic time. After a lost reply, send the same ID so the handler can recognise the repeat. |
+| `POST /api/jobs/retry` | Send `{"id":"<job>"}` after fixing the cause. |
 
-Each delivery shows when it was saved and whether staff started it by hand. The report omits payloads and event keys. A `pending` delivery can run again automatically. A `paused` delivery needs a compatible handler. A `failed` delivery has exhausted its retries. A `sent` delivery received a successful reply.
+A local run keeps its queue in memory. A job that was waiting for a retry is lost when you stop `pakshi dev`, and its last failure stays in the list as `retrying`.
 
 ## Use a workflow for a process that waits
 
 When the club starts charging for [private walks](/capabilities/checkout#apply-a-custom-discount), a coordinator selects a date and the group has 48 hours to pay. A workflow can wait for approval without holding a browser request open.
 
-Give the workflow a file in `src/workflows/`. The file name supplies the name used to start a run. This site has a booking extension that the operator installed in the Runtime.
+Name the workflow in `defineSite` with its input and the decisions it waits for. Its code goes in `src/workflows/`, in a file with the same name.
+
+```ts title="Inside defineSite in pakshi.config.ts"
+workflows: {
+	booking: workflow<{ bookingId: string }, { "staff-decision": { date: string } }>(),
+}
+```
 
 ```ts title="src/workflows/booking.ts"
 import { defineWorkflow } from "pakshi/workflow"
 import { z } from "zod"
-import { bookings } from "../bookings"
+import config from "../../pakshi.config"
 
 export default defineWorkflow({
-	site: { modules: { bookings } },
-	input: z.strictObject({ bookingId: z.string().min(1) }),
+	site: config,
+	input: z.strictObject({ bookingId: z.string() }),
 	async run({ input, step, site }) {
-		const decision = await step.waitForEvent<{ decisionId: string }>("Choose a date", {
+		const decision = await step.waitForEvent<{ date: string }>("Choose a date", {
 			type: "staff-decision",
 			timeout: "7 days",
 		})
+
 		return step.do("Offer payment if still approved", () =>
-			site.bookings.offerIfApproved(input.bookingId, decision.payload.decisionId),
+			offerIfApproved(site, input.bookingId, decision.payload),
 		)
 	},
 })
 ```
 
-The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example issues no payment link. The payment window starts only after approval. The workflow receives the parsed input, the selected extension clients and Cloudflare's step functions. SDK calls carry no visitor or guest session. Each external effect belongs in a step and must be safe to repeat.
+The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example issues no payment link. The payment window starts only after approval. Pakshi supplies the parsed input, the whole `site` client, and Cloudflare's step functions. Each external effect belongs in a step and must be safe to repeat.
 
 ### Start a run and send a decision
 
-Staff with the `workflows.manage` permission can start a run and send a decision from **Activity** in Studio. The first start and the first decision need the exact field names from the site's code. Studio then offers the same fields for the next ones.
+Site code starts its own workflows and answers them. The club's booking form starts a run, and the coordinator's staff action sends the decision.
 
-You can also use the staff API with the `workflows.manage` permission. The Site Worker cannot start a run or send a signal. These paths are relative to the site's staff URL.
+```ts title="From a server function and a staff action"
+const run = await site.workflows.booking.start(booking.id, { bookingId: booking.id })
 
-1. Send `POST workflows` with `{"name":"booking","key":"bay-1","input":{"bookingId":"bay-1"}}`. Keep the returned `id`. Retry a lost reply with the same key and input.
-2. Save the coordinator's decision. Send `POST workflows/<id>/signals` with `{"type":"staff-decision","payload":{"decisionId":"dec-8"}}`. The Runtime saves the signal before it attempts delivery. Use a distinct event type for each wait.
-3. Read `GET workflows/<id>` for the status, issue, revision and SDK. A completed workflow can also return JSON in `output`.
+await site.workflows.booking.signal(run.id, "staff-decision", { date: input.date })
+```
 
-Read `GET workflows` for the workflows staff can start and the latest 50 runs, newest first. Filter with `state=open` or `state=ended`. Use the last run ID as `before` for the next page. The list and the report also name the fields of an earlier input and earlier decisions, with the type of each value. The Runtime prefers a run that completed. They never include the values themselves.
+The first argument of `start` is a key. A repeat with the same key and input returns the same run. The Runtime rejects a different input for a used key, and a different payload for a decision already sent. `status(id)` returns where a run has got to.
 
-The Runtime rejects conflicting input for an existing key and conflicting payloads for the same signal type. A `pending` start or a `signal_pending` issue means the Runtime has saved the work for recovery. A recovery turn checks up to ten open runs. Inspecting a pending run does not start it.
+A start can fail for a moment while a new release takes over, with a message that asks the caller to retry. The Runtime saved nothing, so the same key still works. This stops a page of one release from starting the workflow code of another.
+
+Staff with `workflows.manage` can also start a run and send a decision from **Activity** in Studio, or through the staff API.
+
+1. Send `POST workflows` with `{"name":"booking","key":"bay-1","input":{"bookingId":"bay-1"}}`. Keep the returned `id`.
+2. Send `POST workflows/<id>/signals` with `{"type":"staff-decision","payload":{"date":"2027-03-06"}}`.
+3. Read `GET workflows/<id>` for the status, and for the output once it completes. `GET workflows` lists the latest 50 runs without their values.
+
+The Runtime saves a start or a signal before it tries to deliver it. A `pending` run, or one with the `signal_pending` issue, is saved and waiting for the next recovery check.
 
 ### A workflow keeps the code it started with
 
 A group requests a date under the 48-hour terms. While the group waits for approval, the club shortens the payment window to 24 hours for new requests. The original group still gets 48 hours.
 
-Each run therefore stays on the version of the workflow code it started with, and new runs use the new code. The site should also save the agreed terms on the booking itself, since the booking is the lasting record of what was promised. A completed step can return a saved result on replay. A step that needs current state must read it again before acting.
+Each run therefore stays on the version of the workflow code it started with, and new runs use the new code. A run also keeps the release that started it, so its `site` client has the modules and settings that its code expects. The site should also save the agreed terms on the booking itself, since the booking is the lasting record of what was promised. A completed step can return a saved result on replay. A step that needs current state must read it again before acting.
 
 A staff decision wakes the workflow, but waking it does not give it permission to do anything. The step that offers payment has to check the booking and the permission again. If the customer cancelled while the workflow was waiting, a late approval must leave the booking cancelled.
 
 ### Keeping old workflow code available
 
-- On standalone hosting, the CLI registers each revision in a private Worker. When it adds a binding, it keeps the installed Runtime code and retains the bindings for open runs.
+- On standalone hosting, each version of a workflow is registered as a Cloudflare Workflow class. The CLI keeps the old compiled code in a private Worker of its own while any run still uses it.
 - On managed hosting, Pakshi Cloud uses Cloudflare's [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) library to load the right version for each environment when a run resumes. The shared workflow binding stays in Pakshi's trusted code, and network access from the workflow is restricted by default.
 
 A [release](/operations/releases#roll-back) must keep the SDK operations, fields, and bindings that running workflows need. If the code for a run is missing or has been withdrawn, stop the run and report it, so that someone can decide what to do. Never continue it on a newer version of the code.

@@ -1,4 +1,4 @@
-import type { Invitation, Member, Permission } from "@pakshi/staff";
+import type { Invitation, Member } from "@pakshi/staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, UserPlus, X } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
@@ -14,7 +14,7 @@ import { formatRelative } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { InviteDialog } from "./invite-dialog.tsx";
-import { PermissionFields, permissionKeys } from "./permission-fields.tsx";
+import { PermissionFields, usePermissionText } from "./permission-fields.tsx";
 
 export function TeamPage() {
   const { t } = useTranslation();
@@ -79,11 +79,12 @@ function useTeamChange<Input>(change: (input: Input) => Promise<void>, onDone: (
   });
 }
 
-function Access({ permissions }: { permissions: readonly Permission[] }) {
+function Access({ permissions }: { permissions: readonly string[] }) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const describe = usePermissionText();
   if (!permissions.length) return t("team.noAccess");
-  const names = permissions.map((permission) => t(`team.permission.${permissionKeys[permission]}`));
+  const names = permissions.map((permission) => describe(permission).label);
   return new Intl.ListFormat(locale, { type: "unit", style: "short" }).format(names);
 }
 
@@ -127,7 +128,7 @@ function MemberDialog({ member, onClose }: { member: Member; onClose: () => void
   const { name } = member;
 
   const update = useTeamChange(
-    (next: Permission[]) => api.updateMember(member.id, next),
+    (next: string[]) => api.updateMember(member.id, next),
     () => {
       toasts.add({ title: t("team.saved") });
       onClose();

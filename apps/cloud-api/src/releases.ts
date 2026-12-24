@@ -8,11 +8,9 @@ import {
   runtimeName,
   siteName,
 } from "@repo/domains";
-import { releaseRevision } from "@repo/module-plan";
-import type { InvokeStaff } from "@repo/records/types";
+import { releaseId } from "@repo/module-plan";
 import { decodeBuild } from "@repo/release-format";
-import { dispatchSite } from "@repo/site-callbacks/dispatch";
-import type { InvokeJob } from "@repo/site-callbacks/types";
+import { dispatchSite, type SiteWorker } from "@repo/site-callbacks/dispatch";
 import { workflowRevisions } from "@repo/workflow-protocol";
 
 import { selectWorkflows, type WorkflowPublisher } from "./workflows.ts";
@@ -91,9 +89,7 @@ export async function upload(
 const stale = () => new Response("Project or deployment changed", { status: 409 });
 
 export interface SiteNamespace {
-  get(...args: Parameters<DispatchNamespace["get"]>): {
-    staffAction: InvokeStaff;
-    job: InvokeJob;
+  get(...args: Parameters<DispatchNamespace["get"]>): SiteWorker & {
     fetch(request: Request): Promise<Response>;
   };
 }
@@ -145,16 +141,10 @@ export async function prepareActivation(
   const saved = await bucket.get(buildKey);
   if (!saved) return missing();
   const approved = decodeBuild(new Uint8Array(await saved.arrayBuffer()));
-  const callbacks = Boolean(approved.config.callbacks);
-  if (
-    approved.id !== plan.buildId ||
-    (callbacks && !plan.schema) ||
-    (plan.schema && (await releaseRevision(approved.config)).id !== plan.schema)
-  )
+  if (approved.id !== plan.buildId || (await releaseId(approved.config)).id !== plan.schema)
     return stale();
   const { route, key, onlyIf } = await release(bucket, target);
   if ((route?.deployment ?? 0) !== plan.deployment) return stale();
-  if ((route?.schema && !plan.schema) || (plan.schema && !route && !callbacks)) return stale();
   if (upgradeRuntime && route?.schema !== plan.schema) return stale();
   if (upgradeRuntime && (route?.buildId !== plan.buildId || route.runtimeAttempt === plan.attempt))
     return stale();
@@ -165,10 +155,7 @@ export async function prepareActivation(
   const record = routeSchema.parse({
     ...next,
     previousBuildId: route?.buildId === plan.buildId ? route.previousBuildId : route?.buildId,
-    ...(callbacks && { callbacks: true }),
-    ...(plan.schema && {
-      installationBuild: route?.installationBuild ?? route?.buildId ?? plan.buildId,
-    }),
+    installationBuild: route?.installationBuild ?? plan.buildId,
     ...((workflows.length || route?.workflows) && { workflows: workflowRevisions(workflows) }),
     site: siteName(next),
     runtime: runtimeName(target, runtimeAttempt),
@@ -184,7 +171,6 @@ export async function prepareActivation(
     onlyIf,
     expectedReady,
     upgradeRuntime,
-    configureJobs: callbacks || route?.callbacks,
   };
 }
 
@@ -195,7 +181,6 @@ export async function activate(
   request: Request,
   sites: SiteNamespace,
   publisher: WorkflowPublisher,
-  activateJobs: (route: Route, revision: string) => Promise<void>,
 ) {
   const activation = await prepareActivation(bucket, target, activatedBy, request);
   if (activation instanceof Response) return activation;
@@ -210,7 +195,6 @@ export async function activate(
   }
   const saved = await bucket.put(key, JSON.stringify(record), { onlyIf });
   if (!saved) return stale();
-  if (activation.configureJobs && record.schema) await activateJobs(record, record.schema);
   return (await selectWorkflows(publisher, record)) ?? Response.json(record);
 }
 

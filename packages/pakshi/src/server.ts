@@ -1,57 +1,61 @@
-import { createClient, type RuntimeBinding, type SiteConfig } from "@repo/sdk-client";
-import type { DiscountInvocation, JobInvocation } from "@repo/site-callbacks/types";
+import type { Credentials, Json, ModuleBinding, SiteCall } from "@repo/protocol";
+import { connect } from "@repo/sdk-client";
 
-import type { SiteCallbacks } from "./callbacks.js";
+import type { Client, SiteConfig, WorkflowRun } from "./site.js";
 
-export type { StaffInvocation, StaffDecision } from "@repo/records/types";
-export { createClient, type ClientOptions, type RuntimeBinding } from "@repo/sdk-client";
-export type {
-  DiscountProposal,
-  DiscountInvocation,
-  JobInvocation,
-} from "@repo/site-callbacks/types";
+export type { ModuleBinding as RuntimeBinding, SiteCall } from "@repo/protocol";
 
-interface WorkerBindings<Config extends SiteConfig> {
-  readonly PAKSHI: RuntimeBinding<Config>;
+interface WorkerBindings {
+  readonly PAKSHI: ModuleBinding;
   readonly PAKSHI_RELEASE?: string;
 }
 
-export async function runJob<Config extends SiteConfig>(
-  config: Config & SiteCallbacks<Config>,
-  env: WorkerBindings<Config>,
-  input: JobInvocation,
-) {
-  const { deliveryId, attempt } = input;
-  for (const callback of config.callbacks) {
-    if (callback.kind === "discount" || input.version !== callback.version) continue;
-    if (callback.kind === "checkout.paid" && input.kind === callback.kind) {
-      const site = createClient(config, env.PAKSHI, { createIfAbsent: input.createIfAbsent });
-      return callback.run({ site, deliveryId, attempt, checkout: input.checkout });
-    }
-    if (
-      callback.kind === "schedule" &&
-      input.kind === callback.kind &&
-      input.name === callback.name
-    ) {
-      const site = createClient(config, env.PAKSHI);
-      const { name, scheduledAt, timezone, manual } = input;
-      return callback.run({ site, deliveryId, attempt, name, scheduledAt, timezone, manual });
-    }
-  }
-  throw new Error("The job is unavailable in this release.");
+/** Creates the site's client for one request. Pass the visitor's credentials to identify them. */
+export function createClient<const Config extends SiteConfig>(
+  { modules, workflows }: Config,
+  binding: ModuleBinding,
+  credentials?: Credentials,
+): Client<Config> {
+  const runs = connect(binding, "workflows");
+  const client = {
+    ...Object.fromEntries(
+      Object.entries(modules).map(([name, module]) => [
+        name,
+        module.client(connect(binding, module.id, credentials)),
+      ]),
+    ),
+    workflows: Object.fromEntries(
+      workflows.map((name) => [
+        name,
+        {
+          start: (key: string, input: Json) =>
+            runs.invoke<WorkflowRun>("start", { name, key, input }),
+          signal: (id: string, type: string, payload: Json) =>
+            runs.invoke<WorkflowRun | null>("signal", { id, type, payload }),
+          status: (id: string) => runs.invoke<WorkflowRun | null>("status", { id }),
+        },
+      ]),
+    ),
+  };
+  // SAFETY: `defineSite` typed the same modules, collections and workflows this reads.
+  return client as never;
 }
 
-export async function runDiscount<Config extends SiteConfig>(
-  config: Config & SiteCallbacks<Config>,
-  env: WorkerBindings<Config>,
-  input: DiscountInvocation,
-) {
-  const { release, ...quote } = input;
-  if (release !== env.PAKSHI_RELEASE) throw new Error("The discount release changed.");
-  for (const callback of config.callbacks) {
-    if (callback.kind === "discount" && callback.variantId === quote.variantId) {
-      return callback.run({ ...quote, site: createClient(config, env.PAKSHI) });
-    }
-  }
-  throw new Error("The discount is unavailable in this release.");
+/** Remembers a browser that has not signed in. Keep the credential in a private cookie. */
+export function issueGuest(binding: ModuleBinding, credential?: string) {
+  return connect(binding, "guests").invoke<string>("issue", { credential: credential ?? null });
+}
+
+/** Runs the job, hook or staff action that the Runtime asks for. */
+export async function runSiteCall(
+  config: SiteConfig,
+  env: WorkerBindings,
+  { handler, input, release }: SiteCall,
+): Promise<Json> {
+  if (release && release !== env.PAKSHI_RELEASE) throw new Error("The site's release changed.");
+  const callback = config.callbacks.find((entry) => entry.handler === handler);
+  if (!callback) throw new Error(`This release has no ${handler} handler.`);
+  const site: object = createClient(config, env.PAKSHI);
+  // SAFETY: `defineSite` only accepts callbacks written for this site's client.
+  return callback.run(site as never, input, config.collections);
 }

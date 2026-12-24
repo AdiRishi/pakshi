@@ -8,7 +8,7 @@ import {
   checkCompatibility,
   inviteOwner,
   issuePasswordReset,
-  prepareSchema,
+  prepareRelease,
   probe,
   verifyAssets,
 } from "@repo/deploy";
@@ -149,9 +149,7 @@ export async function runOperator(argv: string[]) {
     if (!route) throw new Error("Publish a site before inspecting or backing it up.");
     if (args.length > 1) throw new Error("Expected one reference or backup destination.");
     const { build } = await api.get(project, route.buildId);
-    const installation = route.installationBuild
-      ? (await api.get(project, route.installationBuild)).build
-      : build;
+    const installation = (await api.get(project, route.installationBuild)).build;
     const { storage, runtimeVersion } = await verifiedStorage(installation, route.runtime);
     const deployment = {
       host: "managed" as const,
@@ -236,9 +234,7 @@ export async function runOperator(argv: string[]) {
   const runtimeAttempt = upgrading ? attempt : route?.runtimeAttempt;
   const runtime = runtimeName(target, runtimeAttempt);
   const nonce = randomBytes(32).toString("hex");
-  const installation = route?.installationBuild
-    ? (await api.get(project, route.installationBuild)).build
-    : (previous ?? build);
+  const installation = route ? (await api.get(project, route.installationBuild)).build : build;
   const deployment = route?.deployment ?? 0;
   const name = siteName({
     project,
@@ -247,23 +243,22 @@ export async function runOperator(argv: string[]) {
     deployment: deployment + 1,
     attempt,
   });
-  const discountSite = build.config.callbacks?.some(({ kind }) => kind === "discount")
-    ? name
-    : undefined;
-  const proof = (schema?: string) =>
-    readinessProof(nonce, runId, runtimeAttempt, schema, discountSite);
+  const proof = (schema: string) =>
+    readinessProof({ nonce, runId, runtimeAttempt, schema, site: name });
   const plan = await prepareRuntime({
     auth,
     db: lock,
     storage: environmentTarget,
     credentials: host.credentials,
     route,
-    upgrade: upgrading ? { name: runtime, expectedReady: proof(route?.schema) } : undefined,
+    upgrade: upgrading && route ? { name: runtime, expectedReady: proof(route.schema) } : undefined,
     confirm: flag === "--confirm-existing-runtime" ? confirm : undefined,
     notSent: flag === "--confirm-not-sent" ? confirm : undefined,
     runtime: {
       name: originalRuntime,
       namespace: namespace.runtimes,
+      preview: environment === "preview",
+      queueName: host.queueName,
       ...(resources.workflowCode && {
         workflowHost: {
           service: workflowHostName(host.host, environment),
@@ -299,18 +294,16 @@ export async function runOperator(argv: string[]) {
   if (plan.resume) {
     await probe(fetch, new URL("api/ready", siteURL), { headers }, plan.resume);
   } else if (upgrading || live?.buildId !== build.id) {
-    const schema = await prepareSchema(
+    const schema = await prepareRelease(
       fetch,
       staff,
       { Authorization: "Bearer " + token, "X-Pakshi-Activation": host.activationToken },
-      previous,
       build,
-      route?.schema,
     );
     const expectedReady = proof(schema);
     const activation = {
       expectedReady,
-      ...(schema && { schema }),
+      schema,
       owner,
       hostname,
       environment,
@@ -330,9 +323,10 @@ export async function runOperator(argv: string[]) {
         environment,
         runtime,
         nonce,
-        ...(discountSite && { discountSite }),
+        site: name,
+        schema,
+        deployment: deployment + 1,
         ...(runtimeAttempt && { runtimeAttempt }),
-        ...(schema && { schema }),
       },
     };
     const retained =

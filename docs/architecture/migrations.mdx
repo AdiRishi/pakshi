@@ -23,19 +23,29 @@ Locally, the Runtime applies simple additions straight away. When a field disapp
 
 ### What you can change in a local run
 
-With `pakshi dev`, you can add a collection or an optional top-level Content field. In a [private collection](/architecture/data#private-records), add an optional visitor field under `fields` or a staff field under `managed`. You can also [rename a field](#ask-before-guessing-at-a-rename), change labels, reorder fields, and add Content indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding, hiding, or renaming a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
+With `pakshi dev`, you can add a collection or an optional top-level field. You can also [rename a field](#ask-before-guessing-at-a-rename), change labels, reorder fields, and add or remove indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding, hiding, or renaming a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
 
-Remove an optional field to hide it. Restore the same storage key and definition to see its values again. An owner or staff edit preserves hidden private fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
+Remove an optional field to hide it. Restore the same storage key and definition to see its values again. An edit to a record in `site.data` preserves its hidden fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
 
-The Runtime checks Records and Content together before switching configurations. It rejects changes to field types, required fields, ownership, localisation, uniqueness, and reference targets or cardinality. It treats a group or list of blocks as one field. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
+The Runtime checks every module before switching configurations. For Content, it rejects changes to field types, required fields, localisation, uniqueness, and reference targets or cardinality. It treats a group or list of blocks as one field.
 
-When upgrading an older local database, start once with the original definitions. The Runtime checks the columns and stored values before recording the field definitions. Some types share a SQL representation. An older database cannot tell the Runtime which type you originally declared if the values fit both.
+For a collection without `publishing`, the Runtime compares the change with the records already stored.
+
+- A field can become `required` once every record has a value. Blank text and an empty list don't count. Release a new field without `required`, fill in the existing records, then make it required.
+- A unique rule can be added once the stored records follow it.
+- A `select` can drop an option that no record uses, and a `group` can change shape if every stored value still fits.
+- A collection that holds records cannot be renamed. A name that only differs in capital letters or underscores, such as `Bookings` and `bookings`, is refused even while the collection is empty, because both would use one table.
+- A field cannot start storing a different kind of value, such as a number in place of text. Give the new field its own `key`.
+
+The message names the field and how many records are in the way. For a removed option, it also names the option, so staff can filter by it in Studio. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
 
 ### What reaches a release
 
-On D1, a site release can add a collection to an installed module, an optional Content field, an optional visitor field in `fields` or a staff field in `managed`. It can also rename fields, change labels, reorder fields, and add Content indexes. Keep the enabled modules, locales, and provider settings unchanged. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) before using storage keys on an older installation.
+On D1, a site release can make the same changes as a local run. It can also change the options of an installed module. To add a module, [upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) so that it contains the module's code. Keep the provider settings unchanged.
 
-Each Site Worker reads the collection definitions from its own build. Studio and scheduled publication use the active release. A rollback to a previously installed schema hides newer fields and collections while retaining their drafts, published values and private records. Releasing the newer build makes them visible again.
+Each Site Worker uses [the release it was built for](/architecture/modules#how-the-host-connects-modules). Studio and background work use the active release. A rollback to a previously installed schema hides newer fields and collections while retaining their drafts, published values and records. Releasing the newer build makes them visible again.
+
+For a collection without `publishing`, the Runtime checks the stored records before a rollback too. It refuses a release if a record holds a value that release does not accept, or lacks one it requires. Returning to the newer build gets the same check, because records saved during the rollback may lack its required fields. The message names the collection and field, and counts the records to change first.
 
 If a collection or storage key disappears and the requested schema is unknown, the publisher and the Runtime stop the release. To change only the text staff see in Studio, edit the label.
 
@@ -84,14 +94,7 @@ Harbour Loop now returns `"Clock tower"` in `startLocation`. Use `startLocation`
 
 Keep `key: "meetingPoint"` on later renames too. To reuse `meetingPoint` for a separate field, give that field a new key, such as `meetingPoint: text({ key: "assemblyArea" })`. Two fields in the same collection cannot share a key. A group or a list of blocks has one key for the whole value. Its nested fields cannot declare keys.
 
-For [private records](/architecture/data#private-records), use the object form of a field to keep the key. In the repair shop, the visitor field `bike` becomes `model` and the staff field `estimate` becomes `quote`.
-
-```ts title="Rename two fields in repairs"
-fields: { model: { type: "text", key: "bike" } },
-managed: { quote: { type: "integer", key: "estimate" } },
-```
-
-Keep visitor fields under `fields` and staff fields under `managed`. Update the site and its staff actions to use the new names. Older builds can still submit changes and retry requests with their own field names.
+The same applies to a collection without `publishing`. In the repair shop, `bike: text()` becomes `model: text({ key: "bike" })`.
 
 Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
 
@@ -163,13 +166,11 @@ Before a migration rebuilds a table, check what refers to it, and test on a copy
 
 ## Apply migrations safely
 
-Each module ships numbered migrations for its own tables. The host derives the site's SQL from validated collection definitions. An uploaded build cannot supply arbitrary SQL. Before applying changes, the migration runner checks prerequisites, rejects cycles, and verifies the recorded history by owner, migration ID, and checksum.
+Each module ships numbered migrations for its own tables. The host derives the site's SQL from validated collection definitions. An uploaded build cannot supply arbitrary SQL. Before applying changes, the migration runner verifies every module's recorded history by module, number, and checksum.
 
-The runner records each migration in the history table within the same batch or transaction as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
+The runner records each migration in `runtime_migrations` within the same batch as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
 
-Forms records its table definitions, submission locale and inbox upgrade in `module_migrations`. Earlier installations can already have the unread index. The upgrade keeps staff marks, fills missing inbox rows and installs the trigger that handles submissions from older code.
-
-Never edit a migration after it has run somewhere. Fix a mistake with a new migration. On failure, the runner identifies the owner and the change that failed.
+Never edit a migration after it has run somewhere. Fix a mistake with a new migration. On failure, the runner names the module and the number of the migration.
 
 ## Upgrade Pakshi itself
 

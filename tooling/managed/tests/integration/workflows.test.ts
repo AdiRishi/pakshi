@@ -7,6 +7,7 @@ import { setTimeout } from "node:timers/promises";
 
 import { createControl } from "@repo/cloud-client";
 import { runtimeName } from "@repo/domains";
+import { releaseId } from "@repo/module-plan";
 import { sealBuild } from "@repo/release-format";
 import { buildWorkflows } from "@repo/site-build";
 import { Miniflare, type MiniflareWorkerConfig } from "miniflare";
@@ -39,7 +40,11 @@ async function build(hours: number) {
   try {
     mkdirSync("src/workflows", { recursive: true });
     writeFileSync("src/workflows/terms.ts", source);
-    const { workflows } = await buildWorkflows();
+    writeFileSync(
+      "pakshi.config.ts",
+      'import { defineSite, workflow } from "pakshi"; export default defineSite({ workflows: { terms: workflow() } });',
+    );
+    const { workflows } = await buildWorkflows(["terms"]);
     return sealBuild({
       config: { forms },
       mainModule: "site.mjs",
@@ -91,6 +96,7 @@ async function installation() {
   const runtimeWorker = (name: string, runtimeAttempt?: string) =>
     worker(name, runtime, {
       DB: { type: "d1", id: "walks" },
+      JOBS: { type: "queue", name: "jobs" },
       MODE: { type: "text", value: "simulated" },
       CONFIG: {
         type: "json",
@@ -119,6 +125,7 @@ async function installation() {
     port: 0,
     workers: [
       worker("control", api, {
+        INSTALLATION: { type: "text", value: "club" },
         CONTROL: {
           type: "json",
           value: {
@@ -166,6 +173,7 @@ async function installation() {
               return new Response("Unavailable", { status: 503 });
             return this.runtime.fetch(request);
           }
+          managedStaff(release, request) { return this.runtime.managedStaff(release, request); }
         }
         export class Runtimes extends WorkerEntrypoint {
           async get(name) {
@@ -211,11 +219,15 @@ async function releaseSite(t: TestContext) {
     });
   }
   const api = createControl(origin, owner, send);
-  async function staff(path: string, body?: z.core.util.JSONType) {
+  async function staff(
+    path: string,
+    body?: z.core.util.JSONType,
+    headers?: Record<string, string>,
+  ) {
     const response = await send(
       new Request(origin + "/projects/walks/staff/" + path, {
         method: body ? "POST" : "GET",
-        headers: { Authorization: "Bearer " + owner },
+        headers: { Authorization: "Bearer " + owner, ...headers },
         body: body ? JSON.stringify(body) : null,
       }),
     );
@@ -229,8 +241,10 @@ async function releaseSite(t: TestContext) {
       .parse(
         await (await staff("workflows", { name: "terms", key, input: { bookingId: key } })).json(),
       );
+  const { id: schema } = await releaseId(first.config);
   const plan = {
     owner,
+    schema,
     hostname,
     environment: target.environment,
     deployment: 0,
@@ -240,6 +254,14 @@ async function releaseSite(t: TestContext) {
   };
   await api.upload("walks", first);
   assert.equal(await (await staff("initialize", {})).text(), "walks");
+  assert.equal(
+    await (
+      await staff("schema/prepare", JSON.parse(JSON.stringify(first.config)), {
+        "X-Pakshi-Activation": approved,
+      })
+    ).text(),
+    schema,
+  );
   await api.activate("walks", plan, approved);
   return { api, mf, start, staff, plan, second };
 }

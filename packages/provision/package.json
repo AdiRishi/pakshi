@@ -14,6 +14,7 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@effect/platform-node": "catalog:",
+    "@repo/jobs": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"

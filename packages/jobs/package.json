@@ -6,22 +6,19 @@
     ".": "./dist/index.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tests",
-    "compile": "tsc",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit",
+    "compile": "tsc"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@repo/delivery": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/scheduler": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "catalog:",
-    "@effect/vitest": "catalog:",
-    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:",
-    "vitest": "catalog:"
+    "typescript": "catalog:"
   }
 }

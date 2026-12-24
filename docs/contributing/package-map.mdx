@@ -101,6 +101,10 @@ Expand a folder to see its packages. The tables after the tree describe what eac
         <Tree.Folder name="runtime" openable={false} />
         <Tree.Folder name="service" openable={false} />
       </Tree.Folder>
+      <Tree.Folder name="data">
+        <Tree.Folder name="contract" openable={false} />
+        <Tree.Folder name="runtime" openable={false} />
+      </Tree.Folder>
       <Tree.Folder name="email">
         <Tree.Folder name="runtime" openable={false} />
         <Tree.Folder name="service" openable={false} />
@@ -157,13 +161,11 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="provision" openable={false} />
       <Tree.Folder name="publish-worker" openable={false} />
       <Tree.Folder name="queries" openable={false} />
-      <Tree.Folder name="records" openable={false} />
       <Tree.Folder name="release-format" openable={false} />
       <Tree.Folder name="runtime" openable={false} />
       <Tree.Folder name="runtime-assembly" openable={false} />
       <Tree.Folder name="runtime-context" openable={false} />
       <Tree.Folder name="runtime-packages" openable={false} />
-      <Tree.Folder name="runtime-rpc" openable={false} />
       <Tree.Folder name="runtime-worker" openable={false} />
       <Tree.Folder name="scheduler" openable={false} />
       <Tree.Folder name="schema-plan" openable={false} />
@@ -232,15 +234,15 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | Directory | Package | Owns |
 | --- | --- | --- |
 | `packages/pakshi` | `pakshi` | Site configuration, inferred client and server-only SDK entrypoint. |
-| `packages/protocol` | `@repo/protocol` | Wire values, operation identifiers, result envelopes and typed failures. |
+| `packages/protocol` | `@repo/protocol` | JSON values, visitor credentials and the two calls between a site and its Runtime. |
 | `packages/site-config` | `@repo/site-config` | Module declarations, feature options and site configuration types. |
-| `packages/sdk-client` | `@repo/sdk-client` | Promise methods, request context and Worker RPC transport. |
-| `packages/fields` | `@repo/fields` | Collection helpers, field identities and inferred record types. |
+| `packages/sdk-client` | `@repo/sdk-client` | Define the site half of a module and connect it to the Runtime. |
+| `packages/fields` | `@repo/fields` | Field builders, validation and inferred types, shared by Data and Content. |
 | `packages/contract-generator` | `@repo/contract-generator` | Produce public declarations and reference data from Effect schemas. |
 | `packages/agent-guides` | `@repo/agent-guides` | Assemble the versioned agent index and search guides shipped with installed features. |
 | `packages/vite` | `@pakshi/vite` | Integrate Vite, watch site definitions and report configuration errors. |
 | `packages/site-build` | `@repo/site-build` | Compile the site, collect assets and handlers, and emit a portable build. |
-| `packages/module-plan` | `@repo/module-plan` | Resolve requested capabilities, detect cycles and explain missing requirements. |
+| `packages/module-plan` | `@repo/module-plan` | Turn a site's configuration into the release the Runtime saves, and identify it by its contents. |
 | `packages/release-format` | `@repo/release-format` | Define the immutable manifest, source reference, file digests and compatibility requirements. |
 | `packages/staff` | `@pakshi/staff` | Typed client for the staff API, shared by Studio, the CLI and custom staff apps. |
 
@@ -248,22 +250,22 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 
 | Directory | Package | Owns |
 | --- | --- | --- |
-| `packages/runtime` | `@pakshi/runtime` | Public module authoring API, dependency declarations and operation registration. |
-| `packages/runtime-context` | `@repo/runtime-context` | Effect services for the current environment, caller, invocation and delivery. |
-| `packages/runtime-worker` | `@repo/runtime-worker` | Worker entrypoints and lifetime of the assembled Effect layers. |
-| `packages/runtime-rpc` | `@repo/runtime-rpc` | Validate wire inputs, select exposed handlers and encode results and safe errors. |
-| `packages/site-callbacks` | `@repo/site-callbacks` | Invoke the site's hooks, actions and subscribers with the correct caller and release. |
+| `packages/runtime` | `@pakshi/runtime` | The public API every module is written with. It defines modules, operations, jobs and the services a module can use. |
+| `packages/runtime-context` | `@repo/runtime-context` | Put a release's modules in order, build them once, and run their operations, webhooks and jobs with the core services. |
+| `packages/runtime-worker` | `@repo/runtime-worker` | Worker entrypoints, saved releases, and the switch between them. |
+| `packages/site-callbacks` | `@repo/site-callbacks` | Name the handlers and schedules a site declares, and reach the Site Worker that runs them. |
 | `packages/staff-api` | `@repo/staff-api` | Authorise and execute the staff operations contributed by enabled modules. |
 | `packages/permissions` | `@repo/permissions` | Evaluate current role, target, environment and session scopes for staff operations. |
 | `packages/diagnostics` | `@repo/diagnostics` | Redacted diagnostic result types, support references and module inspection interfaces. |
-| `packages/jobs` | `@repo/jobs` | Durable deliveries, direct queue submissions, outbox recovery, retries and replay. |
+| `packages/jobs` | `@repo/jobs` | Send jobs to Cloudflare Queues, save those that follow a commit, run schedules and keep what failed. |
 | `packages/workflow-protocol` | `@repo/workflow-protocol` | Run identity, signals, step inputs and the retained implementation revision. |
 | `packages/database` | `@repo/database` | Internal storage operations, capabilities and write guarantees shared by the adapters. |
 | `packages/postgres` | `@repo/postgres` | Postgres connections, transactions, constraints and dialect-specific plans. |
 | `packages/schema-plan` | `@repo/schema-plan` | Compare stable collection identities and produce an environment-independent change plan. |
 | `packages/migrations` | `@repo/migrations` | Migration ledger, compatibility checks, backfills and checkpoints for isolated transforms. |
 | `packages/queries` | `@repo/queries` | Typed filters, relationships, stable cursors and index suggestions. |
-| `packages/records` | `@repo/records` | Collection reads, validated writes, version conflicts and atomic operations. |
+| `modules/data/contract` | `@repo/data-contract` | Collection settings, queries, writes and staff operations of the Data module. |
+| `modules/data/runtime` | `@pakshi/data-runtime` | Tables, queries, conditional batches and schema changes for a site's own records. |
 | `packages/editing` | `@repo/editing` | Form state and conservative conflict resolution for staff and custom editors. |
 
 ## Accounts, content and communication

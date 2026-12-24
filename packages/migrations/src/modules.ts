@@ -1,160 +1,82 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import * as Effect from "effect/Effect";
 
 type Database = Pick<D1Database, "prepare" | "batch">;
 
-interface MigrationId {
-  readonly owner: string;
-  readonly id: number;
-}
-
-/** Trusted Runtime code supplies the complete sequence for each participating owner, starting at 1. */
-export interface ModuleMigration extends MigrationId {
-  readonly requires?: readonly MigrationId[];
-  readonly statements: readonly [string, ...string[]];
-  /** A row proves an installation predating the ledger already has this change. */
-  readonly adoptIf?: string;
-}
-
-function key({ owner, id }: MigrationId) {
-  return `${owner}:${id}`;
+export interface ModuleMigrations {
+  readonly module: string;
+  /** The first entry is migration 1. */
+  readonly migrations: readonly (readonly [string, ...string[]])[];
 }
 
 export class MigrationError extends Error {
   readonly _tag = "MigrationError";
-  readonly owner: string;
-  readonly id: number;
 
-  constructor(step: MigrationId, reason: string, options?: ErrorOptions) {
-    super(`Migration ${key(step)}: ${reason}`, options);
-    this.owner = step.owner;
-    this.id = step.id;
+  constructor(module: string, number: number, reason: string, options?: ErrorOptions) {
+    super(`Migration ${number} of ${module}: ${reason}`, options);
   }
 }
 
-export function migrationEffect<A>(run: () => Promise<A>) {
-  return Effect.tryPromise({
-    try: run,
-    catch(error) {
-      if (error instanceof MigrationError) return error;
-      throw error;
-    },
-  });
+async function checksum(statements: readonly string[]) {
+  const bytes = new TextEncoder().encode(JSON.stringify(statements));
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
 }
 
-function order(migrations: readonly ModuleMigration[]) {
-  const steps = new Map<string, ModuleMigration>();
-  for (const step of migrations) {
-    if (!step.owner.trim() || !Number.isSafeInteger(step.id) || step.id < 1)
-      throw new MigrationError(step, "Expected an owner and a positive integer ID.");
-    if (steps.has(key(step))) throw new MigrationError(step, "Duplicate migration.");
-    steps.set(key(step), step);
-  }
+const changed = "It differs from the installed one. Append a new migration instead.";
 
-  const visiting = new Set<string>();
-  const ordered = new Map<string, { step: ModuleMigration; requires: string[] }>();
-  function visit(step: ModuleMigration) {
-    const name = key(step);
-    if (ordered.has(name)) return;
-    if (visiting.has(name)) throw new MigrationError(step, "Cyclic prerequisite.");
-    visiting.add(name);
-    const requires = new Set(step.requires?.map(key));
-    if (step.id > 1) requires.add(key({ owner: step.owner, id: step.id - 1 }));
-    for (const prerequisite of requires) {
-      const dependency = steps.get(prerequisite);
-      if (!dependency) throw new MigrationError(step, `Missing prerequisite ${prerequisite}.`);
-      visit(dependency);
-    }
-    visiting.delete(name);
-    ordered.set(name, { step, requires: [...requires].sort() });
-  }
-  for (const step of steps.values()) visit(step);
-  return ordered;
-}
-
-async function checksum(step: ModuleMigration, requires: string[]) {
-  const encoded = JSON.stringify([step.owner, step.id, requires, step.adoptIf, step.statements]);
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(encoded));
-  return new Uint8Array(bytes).toHex();
-}
-
-function verify(step: MigrationId, expected: string, recorded: string) {
-  if (recorded !== expected)
-    throw new MigrationError(step, "Checksum differs from the installed migration.");
-}
-
-async function apply(db: Database, step: ModuleMigration, digest: string) {
-  const record = db
-    .prepare("INSERT INTO module_migrations (owner,id,checksum) VALUES (?,?,?)")
-    .bind(step.owner, step.id, digest);
-  try {
-    const legacy = step.adoptIf && db.prepare(step.adoptIf);
-    if (legacy && (await legacy.first())) {
-      await record.run();
-      return;
-    }
-    // The unique history key serializes competing installs before either can replay the SQL.
-    try {
-      await db.batch([record, ...step.statements.map((sql) => db.prepare(sql))]);
-    } catch (error) {
-      // A Runtime predating the ledger can finish the change after the initial inspection.
-      if (!legacy || !(await legacy.first())) throw error;
-      await record.run();
-    }
-  } catch (cause) {
-    const recorded = await db
-      .prepare("SELECT checksum FROM module_migrations WHERE owner=? AND id=?")
-      .bind(step.owner, step.id)
-      .first<string>("checksum");
-    if (recorded !== null) return verify(step, digest, recorded);
-    throw new MigrationError(step, "Could not apply the change.", { cause });
-  }
-}
-
-/** Verify all participating owners before the Runtime starts their initializers. */
-export async function prepareModuleMigrations(
+async function apply(
   db: Database,
-  migrations: readonly ModuleMigration[],
-  participatingOwners: Iterable<string> = [],
+  module: string,
+  number: number,
+  statements: readonly string[],
+  digest: string,
 ) {
-  const plan = order(migrations);
-  const owners = new Set(participatingOwners);
-  for (const { owner } of migrations) owners.add(owner);
-  if (!owners.size) return [];
+  try {
+    // The primary key stops a second installer before it can repeat the SQL.
+    await db.batch([
+      db.prepare("INSERT INTO runtime_migrations VALUES (?,?,?)").bind(module, number, digest),
+      ...statements.map((sql) => db.prepare(sql)),
+    ]);
+  } catch (cause) {
+    const installed = await db
+      .prepare("SELECT checksum FROM runtime_migrations WHERE module=? AND number=?")
+      .bind(module, number)
+      .first<string>("checksum");
+    if (installed === null) throw new MigrationError(module, number, "It failed.", { cause });
+    if (installed !== digest) throw new MigrationError(module, number, changed);
+  }
+}
+
+/** Checks every module's history before any of them changes. */
+export async function prepareMigrations(db: Database, modules: readonly ModuleMigrations[]) {
   await db
-    .prepare(`CREATE TABLE IF NOT EXISTS module_migrations (
-    owner TEXT NOT NULL, id INTEGER NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY (owner,id)
-  ) STRICT`)
+    .prepare(`CREATE TABLE IF NOT EXISTS runtime_migrations (
+      module TEXT NOT NULL, number INTEGER NOT NULL, checksum TEXT NOT NULL,
+      PRIMARY KEY (module, number)
+    ) STRICT`)
     .run();
   const { results } = await db
-    .prepare(
-      "SELECT owner,id,checksum FROM module_migrations WHERE owner IN (SELECT value FROM json_each(?))",
-    )
-    .bind(JSON.stringify([...owners]))
-    .all<MigrationId & { checksum: string }>();
-  const history = new Map(results.map((entry) => [key(entry), entry.checksum]));
-  for (const entry of results) {
-    if (!plan.has(key(entry)))
-      throw new MigrationError(entry, "Missing from the supplied migrations.");
-  }
-
-  const pending = [];
-  for (const [name, { step, requires }] of plan) {
-    const recorded = history.get(name);
-    const digest = await checksum(step, requires);
-    if (recorded === undefined) {
-      pending.push({ owner: step.owner, run: () => apply(db, step, digest) });
-      continue;
-    }
-    verify(step, digest, recorded);
-    for (const prerequisite of requires) {
-      if (!history.has(prerequisite))
-        throw new MigrationError(step, `Missing history for ${prerequisite}.`);
+    .prepare("SELECT module, number, checksum FROM runtime_migrations")
+    .all<{ module: string; number: number; checksum: string }>();
+  const history = Map.groupBy(results, ({ module }) => module);
+  const pending: (() => Promise<void>)[] = [];
+  for (const { module, migrations } of modules) {
+    const installed = new Map(history.get(module)?.map((row) => [row.number, row.checksum]));
+    for (const number of installed.keys())
+      if (number > migrations.length)
+        throw new MigrationError(
+          module,
+          number,
+          "The installed module is newer. Use a version that includes this migration.",
+        );
+    for (const [index, statements] of migrations.entries()) {
+      const number = index + 1;
+      const digest = await checksum(statements);
+      const recorded = installed.get(number);
+      if (recorded === undefined) pending.push(() => apply(db, module, number, statements, digest));
+      else if (recorded !== digest) throw new MigrationError(module, number, changed);
     }
   }
-  return pending;
-}
-
-export async function applyModuleMigrations(db: Database, migrations: readonly ModuleMigration[]) {
-  for (const change of await prepareModuleMigrations(db, migrations)) await change.run();
+  return async () => {
+    for (const run of pending) await run();
+  };
 }

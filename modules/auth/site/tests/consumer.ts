@@ -5,7 +5,7 @@ import { createClient, type RuntimeBinding } from "pakshi/server";
 
 const config = defineSite({ modules: { members: auth() } });
 
-export async function profile(binding: RuntimeBinding<typeof config>, request: Request) {
+export async function profile(binding: RuntimeBinding, request: Request) {
   const site: Client<typeof config> = createClient(config, binding, {
     cookie: request.headers.get("Cookie") ?? undefined,
   });

@@ -282,9 +282,6 @@ const activityHomeRoute = createRoute({
 const jobsRoute = createRoute({
   getParentRoute: () => activityRoute,
   path: "jobs",
-  validateSearch: z.object({
-    status: z.catch(z.optional(z.enum(["pending", "paused", "failed", "sent"])), undefined),
-  }),
   component: () => (
     <AllowActivity section="jobs">
       <JobsPage />

@@ -3,17 +3,19 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { planModules, type RuntimeConfig, SiteConfig } from "@repo/module-plan";
-import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
 const strict = { onExcessProperty: "error" } as const;
-const readSite = Schema.decodeUnknownSync(
+const Declared = Schema.Record(Schema.String, Schema.Unknown);
+const isSite = Schema.is(
   Schema.Struct({
-    modules: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
-    callbacks: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
+    modules: Schema.Record(Schema.String, Declared),
+    callbacks: Schema.Array(
+      Schema.Struct({ handler: Schema.String, schedule: Schema.optionalKey(Schema.Unknown) }),
+    ),
+    workflows: Schema.Array(Schema.String),
   }),
-  strict,
 );
 const readOptions = Schema.decodeUnknownSync(SiteConfig, strict);
 
@@ -25,6 +27,8 @@ export function siteVite(): Promise<typeof import("vite")> {
 export async function loadSiteConfig(command: "serve" | "build" = "serve"): Promise<{
   config: SiteConfig;
   runtime: RuntimeConfig;
+  /** Workflows the site declares. Each needs a file in src/workflows. */
+  workflows: readonly string[];
   dependencies: string[];
 }> {
   const vite = await siteVite();
@@ -33,18 +37,21 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
     resolve("pakshi.config.ts"),
   );
   if (!loaded) throw new Error("Run this command in a site containing pakshi.config.ts.");
-  const site = readSite(loaded.config);
-  const modules = Record.map(site.modules, (module) =>
-    Predicate.isFunction(module.client) ? Record.remove(module, "client") : module,
-  );
-  const callbacks = site.callbacks?.map(({ run, ...declaration }) => {
-    if (!Predicate.isFunction(run)) throw new Error("Each site callback needs a run function.");
-    return declaration;
+  if (!isSite(loaded.config))
+    throw new Error("Export the result of defineSite from pakshi.config.ts.");
+  const { modules, callbacks, workflows } = loaded.config;
+  const site = {
+    handlers: callbacks.flatMap(({ handler, schedule }) => (schedule ? [] : [handler])),
+    schedules: callbacks.flatMap(({ schedule }) => (schedule ? [schedule] : [])),
+  };
+  const config = readOptions({
+    modules: Record.map(modules, (module) => Record.remove(module, "client")),
+    ...(callbacks.length && { site }),
   });
-  const config = readOptions({ modules, ...(callbacks && { callbacks }) });
   return {
     config,
     runtime: planModules(config),
+    workflows,
     dependencies: loaded.dependencies.map((file) => resolve(file)),
   };
 }

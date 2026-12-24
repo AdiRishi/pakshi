@@ -1,4 +1,4 @@
-import type { Json, ModuleRequest } from "@repo/protocol";
+import type { Json, ModuleCall } from "@repo/protocol";
 import { z } from "zod";
 
 export const environmentSchema = z.string().regex(/^[a-z0-9_][a-z0-9_-]{0,62}$/u);
@@ -29,9 +29,11 @@ export const workflowRunSchema = revisionSchema.extend({
 export const workflowSelectionSchema = z.strictObject({
   deployment: z.int().positive(),
   active: z.array(revisionSchema),
+  /** The managed release that new runs belong to. A standalone Runtime reads its own. */
+  release: z.string().min(1).optional(),
 });
 
-export const workflowCatalogueSchema = workflowSelectionSchema.extend({
+export const workflowCatalogueSchema = workflowSelectionSchema.omit({ release: true }).extend({
   environment: environmentSchema,
   deployment: z.int().nonnegative(),
   required: z.array(revisionSchema),
@@ -96,5 +98,6 @@ export function workflowBindingName({ revision }: Pick<WorkflowRevision, "revisi
 
 export interface WorkflowRuntime {
   workflowInput(run: WorkflowRun): Promise<Json>;
-  workflowInvoke(run: WorkflowRun, request: ModuleRequest): Promise<Json>;
+  workflowInvoke(run: WorkflowRun, call: ModuleCall): Promise<Json>;
+  workflowRequest(run: WorkflowRun, module: string, request: Request): Promise<Response>;
 }

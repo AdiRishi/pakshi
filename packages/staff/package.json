@@ -17,16 +17,16 @@
     "test": "check-package"
   },
   "devDependencies": {
+    "@pakshi/data-runtime": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
+    "@repo/data-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
-    "@repo/jobs": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/protocol": "workspace:*",
-    "@repo/records": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
     "typescript": "catalog:"

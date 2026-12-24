@@ -1,4 +1,4 @@
-import { blocks, collection, datetime, media, number, reference, text } from "@pakshi/content";
+import { blocks, collection, datetime, media, number, reference, text } from "pakshi";
 
 export const walks = collection({
   publishing: true,

@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { deploy, type upgrade } from "@repo/standalone";
 import { workflowSelectionSchema, type WorkflowRevision } from "@repo/workflow-protocol";
@@ -46,15 +46,26 @@ export function save(
   return build;
 }
 
+/** Stands in for the Runtime where a test never runs it. */
+export const runtimeNamed = (name: string) => `export const install = 0;
+export const SiteApi = 0;
+export const WorkflowOperations = 0;
+export default ${JSON.stringify(name)};`;
+
 export function publish(build: ReleaseBuild) {
   return {
     ...target,
-    runtimeSource: "trusted",
+    runtimeSource: runtimeNamed("trusted"),
     runtimeMajor: 0,
     mode: "simulated" as const,
     build,
   };
 }
+
+const readConfig = Schema.decodeUnknownSync(Schema.fromJsonString(RuntimeConfig));
+const readRevision = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ revision: Schema.String })),
+);
 
 type Host = NonNullable<Parameters<typeof deploy>[1]> & NonNullable<Parameters<typeof upgrade>[1]>;
 export function cloud(context: TestContext) {
@@ -92,6 +103,12 @@ export function cloud(context: TestContext) {
     async provisionBuckets() {
       return {};
     },
+    async provisionQueues() {
+      return { queueName: "walks-jobs" };
+    },
+    async attachQueues() {
+      return { queueName: "walks-jobs" };
+    },
     async installedStorage() {
       return { databaseId: "db-1" };
     },
@@ -110,7 +127,7 @@ export function cloud(context: TestContext) {
       return randomUUID();
     },
     async stageRuntime(_auth, runtime) {
-      if (runtime.config.data && !active.has(runtime.project))
+      if (!active.has(runtime.project))
         throw new Error("The Site Worker has no deployment for the binding.");
       runId = runtime.runId;
       authorization = "Bearer " + runtime.staffToken;
@@ -159,15 +176,10 @@ export function cloud(context: TestContext) {
             request.headers.has("X-Pakshi-Version") ? runId + ":" + version : runId,
           );
         }
-        if (url.pathname.startsWith("/schema/")) {
-          const { version, revision } = Schema.decodeUnknownSync(
-            Schema.Struct({
-              version: Schema.String,
-              revision: Schema.optionalKey(Schema.String),
-            }),
-          )(await request.json());
-          return new Response(revision ?? version);
-        }
+        if (url.pathname === "/schema/prepare")
+          return new Response((await releaseId(readConfig(await request.text()))).id);
+        if (url.pathname.startsWith("/schema/"))
+          return new Response(readRevision(await request.text()).revision);
         if (url.pathname.startsWith("/workflow-catalogue")) {
           const live = active.get("walks-runtime");
           assert.ok(live);
@@ -196,7 +208,7 @@ export function cloud(context: TestContext) {
         }
         if (url.pathname === "/preview-release" && request.method === "POST")
           return new Response(request.headers.get("X-Pakshi-Release"));
-        if (url.pathname === "/modules") return Response.json([]);
+        if (url.pathname === "/modules") return Response.json({ modules: [], permissions: [] });
       }
       if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {
         if (url.pathname === "/") return new Response("Welcome");
@@ -212,34 +224,6 @@ export function cloud(context: TestContext) {
     },
   };
   return { host, active, builds, sources, resetToken, workflow };
-}
-
-export async function legacyInstallation(
-  context: TestContext,
-  config: ReleaseBuild["config"] = { auth: { id: "auth" } },
-) {
-  const cloudflare = cloud(context);
-  const { host, active } = cloudflare;
-  const options = {
-    ...publish(save("members", config)),
-    mode: "production" as const,
-    authEmailFrom: "members@example.com",
-  };
-  const first = await deploy(options, host);
-  const live = active.get("walks-runtime");
-  assert.ok(live);
-  const runtime = {
-    ...live,
-    runId: first.runId,
-    buildId: first.buildId,
-    siteAuth: true,
-    fingerprint: "a30d02fc6d4c76de84f426b3286e0d003635df76a951790f14ebdcc733ce4f27",
-  };
-  using db = new DatabaseSync(join(first.stateDirectory, "ledger.sqlite"));
-  db.prepare("UPDATE ledger SET state = json_set(state, '$.runtime', json(?))").run(
-    JSON.stringify(runtime),
-  );
-  return { ...cloudflare, options, first };
 }
 
 export async function runtimeSource() {
@@ -261,7 +245,8 @@ export async function runtimeSource() {
 export function local(
   runtime: MiniflareWorkerConfig,
   site: string,
-  contents = "export default { fetch(request, env) { return env.PAKSHI.authHandle(request) } }",
+  contents = `export default { fetch(request, env) { return env.PAKSHI.request("auth", request) } }`,
+  bindings: MiniflareWorkerConfig["env"] = {},
 ): MiniflareOptions {
   return {
     cf: false,
@@ -292,6 +277,7 @@ export function local(
             },
           },
           env: {
+            ...bindings,
             PAKSHI: { type: "worker", worker: runtime.name, exportName: "SiteApi" },
           },
         },

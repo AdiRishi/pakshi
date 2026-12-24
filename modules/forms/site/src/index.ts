@@ -1,14 +1,15 @@
-import type { SiteApi } from "@repo/forms-contract";
 import type {
   FormDefinition,
   FormsConfig,
+  PublishedForm,
   Question,
+  SubmitResult,
   UploadInput,
+  UploadResult,
   SubmitInput as SubmitRequest,
 } from "@repo/forms-contract/site";
-import type { ClientOptions } from "pakshi/server";
+import type { Connection } from "pakshi";
 
-export type { SiteApi as FormsBinding } from "@repo/forms-contract";
 export {
   fileTypes,
   maxFileBytes,
@@ -65,16 +66,19 @@ export function forms<const Options extends Omit<FormsConfig, "id">>(options: Op
   return {
     ...options,
     id: "forms" as const,
-    client(binding: SiteApi, { guest }: ClientOptions = {}) {
+    client(connection: Connection) {
       return {
-        async get(formId: Name) {
-          return binding.get(formId);
+        get(formId: Name) {
+          return connection.invoke<PublishedForm | null>("get", formId);
         },
-        async upload(formId: Name, input: UploadInput, request: Request) {
-          return binding.upload(formId, input, request, guest);
+        async upload(formId: Name, input: UploadInput, request: Request): Promise<UploadResult> {
+          const url = new URL("https://runtime/upload/" + encodeURIComponent(formId));
+          url.searchParams.set("input", JSON.stringify(input));
+          const response = await connection.request(new Request(url, request));
+          return response.json();
         },
-        async submit<Form extends Name>(formId: Form, input: SubmitInput<Definitions[Form]>) {
-          return binding.submit(formId, input, guest);
+        submit<Form extends Name>(form: Form, input: SubmitInput<Definitions[Form]>) {
+          return connection.invoke<SubmitResult>("submit", { form, input });
         },
       };
     },

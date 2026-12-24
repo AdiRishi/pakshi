@@ -3,7 +3,7 @@ import { setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import { dayKey, dropOffDays } from "./days";
-import { bookingDetails, readRepair } from "./repairs";
+import { bookingDetails } from "./repairs";
 
 export const listServices = createServerFn().handler(async ({ context }) => {
   const { items } = await context.site.content.services.list({
@@ -28,17 +28,11 @@ export type Rider = NonNullable<Awaited<ReturnType<typeof getRider>>>;
 /** Returns null when the rider is signed out. */
 export const listRepairs = createServerFn()
   .validator(z.object({ cursor: z.string().optional() }))
-  .handler(async ({ context, data }) => {
+  .handler(async ({ context: { site }, data: { cursor } }) => {
     setResponseHeader("Cache-Control", "private, no-store");
-    const page = await context.site.data.repairs.list(data.cursor);
-    if (!page) return null;
-    return {
-      items: page.items.map(({ id, values }) => ({
-        id,
-        ...readRepair(values),
-      })),
-      nextCursor: page.nextCursor,
-    };
+    const user = await site.auth.currentUser();
+    if (!user) return null;
+    return site.data.repairs.list({ where: { rider: user.id }, cursor });
   });
 
 export type RepairPage = NonNullable<Awaited<ReturnType<typeof listRepairs>>>;
@@ -56,19 +50,28 @@ export type Booking = z.infer<typeof booking>;
 export const bookRepair = createServerFn({ method: "POST" })
   .validator(booking)
   .handler(async ({ context: { site }, data }) => {
-    const { key, expectedRiderId, ...values } = data;
+    const { key: request, expectedRiderId, serviceId, serviceName, ...details } = data;
     const user = await site.auth.currentUser();
     if (user?.id !== expectedRiderId) return "signed-out";
-    const service = await site.content.services.get(data.serviceId);
     // The first try may have been saved before a price list edit or midnight.
-    const retryOnly =
-      service?.data.name !== data.serviceName ||
+    if (await site.data.repairs.count({ request, rider: user.id })) return "saved";
+    const service = await site.content.services.get(serviceId);
+    if (
+      service?.data.name !== serviceName ||
       service.data.price < 0 ||
-      !dropOffDays(dayKey(new Date())).includes(data.dropOffOn);
+      !dropOffDays(dayKey(new Date())).includes(details.dropOffOn)
+    )
+      return "invalid";
     const { status } = await site.data.repairs.create({
-      key,
-      retryOnly,
-      values: { contact: user.email, ...values },
+      ...details,
+      request,
+      rider: user.id,
+      contact: user.email,
+      service: serviceId,
+      serviceName,
+      stage: "requested",
+      status: "open",
     });
-    return status === "forbidden" ? "signed-out" : status;
+    // A second copy of the same request arrived at the same moment.
+    return status === "duplicate" ? "saved" : status;
   });

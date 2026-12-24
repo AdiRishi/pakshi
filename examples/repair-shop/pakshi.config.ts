@@ -1,43 +1,51 @@
 import { auth } from "@pakshi/auth";
 import { content } from "@pakshi/content";
-import { data, defineSite } from "pakshi";
+import { action, defineSite, select, text } from "pakshi";
 
+import { repairs, stages } from "./src/collections/repairs.ts";
 import { services } from "./src/collections/services.ts";
+import { dayKey } from "./src/days.ts";
+import { applyOutcome } from "./src/repairs.server.ts";
+import { estimateMenu, issueEstimate, moveRepair, setCancelled } from "./src/repairs.ts";
 
-export default defineSite({
-  modules: {
-    auth: auth(),
-    content: content({
-      locales: ["en"],
-      defaultLocale: "en",
-      collections: { services },
+export default defineSite(
+  {
+    collections: { services, repairs },
+    modules: {
+      auth: auth(),
+      content: content({ locales: ["en"], defaultLocale: "en" }),
+    },
+  },
+  [
+    action("repairs", "move", {
+      label: "Move to a stage",
+      input: { stage: select(stages, { label: "Stage", required: true }) },
+      run: ({ site, record, input }) =>
+        applyOutcome(
+          site.data.repairs,
+          record,
+          moveRepair(record, input.stage, dayKey(new Date())),
+        ),
     }),
-    data: data({
-      collections: {
-        repairs: {
-          label: "Repairs",
-          fields: {
-            contact: "text",
-            phone: "text",
-            bike: "text",
-            problem: "text",
-            serviceId: "text",
-            serviceName: "text",
-            dropOffOn: "date",
-          },
-          managed: {
-            stage: "text",
-            status: "text",
-            estimateItem: "text",
-            estimatePence: "integer",
-            receivedOn: "date",
-            estimatedOn: "date",
-            startedOn: "date",
-            readyOn: "date",
-            collectedOn: "date",
-          },
-        },
+    action("repairs", "estimate", {
+      label: "Issue an estimate",
+      input: { item: text({ label: "What it covers, from the price list", required: true }) },
+      async run({ site, record, input }) {
+        const service = await site.content.services.get(record.serviceId);
+        const menu = service ? estimateMenu(service.data) : [];
+        const outcome = issueEstimate(record, input.item, menu, dayKey(new Date()));
+        return applyOutcome(site.data.repairs, record, outcome);
       },
     }),
-  },
-});
+    action("repairs", "cancel", {
+      label: "Cancel this repair",
+      run: ({ site, record }) =>
+        applyOutcome(site.data.repairs, record, setCancelled(record, true)),
+    }),
+    action("repairs", "reopen", {
+      label: "Reopen this repair",
+      run: ({ site, record }) =>
+        applyOutcome(site.data.repairs, record, setCancelled(record, false)),
+    }),
+  ],
+);

@@ -13,9 +13,9 @@ export type RuntimeOptions = Target &
 
 export function runtimeSettings(options: RuntimeOptions, config: ReleaseBuild["config"]) {
   const providers = checkProviders({ ...options, config });
-  function identity(staffToken: string, major = options.runtimeMajor) {
+  function identity(staffToken: string) {
     return {
-      major,
+      major: options.runtimeMajor,
       sdk: "modules-v2" as const,
       providerFingerprint: runtimeFingerprint({ ...providers, staffToken }),
     };
@@ -24,21 +24,9 @@ export function runtimeSettings(options: RuntimeOptions, config: ReleaseBuild["c
     providers,
     identity,
     assemble() {
-      return deploymentRuntime(options.runtimeSource, config, options.catalogue);
+      return deploymentRuntime(options.runtimeSource, config, { catalogue: options.catalogue });
     },
-    async verify(runtime: Runtime, staffToken: string, readSource: () => Promise<string>) {
-      if ("fingerprint" in runtime) {
-        // Before 1.0 the ledger hashed the deployed bundle and provider settings together.
-        const { fingerprint, ...installed } = runtime;
-        const previous = runtimeFingerprint({
-          ...options,
-          ...providers,
-          runtimeSource: await readSource(),
-        });
-        if (fingerprint !== previous)
-          throw new Error("Cannot verify the installed Runtime source and provider settings.");
-        return { ...installed, ...identity(staffToken, 0), sdk: "legacy" as const };
-      }
+    verify(runtime: Runtime, staffToken: string) {
       if (runtime.providerFingerprint !== identity(staffToken).providerFingerprint)
         throw new Error("Restore the installed Runtime provider settings before continuing.");
       return runtime;

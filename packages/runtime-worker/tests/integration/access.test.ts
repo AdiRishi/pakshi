@@ -5,6 +5,7 @@ import { Webhook } from "standardwebhooks";
 import { expect, it, vi } from "vitest";
 
 import Runtime, { SiteApi } from "../../src/index.ts";
+import { memoryQueue, siteClient } from "../client.ts";
 
 declare global {
   namespace Cloudflare {
@@ -28,6 +29,7 @@ const config: FormsConfig = {
 
 const defaults = {
   DB: env.DB,
+  JOBS: memoryQueue().queue,
   CONFIG: { forms: config },
   RUN_ID: "walks",
   STAFF_TOKEN: "test-staff",
@@ -47,8 +49,9 @@ async function start(bindings: ConstructorParameters<typeof Runtime>[1] = defaul
   const context = createExecutionContext();
   const runtime = new Runtime(context, bindings);
   const initialize = await runtime.fetch(staff("initialize", "POST"));
-  expect(initialize.ok).toBe(true);
-  return { runtime, context, site: new SiteApi(context, bindings) };
+  expect(await initialize.text()).toBe(bindings.RUN_ID);
+  const binding = new SiteApi(context, bindings);
+  return { runtime, context, binding, site: siteClient(binding) };
 }
 
 const input = { revision: 1, idempotencyKey: "first", answers: { places: 5 } };
@@ -83,28 +86,41 @@ function photoRequest() {
 
 it("rejects unauthorized uploads and malformed metadata before reading the file", async () => {
   const { site } = await start(withFiles);
-  const request = photoRequest();
+  let read = false;
+  function unread() {
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          read = true;
+          controller.enqueue(photo);
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return new Request("https://site/upload", { method: "POST", body });
+  }
   for (const credential of [undefined, crypto.randomUUID()]) {
-    expect(await site.upload("enquiry", upload, request, credential)).toEqual({
+    expect(await site.upload("enquiry", upload, unread(), credential)).toEqual({
       status: "forbidden",
     });
   }
   const guest = await site.guest();
-  const disabled = new SiteApi(createExecutionContext(), defaults);
-  expect(await disabled.upload("enquiry", upload, request, guest)).toEqual({ status: "forbidden" });
-  expect(
-    await site.upload("enquiry", { ...upload, filename: "../trail.png" }, request, guest),
-  ).toEqual({
-    status: "invalid",
-    errors: { form: "file" },
+  const disabled = siteClient(new SiteApi(createExecutionContext(), defaults));
+  expect(await disabled.upload("enquiry", upload, unread(), guest)).toEqual({
+    status: "forbidden",
   });
-  expect(request.bodyUsed).toBe(false);
-  await request.bytes();
-  expect(await site.upload("enquiry", upload, request, guest)).toMatchObject({ status: "invalid" });
+  expect(
+    await site.upload("enquiry", { ...upload, filename: "../trail.png" }, unread(), guest),
+  ).toEqual({ status: "invalid", errors: { form: "file" } });
+  expect(read).toBe(false);
+  expect(await site.upload("enquiry", upload, unread(), guest)).toMatchObject({
+    status: "uploaded",
+  });
 });
 
 it("only the uploading guest can attach a file and only staff can download it", async () => {
-  const { runtime, site } = await start(withFiles);
+  const { runtime, site, binding } = await start(withFiles);
   const guest = await site.guest();
   const file = await site.upload("enquiry", upload, photoRequest(), guest);
   if (file.status !== "uploaded") throw new Error(file.status);
@@ -116,7 +132,7 @@ it("only the uploading guest can attach a file and only staff can download it", 
   const result = await site.submit("enquiry", submission, guest);
   if (result.status !== "accepted") throw new Error(result.status);
   const path = `attachments/${result.receipt}?question=photo`;
-  expect((await site.fetch(staff(path))).status).toBe(404);
+  expect((await binding.fetch(staff(path))).status).toBe(404);
   expect((await runtime.fetch(new Request(`https://staff/${path}`))).status).toBe(401);
   const request = staff(path);
   request.headers.set("X-Pakshi-Staff", "editor");
@@ -183,18 +199,18 @@ it("erases the file and answers while preserving the receipt across a restart", 
 });
 
 it("keeps the staff inbox off the Site Worker binding even with a staff token", async () => {
-  const { runtime, site } = await start();
+  const { runtime, binding } = await start();
   const request = staff("submissions");
   expect((await runtime.fetch(request)).status).toBe(200);
-  expect((await site.fetch(request)).status).toBe(404);
+  expect((await binding.fetch(request)).status).toBe(404);
 });
 
 it("only inbox readers can fetch the unread count without request details", async () => {
-  const { runtime, site } = await start();
+  const { runtime, site, binding } = await start();
   const saved = await site.submit("enquiry", input, await site.guest());
   if (saved.status !== "accepted") throw new Error(saved.status);
   const request = staff("inbox/unread");
-  expect((await site.fetch(request)).status).toBe(404);
+  expect((await binding.fetch(request)).status).toBe(404);
   expect((await runtime.fetch(new Request(request.url))).status).toBe(401);
   request.headers.set("X-Pakshi-Staff", "coordinator");
   request.headers.set("X-Pakshi-Permissions", JSON.stringify(["forms.edit"]));
@@ -305,10 +321,10 @@ it("rejects cross-origin sign-in while keeping CLI access available", async () =
 });
 
 it("serves Studio only on its own hostname, separate from the public site", async () => {
-  const { runtime, site } = await start(standalone);
+  const { runtime, binding } = await start(standalone);
   const home = new Request("https://staff/studio/");
   expect((await runtime.fetch(home)).headers.get("content-type")).toMatch(/^text\/html/);
-  expect((await site.fetch(home)).status).toBe(404);
+  expect((await binding.fetch(home)).status).toBe(404);
   expect((await runtime.fetch(new Request("https://site/studio/"))).status).toBe(403);
   expect((await runtime.fetch(staff("projects/walks/staff/studio/"))).status).toBe(404);
 });
@@ -358,6 +374,7 @@ it("rejects invalid inbox filters and empty changes", async () => {
 it("fails closed if the host omitted the staff credential", async () => {
   const runtime = new Runtime(createExecutionContext(), {
     DB: env.DB,
+    JOBS: defaults.JOBS,
     CONFIG: { forms: config },
     RUN_ID: "walks",
     MODE: "production",
@@ -408,7 +425,7 @@ it.each([
 
 it("sends the receipt to the host's recipient and hides the test inbox in production", async () => {
   const messages: (EmailMessageBuilder | EmailMessage)[] = [];
-  const { runtime, context } = await start({
+  const { runtime, site, context } = await start({
     ...production,
     EMAIL: {
       async send(message) {
@@ -417,7 +434,7 @@ it("sends the receipt to the host's recipient and hides the test inbox in produc
       },
     },
   });
-  const saved = await runtime.submit("enquiry", input, await runtime.guest());
+  const saved = await site.submit("enquiry", input, await site.guest());
   if (saved.status !== "accepted") throw new Error(saved.status);
   await waitOnExecutionContext(context);
 

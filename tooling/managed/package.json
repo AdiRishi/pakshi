@@ -24,6 +24,7 @@
   "devDependencies": {
     "@repo/cloud-api": "workspace:*",
     "@repo/dispatch": "workspace:*",
+    "@repo/module-plan": "workspace:*",
     "@repo/outbound": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/sdk-gateway": "workspace:*",

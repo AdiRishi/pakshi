@@ -1,4 +1,4 @@
-import type { ModuleBinding, ModuleRequest } from "@repo/protocol";
+import type { ModuleBinding, ModuleCall } from "@repo/protocol";
 import type {
   WorkflowHost,
   WorkflowRevision,
@@ -24,24 +24,26 @@ interface Bindings {
 const booking = z.strictObject({ bookingId: z.string() });
 const offer = booking.extend({ decisionId: z.string(), cents: z.int(), hours: z.int() });
 
-function bookings(db: D1Database, sdk: string): ModuleBinding {
+function bookings(db: D1Database, release = ""): ModuleBinding {
   return {
-    async invoke({ name, version, method, input, cookie, guest }) {
-      if (name !== "bookings" || version !== "1.0.0" || cookie || guest)
-        throw new Error("Invalid booking request.");
-      if (method === "quote") {
+    async request(module, request) {
+      return new Response(`${module} ${await request.text()}`);
+    },
+    async invoke({ module, operation, input, credentials }) {
+      if (module !== "bookings" || credentials) throw new Error("Invalid booking request.");
+      if (operation === "quote") {
         const { bookingId } = booking.parse(input);
         return db
           .prepare("SELECT price FROM bookings WHERE id = ?")
           .bind(bookingId)
           .first<number>("price");
       }
-      if (method !== "offerIfApproved") throw new Error("Unknown booking operation.");
+      if (operation !== "offerIfApproved") throw new Error("Unknown booking operation.");
       const { bookingId, decisionId, cents, hours } = offer.parse(input);
       const result = await db
-        .prepare(`UPDATE bookings SET cents = ?, hours = ?, sdk = ?
+        .prepare(`UPDATE bookings SET cents = ?, hours = ?, release = ?
         WHERE id = ? AND decision_id = ? AND cancelled = 0 AND allowed = 1 AND hours IS NULL`)
-        .bind(cents, hours, sdk, bookingId, decisionId)
+        .bind(cents, hours, release, bookingId, decisionId)
         .run();
       return result.meta.changes === 1;
     },
@@ -58,10 +60,8 @@ function workflows({ DB, ID, HOST, ORIGINAL, UPDATED, FIRST, SECOND }: Bindings)
         { ...ORIGINAL, binding: FIRST },
         { ...UPDATED, binding: SECOND },
       ]),
-    sdks: new Map([
-      [ORIGINAL.sdk, bookings(DB, ORIGINAL.sdk)],
-      [UPDATED.sdk, bookings(DB, UPDATED.sdk)],
-    ]),
+    sdks: new Set([ORIGINAL.sdk, UPDATED.sdk]),
+    connect: (release) => bookings(DB, release),
   });
 }
 
@@ -72,8 +72,12 @@ export class WorkflowOperations extends WorkerEntrypoint<Bindings> implements Wo
     return workflows(this.env).workflowInput(run);
   }
 
-  workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
-    return workflows(this.env).workflowInvoke(run, request);
+  workflowInvoke(run: WorkflowRun, call: ModuleCall) {
+    return workflows(this.env).workflowInvoke(run, call);
+  }
+
+  workflowRequest(run: WorkflowRun, module: string, request: Request) {
+    return workflows(this.env).workflowRequest(run, module, request);
   }
 }
 
@@ -81,11 +85,11 @@ export default class Runtime extends WorkflowOperations {
   async initialize() {
     const runs = workflows(this.env);
     await runs.initialize();
-    await runs.activate([this.env.ORIGINAL]);
+    await runs.activate([this.env.ORIGINAL], [], { release: "spring" });
     await this.env.DB.prepare(`CREATE TABLE bookings (
       id TEXT PRIMARY KEY, price INTEGER NOT NULL DEFAULT 1500, decision_id TEXT,
       allowed INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0,
-      cents INTEGER, hours INTEGER, sdk TEXT
+      cents INTEGER, hours INTEGER, release TEXT
     ) STRICT`).run();
     await this.env.DB.prepare("CREATE TABLE outages (id INTEGER PRIMARY KEY) STRICT").run();
   }
@@ -95,14 +99,20 @@ export default class Runtime extends WorkflowOperations {
   }
 
   upgrade() {
-    return workflows(this.env).activate([this.env.UPDATED], [this.env.ORIGINAL]);
+    return workflows(this.env).activate([this.env.UPDATED], [this.env.ORIGINAL], {
+      release: "summer",
+    });
   }
 
   async start(bookingId: string) {
     await this.env.DB.prepare("INSERT OR IGNORE INTO bookings (id) VALUES (?)")
       .bind(bookingId)
       .run();
-    return workflows(this.env).start({ name: "booking", key: bookingId, input: { bookingId } });
+    return workflows(this.env).start({
+      name: "booking",
+      key: bookingId,
+      input: { bookingId },
+    });
   }
 
   async decide(id: string, state: "approved" | "cancelled" | "revoked") {
@@ -125,10 +135,10 @@ export default class Runtime extends WorkflowOperations {
 
   payment(id: string) {
     return this.env.DB.prepare(
-      "SELECT cents, hours, sdk FROM bookings WHERE id = ? AND hours IS NOT NULL",
+      "SELECT cents, hours, release FROM bookings WHERE id = ? AND hours IS NOT NULL",
     )
       .bind(id)
-      .first<{ cents: number; hours: number; sdk: string }>();
+      .first<{ cents: number; hours: number; release: string }>();
   }
 }
 

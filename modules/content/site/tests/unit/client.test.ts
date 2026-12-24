@@ -1,40 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  blocks,
-  collection,
-  content,
-  datetime,
-  group,
-  reference,
-  text,
-  type ContentBinding,
-  type Entry,
-} from "@pakshi/content";
-import { defineSite } from "pakshi";
-import { createClient } from "pakshi/server";
+import { content, type Entry } from "@pakshi/content";
+import { blocks, collection, datetime, defineSite, group, reference, text } from "pakshi";
+import { createClient, type RuntimeBinding } from "pakshi/server";
 
 const config = defineSite({
-  modules: {
-    calendar: content({
-      locales: ["en", "fr"],
-      defaultLocale: "en",
-      collections: {
-        walks: collection({
-          publishing: true,
-          fields: {
-            title: text({ required: true, localized: true }),
-            startsAt: datetime({ required: true }),
-            leader: reference("leaders"),
-            note: text(),
-            body: blocks({ stop: { meeting: group({ at: datetime() }) } }),
-          },
-        }),
-        leaders: collection({ publishing: true, fields: { joined: datetime() } }),
+  collections: {
+    walks: collection({
+      publishing: true,
+      fields: {
+        title: text({ required: true, localized: true }),
+        startsAt: datetime({ required: true }),
+        leader: reference("leaders"),
+        note: text(),
+        body: blocks({ stop: { meeting: group({ at: datetime() }) } }),
       },
     }),
+    leaders: collection({ publishing: true, fields: { joined: datetime() } }),
   },
+  modules: { calendar: content({ locales: ["en", "fr"], defaultLocale: "en" }) },
 });
 
 const start = "2026-12-21T07:00:00.000Z";
@@ -58,22 +43,20 @@ const walk: Entry = {
     },
   },
 };
-const runtime: ContentBinding = {
-  async contentList(collection, query) {
-    assert.equal(collection, "walks");
-    assert.deepEqual(query, {
-      locale: "fr",
-      include: { leader: true },
-      where: { startsAt: { gte: start } },
+const runtime: RuntimeBinding = {
+  async invoke({ module, operation, input }) {
+    assert.deepEqual([module, operation], ["content", "list"]);
+    assert.deepEqual(input, {
+      collection: "walks",
+      query: {
+        locale: "fr",
+        include: { leader: true },
+        where: { startsAt: { gte: start } },
+      },
     });
     return { items: [walk], nextCursor: null };
   },
-  async contentGet() {
-    return null;
-  },
-  async contentPreview() {
-    return null;
-  },
+  request: async () => new Response(null, { status: 404 }),
 };
 
 await test("datetime filters cross RPC as UTC strings and only declared dates are hydrated", async () => {

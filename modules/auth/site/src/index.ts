@@ -1,12 +1,7 @@
-import type { AuthApi, AuthConfig } from "@repo/auth-contract/site";
-import type { ClientOptions } from "pakshi/server";
+import type { AuthConfig, SiteUser } from "@repo/auth-contract/site";
+import type { Connection } from "pakshi";
 
-export type {
-  AuthApi as AuthBinding,
-  AuthConfig,
-  CodeEmail,
-  SiteUser,
-} from "@repo/auth-contract/site";
+export type { AuthConfig, CodeEmail, SiteUser } from "@repo/auth-contract/site";
 
 export class SignInRequired extends Error {
   override readonly name = "SignInRequired";
@@ -20,12 +15,12 @@ export function auth(options: Omit<AuthConfig, "id"> = {}) {
   return {
     ...options,
     id: "auth" as const,
-    client(binding: AuthApi, { cookie }: ClientOptions = {}) {
-      const currentUser = () => binding.authUser(cookie);
+    client(connection: Connection) {
+      const currentUser = () => connection.invoke<SiteUser | null>("currentUser", null);
       return {
         /** Answers a request whose path starts with `/__pakshi/auth/`. */
         handle(request: Request) {
-          return binding.authHandle(request);
+          return connection.request(request);
         },
         currentUser,
         async requireUser() {

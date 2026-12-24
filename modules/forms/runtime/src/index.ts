@@ -21,7 +21,7 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "@repo/forms-contract";
-import { applyModuleMigrations, migrationEffect } from "@repo/migrations";
+import { prepareMigrations } from "@repo/migrations";
 import { Clock, Effect, Schema, SchemaTransformation } from "effect";
 
 import * as Csv from "./export.js";
@@ -31,6 +31,8 @@ import * as Replay from "./replay.js";
 import * as Retention from "./retention.js";
 import * as Uploads from "./uploads.js";
 import { validateAnswers } from "./validation.js";
+
+export { migrations };
 
 export type FormWebhook = (event: {
   readonly deliveryId: string;
@@ -147,7 +149,10 @@ export function makeForms({ db, options, email, files, replaySecret, webhook }: 
         message: `forms.notify requires Email for ${options.notify}.`,
       });
     }
-    yield* migrationEffect(() => applyModuleMigrations(db, migrations));
+    yield* Effect.promise(async () => {
+      const apply = await prepareMigrations(db, [{ module: "forms", migrations }]);
+      await apply();
+    });
 
     const seeds: D1PreparedStatement[] = [];
     for (const [name, definition] of definitions) {

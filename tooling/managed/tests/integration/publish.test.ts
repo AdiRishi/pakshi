@@ -78,13 +78,13 @@ interface Cloud extends Script {
 function build(
   layout: string,
   buckets: boolean,
-  callbacks?: ReleaseBuild["config"]["callbacks"],
+  site?: ReleaseBuild["config"]["site"],
   asset?: string,
 ) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   return sealBuild({
     config: {
-      ...(callbacks && { callbacks }),
+      ...(site && { site }),
       auth: { id: "auth" },
       ...(buckets && { media: { id: "media" } }),
       forms: {
@@ -234,24 +234,16 @@ function operator(t: TestContext, buckets = false) {
       const id = runId(runtime);
       if (!props || props.runtime !== runtime || !id || !initialized.has(runtime))
         return new Response("No ready Runtime", { status: 502 });
-      cloud.ready = readinessProof(
-        props.nonce,
-        id,
-        runtimeAttempt,
-        props.schema,
-        props.discountSite,
-      );
+      const { nonce, schema } = props;
+      cloud.ready = readinessProof({ nonce, runId: id, runtimeAttempt, schema, site: props.site });
       if (cloud.ready !== plan.expectedReady) return new Response("Wrong proof", { status: 502 });
       current.route = {
         ...release,
         previousBuildId: plan.upgradeRuntime
           ? current.route?.previousBuildId
           : current.route?.buildId,
-        ...(props.schema && {
-          schema: props.schema,
-          installationBuild:
-            current.route?.installationBuild ?? current.route?.buildId ?? plan.buildId,
-        }),
+        schema,
+        installationBuild: current.route?.installationBuild ?? plan.buildId,
         hostname,
         site,
         runtime,
@@ -386,8 +378,8 @@ function operator(t: TestContext, buckets = false) {
     throw new Error("Unexpected request " + path);
   };
   t.mock.method(globalThis, "fetch", send);
-  function save(layout: string, callbacks?: ReleaseBuild["config"]["callbacks"], asset?: string) {
-    const release = build(layout, buckets, callbacks, asset);
+  function save(layout: string, site?: ReleaseBuild["config"]["site"], asset?: string) {
+    const release = build(layout, buckets, site, asset);
     const file = join(state.path, release.id);
     writeFileSync(file, encodeBuild(release));
     return { id: release.id, file };
@@ -426,28 +418,31 @@ function operator(t: TestContext, buckets = false) {
   };
 }
 
-await test("a managed discount hook stays on its exact site across rollback and republication", async (t) => {
+await test("each published site calls back only to itself across rollback and republication", async (t) => {
   const { save, publish, current, cloud, sites } = operator(t);
   const original = save("ordinary prices");
-  const sale = save("group offer", [{ kind: "discount", variantId: "group" }]);
+  const sale = save("group offer", {
+    handlers: ["hook:discount.group"],
+    schedules: [],
+  });
   await publish(original.file);
   const installed = cloud.deployment;
   await publish(sale.file);
   const first = current.route;
-  assert.ok(first?.schema);
-  assert.equal(sites.get(first.site)?.props.discountSite, first.site);
+  assert.ok(first);
+  assert.equal(sites.get(first.site)?.props.site, first.site);
   await publish(original.id);
   const removed = current.route;
   assert.ok(removed);
   assert.notEqual(removed.schema, first.schema);
-  assert.equal(sites.get(removed.site)?.props.discountSite, undefined);
+  assert.equal(sites.get(removed.site)?.props.site, removed.site);
   await publish(sale.id);
   const next = current.route;
   assert.ok(next);
   assert.notEqual(next.site, first.site);
   assert.equal(next.schema, first.schema);
-  assert.equal(sites.get(next.site)?.props.discountSite, next.site);
-  assert.equal(sites.get(first.site)?.props.discountSite, first.site);
+  assert.equal(sites.get(next.site)?.props.site, next.site);
+  assert.equal(sites.get(first.site)?.props.site, first.site);
   assert.equal(cloud.deployment, installed);
 });
 

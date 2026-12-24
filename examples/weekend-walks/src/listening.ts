@@ -31,7 +31,7 @@ export const getListening = createServerFn()
     return {
       visitor: { id: user.id, email: user.email },
       unlocked,
-      visited: unlocked ? await readVisitedStops(site.data.journals, data.walk) : [],
+      visited: unlocked ? await readVisitedStops(site.data.journals, user.id, data.walk) : [],
     };
   });
 
@@ -65,8 +65,9 @@ export const saveVisit = createServerFn({ method: "POST" })
   .validator(z.object({ walk, stop: z.string(), visited: z.boolean() }))
   .handler(async ({ context: { site }, data }) => {
     if (!audioWalks[data.walk].stops.some(({ id }) => id === data.stop)) return null;
-    if (!(await site.access.has(data.walk))) return null;
-    return markStop(site.data.journals, data);
+    const user = await site.auth.currentUser();
+    if (!user || !(await site.access.has(data.walk))) return null;
+    return markStop(site.data.journals, { listener: user.id, ...data });
   });
 
 export const stopRenewing = createServerFn({ method: "POST" })

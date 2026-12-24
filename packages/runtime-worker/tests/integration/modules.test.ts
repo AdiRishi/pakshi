@@ -1,0 +1,249 @@
+import {
+  Database,
+  defineJob,
+  defineModule,
+  handleJob,
+  InvalidRelease,
+  Jobs,
+  operation,
+  Site,
+  staffOperation,
+  type Json,
+} from "@pakshi/runtime";
+import type { SiteCall } from "@repo/protocol";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { sql } from "drizzle-orm";
+import { Effect, Schema } from "effect";
+import { assert, beforeAll, expect, it } from "vitest";
+import { z } from "zod";
+
+import Runtime, { install, SiteApi } from "../../src/index.ts";
+import { memoryQueue, siteClient } from "../client.ts";
+
+const Announce = defineJob("announce", Schema.Struct({ walk: Schema.String }));
+
+const booking = defineModule({
+  name: "booking",
+  options: Schema.Struct({ places: Schema.Int }),
+  permissions: { manage: { label: "Manage bookings" } },
+  migrations: [["CREATE TABLE booking_seats (guest TEXT PRIMARY KEY) STRICT"]],
+  make: Effect.fnUntraced(function* ({ places }) {
+    const { db, run, batch } = yield* Database;
+    const jobs = yield* Jobs;
+    const site = yield* Site;
+    return {
+      site: {
+        places: operation(Schema.Null, Schema.Int, () => Effect.succeed(places)),
+        reserve: operation(
+          Schema.Struct({ guest: Schema.String, walk: Schema.String }),
+          Schema.Null,
+          Effect.fnUntraced(function* ({ guest, walk }) {
+            const announce = yield* jobs.save(Announce, { walk });
+            yield* batch([
+              db.run(sql`INSERT INTO booking_seats (guest) VALUES (${guest})`),
+              announce,
+            ]);
+            return null;
+          }),
+        ),
+      },
+      staff: {
+        cancel: staffOperation({
+          permission: "manage",
+          input: Schema.Struct({ guest: Schema.String }),
+          output: Schema.Struct({ cancelled: Schema.Boolean }),
+          run: ({ guest }) =>
+            run(db.all(sql`DELETE FROM booking_seats WHERE guest = ${guest} RETURNING guest`)).pipe(
+              Effect.map((rows) => ({ cancelled: rows.length === 1 })),
+            ),
+        }),
+      },
+      webhooks: {
+        weather: (request) =>
+          Effect.promise(async () => new Response("Received " + (await request.text()))),
+      },
+      jobs: [handleJob(Announce, ({ payload }) => Effect.asVoid(site.call("event:walk", payload)))],
+      prepare: () =>
+        places > 0
+          ? Effect.succeed(Effect.void)
+          : Effect.fail(new InvalidRelease({ message: "booking.places must be above zero." })),
+    };
+  }),
+});
+
+beforeAll(() => install(booking));
+
+const config = (places: number, id = "booking") => ({
+  modules: [{ id, runtime: "@walks/booking", options: { places } }],
+  site: { handlers: ["event:walk"], schedules: [] },
+});
+
+async function start(standalone = true) {
+  const calls: SiteCall[] = [];
+  const outage = { active: false };
+  const jobs = memoryQueue();
+  const bindings = {
+    DB: env.DB,
+    JOBS: jobs.queue,
+    CONFIG: config(8),
+    RUN_ID: "walks",
+    MODE: "simulated",
+    STAFF_TOKEN: "private",
+    ...(standalone && {
+      STAFF_PROJECT: "walks",
+      STAFF_ORIGIN: "https://staff.example",
+      STAFF_SECRET: crypto.randomUUID(),
+    }),
+    SITE: {
+      async pakshi(call: SiteCall) {
+        if (outage.active) throw new Error("The site is down.");
+        calls.push(call);
+        return null;
+      },
+    },
+  };
+  const context = createExecutionContext();
+  const runtime = new Runtime(context, bindings);
+  const visits: ExecutionContext[] = [];
+  function site(schema?: string) {
+    const visit = Object.assign(createExecutionContext(), { props: { schema } });
+    visits.push(visit);
+    return siteClient(new SiteApi(visit, bindings));
+  }
+  /** Waits for the work that requests left for after their reply. */
+  const settle = () => Promise.all(visits.map((visit) => waitOnExecutionContext(visit)));
+  function staff(path: string, input: Json = {}, permissions?: string[]) {
+    return runtime.fetch(
+      new Request("https://staff.example" + path, {
+        method: "POST",
+        body: JSON.stringify(input),
+        headers: {
+          Authorization: "Bearer private",
+          ...(permissions && {
+            "X-Pakshi-Staff": "sam",
+            "X-Pakshi-Permissions": JSON.stringify(permissions),
+          }),
+        },
+      }),
+    );
+  }
+  assert((await staff("/initialize")).ok);
+  const seats = async () => (await env.DB.prepare("SELECT guest FROM booking_seats").all()).results;
+  async function begin(places: number) {
+    const prepared = await staff("/schema/prepare", config(places));
+    const next = { version: "spring", deployment: 1, revision: await prepared.text() };
+    assert((await staff("/schema/begin", next)).ok);
+    return async () => assert((await staff("/schema/confirm", next)).ok);
+  }
+  const failures = async () => {
+    const report = z.object({
+      failures: z.array(z.object({ id: z.string(), status: z.string() })),
+    });
+    return report.parse(await (await staff("/api/jobs/list")).json()).failures;
+  };
+  return { runtime, context, site, staff, seats, calls, jobs, outage, begin, failures, settle };
+}
+
+it("lets staff run a module's operation only with the permission it declares", async () => {
+  const { runtime, site, staff, seats } = await start(false);
+  await site().invoke("booking", "reserve", { guest: "Mina", walk: "harbour" });
+  const cancel = { guest: "Mina" };
+  expect((await staff("/api/booking/cancel", cancel, ["content.edit"])).status).toBe(403);
+  expect(await seats()).toEqual([{ guest: "Mina" }]);
+  const invalid = await staff("/api/booking/cancel", { name: "Mina" }, ["booking.manage"]);
+  expect(invalid.status).toBe(400);
+  expect(await invalid.text()).toContain("name");
+  const allowed = await staff("/api/booking/cancel", cancel, ["booking.manage"]);
+  expect(await allowed.json()).toEqual({ cancelled: true });
+  expect(await seats()).toEqual([]);
+  // The operator's own token can do everything a staff owner can.
+  expect(await (await staff("/api/booking/cancel", cancel)).json()).toEqual({ cancelled: false });
+  expect((await staff("/api/booking/reserve", cancel)).status).toBe(404);
+  const visitor = new Request("https://staff.example/api/booking/cancel", { method: "POST" });
+  expect((await runtime.fetch(visitor)).status).toBe(401);
+});
+
+it("keeps each site build on the options of its own release", async () => {
+  const { site, staff } = await start();
+  const prepared = await staff("/schema/prepare", config(12));
+  assert(prepared.ok);
+  const larger = site(await prepared.text());
+  expect(await larger.invoke("booking", "places", null)).toBe(12);
+  expect(await site().invoke("booking", "places", null)).toBe(8);
+});
+
+it("refuses a release whose settings or modules this Runtime cannot run", async () => {
+  const { staff } = await start();
+  const closed = await staff("/schema/prepare", config(0));
+  expect(closed.status).toBe(400);
+  expect(await closed.text()).toBe("booking.places must be above zero.");
+  const unknown = await staff("/schema/prepare", config(8, "tickets"));
+  expect(unknown.status).toBe(400);
+  expect(await unknown.text()).toContain("tickets");
+});
+
+it("holds a job while a release is switching, then gives it to the site", async () => {
+  const { runtime, site, calls, jobs, begin, failures, settle } = await start();
+  await site().invoke("booking", "reserve", { guest: "Mina", walk: "harbour" });
+  await settle();
+  const confirm = await begin(12);
+  await jobs.deliver(runtime);
+  await runtime.drain();
+  expect(calls).toEqual([]);
+  expect(jobs.waiting()).toBe(0);
+  await confirm();
+  expect(await failures()).toEqual([]);
+  await runtime.drain();
+  await jobs.deliver(runtime);
+  expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
+  await runtime.drain();
+  expect(jobs.waiting()).toBe(0);
+});
+
+it("keeps a job that is held before the request that sent it has finished", async () => {
+  const { runtime, site, calls, jobs, begin, settle } = await start();
+  const confirm = await begin(12);
+  const sendBatch = jobs.queue.sendBatch.bind(jobs.queue);
+  jobs.queue.sendBatch = async (messages) => {
+    await sendBatch(messages);
+    await jobs.deliver(runtime);
+  };
+  await site().invoke("booking", "reserve", { guest: "Mina", walk: "harbour" });
+  await settle();
+  jobs.queue.sendBatch = sendBatch;
+  await confirm();
+  await runtime.drain();
+  await jobs.deliver(runtime);
+  expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
+});
+
+it("records a job that failed for good while a release is switching", async () => {
+  const { runtime, site, staff, calls, jobs, outage, begin, failures, settle } = await start();
+  outage.active = true;
+  await site().invoke("booking", "reserve", { guest: "Mina", walk: "harbour" });
+  await settle();
+  // The queue makes 11 attempts before it gives up on a job.
+  for (let attempt = 1; attempt <= 11; attempt++) await jobs.deliver(runtime);
+  const confirm = await begin(12);
+  await jobs.deliver(runtime);
+  expect(jobs.waiting()).toBe(0);
+  await confirm();
+  outage.active = false;
+  const [failure] = await failures();
+  expect(failure).toMatchObject({ status: "failed" });
+  assert((await staff("/api/jobs/retry", { id: failure?.id ?? "" })).ok);
+  await jobs.deliver(runtime);
+  expect(calls).toMatchObject([{ handler: "event:walk", input: { walk: "harbour" } }]);
+  expect(await failures()).toEqual([]);
+});
+
+it("receives a webhook at the module's public address without a staff token", async () => {
+  const { runtime } = await start();
+  const send = (path: string) =>
+    runtime.fetch(
+      new Request("https://staff.example/webhooks/" + path, { method: "POST", body: "rain" }),
+    );
+  expect(await (await send("booking/weather")).text()).toBe("Received rain");
+  expect((await send("booking/tides")).status).toBe(404);
+});

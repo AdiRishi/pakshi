@@ -1,16 +1,12 @@
 import type { Prepare } from "@repo/commerce-contract/site";
-import type { CheckoutOperations, ShopBinding } from "@repo/payments-contract/api";
+import type { CheckoutOperations } from "@repo/payments-contract/api";
 import type { Confirm, Offer, PaymentsConfig, Recovery, Start } from "@repo/payments-contract/site";
-import type { ClientOptions } from "pakshi/server";
+import type { Connection } from "pakshi";
 
 export type { CheckoutResult, CheckoutStatus, Confirmation } from "@repo/payments-contract/api";
 export type { Offer, PaymentsConfig } from "@repo/payments-contract/site";
 
 type Account = { readonly id: string };
-
-export interface CheckoutBinding extends ShopBinding<CheckoutOperations> {
-  guest(credential?: string): Promise<string>;
-}
 
 type Selection<Offers extends PaymentsConfig["offers"]> = {
   [K in keyof Offers & string]: {
@@ -58,37 +54,33 @@ export function checkout<const Offers extends Readonly<Record<string, Offer>>>({
     offers,
     returnPath,
     presentation,
-    client(binding: CheckoutBinding, visitor: ClientOptions = {}) {
+    client(connection: Connection) {
       return {
         start(input: Purchase<Offers>) {
           const { offer, idempotencyKey, presentation: choice } = input;
-          return binding.shop(
-            "start",
-            {
-              offer,
-              idempotencyKey,
-              ...(choice && { presentation: choice }),
-              ...("recipient" in input && { recipient: input.recipient.id }),
-              ...("subscriber" in input && { subscriber: input.subscriber.id }),
-              ...("agreementId" in input && { agreementId: input.agreementId }),
-            },
-            visitor,
-          );
+          return connection.invoke<CheckoutOperations["start"]["result"]>("start", {
+            offer,
+            idempotencyKey,
+            ...(choice && { presentation: choice }),
+            ...("recipient" in input && { recipient: input.recipient.id }),
+            ...("subscriber" in input && { subscriber: input.subscriber.id }),
+            ...("agreementId" in input && { agreementId: input.agreementId }),
+          });
         },
         status(checkoutId: string) {
-          return binding.shop("status", checkoutId, visitor);
+          return connection.invoke<CheckoutOperations["status"]["result"]>("status", checkoutId);
         },
         recover(input: Recovery) {
-          return binding.shop("recover", input, visitor);
+          return connection.invoke<CheckoutOperations["recover"]["result"]>("recover", input);
         },
         cancel(input: Recovery) {
-          return binding.shop("cancel", input, visitor);
+          return connection.invoke<CheckoutOperations["cancel"]["result"]>("cancel", input);
         },
         prepare(input: Prepare) {
-          return binding.shop("prepare", input, visitor);
+          return connection.invoke<CheckoutOperations["prepare"]["result"]>("prepare", input);
         },
         confirm(input: Confirm) {
-          return binding.shop("confirm", input, visitor);
+          return connection.invoke<CheckoutOperations["confirm"]["result"]>("confirm", input);
         },
       };
     },

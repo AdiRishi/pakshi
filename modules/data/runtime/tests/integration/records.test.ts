@@ -1,0 +1,374 @@
+import type { Filters, RecordPage, StoredRecord } from "@repo/data-contract";
+import type { JsonObject } from "@repo/protocol";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import { open, type Collections } from "../site.ts";
+
+const clinic = {
+  dentists: { fields: { name: { type: "text", required: true } } },
+  treatments: { fields: { name: { type: "text", required: true } } },
+  appointments: {
+    fields: {
+      patient: { type: "text", required: true },
+      dentist: { type: "reference", collection: "dentists", required: true },
+      treatments: { type: "reference", collection: "treatments", many: true },
+      startsAt: { type: "datetime", required: true },
+      status: { type: "select", options: ["booked", "cancelled"], required: true },
+      reminders: { type: "integer" },
+      paid: { type: "boolean" },
+      notes: { type: "group", fields: { allergies: { type: "text" } } },
+      days: { type: "list", of: { type: "date" } },
+      price: { type: "money", currency: "GBP" },
+    },
+    indexes: [["dentist", "startsAt"]],
+    unique: [["dentist", "startsAt"]],
+  },
+} satisfies Collections;
+
+const marlow = {
+  type: "create",
+  collection: "dentists",
+  id: "marlow",
+  values: { name: "Dr Marlow" },
+} as const;
+const chen = {
+  type: "create",
+  collection: "dentists",
+  id: "chen",
+  values: { name: "Dr Chen" },
+} as const;
+
+function appointment(id: string, values: Record<string, string | number | boolean | null> = {}) {
+  return {
+    type: "create",
+    collection: "appointments",
+    id,
+    values: {
+      patient: "Asha",
+      dentist: "marlow",
+      startsAt: "2027-01-04T09:00:00.000Z",
+      status: "booked",
+      ...values,
+    },
+  } as const;
+}
+
+it("stores and returns every kind of field", async () => {
+  const { save, invoke } = await open(clinic);
+  await save(marlow, {
+    type: "create",
+    collection: "treatments",
+    id: "polish",
+    values: { name: "Polish" },
+  });
+  const values = {
+    patient: "Asha",
+    startsAt: "2027-01-04T09:00:00.000Z",
+    status: "booked",
+    reminders: 0,
+    paid: false,
+    notes: { allergies: "Latex" },
+    days: ["2027-01-04", "2027-01-11"],
+    price: 4550,
+  };
+  const saved = await save({
+    type: "create",
+    collection: "appointments",
+    id: "one",
+    values: { ...values, dentist: "marlow", treatments: ["polish"] },
+  });
+
+  expect(saved).toEqual({
+    ...values,
+    id: "one",
+    version: expect.any(String),
+    createdAt: expect.stringMatching(/^\d{4}-.*Z$/u),
+    updatedAt: saved?.createdAt,
+    dentistId: "marlow",
+    treatmentsIds: ["polish"],
+  });
+  expect(await invoke("get", { collection: "appointments", id: "one" })).toEqual(saved);
+  const { results } = await env.DB.prepare(
+    "SELECT patient, dentist_id, starts_at, paid, price FROM data_appointments",
+  ).all();
+  expect(results).toEqual([
+    {
+      patient: "Asha",
+      dentist_id: "marlow",
+      starts_at: "2027-01-04T09:00:00.000Z",
+      paid: 0,
+      price: 4550,
+    },
+  ]);
+});
+
+it("names each field that stops a write and saves nothing", async () => {
+  const { commit, invoke } = await open(clinic);
+  expect(
+    await commit({
+      type: "create",
+      collection: "appointments",
+      id: "one",
+      values: { patient: " ", startsAt: "tomorrow", status: "maybe", colour: "blue" },
+    }),
+  ).toEqual({
+    status: "invalid",
+    operation: 0,
+    errors: {
+      patient: "required",
+      dentist: "required",
+      startsAt: "invalid",
+      status: "invalid",
+      colour: "invalid",
+    },
+  });
+  expect(await commit(appointment("one", { dentist: "nobody" }))).toEqual({
+    status: "invalid",
+    operation: 0,
+    errors: { dentist: "reference" },
+  });
+  expect(await invoke("count", { collection: "appointments" })).toBe(0);
+});
+
+it("refuses a second appointment for the same dentist and time", async () => {
+  const { commit, save } = await open(clinic);
+  await save(marlow, chen);
+  await save(appointment("one"));
+  expect(await commit(appointment("two", { patient: "Ben" }))).toEqual({
+    status: "duplicate",
+    collection: "appointments",
+    fields: ["dentist", "startsAt"],
+  });
+  expect(await commit(appointment("three", { dentist: "chen" }))).toMatchObject({
+    status: "saved",
+  });
+});
+
+it("changes a record only at the version the person saw", async () => {
+  const { commit, save } = await open(clinic);
+  await save(marlow);
+  const seen = await save(appointment("one"));
+  const change = { type: "update", collection: "appointments", id: "one" } as const;
+  const renamed = await save({
+    ...change,
+    ifVersion: seen!.version,
+    changes: { patient: "Asha Rao", reminders: 2 },
+  });
+  expect(renamed).toMatchObject({ patient: "Asha Rao", reminders: 2, status: "booked" });
+  expect(renamed!.version).not.toBe(seen!.version);
+
+  expect(
+    await commit({ ...change, ifVersion: seen!.version, changes: { patient: "Ben" } }),
+  ).toEqual({ status: "conflict", operation: 0 });
+  expect(await commit({ ...change, id: "gone", changes: { patient: "Ben" } })).toEqual({
+    status: "missing",
+    operation: 0,
+  });
+  const cleared = await save({ ...change, changes: { reminders: null } });
+  expect(cleared).not.toHaveProperty("reminders");
+  expect(await commit({ ...change, changes: { patient: null } })).toMatchObject({
+    status: "invalid",
+    errors: { patient: "required" },
+  });
+});
+
+const classes = {
+  classes: { fields: { name: { type: "text" }, places: { type: "integer", required: true } } },
+  bookings: {
+    fields: {
+      class: { type: "reference", collection: "classes", required: true },
+      student: { type: "text", required: true },
+    },
+  },
+} satisfies Collections;
+const yoga = { type: "create", collection: "classes", id: "yoga", values: { places: 1 } } as const;
+
+function book(student: string) {
+  return [
+    {
+      type: "update",
+      collection: "classes",
+      id: "yoga",
+      by: { places: -1 },
+      if: { places: { gte: 1 } },
+    },
+    {
+      type: "create",
+      collection: "bookings",
+      id: "booking-" + student,
+      values: { class: "yoga", student },
+    },
+  ] as const;
+}
+
+it("gives the last place to one of two people who book at once", async () => {
+  const { commit, save, invoke } = await open(classes);
+  await save(yoga);
+  const results = await Promise.all([commit(...book("asha")), commit(...book("ben"))]);
+  expect(results.map(({ status }) => status).sort()).toEqual(["saved", "unmet"]);
+  expect(await invoke("count", { collection: "bookings" })).toBe(1);
+  expect(await invoke("get", { collection: "classes", id: "yoga" })).toMatchObject({ places: 0 });
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM data_refusals").first("n")).toBe(0);
+});
+
+it("tells a guest who retries after taking the last place that they have it", async () => {
+  const { commit, save } = await open(classes);
+  await save(yoga);
+  const [take, booking] = book("asha");
+  const keyed = { ...booking, key: "request-1" };
+  await save(take, keyed);
+  expect(await commit(take, { ...keyed, id: "retry" })).toMatchObject({
+    status: "exists",
+    operation: 1,
+    record: { id: booking.id },
+  });
+});
+
+it("saves nothing when a later operation in the batch is refused", async () => {
+  const { commit, save, invoke } = await open(classes);
+  await save({ ...yoga, values: { places: 5 } });
+  expect(
+    await commit(...book("asha"), {
+      type: "check",
+      collection: "classes",
+      id: "yoga-advanced",
+    }),
+  ).toEqual({ status: "missing", operation: 2 });
+  expect(await invoke("count", { collection: "bookings" })).toBe(0);
+  expect(await invoke("get", { collection: "classes", id: "yoga" })).toMatchObject({ places: 5 });
+});
+
+it("keeps every concurrent increment", async () => {
+  const { save, invoke } = await open(classes);
+  await save({ ...yoga, values: { places: 0 } });
+  const add = { type: "update", collection: "classes", id: "yoga", by: { places: 1 } } as const;
+  await Promise.all(Array.from({ length: 12 }, () => save(add)));
+  expect(await invoke("get", { collection: "classes", id: "yoga" })).toMatchObject({ places: 12 });
+});
+
+it("returns the first record when a keyed create is repeated", async () => {
+  const { commit, save, invoke } = await open(classes);
+  const first = await save({ ...yoga, key: "import-1" });
+  await save({ type: "update", collection: "classes", id: "yoga", changes: { places: 9 } });
+  const repeat = { ...yoga, id: "other", key: "import-1" };
+  expect(await commit(repeat, { ...yoga, id: "extra" })).toMatchObject({
+    status: "exists",
+    operation: 0,
+    record: { id: first!.id, places: 9 },
+  });
+  expect(await invoke("count", { collection: "classes" })).toBe(1);
+});
+
+it("explains a batch that holds nothing or too much", async () => {
+  const { commit } = await open(classes);
+  const limit = "A batch saves between 1 and 50 operations.";
+  await expect(commit()).rejects.toThrow(limit);
+  const many = Array.from({ length: 51 }, (_, index) => ({ ...yoga, id: "class-" + index }));
+  await expect(commit(...many)).rejects.toThrow(limit);
+});
+
+it("lets a new record point at one created earlier in the same batch", async () => {
+  const { commit, invoke } = await open(classes);
+  const [, booking] = book("asha");
+  expect(await commit(booking, yoga)).toEqual({
+    status: "invalid",
+    operation: 0,
+    errors: { class: "reference" },
+  });
+  expect(await commit(yoga, booking)).toEqual({ status: "saved", record: null });
+  expect(
+    await invoke("get", { collection: "bookings", id: booking.id, include: ["class"] }),
+  ).toMatchObject({ class: { id: "yoga", places: 1 } });
+});
+
+it("refuses to delete a record that others still point at", async () => {
+  const { commit, save, invoke } = await open(classes);
+  await save(yoga, book("asha")[1]);
+  const remove = { type: "delete", collection: "classes", id: "yoga" } as const;
+  expect(await commit(remove)).toEqual({ status: "referenced", operation: 0 });
+  await save({ type: "delete", collection: "bookings", id: "booking-asha" }, remove);
+  expect(await invoke("count", { collection: "classes" })).toBe(0);
+});
+
+it("filters, sorts and pages without losing or repeating records that tie", async () => {
+  const { save, invoke } = await open(clinic);
+  await save(marlow, chen);
+  const times = ["09", "10", "11"].flatMap((hour) =>
+    ["marlow", "chen"].map((dentist) => ({ hour, dentist })),
+  );
+  await save(
+    ...times.map(({ hour, dentist }, index) =>
+      appointment(`a${index}`, {
+        dentist,
+        startsAt: `2027-01-04T${hour}:00:00.000Z`,
+        reminders: index % 2 ? index : null,
+      }),
+    ),
+  );
+  const query = { collection: "appointments", orderBy: { startsAt: "asc" }, limit: 2 } as const;
+  const seen: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: RecordPage = await invoke("list", cursor ? { ...query, cursor } : query);
+    expect(page.items.length).toBe(2);
+    seen.push(...page.items.map(({ id }) => id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  expect(seen.toSorted()).toEqual(["a0", "a1", "a2", "a3", "a4", "a5"]);
+
+  const count = (where: Filters) => invoke("count", { collection: "appointments", where });
+  expect(await count({ dentist: "marlow" })).toBe(3);
+  expect(await count({ startsAt: { gte: "2027-01-04T10:00:00.000Z" } })).toBe(4);
+  expect(await count({ reminders: null })).toBe(3);
+  expect(await count({ id: { in: ["a0", "a1", "zz"] } })).toBe(2);
+  expect(await count({ status: "booked", dentist: { in: ["chen"] }, reminders: { gt: 1 } })).toBe(
+    2,
+  );
+});
+
+it("rejects a filter, sort or cursor it cannot honour instead of widening the query", async () => {
+  const { save, invoke } = await open(clinic);
+  await save(marlow, chen);
+  const list = (query: JsonObject) =>
+    invoke<RecordPage>("list", { collection: "dentists", ...query });
+  await expect(list({ where: { nmae: "Dr Chen" } })).rejects.toThrow(
+    "Cannot filter by dentists.nmae",
+  );
+  await expect(list({ where: { name: 4 } })).rejects.toThrow("dentists.name");
+  await expect(list({ orderBy: { phone: "asc" } })).rejects.toThrow("dentists.phone");
+  await expect(list({ include: ["name"] })).rejects.toThrow("dentists.name");
+  const { nextCursor } = await list({ limit: 1 });
+  await expect(list({ limit: 1, where: { name: "Dr Chen" }, cursor: nextCursor })).rejects.toThrow(
+    "different query",
+  );
+});
+
+it("keeps many references in order and replaces them on update", async () => {
+  const { save, invoke } = await open(clinic);
+  const treatments = ["polish", "whiten", "xray"].map(
+    (id) => ({ type: "create", collection: "treatments", id, values: { name: id } }) as const,
+  );
+  await save(marlow, ...treatments);
+  const one = appointment("one");
+  await save({ ...one, values: { ...one.values, treatments: ["xray", "polish"] } });
+  const read = () =>
+    invoke<StoredRecord>("get", { collection: "appointments", id: "one", include: ["treatments"] });
+  expect(await read()).toMatchObject({
+    treatmentsIds: ["xray", "polish"],
+    treatments: [{ name: "xray" }, { name: "polish" }],
+  });
+  await save({
+    type: "update",
+    collection: "appointments",
+    id: "one",
+    changes: { treatments: ["whiten"] },
+  });
+  expect(await read()).toMatchObject({ treatmentsIds: ["whiten"] });
+  expect(
+    await invoke("count", { collection: "appointments", where: { treatments: "whiten" } }),
+  ).toBe(1);
+  expect(await invoke("count", { collection: "appointments", where: { treatments: "xray" } })).toBe(
+    0,
+  );
+});

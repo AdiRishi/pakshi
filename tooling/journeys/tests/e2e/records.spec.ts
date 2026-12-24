@@ -1,0 +1,117 @@
+import { execFile } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
+import { expect, type Locator, type Page } from "@playwright/test";
+import * as Schema from "effect/Schema";
+
+import { acceptInvitation, launch, test } from "../installed-site.ts";
+
+const run = promisify(execFile);
+const isListing = Schema.is(
+  Schema.Struct({
+    items: Schema.Tuple([Schema.Struct({ id: Schema.String, version: Schema.String })]),
+  }),
+);
+
+/** Someone else saves the only record, and the list behind the open dialog shows it. */
+async function changeElsewhere(owner: Page, staffURL: string, notes: string) {
+  const post = (operation: string, data: Readonly<Record<string, Schema.Json>>) =>
+    owner.request.post(new URL("api/data/" + operation, staffURL).href, {
+      headers: { Origin: new URL(staffURL).origin },
+      data: { collection: "rotas", ...data },
+    });
+  const listing = await (await post("list", {})).json();
+  if (!isListing(listing)) throw new Error("Expected one record.");
+  const [{ id, version }] = listing.items;
+  const saved = await post("update", { id, version, changes: { notes } });
+  expect(await saved.json()).toMatchObject({ status: "saved" });
+  await owner.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(owner.getByText(notes)).toBeAttached();
+}
+
+/** Submits without a connection, then again once it is back. */
+async function submitOffline(owner: Page, dialog: Locator, action: string) {
+  const submit = dialog.getByRole("button", { name: action });
+  await owner.context().setOffline(true);
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await owner.context().setOffline(false);
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test("staff choose a published entry and never overwrite a change they have not seen", async ({
+  createSite,
+  page: owner,
+}) => {
+  const cwd = await createSite("rota", "weekend-walks");
+  const config = join(cwd, "pakshi.config.ts");
+  const source = await readFile(config, "utf8");
+  await writeFile(
+    config,
+    source
+      .replace("import { action,", "import { action, collection, reference, text,")
+      .replace(
+        "journals },",
+        `journals, rotas: collection({ label: "Rotas", fields: {
+          day: text({ label: "Day", required: true }),
+          leader: reference("leaders", { label: "Leader", required: true }),
+          notes: text({ label: "Notes" }),
+        } }) },`,
+      )
+      .replace(
+        'action("bookings",',
+        `action("rotas", "announce", {
+          label: "Announce",
+          input: { message: text({ label: "Message", required: true }) },
+          run: async ({ input }) => ({ status: "done", message: "Sent " + input.message }),
+        }),
+        action("bookings",`,
+      ),
+  );
+  await run("pnpm", ["check"], { cwd });
+  await using site = await launch(cwd, "--built", "--fresh", "--owner=owner@example.com");
+  await acceptInvitation(owner, site.inviteFile);
+  await owner.getByRole("link", { name: "Walk leaders", exact: true }).click();
+  await owner.getByRole("link", { name: "New entry" }).click();
+  await owner.getByLabel("Name", { exact: true }).fill("Priya Nair");
+  await owner.getByRole("button", { name: "Review and publish" }).click();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(owner.getByText("Published", { exact: true }).first()).toBeVisible();
+
+  await owner.getByRole("link", { name: "Rotas", exact: true }).click();
+  await owner.getByRole("button", { name: "Add record" }).click();
+  const adding = owner.getByRole("dialog", { name: "Add record" });
+  await adding.getByLabel("Day").fill("Saturday");
+  await adding.getByRole("combobox", { name: "Leader, Choose an entry" }).click();
+  await owner.getByRole("option", { name: "Priya Nair" }).click();
+  await submitOffline(owner, adding, "Save");
+  const rota = owner.getByRole("listitem").filter({ hasText: "Saturday" });
+  await expect(rota).toContainText("Priya Nair");
+
+  await rota.getByRole("button", { name: "Edit Saturday" }).click();
+  const editing = owner.getByRole("dialog", { name: "Edit record" });
+  await editing.getByLabel("Notes").fill("Bring the map");
+  await changeElsewhere(owner, site.staffURL, "Meet at the harbour");
+  // A second press must not send the version that the refused one brought in.
+  for (const _attempt of [1, 2]) {
+    await editing.getByRole("button", { name: "Save" }).click();
+    await expect(editing.getByRole("alert")).toContainText("Someone else changed this record");
+    await expect(editing.getByRole("button", { name: "Save" })).toBeEnabled();
+  }
+  await editing.getByRole("button", { name: "Cancel" }).click();
+  await expect(rota).toContainText("Meet at the harbour");
+
+  await rota.getByRole("button", { name: "Announce" }).click();
+  const announcing = owner.getByRole("dialog", { name: "Announce" });
+  await announcing.getByLabel("Message").fill("See you there");
+  await changeElsewhere(owner, site.staffURL, "Cancelled");
+  await announcing.getByRole("button", { name: "Announce" }).click();
+  await expect(announcing.getByRole("alert")).toContainText("Someone else changed this record");
+  await announcing.getByRole("button", { name: "Cancel" }).click();
+  await rota.getByRole("button", { name: "Announce" }).click();
+  await announcing.getByLabel("Message").fill("No walk today");
+  await submitOffline(owner, announcing, "Announce");
+});

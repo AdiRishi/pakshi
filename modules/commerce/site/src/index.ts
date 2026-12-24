@@ -1,6 +1,6 @@
 import type { CartQuery, CatalogueQuery, ClaimCart, SaveCart } from "@repo/commerce-contract/site";
-import type { CommerceOperations, ShopBinding } from "@repo/payments-contract/api";
-import type { ClientOptions } from "pakshi/server";
+import type { CommerceOperations } from "@repo/payments-contract/api";
+import type { Connection } from "pakshi";
 
 export type {
   Address,
@@ -21,19 +21,19 @@ export type {
 export function commerce() {
   return {
     id: "commerce" as const,
-    client(binding: ShopBinding<CommerceOperations>, visitor: ClientOptions = {}) {
+    client(connection: Connection) {
       return {
         catalogue(query: CatalogueQuery) {
-          return binding.shop("catalogue", query, visitor);
+          return connection.invoke<CommerceOperations["catalogue"]["result"]>("catalogue", query);
         },
         cart(query: CartQuery) {
-          return binding.shop("cart", query, visitor);
+          return connection.invoke<CommerceOperations["cart"]["result"]>("cart", query);
         },
         claimCart(input: ClaimCart) {
-          return binding.shop("claimCart", input, visitor);
+          return connection.invoke<CommerceOperations["claimCart"]["result"]>("claimCart", input);
         },
         saveCart(input: SaveCart) {
-          return binding.shop("saveCart", input, visitor);
+          return connection.invoke<CommerceOperations["saveCart"]["result"]>("saveCart", input);
         },
       };
     },

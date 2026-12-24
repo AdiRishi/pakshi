@@ -21,3 +21,11 @@ const parseManifest = Schema.decodeUnknownSync(
 
 export const publicManifest = async (directory: string) =>
   parseManifest(await readFile(join(directory, "package.json"), "utf8"));
+
+const parseVersion = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
+);
+
+export async function installedVersion(name: string) {
+  return parseVersion(await readFile(join("node_modules", name, "package.json"), "utf8")).version;
+}

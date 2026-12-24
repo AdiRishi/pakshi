@@ -38,8 +38,13 @@ it("requires distinct, valid storage keys on top-level fields", () => {
     { route: { type: "group", fields: { startLocation } } },
     { route: { type: "blocks", blocks: { stop: { startLocation } } } },
   ] satisfies Fields[]) {
-    expect(() => validateConfig(walks(fields))).toThrow(/walks\./u);
+    expect(() => validateConfig(walks(fields))).toThrow(/walks/u);
   }
+});
+
+it("refuses a field that nobody could change", () => {
+  const slug = { type: "text", readOnly: true } as const;
+  expect(() => validateConfig(walks({ slug }))).toThrow("walks.slug cannot be readOnly");
 });
 
 it("rejects two locale identifiers that name the same translation", () => {

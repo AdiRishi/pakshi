@@ -34,6 +34,14 @@ export function optionLabel(
   return labels && Object.hasOwn(labels, value) ? (labels[value] ?? fallback) : fallback;
 }
 
+/** Shows a calendar day, which is the same everywhere. Other text stays as it is. */
+export function formatDate(day: string, locale: string, dateStyle: "full" | "medium" = "medium") {
+  const date = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? day
+    : date.toLocaleDateString(locale, { dateStyle, timeZone: "UTC" });
+}
+
 /** Without its question, an answer reads exactly as it was stored. */
 export function formatAnswer(
   answer: Answer,
@@ -52,10 +60,7 @@ export function formatAnswer(
     return optionLabel(question.optionLabels, text);
   }
   if (question?.control === "date") {
-    const date = new Date(`${answer}T00:00:00Z`);
-    if (!Number.isNaN(date.getTime())) {
-      return date.toLocaleDateString(locale, { dateStyle, timeZone: "UTC" });
-    }
+    return formatDate(text, locale, dateStyle);
   }
   return text;
 }

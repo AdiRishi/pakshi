@@ -14,7 +14,6 @@
     "@repo/access-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
     "@repo/module-plan": "workspace:*",
-    "@repo/records": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/schema-plan": "workspace:*",
     "zod": "catalog:"

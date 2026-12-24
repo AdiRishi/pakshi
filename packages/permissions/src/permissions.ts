@@ -1,3 +1,4 @@
+/** Permissions of the features that are not modules yet, and of the team page. */
 export const permissions = [
   "inbox.read",
   "inbox.manage",
@@ -7,7 +8,6 @@ export const permissions = [
   "content.edit",
   "content.publish",
   "media.manage",
-  "records.manage",
   "commerce.manage",
   "orders.read",
   "orders.manage",
@@ -17,26 +17,32 @@ export const permissions = [
 ] as const;
 
 export type Permission = (typeof permissions)[number];
-export const jobPermissions = ["jobs.read", "jobs.run", "jobs.retry"] as const;
-export type ModulePermission = Permission | (typeof jobPermissions)[number];
+
+/** A module declares its own, such as `data.manage`. */
+export interface ModulePermission {
+  id: string;
+  label: string;
+}
 
 export interface Member {
   id: string;
   name: string;
   email: string;
-  permissions: Permission[];
+  permissions: string[];
   owner: boolean;
 }
 
 export interface Session extends Member {
   project: string;
   modules: string[];
+  /** Permissions declared by the site's modules, whoever holds them. */
+  modulePermissions: ModulePermission[];
 }
 
 export interface Invitation {
   id: string;
   email: string;
-  permissions: Permission[];
+  permissions: string[];
   expiresAt: number;
 }
 
@@ -49,10 +55,7 @@ export function mediaUploadType(request: Request) {
   return type && multipart.test(type) ? type : null;
 }
 
-const moduleOperations: [RegExp, ModulePermission[]][] = [
-  [/^GET \/jobs$/, ["jobs.read"]],
-  [/^POST \/jobs\/trigger$/, ["jobs.run"]],
-  [/^POST \/jobs\/[^/]+\/retry$/, ["jobs.retry"]],
+const routes: [RegExp, Permission[]][] = [
   [/^GET \/commerce$/, ["commerce.manage"]],
   [
     /^POST \/commerce\/(?:save-(?:product|variant|price|tax|shipping|discount)|adjust-stock|(?:issue|adjust)-gift-card|(?:stock|gift)-changes)$/,
@@ -62,7 +65,6 @@ const moduleOperations: [RegExp, ModulePermission[]][] = [
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
   [/^POST \/payments\/(?:list|get|refund|reconcile)$/, ["payments.refund"]],
   [/^(?:POST \/workflows(?:\/[^/]+\/signals)?|GET \/workflows(?:\/[^/]+)?)$/, ["workflows.manage"]],
-  [/^(?:GET \/records|(?:GET|POST) \/records\/[^/]+)$/, ["records.manage"]],
   [
     /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,
     ["media.manage", "content.edit", "content.publish"],
@@ -86,21 +88,19 @@ const moduleOperations: [RegExp, ModulePermission[]][] = [
   [/^POST \/forms\/[^/]+\/publish$/, ["forms.publish"]],
 ];
 
-export function moduleGrants(request: Request, grants: readonly ModulePermission[], owner = false) {
+/** Operations a module declares. The Runtime checks their permission, because it knows the module. */
+export function isModuleOperation(request: Request) {
+  return new URL(request.url).pathname.startsWith("/api/");
+}
+
+/** The permissions a member holds that allow this request. */
+export function requestGrants(request: Request, grants: readonly string[]) {
+  if (isModuleOperation(request)) return [...grants];
   const operation = `${request.method} ${new URL(request.url).pathname}`;
-  const match = moduleOperations.find(([pattern]) => pattern.test(operation));
-  const granted = owner ? [...grants, ...jobPermissions] : grants;
-  return match ? match[1].filter((grant) => granted.includes(grant)) : [];
+  const match = routes.find(([pattern]) => pattern.test(operation));
+  return match ? match[1].filter((grant) => grants.includes(grant)) : [];
 }
 
-export function permitsModule(
-  request: Request,
-  grants: readonly ModulePermission[],
-  owner = false,
-) {
-  return moduleGrants(request, grants, owner).length > 0;
-}
-
-export function permitsTeam(grants: readonly Permission[], target: readonly Permission[]) {
+export function permitsTeam(grants: readonly string[], target: readonly string[]) {
   return grants.includes("team.manage") && target.every((grant) => grants.includes(grant));
 }
