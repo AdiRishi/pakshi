@@ -19,7 +19,7 @@ For feature dependencies, see [which modules a site needs](/architecture/modules
 | Resume an interrupted payment | `modules/payments/runtime` | Provider reconciliation, then the responsible fulfilment module |
 | Add a staff action | The owning module's contract | `packages/staff-api` and the corresponding Studio view |
 | Preserve a relationship during a rename | `packages/collections` | `modules/data/runtime` and `modules/content/runtime` |
-| Fix an older build replacing a rollback | `cloud/releases` | `packages/deploy` and `packages/publish-worker` |
+| Fix an older build replacing a rollback | `packages/deploy` | `packages/publish-worker` |
 
 Package names that start with `@repo/` are private. Other names indicate proposed public distributions. [Where code belongs](/contributing/workspaces) explains the difference and the rules for imports.
 
@@ -34,10 +34,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
     <Tree.Folder name="apps">
       <Tree.Folder name="cli" openable={false} />
       <Tree.Folder name="cloud-api" openable={false} />
-      <Tree.Folder name="cloud-builder" openable={false} />
-      <Tree.Folder name="cloud-jobs" openable={false} />
-      <Tree.Folder name="cloud-publisher" openable={false} />
-      <Tree.Folder name="console" openable={false} />
       <Tree.Folder name="create-pakshi" openable={false} />
       <Tree.Folder name="dispatch" openable={false} />
       <Tree.Folder name="docs" openable={false} />
@@ -47,23 +43,11 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="workflow-host" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="cloud">
-      <Tree.Folder name="builds" openable={false} />
-      <Tree.Folder name="catalogue" openable={false} />
       <Tree.Folder name="client" openable={false} />
       <Tree.Folder name="contract" openable={false} />
       <Tree.Folder name="domains" openable={false} />
-      <Tree.Folder name="limits" openable={false} />
-      <Tree.Folder name="operations" openable={false} />
-      <Tree.Folder name="previews" openable={false} />
       <Tree.Folder name="projects" openable={false} />
-      <Tree.Folder name="recovery" openable={false} />
-      <Tree.Folder name="releases" openable={false} />
-      <Tree.Folder name="source" openable={false} />
       <Tree.Folder name="staff" openable={false} />
-      <Tree.Folder name="store" openable={false} />
-      <Tree.Folder name="telemetry" openable={false} />
-      <Tree.Folder name="transfers" openable={false} />
-      <Tree.Folder name="usage" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="examples">
       <Tree.Folder name="reservations" openable={false} />
@@ -221,15 +205,11 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `apps/create-pakshi` | `create-pakshi` | Copy the starter and its project instructions with tested dependency versions. |
 | `apps/cli` | `@pakshi/cli` | Commands for local work, deployment, transfer, recovery and support. |
 | `apps/studio` | `@repo/studio` | Optional admin app for either host. Load views for enabled features. |
-| `apps/console` | `@repo/console` | Managed sign-in, projects, invitations, claim links, hosting settings and links to Studio. |
 | `apps/docs` | `@repo/docs` | Public entry point, versioned guides and contributor documentation. |
 | `apps/cloud-api` | `@repo/cloud-api` | Authenticated project and deployment commands. |
 | `apps/dispatch` | `@repo/dispatch` | Select a Site Worker by verified hostname and check preview expiry. |
 | `apps/sdk-gateway` | `@repo/sdk-gateway` | Connect each Site Worker to its own Runtime. Deploy one for production and one for previews. |
 | `apps/outbound` | `@repo/outbound` | Enforce the outbound HTTP policy for managed site code. |
-| `apps/cloud-builder` | `@repo/cloud-builder` | Build one source revision in an isolated job without publisher credentials. |
-| `apps/cloud-publisher` | `@repo/cloud-publisher` | Trusted Node job for provisioning and publishing a checked build. |
-| `apps/cloud-jobs` | `@repo/cloud-jobs` | Coordinate release workflows, scheduled work, queue delivery and recovery. |
 | `apps/workflow-host` | `@repo/workflow-host` | Load the pinned site workflow and supply its scoped SDK on each run. |
 | `infra` | `@repo/cloud-infra` | Alchemy stack for shared namespaces, queues, routes and the control plane. |
 | `examples/reservations` | `@repo/reservations-example` | Independent reservations module with a typed site client and trusted implementation. |
@@ -353,22 +333,10 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | Directory | Package | Owns |
 | --- | --- | --- |
 | `cloud/contract` | `@repo/cloud-contract` | Typed control plane operations, login permissions and release status. |
-| `cloud/client` | `@repo/cloud-client` | Network client for managed CLI commands and console views. |
-| `cloud/store` | `@repo/cloud-store` | Control plane database connection and migration history. Each owner supplies its schema. |
+| `cloud/client` | `@repo/cloud-client` | Network client for managed CLI commands. |
 | `cloud/projects` | `@repo/projects` | Organizations, project IDs, memberships, project grants and environment ownership. |
 | `cloud/staff` | `@repo/cloud-staff` | Cloud login, invitation lifecycle and authenticated staff dispatch. |
-| `cloud/transfers` | `@repo/transfers` | Expiring single-use claim links, atomic ownership change and optional developer access. |
-| `cloud/previews` | `@repo/previews` | Temporary environments, separate Studio invitations, saving a draft and expiry. |
 | `cloud/domains` | `@repo/domains` | Domain verification, certificates, aliases and safe reassignment. |
-| `cloud/source` | `@repo/source` | Private Artifacts repositories, immutable commit references and authorised pulls. |
-| `cloud/builds` | `@repo/cloud-builds` | Start isolated jobs or accept uploaded builds. Recompute digests and record origin. |
-| `cloud/catalogue` | `@repo/catalogue` | Review and pin allowed runtime artifacts and provider combinations. |
-| `cloud/releases` | `@repo/releases` | Deployment number, publication lock, release journal and rollback target. |
-| `cloud/limits` | `@repo/limits` | Compute, subrequest, storage and outbound limits for production and previews. |
-| `cloud/usage` | `@repo/usage` | Attribute usage to projects and alert or throttle before exhausting shared capacity. |
-| `cloud/telemetry` | `@repo/telemetry` | Attribute logs to immutable deployments, redact output and query provider analytics. |
-| `cloud/recovery` | `@repo/recovery` | Isolated restores, backup inventory and payment or workflow reconciliation. |
-| `cloud/operations` | `@repo/cloud-operations` | Enforce operator scopes on support, retry, recovery and access to logs. |
 
 ## Studio and repository tools
 
