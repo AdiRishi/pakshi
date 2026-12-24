@@ -27,9 +27,12 @@ export interface ModuleSource {
   readonly project?: string | undefined;
 }
 
-/** Pakshi's own modules come with the installed CLI. */
+/**
+ * Pakshi's own modules come with the installed CLI. The whole name counts, because a longer one,
+ * such as `@pakshi/../seats.js`, can lead to any file.
+ */
 export function isOwnModule({ runtime }: Module) {
-  return runtime.startsWith("@pakshi/");
+  return /^@pakshi\/[a-z0-9-]+-runtime$/u.test(runtime);
 }
 
 /** The project does not have the module's code. A host can still supply it. */
