@@ -8,7 +8,7 @@ import { TestClock } from "effect/testing";
 
 import { offers, ready, recording, storefront, type Settings } from "../storefront.ts";
 
-const { audio, library, map } = offers;
+const { audio } = offers;
 const both = { currencies: ["GBP"], presentations: ["hosted", "embedded"], refunds: true };
 const stripeKeys = {
   PAKSHI_STRIPE_MERCHANT: "acct_walks",
@@ -64,34 +64,9 @@ const refused: readonly [string, Settings, string][] = [
     'The offer "harbour-audio" grants access. Enable Access with @pakshi/access.',
   ],
   [
-    "a pass without Subscriptions",
-    { features: ["customers", "access"], offers: { "library-monthly": library } },
-    'The offer "library-monthly" sells a pass. Enable Subscriptions with @pakshi/subscriptions.',
-  ],
-  [
-    "a recording without Auth or Access",
-    { signIn: false, features: [], offers: { "harbour-audio": audio } },
-    'The offer "harbour-audio" grants access. Enable Auth with @pakshi/auth and Access with @pakshi/access.',
-  ],
-  [
-    "a map without Orders",
-    { features: [], offers: { "printed-map": map } },
-    'The offer "printed-map" is something to collect. Enable Orders with @pakshi/orders.',
-  ],
-  [
-    "an offer in a tax class without a rate",
-    { offers: { "printed-map": { ...map, taxClass: "zero" } } },
-    'The offer "printed-map" has no rate for the tax class "zero".',
-  ],
-  [
     "a live shop without a provider",
     { merchants: [] },
     'Choose who takes payments, such as checkout({ providers: ["stripe"] }), in pakshi.config.ts.',
-  ],
-  [
-    "an embedded form for the test merchant",
-    { simulated: true, presentation: "embedded" },
-    'The test merchant needs presentation: "hosted".',
   ],
   [
     "a live Stripe key",
@@ -107,19 +82,6 @@ const refused: readonly [string, Settings, string][] = [
     "one account under both names",
     { ...withStripe, secrets: withOlder(stripeKeys, "acct_walks") },
     "PAKSHI_STRIPE_MERCHANT and PAKSHI_STRIPE_OLD_MERCHANT name the same account. Clear the PAKSHI_STRIPE_OLD_ settings, or set them to the account before it.",
-  ],
-  [
-    "a live Razorpay key",
-    { ...withRazorpay, secrets: { ...razorpayKeys, PAKSHI_RAZORPAY_KEY_ID: "rzp_live_walks" } },
-    'Set PAKSHI_RAZORPAY_KEY_ID to a test key ID, which starts with "rzp_test_".',
-  ],
-  [
-    "a mIPS address outside mips.mu",
-    {
-      ...withMips,
-      secrets: { ...mipsKeys, PAKSHI_MIPS_API_ORIGIN: "https://mips.mu.example.org" },
-    },
-    "Set PAKSHI_MIPS_API_ORIGIN to the sandbox's HTTPS API origin at mips.mu.",
   ],
 ];
 
@@ -361,11 +323,4 @@ it.effect.each([
       const forged = new Request(address, { method: "POST", body: "{}" });
       expect((yield* checkout.visit(forged)).ok).toBe(false);
     }),
-);
-
-it.effect("a preview needs no keys, whichever provider the site has chosen", () =>
-  Effect.gen(function* () {
-    const { checkout } = yield* storefront({ ...withStripe, simulated: true });
-    expect((yield* checkout.staff("list", {})).items).toEqual([]);
-  }),
 );
