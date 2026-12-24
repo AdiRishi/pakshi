@@ -6,12 +6,11 @@ import { dayKey, dropOffDays } from "./days";
 import { bookingDetails } from "./repairs";
 
 export const listServices = createServerFn().handler(async ({ context }) => {
-  const { items } = await context.site.content.services.list({
+  const services = context.site.content.services.all({
     where: { price: { gte: 0 } },
     orderBy: { price: "asc" },
-    limit: 100,
   });
-  return items.map(({ id, data: { name, price, description } }) => ({
+  return Array.fromAsync(services, ({ id, data: { name, price, description } }) => ({
     id,
     data: { name, price, description },
   }));

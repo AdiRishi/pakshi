@@ -23,7 +23,7 @@ import {
   type Values,
 } from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
-import type { Connection } from "@repo/sdk-client";
+import { largestPage, readAll, type Connection } from "@repo/sdk-client";
 
 export type Collections = Readonly<Record<string, DataCollection>>;
 
@@ -138,9 +138,12 @@ type Increments<F extends Fields> = {
   readonly [K in Keys<F, "integer" | "number" | "money">]?: number;
 };
 
-interface Query<F extends Fields> {
+interface Selection<F extends Fields> {
   readonly where?: Where<F>;
   readonly orderBy?: { readonly [K in SortKey<F>]?: "asc" | "desc" };
+}
+
+interface Query<F extends Fields> extends Selection<F> {
   /** Up to 100. The default is 25. */
   readonly limit?: number;
   readonly cursor?: string | undefined;
@@ -156,6 +159,11 @@ interface Page<Item> {
 export interface RecordsClient<F extends Fields> {
   get(id: string): Promise<RecordOf<F> | null>;
   list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
+  /**
+   * Every record that matches, for a `for await` loop. It reads 100 at a time. The loop may change
+   * or delete records, but don't sort by a field that it changes.
+   */
+  all(query?: Selection<F>): AsyncIterable<RecordOf<F>>;
   count(where?: Where<F>): Promise<number>;
   create(values: NewValues<F>): Promise<Saved<RecordOf<F>> | Invalid | Duplicate>;
   /** Saves the record once for this key. A repeat returns the current record unchanged. */
@@ -195,6 +203,10 @@ export interface CollectionClient<F extends Fields, Targets> extends RecordsClie
     query: Query<F> & Included<Targets, Include>,
   ): Promise<Page<RecordOf<F> & Pick<Targets, Include>>>;
   list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
+  all<const Include extends keyof Targets>(
+    query: Selection<F> & Included<Targets, Include>,
+  ): AsyncIterable<RecordOf<F> & Pick<Targets, Include>>;
+  all(query?: Selection<F>): AsyncIterable<RecordOf<F>>;
 }
 
 /** The records of a collection, as in `Records<typeof bookings>`. */
@@ -245,6 +257,13 @@ export type DataClient<C extends Collections, Entries = {}> = {
 };
 
 type Loose = Readonly<Record<string, Encodable>>;
+interface LooseQuery {
+  readonly where?: Loose;
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly limit?: number;
+  readonly cursor?: string | undefined;
+  readonly include?: Readonly<Record<string, true>>;
+}
 interface LooseGuard {
   readonly ifVersion?: string;
   readonly if?: Loose;
@@ -369,6 +388,20 @@ export function dataClient(connection: Connection, targets: Targets) {
   function collection(name: string) {
     const include = (selected?: Readonly<Record<string, true>>) =>
       selected && { include: Object.keys(selected) };
+    async function list({ where, orderBy, limit, cursor, include: selected }: LooseQuery = {}) {
+      const page = await connection.invoke<RecordPage>("list", {
+        collection: name,
+        ...(where && { where: encodeFilters(name, where) }),
+        ...(orderBy && { orderBy }),
+        ...(limit !== undefined && { limit }),
+        ...(cursor !== undefined && { cursor }),
+        ...include(selected),
+      });
+      return {
+        items: page.items.map((record) => decodeRecord(targets, name, record)),
+        nextCursor: page.nextCursor,
+      };
+    }
     return {
       async get(id: string, options?: { include?: Readonly<Record<string, true>> }) {
         const record = await connection.invoke<StoredRecord | null>("get", {
@@ -378,32 +411,9 @@ export function dataClient(connection: Connection, targets: Targets) {
         });
         return record && decodeRecord(targets, name, record);
       },
-      async list({
-        where,
-        orderBy,
-        limit,
-        cursor,
-        include: selected,
-      }: {
-        where?: Loose;
-        orderBy?: Readonly<Record<string, "asc" | "desc">>;
-        limit?: number;
-        cursor?: string;
-        include?: Readonly<Record<string, true>>;
-      } = {}) {
-        const page = await connection.invoke<RecordPage>("list", {
-          collection: name,
-          ...(where && { where: encodeFilters(name, where) }),
-          ...(orderBy && { orderBy }),
-          ...(limit !== undefined && { limit }),
-          ...(cursor !== undefined && { cursor }),
-          ...include(selected),
-        });
-        return {
-          items: page.items.map((record) => decodeRecord(targets, name, record)),
-          nextCursor: page.nextCursor,
-        };
-      },
+      list,
+      all: (query?: LooseQuery) =>
+        readAll((cursor) => list({ ...query, limit: largestPage, cursor })),
       count: (where?: Loose) =>
         connection.invoke<number>("count", {
           collection: name,

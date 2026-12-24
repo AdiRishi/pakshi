@@ -80,6 +80,9 @@ export function recordsGuide(collections: DataOptions["collections"]) {
   return `Records
 ${listed.join("\n")}
   const page = await ${records}.list({ where, orderBy, include, limit, cursor })
+  for await (const record of ${records}.all({ where, orderBy, include })) { ... }
+  list returns one page, 25 records unless you set a limit of up to 100. all reads every page.
+  The loop may change or delete records, but don't sort by a field that it changes.
   where matches exactly. A field also takes { gt, gte, lt, lte }, { in: [...] }, { contains: "text" }
   for a text field, null, or { empty: true }, which also finds blank text and empty lists.
   include: { reference: true } adds the record it points at, or null. For a published collection
@@ -286,7 +289,8 @@ export function contentGuide(
   });
   return `Content · ${locales.join(", ")} (default ${defaultLocale})
 ${guides.join("\n")}
-  list and get only return what is published. Staff edit and publish drafts in Studio.
+  for await (const entry of collection.all({ where, orderBy })) reads every page of list.
+  list, all and get only return what is published. Staff edit and publish drafts in Studio.
   Site code can also write drafts, for an import or to fill in a new field.
   const result = await collection.drafts.update(id, { version, changes })
   Handle saved, invalid, conflict and missing. Pass the version of the draft you read.

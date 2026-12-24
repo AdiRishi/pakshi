@@ -96,3 +96,49 @@ await test("a batch names the record that stopped it", async () => {
   batch.slots.increment("nine", { by: { free: -1 }, if: { free: { gte: 1 } } });
   assert.deepEqual(await batch.commit(), { status: "unmet", collection: "slots", id: "nine" });
 });
+
+/** Answers `list` as the Runtime does, from the records that are there at that moment. */
+function appointments(ids: string[]) {
+  return connect(({ operation, input }) => {
+    if (operation === "commit") {
+      // SAFETY: The client sends one deletion at a time here.
+      const [{ id }] = input as readonly [{ readonly id: string }];
+      ids.splice(ids.indexOf(id), 1);
+      return { status: "saved", record: null };
+    }
+    // SAFETY: Every other call here is a list.
+    const { limit, cursor = "" } = input as { readonly limit: number; readonly cursor?: string };
+    const rest = ids.filter((id) => id > cursor);
+    const items = rest.slice(0, limit).map((id) => ({ ...stored, id }));
+    return { items, nextCursor: rest.length > limit ? (items.at(-1)?.id ?? null) : null };
+  });
+}
+const numbered = (total: number) =>
+  Array.from({ length: total }, (_, index) => "slot-" + String(index).padStart(4, "0"));
+
+await test("a loop over all records reads each page, also while it deletes them", async () => {
+  const ids = numbered(250);
+  const { site, calls } = appointments(ids);
+  const startsAt = { gte: new Date("2027-01-04T00:00:00.000Z") };
+  const query = { where: { startsAt }, orderBy: { startsAt: "asc" } } as const;
+  const seen = [];
+  for await (const slot of site.data.slots.all(query)) {
+    seen.push(slot.id);
+    await site.data.slots.delete(slot.id);
+  }
+  assert.deepEqual(seen, numbered(250));
+  assert.deepEqual(ids, []);
+  const lists = calls.filter(({ operation }) => operation === "list");
+  const where = { startsAt: { gte: "2027-01-04T00:00:00.000Z" } };
+  const page = { collection: "slots", where, orderBy: { startsAt: "asc" }, limit: 100 };
+  assert.deepEqual(
+    lists.map(({ input }) => input),
+    [page, { ...page, cursor: "slot-0099" }, { ...page, cursor: "slot-0199" }],
+  );
+});
+
+await test("a loop that stops early asks for no further page", async () => {
+  const { site, calls } = appointments(numbered(250));
+  for await (const { id } of site.data.slots.all()) if (id === "slot-0100") break;
+  assert.equal(calls.length, 2);
+});

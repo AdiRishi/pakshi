@@ -158,6 +158,13 @@ export async function read(site: Site) {
     // @ts-expect-error An optional field can be missing.
     booking.confirmed.trim();
   }
+  const query = { where: { status: "booked" }, orderBy: { createdAt: "asc" } } as const;
+  for await (const { slot } of site.data.bookings.all({ ...query, include: { slot: true } }))
+    console.log(slot?.startsAt.getTime());
+  // @ts-expect-error A reference is not expanded by default.
+  for await (const { slot } of site.data.bookings.all(query)) console.log(slot);
+  // @ts-expect-error It reads every page, so there is no limit to choose.
+  site.data.bookings.all({ limit: 10 });
   const run = await site.workflows.reminder.start("one", { booking: "one" });
   await site.workflows.reminder.signal(run.id, "reply", { coming: true });
   const reserved: "reserved" | "full" = await site.places.reserve("asha");

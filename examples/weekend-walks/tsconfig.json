@@ -4,7 +4,7 @@
     "target": "ES2023",
     "jsx": "react-jsx",
     "module": "ESNext",
-    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "lib": ["ES2024", "ES2026.Array", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node"],
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
