@@ -160,7 +160,7 @@ export function price(amount: number, currency = "GBP") {
 ## 4. Change the pages
 
 ```tsx title="src/routes/shop.tsx"
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { price, savePurchase } from "../my-purchase";
@@ -181,6 +181,8 @@ const messages = {
 function Shop() {
   const { items, methods } = Route.useLoaderData();
   const navigate = useNavigate();
+  // On a slow phone, the form is visible before its code has loaded. What people type then is lost.
+  const ready = useHydrated();
   const [chosen, setChosen] = useState(methods[0]?.id);
   const [plan, setPlan] = useState<Plan>();
   const [problem, setProblem] = useState<keyof typeof messages>();
@@ -233,51 +235,53 @@ function Shop() {
       <h1 className="heading">Shop</h1>
       {/* A change to the order needs a new price. */}
       <form onSubmit={submit} onChange={() => setPlan(undefined)} className="mt-8 grid gap-4">
-        {items.map(({ id, name, description, amount, soldOut }) => (
-          <label key={id}>
-            {name}, {price(amount)}. {description}{" "}
-            {soldOut ? (
-              "Sold out."
-            ) : (
-              <input type="number" name={id} min={0} max={99} defaultValue={0} className="border" />
-            )}
-          </label>
-        ))}
-        <fieldset>
-          <legend>How would you like to get it?</legend>
-          {methods.map(({ id, label, amount }) => (
-            <label key={id} className="mr-4">
-              <input
-                type="radio"
-                name="method"
-                checked={id === chosen}
-                onChange={() => setChosen(id)}
-              />{" "}
-              {label}, {amount ? price(amount) : "free"}
+        <fieldset disabled={!ready} className="contents">
+          {items.map(({ id, name, description, amount, soldOut }) => (
+            <label key={id}>
+              {name}, {price(amount)}. {description}{" "}
+              {soldOut ? (
+                "Sold out."
+              ) : (
+                <input type="number" name={id} min={0} max={99} defaultValue={0} className="border" />
+              )}
             </label>
           ))}
+          <fieldset>
+            <legend>How would you like to get it?</legend>
+            {methods.map(({ id, label, amount }) => (
+              <label key={id} className="mr-4">
+                <input
+                  type="radio"
+                  name="method"
+                  checked={id === chosen}
+                  onChange={() => setChosen(id)}
+                />{" "}
+                {label}, {amount ? price(amount) : "free"}
+              </label>
+            ))}
+          </fieldset>
+          {posted && (
+            <>
+              <label>
+                Name <input name="name" required autoComplete="name" className="border" />
+              </label>
+              <label>
+                Street and number{" "}
+                <input name="line1" required autoComplete="address-line1" className="border" />
+              </label>
+              <label>
+                Town <input name="city" required autoComplete="address-level2" className="border" />
+              </label>
+              <label>
+                Postcode{" "}
+                <input name="postalCode" required autoComplete="postal-code" className="border" />
+              </label>
+            </>
+          )}
+          <button disabled={busy} className="border p-2">
+            Review the order
+          </button>
         </fieldset>
-        {posted && (
-          <>
-            <label>
-              Name <input name="name" required autoComplete="name" className="border" />
-            </label>
-            <label>
-              Street and number{" "}
-              <input name="line1" required autoComplete="address-line1" className="border" />
-            </label>
-            <label>
-              Town <input name="city" required autoComplete="address-level2" className="border" />
-            </label>
-            <label>
-              Postcode{" "}
-              <input name="postalCode" required autoComplete="postal-code" className="border" />
-            </label>
-          </>
-        )}
-        <button disabled={busy} className="border p-2">
-          Review the order
-        </button>
       </form>
       {plan && (
         <section className="mt-8">

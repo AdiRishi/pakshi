@@ -138,7 +138,7 @@ export function BookingForm({
         submit();
       }}
     >
-      <fieldset disabled={locked} className="grid gap-8">
+      <fieldset disabled={!hydrated || locked} className="grid gap-8">
         <Labelled name="serviceId" label="What does it need?" problem={problem("serviceId")}>
           <select
             id="serviceId"

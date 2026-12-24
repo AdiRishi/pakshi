@@ -353,7 +353,7 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
                 )}
                 {state === "here" && (
                   <>
-                    <fieldset disabled={locked} className="mt-4 min-w-0">
+                    <fieldset disabled={!hydrated || locked} className="mt-4 min-w-0">
                       {fields(questions)}
                     </fieldset>
                     {action}
@@ -365,7 +365,7 @@ export function EnquiryForm({ publishedForm, locale }: EnquiryFormProps) {
         </ol>
       ) : (
         <>
-          <fieldset disabled={locked} className="min-w-0">
+          <fieldset disabled={!hydrated || locked} className="min-w-0">
             {steps[0]?.title && (
               <h3 lang={lang} className="mb-4 text-xl font-bold tracking-tight">
                 {steps[0].title}

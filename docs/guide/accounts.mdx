@@ -154,7 +154,7 @@ export const cancelMine = createServerFn({ method: "POST" })
 ## 4. Add the page
 
 ```tsx title="src/routes/account.tsx"
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { cancelMine, openAccount } from "../account";
@@ -189,6 +189,8 @@ interface Speaks {
 
 function SignIn({ say }: Speaks) {
   const router = useRouter();
+  // On a slow phone, the form is visible before its code has loaded. What people type then is lost.
+  const ready = useHydrated();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -219,38 +221,40 @@ function SignIn({ say }: Speaks) {
 
   return (
     <form onSubmit={submit} className="mt-8 grid max-w-md gap-4">
-      <label>
-        Your email{" "}
-        <input
-          type="email"
-          required
-          autoComplete="email"
-          readOnly={sent}
-          value={email}
-          onChange={({ target }) => setEmail(target.value)}
-          className="border"
-        />
-      </label>
-      {sent && (
+      <fieldset disabled={!ready} className="contents">
         <label>
-          The code we emailed you{" "}
+          Your email{" "}
           <input
-            name="code"
+            type="email"
             required
-            inputMode="numeric"
-            autoComplete="one-time-code"
+            autoComplete="email"
+            readOnly={sent}
+            value={email}
+            onChange={({ target }) => setEmail(target.value)}
             className="border"
           />
         </label>
-      )}
-      <button disabled={busy} className="border p-2">
-        {sent ? "Sign in" : "Email me a code"}
-      </button>
-      {sent && (
-        <button type="button" onClick={() => setSent(false)} className="underline">
-          Use another address or get a new code
+        {sent && (
+          <label>
+            The code we emailed you{" "}
+            <input
+              name="code"
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className="border"
+            />
+          </label>
+        )}
+        <button disabled={busy} className="border p-2">
+          {sent ? "Sign in" : "Email me a code"}
         </button>
-      )}
+        {sent && (
+          <button type="button" onClick={() => setSent(false)} className="underline">
+            Use another address or get a new code
+          </button>
+        )}
+      </fieldset>
     </form>
   );
 }
