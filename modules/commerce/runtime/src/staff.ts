@@ -1,11 +1,14 @@
 import type { Payments } from "@pakshi/payment-service";
-import type { Database, DatabaseError } from "@pakshi/runtime";
+import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import type {
   AdjustGiftCard,
   AdjustStock,
+  Arrange,
+  DeleteCategory,
   GiftQuery,
   IssueGiftCard,
   Overview,
+  SaveCategory,
   SaveDiscount,
   SavePrice,
   SaveProduct,
@@ -25,18 +28,29 @@ import { digest, write } from "./writes.js";
 type Fields = Readonly<Record<string, string | number | null>>;
 
 export function staffOperations(database: Database["Service"], { stocked }: Payments["Service"]) {
-  const { db } = database;
+  const { db, run } = database;
   function save(
     table: string,
     input: Pick<SaveProduct, "revision" | "idempotencyKey">,
     key: Fields,
     fields: Fields,
-    requires = sql`1`,
+    {
+      requires = sql`1`,
+      placed = false,
+      also = () => [],
+    }: {
+      readonly requires?: SQL;
+      /** Whether staff arrange these. A new one goes last. */
+      readonly placed?: boolean;
+      /** Writes that belong to it. Each needs `saved` in its condition. */
+      readonly also?: (saved: SQL) => readonly Statement[];
+    } = {},
   ) {
     const list = (parts: SQL[]) => sql.join(parts, sql`,`);
     const names = (row: Fields) => Object.keys(row).map((name) => sql`${sql.identifier(name)}`);
     const values = Object.values({ ...key, ...fields }).map((value) => sql`${value}`);
     const target = sql.identifier(table);
+    const last = sql`SELECT COALESCE(MAX(position),0)+1 FROM ${target}`;
     const row = sql.join(
       Object.entries(key).map(([name, value]) => sql`${sql.identifier(name)}=${value}`),
       sql` AND `,
@@ -47,9 +61,11 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
       input,
       condition: sql`(SELECT revision FROM ${target} WHERE ${row}) IS ${input.revision} AND ${requires}`,
       statements: (revision, saved) => [
-        db.run(sql`INSERT INTO ${target} (${list(names({ ...key, ...fields }))},revision)
-          SELECT ${list(values)},${revision} WHERE ${saved}
+        db.run(sql`INSERT INTO ${target}
+            (${list(names({ ...key, ...fields }))},revision${placed ? sql`,position` : sql``})
+          SELECT ${list(values)},${revision}${placed ? sql`,(${last})` : sql``} WHERE ${saved}
           ON CONFLICT (${list(names(key))}) DO UPDATE SET ${list(updates)},revision=excluded.revision`),
+        ...also(saved),
       ],
     });
   }
@@ -64,7 +80,46 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
         description: data.description,
         active: Number(data.active),
       },
+      {
+        placed: true,
+        requires: sql`NOT EXISTS (SELECT 1 FROM json_each(${JSON.stringify(data.categories)}) AS wanted
+          WHERE wanted.value NOT IN (SELECT id FROM commerce_categories))`,
+        also: (saved) => [
+          db.run(sql`DELETE FROM commerce_product_categories
+            WHERE product_id=${data.id} AND ${saved}`),
+          db.run(sql`INSERT INTO commerce_product_categories(product_id,category_id)
+            SELECT ${data.id},value FROM json_each(${JSON.stringify(data.categories)}) WHERE ${saved}`),
+        ],
+      },
     );
+
+  const saveCategory = (data: SaveCategory) =>
+    save("commerce_categories", data, { id: data.id }, { title: data.title }, { placed: true });
+
+  const deleteCategory = ({ id, ...input }: DeleteCategory) =>
+    write(database, {
+      operation: "deleteCategory",
+      owner: id,
+      input,
+      condition: sql`EXISTS (SELECT 1 FROM commerce_categories
+        WHERE id=${id} AND revision=${input.revision})`,
+      statements: (_revision, saved) => [
+        db.run(sql`DELETE FROM commerce_product_categories WHERE category_id=${id} AND ${saved}`),
+        db.run(sql`DELETE FROM commerce_categories WHERE id=${id} AND ${saved}`),
+      ],
+    });
+
+  /** One statement, however long the list is. */
+  const arrange = ({ kind, ids }: Arrange) => {
+    const target = sql.identifier(`commerce_${kind}`);
+    return Effect.as(
+      run(
+        db.run(sql`UPDATE ${target} SET position=place.key
+          FROM json_each(${JSON.stringify(ids)}) AS place WHERE ${target}.id=place.value`),
+      ),
+      null,
+    );
+  };
 
   const saveVariant = (data: SaveVariant) =>
     save(
@@ -74,11 +129,23 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
       {
         product_id: data.productId,
         title: data.title,
+        sku: data.sku ?? null,
+        // SQLite only ignores the capitals of A to Z.
+        sku_key: data.sku?.normalize().toLowerCase() ?? null,
         active: Number(data.active),
         fulfilment: JSON.stringify(data.fulfilment),
         tax_class: data.taxClass,
       },
-      sql`EXISTS (SELECT 1 FROM commerce_products WHERE id=${data.productId})`,
+      {
+        placed: true,
+        requires: sql`EXISTS (SELECT 1 FROM commerce_products WHERE id=${data.productId})`,
+      },
+    ).pipe(
+      // Two people can choose the same code at once, so the index decides.
+      Effect.catchIf(
+        ({ constraint }) => constraint?.kind === "unique",
+        () => Effect.succeed({ status: "duplicate" } as const),
+      ),
     );
 
   const savePrice = (data: SavePrice) =>
@@ -91,7 +158,7 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
         variant_id: data.variantId,
       },
       { amount: data.amount, active: Number(data.active) },
-      sql`EXISTS (SELECT 1 FROM commerce_variants WHERE id=${data.variantId})`,
+      { requires: sql`EXISTS (SELECT 1 FROM commerce_variants WHERE id=${data.variantId})` },
     );
 
   const saveTax = (data: SaveTax) =>
@@ -213,6 +280,9 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
 
   return {
     overview,
+    arrange,
+    saveCategory,
+    deleteCategory,
     saveProduct,
     saveVariant,
     savePrice,

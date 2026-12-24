@@ -36,7 +36,7 @@ export function ReturnDialog({ order, onClose }: { order: Order; onClose: () => 
       }}
     >
       <ul className="divide-line -my-3 divide-y">
-        {goods.map(({ variantId, title, variantTitle, left }) => {
+        {goods.map(({ variantId, title, variantTitle, sku, left }) => {
           const count = Math.min(counts[variantId] ?? 0, left);
           const name = variantTitle ? `${title}, ${variantTitle}` : title;
           const set = (next: number) => setCounts({ ...counts, [variantId]: next });
@@ -45,8 +45,9 @@ export function ReturnDialog({ order, onClose }: { order: Order; onClose: () => 
               <div className="min-w-0 flex-1">
                 <p className="font-medium wrap-anywhere">{title}</p>
                 <p className="text-muted wrap-anywhere">
-                  {variantTitle && `${variantTitle}, `}
-                  {t("orders.return.left", { count: left })}
+                  {[variantTitle, sku, t("orders.return.left", { count: left })]
+                    .filter(Boolean)
+                    .join(", ")}
                 </p>
               </div>
               <fieldset className="flex items-center" aria-label={name}>

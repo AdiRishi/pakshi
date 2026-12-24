@@ -33,7 +33,7 @@ function StockTable({ overview }: { overview: Overview }) {
     }))
     .sort((left, right) => left.product.localeCompare(right.product, locale));
   const found = goods.filter(({ variant, product }) =>
-    `${product} ${variant.title}`.toLowerCase().includes(words),
+    `${product} ${variant.title} ${variant.sku ?? ""}`.toLowerCase().includes(words),
   );
   const edited = goods.find(({ variant }) => variant.id === editing);
   const count = (units: number) => units.toLocaleString(locale);
@@ -79,7 +79,9 @@ function StockTable({ overview }: { overview: Overview }) {
                         className="block w-full text-left after:absolute after:inset-0"
                       >
                         <span className="block truncate text-base font-medium">{product}</span>
-                        <span className="text-muted block truncate">{variant.title}</span>
+                        <span className="text-muted block truncate">
+                          {[variant.title, variant.sku].filter(Boolean).join(", ")}
+                        </span>
                       </button>
                       {held > 0 && (
                         <span className="text-muted sm:hidden">

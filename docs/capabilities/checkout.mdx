@@ -153,6 +153,23 @@ Only a `ready` result contains a quote. Checkout checks the cart again on accept
 
 The Commerce module owns products, variants, price lists, stock, carts, and shipping. Checkout coordinates the purchase, and Orders records what the buyer agreed to. A quote does not reserve stock. Confirming it holds the goods and gift credit [until the payment closes](/capabilities/payments#close-an-unpaid-payment).
 
+### Show the shop
+
+`site.commerce.catalogue({ market, currency })` returns everything a buyer can choose there in one call. Products, their variants and the categories come in the order that staff chose in Studio.
+
+```ts title="The products of one category"
+const shop = await site.commerce.catalogue({ market: "uk", currency: "GBP" })
+const maps = shop?.products.filter(({ categories }) => categories.includes("maps"))
+```
+
+A product has a `title`, a `description`, the IDs of its `categories` and at least one variant. A variant has its own `id`, which a cart line names, a `unitPrice`, a tax class and `available`. That is `null` for something that can't run out, such as a recording. Variants without a price in this market are left out, and so are products without any variant to buy. `shop.categories` holds the ID and title of each category with something on sale.
+
+Categories are a flat list, and a product can be in several. A shop that needs headings above them can group them in its own code.
+
+### Stock codes
+
+A variant can have the shop's own code, or SKU. No other variant can have the same one, whatever the capitals. Staff find it with the search under **Products**, **Stock** and **Orders**, and see it when they pack. Each order line keeps the `sku` as it was at the sale.
+
 ### Put goods back in stock
 
 Staff cancel an order for two maps before it leaves, or a full refund cancels it. Both maps go back into the stock count a moment later. If the buyer already has the maps, staff record which ones came back, and only those count.

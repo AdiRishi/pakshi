@@ -46,6 +46,8 @@ export const OrderLine = Schema.Struct({
   title: name,
   productId: Schema.optionalKey(name),
   variantTitle: Schema.optionalKey(name),
+  /** The shop's own code for what was sold, as it was at the sale. */
+  sku: Schema.optionalKey(name),
   unitPrice: positive,
   discount: Schema.Natural,
   discountLabel: Schema.NullOr(name),

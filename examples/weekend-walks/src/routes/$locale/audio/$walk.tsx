@@ -8,7 +8,7 @@ import { ListeningTrail } from "../../../components/listening-trail";
 import { SiteHeader } from "../../../components/site-header";
 import { WalkOffers } from "../../../components/walk-offers";
 import { getListening } from "../../../listening";
-import { getCatalogue } from "../../../shop";
+import { getCatalogue, itemsIn } from "../../../shop";
 
 export const Route = createFileRoute("/$locale/audio/$walk")({
   loader: async ({ context: { locale }, params: { walk } }) => {
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/$locale/audio/$walk")({
       getCatalogue(),
     ]);
     const { product } = audioWalks[walk];
-    const item = catalogue?.items.find(({ variantId }) => variantId === product);
+    const item = itemsIn(catalogue).find(({ id }) => id === product);
     return { locale, walk, listening, item };
   },
   head: ({ loaderData }) => {

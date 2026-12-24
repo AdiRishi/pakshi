@@ -31,6 +31,7 @@ const matches = (text: string) => sql`(${contains(sql`${orders.orderId}`, text)}
   OR EXISTS (SELECT 1 FROM json_each(terms, '$.lines') line
     WHERE ${contains(sql`json_extract(line.value, '$.title')`, text)}
       OR ${contains(sql`json_extract(line.value, '$.variantTitle')`, text)}
+      OR ${contains(sql`json_extract(line.value, '$.sku')`, text)}
       OR ${contains(sql`json_extract(line.value, '$.variantId')`, text)}))`;
 
 export function openStaff(
