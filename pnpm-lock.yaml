@@ -3415,6 +3415,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
       zod:
         specifier: 'catalog:'
         version: 4.6.6
