@@ -3616,6 +3616,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/payments':
+        specifier: workspace:*
+        version: link:../../modules/payments/site
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client

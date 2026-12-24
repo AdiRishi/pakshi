@@ -1,3 +1,4 @@
+import { checkout, libraryPass } from "@pakshi/payments";
 import type { RefundInput } from "@pakshi/payments-runtime";
 import type { JsonObject, SiteCall } from "@repo/protocol";
 import { waitOnExecutionContext } from "cloudflare:test";
@@ -375,6 +376,38 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
     "SELECT name FROM sqlite_schema WHERE name LIKE 'commerce%' OR name LIKE 'orders%'",
   ).all();
   expect(results).toEqual([]);
+});
+
+it("sells a new pass when the visitor has no agreement to extend", async () => {
+  const payments = checkout({
+    tax: { mode: "inclusive", rates: { standard: 2000 } },
+    offers: {
+      monthly: {
+        title: "All walks",
+        amount: 1500,
+        currency: "GBP",
+        taxClass: "standard",
+        fulfilment: libraryPass("library", 1, ["marsh"]),
+      },
+    },
+  });
+  const { site, login } = await shop({
+    CONFIG: {
+      auth: { id: "auth" },
+      access: { id: "access" },
+      subscriptions: { id: "subscriptions" },
+      payments,
+    },
+  });
+  const cookie = await login("walker@example.com");
+  const subscriber = await site.authUser(cookie);
+  assert(subscriber);
+  const [pass] = await site.shop("subscriptions", null, { cookie });
+  const agreementId = pass?.agreementId;
+  const purchase = await payments
+    .client(site.connection("payments", { cookie }))
+    .start({ offer: "monthly", subscriber, agreementId, idempotencyKey: "first" });
+  expect(purchase.status).toBe("ready");
 });
 
 it("only lets the subscriber close renewals and retains their paid period", async () => {

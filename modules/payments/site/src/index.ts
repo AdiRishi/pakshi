@@ -28,17 +28,19 @@ interface Subscriber {
   /** The signed-in visitor who holds the pass. Use `await site.auth.requireUser()`. */
   readonly subscriber: Account;
   /** The first checkout ID of the pass to extend. Leave it out to sell a new pass. */
-  readonly agreementId?: string;
+  readonly agreementId?: string | undefined;
 }
+
+type Buyer<Kind extends Offer["fulfilment"]["kind"]> = Kind extends "access"
+  ? Recipient
+  : Kind extends "pass"
+    ? Subscriber
+    : { readonly recipient?: never; readonly subscriber?: never };
 
 type Selection<Catalogue extends Offers> = {
   [K in keyof Catalogue & string]: {
     readonly offer: K;
-  } & (Catalogue[K]["fulfilment"]["kind"] extends "access"
-    ? Recipient
-    : Catalogue[K]["fulfilment"]["kind"] extends "pass"
-      ? Subscriber
-      : {});
+  } & Buyer<Catalogue[K]["fulfilment"]["kind"]>;
 }[keyof Catalogue & string];
 
 export type Purchase<Catalogue extends Offers> = Pick<Start, "idempotencyKey" | "presentation"> &
@@ -67,7 +69,13 @@ export interface CheckoutSettings<
   Catalogue extends Offers<keyof TaxRates & string>,
   TaxRates extends Rates,
 > {
-  /** Things the site sells at a price fixed in code. Sell anything with stock through Commerce. */
+  /**
+   * Things the site sells at a price fixed in code. Sell anything with stock through Commerce.
+   *
+   * If you define them outside this call, end them with `as const`. Don't annotate them with a type
+   * such as `Record<string, Offer>`. That hides which offer needs a `recipient`, so the compiler
+   * stops checking it.
+   */
   readonly offers?: Catalogue;
   /** The tax on offers. Commerce keeps its own rates. */
   readonly tax?: {
@@ -80,6 +88,12 @@ export interface CheckoutSettings<
   readonly presentation?: PaymentsConfig["presentation"];
 }
 
+/**
+ * Takes payment for offers defined here and for baskets from Commerce.
+ *
+ * Offers need `tax`. Without it, the compiler reports that a `taxClass` is not assignable to
+ * `never`. A site without offers sells through `prepare` and `confirm`, and `start` accepts nothing.
+ */
 export function checkout<
   const Catalogue extends Offers<keyof TaxRates & string> = {},
   const TaxRates extends Rates = {},
@@ -98,14 +112,16 @@ export function checkout<
     client(connection: Connection) {
       return {
         start(input: Purchase<Catalogue>) {
+          const people: Partial<Recipient & Subscriber> = input;
+          const { recipient, subscriber, agreementId } = people;
           const { offer, idempotencyKey, presentation: choice } = input;
           return connection.invoke<CheckoutOperations["start"]["result"]>("start", {
             offer,
             idempotencyKey,
             ...(choice && { presentation: choice }),
-            ...("recipient" in input && { recipient: input.recipient.id }),
-            ...("subscriber" in input && { subscriber: input.subscriber.id }),
-            ...("agreementId" in input && { agreementId: input.agreementId }),
+            ...(recipient && { recipient: recipient.id }),
+            ...(subscriber && { subscriber: subscriber.id }),
+            ...(agreementId !== undefined && { agreementId }),
           });
         },
         status(checkoutId: string) {

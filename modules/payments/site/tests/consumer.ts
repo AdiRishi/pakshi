@@ -1,4 +1,11 @@
-import { checkout, collectAt, libraryPass, personalAccess } from "@pakshi/payments";
+import {
+  checkout,
+  collectAt,
+  libraryPass,
+  personalAccess,
+  type Offer,
+  type OfferTax,
+} from "@pakshi/payments";
 import { defineSite } from "pakshi";
 import { createClient, issueGuest, type RuntimeBinding } from "pakshi/server";
 
@@ -43,6 +50,44 @@ export async function buy(binding: RuntimeBinding, visitor: { id: string }, key:
   return shop.recover({ idempotencyKey: key });
 }
 
+type Shop = ReturnType<typeof createClient<typeof config>>["shop"];
+
+/** A shared handler can't sell the map to a recipient, because the Runtime would refuse it. */
+export async function sellEither(shop: Shop, offer: "audio" | "map", recipient: { id: string }) {
+  // @ts-expect-error Only the recording takes a recipient.
+  await shop.start({ offer, recipient, idempotencyKey: "either" });
+  return offer === "audio"
+    ? shop.start({ offer, recipient, idempotencyKey: "audio" })
+    : shop.start({ offer, idempotencyKey: "map" });
+}
+
+/** An annotation hides which offer needs whom, so only the correct call can be checked. */
+export async function annotated(
+  binding: RuntimeBinding,
+  offers: Record<string, Offer>,
+  tax: OfferTax,
+  visitor: { id: string },
+) {
+  const { shop } = createClient(
+    defineSite({ modules: { shop: checkout({ offers, tax }) } }),
+    binding,
+  );
+  return shop.start({ offer: "audio", recipient: visitor, idempotencyKey: "annotated" });
+}
+
+export async function renew(
+  shop: Shop,
+  subscriber: { id: string },
+  pass?: { agreementId: string },
+) {
+  return shop.start({
+    offer: "pass",
+    subscriber,
+    agreementId: pass?.agreementId,
+    idempotencyKey: "renewal",
+  });
+}
+
 export async function offers(binding: RuntimeBinding, key: string) {
   const site = createClient(config, binding, { guest: await issueGuest(binding) });
   await site.shop.start({ offer: "map", idempotencyKey: key });
@@ -77,7 +122,7 @@ export const untaxed = checkout({
   offers: { map: { ...map, taxClass: "standard" } },
 });
 
-export async function basket(binding: RuntimeBinding<typeof config>, key: string) {
+export async function basket(binding: RuntimeBinding, key: string) {
   const site = createClient(defineSite({ modules: { shop: products } }), binding);
   const plan = await site.shop.prepare({ cartId: key });
   // @ts-expect-error This site sells only from its Commerce catalogue.
