@@ -476,6 +476,25 @@ it.each(["emailed code", "password"])(
   },
 );
 
+it.each(["emailed code", "password"])(
+  "asks for the second factor when enrolment finishes during sign-in with the %s",
+  async (method) => {
+    const visitor = browser();
+    await visitor.signIn();
+    await visitor.setPassword();
+    await visitor.signInWithPassword();
+    const other = browser({}, "203.0.113.9");
+    const code = await other.requestCode();
+    beforeQuery(sessionWrite, async () => {
+      await visitor.enroll({ password });
+    });
+    const response =
+      method === "password" ? await other.signInWithPassword() : await other.signInWithCode(code);
+    expect(await response.json()).toMatchObject({ twoFactorRedirect: true });
+    expect(await other.currentUser()).toBeNull();
+  },
+);
+
 it("spends a backup code once and retires the old codes when they are replaced", async () => {
   const visitor = browser();
   const user = await visitor.signIn();

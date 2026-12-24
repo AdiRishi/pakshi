@@ -104,6 +104,17 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           handler: createAuthMiddleware({ use: [freshSessionMiddleware] }, async () => {}),
         },
       ],
+      after: [
+        {
+          // Enrolment can finish after Better Auth read the user and before it saved the session.
+          matcher: isSignIn,
+          handler: createAuthMiddleware(async ({ context }) => {
+            const { newSession, internalAdapter } = context;
+            const user = newSession && (await internalAdapter.findUserById(newSession.user.id));
+            if (user) context.setNewSession({ ...newSession, user });
+          }),
+        },
+      ],
     },
   } satisfies BetterAuthPlugin;
 }
