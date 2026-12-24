@@ -14,8 +14,10 @@
     "@repo/cloud-client": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/domains": "workspace:*",
+    "@repo/hostnames": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",
+    "@repo/recovery-kit": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"

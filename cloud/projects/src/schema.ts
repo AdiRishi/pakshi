@@ -18,6 +18,11 @@ export async function initializeProjects(db: D1Database) {
       revision INTEGER NOT NULL DEFAULT 1
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS cloud_owner ON cloud_project(organization)",
+    `CREATE TABLE IF NOT EXISTS cloud_domain (
+      hostname TEXT PRIMARY KEY,
+      project TEXT NOT NULL REFERENCES cloud_project(project)
+    ) STRICT`,
+    "CREATE INDEX IF NOT EXISTS cloud_project_domains ON cloud_domain(project)",
     `CREATE TABLE IF NOT EXISTS cloud_grant (
       project TEXT NOT NULL REFERENCES cloud_project(project),
       organization TEXT NOT NULL,

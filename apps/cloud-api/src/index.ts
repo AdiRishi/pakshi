@@ -1,3 +1,4 @@
+import { deploymentHeader } from "@repo/cloud-contract";
 import {
   authorizeProject,
   cliStaff,
@@ -7,19 +8,16 @@ import {
 } from "@repo/cloud-staff";
 import {
   customHostnameSchema,
-  domainChangeSchema,
   isWorkerOf,
   projectAt,
   projectSchema,
   projectSecret,
-  readDomain,
   readRoute,
   releaseKey,
-  servedDomains,
-  setDomain,
   siteHostname,
 } from "@repo/domains";
 import { isModuleOperation, requestGrants } from "@repo/permissions";
+import { customDomains } from "@repo/projects";
 import { siteCaller, type SiteNamespace, type SiteWorker } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
 import { authorize, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
@@ -176,26 +174,6 @@ async function staff(
 const forbidden = () => new Response("Forbidden", { status: 403 });
 const notFound = () => new Response("Not found", { status: 404 });
 
-const domainConflict = () =>
-  new Response("Domain is unavailable or its assignment changed", { status: 409 });
-
-async function domain(request: Request, bucket: R2Bucket, project: string, hostname: string) {
-  if (!(await readRoute(bucket, project)))
-    return new Response("Publish the project before connecting a domain", { status: 409 });
-  if (request.method === "GET") {
-    const claim = await readDomain(bucket, hostname);
-    if (!claim) return Response.json(null);
-    if (claim.state === "detached")
-      return Response.json({ state: claim.state, generation: claim.generation });
-    return claim.project === project ? Response.json(claim) : domainConflict();
-  }
-  const change = domainChangeSchema.safeParse(await request.json().catch(() => null));
-  if (!change.success || change.data.hostname !== hostname)
-    return new Response("Invalid domain change", { status: 400 });
-  const claim = await setDomain(bucket, project, change.data);
-  return claim ? Response.json(claim) : domainConflict();
-}
-
 /** What a deployment asks a Runtime. The rest of its API reads and changes the site's data. */
 const deploymentPaths = new Set([
   "/initialize",
@@ -225,13 +203,32 @@ async function reachRuntime(request: Request, env: Bindings, project: string, re
 
 const deployments = (env: Bindings, project: string) => `${env.STAFF_ORIGIN}/${project}`;
 
-/** Passes a build or a rollback on to the release service, which answers with each step. */
-async function deploy(request: Request, env: Bindings) {
-  const { pathname } = new URL(request.url);
-  const [, project] = /^\/cloud\/projects\/([^/]+)\/deployments$/u.exec(pathname) ?? [];
-  if (project === undefined || request.method !== "POST") return;
-  await authorizeProject(request, env, project, "publish");
-  return env.DEPLOYMENTS.fetch(deployments(env, project), { method: "POST", body: request.body });
+/** What the release service does for a project, each with the permission that it takes. */
+const services = [
+  [/^POST deployments$/u, "publish"],
+  [/^GET (?:inspection|domains)$/u, "diagnose"],
+  [/^POST domains$/u, "manage"],
+  [/^(?:GET backup\/(?:tables|files|file)|POST backup\/database)$/u, "manage"],
+] as const;
+
+/** Passes a request on to the release service, which holds the access to Cloudflare. */
+async function forward(request: Request, env: Bindings) {
+  const { method, body } = request;
+  const { pathname, search } = new URL(request.url);
+  const [, project, path] = /^\/cloud\/projects\/([^/]+)\/(.+)$/u.exec(pathname) ?? [];
+  const scope = services.find(([pattern]) => pattern.test(`${method} ${path}`))?.[1];
+  if (project === undefined || !scope) return;
+  // The operator can let go of a domain when nobody of the project is left to do it.
+  if (path !== "domains" || !isOperator(request, env.OPERATOR_TOKEN))
+    await authorizeProject(request, env, project, scope);
+  const url = `${deployments(env, project)}/${path}${search}`;
+  const response = await env.DEPLOYMENTS.fetch(url, { method, body });
+  if (path !== "backup/database") return response;
+  // The CLI has the live build already, and this tells it whether the data is from the same one.
+  const route = await readRoute(env.RELEASES, project);
+  const answer = new Response(response.body, response);
+  answer.headers.set(deploymentHeader, String(route?.deployment));
+  return answer;
 }
 
 /** What a developer reads of the live site, each with a permission of its own. */
@@ -252,7 +249,12 @@ async function readLive(request: Request, env: Bindings) {
   if (detail === "build") {
     const build = await env.RELEASES.get(releaseKey(project, "builds/" + route.buildId));
     if (!build) throw new Error(`The live build of ${project} is missing.`);
-    return new Response(build.body, { headers: { "Content-Type": "application/octet-stream" } });
+    return new Response(build.body, {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        [deploymentHeader]: String(route.deployment),
+      },
+    });
   }
   // Without a member's session, the messages name what to change in the deployment.
   const health = new Request("https://staff/api/jobs/health", {
@@ -288,13 +290,22 @@ async function operate(
     const route = await readRoute(bucket, project);
     return Response.json({ hostname: siteHostname(env.SITE_ADDRESS, project), route });
   }
-  if (operation === "domains" && !rest.length && method === "GET")
-    return Response.json(await servedDomains(bucket, project));
-  if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
-    const hostname = customHostnameSchema.safeParse(rest[0]);
-    if (!hostname.success) return new Response("Invalid custom hostname", { status: 400 });
-    if (projectAt(env.SITE_ADDRESS, hostname.data)) return domainConflict();
-    return domain(request, bucket, project, hostname.data);
+  if (operation === "domains") {
+    const domains = customDomains(env.STAFF_DB, bucket);
+    if (!rest.length && method === "GET") return Response.json(await domains.list(project));
+    const hostname = customHostnameSchema.safeParse(rest.join("/"));
+    if (!hostname.success || projectAt(env.SITE_ADDRESS, hostname.data))
+      return new Response("This is not a customer's own domain.", { status: 400 });
+    if (method === "PUT")
+      return (await domains.claim(project, hostname.data))
+        ? new Response(null, { status: 204 })
+        : new Response(`Another project has ${hostname.data}. Detach it there first.`, {
+            status: 409,
+          });
+    if (method === "DELETE") {
+      await domains.release(project, hostname.data);
+      return new Response(null, { status: 204 });
+    }
   }
   if (operation === "runtimes" && rest.length > 1 && method === "POST")
     return reachRuntime(request, env, project, rest);
@@ -332,7 +343,9 @@ async function handle(request: Request, env: Bindings) {
       return new Response(env.VERSION.id);
     }
     const response = await accounts(request, env, operator, (name) => readSiteAccess(env, name));
-    return response ?? (await readLive(request, env)) ?? (await deploy(request, env)) ?? notFound();
+    return (
+      response ?? (await readLive(request, env)) ?? (await forward(request, env)) ?? notFound()
+    );
   }
   if (resource !== "projects" || !projectSchema.safeParse(project).success) return notFound();
   if (rest[0] === "staff") {

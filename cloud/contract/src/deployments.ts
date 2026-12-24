@@ -17,13 +17,8 @@ export const releaseCommandSchema = z.discriminatedUnion("command", [
 ]);
 export type ReleaseCommand = z.infer<typeof releaseCommandSchema>;
 
-/** Each line of the answer. The last one has the result or the error. */
-export const releaseLineSchema = z.union([
-  z.strictObject({ progress: z.string() }),
-  z.strictObject({ result: z.looseObject({ deployment: z.int(), staff: z.url() }) }),
-  z.strictObject({ error: z.string() }),
-]);
-export type ReleaseLine = z.infer<typeof releaseLineSchema>;
+/** What a deployment ends with. */
+export const releaseSchema = z.looseObject({ deployment: z.int(), staff: z.url() });
 
 /** The last deployment of a project, for someone who isn't connected to it. */
 export const deploymentSchema = z.strictObject({

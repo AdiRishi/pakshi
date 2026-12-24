@@ -8,11 +8,11 @@ This guide is for the operator, who installs Pakshi Cloud from a trusted checkou
 
 - A Cloudflare account with Workers for Platforms. Use one for Pakshi Cloud alone.
 - A domain that serves nothing else, as a zone in that account.
-- An Alchemy profile or a `CLOUDFLARE_API_TOKEN` for the account. The token needs permission to edit Workers, D1, R2, Queues, DNS records, Worker routes the Secrets Store and Containers.
-- A second token, which the installation keeps. Pakshi Cloud deploys every project with it, so it must not expire. This link opens Cloudflare's form with its permissions chosen. It can edit Workers, D1, R2 and Queues, and nothing else.
+- An Alchemy profile or a `CLOUDFLARE_API_TOKEN` for the account. The token needs permission to edit Workers, D1, R2, Queues, DNS records, Worker routes, certificates, the Secrets Store and Containers.
+- A second token, which the installation keeps. Pakshi Cloud deploys every project with it, so it must not expire. This link opens Cloudflare's form with its permissions chosen. It can edit Workers, D1, R2 and Queues. For customers' domains, it can also read zones and edit certificates, which include Cloudflare's custom hostnames. In the form, limit those two to the installation's zone.
 
   ```txt
-  https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%5D&name=Pakshi%20Cloud%20projects
+  https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22ssl_and_certificates%22%2C%22type%22%3A%22edit%22%7D%5D&name=Pakshi%20Cloud%20projects
   ```
 
 Set the account, the pattern for the addresses of projects, and the second token. Then run the installation from the root of the repository.
@@ -89,69 +89,34 @@ pnpm operator reset-password lee@example.com
 
 Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends everything that the old password opened. The person keeps their roles.
 
-## Connect a production domain
+## Detach a customer's domain
 
-Run these commands after the first deployment of the project.
+A project's admins connect and detach its domains themselves. If none of them is left, do it for them. Check first that the person who asks controls the domain.
 
-Choose a new subdomain such as `walks.example.com`. The project's own address keeps working. Use credentials that can read Workers, zones, Worker routes and DNS records, and manage the selected type of domain.
+```sh
+pnpm operator domain walks detach www.club.example
+```
 
-### Start an attachment
+If that's the main address of the site, choose the project's own address first, such as `pnpm operator domain walks main walks.sites.example`.
 
-Pick one of these configurations.
+## Uninstall
 
-- For an unused subdomain in the host's Cloudflare account, set `ZONE_ID` to its active zone. Check for conflicting DNS records, wildcard records, or Worker routes before you start.
+This deletes every project for good. Tell the customers first, and [back up](../../docs/operations/recovery.mdx) what somebody still needs. `<installation>` stands for the `name` that the installation printed, such as `cloud-768727`.
 
-  ```sh
-  pnpm operator domain walks attach walks.example.com --zone-id "$ZONE_ID"
-  ```
-
-- For an external domain, use a dedicated Cloudflare for SaaS zone in the host account. Set `SAAS_ZONE_ID` to the provider zone ID. Set `CNAME_TARGET` to the proxied hostname for its active fallback origin. The zone must already have a `*/*` route to this installation's dispatcher. The operator checks the origin and route and leaves both unchanged.
-
-  ```sh
-  pnpm operator domain walks attach walks.example.com --zone-id "$SAAS_ZONE_ID" --cname "$CNAME_TARGET"
-  ```
-
-### Prove ownership and activate
-
-1. Publish the TXT record in the `ownership-required` response at the customer's DNS provider. Use the exact name and value.
-2. Run `verify` to check the TXT record and request the Cloudflare binding.
+1. **Take off the protection.** In `infra/src/cloud.ts`, change `Alchemy.RemovalPolicy.protect(isShared)` to `Alchemy.RemovalPolicy.destroy()`, and run `pnpm run deploy`. Until then, Alchemy refuses to delete what the projects can't lose.
+2. **Empty the two shared buckets** in the Cloudflare dashboard. The installation printed their names as `releases` and `workflowCode`. Cloudflare doesn't delete a bucket that has files.
+3. **Delete the customers' domains.** In the dashboard, open the installation's zone, then **SSL/TLS** and **Custom Hostnames**, and delete each one. Alchemy doesn't know about them.
+4. **Delete the installation:**
 
    ```sh
-   pnpm operator domain walks verify walks.example.com
+   pnpm --filter @repo/cloud-infra exec alchemy destroy --stage prod
    ```
 
-3. For SaaS, publish the CNAME and any additional TXT records in the response. Keep the ownership record in place.
-4. Repeat `verify` until it reports `active`. Only `verify` activates routing. To check DNS and certificate status without activating, run `pnpm operator domain walks status walks.example.com`.
+5. **Delete what belongs to the projects.** Alchemy doesn't know about that either. In the dashboard, delete the queues, D1 databases and R2 buckets whose names start with `<installation>-`. Empty each bucket first. Do this after step 4, because Cloudflare keeps a queue while a Runtime uses it.
+6. **Delete the container's images,** all of `pakshi-releaseservice-…` with the commands for [old images](#look-into-a-deployment).
+7. **Delete the second token,** `PROJECTS_API_TOKEN`, and `~/.pakshi/cloud` on every operator's computer.
+8. **Delete Alchemy's store,** the Worker `alchemy-state-store` in your account, but only if nothing else uses it. It holds the records of everything that anybody has deployed to this account with Alchemy's store.
 
-To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias redirects every request to the verified primary.
-
-Give the operator permission to query and write the project's D1 database. It records the active primary there as one of the site's addresses. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
-
-### Disconnect or move a hostname
-
-Disconnect aliases before you disconnect their primary.
-
-```sh
-pnpm operator domain walks detach walks.example.com
-```
-
-Detach revokes site sign-in and routing before removing the Cloudflare binding. If removal fails, repeat the command on the same machine. Remove any DNS records you created for that attachment. A new attachment requires a new TXT value, even for a hostname the project previously used.
-
-**Keep the hostname for seven days after you detach it.** Don't let its registration lapse and don't give it to anyone else before then. A visitor's sign-in lasts that long, and their browser still sends it to the old hostname. A new owner could use it on your main address.
-
-Keep `~/.pakshi/operator/<installation>/operator.sqlite`. It stores each ownership challenge and provider ID. If Cloudflare created a binding but the operator lost the response before saving the ID, inspect the binding in Cloudflare. The operator refuses to adopt or delete an unrecorded binding.
-
-The dispatcher reads one R2 registry per installation on each custom hostname request. Concurrent edits use conditional writes. If a claim changes during an operation, check its status before retrying. Keep edits on the same operator machine.
-
-A visitor's browser keeps its cookies, service workers and cached pages when a hostname moves to another project, as it does on any host. Review them before you reassign a hostname.
-
-## Inspect or back up a project
-
-To check a form submission, append its receipt to the first command. Schedule backups for a quiet period because the export can block D1 queries.
-
-```sh
-pnpm operator inspect walks
-pnpm operator backup walks "$ARCHIVE"
-```
-
-Use `pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"` in a site checkout to verify a trusted backup. The [recovery guide](../../docs/operations/recovery.mdx) covers private storage, evidence tables and the limits of a local restore.
+   ```sh
+   pnpm --filter @repo/cloud-infra exec alchemy state teardown
+   ```

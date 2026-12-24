@@ -1,7 +1,7 @@
-import { getDomain, getSubdomain } from "tldts";
+import { getDomain } from "tldts";
 import { z } from "zod";
 
-const domainSchema = z
+export const domainSchema = z
   .string()
   .regex(/^[a-zA-Z0-9.-]+$/)
   .transform((value) => value.toLowerCase().replace(/\.$/, ""))
@@ -12,28 +12,11 @@ const domainSchema = z
       !/\.\d+$/.test(host) &&
       !/(^|\.)(workers|pages)\.dev$/.test(host) &&
       Boolean(getDomain(host, { allowPrivateDomains: true, extractHostname: false })),
-    "Use a custom domain such as example.com.",
   );
 
-export const hostnameSchema = domainSchema.refine(
-  (host) => Boolean(getSubdomain(host, { allowPrivateDomains: true, extractHostname: false })),
-  "Use a custom subdomain such as www.example.com.",
-);
-
-/** Accepts a root domain, which a Workers custom domain supports. */
+/** Accepts a root domain and any name below one. */
 export function normalizeDomain(raw: string) {
   const { data, success } = domainSchema.safeParse(raw);
   if (!success) throw new Error("Use a custom domain such as example.com or www.example.com.");
   return data;
-}
-
-export function normalizeHostname(raw: string) {
-  return hostnameSchema.parse(raw);
-}
-
-export function ownershipRecord(hostname: string, generation: string) {
-  return {
-    name: `_pakshi.${normalizeHostname(hostname)}`,
-    value: `pakshi=${z.uuid().parse(generation)}`,
-  };
 }

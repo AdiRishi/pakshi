@@ -1,19 +1,5 @@
-import {
-  type Current,
-  type DomainStatus,
-  currentSchema,
-  domainStatusSchema,
-} from "@repo/cloud-contract";
-import {
-  customHostnameSchema,
-  domainClaimSchema,
-  projectSchema,
-  routeSchema,
-  type DomainChange,
-  type DomainClaim,
-  type Pair,
-  type Route,
-} from "@repo/domains";
+import { type Current, currentSchema } from "@repo/cloud-contract";
+import { projectSchema, routeSchema, type Pair, type Route } from "@repo/domains";
 import { z } from "zod";
 
 import { controlBase, ControlError } from "./http.ts";
@@ -60,22 +46,17 @@ export function createControl(
       const response = await request(project, "");
       return currentSchema.parse(await response.json());
     },
-    async readDomain(project: string, hostname: string): Promise<DomainStatus> {
-      const response = await request(project, `/domains/${customHostnameSchema.parse(hostname)}`);
-      return domainStatusSchema.parse(await response.json());
-    },
-    async setDomain(project: string, change: DomainChange): Promise<DomainClaim> {
-      const response = await request(
-        project,
-        `/domains/${customHostnameSchema.parse(change.hostname)}`,
-        { method: "PUT", body: JSON.stringify(change) },
-      );
-      return domainClaimSchema.parse(await response.json());
-    },
-    /** The custom domains that serve this project's pages. */
+    /** The domains that this project's customer has connected. */
     async domains(project: string) {
       const response = await request(project, "/domains");
       return z.array(z.string()).parse(await response.json());
+    },
+    /** Reserves a domain for the project, and sends its visitors there. */
+    async claimDomain(project: string, hostname: string) {
+      await request(project, "/domains/" + hostname, { method: "PUT" });
+    },
+    async releaseDomain(project: string, hostname: string) {
+      await request(project, "/domains/" + hostname, { method: "DELETE" });
     },
     /** Sends one of the deployment's requests to a Runtime, which may have no visitors yet. */
     runtime(project: string, { name, path }: { name: string; path: string }, init: RequestInit) {

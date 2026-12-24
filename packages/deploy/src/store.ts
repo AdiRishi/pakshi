@@ -174,6 +174,12 @@ export class Replaced extends Data.TaggedError("Replaced") {
     "Another pakshi command took over this site while this one was paused. Check what is live with `pakshi inspect` before you run this one again.";
 }
 
+/** Only the settings that a site's last deployment had. This takes no lease. */
+export async function readSettings(query: Query, { open }: Pick<Sealing, "open">) {
+  const [saved] = settings(await query("SELECT value FROM settings WHERE id = 1"));
+  return saved && decodeSettings(await open(saved.value));
+}
+
 /** `hold` fails once another deployment has taken the lease, so a slow one can't overwrite it. */
 function deploymentHistory(query: Query, hold: () => Promise<void>, { seal, open }: Sealing) {
   return {
@@ -182,10 +188,7 @@ function deploymentHistory(query: Query, hold: () => Promise<void>, { seal, open
         await query(`SELECT deployment, build_id AS buildId, revision, config, status, rollback
         FROM releases ORDER BY deployment`),
       ),
-    settings: async () => {
-      const [saved] = settings(await query("SELECT value FROM settings WHERE id = 1"));
-      return saved && decodeSettings(await open(saved.value));
-    },
+    settings: () => readSettings(query, { open }),
     async start(
       { deployment, buildId, revision, rollback }: ReleaseSwitch & Pick<Release, "rollback">,
       config: string,

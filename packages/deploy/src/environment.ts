@@ -15,6 +15,7 @@ import { attempt } from "./attempt.ts";
 import type { Host } from "./host.ts";
 import type { Output } from "./session.ts";
 import type { OperatorSettings, OwnSettings } from "./settings.ts";
+import { storageNames } from "./storage.ts";
 
 export interface EnvironmentRelease {
   readonly name: string;
@@ -67,10 +68,11 @@ export async function writeFiles(directory: string, files: readonly BuildFile[])
 
 /** The database and the bucket outlive the modules that use them. */
 export const storage = Effect.fnUntraced(function* (name: string, options = {}) {
+  const names = storageNames(name);
   return {
-    data: yield* Cloudflare.D1.Database("Data", { name: name + "-data" }),
+    data: yield* Cloudflare.D1.Database("Data", { name: names.database }),
     files: yield* Cloudflare.R2.Bucket("Files", {
-      name: name + "-files",
+      name: names.files,
       publicAccess: false,
       ...options,
     }),

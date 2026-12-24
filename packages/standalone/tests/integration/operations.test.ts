@@ -14,6 +14,7 @@ import {
   writeVault,
 } from "@repo/cloudflare-account";
 import {
+  addresses,
   attachHostname,
   chooseMainHostname,
   detachHostname,
@@ -79,7 +80,7 @@ await test("links use the main hostname, also after a deployment", async (contex
   writeAddress();
   await publish(seal("calendar", { modules: [address] }));
   assert.throws(() => attachHostname(change("walks.workers.dev"), open), /custom domain/u);
-  answer(context, ["walks.example", "www.walks.example"]);
+  answer(context, site, ["walks.example", "www.walks.example"]);
   await attachHostname(change("Walks.Example"), open);
   await attachHostname(change("www.walks.example"), open);
   assert.equal((await publish(seal("map", { modules: [address] }))).main, "https://walks.example");
@@ -92,8 +93,25 @@ await test("links use the main hostname, also after a deployment", async (contex
   await assert.rejects(chooseMainHostname(change("walks.example"), open), /Attach walks\.example/u);
 });
 
+await test("a hostname that still shows another site can't become the main one", async (context) => {
+  const { publish, open, site } = await account(context);
+  await publish(seal("calendar", { modules: [forms()] }));
+  const hostname = "walks.example";
+  await (await open(target)).hostnames.attach(hostname);
+  const send = globalThis.fetch;
+  context.mock.method(globalThis, "fetch", (async (input, init) =>
+    new URL(input instanceof Request ? input.url : input).hostname === hostname
+      ? new Response("<h1>Our old site</h1>")
+      : send(input, init)) satisfies typeof fetch);
+  await assert.rejects(
+    chooseMainHostname({ ...target, hostname }, open),
+    /does not show this site yet/u,
+  );
+  assert.deepEqual(await addresses(target, open), { main: site, others: ["https://" + hostname] });
+});
+
 await test("nothing asks for a new hostname before its name servers know it", async (context) => {
-  const { publish, open } = await account(context);
+  const { publish, open, site } = await account(context);
   await publish(seal("calendar", { modules: [forms()] }));
   let known = false;
   const early: string[] = [];
@@ -102,7 +120,7 @@ await test("nothing asks for a new hostname before its name servers know it", as
     const { hostname } = new URL(input instanceof Request ? input.url : input);
     if (hostname !== "walks.example") return send(input, init);
     if (!known) early.push(hostname);
-    return new Response("ready");
+    return send(site + "/api/ready", init);
   }) satisfies typeof fetch);
   let asked = 0;
   const slow = async (site: typeof target) => {
@@ -113,6 +131,24 @@ await test("nothing asks for a new hostname before its name servers know it", as
   const { main } = await attachHostname({ ...target, hostname: "walks.example" }, slow);
   assert.equal(main, "https://walks.example");
   assert.deepEqual(early, []);
+});
+
+await test("a hostname that waits for its owner's DNS records shows them and changes nothing", async (context) => {
+  const { publish, open, site } = await account(context);
+  await publish(seal("calendar", { modules: [forms()] }));
+  const hostname = "www.club.example";
+  const records = [{ type: "CNAME", name: hostname, value: "walks.sites.example" }] as const;
+  const waiting = async (at: typeof target) => {
+    const host = await open(at);
+    const attach = async () => ({ records, waiting: true });
+    return { ...host, hostnames: { ...host.hostnames, attach } };
+  };
+  assert.deepEqual(await attachHostname({ ...target, hostname }, waiting), {
+    main: site,
+    others: [],
+    pending: hostname,
+    records,
+  });
 });
 
 await test("status tells the operator what the live site needs", async (context) => {

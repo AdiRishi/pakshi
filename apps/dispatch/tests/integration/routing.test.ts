@@ -1,4 +1,4 @@
-import { routeKey, setDomain, workerName, type Route } from "@repo/domains";
+import { publishDomain, routeKey, workerName, type Route } from "@repo/domains";
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, it } from "vitest";
 
@@ -93,43 +93,11 @@ it("tells an address without a site from a site that fails, and the other sites 
   expect((await visit("https://rides-club.example")).status).toBe(200);
 });
 
-function domain(hostname: string) {
-  return {
-    action: "activate",
-    hostname,
-    generation: crypto.randomUUID(),
-    providerId: "provider-" + hostname,
-  } as const;
-}
-
-const primary = domain("walks.example.com");
-const alias = { ...domain("trails.example.com"), primary: primary.hostname };
-
-it("serves a custom domain, and sends every visitor of an alias to it", async () => {
-  expect(await setDomain(env.ROUTES, "walks", alias)).toBeNull();
-  await setDomain(env.ROUTES, "walks", primary);
-  expect(await setDomain(env.ROUTES, "rides", alias)).toBeNull();
-  await setDomain(env.ROUTES, "walks", alias);
-  expect(await (await visit("https://walks.example.com/")).json()).toMatchObject({
-    project: "walks",
-  });
-  const url = "https://trails.example.com//outside.example/path?language=fr";
-  const moved = await visit(url, { headers: { Cookie: "analytics=1" } });
-  expect(moved.status).toBe(307);
-  expect(moved.headers.get("Location")).toBe(
-    "https://walks.example.com//outside.example/path?language=fr",
-  );
-});
-
-it("sends a domain's visitors to another project only after the first one lets go of it", async () => {
-  await setDomain(env.ROUTES, "walks", primary);
-  const next = { ...domain(primary.hostname), previousGeneration: primary.generation };
-  const owner = async () =>
-    (await (await visit("https://walks.example.com/")).json<{ project: string }>()).project;
-  expect(await setDomain(env.ROUTES, "rides", next)).toBeNull();
-  expect(await owner()).toBe("walks");
-  await setDomain(env.ROUTES, "walks", { ...primary, action: "detach" });
-  expect((await visit("https://walks.example.com/")).status).toBe(404);
-  await setDomain(env.ROUTES, "rides", next);
-  expect(await owner()).toBe("rides");
+it("shows a customer's domain only as long as a project has it", async () => {
+  const hostname = "www.club.example.com";
+  const visitor = () => visit(`https://${hostname}/`, { headers: { Cookie: "basket=1" } });
+  await publishDomain(env.ROUTES, hostname, "walks");
+  expect(await (await visitor()).json()).toMatchObject({ project: "walks", cookie: "basket=1" });
+  await publishDomain(env.ROUTES, hostname, null);
+  expect((await visitor()).status).toBe(404);
 });
