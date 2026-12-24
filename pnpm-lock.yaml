@@ -3191,12 +3191,6 @@ importers:
       '@repo/payments-contract':
         specifier: workspace:*
         version: link:../../modules/payments/contract
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      '@repo/runtime-context':
-        specifier: workspace:*
-        version: link:../runtime-context
       '@repo/store-fixture':
         specifier: workspace:*
         version: link:../../tooling/store-fixture
