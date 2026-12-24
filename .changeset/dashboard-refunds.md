@@ -11,4 +11,4 @@ A refund made in the provider's dashboard now withdraws access, cancels an unsen
 
 Subscribe the provider's webhook to its refund and dispute events. Refund history includes a `kind` of `refund` or `dispute`.
 
-A refund that the buyer's bank sends back becomes `failed`, and staff can refund the payment again.
+A refund that the buyer's bank sends back becomes `failed`, and staff can refund the payment again. `payments.reconcile` saves a payment's refunds before the payment itself, so one drain applies both.

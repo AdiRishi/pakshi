@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
+import { vi } from "vitest";
 
 import type { Checkout } from "../../src/checkout.ts";
 import { basket, orderFor } from "../basket.ts";
@@ -178,5 +179,35 @@ it.effect("reconciling after a restore finds refunds the database has forgotten"
     yield* checkout.drain();
     expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
     expect(merchant.issued.size).toBe(1);
+  }),
+);
+
+it.effect("reconciling a payment the database never saw applies the refund that followed it", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.confirm(yield* basket(checkout)));
+    yield* Effect.promise(() => env.DB.exec("UPDATE payments_checkouts SET session_id = NULL"));
+    merchant.pay(checkoutId);
+    merchant.reverse(checkoutId, {
+      id: "re_1",
+      kind: "refund",
+      amount: 2220,
+      status: "succeeded",
+    });
+    const readReversals = vi.spyOn(merchant, "reversals");
+    readReversals.mockRejectedValueOnce(new Error("The merchant is down"));
+    expect(yield* checkout.reconcile({ checkoutId })).toEqual({ status: "unreachable" });
+    expect(yield* checkout.staff.get({ checkoutId })).toMatchObject({ status: "pending" });
+
+    expect(yield* checkout.reconcile({ checkoutId })).toMatchObject({
+      status: "paid",
+      refunded: 2220,
+    });
+    yield* checkout.drain();
+    expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
+    expect(yield* orderFor(checkout, checkoutId)).toMatchObject({ status: "cancelled" });
+    expect((yield* checkout.commerce.staff.overview()).stock).toMatchObject([
+      { onHand: 5, held: 0 },
+    ]);
   }),
 );

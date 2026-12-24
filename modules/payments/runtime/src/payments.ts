@@ -261,10 +261,17 @@ export function paymentRuntime({
     const adapter = account(row);
     if (!adapter) return { status: "unreachable" };
     if (row.status === "paid")
-      return (yield* refunds.sync(row)) ? yield* describe(row) : { status: "unreachable" };
+      return (yield* refunds.sync(row, row.paymentId))
+        ? yield* describe(row)
+        : { status: "unreachable" };
     const found = yield* Effect.option(Effect.tryPromise(() => adapter.find(paymentRequest(row))));
     if (Option.isNone(found)) return { status: "unreachable" };
-    if (found.value) yield* record(row, found.value);
+    const session = found.value;
+    if (session?.status === "paid" && matches(row, session)) {
+      // Any drain can fulfil a paid checkout, so its refunds are saved first.
+      if (!(yield* refunds.sync(row, session.paymentId))) return { status: "unreachable" };
+    }
+    if (session) yield* record(row, session);
     const current = yield* Effect.promise(() => checkouts.find(checkoutId));
     return yield* describe(current ?? row);
   });
@@ -276,7 +283,7 @@ export function paymentRuntime({
     if (!notice) return false;
     if ("paymentId" in notice) {
       const paid = yield* Effect.promise(() => checkouts.byPayment(adapter, notice.paymentId));
-      return paid?.status === "paid" ? yield* refunds.sync(paid) : false;
+      return paid?.status === "paid" ? yield* refunds.sync(paid, paid.paymentId) : false;
     }
     const row = yield* Effect.promise(() => checkouts.find(notice.checkoutId));
     if (!row || account(row) !== adapter || (row.sessionId && row.sessionId !== notice.sessionId))

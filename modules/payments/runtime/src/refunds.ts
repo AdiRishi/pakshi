@@ -128,11 +128,11 @@ export function makeRefunds(
   }
 
   /** Copies the merchant's refunds and disputes. Returns false if the merchant didn't answer. */
-  const sync = Effect.fnUntraced(function* (row: Paid) {
+  const sync = Effect.fnUntraced(function* (row: Checkout, paymentId: string) {
     if (row.terms.amount === 0) return true;
     const adapter = account(row);
     if (!adapter) return false;
-    const { checkoutId, paymentId } = row;
+    const { checkoutId } = row;
     const reversals = yield* Effect.option(
       Effect.tryPromise(() => adapter.reversals(paymentRequest(row), paymentId)),
     );
@@ -192,7 +192,7 @@ export function makeRefunds(
       ),
     );
     if (!claimed) return;
-    if (claimed.refundId) yield* sync(row);
+    if (claimed.refundId) yield* sync(row, row.paymentId);
     else yield* issue(row, claimed);
     yield* Effect.promise(() =>
       db
