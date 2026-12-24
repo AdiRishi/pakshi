@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +38,13 @@ async function cloud(context: TestContext) {
           deployment: null,
         }),
       );
-    else if (url === "/cloud/auth/scopes")
+    else if (url === "/cloud/projects/walks/backup/tables")
+      response.end(JSON.stringify(["forms_submissions"]));
+    else if (url === "/cloud/projects/walks/backup/database") {
+      // The next deployment has finished in the meantime.
+      response.setHeader(deploymentHeader, "2");
+      response.end("CREATE TABLE forms_submissions(id TEXT PRIMARY KEY) STRICT;");
+    } else if (url === "/cloud/auth/scopes")
       response.end(
         JSON.stringify({
           project: "walks",
@@ -116,6 +122,14 @@ await test("a command never guesses the host from half of a site's name", async 
   await refused(/are for Pakshi Cloud/u, "--name=a", "--account-id=b", "--project=walks");
   const unlinked = await pakshi(".", "status");
   assert.match(unlinked.stderr, /--project[^]*--account-id and --name/u);
+});
+
+await test("a backup never pairs a build with the data of the next deployment", async (context) => {
+  const { home, pakshi } = await cloud(context);
+  const { code, stderr } = await pakshi(".", "backup", "saved", "--project=walks");
+  assert.equal(code, 1);
+  assert.match(stderr, /A new version went online during the backup/u);
+  assert.equal(existsSync(join(home, "saved")), false);
 });
 
 await test("a saved build goes to the linked Cloud project, and shows each step and the result", async (context) => {

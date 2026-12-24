@@ -30,5 +30,5 @@ export const storedFilesSchema = z.array(
 );
 /** The answer with the database has its bookmark in this header. */
 export const bookmarkHeader = "X-Pakshi-Bookmark";
-/** The answer with the live build has the number of its deployment in this header. */
+/** The answers with the live build and with the database have the number of the live deployment in this header. */
 export const deploymentHeader = "X-Pakshi-Deployment";

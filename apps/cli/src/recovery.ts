@@ -57,11 +57,20 @@ async function backUp(found: Site, directory: string) {
   }
   const { project, client } = found;
   const { bytes, deployment } = await client.liveBuild(project);
+  const source = client.backup(project);
   return createBackup({
     directory,
     identity: { host: "managed", project, deployment },
     build: decodeBuild(bytes),
-    source: client.backup(project),
+    source: {
+      ...source,
+      async exportDatabase(tables) {
+        const saved = await source.exportDatabase(tables);
+        if (saved.deployment !== deployment)
+          throw new Error("A new version went online during the backup. Run the command again.");
+        return saved;
+      },
+    },
   });
 }
 

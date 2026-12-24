@@ -218,8 +218,17 @@ async function forward(request: Request, env: Bindings) {
   const [, project, path] = /^\/cloud\/projects\/([^/]+)\/(.+)$/u.exec(pathname) ?? [];
   const scope = services.find(([pattern]) => pattern.test(`${method} ${path}`))?.[1];
   if (project === undefined || !scope) return;
-  await authorizeProject(request, env, project, scope);
-  return env.DEPLOYMENTS.fetch(`${deployments(env, project)}/${path}${search}`, { method, body });
+  // The operator can let go of a domain when nobody of the project is left to do it.
+  if (path !== "domains" || !isOperator(request, env.OPERATOR_TOKEN))
+    await authorizeProject(request, env, project, scope);
+  const url = `${deployments(env, project)}/${path}${search}`;
+  const response = await env.DEPLOYMENTS.fetch(url, { method, body });
+  if (path !== "backup/database") return response;
+  // The CLI has the live build already, and this tells it whether the data is from the same one.
+  const route = await readRoute(env.RELEASES, project);
+  const answer = new Response(response.body, response);
+  answer.headers.set(deploymentHeader, String(route?.deployment));
+  return answer;
 }
 
 /** What a developer reads of the live site, each with a permission of its own. */

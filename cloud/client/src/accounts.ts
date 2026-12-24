@@ -241,7 +241,12 @@ export function createAccounts(
             method: "POST",
             body: JSON.stringify(tables),
           });
-          return { bookmark: response.headers.get(bookmarkHeader) ?? "", sql: bytes(response) };
+          return {
+            bookmark: response.headers.get(bookmarkHeader) ?? "",
+            /** Which deployment was live once the data was exported. */
+            deployment: Number(response.headers.get(deploymentHeader)),
+            sql: bytes(response),
+          };
         },
         async listFiles(prefix = "") {
           const search = new URLSearchParams({ prefix });
