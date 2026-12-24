@@ -235,6 +235,7 @@ function Lines({ order }: { order: Order }) {
                 {line.variantTitle && line.variantTitle !== line.title && (
                   <span className="text-muted block wrap-anywhere">{line.variantTitle}</span>
                 )}
+                {line.sku && <span className="text-muted block wrap-anywhere">{line.sku}</span>}
                 {line.kind === "access" && (
                   <span className="text-muted mt-0.5 flex items-center gap-1.5">
                     <LockKeyholeOpen aria-hidden className="size-3.5" />

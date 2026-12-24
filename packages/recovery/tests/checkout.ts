@@ -119,6 +119,7 @@ export async function basket(checkout: Site) {
       id: productId,
       title: "Harbour walk",
       description: "",
+      categories: [],
       idempotencyKey: "product",
     }),
     staff.saveVariant({ ...map, fulfilment: { kind: "physical" } }),

@@ -9,6 +9,7 @@ import { SearchInput } from "../components/search-box.tsx";
 import { Empty } from "../components/states.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
+import { ArrangeButton } from "./arrange.tsx";
 import { mainRegion, priceOf, productState, regionsOf, stockOf, type Region } from "./catalogue.ts";
 import { ProductDialog } from "./product-dialog.tsx";
 import { RegionSelect } from "./region-select.tsx";
@@ -23,7 +24,8 @@ export function ProductsPage() {
     <StorePage
       section="products"
       action={(overview) => (
-        <>
+        <div className="flex flex-wrap gap-2">
+          <ArrangeButton kind="products" items={overview.products} />
           <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
             {t("store.product.add")}
           </Button>
@@ -39,7 +41,7 @@ export function ProductsPage() {
               }}
             />
           )}
-        </>
+        </div>
       )}
     >
       {(overview) => <Products overview={overview} />}
@@ -58,7 +60,9 @@ function Products({ overview }: { overview: Overview }) {
   const found = products.filter(({ id, title }) =>
     [
       title,
-      ...variants.filter(({ productId }) => productId === id).map((variant) => variant.title),
+      ...variants
+        .filter(({ productId }) => productId === id)
+        .flatMap((variant) => [variant.title, variant.sku ?? ""]),
     ].some((text) => text.toLowerCase().includes(words)),
   );
 

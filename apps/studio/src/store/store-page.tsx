@@ -8,7 +8,7 @@ import { SectionPicker } from "../shell/section-picker.tsx";
 import { overviewQuery } from "./data.ts";
 
 interface StorePageProps {
-  section: "products" | "stock" | "regions" | "discounts" | "giftCards";
+  section: "products" | "categories" | "stock" | "regions" | "discounts" | "giftCards";
   /** Drawn beside the title once the shop has loaded. */
   action: (overview: Overview) => ReactNode;
   children: (overview: Overview) => ReactNode;

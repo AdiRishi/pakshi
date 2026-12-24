@@ -33,6 +33,7 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
       fields: {
         title: product?.title ?? "",
         description: product?.description ?? "",
+        categories: product?.categories ?? [],
         active: product?.active ?? true,
       },
       revision: product?.revision ?? null,
@@ -47,6 +48,10 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
     save.mutate({
       ...fields,
       title,
+      // A colleague may have deleted one that this product was in.
+      categories: fields.categories.filter((chosen) =>
+        overview.categories.some(({ id }) => id === chosen),
+      ),
       id: product?.id ?? newId(title, overview.products),
       revision,
     });
@@ -82,6 +87,25 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
           />
         )}
       </Field>
+      {overview.categories.length > 0 && (
+        <fieldset className="grid gap-2.5">
+          <legend className="mb-1.5 font-medium">{t("store.sections.categories")}</legend>
+          {overview.categories.map(({ id, title }) => (
+            <Checkbox
+              key={id}
+              label={title}
+              checked={fields.categories.includes(id)}
+              onChange={(on) =>
+                edit({
+                  categories: on
+                    ? [...fields.categories, id]
+                    : fields.categories.filter((other) => other !== id),
+                })
+              }
+            />
+          ))}
+        </fieldset>
+      )}
       <Checkbox
         label={t("store.product.active")}
         help={t("store.product.activeHelp")}

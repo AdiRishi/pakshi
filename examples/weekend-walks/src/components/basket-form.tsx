@@ -11,6 +11,7 @@ import {
   type Review,
   addressFields,
   contactFields,
+  itemsIn,
   prepareBasket,
 } from "../shop";
 import { shopMessages } from "../shop-messages";
@@ -68,7 +69,7 @@ export function BasketForm({
   const [reviewing, setReviewing] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
 
-  const items = new Map(catalogue.items.map((item) => [item.variantId, item]));
+  const items = new Map(itemsIn(catalogue).map((item) => [item.id, item]));
   const goods = basket.lines.some(
     ({ variantId }) => items.get(variantId)?.fulfilment.kind === "physical",
   );
@@ -250,7 +251,7 @@ export function BasketForm({
         <ul>
           {basket.lines.map(({ variantId, quantity }) => {
             const item = items.get(variantId);
-            const name = item?.title ?? variantId;
+            const name = item?.product ?? variantId;
             const single = item?.fulfilment.kind === "access";
             const most = Math.min(item?.available ?? 1, 99);
             return (
@@ -265,7 +266,7 @@ export function BasketForm({
                       ? t.noLongerSold
                       : single
                         ? t.recording
-                        : item.variantTitle !== item.title && item.variantTitle}
+                        : item.title !== item.product && item.title}
                   </p>
                 </div>
                 <p className="text-lg font-bold tabular-nums">

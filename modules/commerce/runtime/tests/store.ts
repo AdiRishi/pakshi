@@ -264,6 +264,9 @@ export function commerce(discounts: Discounts = {}) {
     },
     staff: {
       overview: () => staff("overview")(null),
+      arrange: staff("arrange"),
+      saveCategory: staff("saveCategory"),
+      deleteCategory: staff("deleteCategory"),
       saveProduct: staff("saveProduct"),
       saveVariant: staff("saveVariant"),
       savePrice: staff("savePrice"),
@@ -323,6 +326,7 @@ export const product = {
   id: "map",
   title: "Harbour map",
   description: "A trail map",
+  categories: [],
   active: true,
 };
 export const variant = {
@@ -373,7 +377,7 @@ export const gift = {
 };
 
 export const saved = Effect.fnUntraced(function* (
-  action: Effect.Effect<Commerce.SaveResult, Error>,
+  action: Effect.Effect<Commerce.SaveVariantResult, Error>,
 ) {
   const result = yield* action;
   if (result.status !== "saved") throw new Error(result.status);

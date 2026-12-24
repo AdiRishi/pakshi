@@ -10,6 +10,7 @@ import { CopyButton } from "../components/copy-button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
+import { ArrangeButton } from "./arrange.tsx";
 import {
   priceOf,
   regionKey,
@@ -68,6 +69,14 @@ function Details({ overview, product }: { overview: Overview; product: Product }
             </Button>
           </div>
           {!product.active && <p className="text-muted mt-2">{t("store.product.hidden")}</p>}
+          {product.categories.length > 0 && (
+            <p className="text-muted mt-2">
+              {overview.categories
+                .filter(({ id }) => product.categories.includes(id))
+                .map(({ title }) => title)
+                .join(", ")}
+            </p>
+          )}
           {product.description && (
             <p className="mt-2 max-w-prose wrap-anywhere whitespace-pre-line">
               {product.description}
@@ -78,9 +87,12 @@ function Details({ overview, product }: { overview: Overview; product: Product }
         <section className="mt-9">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-lg">{t("store.variant.title")}</h2>
-            <Button icon={<Plus aria-hidden />} onClick={() => setDialog("variant")}>
-              {t("store.variant.add")}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <ArrangeButton kind="variants" items={variants} />
+              <Button icon={<Plus aria-hidden />} onClick={() => setDialog("variant")}>
+                {t("store.variant.add")}
+              </Button>
+            </div>
           </div>
           {!variants.length && (
             <p className="text-muted mt-2 max-w-prose text-pretty">{t("store.variant.none")}</p>
@@ -146,6 +158,9 @@ function VariantDetails({ overview, variant }: { overview: Overview; variant: Va
               </span>
             )}
             {!variant.active && <span>{t("store.variant.hidden")}</span>}
+            {variant.sku !== undefined && (
+              <span className="flex min-h-8 items-center wrap-anywhere">{variant.sku}</span>
+            )}
             <span className="flex min-w-0 items-center">
               <span className="truncate">{t("store.id", { id })}</span>
               <CopyButton text={id} label={t("store.copyId")} />

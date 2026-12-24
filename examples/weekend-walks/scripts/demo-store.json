@@ -1,4 +1,24 @@
 {
+  "categories": [
+    {
+      "revision": null,
+      "idempotencyKey": "category-maps",
+      "id": "maps",
+      "title": "Maps"
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "category-audio",
+      "id": "audio",
+      "title": "Audio walks"
+    },
+    {
+      "revision": null,
+      "idempotencyKey": "category-gifts",
+      "id": "gifts",
+      "title": "Gifts"
+    }
+  ],
   "products": [
     {
       "revision": null,
@@ -6,7 +26,8 @@
       "id": "map",
       "title": "Harbour Loop map",
       "description": "A pocket map tracing the mail route past the ferry steps and through the market.",
-      "active": true
+      "active": true,
+      "categories": ["maps"]
     },
     {
       "revision": null,
@@ -14,7 +35,8 @@
       "id": "harbour",
       "title": "Harbour Loop audio walk",
       "description": "Three short soundscapes with a listening journal. The first stop is free.",
-      "active": true
+      "active": true,
+      "categories": ["audio"]
     },
     {
       "revision": null,
@@ -22,7 +44,8 @@
       "id": "postcard",
       "title": "Postcards from the quay",
       "description": "Six letterpress cards showing boats, buildings and wildlife around the quay.",
-      "active": true
+      "active": true,
+      "categories": ["gifts"]
     }
   ],
   "variants": [
@@ -36,7 +59,8 @@
       "fulfilment": {
         "kind": "physical"
       },
-      "taxClass": "zero"
+      "taxClass": "zero",
+      "sku": "MAP-HL-F"
     },
     {
       "revision": null,
@@ -48,7 +72,8 @@
       "fulfilment": {
         "kind": "physical"
       },
-      "taxClass": "zero"
+      "taxClass": "zero",
+      "sku": "MAP-HL-W"
     },
     {
       "revision": null,
@@ -73,7 +98,8 @@
       "fulfilment": {
         "kind": "physical"
       },
-      "taxClass": "standard"
+      "taxClass": "standard",
+      "sku": "CARD-6"
     }
   ],
   "prices": [

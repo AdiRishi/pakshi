@@ -63,6 +63,11 @@ export type { WorkflowSignal } from "@repo/workflow-protocol";
 export type {
   Overview as CommerceOverview,
   SaveResult as CommerceSaveResult,
+  SaveVariantResult,
+  Category,
+  SaveCategory,
+  DeleteCategory,
+  Arrange,
   Product,
   Variant,
   Fulfilment,

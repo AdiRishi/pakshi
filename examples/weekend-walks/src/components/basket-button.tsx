@@ -14,7 +14,7 @@ export function BasketButton({ item, locale }: { item: CatalogueItem; locale: Lo
   const navigate = useNavigate();
   const { shown, saving, save, retry } = useBasket();
   const basket = shown.status === "ready" ? shown.basket : null;
-  const { variantId } = item;
+  const { id: variantId } = item;
   const held = basket?.lines.some((line) => line.variantId === variantId) ?? false;
   const problem =
     shown.status === "unavailable"

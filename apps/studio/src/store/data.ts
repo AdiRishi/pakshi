@@ -1,14 +1,16 @@
 import type {
   AdjustGiftCard,
   AdjustStock,
-  CommerceSaveResult,
+  DeleteCategory,
   IssueGiftCard,
+  SaveCategory,
   SaveDiscount,
   SavePrice,
   SaveProduct,
   SaveShipping,
   SaveTax,
   SaveVariant,
+  SaveVariantResult,
 } from "@pakshi/staff";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -19,6 +21,8 @@ import { once } from "../attempts.ts";
 import { toasts } from "../components/toasts.tsx";
 
 interface Writes {
+  saveCategory: SaveCategory;
+  deleteCategory: DeleteCategory;
   saveProduct: SaveProduct;
   saveVariant: SaveVariant;
   savePrice: SavePrice;
@@ -55,7 +59,7 @@ export const giftChangesQuery = (giftCardId: string) =>
 
 interface SaveOptions<Draft> {
   operation: string;
-  send: (input: Draft, idempotencyKey: string) => Promise<CommerceSaveResult>;
+  send: (input: Draft, idempotencyKey: string) => Promise<SaveVariantResult>;
   /** Confirms the change in a toast. Leave it out when the screen itself shows the result. */
   done?: string;
   onSaved: (input: Draft) => void;

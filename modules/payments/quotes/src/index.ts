@@ -77,6 +77,8 @@ export const QuoteLine = Schema.Struct({
   title: name,
   productId: Schema.optionalKey(name),
   variantTitle: Schema.optionalKey(name),
+  /** The shop's own code for what was sold, as it was at the sale. */
+  sku: Schema.optionalKey(name),
   fulfilment: Fulfilment,
   taxClass,
   rateBps,
