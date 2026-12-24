@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import { expect, type Locator } from "@playwright/test";
 
+import { loseReply } from "../http.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 
 const run = promisify(execFile);
@@ -23,7 +24,7 @@ const collections = `dentists: collection({ publishing: true, label: "Dentists",
       }),
     },
     indexes: [["startsAt"]],
-    unique: [{ fields: ["dentist", "startsAt"], when: { status: "booked" } }],
+    unique: [{ fields: ["dentist", "startsAt"], when: { status: { booked: true, cancelled: false } } }],
   }),`;
 
 const actions = `, [
@@ -35,8 +36,11 @@ const actions = `, [
       dentist: reference("dentists", { label: "Dentist", required: true }),
       startsAt: datetime({ label: "Starts", required: true }),
     },
-    async run({ site, input }) {
-      const { status } = await site.data.appointments.create(input);
+    async run({ site, input, key }) {
+      const { time } = localTime(input.startsAt);
+      if (time < "08:00" || time >= "17:00")
+        return { status: "refused", message: "The clinic is open from 08:00 to 17:00." };
+      const { status } = await site.data.appointments.createIfAbsent(key, input);
       return status === "saved"
         ? { status: "done", message: "Booked " + input.patient }
         : { status: "refused", message: "That time is taken." };
@@ -52,6 +56,18 @@ const actions = `, [
     },
   }),
 ]);`;
+
+/** The helper from `pakshi docs`, for the time zone these tests run in. */
+const clinicTime = `const clock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "${Intl.DateTimeFormat().resolvedOptions().timeZone}",
+  dateStyle: "short",
+  timeStyle: "medium",
+});
+export function localTime(at: Date) {
+  const [day = "", time = ""] = clock.format(at).split(" ");
+  return { day, time };
+}
+`;
 
 /** The clinic's own pages, reduced to the calls they make. */
 const routes = `if (pathname === "/appointments" && request.method === "GET") {
@@ -102,9 +118,11 @@ test("a cancelled appointment frees its time for reception and for patients on t
         "import { defineSite }",
         "import { action, collection, datetime, defineSite, reference, select, text }",
       )
+      .replace(/^/u, 'import { localTime } from "./src/clinic-time.ts";\n')
       .replace("collections: {", "collections: { " + collections)
       .replace(/\);\s*$/u, actions),
   );
+  await writeFile(join(cwd, "src/clinic-time.ts"), clinicTime);
   await writeFile(
     worker,
     'import { runSiteCall, type SiteCall } from "pakshi/server";\n' +
@@ -135,10 +153,20 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await owner.getByRole("link", { name: "Appointments", exact: true }).click();
   const booking = owner.getByRole("dialog", { name: "Book an appointment" });
   await owner.getByRole("button", { name: "Book an appointment" }).click();
+  const submit = booking.getByRole("button", { name: "Book an appointment" });
   await fill(booking, "Asha Rao");
-  await booking.getByRole("button", { name: "Book an appointment" }).click();
+  await booking.getByLabel("Starts").fill(at(18).typed);
+  await submit.click();
+  await expect(booking.getByRole("alert")).toContainText("open from 08:00 to 17:00");
+  await booking.getByLabel("Starts").fill(nine.typed);
+  // The booking is saved, but reception never hears about it and presses again.
+  await loseReply(owner, "/api/data/action");
+  await submit.click();
+  await expect(booking.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await submit.click();
   await expect(owner.getByText("Booked Asha Rao")).toBeVisible();
-  const asha = owner.getByRole("listitem").filter({ hasText: "Asha Rao" });
+  await expect(owner.getByRole("rowheader")).toHaveText(["Asha Rao"]);
+  const asha = owner.getByRole("row").filter({ hasText: "Asha Rao" });
   await expect(asha).toContainText("Dr Marlow");
 
   const url = new URL("/appointments", site.site).href;
@@ -178,7 +206,7 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await owner.getByRole("link", { name: "Dentists", exact: true }).click();
   await owner.getByRole("link", { name: "Appointments", exact: true }).click();
   await owner.getByRole("radio", { name: "Today" }).click();
-  const names = owner.getByRole("main").getByRole("heading", { level: 2 });
+  const names = owner.getByRole("rowheader");
   await expect(names.first()).toHaveText("Early Bird");
   await expect(names).toHaveCount(4);
   await expect(owner.getByText("Tomorrow Tom")).toHaveCount(0);
@@ -198,6 +226,20 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await expect(names).toHaveText(["Chloe Lim", "Early Bird"]);
   await owner.reload();
   await expect(names).toHaveText(["Chloe Lim", "Early Bird"]);
+  const starts = owner.getByRole("columnheader", { name: "Starts" });
+  await expect(starts).toHaveAttribute("aria-sort", "descending");
+
+  // A tablet that is turned shows the cards, and keeps what reception has typed.
+  await owner.getByRole("button", { name: "Edit Chloe Lim" }).click();
+  const editing = owner.getByRole("dialog", { name: "Edit record" });
+  await editing.getByLabel("Patient").fill("Chloe Lim-Reyes");
+  await owner.setViewportSize({ width: 768, height: 1024 });
+  await editing.getByRole("button", { name: "Save" }).click();
+  await expect(editing).toHaveCount(0);
+  await expect(owner.getByRole("table")).toHaveCount(0);
+  const cards = owner.getByRole("listitem").getByRole("heading", { level: 2 });
+  await expect(cards).toHaveText(["Chloe Lim-Reyes", "Early Bird"]);
+  await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.getByRole("radio", { name: "Any day" }).click();
   await owner.getByLabel("Add a filter").selectOption({ label: "Patient" });
   await owner.getByRole("group", { name: "Patient" }).getByLabel("Value").fill("TOM");

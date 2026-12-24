@@ -4,19 +4,20 @@ import { FormDialog } from "../components/form-dialog.tsx";
 import { newInputs } from "../content/inputs.ts";
 import { newValues } from "./data.ts";
 import { RecordFields, useRecordForm } from "./record-form.tsx";
-import type { useRecordAction } from "./use-record-action.ts";
+import { useRecordAction } from "./use-record-action.ts";
 
 interface ActionDialogProps {
+  collection: StaffCollection;
   action: StaffCollection["actions"][number];
   /** Nothing when the action does not start from a record. */
   record?: StoredRecord;
   title?: string;
-  run: ReturnType<typeof useRecordAction>;
   onClose: () => void;
 }
 
 /** Asks for what an action needs before it runs. */
-export function ActionDialog({ action, record, title, run, onClose }: ActionDialogProps) {
+export function ActionDialog({ collection, action, record, title, onClose }: ActionDialogProps) {
+  const run = useRecordAction(collection, true);
   const form = useRecordForm(newInputs(action.input));
   return (
     <FormDialog

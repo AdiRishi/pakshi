@@ -1266,8 +1266,8 @@ export const fr: typeof en = {
     method: {
       contains: "Contient",
       is: "Est",
-      yes: "Est oui",
-      no: "Est non",
+      yes: "Oui",
+      no: "Non",
       today: "Aujourd'hui",
       tomorrow: "Demain",
       week: "Cette semaine",
@@ -1285,6 +1285,8 @@ export const fr: typeof en = {
     add: "Ajouter un dossier",
     edit: "Modifier le dossier",
     editName: "Modifier {{record}}",
+    actions: "Actions",
+    actionsFor: "Actions pour {{record}}",
     save: "Enregistrer",
     created: "Créé le {{when}}",
     conflict:

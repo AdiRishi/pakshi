@@ -19,7 +19,7 @@ export function Segments<Value extends string>({
       aria-label={label}
       value={value}
       onValueChange={(next: Value) => onChange(next)}
-      className="bg-mist flex rounded-lg p-0.5"
+      className="bg-mist flex flex-wrap rounded-lg p-0.5"
     >
       {options.map((option) => (
         <Radio.Root

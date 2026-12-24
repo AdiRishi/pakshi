@@ -1,7 +1,7 @@
 import type { StaffCollection } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { queryFor, RecordsView } from "../../../src/records/view.ts";
+import { knownView, queryFor, RecordsView } from "../../../src/records/view.ts";
 
 const appointments = {
   name: "appointments",
@@ -18,7 +18,7 @@ const appointments = {
 
 // Thursday 31 December 2026, in whichever time zone the tests run.
 const now = new Date(2026, 11, 31, 16, 45);
-const query = (view: RecordsView) => queryFor(appointments, view, now);
+const query = (view: RecordsView) => queryFor(appointments, knownView(appointments, view), now);
 const local = (year: number, month: number, day: number) =>
   new Date(year, month, day).toISOString();
 
@@ -54,12 +54,24 @@ it("leaves out filters that are unfinished or name a field the site has dropped"
     startsAt: {},
     phone: { contains: "0100" },
   };
-  expect(query({ where, sort: "phone" })).toEqual({ collection: "appointments" });
+  expect(query({ where, sort: "phone" })).toEqual(query({}));
   expect(query({ where: { patient: { contains: "ash" }, notes: { empty: true } } })).toEqual({
     collection: "appointments",
     where: { patient: { contains: "ash" }, notes: { empty: true } },
     orderBy: { createdAt: "desc" },
   });
+});
+
+it.each([
+  { status: { is: "arrived" } },
+  { reviewOn: { from: "2027-02-30" } },
+  { patient: { days: "today" } },
+  { startsAt: { contains: "2027" } },
+  { notes: { is: "allergy" } },
+] satisfies RecordsView["where"][])("ignores a filter its field cannot use: %o", (where) => {
+  expect(knownView(appointments, { where })).toEqual({ where: undefined });
+  const patient = { contains: "ash" };
+  expect(knownView(appointments, { where: { ...where, patient } }).where).toEqual({ patient });
 });
 
 it("opens an address it cannot read as the plain list", () => {

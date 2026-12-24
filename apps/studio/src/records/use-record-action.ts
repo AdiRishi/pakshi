@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
+import { once } from "../attempts.ts";
 import { toasts } from "../components/toasts.tsx";
 import { recordsKey } from "./queries.ts";
 
@@ -16,13 +17,18 @@ export function useRecordAction({ name }: StaffCollection, inDialog: boolean) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const run = useMutation({
+    // Pressing the button again after a lost reply repeats the same run.
     mutationFn: ({ record, action, input }: RecordAction) =>
-      api.data("action", {
-        collection: name,
-        ...(record && { id: record.id, version: record.version }),
-        action,
-        input,
-      }),
+      once(
+        "record-action",
+        {
+          collection: name,
+          ...(record && { id: record.id, version: record.version }),
+          action,
+          input,
+        },
+        (run, key) => api.data("action", { ...run, key }),
+      ),
     onSuccess: (result) => {
       if (result.status === "done") toasts.add({ title: result.message ?? t("records.saved") });
     },

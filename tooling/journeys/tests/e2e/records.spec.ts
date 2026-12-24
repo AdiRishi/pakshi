@@ -88,7 +88,7 @@ test("staff choose a published entry and never overwrite a change they have not 
   await adding.getByRole("combobox", { name: "Leader, Choose an entry" }).click();
   await owner.getByRole("option", { name: "Priya Nair" }).click();
   await submitOffline(owner, adding, "Save");
-  const rota = owner.getByRole("listitem").filter({ hasText: "Saturday" });
+  const rota = owner.getByRole("row").filter({ hasText: "Saturday" });
   await expect(rota).toContainText("Priya Nair");
 
   await rota.getByRole("button", { name: "Edit Saturday" }).click();

@@ -73,6 +73,37 @@ export function methodOf(condition: Condition): Method {
   return "between";
 }
 
+const Day = z.iso.date();
+
+/** Whether a field can use this condition. An address can be old, or typed by hand. */
+function suits(field: Field, condition: Condition) {
+  if (!methodsFor(field).includes(methodOf(condition))) return false;
+  if ("is" in condition && condition.is !== "") {
+    if (field.type === "select") return field.options.some((option) => option === condition.is);
+    const numeric = field.type !== "reference" && field.type !== "boolean";
+    return !numeric || Number.isFinite(condition.is);
+  }
+  if ("from" in condition || "to" in condition)
+    return [condition.from, condition.to].every(
+      (day) => day === undefined || Day.safeParse(day).success,
+    );
+  return true;
+}
+
+/** Leaves out whatever this release's fields cannot use, so that the rest still works. */
+export function knownView({ fields }: StaffCollection, view: RecordsView): RecordsView {
+  const where = Object.entries(view.where ?? {}).filter(([name, condition]) => {
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    return field && suits(field, condition);
+  });
+  const sorts = ["createdAt", "updatedAt", ...sortableFields(fields)];
+  const known = view.sort === undefined || sorts.includes(view.sort);
+  return {
+    where: where.length ? Object.fromEntries(where) : undefined,
+    ...(known && { sort: view.sort, order: view.order }),
+  };
+}
+
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 function dayOf(date: Date) {
@@ -140,23 +171,22 @@ export function orderOf({ sort = "createdAt", order }: RecordsView) {
   return { sort, order: order ?? (newestFirst ? "desc" : "asc") };
 }
 
-/** Builds the query, leaving out fields that this release no longer has. */
+/** Builds the query for a view that suits the collection. */
 export function queryFor(
   { name, fields }: StaffCollection,
   view: RecordsView,
   now: Date,
 ): ListInput {
   const where = Object.entries(view.where ?? {}).flatMap(([field, condition]) => {
-    const definition = Object.hasOwn(fields, field) ? fields[field] : undefined;
+    const definition = fields[field];
     const filter = definition && filterFor(definition, condition, now);
     return filter === undefined ? [] : [[field, filter] as const];
   });
   const { sort, order } = orderOf(view);
-  const known = ["createdAt", "updatedAt", ...sortableFields(fields)].includes(sort);
   return {
     collection: name,
     ...(where.length && { where: Object.fromEntries(where) }),
-    ...(known && { orderBy: { [sort]: order } }),
+    orderBy: { [sort]: order },
   };
 }
 
