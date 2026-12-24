@@ -43,7 +43,11 @@ The message names the field or language and how many records are in the way. For
 
 On D1, a site release can make the same changes as a local run. It can also change the options of an installed module. On standalone hosting, the same release can add or remove modules and change the [provider settings](/operations/releases#change-provider-settings-and-secrets). A managed project must keep its modules and provider settings.
 
-Each Site Worker uses [the release it was built for](/architecture/modules#how-the-host-connects-modules). Studio and background work use the active release. A rollback to a previously installed schema hides newer fields and collections while retaining their drafts, published values and records. Releasing the newer build makes them visible again.
+Each Site Worker uses [the release it was built for](/architecture/modules#how-the-host-connects-modules). Studio and background work use the active release. `pakshi rollback` to a previously installed schema hides newer fields and collections while retaining their drafts, published values and records. Releasing the newer build makes them visible again.
+
+Only a rollback may do that. If you delete a field that has values from the source and deploy, the Runtime refuses, even if the definition is then the same as one that was live before. New code for the release that is live now can always go out. The same check runs when you delete the last collection without `publishing`, which takes the Records module out of the site.
+
+A field that the newer build *removed* is different. After a rollback it is back in forms and in Studio, so people can fill it in again. The Runtime then refuses to return to the newer build until those values are cleared, as it did the first time. This also holds if you roll back further in between, to a build from before the field existed. The field is then not in Studio, so first deploy a build that has it. The same goes for a collection, a language, and a field inside a group or a block.
 
 The Runtime checks the stored records before a rollback too. It refuses a release if a record holds a value that release does not accept, or lacks one it requires. Returning to the newer build gets the same check, because records saved during the rollback may lack its required fields. The message names the collection and field, and counts the records to change first.
 
@@ -81,7 +85,7 @@ Existing walks can omit `distanceKm`, so that addition needs no decision. The pu
 ```text title="Release check"
 walks.meeting_point disappeared. Records with a value: 286. If you
 renamed the field, set key: "meeting_point" on the new one.
-Otherwise restore it.
+Otherwise clear those values first, or restore it.
 ```
 
 Each top-level field has a storage key. The key defaults to the field name, and the message shows it as the database column does. `key: "meetingPoint"` and `key: "meeting_point"` mean the same. To rename a field, keep its original key and its existing type and constraints.
@@ -103,7 +107,7 @@ The same applies to a collection without `publishing`. In the repair shop, `bike
 A live site can't drop a field while records still have a value for it. In a collection without `publishing`, retire it in two releases.
 
 1. Set `internal: true` on the field. Staff no longer see it, and the site's code can still read it. A `required` field also needs a `default`, or must stop being required, because staff can't fill it in.
-2. Clear the stored values with the site's code, such as [a workflow that goes through the records](#fill-a-new-field-on-a-live-site). Then remove the field from the definition.
+2. Clear the stored values with the site's code, such as [a workflow that goes through the records](#fill-a-new-field-on-a-live-site). For a text field, `{ note: { gte: "" } }` finds the records that still have a value. Then remove the field from the definition.
 
 In a collection with `publishing: true`, a field can't be `internal`. Keep it with `readOnly: true` until it is empty.
 

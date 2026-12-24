@@ -173,6 +173,7 @@ pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 On standalone hosting, this command returns to the build that was live before the current one. After an interrupted deployment, it returns to the last build that finished. Add a build ID to select another build that this site has deployed. The Runtime comes from the installed CLI. Independent modules use the code that the site last deployed, so the checkout doesn't need their packages.
 
 - The earlier build must be compatible with the current data. This is why [new migrations have to work with every release you might roll back to](/architecture/migrations#tighten-rules-last).
+- Use `rollback` to go back to a build from before a field had values. `deploy` and `publish` refuse to hide values that people have saved.
 - The publisher retains the newer build's browser assets for pages still open during rollback.
 - The host retains the [code for running workflows](/architecture/execution#keeping-old-workflow-code-available) until every run has finished, even if that is long after you would normally delete an old release.
 

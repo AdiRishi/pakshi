@@ -65,7 +65,7 @@ export const DataOptions = Schema.Struct({
         ),
       ),
     }),
-  ).check(Schema.isMinProperties(1)),
+  ),
   published: names,
 }) satisfies Schema.Codec<Data.DataOptions>;
 

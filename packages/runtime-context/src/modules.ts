@@ -163,6 +163,8 @@ const fileQueries = Effect.fnUntraced(function* (d1: D1Database, modules: Loaded
 
 export interface PreparedRelease {
   readonly hides: boolean;
+  /** A module's options in each release whose data has to stay in view. */
+  readonly shown?: (module: string) => readonly JsonObject[];
   /** A module's options in the release that visitors see now. */
   readonly live?: (module: string) => JsonObject | undefined;
   /** The full names of the settings that the operator sets with this release. */
@@ -195,7 +197,7 @@ export const migrateModules = Effect.fnUntraced(function* (
 export const prepareModules = Effect.fnUntraced(function* (
   d1: D1Database,
   modules: LoadedModules,
-  { hides, live, given = null }: PreparedRelease,
+  { hides, live, shown, given = null }: PreparedRelease,
 ) {
   yield* migrateModules(
     d1,
@@ -204,7 +206,9 @@ export const prepareModules = Effect.fnUntraced(function* (
   const changes: Effect.Effect<void, Error>[] = [];
   for (const [name, { handlers }] of modules)
     if (handlers.prepare)
-      changes.push(yield* handlers.prepare({ hides, live: live?.(name), given }));
+      changes.push(
+        yield* handlers.prepare({ hides, live: live?.(name), shown: shown?.(name) ?? [], given }),
+      );
   const queries = yield* fileQueries(d1, modules);
   for (const { module } of modules.values())
     if (module.unfinished !== null)

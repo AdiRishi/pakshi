@@ -43,7 +43,7 @@ it("asks about a field that disappears with stored values, and keeps them after 
   await before.save(patient({ name: "Asha", homePhone: "020 7946 0100" }, "asha"));
 
   await expect(open(patients({ name, phone }))).rejects.toThrow(
-    'patients.home_phone disappeared. Records with a value: 1. If you renamed the field, set key: "home_phone" on the new one. Otherwise keep it with internal: true',
+    'patients.home_phone disappeared. Records with a value: 1. If you renamed the field, set key: "home_phone" on the new one. Otherwise clear those values first, or keep it with internal: true',
   );
   const renamed = await open(patients({ name, phone: { ...phone, key: "homePhone" } }));
   expect(await renamed.invoke("get", { collection: "patients", id: "asha" })).toMatchObject({

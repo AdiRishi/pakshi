@@ -3,8 +3,10 @@ import {
   cannotHold,
   changesMeaning,
   collectionDisappeared,
+  definitionsOf,
   disappeared,
   fieldOfKey,
+  lostParts,
   prepareSchema,
   refuse,
   refusesStored,
@@ -137,7 +139,12 @@ const checkLanguages = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   { locales, defaultLocale }: ContentOptions,
   before: string | undefined,
+  shown: readonly ContentOptions[] | undefined,
 ) {
+  const mayGo = (locale: string) =>
+    locales.includes(locale) ||
+    (shown !== undefined && !shown.some((earlier) => earlier.locales.includes(locale)));
+
   const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
   const tables = [...known].flatMap(([collection, rows]) => openStored(collection, rows) ?? []);
   const lost = new Map<string, number>();
@@ -151,7 +158,7 @@ const checkLanguages = Effect.fnUntraced(function* (
         .groupBy(table._locale),
     );
     for (const { locale, total } of live)
-      if (!locales.includes(locale)) lost.set(locale, (lost.get(locale) ?? 0) + total);
+      if (!mayGo(locale)) lost.set(locale, (lost.get(locale) ?? 0) + total);
     if (before === undefined || before === defaultLocale) continue;
     const next = alias(table, "next");
     const [row] = yield* run(
@@ -187,7 +194,7 @@ const checkLanguages = Effect.fnUntraced(function* (
       .where(sql`${schedules.locale} NOT IN ${valuesOf(locales)}`)
       .groupBy(schedules.locale),
   );
-  const [planned] = waiting;
+  const planned = waiting.find(({ locale }) => !mayGo(locale));
   if (planned)
     return yield* refuse(
       `The site no longer has the language "${planned.locale}". Scheduled publications in it: ${planned.total}. Cancel them first, or keep the language.`,
@@ -206,20 +213,33 @@ export const prepareContent = Effect.fnUntraced(function* (
   database: Database["Service"],
   options: ContentOptions,
   tables: LiveTables,
-  { hides, live }: { readonly hides: boolean; readonly live: JsonObject | undefined },
+  {
+    hides,
+    live,
+    shown,
+  }: {
+    readonly hides: boolean;
+    readonly live: JsonObject | undefined;
+    readonly shown: readonly JsonObject[];
+  },
 ) {
   const { collections, locales } = options;
   const { db, run } = database;
-  const running = Option.getOrUndefined(Schema.decodeUnknownOption(ContentOptions)(live));
+  const read = (earlier: JsonObject | undefined) =>
+    Option.toArray(Schema.decodeUnknownOption(ContentOptions)(earlier));
+  const [running] = read(live);
   const liveTables = running && openTables(running.collections);
-  if (!hides) yield* checkLanguages(database, options, running?.defaultLocale);
+  const earlier = shown.flatMap(read);
+  const shownTables = earlier.map((release) => openTables(release.collections));
+  if (!hides || earlier.length)
+    yield* checkLanguages(database, options, running?.defaultLocale, hides ? earlier : undefined);
   const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
   for (const [collection, rows] of known) {
     const fields = Object.hasOwn(collections, collection)
       ? collections[collection]?.fields
       : undefined;
     if (!fields) {
-      if (hides) continue;
+      if (hides && !shownTables.some((release) => release.has(collection))) continue;
       const [row] = yield* run(
         db.select({ total: count() }).from(entries).where(eq(entries.collection, collection)),
       );
@@ -249,16 +269,18 @@ export const prepareContent = Effect.fnUntraced(function* (
       const moved = after && (after.field.localized === true) !== localized;
       const changed =
         after && [before, known].some((definition) => changesMeaning(definition, after.field));
-      if (after ? !moved && !changed : hides) continue;
+      const guards = hides ? definitionsOf(shownTables, collection, key) : undefined;
+      if (after ? !moved && !changed : guards?.length === 0) continue;
       let total = 0;
       let refused = 0;
       const lost = new Map<string, number>();
       yield* eachDraftedValue(database, collection, key, localized, (value) => {
         total += 1;
         if (!after || moved) return;
-        const { value: shown, hidden } = withoutHidden(after.field, value);
-        for (const part of hidden) lost.set(part, (lost.get(part) ?? 0) + 1);
-        if (Object.keys(validateValues({ value: after.field }, { value: shown }, false)).length)
+        for (const part of lostParts(value, after.field, guards))
+          lost.set(part, (lost.get(part) ?? 0) + 1);
+        const { value: kept } = withoutHidden(after.field, value);
+        if (Object.keys(validateValues({ value: after.field }, { value: kept }, false)).length)
           refused += 1;
       });
       if (!after) {
@@ -273,12 +295,16 @@ export const prepareContent = Effect.fnUntraced(function* (
             `${path} cannot ${localized ? "stop" : "start"} having translations. Entries with a value: ${holding}. Add a new field with its own key, copy the values to it, then remove this one.`,
           );
       }
-      const [part] = hides ? [] : lost;
+      const [part] = lost;
       if (part) return yield* refuse(disappeared(collection, after.name + part[0], part[1]));
       if (refused) return yield* refuse(refusesStored(path, refused));
     }
   }
-  return yield* prepareSchema(database, tables, layoutFor(locales), { hides, live: liveTables });
+  return yield* prepareSchema(database, tables, layoutFor(locales), {
+    hides,
+    live: liveTables,
+    shown: shownTables,
+  });
 });
 
 /** Fills the defaults of required fields into drafts and live entries, and settles the indexes. */

@@ -75,7 +75,7 @@ export interface Layout {
    * have. Those fields can then be renamed with a key, or hidden by a rollback.
    */
   readonly keepsNested: boolean;
-  /** What else an author can do with a field that still has values, besides renaming it. */
+  /** What else an author can do with a field that still has values, besides renaming or clearing it. */
   readonly dropped?: string;
 }
 
@@ -333,13 +333,8 @@ export function refuse(message: string) {
   return new InvalidRelease({ message });
 }
 
-export const disappeared = (
-  collection: string,
-  name: string,
-  total: number,
-  otherwise = "Otherwise restore it.",
-) =>
-  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name.split(".").at(-1)}" on the new one. ${otherwise}`;
+export const disappeared = (collection: string, name: string, total: number, keep = "restore it") =>
+  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name.split(".").at(-1)}" on the new one. Otherwise clear those values first, or ${keep}. After a rollback, restore the field to see them.`;
 
 export const collectionDisappeared = (collection: string, total: number) =>
   `The collection ${collection} disappeared. Records stored: ${total}. Restore the collection.`;
@@ -423,12 +418,37 @@ export function withoutHidden(field: Field, value: Value): Shown {
   return { value: visit(field, value, ""), hidden };
 }
 
+/**
+ * The parts of a stored value that a release would hide although it may not. With `shown`, only
+ * the parts that one of those definitions has count.
+ */
+export function lostParts(
+  value: Value,
+  next: Field,
+  shown?: readonly Field[],
+): ReadonlySet<string> {
+  const seen = shown?.map((field) => withoutHidden(field, value).value) ?? [value];
+  return new Set(seen.flatMap((part) => [...withoutHidden(next, part).hidden]));
+}
+
+/** How each of these releases defines the field that is stored under this name. */
+export const definitionsOf = (
+  releases: readonly Tables[],
+  collection: string,
+  name: string,
+): readonly Field[] =>
+  releases
+    .flatMap((release) => release.get(collection) ?? [])
+    .flatMap(({ columns, links }) => [...columns.values(), ...links.values()])
+    .flatMap(({ key, field }) => (fieldOfKey(key, field) === name ? [field] : []));
+
 /** Checks every stored value as a write would. An empty value counts as missing. */
 const checkValues = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   { table, rowId }: CollectionTable,
   { field, column }: FieldColumn,
   keepsNested: boolean,
+  lost: (value: Value) => Iterable<string>,
 ) {
   const decode = (value: string | number): Value =>
     storage(field) === "JSON" ? JSON.parse(String(value)) : value;
@@ -447,9 +467,9 @@ const checkValues = Effect.fnUntraced(function* (
         .limit(size),
     );
     for (const { value: stored } of rows) {
-      const read = keepsNested ? withoutHidden(field, stored) : { value: stored, hidden: [] };
-      for (const path of read.hidden) hidden.set(path, (hidden.get(path) ?? 0) + 1);
-      const errors = validateValues({ value: field }, { value: read.value }, true);
+      for (const path of lost(stored)) hidden.set(path, (hidden.get(path) ?? 0) + 1);
+      const { value } = keepsNested ? withoutHidden(field, stored) : { value: stored };
+      const errors = validateValues({ value: field }, { value }, true);
       if (errors.value === "required") empty += 1;
       else if (Object.keys(errors).length) refused.push(stored);
     }
@@ -460,8 +480,9 @@ const checkValues = Effect.fnUntraced(function* (
 
 /** What this environment runs now, and whether a release may hide what it stored. */
 export interface Situation {
-  /** Lets stored fields disappear, for a release that has run here before. */
+  /** Lets stored data disappear from view, except what a release in `shown` shows. */
   readonly hides: boolean;
+  readonly shown: readonly Tables[];
   /**
    * The tables of the release that visitors see now. The stored definitions can belong to a later
    * one that was prepared and abandoned, while the live one kept writing.
@@ -485,7 +506,7 @@ const checkFields = Effect.fnUntraced(function* (
   stored: ReadonlyMap<string, Field>,
   written: ReadonlyMap<string, Field>,
   { only, keepsNested }: Layout,
-  hides: boolean,
+  guards: (key: string, field: Field) => readonly Field[] | undefined,
 ) {
   const { db, run } = database;
   const { collection, table, rowId } = target;
@@ -503,9 +524,11 @@ const checkFields = Effect.fnUntraced(function* (
     const tightened = before && field.required && !before.required;
     const { empty, refused, hidden } =
       isColumn && (changed || tightened)
-        ? yield* checkValues(database, target, entry, keepsNested)
+        ? yield* checkValues(database, target, entry, keepsNested, (value) =>
+            keepsNested ? lostParts(value, field, guards(key, field)) : [],
+          )
         : { empty: 0, refused: [], hidden: new Map<string, number>() };
-    const [lost] = hides ? [] : hidden;
+    const [lost] = hidden;
     if (lost) return yield* refuse(disappeared(collection, name + lost[0], lost[1]));
     if (refused.length) {
       const removed =
@@ -678,7 +701,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
   layout: Layout,
-  { hides, live }: Situation,
+  { hides, live, shown }: Situation,
 ): Effect.fn.Return<Effect.Effect<void, DatabaseError>, DatabaseError | InvalidRelease> {
   const { db, run, batch } = database;
   const { prefix, storedFields, tableName } = layout;
@@ -706,7 +729,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
       return yield* refuse(
         `The collection ${owner} would use the table of the earlier collection ${collection}. Restore the name ${collection}, or choose a name that differs in more than capital letters and underscores.`,
       );
-    if (hides) continue;
+    if (hides && !shown.some((earlier) => earlier.has(collection))) continue;
     const total = yield* countStored(tableName(collection), sql`1`);
     if (total) return yield* refuse(collectionDisappeared(collection, total));
   }
@@ -717,6 +740,8 @@ export const prepareSchema = Effect.fnUntraced(function* (
       known.get(collection)?.map(({ key, definition: field }) => [key, field] as const),
     );
     const running = live?.get(collection);
+    const guards = (key: string, field: Field) =>
+      hides ? definitionsOf(shown, collection, fieldOfKey(key, field)) : undefined;
     const kept = [...stored].flatMap(([key, field]) =>
       field.type === "reference" && field.many ? [] : [key],
     );
@@ -728,12 +753,12 @@ export const prepareSchema = Effect.fnUntraced(function* (
     const isNew = !present.has(target.tableName);
     const filled = isNew
       ? new Map<string, Value>()
-      : yield* checkFields(database, target, stored, writtenAs(stored, running), layout, hides);
+      : yield* checkFields(database, target, stored, writtenAs(stored, running), layout, guards);
     if (isNew) execute(createTable(target, layout));
     else {
       const current = new Set([...columns.values(), ...links.values()].map(({ key }) => key));
-      for (const [key, field] of hides ? [] : stored) {
-        if (current.has(key)) continue;
+      for (const [key, field] of stored) {
+        if (current.has(key) || guards(key, field)?.length === 0) continue;
         const reference = field.type === "reference";
         const total =
           reference && field.many

@@ -305,7 +305,8 @@ export async function runOperator(argv: string[]) {
       fetch,
       staff,
       { Authorization: "Bearer " + token, "X-Pakshi-Activation": host.activationToken },
-      build,
+      // Selecting a saved build is how a managed site rolls back.
+      { build, rollback: stored.success },
     );
     const expectedReady = proof(schema);
     const activation = {

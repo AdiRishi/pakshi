@@ -70,15 +70,17 @@ export function runtimeClient({ send, token, id }: Connection) {
     initialize: (environment: string) =>
       post("/initialize", "", id ? environment + ":" + id : environment),
     /**
-     * Checks a release against the stored data, migrates for it and saves it. Returns the names
-     * of the given settings that none of its modules read.
+     * Checks a release against the stored data, migrates for it and saves it. Only a rollback may
+     * hide values that the live release shows. Returns the names of the given settings that none
+     * of its modules read.
      */
     async prepare(
       { id, definition }: { id: string; definition: string },
-      given: readonly string[],
+      { rollback, given }: { rollback: boolean; given: readonly string[] },
     ) {
       const names = { "X-Pakshi-Given": JSON.stringify(given) };
-      const answered = await post("/schema/prepare", definition, id, names);
+      const path = "/schema/prepare" + (rollback ? "?rollback" : "");
+      const answered = await post(path, definition, id, names);
       return decodeNames(answered.get("X-Pakshi-Unread"));
     },
     begin: (next: Switch) => post("/schema/begin", transition(next), next.revision),
