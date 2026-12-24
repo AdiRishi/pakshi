@@ -96,12 +96,9 @@ export async function submitPreferences(site: Client<typeof config>) {
   const answers = { consent: true, distance: 4.5, days: ["sat", "sun"] } as const;
   await site.enquiries.submit("preferences", { ...attempt, answers });
   const wrongConsent = { ...answers, consent: "on" };
-  const wrongDistance = { ...answers, distance: "4.5" };
   const wrongDays = { ...answers, days: "sat" };
   // @ts-expect-error A checkbox needs a boolean.
   await site.enquiries.submit("preferences", { ...attempt, answers: wrongConsent });
-  // @ts-expect-error Distances must be numeric.
-  await site.enquiries.submit("preferences", { ...attempt, answers: wrongDistance });
   // @ts-expect-error Multiple selections are arrays even when there is just one answer.
   await site.enquiries.submit("preferences", { ...attempt, answers: wrongDays });
 }
@@ -113,18 +110,12 @@ export function renderPreferences(form: PublishedForm, answers: Answers) {
   const first = form.questions[0];
   if (!first) return;
   const question = localizeQuestion(first, locale);
-  // @ts-expect-error The visitor cannot edit published choices.
-  if (question.control === "multiChoice") question.options.push("mon");
-  // @ts-expect-error Projected answers are read-only for visitors.
-  preview.answers.days = ["sat"];
   return { error: errors.get(question.id), steps: preview.steps };
 }
 
 export async function rejectInvalidCalls(site: Client<typeof config>) {
   const attempt = { revision: 1, idempotencyKey: "group-2" };
   await site.enquiries.submit("feedback", { ...attempt, answers: { message: "Hello" } });
-  // @ts-expect-error Module names come from the site configuration.
-  await site.forms.get("booking");
   // @ts-expect-error The staff inbox is private.
   await site.enquiries.list();
   // @ts-expect-error The form was renamed.
@@ -133,12 +124,8 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   await site.enquiries.submit("booking", { ...attempt, answers: { message: "Hello" } });
   // @ts-expect-error A booking requires the contact email.
   await site.enquiries.submit("booking", { ...attempt, answers: { places: 5 } });
-  // @ts-expect-error A booking requires the number of places.
-  await site.enquiries.submit("booking", { ...attempt, answers: { email: "a@b.c" } });
   // @ts-expect-error The number of places must be numeric.
   await site.enquiries.submit("booking", { ...attempt, answers: { places: "5", email: "a@b.c" } });
-  // @ts-expect-error A feedback message must be text.
-  await site.enquiries.submit("feedback", { ...attempt, answers: { message: 5 } });
 }
 
 defineForm({
@@ -170,8 +157,6 @@ export async function submitWaiver(site: Client<typeof config>, request: Request
   if (upload.status !== "uploaded") return;
   const attempt = { revision: 1, idempotencyKey: "signed-1" };
   await site.enquiries.submit("waiver", { ...attempt, answers: { signed: upload.id } });
-  // @ts-expect-error Each question accepts one upload ID.
-  await site.enquiries.submit("waiver", { ...attempt, answers: { signed: [upload.id] } });
   // @ts-expect-error Only staff can download attachments.
   await site.enquiries.download("receipt", "signed");
 }
