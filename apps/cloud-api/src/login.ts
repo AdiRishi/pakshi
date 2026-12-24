@@ -5,13 +5,20 @@ const permissions: Record<SessionScope, string> = {
   "source.read": "Read source and build history",
   "source.write": "Upload source and builds",
   publish: "Publish to production",
+  diagnose: "Check the health of the live site",
   manage: "Change project roles",
   staff: "Use my current Studio permissions",
   "organizations.manage": "Manage organization members and create organizations",
   "credentials.manage": "Issue and revoke CI credentials",
 };
 
-const routine: SessionScope[] = ["projects.create", "source.read", "source.write", "publish"];
+const routine: SessionScope[] = [
+  "projects.create",
+  "source.read",
+  "source.write",
+  "publish",
+  "diagnose",
+];
 
 export function loginPage() {
   const nonce = crypto.randomUUID();

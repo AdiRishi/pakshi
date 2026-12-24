@@ -213,18 +213,14 @@ it("holds the terminal to the read-only access and project that it asked for", a
   await projects.create({ account, organization, project });
   await projects.create({ account, organization, project: "other" });
   const { code, token } = await start(true, project);
-  const approve = (target: string, scope: string) =>
-    api(
-      "approve",
-      headers,
-      JSON.stringify({ code, project: target, organization, scopes: [scope] }),
-    );
+  const approve = (target: string, ...scopes: string[]) =>
+    api("approve", headers, JSON.stringify({ code, project: target, organization, scopes }));
   expect((await approve("other", "source.read")).status).toBe(403);
   expect((await approve(project, "publish")).status).toBe(403);
-  expect((await approve(project, "source.read")).status).toBe(204);
+  expect((await approve(project, "source.read", "diagnose")).status).toBe(204);
   const request = current(bearer(token));
   await expect(authorizeProject(request, bindings, project, "source.read")).resolves.toMatchObject({
-    scopes: ["source.read"],
+    scopes: ["source.read", "diagnose"],
   });
   await expect(authorizeProject(request, bindings, project, "publish")).rejects.toMatchObject({
     status: 403,

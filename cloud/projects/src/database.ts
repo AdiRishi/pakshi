@@ -41,7 +41,7 @@ export const roleScopes: Record<ProjectRole, ProjectScope[]> = {
   staff: ["staff"],
   reader: ["source.read"],
   builder: ["source.read", "source.write"],
-  publisher: ["source.read", "source.write", "publish"],
+  publisher: ["source.read", "source.write", "publish", "diagnose"],
 };
 
 export interface AccessRequest {
