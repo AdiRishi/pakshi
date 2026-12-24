@@ -1274,6 +1274,8 @@ export const en = {
       done: "Record deleted",
       referenced:
         "A record in {{collection}} still refers to this one. Change or delete that record first.",
+      referencedElsewhere:
+        "A record that this version of the site doesn't show still refers to this one. Ask the person who runs the site for help.",
     },
     problem: {
       required: "Fill this in.",
@@ -1328,6 +1330,13 @@ export const en = {
       alreadyRetried: "This changed before your retry",
       alreadyRetriedHelp: "The list now shows its current state.",
       retryFailed: "The retry didn't go through",
+      dismiss: "Dismiss",
+      dismissName: "Dismiss {{job}}",
+      dismissTitle: "Dismiss {{job}}?",
+      dismissHelp:
+        "Studio deletes this failed job and its data, such as the text of an email that wasn't sent. You can't try it again.",
+      dismissed: "Failed job deleted",
+      alreadyDismissed: "This changed before you dismissed it",
       attempts: "Attempts",
       name: "Module and job",
       id: "Job ID",

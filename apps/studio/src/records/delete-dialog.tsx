@@ -18,14 +18,16 @@ interface DeleteDialogProps {
   collections: Collections;
   /** The record as staff opened it. */
   opened: Pick<ListedRecord, "record" | "title">;
-  onClose: () => void;
+  onCancel: () => void;
+  onDeleted: () => void;
 }
 
 export function DeleteDialog({
   collection: { name },
   collections,
   opened: { record, title },
-  onClose,
+  onCancel,
+  onDeleted,
 }: DeleteDialogProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -38,7 +40,7 @@ export function DeleteDialog({
       if (status !== "saved" && status !== "missing") return;
       deleted.current = true;
       toasts.add({ title: t("records.delete.done") });
-      onClose();
+      onDeleted();
     },
     onSettled: () => client.invalidateQueries({ queryKey: recordsKey(name) }),
   });
@@ -50,6 +52,7 @@ export function DeleteDialog({
         return t("records.conflictEdit");
       case "referenced": {
         const { by } = remove.data;
+        if (by === undefined) return t("records.delete.referencedElsewhere");
         return t("records.delete.referenced", {
           collection: fieldLabel(by, findCollection(collections, by)),
         });
@@ -64,7 +67,7 @@ export function DeleteDialog({
     <Dialog
       open
       modal="alert"
-      onClose={onClose}
+      onClose={onCancel}
       title={t("records.delete.title", { record: title })}
       description={t("records.delete.help")}
       // The button that opened this goes with the record.
@@ -76,7 +79,7 @@ export function DeleteDialog({
         </div>
       )}
       <DialogActions>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button onClick={onCancel}>{t("common.cancel")}</Button>
         <Button variant="danger" pending={remove.isPending} onClick={() => remove.mutate()}>
           {t("records.delete.confirm")}
         </Button>

@@ -134,6 +134,7 @@ async function open({ live = false, secrets = from }: { live?: boolean; secrets?
     invoke,
     attempt,
     inbox: () => staff("/api/email/testInbox", null),
+    clear: () => staff("/api/email/clearTestInbox", null),
     setAvailable: (available: boolean) => staff("/api/email/setTestInbox", { available }),
     failures: async () => (await env.DB.prepare("SELECT * FROM jobs_failures").all()).results,
   };
@@ -159,6 +160,8 @@ it("queues the site's email and shows it in the test inbox", async () => {
   expect(await site.inbox()).toEqual([]);
   expect(await site.attempt()).toEqual([true]);
   expect(await site.inbox()).toEqual([{ ...confirmation, to: ["sam@example.com"] }]);
+  await site.clear();
+  expect(await site.inbox()).toEqual([]);
 });
 
 it("sends from the operator's address to every recipient through Cloudflare", async () => {

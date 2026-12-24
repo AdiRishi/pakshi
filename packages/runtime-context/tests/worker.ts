@@ -60,7 +60,9 @@ export const kitchen = defineModule({
           }),
         ),
         weigh: operation(place, Schema.Null, (input) => Effect.as(jobs.send(Weigh, input), null)),
-        again: operation(Schema.String, Schema.Boolean, (id) => jobs.retry(id)),
+        again: operation(Schema.String, Schema.Boolean, (id) =>
+          jobs.retry(id, Weigh, { order: "flour", failures: 0 }),
+        ),
         ping: operation(place, Schema.Null, (input) => Effect.as(jobs.send(Notify, input), null)),
       },
       jobs: [

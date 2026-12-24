@@ -12,7 +12,8 @@ import { toasts } from "../components/toasts.tsx";
 import { fieldLabel } from "../content/entries.ts";
 import { newInputs } from "../content/inputs.ts";
 import { useSession } from "../session.ts";
-import { changesBetween, newValues, recordInputs } from "./data.ts";
+import { changesBetween, newValues, recordInputs, type Collections } from "./data.ts";
+import { DeleteDialog } from "./delete-dialog.tsx";
 import { recordsKey } from "./queries.ts";
 import { editableFields, RecordFields, useRecordForm } from "./record-form.tsx";
 import type { ListedRecord } from "./use-listed.ts";
@@ -25,12 +26,12 @@ const isDone = (result: CommitResult) =>
 interface EditDialogProps {
   collection: StaffCollection;
   /** The record as staff opened it, or nothing to add one. */
-  opened?: Pick<ListedRecord, "record" | "texts">;
+  opened?: Omit<ListedRecord, "created">;
+  collections: Collections;
   onClose: () => void;
-  onDelete?: () => void;
 }
 
-export function EditDialog({ collection, opened, onClose, onDelete }: EditDialogProps) {
+export function EditDialog({ collection, collections, opened, onClose }: EditDialogProps) {
   const record = opened?.record;
   const { t } = useTranslation();
   const session = useSession();
@@ -40,6 +41,7 @@ export function EditDialog({ collection, opened, onClose, onDelete }: EditDialog
     record ? recordInputs({ ...collection, fields }, record) : newInputs(fields),
   );
   const form = useRecordForm(initial);
+  const [deleting, setDeleting] = useState(false);
   const { name } = collection;
 
   const save = useMutation({
@@ -96,12 +98,21 @@ export function EditDialog({ collection, opened, onClose, onDelete }: EditDialog
         if (form.check()) save.mutate();
       }}
       after={
-        onDelete &&
+        opened &&
         can(session, "data.delete") && (
           <div className="border-line mt-6 border-t pt-5">
-            <Button icon={<Trash2 aria-hidden />} onClick={onDelete}>
+            <Button icon={<Trash2 aria-hidden />} onClick={() => setDeleting(true)}>
               {t("records.delete.action")}
             </Button>
+            {deleting && (
+              <DeleteDialog
+                collection={collection}
+                collections={collections}
+                opened={opened}
+                onCancel={() => setDeleting(false)}
+                onDeleted={onClose}
+              />
+            )}
           </div>
         )
       }

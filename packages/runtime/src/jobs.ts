@@ -58,8 +58,17 @@ export class Jobs extends Context.Service<
       payload: Payload,
       key?: string,
     ) => Effect.Effect<Statement, JobError, Invocation>;
-    /** Runs a job the queue gave up on again, under the same ID. `false` if none is waiting. */
-    readonly retry: (id: string) => Effect.Effect<boolean, Error>;
+    /**
+     * Runs a job the queue gave up on again, under the same ID. That also works after staff have
+     * dismissed it or 30 days have passed. The Runtime keeps no record of a job that succeeded or
+     * is on its first attempt, so it would run that one again too. Keep your own status, and let
+     * one caller change it from failed before calling this. `false` if a retry is already running.
+     */
+    readonly retry: <Payload>(
+      id: string,
+      job: Job<Payload>,
+      payload: Payload,
+    ) => Effect.Effect<boolean, Error>;
   }
 >()("runtime/Jobs") {}
 

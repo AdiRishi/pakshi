@@ -12,7 +12,7 @@ export type Action = StaffCollection["actions"][number];
 
 /** The list refreshes behind a dialog, so the dialog keeps the version that staff opened. */
 export type Opened = Omit<ListedRecord, "created"> &
-  ({ kind: "edit" | "delete" } | { kind: "action"; action: Action });
+  ({ kind: "edit" } | { kind: "action"; action: Action });
 
 export interface RowProps extends ListedRecord {
   collection: StaffCollection;
