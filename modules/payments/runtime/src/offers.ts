@@ -1,8 +1,9 @@
 import type { Passes } from "@pakshi/subscription-service";
 import type { Offer, OfferTax, Terms } from "@repo/payments-contract";
-import { price, type Quote } from "@repo/quotes";
+import { price, type Contact, type Quote } from "@repo/quotes";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 
 export interface Selection {
   readonly offer: string;
@@ -10,17 +11,20 @@ export interface Selection {
   readonly subscriberId?: string;
   /** The first checkout ID of the pass this purchase extends. */
   readonly agreementId?: string;
+  /** What the buyer entered. Their account can change between two attempts, so it isn't compared. */
+  readonly contact?: Contact;
 }
 
-/** Whether a saved checkout sold this same offer to these same people. */
+/** Whether a saved checkout sold this same offer to these same people, with these details. */
 export function sameSelection(
-  { offer, recipientId, subscriberId, agreementId }: Selection,
+  { offer, recipientId, subscriberId, agreementId, contact }: Selection,
   { quote }: Terms,
 ) {
   const [{ variantId, fulfilment }] = quote.lines;
   const person = quote.recipientId ?? undefined;
   return (
     offer === variantId &&
+    (contact === undefined || Equal.equals(contact, quote.contact)) &&
     recipientId === (fulfilment.kind === "access" ? person : undefined) &&
     subscriberId === (fulfilment.kind === "pass" ? person : undefined) &&
     agreementId === (fulfilment.kind === "pass" ? fulfilment.agreementId : undefined)
@@ -82,6 +86,7 @@ export function offerQuotes({ offers, tax, passes }: Catalogue) {
   /** Returns null for an unknown offer, a missing person, or a pass they cannot extend. */
   return Effect.fnUntraced(function* (
     selection: Selection,
+    contact: Contact,
     now: number,
   ): Effect.fn.Return<Quote | null, Error> {
     const offer = catalogue.get(selection.offer);
@@ -109,6 +114,6 @@ export function offerQuotes({ offers, tax, passes }: Catalogue) {
     );
     if (!priced) return null;
     const { total: amount, ...amounts } = priced;
-    return { id: crypto.randomUUID(), currency, ...sale, ...amounts, giftCard: 0, amount };
+    return { id: crypto.randomUUID(), currency, contact, ...sale, ...amounts, giftCard: 0, amount };
   });
 }

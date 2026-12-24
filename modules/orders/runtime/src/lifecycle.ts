@@ -1,6 +1,17 @@
-import type { Order, OrderChange, StockRestoration } from "@repo/orders-contract";
+import type { Order, OrderChange, OrderEvent, StockRestoration } from "@repo/orders-contract";
 
 type State = Pick<Order, "status" | "tracking" | "returned">;
+
+/** What the site hears about each change that staff make. */
+export const events = {
+  pack: "packed",
+  dispatch: "dispatched",
+  track: "tracked",
+  deliver: "delivered",
+  collect: "collected",
+  cancel: "cancelled",
+  return: "returned",
+} as const satisfies Record<OrderChange["action"], OrderEvent>;
 
 function goods(order: Pick<Order, "terms">) {
   return order.terms.lines.filter((line) => line.kind === "physical");

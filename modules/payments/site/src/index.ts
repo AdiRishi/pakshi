@@ -49,7 +49,10 @@ type Selection<Catalogue extends Offers> = {
   } & Buyer<Catalogue[K]["fulfilment"]["kind"]>;
 }[keyof Catalogue & string];
 
-export type Purchase<Catalogue extends Offers> = Pick<Start, "idempotencyKey" | "presentation"> &
+export type Purchase<Catalogue extends Offers> = Pick<
+  Start,
+  "idempotencyKey" | "presentation" | "contact"
+> &
   Selection<Catalogue>;
 
 /** Opens one resource to the buyer for good. Needs the Access module. */
@@ -136,17 +139,21 @@ export function checkout<
     },
     client: (connection) => ({
       /**
-       * Sells an offer to the current visitor. Jobs, events and staff actions have no visitor, so
-       * there it returns `forbidden`.
+       * Sells an offer to the current visitor. Something to collect needs `contact`, unless their
+       * account has a name. Without one it returns `incomplete`. The same key with other details
+       * is a `conflict`, so cancel that purchase and start another to correct them.
+       *
+       * Jobs, events and staff actions have no visitor, so there it returns `forbidden`.
        */
       start(input: Purchase<Catalogue>) {
         const people: Partial<Recipient & Subscriber> = input;
         const { recipient, subscriber, agreementId } = people;
-        const { offer, idempotencyKey, presentation: choice } = input;
+        const { offer, idempotencyKey, presentation: choice, contact } = input;
         return connection.invoke<CheckoutResult>("start", {
           offer,
           idempotencyKey,
           ...(choice && { presentation: choice }),
+          ...(contact && { contact }),
           ...(recipient && { recipient: recipient.id }),
           ...(subscriber && { subscriber: subscriber.id }),
           ...(agreementId !== undefined && { agreementId }),

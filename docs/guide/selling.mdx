@@ -90,14 +90,21 @@ import { z } from "zod";
 
 import { offerIds } from "./offers";
 
-const purchase = z.object({ offer: z.enum(offerIds), key: z.uuidv4() });
+const purchase = z.object({
+  offer: z.enum(offerIds),
+  key: z.uuidv4(),
+  contact: z.object({ name: z.string().trim().min(1).max(256), email: z.email().max(254) }),
+});
 
 /** Answers with the address of the payment page. */
 export const buy = createServerFn({ method: "POST" })
   .validator(purchase)
-  .handler(async ({ context: { site }, data: { offer, key } }) => {
+  .handler(async ({ context: { site }, data: { offer, key, contact } }) => {
     if (!(await site.limit("buy"))) return { status: "limited" } as const;
-    const result = await site.checkout.start({ offer, idempotencyKey: key });
+    let result = await site.checkout.start({ offer, contact, idempotencyKey: key });
+    // The buyer corrected their name or address, so close the payment that has the old one.
+    if (result.status === "conflict")
+      result = (await site.checkout.cancel({ idempotencyKey: key })) ?? result;
     if (result.status !== "ready") return { status: result.status } as const;
     if (result.action.kind !== "hosted") throw new Error("This site has no payment form.");
     return { status: "ready", url: result.action.url } as const;
@@ -157,7 +164,7 @@ export function price(amount: number, currency = "GBP") {
 ## 4. Add the pages
 
 ```tsx title="src/routes/shop.tsx"
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { price, purchaseOf, savePurchase } from "../my-purchase";
@@ -168,18 +175,21 @@ export const Route = createFileRoute("/shop")({ component: Shop });
 
 function Shop() {
   const navigate = useNavigate();
+  // On a slow phone, the form is visible before its code has loaded. What people type then is lost.
+  const ready = useHydrated();
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
 
-  async function pay(offer: (typeof offerIds)[number]) {
+  async function pay(offer: (typeof offerIds)[number], form: FormData) {
     setSending(true);
+    const contact = { name: String(form.get("name")), email: String(form.get("email")) };
     let purchase = purchaseOf(offer);
-    let reply = await buy({ data: { offer, key: purchase.key } });
+    let reply = await buy({ data: { offer, contact, key: purchase.key } });
     if (reply.status === "expired" || reply.status === "rejected") {
       // The earlier payment can't be finished any more, so start a new one.
       savePurchase({ ...purchase, done: true });
       purchase = purchaseOf(offer);
-      reply = await buy({ data: { offer, key: purchase.key } });
+      reply = await buy({ data: { offer, contact, key: purchase.key } });
     }
     if (reply.status === "ready") window.location.assign(reply.url);
     else if (reply.status === "paid" || reply.status === "pending") await navigate({ to: "/order" });
@@ -189,28 +199,38 @@ function Shop() {
   return (
     <main className="page section">
       <h1 className="heading">Shop</h1>
-      <ul className="mt-8 grid gap-4">
-        {offerIds.map((id) => (
-          <li key={id}>
-            <h2>
-              {offers[id].title}, {price(offers[id].amount)}
-            </h2>
-            <p>Collect it at {offers[id].fulfilment.collection}.</p>
-            <button
-              disabled={sending}
-              onClick={() =>
-                pay(id).catch(() => {
-                  setSending(false);
-                  setMessage("We couldn’t open the payment page. Try again. You haven’t paid.");
-                })
-              }
-              className="border p-2"
-            >
-              Buy
-            </button>
-          </li>
-        ))}
-      </ul>
+      <form className="mt-8">
+        <fieldset disabled={!ready || sending} className="grid gap-4">
+          <label>
+            Your name <input name="name" required autoComplete="name" className="border" />
+          </label>
+          <label>
+            Your email{" "}
+            <input name="email" type="email" required autoComplete="email" className="border" />
+          </label>
+          {offerIds.map((id) => (
+            <section key={id}>
+              <h2>
+                {offers[id].title}, {price(offers[id].amount)}
+              </h2>
+              <p>Collect it at {offers[id].fulfilment.collection}.</p>
+              <button
+                type="button"
+                onClick={({ currentTarget: { form } }) => {
+                  if (!form?.reportValidity()) return;
+                  pay(id, new FormData(form)).catch(() => {
+                    setSending(false);
+                    setMessage("We couldn’t open the payment page. Try again. You haven’t paid.");
+                  });
+                }}
+                className="border p-2"
+              >
+                Buy
+              </button>
+            </section>
+          ))}
+        </fieldset>
+      </form>
       {message && <p role="alert">{message}</p>}
     </main>
   );
@@ -283,7 +303,7 @@ function OrderPage() {
       </main>
     );
   }
-  const { orderId, terms, amount, currency } = order;
+  const { number, terms, amount, currency } = order;
   return (
     <main className="page section">
       <h1 className="heading">Thank you for your order</h1>
@@ -296,7 +316,7 @@ function OrderPage() {
       </ul>
       <p>Paid: {price(amount, currency)}</p>
       <p>{order.status === "collected" ? "You’ve collected it." : `Collect it at ${terms.delivery.label}.`}</p>
-      <p>Your order number is {orderId}.</p>
+      <p>Your order number is {number}.</p>
     </main>
   );
 }
@@ -304,7 +324,7 @@ function OrderPage() {
 
 ## Check it
 
-Run `pnpm check`, then `pnpm dev`. Buy the kit at `/shop`. The payment page is a simulation with two buttons. After **Simulate payment** you come back to your order. In Studio, the order is under **Orders** and the payment under **Payments**, where staff give refunds.
+Run `pnpm check`, then `pnpm dev`. Enter a name and an email address at `/shop`, and buy the kit. The payment page is a simulation with two buttons. After **Simulate payment** you come back to your order. In Studio, the order is under **Orders**, with the buyer’s name and address, and the payment under **Payments**, where staff give refunds.
 
 Then press **Buy** again and close the payment page. The shop continues that same payment, and no order appears.
 
@@ -334,7 +354,10 @@ The deployment tries the key before the site goes online, and stops if it doesn'
 ## If your case differs
 
 - **Several items:** add them to `offers` and to `offerIds`.
-- **Do something after a payment,** such as emailing the buyer: `on("checkout.paid", ({ site, checkout, deliveryId }) => …)` in `defineSite`, beside your [jobs](/guide/jobs). `checkout` has the payment's `id` and the `items`. For a guest it doesn't say who bought them. It can run twice.
+- **Do something after a payment,** such as emailing the buyer: `on("checkout.paid", ({ site, checkout, deliveryId }) => …)` in `defineSite`, beside your [jobs](/guide/jobs). `checkout.contact` says who bought something, and `checkout.order` is the order with its number and items. It can run twice. [Shop](/guide/shop) has an email for a later step, when staff send a parcel.
+- **Ask for a phone number:** pass it as `contact.phone`. Staff see it on the order.
+- **Buyers who have an account:** leave out `contact`, and Pakshi takes the name and address from their account. If the account has no name, `start` returns `incomplete`, so ask for it then.
+- **Show a signed-in buyer all their orders:** `const { items } = await site.orders.list()`, newest first. An order from before they signed in stays with the browser that made it.
 - **A download or a page that only buyers can open:** this needs [Visitor accounts](/guide/accounts), and `access()` and `customers()` from `@pakshi/access` and `@pakshi/customers`. Use `fulfilment: personalAccess("bridge-course")`, and pass `recipient: await site.auth.requireUser()` to `start`. Before the server returns the file, check `await site.access.has("bridge-course")`.
 - **Access for a month:** also add `subscriptions()` from `@pakshi/subscriptions`, and use `libraryPass("all-courses", 1, ["bridge-course", "poker-course"])` with `subscriber` in place of `recipient`. It's paid once and ends by itself. [Audio walks](/audio-walks) explains both.
 - **The buyer changes their mind:** `await site.checkout.cancel({ idempotencyKey: key })` closes an unpaid payment.

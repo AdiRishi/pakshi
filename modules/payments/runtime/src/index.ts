@@ -43,6 +43,7 @@ import {
   Start,
 } from "@repo/payments-contract";
 import { settingPrefix } from "@repo/protocol";
+import { accountContact } from "@repo/quotes";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -201,6 +202,11 @@ export default defineModule({
     });
     const deliver = yield* openDelivery(checkouts, source);
     const resume = Effect.andThen(checkouts.resume, refunds.resume);
+    const forget = checkouts.forget(({ buyer, terms }) => {
+      if (terms.source === null) return () => [];
+      const from = source(terms.source);
+      return from && ((deleted) => from.forget({ buyer, quoteId: terms.quote.id }, deleted));
+    });
     const staff = openStaff(database);
 
     const recheck = Effect.fnUntraced(function* (plan: Checkouts["checkAt"], checkoutId: string) {
@@ -213,10 +219,10 @@ export default defineModule({
       const user = yield* caller.user;
       if (user) {
         const customerId = customers && (yield* customers.resolve(user.id));
-        return { buyer: "user:" + user.id, userId: user.id, customerId };
+        return { buyer: "user:" + user.id, user, customerId };
       }
       const guest = yield* caller.guest;
-      return guest ? { buyer: "guest:" + guest, userId: null, customerId: null } : null;
+      return guest ? { buyer: "guest:" + guest, user: null, customerId: null } : null;
     });
 
     /** Finds the shopper's own checkout by its purchase key or its quote. */
@@ -291,13 +297,14 @@ export default defineModule({
             const input = decodeStart(request);
             if (Option.isNone(input)) return { status: "invalid" } as const;
             const { recipient, subscriber, ...rest } = input.value;
-            const { userId, customerId } = buyer;
-            if ([recipient, subscriber].some((person) => person && person !== userId))
+            const { user, customerId } = buyer;
+            if ([recipient, subscriber].some((person) => person && person !== user?.id))
               return { status: "forbidden" } as const;
             return yield* checkout.start({
               ...rest,
               buyer: buyer.buyer,
               customerId,
+              account: user && accountContact(user),
               ...(customerId && recipient && { recipientId: customerId }),
               ...(customerId && subscriber && { subscriberId: customerId }),
             });
@@ -368,6 +375,13 @@ export default defineModule({
           cron: "0 * * * *",
           timeZone: "UTC",
           run: () => resume,
+        },
+        {
+          name: "delete-unpaid-checkouts",
+          cron: "0 3 * * *",
+          timeZone: "UTC",
+          runInPreviews: true,
+          run: () => forget,
         },
       ],
       staff: {

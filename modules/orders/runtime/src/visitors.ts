@@ -1,34 +1,16 @@
 import type { Database } from "@pakshi/runtime";
-import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract";
+import type { OrderByCheckout, OrderQuery, OwnOrderPage, OwnOrders } from "@repo/orders-contract";
 import { and, eq, or, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { digest } from "./digest.js";
-import type { Records, SavedOrder } from "./records.js";
+import { receipt, type Records } from "./records.js";
 import { links, orders } from "./tables.js";
 
 const linkLifetime = 24 * 60 * 60 * 1000;
 
-/** What the buyer may see. The payment and whoever bought it stay with staff. */
-function receipt(order: SavedOrder): Order {
-  const { orderId, checkoutId, createdAt, status, amount, currency, refunded } = order;
-  const { terms, tracking, returned } = order;
-  return {
-    orderId,
-    checkoutId,
-    createdAt,
-    status,
-    amount,
-    currency,
-    refunded,
-    terms,
-    tracking,
-    returned,
-  };
-}
-
-export function openVisitors({ db, run }: Database["Service"], { find }: Records) {
+export function openVisitors({ db, run }: Database["Service"], { find, page }: Records) {
   return {
     /** For the buyer, or for whoever holds a private link that still works. */
     get: Effect.fnUntraced(function* ({ orderId, token }: OrderQuery, buyer: string | null) {
@@ -55,6 +37,12 @@ export function openVisitors({ db, run }: Database["Service"], { find }: Records
         sql`${and(eq(orders.checkoutId, checkoutId), eq(orders.buyer, buyer))}`,
       );
       return order && receipt(order);
+    }),
+
+    list: Effect.fnUntraced(function* (query: OwnOrders, buyer: string | null) {
+      if (buyer === null) return { items: [], nextCursor: null } satisfies OwnOrderPage;
+      const { items, nextCursor } = yield* page(eq(orders.buyer, buyer), query);
+      return { items: items.map(receipt), nextCursor } satisfies OwnOrderPage;
     }),
 
     /** A new link replaces the last one. Null if there is no such order. */

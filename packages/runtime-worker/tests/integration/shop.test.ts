@@ -174,9 +174,11 @@ it("keeps a purchase made during a release for the handler that release adds", a
       handler: "event:checkout.paid",
       input: {
         payload: {
-          id: purchase.checkoutId,
-          items: [{ offer: "audio", quantity: 1 }],
-          recipientId: listener.id,
+          checkout: {
+            id: purchase.checkoutId,
+            items: [{ offer: "audio", quantity: 1 }],
+            recipientId: listener.id,
+          },
         },
       },
     },
@@ -210,7 +212,8 @@ it("requires both the guest and the signed-in buyer to move a basket", async () 
 it("issues a guest order once and keeps the receipt private across checkout retries", async () => {
   const { runtime, site, context, jobs } = await shop();
   const guest = await site.guest();
-  const input = { offer: "map", idempotencyKey: "one" };
+  const contact = { name: "Asha Rao", email: "asha@walks.example" };
+  const input = { offer: "map", idempotencyKey: "one", contact };
   const result = await site.shop("start", input, { guest });
   assert(result.status === "ready" && result.action.kind === "hosted");
   const url = result.action.url;

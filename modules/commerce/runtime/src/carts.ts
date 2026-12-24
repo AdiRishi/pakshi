@@ -1,4 +1,4 @@
-import type { Database, DatabaseError, Invocation } from "@pakshi/runtime";
+import type { Database, DatabaseError, Invocation, SiteUser } from "@pakshi/runtime";
 import {
   Quote,
   type Cart,
@@ -8,6 +8,7 @@ import {
   type SaveCart,
   type SaveResult,
 } from "@repo/commerce-contract";
+import { accountContact, type Contact } from "@repo/quotes";
 import { and, eq, sql } from "drizzle-orm";
 import { Clock, Effect, Schema } from "effect";
 
@@ -29,13 +30,14 @@ interface Preparation extends CartKey {
   /** Whoever gets the recordings, and whoever a personal discount is for. */
   readonly recipientId: string | null;
   readonly customerId: string | null;
+  readonly user: SiteUser | null;
 }
 
 export const quoteTerms = Schema.fromJsonString(Quote);
 const encodeTerms = Schema.encodeSync(quoteTerms);
 
 export function cartOperations(database: Database["Service"], discountFor: DiscountFor) {
-  const { db, run } = database;
+  const { db, run, batch } = database;
 
   const read = Effect.fnUntraced(function* ({ buyer, cartId }: CartKey) {
     const [row] = yield* run(
@@ -71,10 +73,12 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
   const saveCart = Effect.fnUntraced(function* (
     data: SaveCart & { readonly buyer: string },
   ): Effect.fn.Return<SaveResult, DatabaseError> {
-    const { buyer, cartId, giftCardCode, lines, market, currency, delivery, discountCode } = data;
+    const { buyer, cartId, giftCardCode, lines } = data;
+    const { market, currency, delivery, contact, discountCode } = data;
     if (!distinct(lines)) return { status: "invalid" };
-    const details = JSON.stringify({ market, currency, lines, delivery, discountCode });
+    const details = JSON.stringify({ market, currency, lines, delivery, contact, discountCode });
     const hash = giftCardCode ? yield* digest(giftCardCode) : null;
+    const now = yield* Clock.currentTimeMillis;
     return yield* write(database, {
       operation: "saveCart",
       owner: buyer,
@@ -83,17 +87,21 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
           AND NOT EXISTS (SELECT 1 FROM commerce_carts c
             WHERE c.buyer=${buyer} AND c.id=${cartId} AND ${cartClaimed})`,
       statements: (revision, saved) => [
-        db.run(sql`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash)
-            SELECT ${buyer},${cartId},${revision},${details},${hash} WHERE ${saved}
+        db.run(sql`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash,saved_at)
+            SELECT ${buyer},${cartId},${revision},${details},${hash},${now} WHERE ${saved}
             ON CONFLICT(buyer,id) DO UPDATE SET revision=excluded.revision,details=excluded.details,
+            saved_at=excluded.saved_at,
             gift_hash=CASE WHEN ${Number(giftCardCode === undefined)} THEN gift_hash ELSE excluded.gift_hash END`),
       ],
     });
   });
 
-  const claimCart = (data: ClaimCart & { readonly buyer: string; readonly guest: string }) => {
+  const claimCart = Effect.fnUntraced(function* (
+    data: ClaimCart & { readonly buyer: string; readonly guest: string },
+  ) {
     const { buyer, guest, cartId, revision } = data;
-    return write(database, {
+    const now = yield* Clock.currentTimeMillis;
+    return yield* write(database, {
       operation: "claimCart",
       owner: buyer,
       input: { ...data, idempotencyKey: revision },
@@ -102,21 +110,21 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
           AND json_array_length(c.details,'$.lines')>0 AND NOT ${cartClaimed})
         AND NOT EXISTS (SELECT 1 FROM commerce_carts WHERE buyer=${buyer} AND id=${cartId})`,
       statements: (next, saved) => [
-        db.run(sql`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash)
-          SELECT ${buyer},id,${next},details,gift_hash FROM commerce_carts
+        db.run(sql`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash,saved_at)
+          SELECT ${buyer},id,${next},details,gift_hash,${now} FROM commerce_carts
           WHERE buyer=${guest} AND id=${cartId} AND ${saved}`),
         // Earlier quotes still refer to this row. Clear the guest's details and invalidate those quotes.
         db.run(sql`UPDATE commerce_carts SET revision=${crypto.randomUUID()},gift_hash=NULL,
-          details=json_set(json_remove(details,'$.delivery','$.discountCode'),'$.lines',json_array())
+          details=json_set(json_remove(details,'$.delivery','$.contact','$.discountCode'),'$.lines',json_array())
           WHERE buyer=${guest} AND id=${cartId} AND ${saved}`),
       ],
     });
-  };
+  });
 
   const prepare = Effect.fnUntraced(function* (
     request: Preparation,
   ): Effect.fn.Return<PrepareResult, DatabaseError, Invocation> {
-    const { buyer, cartId, idempotencyKey, recipientId, customerId } = request;
+    const { buyer, cartId, idempotencyKey, recipientId, customerId, user } = request;
     const found = yield* read(request);
     if (!found) return { status: "blocked", reason: "missing" };
     const { cart, giftHash } = found;
@@ -149,8 +157,10 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
     if (previous) return previous;
     const catalogue = yield* terms(database, cart);
     const gift = giftHash ? yield* findCard(database, giftHash) : null;
+    const contact: Contact | null = cart.contact ?? (user && accountContact(user));
     const result = yield* calculate({
       cart,
+      contact,
       recipientId,
       customerId,
       catalogue,
@@ -171,5 +181,19 @@ export function cartOperations(database: Database["Service"], discountFor: Disco
     return (yield* replay()) ?? { status: "blocked", reason: "changed" };
   });
 
-  return { cart, saveCart, claimCart, prepare };
+  /**
+   * Deletes the baskets that nobody has changed for 30 days, with their addresses. One that became
+   * a purchase stays until Payments forgets its checkout.
+   */
+  const forget = Effect.gen(function* () {
+    const before = (yield* Clock.currentTimeMillis) - 30 * 24 * 60 * 60_000;
+    yield* batch([
+      db.run(sql`DELETE FROM commerce_quotes AS q WHERE json_extract(terms,'$.expiresAt')<${before}
+        AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE quote_id=q.id)`),
+      db.run(sql`DELETE FROM commerce_carts AS c WHERE saved_at<${before}
+        AND NOT EXISTS (SELECT 1 FROM commerce_quotes WHERE buyer=c.buyer AND cart_id=c.id)`),
+    ]);
+  });
+
+  return { cart, saveCart, claimCart, prepare, forget };
 }

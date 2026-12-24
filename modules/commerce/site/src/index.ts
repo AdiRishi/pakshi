@@ -21,6 +21,7 @@ export type {
   CatalogueItem,
   CatalogueQuery,
   ClaimCart,
+  Contact,
   Delivery,
   PrepareResult,
   Quote,

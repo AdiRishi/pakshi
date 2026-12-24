@@ -19,6 +19,8 @@ export interface PaymentCapability {
 export interface PaymentRequest extends PaymentCapability {
   readonly checkoutId: string;
   readonly title: string;
+  /** The buyer's address, for the merchant's payment form. */
+  readonly email: string;
   /** Integer minor units in the specified currency. */
   readonly amount: number;
   readonly returnUrl: string;

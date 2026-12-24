@@ -202,12 +202,16 @@ test("Forms: a message reaches the inbox and the practice", async ({
   await expect.poll(() => emails(site.staff)).toHaveLength(1);
 });
 
-test("Selling and Shop: a buyer orders by post and pays", async ({ createSite, page: buyer }) => {
+test("Selling and Shop: a buyer orders by post, pays and hears when the parcel is sent", async ({
+  createSite,
+  page: buyer,
+  browser,
+}) => {
   test.setTimeout(120_000);
   const cwd = await createSite("guide-shop");
   await followGuide(cwd, "selling");
   await followGuide(cwd, "shop");
-  await using site = await launch(cwd, "--built", "--fresh");
+  await using site = await launch(cwd, "--built", "--fresh", "--owner=owner@example.com");
   const call = await staffCalls(cwd, site);
   const commands = (await docs(cwd, "shop")).split("\n").filter((line) => line.startsWith("call "));
   for (const command of commands) expect((await call(command)).status, command).toBe("saved");
@@ -217,6 +221,7 @@ test("Selling and Shop: a buyer orders by post and pays", async ({ createSite, p
   await buyer.getByLabel(/^Hanging kit, Small, £12\.00/u).fill("2");
   await buyer.getByRole("radio", { name: "First class post, £3.95" }).check();
   await buyer.getByLabel("Name", { exact: true }).fill("Asha Rao");
+  await buyer.getByLabel("Email").fill("asha@example.com");
   await buyer.getByLabel("Street and number").fill("1 Quay Street");
   await buyer.getByLabel("Town").fill("Bristol");
   await buyer.getByLabel("Postcode").fill("BS1 1AA");
@@ -225,7 +230,23 @@ test("Selling and Shop: a buyer orders by post and pays", async ({ createSite, p
   await buyer.getByRole("button", { name: "Simulate payment" }).click();
   await expect(buyer.getByText("First class post to 1 Quay Street")).toBeVisible();
   const { items } = await callStaff(site.staff, "orders/list", {});
-  expect(items).toMatchObject([{ status: "placed", amount: 2795 }]);
+  expect(items).toMatchObject([
+    { number: 1, status: "placed", amount: 2795, contact: { name: "Asha Rao" } },
+  ]);
+
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, site.inviteFile);
+  await owner.getByRole("link", { name: "Orders", exact: true }).click();
+  await owner.getByRole("link", { name: /Hanging kit.*Asha Rao/u }).click();
+  await owner.getByRole("button", { name: "Mark as packed" }).click();
+  const packing = owner.getByRole("dialog", { name: "Pack this order" });
+  await packing.getByRole("checkbox", { name: /Hanging kit/u }).check();
+  await packing.getByRole("button", { name: "Mark as packed" }).click();
+  await owner.getByRole("button", { name: "Mark as sent" }).click();
+  const sending = owner.getByRole("dialog", { name: "Send this order" });
+  await sending.getByLabel("Tracking reference (optional)").fill("GB1");
+  await sending.getByRole("button", { name: "Mark as sent" }).click();
+  await expect.poll(() => emails(site.staff)).toEqual(["asha@example.com: Order 1 is on its way"]);
 });
 
 test("Settings and secrets: the morning report goes to the practice's own provider", async ({

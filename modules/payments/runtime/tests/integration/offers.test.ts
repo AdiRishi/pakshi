@@ -10,6 +10,7 @@ import { orderFor, shop } from "../basket.ts";
 import {
   access,
   buyer,
+  contact,
   customers,
   map,
   membership,
@@ -29,9 +30,12 @@ it.effect("a guest collects an offer under the terms they bought, after a releas
       tax: { mode: "exclusive", rates: { standard: 1000 } },
     });
     const { orders } = checkout;
-    const { checkoutId } = yield* ready(checkout.start({ ...map, buyer: "guest:harbour" }));
+    const { checkoutId } = yield* ready(
+      checkout.start({ ...map, buyer: "guest:harbour", contact }),
+    );
     expect(merchant.session(checkoutId).request).toMatchObject({
       title: "Printed map",
+      email: "asha@walks.example",
       amount: 550,
     });
     const later = yield* deploy({ offers: {}, tax: { mode: "inclusive", rates: {} } });
@@ -39,6 +43,8 @@ it.effect("a guest collects an offer under the terms they bought, after a releas
     yield* later.drain();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({
       status: "placed",
+      number: 1,
+      contact,
       stockReturn: null,
       amount: 550,
       terms: {
@@ -150,6 +156,28 @@ it.effect("an offer needs exactly the person it is for before a payment opens", 
   }),
 );
 
+it.effect("a guest leaves a name and an address before paying, and can correct a typo", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* storefront();
+    const guest = { ...map, buyer: "guest:harbour" };
+    expect(yield* checkout.start(guest)).toEqual({ status: "incomplete" });
+    // Stripe refuses both of these, and with them the whole sale.
+    for (const email of ["asha@walks", '"asha rao"@walks.example'])
+      expect(yield* checkout.start({ ...guest, contact: { ...contact, email } })).toEqual({
+        status: "invalid",
+      });
+    expect(merchant.sessions.size).toBe(0);
+
+    const typo = { ...contact, email: "aha@walks.example" };
+    yield* ready(checkout.start({ ...guest, contact: typo }));
+    expect(yield* checkout.start({ ...guest, contact })).toEqual({ status: "conflict" });
+    expect(yield* checkout.cancel({ buyer: guest.buyer, idempotencyKey: "map" })).toMatchObject({
+      status: "expired",
+    });
+    yield* ready(checkout.start({ ...guest, contact, idempotencyKey: "again" }));
+  }),
+);
+
 it.effect("an offer sold beside a shop never touches the shop's stock", () =>
   Effect.gen(function* () {
     const { checkout, merchant, commerce, orders } = yield* shop();
@@ -182,7 +210,7 @@ it.effect("staff can find what a signed-in customer bought, even if nobody recei
     const { checkout } = yield* storefront();
     const customerId = yield* customers.resolve("kim");
     const { checkoutId } = yield* ready(checkout.start(map));
-    yield* ready(checkout.start({ ...map, buyer: "guest:other" }));
+    yield* ready(checkout.start({ ...map, buyer: "guest:other", contact }));
     expect((yield* checkout.staff("list", { q: customerId })).items).toMatchObject([
       { checkoutId },
     ]);
@@ -281,10 +309,14 @@ it.effect("a failed journal leaves the listener access and hears about the same 
         id: expect.stringContaining(checkoutId),
         attempt: 1,
         payload: {
-          id: checkoutId,
-          recipientId: "kim",
-          resources: ["harbour-loop"],
-          items: [{ offer: "audio", quantity: 1 }],
+          checkout: {
+            id: checkoutId,
+            recipientId: "kim",
+            contact: { name: "kim", email: "kim@walks.example" },
+            order: null,
+            resources: ["harbour-loop"],
+            items: [{ offer: "audio", quantity: 1 }],
+          },
         },
       },
     ]);
@@ -308,7 +340,7 @@ it.effect("a sale that was refunded before it was delivered is never announced",
     yield* checkout.drain();
     const kept = yield* buy("kept");
     yield* checkout.drain();
-    expect(heard).toMatchObject([{ payload: { id: kept } }]);
+    expect(heard).toMatchObject([{ payload: { checkout: { id: kept } } }]);
   }),
 );
 

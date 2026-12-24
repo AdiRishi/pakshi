@@ -26,6 +26,7 @@
     "@repo/commerce-contract": "workspace:*",
     "@repo/data-contract": "workspace:*",
     "@repo/fields": "workspace:*",
+    "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/sdk-client": "workspace:*",

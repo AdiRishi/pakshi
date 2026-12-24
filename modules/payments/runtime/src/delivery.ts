@@ -1,6 +1,6 @@
 import { Purchases } from "@pakshi/access-service";
 import { Customers } from "@pakshi/customer-service";
-import { Orders, type OrderTerms } from "@pakshi/order-service";
+import { Orders, type Order, type OrderTerms } from "@pakshi/order-service";
 import type { Quote, QuoteSource } from "@pakshi/payment-service";
 import { Site } from "@pakshi/runtime";
 import { Passes } from "@pakshi/subscription-service";
@@ -107,18 +107,25 @@ export const openDelivery = Effect.fnUntraced(function* (
     }
   });
 
-  const announcement = Effect.fnUntraced(function* ({ checkoutId, terms }: Paid) {
-    const { recipientId: customerId, lines } = terms.quote;
+  const announcement = Effect.fnUntraced(function* (
+    { checkoutId, terms }: Paid,
+    order: Order | null,
+  ) {
+    const { recipientId: customerId, contact, lines } = terms.quote;
     const offered = terms.source === null;
     return yield* site.event(
       "event:checkout.paid",
       {
-        id: checkoutId,
-        items: lines.map(({ variantId, quantity }) =>
-          offered ? { offer: variantId, quantity } : { variantId, quantity },
-        ),
-        recipientId: customerId && customers ? yield* customers.userId(customerId) : null,
-        resources: resourcesIn(terms.quote),
+        checkout: {
+          id: checkoutId,
+          items: lines.map(({ variantId, quantity }) =>
+            offered ? { offer: variantId, quantity } : { variantId, quantity },
+          ),
+          recipientId: customerId && customers ? yield* customers.userId(customerId) : null,
+          contact,
+          order,
+          resources: resourcesIn(terms.quote),
+        },
       },
       checkoutId,
     );
@@ -126,14 +133,15 @@ export const openDelivery = Effect.fnUntraced(function* (
 
   const fulfil = Effect.fnUntraced(function* (row: Paid) {
     const { checkoutId, paymentId, buyer, terms } = row;
-    const { amount, currency, delivery } = terms.quote;
+    const { amount, currency, contact, delivery } = terms.quote;
     const reversed = row.refunded === amount;
+    let order: Order | null = null;
     if (yield* settle(row, { reclaim: !reversed })) {
       yield* grant(row, reversed ? "refund" : "fulfil");
       if (delivery) {
         if (!orders) return yield* new NotYet();
         const payment = { checkoutId, paymentId, buyer, amount, currency };
-        yield* orders.fulfil({ ...payment, terms: orderTerms(terms, delivery) });
+        order = yield* orders.fulfil({ ...payment, contact, terms: orderTerms(terms, delivery) });
         const { refunded, refundChange: change } = row;
         if (change > 0) yield* orders.refund({ ...payment, refunded: refunded ?? 0, change });
       }
@@ -141,7 +149,7 @@ export const openDelivery = Effect.fnUntraced(function* (
     yield* checkouts.recordDelivery(
       row,
       yield* Clock.currentTimeMillis,
-      reversed ? [] : yield* announcement(row),
+      reversed ? [] : yield* announcement(row, order),
     );
   });
 

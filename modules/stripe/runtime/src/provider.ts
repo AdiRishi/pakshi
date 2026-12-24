@@ -173,7 +173,7 @@ export function stripeProvider({
 
   function start(request: PaymentRequest) {
     return forMerchant(async () => {
-      const { checkoutId, title, amount, currency, returnUrl, presentation } = request;
+      const { checkoutId, title, email, amount, currency, returnUrl, presentation } = request;
       if (!withinReplayWindow(request.createdAt)) throw new Error("Unresolved Stripe checkout.");
       if (
         !supportsPayment(capabilities, request) ||
@@ -191,6 +191,7 @@ export function stripeProvider({
               ? { ui_mode: "embedded_page", return_url: returnUrl }
               : { ui_mode: "hosted_page", success_url: returnUrl, cancel_url: returnUrl }),
             client_reference_id: checkoutId,
+            customer_email: email,
             expires_at: Math.floor(request.expiresAt / 1000),
             payment_intent_data: { metadata: { checkout_id: checkoutId } },
             adaptive_pricing: { enabled: false },
