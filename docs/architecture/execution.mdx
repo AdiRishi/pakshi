@@ -135,7 +135,7 @@ action("appointments", "book", {
 		startsAt: datetime({ label: "Starts", required: true }),
 	},
 	async run({ site, input, key }) {
-		const { time } = localTime(input.startsAt) // the clinic's time, not UTC
+		const { time } = clinicTime(input.startsAt) // the clinic's time, not UTC
 		if (time < "09:00" || time >= "17:00")
 			return { status: "refused", message: "The clinic is open from 09:00 to 17:00." }
 		const result = await site.data.appointments.createIfAbsent(key, input)
@@ -150,7 +150,7 @@ action("appointments", "book", {
 ```
 
 - **Pass `key` to `createIfAbsent`.** If the reply is lost, Studio asks staff to try again. The same input then arrives with the same key and finds the record that was saved. With `create`, the second press would say that the time is taken. The record can have been cancelled in between, so check its status. After any answer, the next press gets a new key.
-- **Read times with the site's own time zone.** Site code runs in UTC. `localTime` is [a small helper in the site](/architecture/data#keep-the-sites-time-zone-in-its-own-code).
+- **Read times with the site's own time zone.** Site code runs in UTC. `clinicTime` is [a small function in the site](/guide/bookings).
 
 Set `confirm` to a sentence that staff should read first, such as `"The patient gets an email."`. Studio names the record in the question itself.
 

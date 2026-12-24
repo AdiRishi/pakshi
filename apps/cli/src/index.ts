@@ -4,42 +4,16 @@ import { readFile } from "node:fs/promises";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ContentOptions } from "@repo/content-contract";
-import { DataOptions } from "@repo/data-contract";
-import { FormsOptions } from "@repo/forms-contract";
 import { launch } from "@repo/local-dev";
-import { OrdersOptions } from "@repo/orders-contract";
-import { PaymentsOptions } from "@repo/payments-contract";
-import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import { version } from "../package.json";
 import { auth, login, organizations, projects } from "./cloud.js";
+import { docs } from "./docs.js";
 import { domain } from "./domain.js";
-import {
-  accessGuide,
-  addAuthGuide,
-  addEmailGuide,
-  addRecordsGuide,
-  authGuide,
-  bookingsGuide,
-  callbacksGuide,
-  contentGuide,
-  deploymentGuide,
-  checkoutGuide,
-  emailGuide,
-  formsGuide,
-  membershipsGuide,
-  ordersGuide,
-  mediaGuide,
-  recordsGuide,
-  settingsGuide,
-  storeGuide,
-} from "./guides.js";
 import { backup, inspect, pull, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, destroy, publish, rollback } from "./release.js";
 import { status } from "./status.js";
@@ -149,57 +123,6 @@ const check = Command.make("check", {}, () =>
     }),
   ),
 ).pipe(Command.withDescription("Build, typecheck and test the site with a disposable Runtime"));
-
-const decodeContent = Schema.decodeUnknownSync(ContentOptions);
-const decodeData = Schema.decodeUnknownSync(DataOptions);
-const decodeForms = Schema.decodeUnknownSync(FormsOptions);
-const decodeOrders = Schema.decodeUnknownSync(OrdersOptions);
-const decodePayments = Schema.decodeUnknownSync(PaymentsOptions);
-
-const docs = Command.make("docs", {}, () =>
-  Effect.gen(function* () {
-    const { config, runtime, settings } = yield* Effect.tryPromise(() => loadSiteConfig());
-    yield* Console.log(
-      `Pakshi ${version} · Read AGENTS.md for local development and staff access.`,
-    );
-    for (const [name, module] of Object.entries(config.modules)) {
-      const operation = `site[${JSON.stringify(name)}]`;
-      if (module.id === "data") {
-        const { collections } = decodeData(module.options);
-        yield* Console.log(recordsGuide(collections));
-      } else if (module.id === "forms") {
-        yield* Console.log(formsGuide(operation, decodeForms(module.options)));
-      } else if (module.id === "auth") {
-        yield* Console.log(authGuide(operation));
-      } else if (module.id === "email") {
-        yield* Console.log(emailGuide(operation));
-      } else if (module.id === "content") {
-        yield* Console.log(contentGuide(operation, decodeContent(module.options)));
-      } else if (module.id === "media") {
-        yield* Console.log(mediaGuide(operation));
-      } else if (module.id === "access") {
-        yield* Console.log(accessGuide(operation));
-      } else if (module.id === "subscriptions") {
-        yield* Console.log(membershipsGuide(operation));
-      } else if (module.id === "orders") {
-        yield* Console.log(ordersGuide(operation, decodeOrders(module.options)));
-      } else if (module.id === "commerce") {
-        yield* Console.log(storeGuide(operation));
-      } else if (module.id === "payments") {
-        const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
-        const options = decodePayments(module.options);
-        yield* Console.log(checkoutGuide(operation, options, `site[${JSON.stringify(name)}]`));
-      } else yield* Console.log(`${operation} · ${module.runtime}`);
-    }
-    if (!runtime.modules?.some(({ id }) => id === "auth")) yield* Console.log(addAuthGuide());
-    if (!runtime.modules?.some(({ id }) => id === "email")) yield* Console.log(addEmailGuide);
-    if (!runtime.modules?.some(({ id }) => id === "data")) yield* Console.log(addRecordsGuide);
-    yield* Console.log(bookingsGuide);
-    yield* Console.log(callbacksGuide);
-    yield* Console.log(settingsGuide(settings));
-    yield* Console.log(deploymentGuide);
-  }),
-).pipe(Command.withDescription("Show this site's SDK, setup and deployment guides"));
 
 Command.make("pakshi").pipe(
   Command.withSubcommands([

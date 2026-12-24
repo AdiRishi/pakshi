@@ -58,6 +58,17 @@
       "persistent": true,
       "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]
     },
+    "@pakshi/cli#build": {
+      "dependsOn": ["^compile"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!tests/**",
+        "$TURBO_ROOT$/LICENSE",
+        "$TURBO_ROOT$/docs/guide/**"
+      ],
+      "outputs": ["dist/**"],
+      "outputLogs": "errors-only"
+    },
     "create-pakshi#build": {
       "dependsOn": ["^compile"],
       "inputs": [

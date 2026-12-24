@@ -154,18 +154,6 @@ import { boolean, collection, defineSite, defineSiteModule, schedule, text, work
   await writeFile(join(site, "src/workflows/review.ts"), review);
   await edit(join(site, "src/worker.ts"), [
     [
-      /import \{ createClient, type RuntimeBinding \} from "pakshi\/server";/u,
-      'import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";',
-    ],
-    [
-      /  override async fetch\(request: Request\) \{/u,
-      `  pakshi(call: SiteCall) {
-    return runSiteCall(config, this.env, call);
-  }
-
-  override async fetch(request: Request) {`,
-    ],
-    [
       /    if \(pathname === "\/__pakshi\/preview"\)/u,
       `    if (pathname.startsWith("/photo/"))
       return site.media.read(pathname.slice("/photo/".length), "small", request);

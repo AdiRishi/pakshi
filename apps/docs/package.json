@@ -6,7 +6,7 @@
     "audit": "blume audit",
     "build": "blume build",
     "dev": "blume dev",
-    "test": "blume doctor && blume validate --strict",
+    "test": "blume doctor && blume validate --strict && node scripts/readme-links.ts",
     "typecheck": "node scripts/examples.ts && tsc --noEmit"
   },
   "devDependencies": {

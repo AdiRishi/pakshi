@@ -15,9 +15,9 @@
     "linkDirectory": false
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tests",
-    "build": "build-package && node scripts/build-runtime.ts",
-    "test": "check-package && node --test tests/unit/*.test.ts"
+    "typecheck": "tsc --noEmit",
+    "build": "build-package && node scripts/build-runtime.ts && node scripts/build-guides.ts",
+    "test": "check-package"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",

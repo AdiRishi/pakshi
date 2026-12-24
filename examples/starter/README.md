@@ -35,3 +35,7 @@ Next time, run `pnpm dev` and sign in at the printed Studio address. Your accoun
 | Service fields in Studio                        | `src/collections/services.ts`        |
 
 The page shows up to 100 services. Run `pnpm check` before you share the site.
+
+## Add more
+
+`pnpm exec pakshi docs` lists what you can add, such as bookings, a contact form or email, and prints a guide for each.

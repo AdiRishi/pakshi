@@ -1,0 +1,144 @@
+---
+title: "Editable pages and photos"
+description: "Let staff draft, preview and publish entries with photos"
+---
+
+Use this when staff write what visitors read, such as services, news or team members. Unlike [records](/guide/records), an entry has a draft. Visitors see nothing until staff publish it.
+
+Your site starts with one such collection, `services`. This example adds a photo to it. To add another collection, copy `src/collections/services.ts` and list it in `pakshi.config.ts`. `publishing: true` is what gives it drafts.
+
+```sh
+pnpm add @pakshi/media
+```
+
+## 1. Add the field
+
+```ts title="src/collections/services.ts"
+import { collection, media, number, text } from "pakshi";
+
+export const services = collection({
+  publishing: true,
+  label: "Services",
+  fields: {
+    name: text({ label: "Name", required: true }),
+    price: number({ label: "Starting price in pounds", required: true }),
+    description: text({ label: "Description", multiline: true }),
+    photo: media({ label: "Photo" }),
+  },
+  indexes: [["price"]],
+});
+```
+
+```ts title="pakshi.config.ts"
+import { content } from "@pakshi/content";
+import { media } from "@pakshi/media";
+import { defineSite } from "pakshi";
+
+import { services } from "./src/collections/services.ts";
+
+export default defineSite({
+  timeZone: "Europe/London",
+  collections: { services },
+  modules: {
+    content: content({ locales: ["en"], defaultLocale: "en" }),
+    media: media(),
+  },
+});
+```
+
+## 2. Serve the photos
+
+```ts title="src/photos.ts"
+import type { MediaView } from "@pakshi/media";
+import type { Client } from "pakshi";
+
+import type config from "../pakshi.config";
+
+const path = "/photos/";
+
+/** The attributes of an `<img>`. */
+export function photoProps({ id, width, height, alt, variants }: MediaView) {
+  const srcSet = variants.map((copy) => `${path}${id}/${copy.size} ${copy.width}w`).join(", ");
+  return { src: `${path}${id}/small`, srcSet, width, height, alt };
+}
+
+/** Answers a request for a photo, and ignores every other request. */
+export function servePhoto(request: Request, media: Client<typeof config>["media"]) {
+  const { pathname } = new URL(request.url);
+  if (request.method !== "GET" || !pathname.startsWith(path)) return undefined;
+  const [id = "", size] = pathname.slice(path.length).split("/");
+  if (size !== "small" && size !== "large") return undefined;
+  return media.read(id, size, request);
+}
+```
+
+```diff title="src/worker.ts"
+-import { previewDraft } from "./preview";
++import { servePhoto } from "./photos";
++import { previewDraft } from "./preview";
+@@
+-    if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
++    if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
++    const photo = servePhoto(request, site.media);
++    if (photo) return photo;
+```
+
+## 3. Load and show them
+
+```ts title="src/services.ts"
+import { createServerFn } from "@tanstack/react-start";
+
+import { photoProps } from "./photos";
+
+export const listServices = createServerFn().handler(async ({ context }) => {
+  const { content, media } = context.site;
+  const { items } = await content.services.list({ orderBy: { price: "asc" }, limit: 80 });
+  const images = await media.getMany(items.flatMap(({ data }) => data.photo ?? []));
+  const photos = new Map(images.map((image) => [image.id, photoProps(image)]));
+  return items.map((item) => ({ ...item, photo: photos.get(item.data.photo ?? "") }));
+});
+```
+
+```diff title="src/components/service-list.tsx"
+-import type { Client } from "pakshi";
++import type { Client } from "pakshi";
++import type { ComponentProps } from "react";
+@@
+-export function ServiceList({ services }: { services: readonly Pick<Service, "id" | "data">[] }) {
++type Listed = Pick<Service, "id" | "data"> & { photo?: ComponentProps<"img"> | undefined };
++
++export function ServiceList({ services }: { services: readonly Listed[] }) {
+@@
+-      {services.map(({ id, data: { name, price, description } }) => (
++      {services.map(({ id, photo, data: { name, price, description } }) => (
+@@
+         <li key={id} className="service">
++          {photo && <img {...photo} sizes="(min-width: 40rem) 36rem, 100vw" />}
+```
+
+Studio shows a draft on the real page before it's published. The draft brings its photos along.
+
+```diff title="src/preview.tsx"
+-  return page(
+-    `${draft.data.name || "Untitled service"} | Draft`,
++  const photo = draft.data.photo ? draft.previewImages?.[draft.data.photo] : undefined;
++  return page(
++    `${draft.data.name || "Untitled service"} | Draft`,
+@@
+-        <ServiceList services={[draft]} />
++        <ServiceList services={[{ ...draft, photo }]} />
+```
+
+## Check it
+
+Run `pnpm check`, then `pnpm dev`. In Studio, upload a photo under **Images**, add it to a service and choose **Preview**. Publish the service. The photo is on the home page.
+
+## What to know
+
+- **Only staff publish.** Your code can prepare drafts with `site.content.services.drafts`, for example to import a list.
+- **More fields:** published entries can also use `richText()`, `blocks({ ... })` for parts that staff arrange, and `text({ localized: true })` for a site in several languages.
+- **Another page:** a new published collection needs its own branch in `src/preview.tsx`. Until then, Studio's preview says that the page has none.
+
+## Next
+
+- Lists and filters work the same way as for records: [Pages and records](/guide/records)

@@ -33,36 +33,15 @@ Setting up two-step sign-in, turning it off and replacing backup codes all requi
 
 ## Enable visitor accounts
 
-Install `@pakshi/auth` and `@pakshi/email`, and add both to `modules` in the site config. Auth sends its codes through Email, so a site with only Auth stops with a message that names Email. Deploy a fresh Runtime when changing the list of modules. A site can enable Auth without Forms or Commerce.
+[Visitor accounts](/guide/accounts) shows how a site adds them. Auth sends its codes through Email, so a site with only Auth stops with a message that names Email.
 
-```ts
-import { auth } from "@pakshi/auth"
-import { email } from "@pakshi/email"
-import { defineSite } from "pakshi"
-
-export default defineSite({ modules: { auth: auth(), email: email() } })
-```
-
-Create the SDK client for each request. In the starter, `guest` is the existing guest credential. If the site has no guest operations, omit that option.
-
-```ts
-const site = createClient(config, env, {
-  guest,
-  cookie: request.headers.get("Cookie") ?? undefined,
-  address: request.headers.get("CF-Connecting-IP") ?? undefined,
-})
-if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) {
-  return site.auth.handle(request)
-}
-```
-
-Pass on the request the Worker received, with its headers. The limits read the visitor's address from `CF-Connecting-IP`. Without that header, all visitors share one limit.
+The Worker gives `createClient` the visitor's `cookie` and `address`, and passes every request below `/__pakshi/auth/` to `site.auth.handle(request)`. Pass on the request the Worker received, with its headers. The limits read the visitor's address from `CF-Connecting-IP`. Without that header, all visitors share one limit.
 
 Use `await site.auth.currentUser()` on a page that also works for anonymous visitors. It returns a user with an ID, email address and name, or `null`. Use `await site.auth.requireUser()` where sign-in is required. It throws `SignInRequired` for an anonymous visitor. Use the verified ID when checking who owns a private record. Never cache a personalised response in a shared cache.
 
 ### Sign in from the browser
 
-The Runtime serves [Better Auth](https://better-auth.com/docs) under `/__pakshi/auth/`. The Worker line above routes those requests. In browser code, `createAuthClient` returns Better Auth's client for that path, with its [email code](https://better-auth.com/docs/plugins/email-otp) and [two-factor](https://better-auth.com/docs/plugins/2fa) plugins.
+The Runtime serves [Better Auth](https://better-auth.com/docs) under `/__pakshi/auth/`. In browser code, `createAuthClient` returns Better Auth's client for that path, with its [email code](https://better-auth.com/docs/plugins/email-otp) and [two-factor](https://better-auth.com/docs/plugins/2fa) plugins.
 
 ```ts
 import { createAuthClient } from "@pakshi/auth/client"
@@ -247,19 +226,15 @@ Staff operations are only available through the staff API, which has its own web
 
 Staff and site users must have separate cookies, secrets, and database tables, even when both are stored in the same database. Each service sets its cookies for its exact hostname.
 
-The staff API verifies the session, origin, project, and environment on each call. The staff sign-in service disables [Better Auth session cookie caching](https://better-auth.com/docs/concepts/session-management) with `session.cookieCache.enabled: false`. The API checks current grants on every request so revocation takes effect immediately. Better Auth's browser handler includes protection against forged requests. Any endpoint that bypasses that handler needs equivalent protection.
+The staff API verifies the session, origin, project, environment and current grants on each call, so revocation takes effect immediately. For the same reason, the staff sign-in service turns off [Better Auth's session cookie cache](https://better-auth.com/docs/concepts/session-management). Better Auth's browser handler includes protection against forged requests. Any endpoint that bypasses that handler needs equivalent protection.
 
-On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and passes the verified identity to the Runtime. Staff may therefore be unable to work while the control plane is down. Visitors must not be affected. The CLI also uses the staff API for site administration. On a standalone site, it signs in with a local staff account and deploys with the team's Cloudflare credentials.
-
-If your host upgraded Studio after you received an invitation, open the invitation in a new tab. Earlier links can leave an existing Studio tab on the sign-in page. A team owner can also issue a replacement.
+On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and passes the verified identity to the Runtime. Staff may therefore be unable to work while the control plane is down. The CLI also uses the staff API for site administration. On a standalone site, it signs in with a local staff account and deploys with the team's Cloudflare credentials.
 
 ### Reset a Studio password
 
 Ask the host operator for a private reset link. This works for any current team member, including the sole owner. An invitation cannot reset an existing account.
 
 Before issuing a link, verify the person's identity and staff email through a trusted channel. Choose a project where they still have access. Pakshi does not send email or verify that the recipient controls the address.
-
-On a private managed host, run `setup` with the current checkout to update the control Worker.
 
 - **Local development.** Stop the launcher. Run `pnpm dev --reset-password lee@example.com` in the same site directory. Keep the launcher running until the member uses the link.
 - **Standalone.** Run the following command in any checkout with access to the site's Cloudflare account.
@@ -284,7 +259,7 @@ Custom staff clients can call `staff.resetPassword({ email, token, password })` 
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. The Weekend Walks starter uses `data.manage` for coordinators. Deleting a record needs `data.delete` as well. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further. An editor who can publish a walk may have no authority to confirm bookings. A field marked [`readOnly`](/architecture/data#define-a-collection) can only change through the site's code.
+Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. Editing records needs `data.manage`, and deleting one needs `data.delete` as well. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further.
 
 ### Custom staff screens and actions
 

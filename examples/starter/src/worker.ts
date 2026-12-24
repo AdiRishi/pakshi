@@ -1,7 +1,7 @@
 import start from "@tanstack/react-start/server-entry";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Client } from "pakshi";
-import { createClient, type RuntimeBinding } from "pakshi/server";
+import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
 
 import config from "../pakshi.config";
 import { previewDraft } from "./preview";
@@ -19,6 +19,11 @@ interface Bindings {
 }
 
 export default class Site extends WorkerEntrypoint<Bindings> {
+  /** Pakshi calls this privately for the jobs and staff actions in pakshi.config.ts. */
+  pakshi(call: SiteCall) {
+    return runSiteCall(config, this.env, call);
+  }
+
   override async fetch(request: Request) {
     const { PAKSHI, PAKSHI_BUILD_ID } = this.env;
     const { pathname } = new URL(request.url);

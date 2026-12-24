@@ -3,7 +3,7 @@ title: "Records and concurrent writes"
 description: "Collection definitions determine storage and visibility. Version checks protect concurrent edits, while shared counters protect capacity."
 ---
 
-Weekend Walks started with a [single listing](/product#the-first-page). Now several leaders run walks each weekend. The club wants a page for each leader, a searchable calendar, and a private list of bookings. The first two pages read published content. The booking list needs the site's own access rules.
+Weekend Walks started with a [single listing](/product). Now several leaders run walks each weekend. The club wants a page for each leader, a searchable calendar, and a private list of bookings. The first two pages read published content. The booking list needs the site's own access rules.
 
 ## Define a collection
 
@@ -63,7 +63,7 @@ Both kinds of collection go in the same `collections` object and use the same fi
 
 `orderBy: { requestedBy: "asc" }` on a collection without `publishing` sets the order in which Studio opens the list. It takes one field with a plain value, or `createdAt` or `updatedAt`. Without it, Studio shows the newest record first. Staff can choose another order, and a query in the site's code always names its own.
 
-`internal: true` on a collection leaves it to the site's code. Studio and the staff API don't show or change its records, not even for the owner. Use it for records that must stay in step with others, such as [the steps of an appointment](#book-appointments-of-different-lengths). An internal collection can point at one that staff see, but not the other way round, and it can't have actions. A backup includes it. You can add or remove `internal` in any release. The stored records don't change, so removing it shows staff everything saved so far.
+`internal: true` on a collection leaves it to the site's code. Studio and the staff API don't show or change its records, not even for the owner. Use it for records that must stay in step with others, such as a count that a job keeps. An internal collection can point at one that staff see, but not the other way round, and it can't have actions. A backup includes it. You can add or remove `internal` in any release. The stored records don't change, so removing it shows staff everything saved so far.
 
 ### Free a time when its booking is cancelled
 
@@ -92,51 +92,7 @@ Two details matter when site code moves appointments.
 
 ### Keep the site's time zone in its own code
 
-Site code runs in UTC. `startsAt.getHours()` returns the hour in UTC, so a check for opening hours would be wrong for most of the world, and in London all summer. The site knows where the business is, so keep the time zone as one constant and convert with it.
-
-```ts title="src/clinic-time.ts"
-export const timeZone = "Europe/London"
-
-const clock = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" })
-
-/** The clinic's day and time, such as "2027-07-01" and "17:30:00". */
-export function localTime(at: Date) {
-	const [day = "", time = ""] = clock.format(at).split(" ")
-	return { day, time }
-}
-
-/** The moment of a day and time at the clinic, such as "2027-07-01" and "09:00". */
-export function momentAt(day: string, time: string) {
-	const wanted = Date.parse(`${day}T${time}Z`)
-	const read = (at: number) => {
-		const local = localTime(new Date(at))
-		return Date.parse(`${local.day}T${local.time}Z`)
-	}
-	// The clocks may change that day, so try the offsets of the day before and the day after.
-	const using = (at: number) => wanted - (read(at) - at)
-	const [before, after] = [using(wanted - 86_400_000), using(wanted + 86_400_000)]
-	return new Date(read(before) !== wanted && read(after) === wanted ? after : before)
-}
-
-/** The moment a day starts at the clinic. `later` moves on by that many days. */
-export function startOfDay(day: string, later = 0) {
-	const date = new Date(day)
-	date.setUTCDate(date.getUTCDate() + later)
-	return momentAt(date.toISOString().slice(0, 10), "00:00")
-}
-```
-
-- **Check opening hours** with `localTime(startsAt).time >= "17:00"`, which means five or later at the clinic.
-- **Offer a time** with `momentAt(day, "09:00")`. `new Date("2027-01-04T09:00")` would be 09:00 in UTC, which is the evening in Auckland.
-- **List a day** from `startOfDay(day)` to `startOfDay(day, 1)`. Don't add hours to the start of a day, because it is 23 or 25 hours long when the clocks change.
-
-Give the same constant to `defineSite`.
-
-```ts title="pakshi.config.ts"
-import { timeZone } from "./src/clinic-time"
-
-export default defineSite({ timeZone, collections, modules })
-```
+Site code runs in UTC, so a site that takes bookings converts times itself. [Bookings](/guide/bookings) has the functions, and one constant for the business's time zone. Give the same constant to `defineSite` as `timeZone`.
 
 Studio then shows and reads every time on the clinic's clock, wherever staff are. **Today** starts at midnight there. If someone's own clock shows another time, Studio names the zone above the list and beside each time they enter. A time that the clocks skip moves on by the change, and one that happens twice means the first. Schedules follow the zone too, unless they name another. The staff API still sends and takes times in UTC, and its session includes `timeZone`.
 
@@ -196,9 +152,13 @@ A `where` value must match exactly, and every condition must hold. For anything 
 `include` puts the record a reference points at beside its ID. It also works for a reference to a collection with `publishing: true`, and then returns what `site.content` would show a visitor, in the default language.
 
 ```ts title="Today's appointments with their dentists"
-const { day } = localTime(new Date()) // from src/clinic-time.ts
+const { day } = clinicTime(new Date()) // from src/clinic-time.ts
+const tomorrow = Temporal.PlainDate.from(day).add({ days: 1 }).toString()
 const today = site.data.appointments.all({
-	where: { startsAt: { gte: startOfDay(day), lt: startOfDay(day, 1) }, status: "booked" },
+	where: {
+		startsAt: { gte: momentAt(day, "00:00"), lt: momentAt(tomorrow, "00:00") },
+		status: "booked",
+	},
 	orderBy: { startsAt: "asc" },
 	include: { dentist: true },
 })
@@ -234,6 +194,10 @@ Pakshi ends each index with the record's ID, so a page of records that share a v
 
 ### Suggest missing indexes
 
+<Callout type="note" title="Planned">
+  Pakshi does not do this yet.
+</Callout>
+
 Site authors declare indexes in the collection. An agent will often forget one, so the Runtime should help during development. When a query reads far more rows than it returns, suggest the exact index to add and show the measured difference. Do not include any customer values in that message.
 
 The author adds the index to the source code, and it is deployed like any other schema change. Pakshi should not add indexes by itself, because every index makes writes more expensive.
@@ -242,29 +206,18 @@ The two indexes in the example serve different pages. The first lists walks for 
 
 ## Book appointments of different lengths
 
-[A unique rule](#free-a-time-when-its-booking-is-cancelled) compares start times. It does not notice that a one-hour appointment at 09:00 overlaps another at 09:30. If lengths differ, divide the day into steps, such as 15 minutes, and save one small record for each step an appointment uses.
+[A unique rule](#free-a-time-when-its-booking-is-cancelled) compares start times. It does not notice that a one-hour appointment at 09:00 overlaps another at 09:30. If lengths differ, the code looks for a free time itself, and the batch that books it saves the dentist too.
 
-```ts title="Each step of a dentist's day belongs to one appointment"
-const steps = collection({
-	internal: true,
-	fields: {
-		dentist: reference("dentists", { required: true }),
-		at: datetime({ required: true }),
-		appointment: reference("appointments", { required: true }),
-	},
-	unique: [["dentist", "at"]],
-})
-```
-
-```ts title="Book every step or none"
+```ts title="Book only if nobody else has booked this dentist since"
 const batch = site.data.batch()
-const appointment = batch.appointments.create({ patient, dentist, startsAt, minutes })
-for (let passed = 0; passed < minutes; passed += 15)
-	batch.steps.create({ dentist, appointment, at: new Date(startsAt.getTime() + passed * 60_000) })
-const { status } = await batch.commit() // "duplicate" when any step is taken
+batch.dentists.update(dentist.id, { ifVersion: dentist.version, changes: {} })
+batch.appointments.create({ patient, dentist: dentist.id, startsAt, endsAt })
+const { status } = await batch.commit() // "conflict" when someone else was faster
 ```
 
-To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there. Otherwise staff could move an appointment in Studio without its steps, which they don't see because the collection is `internal`. Staff book, move and cancel appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right. Studio refuses to delete an appointment that still has steps.
+Every save gives a record a new version, even one that changes nothing. Of two bookings made at once, only the first still finds the version it read. The other one looks for a free time again. Read the dentist before the appointments. In the other order, a booking made between the two reads would go unnoticed.
+
+Make the fields that define the time `readOnly`, so that staff book and move appointments only through [actions](/group-walks#confirm-a-date-in-studio) that do the same. [Bookings](/guide/bookings) has the whole example.
 
 ### Limit how often one visitor can book
 
@@ -300,6 +253,10 @@ Site code must keep the version that the person actually saw. If it fetched a ne
 Studio's record browser follows the same rule. Marking `confirmedDate` as `readOnly` leaves the club's action as the only way for staff to set it.
 
 ### When a form may merge changes
+
+<Callout type="note" title="Planned">
+  Pakshi does not do this yet.
+</Callout>
 
 If one editor fixes a title while another changes the price, both edits can survive. The form helper may merge fields the site treats as independent.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFile, writeFile } from "node:fs/promises";
+import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 
 import * as Record from "effect/Record";
@@ -32,3 +32,12 @@ const manifest = {
 };
 await writeFile("dist/package.json", JSON.stringify(manifest, null, 2) + "\n");
 await copyFile(new URL("../../../LICENSE", import.meta.url), "dist/LICENSE");
+const readme = await readFile("README.md", "utf8").catch(() => null);
+await writeFile(
+  "dist/README.md",
+  readme ??
+    `# ${pkg.name}
+
+Part of Pakshi, a TypeScript framework for sites on Cloudflare Workers. Start with the [agent guide](https://adirishi.github.io/pakshi/agents). In a Pakshi site, \`pnpm exec pakshi docs\` shows how to use this package.
+`,
+);

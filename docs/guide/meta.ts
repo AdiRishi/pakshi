@@ -1,0 +1,24 @@
+import { defineMeta } from "blume";
+
+export default defineMeta({
+  title: "Build a site",
+  order: 1,
+  collapsed: false,
+  pages: [
+    "start",
+    "records",
+    "content",
+    "bookings",
+    "accounts",
+    "jobs",
+    "email",
+    "forms",
+    "selling",
+    "shop",
+    "settings",
+    "testing",
+    "staff-api",
+    "deploy",
+    "live-site",
+  ],
+});
