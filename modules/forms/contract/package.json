@@ -7,6 +7,9 @@
     "./projection": "./dist/projection.js",
     "./site": {
       "types": "./dist/site.d.ts"
+    },
+    "./staff": {
+      "types": "./dist/staff.d.ts"
     }
   },
   "scripts": {

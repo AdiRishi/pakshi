@@ -1,6 +1,6 @@
 import type {
   FormDefinition,
-  FormsConfig,
+  FormsOptions,
   PublishedForm,
   Question,
   SubmitResult,
@@ -8,7 +8,7 @@ import type {
   UploadResult,
   SubmitInput as SubmitRequest,
 } from "@repo/forms-contract/site";
-import type { Connection } from "pakshi";
+import { defineSiteModule } from "pakshi";
 
 export {
   fileTypes,
@@ -21,7 +21,7 @@ export type {
   Answers,
   Control,
   FormDefinition,
-  FormsConfig,
+  FormsOptions,
   PublishedForm,
   Question,
   SubmitResult,
@@ -59,28 +59,25 @@ export function defineForm<const Form extends FormDefinition>(
   return form;
 }
 
-export function forms<const Options extends Omit<FormsConfig, "id">>(options: Options) {
+/** Settings of the Forms module. A name in `notify` or `webhook` is part of a host setting. */
+export function forms<const Options extends FormsOptions>(options: Options) {
   type Definitions = Options["definitions"];
   type Name = keyof Definitions & string;
 
-  return {
-    ...options,
-    id: "forms" as const,
-    client(connection: Connection) {
-      return {
-        get(formId: Name) {
-          return connection.invoke<PublishedForm | null>("get", formId);
-        },
-        async upload(formId: Name, input: UploadInput, request: Request): Promise<UploadResult> {
-          const url = new URL("https://runtime/upload/" + encodeURIComponent(formId));
-          url.searchParams.set("input", JSON.stringify(input));
-          const response = await connection.request(new Request(url, request));
-          return response.json();
-        },
-        submit<Form extends Name>(form: Form, input: SubmitInput<Definitions[Form]>) {
-          return connection.invoke<SubmitResult>("submit", { form, input });
-        },
-      };
-    },
-  };
+  return defineSiteModule({
+    id: "forms",
+    runtime: "@pakshi/forms-runtime",
+    options,
+    client: (connection) => ({
+      get: (formId: Name) => connection.invoke<PublishedForm | null>("get", formId),
+      async upload(formId: Name, input: UploadInput, request: Request): Promise<UploadResult> {
+        const url = new URL("https://runtime/upload/" + encodeURIComponent(formId));
+        url.searchParams.set("input", JSON.stringify(input));
+        const response = await connection.request(new Request(url, request));
+        return response.json();
+      },
+      submit: <Form extends Name>(form: Form, input: SubmitInput<Definitions[Form]>) =>
+        connection.invoke<SubmitResult>("submit", { form, input }),
+    }),
+  });
 }

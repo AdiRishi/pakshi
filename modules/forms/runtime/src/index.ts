@@ -1,438 +1,288 @@
-import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import type { Email } from "@pakshi/email-service";
-import { makeDelivery } from "@repo/delivery";
+import { Email } from "@pakshi/email-service";
 import {
-  Answers,
-  initialQuestions,
-  validateQuestions,
-  Submission,
+  Caller,
+  Database,
+  defineModule,
+  Environment,
+  Files,
+  InvalidRelease,
+  JobRefused,
+  Jobs,
+  Limiter,
+  operation,
+  Secrets,
+  staffOperation,
+  staffRequest,
+  type RequestHandler,
+} from "@pakshi/runtime";
+import { EmailAddress } from "@repo/email-contract";
+import {
+  Channel,
+  Draft,
+  DraftResult,
+  ExportQuery,
+  FormsOptions,
+  FormSummary,
+  InboxPage,
+  InboxQuery,
+  PublishedForm,
+  PublishResult,
+  Retention,
   SubmissionDetail,
-  type Draft,
-  type DraftResult,
-  type FormDefinition,
-  type FormsConfig,
-  type FormSummary,
-  type InboxChange,
-  type InboxPage,
-  type InboxQuery,
-  type PublishedForm,
-  type PublishInput,
-  type PublishResult,
-  type SubmitInput,
-  type SubmitResult,
+  SubmitInput,
+  SubmitResult,
+  UploadInput,
+  UploadResult,
 } from "@repo/forms-contract";
-import { prepareMigrations } from "@repo/migrations";
-import { Clock, Effect, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
-import * as Csv from "./export.js";
-import * as Inbox from "./inbox.js";
-import { migrations } from "./migrations.js";
-import * as Replay from "./replay.js";
-import * as Retention from "./retention.js";
-import * as Uploads from "./uploads.js";
-import { validateAnswers } from "./validation.js";
+import { openDeliveries } from "./deliveries.js";
+import { openExport } from "./export.js";
+import { openInbox } from "./inbox.js";
+import { openQuestions } from "./questions.js";
+import { openRetention } from "./retention.js";
+import { openSubmissions, type Visitor } from "./submit.js";
+import { migrations } from "./tables.js";
+import { openUploads } from "./uploads.js";
+import { openWebhook, simulatedWebhook } from "./webhook.js";
 
-export { migrations };
+const Named = Schema.Struct({ form: Schema.NonEmptyString });
+const Received = Schema.Struct({ receipt: Schema.NonEmptyString });
+const Attachment = Schema.Struct({ ...Received.fields, question: Schema.NonEmptyString });
+const { days } = Retention.fields;
 
-export type FormWebhook = (event: {
-  readonly deliveryId: string;
-  readonly destination: string;
-  readonly data: Pick<
-    SubmissionDetail,
-    "form" | "receipt" | "revision" | "locale" | "submittedAt" | "answers" | "attachments"
-  >;
-}) => Effect.Effect<void, string>;
+const decodeSubmission = Schema.decodeUnknownOption(SubmitInput);
+const decodeUpload = Schema.decodeUnknownOption(Schema.fromJsonString(UploadInput));
+const decodeExport = Schema.decodeUnknownOption(ExportQuery, { onExcessProperty: "error" });
+const decodeAttachment = Schema.decodeUnknownOption(Attachment, { onExcessProperty: "error" });
+const encodeUpload = Schema.encodeEffect(UploadResult);
 
-interface FormsOptions {
-  webhook?: FormWebhook | undefined;
-  db: Pick<D1Database, "prepare" | "batch">;
-  options: FormsConfig;
-  replaySecret?: string | undefined;
-  files?: Uploads.Files | undefined;
-  email?: Email | Pick<Email, "status" | "statuses">;
-}
+const query = (request: Request) => Object.fromEntries(new URL(request.url).searchParams);
+const notFound = () => new Response("Not found", { status: 404 });
 
-export class InvalidFormsConfig extends Schema.TaggedError<
-  InvalidFormsConfig,
-  { readonly brand: unique symbol }
->()("InvalidFormsConfig", { message: Schema.String }) {}
+/** "front-desk" names the setting PAKSHI_FORMS_FRONT_DESK_EMAIL. */
+const setting = (destination: string) => destination.toUpperCase().replaceAll("-", "_");
 
-const { questions: questionList, ...fields } = Submission.fields;
-const questions = Schema.fromJsonString(questionList);
-const encodeQuestions = Schema.encodeSync(questions);
-const decodeQuestions = Schema.decodeUnknownSync(questions);
-
-const answers = Schema.fromJsonString(Answers);
-const locale = Schema.OptionFromNullOr(Schema.String).pipe(
-  Schema.decodeTo(fields.locale, SchemaTransformation.optionFromOptionalKey<string>().flip()),
-);
-const rowFields = { ...fields, answers, locale };
-const submission = { ...rowFields, questions };
-const flags = { read: Schema.BooleanFromBit, archived: Schema.BooleanFromBit };
-const decodeSubmission = Schema.decodeUnknownSync(Schema.Struct(submission));
-const decodeDetail = Schema.decodeUnknownSync(
-  Schema.Struct({
-    ...submission,
-    ...flags,
-    attachments: Schema.fromJsonString(SubmissionDetail.fields.attachments),
-  }),
-);
-const decodeRows = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...rowFields, ...flags })),
-);
-const decodeCount = Schema.decodeUnknownSync(Schema.Struct({ unread: Schema.Natural }));
-
-function publishedForm(
-  { features, locales }: FormDefinition,
-  revision: number,
-  questions: PublishedForm["questions"],
-): PublishedForm {
-  return {
-    revision,
-    questions,
-    ...(features && { features }),
-    ...(locales && { locales }),
-  };
-}
-
-type Attempt = { revision: number; questions: string } & ({ receipt: null } | Replay.Previous);
-
-export function makeForms({ db, options, email, files, replaySecret, webhook }: FormsOptions) {
-  const sender = email && "enqueue" in email ? email : undefined;
-  const definitions = new Map(Object.entries(options.definitions));
-  const webhooks =
-    options.webhook && webhook
-      ? makeDelivery(db, "webhook", {
-          send: Effect.fnUntraced(function* ({ deliveryId, receipt, destination }) {
-            const row = yield* Effect.promise(() => db.prepare(Inbox.detail).bind(receipt).first());
-            if (!row) return;
-            const { form, revision, locale, submittedAt, answers, attachments } = decodeDetail(row);
-            yield* webhook({
-              deliveryId,
-              destination,
-              data: {
-                form,
-                receipt,
-                revision,
-                ...(locale && { locale }),
-                submittedAt,
-                answers,
-                attachments,
-              },
-            });
-          }),
-        })
-      : undefined;
-
-  const get = Effect.fnUntraced(function* (name: string): Effect.fn.Return<PublishedForm | null> {
-    const definition = definitions.get(name);
-    if (!definition) return null;
-    const row = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT revision, questions FROM forms_revisions
-          WHERE form = ? ORDER BY revision DESC LIMIT 1`)
-        .bind(name)
-        .first<{ revision: number; questions: string }>(),
-    );
-    return row && publishedForm(definition, row.revision, decodeQuestions(row.questions));
-  });
-
-  const prepareInitialization = Effect.fnUntraced(function* () {
-    if (options.webhook && !webhooks) {
-      return yield* new InvalidFormsConfig({
-        message: "Connect the configured Forms webhook on the Runtime.",
-      });
-    }
-    if (webhooks) yield* webhooks.initialize();
-    if (options.notify && !sender) {
-      return yield* new InvalidFormsConfig({
-        message: `forms.notify requires Email for ${options.notify}.`,
-      });
-    }
-    yield* Effect.promise(async () => {
-      const apply = await prepareMigrations(db, [{ module: "forms", migrations }]);
-      await apply();
+/** Emails staff about a submission. The email leaves out the answers, which are private. */
+const notifier = Effect.fnUntraced(function* (destination: string) {
+  const email = yield* Effect.serviceOption(Email);
+  if (Option.isNone(email))
+    return yield* new InvalidRelease({
+      message:
+        "forms.notify needs Email. Add email() from @pakshi/email to modules in pakshi.config.ts.",
     });
-
-    const seeds: D1PreparedStatement[] = [];
-    for (const [name, definition] of definitions) {
-      if (definition.controls.includes("file") && !files) {
-        return yield* new InvalidFormsConfig({
-          message: `${name} requires FORM_FILES for file questions.`,
-        });
-      }
-      if (!name.trim()) return yield* new InvalidFormsConfig({ message: "Provide a form ID." });
-      const current = yield* get(name);
-      const initial = current?.questions ?? initialQuestions(definition);
-      const errors = validateQuestions(definition, initial);
-      if (errors.size) {
-        const details = Array.from(errors, ([id, reason]) => `${name}.${id} ${reason}`);
-        return yield* new InvalidFormsConfig({ message: details.join("\n") });
-      }
-      if (!current) {
-        const encoded = encodeQuestions(initial);
-        seeds.push(
-          db
-            .prepare(`INSERT INTO forms_revisions (form, revision, questions)
-              VALUES (?, 1, ?) ON CONFLICT DO NOTHING`)
-            .bind(name, encoded),
-          db
-            .prepare(`INSERT INTO forms_drafts (form, version, questions)
-              VALUES (?, 1, ?) ON CONFLICT DO NOTHING`)
-            .bind(name, encoded),
+  const { mode } = yield* Environment;
+  const to =
+    mode === "simulated"
+      ? `${destination}@example.com`
+      : yield* (yield* Secrets).get(
+          setting(destination) + "_EMAIL",
+          EmailAddress,
+          `the address that receives notifications for "${destination}"`,
         );
-      }
-    }
-    return {
-      seed: seeds.length ? Effect.asVoid(Effect.promise(() => db.batch(seeds))) : Effect.void,
-    };
-  });
-
-  const overview = Effect.fnUntraced(function* (): Effect.fn.Return<FormSummary[]> {
-    const rows = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT form, revision, questions FROM forms_revisions
-          JOIN (SELECT form, max(revision) AS revision FROM forms_revisions GROUP BY form)
-          USING (form, revision) ORDER BY form`)
-        .all<{ form: string; revision: number; questions: string }>(),
-    );
-    return rows.results.flatMap(({ form, revision, questions }) => {
-      const definition = definitions.get(form);
-      if (!definition) return [];
-      return [
-        {
-          id: form,
-          ...publishedForm(definition, revision, decodeQuestions(questions)),
-          controls: definition.controls,
-          required: definition.required,
-          notification: options.notify ?? null,
-          ...(options.webhook && { webhook: options.webhook }),
-          operations: replaySecret ? ["export", "retention"] : ["export"],
-        },
-      ];
-    });
-  });
-
-  const draft = Effect.fnUntraced(function* (name: string): Effect.fn.Return<Draft | null> {
-    if (!definitions.has(name)) return null;
-    const row = yield* Effect.promise(() =>
-      db
-        .prepare("SELECT version, questions FROM forms_drafts WHERE form = ?")
-        .bind(name)
-        .first<{ version: number; questions: string }>(),
-    );
-    return row && { version: row.version, questions: decodeQuestions(row.questions) };
-  });
-
-  const saveDraft = Effect.fnUntraced(function* (
-    name: string,
-    input: Draft,
-  ): Effect.fn.Return<DraftResult | null> {
-    if (!definitions.has(name)) return null;
-    const result = yield* Effect.promise(() =>
-      db
-        .prepare(`UPDATE forms_drafts SET version = version + 1, questions = ?
-          WHERE form = ? AND version = ?`)
-        .bind(encodeQuestions(input.questions), name, input.version)
-        .run(),
-    );
-    if (!result.meta.changes) return { status: "conflict" };
-    return { status: "saved", draft: { ...input, version: input.version + 1 } };
-  });
-
-  const publish = Effect.fnUntraced(function* (
-    name: string,
-    input: PublishInput,
-  ): Effect.fn.Return<PublishResult | null> {
-    const definition = definitions.get(name);
-    if (!definition) return null;
-    const reviewed = yield* draft(name);
-    if (reviewed?.version !== input.version) return { status: "conflict" };
-    const errors = validateQuestions(definition, reviewed.questions);
-    if (errors.size) return { status: "invalid", errors: Object.fromEntries(errors) };
-    const [published] = yield* Effect.promise(() =>
-      db.batch<{ revision: number }>([
-        db
-          .prepare(`INSERT INTO forms_revisions (form, revision, questions)
-            SELECT form, (SELECT MAX(revision) + 1 FROM forms_revisions WHERE form = ?1), questions
-            FROM forms_drafts WHERE form = ?1 AND version = ?2 RETURNING revision`)
-          .bind(name, input.version),
-        db
-          .prepare("UPDATE forms_drafts SET version = version + 1 WHERE form = ? AND version = ?")
-          .bind(name, input.version),
-        ...(definition.controls.includes("file")
-          ? [db.prepare(Uploads.expireObsolete).bind(name)]
-          : []),
-      ]),
-    );
-    const row = published?.results[0];
-    if (!row) return { status: "conflict" };
-    return {
-      status: "published",
-      form: publishedForm(definition, row.revision, reviewed.questions),
-    };
-  });
-
-  const attempt = Effect.fnUntraced(function* (
-    name: string,
-    input: SubmitInput,
-    guestId: string,
-    keyHash: string,
-  ): Effect.fn.Return<PublishedForm | SubmitResult> {
-    const definition = definitions.get(name);
-    if (!definition) return { status: "invalid", errors: { form: "Unknown form." } };
-    const row = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT r.revision, r.questions, coalesce(s.receipt, t.receipt) AS receipt,
-          coalesce(s.owner, t.owner) AS owner, s.answers, t.answers_mac
-          FROM forms_revisions r
-          LEFT JOIN forms_submissions s ON s.form = r.form AND s.idempotency_key = ?
-          LEFT JOIN forms_tombstones t ON t.form = r.form AND t.key_hash = ?
-          WHERE r.form = ? ORDER BY r.revision DESC LIMIT 1`)
-        .bind(input.idempotencyKey, keyHash, name)
-        .first<Attempt>(),
-    );
-    if (!row) return { status: "invalid", errors: { form: "Unknown form." } };
-    if (row.receipt !== null) {
-      if (row.owner !== guestId) return { status: "forbidden" };
-      return (yield* Effect.promise(() => Replay.matches(row, input.answers, replaySecret)))
-        ? { status: "accepted", receipt: row.receipt }
-        : { status: "conflict" };
-    }
-    const form = publishedForm(definition, row.revision, decodeQuestions(row.questions));
-    if (form.revision !== input.revision) return { status: "changed", form };
-    return form;
-  });
-
-  const submit = Effect.fnUntraced(function* (
-    name: string,
-    input: SubmitInput,
-    guestId: string,
-  ): Effect.fn.Return<SubmitResult> {
-    const keyHash = yield* Effect.promise(() => Replay.hashKey(input.idempotencyKey));
-    const form = yield* attempt(name, input, guestId, keyHash);
-    if ("status" in form) return form;
-    if (input.locale !== undefined && !form.locales?.includes(input.locale)) {
-      return { status: "invalid", errors: { locale: "locale" } };
-    }
-    const errors = validateAnswers(form.questions, input.answers);
-    if (errors.size) return { status: "invalid", errors: Object.fromEntries(errors) };
-
-    const fileAnswers = form.questions
-      .filter(({ control, id }) => control === "file" && Object.hasOwn(input.answers, id))
-      .map(({ id }) => [id, input.answers[id]] as const);
-    const uploads = JSON.stringify(Object.fromEntries(fileAnswers));
-    const fileParams = [name, input.revision, guestId, uploads] as const;
-    const receipt = crypto.randomUUID();
-    const submittedAt = yield* Clock.currentTimeMillis;
-    const answers = JSON.stringify(input.answers, Object.keys(input.answers).sort());
-    const locale = input.locale ?? form.locales?.[0] ?? null;
-    const writes = [
-      db
-        .prepare(`INSERT INTO forms_submissions
-          (receipt, form, revision, idempotency_key, owner, answers, submitted_at, locale)
-          SELECT ?5, ?1, ?2, ?6, ?3, ?7, ?8, ?9
-          WHERE ?2 = (SELECT MAX(revision) FROM forms_revisions WHERE form = ?1)
-            AND NOT EXISTS (SELECT 1 FROM forms_tombstones WHERE form = ?1 AND key_hash = ?10)
-            AND NOT EXISTS (${Uploads.missing})
-          ON CONFLICT (form, idempotency_key) DO NOTHING`)
-        .bind(...fileParams, receipt, input.idempotencyKey, answers, submittedAt, locale, keyHash),
-    ];
-    if (options.notify && sender) {
-      writes.push(sender.enqueue({ receipt, form: name, destination: options.notify }));
-    }
-    if (options.webhook && webhooks) {
-      writes.push(webhooks.enqueue({ receipt, form: name, destination: options.webhook }));
-    }
-    if (fileAnswers.length) writes.push(Uploads.claim(db, receipt, uploads));
-    const [insert] = yield* Effect.promise(() => db.batch(writes));
-    if (insert?.meta.changes) return { status: "accepted", receipt };
-    const concurrent = yield* attempt(name, input, guestId, keyHash);
-    if ("status" in concurrent) return concurrent;
-    const missing = yield* Effect.promise(() =>
-      db
-        .prepare(Uploads.missing)
-        .bind(...fileParams)
-        .all<{ question: string }>(),
-    );
-    return {
-      status: "invalid",
-      errors: Object.fromEntries(missing.results.map(({ question }) => [question, "file"])),
-    };
-  });
-
-  const list = Effect.fnUntraced(function* (): Effect.fn.Return<Submission[]> {
-    const rows = yield* Effect.promise(() => db.prepare(Inbox.list).all());
-    return rows.results.map((row) => decodeSubmission(row));
-  });
-
-  const open = Effect.fnUntraced(function* (
-    receipt: string,
-  ): Effect.fn.Return<SubmissionDetail | null> {
-    const row = yield* Effect.promise(() => db.prepare(Inbox.detail).bind(receipt).first());
-    if (!row) return null;
-    const notification = email ? yield* email.status(receipt) : null;
-    const delivery = webhooks ? yield* webhooks.status(receipt) : null;
-    return { ...decodeDetail(row), notification, ...(delivery && { webhook: delivery }) };
-  });
-
-  const unreadCount = Effect.fnUntraced(function* () {
-    const row = yield* Effect.promise(() => db.prepare(Inbox.unread).first());
-    return decodeCount(row).unread;
-  });
-
-  const inbox = Effect.fnUntraced(function* (query: InboxQuery): Effect.fn.Return<InboxPage> {
-    const [page, count] = yield* Effect.promise(() =>
-      db.batch([Inbox.page(db, query), db.prepare(Inbox.unread)]),
-    );
-    const rows = decodeRows(page?.results);
-    const { unread } = decodeCount(count?.results[0]);
-    const items = rows.slice(0, Inbox.pageSize);
-    const receipts = items.map((row) => row.receipt);
-    const statuses = email ? yield* email.statuses(receipts) : undefined;
-    const deliveries = webhooks ? yield* webhooks.statuses(receipts) : undefined;
-    return {
-      items: items.map((row) => {
-        const delivery = deliveries?.get(row.receipt);
-        return {
-          ...row,
-          notification: statuses?.get(row.receipt)?.status ?? null,
-          ...(delivery && { webhook: delivery.status }),
-        };
+  return (receipt: string) =>
+    Effect.mapError(
+      email.value.deliver({
+        to,
+        subject: "New form submission",
+        text: `Open submission ${receipt} in the staff inbox to read the answers.`,
       }),
-      unread,
-      nextCursor: rows.length > Inbox.pageSize ? (items.at(-1)?.receipt ?? null) : null,
-    };
-  });
-
-  const mark = Effect.fnUntraced(function* (receipt: string, change: InboxChange) {
-    const result = yield* Effect.promise(() =>
-      db
-        .prepare(Inbox.mark)
-        .bind(change.read ?? null, change.archived ?? null, receipt)
-        .run(),
+      (error) => (error.permanent ? new JobRefused({ message: error.message }) : error),
     );
-    return result.meta.changes === 1;
-  });
+});
 
-  return {
-    drainWebhooks: () => webhooks?.drain() ?? Effect.void,
-    retryWebhook: (receipt: string) => webhooks?.retry(receipt) ?? Effect.succeed(false),
-    ...Retention.makeRetention(db, definitions, replaySecret),
-    ...Uploads.makeUploads(db, files, get),
-    prepareInitialization,
-    initialize: () => Effect.flatMap(prepareInitialization(), ({ seed }) => seed),
-    get,
-    submit,
-    overview,
-    draft,
-    saveDraft,
-    publish,
-    list,
-    open,
-    inbox,
-    unreadCount,
-    exportCsv: Csv.makeExportCsv(db, get, decodeRows),
-    mark,
-  };
-}
+/** Whoever is submitting, or `null` for a caller without a valid guest credential. */
+const visitor = Effect.gen(function* () {
+  const { guest, address } = yield* Caller;
+  const id = yield* guest;
+  return id ? ({ guest: id, limitBy: address ?? id } satisfies Visitor) : null;
+});
+
+export default defineModule({
+  name: "forms",
+  options: FormsOptions,
+  migrations,
+  permissions: {
+    "inbox.read": { label: "Read requests" },
+    "inbox.manage": { label: "Archive requests and resend notifications" },
+    "inbox.delete": { label: "Delete requests and choose how long to keep them" },
+    edit: { label: "Edit forms" },
+    publish: { label: "Publish forms" },
+  },
+  make: Effect.fnUntraced(function* (options) {
+    const database = yield* Database;
+    const limiter = yield* Limiter;
+    const { mode } = yield* Environment;
+    const { notify, webhook } = options;
+
+    const questions = openQuestions(database, options);
+    const sendWebhook = webhook
+      ? mode === "simulated"
+        ? simulatedWebhook()
+        : yield* openWebhook(yield* Secrets, setting(webhook))
+      : null;
+    const deliveries = openDeliveries(database, yield* Jobs, {
+      notification: notify ? yield* notifier(notify) : null,
+      webhook:
+        sendWebhook &&
+        Effect.fnUntraced(function* (receipt, id) {
+          const submission = yield* inbox.open(receipt);
+          if (submission) yield* sendWebhook(id, submission);
+        }),
+    });
+    const inbox = openInbox(database, deliveries);
+    const submit = openSubmissions(database, limiter, questions, deliveries);
+    const { upload, download, sweep } = openUploads(database, yield* Files, limiter, questions);
+    const retention = openRetention(database, questions);
+    const exportCsv = openExport(database, questions);
+
+    /** `/upload/<form>`, with the file's details in the `input` parameter. */
+    const http: RequestHandler = Effect.fnUntraced(function* (request) {
+      const { pathname, searchParams } = new URL(request.url);
+      const [, action, form = "", ...rest] = pathname.split("/").map(decodeURIComponent);
+      if (action !== "upload" || rest.length) return notFound();
+      const caller = yield* visitor;
+      const input = decodeUpload(searchParams.get("input"));
+      const result: UploadResult = !caller
+        ? { status: "forbidden" }
+        : Option.isNone(input)
+          ? { status: "invalid", errors: { form: "file" } }
+          : yield* upload(form, input.value, request, caller);
+      return Response.json(yield* encodeUpload(result));
+    });
+
+    return {
+      prepare: questions.prepare,
+      site: {
+        get: operation(Schema.NonEmptyString, Schema.NullOr(PublishedForm), questions.get),
+        submit: operation(
+          Schema.Struct({ ...Named.fields, input: Schema.Json }),
+          SubmitResult,
+          Effect.fnUntraced(function* ({ form, input }) {
+            const caller = yield* visitor;
+            if (!caller) return { status: "forbidden" } as const;
+            // The site passes on what the browser sent, so this is a visitor's mistake.
+            const submission = decodeSubmission(input);
+            if (Option.isNone(submission))
+              return { status: "invalid", errors: { form: "Invalid submission" } } as const;
+            return yield* submit(form, submission.value, caller);
+          }),
+        ),
+      },
+      http,
+      jobs: deliveries.handlers,
+      schedules: [
+        {
+          name: "delete-old-requests",
+          cron: "*/10 * * * *",
+          timezone: "UTC",
+          run: () => Effect.andThen(retention.expire(), sweep()),
+        },
+      ],
+      staff: {
+        list: staffOperation({
+          permission: ["inbox.read", "edit", "publish"],
+          input: Schema.Null,
+          output: Schema.Array(FormSummary),
+          run: () => questions.list(),
+        }),
+        draft: staffOperation({
+          permission: ["edit", "publish"],
+          input: Named,
+          output: Schema.NullOr(Draft),
+          run: ({ form }) => questions.draft(form),
+        }),
+        saveDraft: staffOperation({
+          permission: "edit",
+          input: Schema.Struct({ ...Named.fields, ...Draft.fields }),
+          output: Schema.NullOr(DraftResult),
+          run: ({ form, ...draft }) => questions.saveDraft(form, draft),
+        }),
+        publish: staffOperation({
+          permission: "publish",
+          input: Schema.Struct({ ...Named.fields, version: Draft.fields.version }),
+          output: Schema.NullOr(PublishResult),
+          run: ({ form, version }) => questions.publish(form, version),
+        }),
+        inbox: staffOperation({
+          permission: "inbox.read",
+          input: InboxQuery,
+          output: InboxPage,
+          run: inbox.page,
+        }),
+        unread: staffOperation({
+          permission: "inbox.read",
+          input: Schema.Null,
+          output: Schema.Struct({ unread: InboxPage.fields.unread }),
+          run: () => Effect.map(inbox.unread, (unread) => ({ unread })),
+        }),
+        open: staffOperation({
+          permission: "inbox.read",
+          input: Received,
+          output: Schema.NullOr(SubmissionDetail),
+          run: ({ receipt }) => inbox.open(receipt),
+        }),
+        mark: staffOperation({
+          permission: "inbox.manage",
+          input: Schema.Struct({
+            ...Received.fields,
+            read: Schema.optionalKey(Schema.Boolean),
+            archived: Schema.optionalKey(Schema.Boolean),
+          }).check(Schema.isMinProperties(2)),
+          output: Schema.Struct({ marked: Schema.Boolean }),
+          run: ({ receipt, ...change }) =>
+            Effect.map(inbox.mark(receipt, change), (marked) => ({ marked })),
+        }),
+        delete: staffOperation({
+          permission: "inbox.delete",
+          input: Received,
+          output: Schema.Struct({ deleted: Schema.Boolean }),
+          run: ({ receipt }) => Effect.map(retention.remove(receipt), (deleted) => ({ deleted })),
+        }),
+        resend: staffOperation({
+          permission: "inbox.manage",
+          input: Schema.Struct({ ...Received.fields, channel: Channel }),
+          output: Schema.Struct({ resent: Schema.Boolean }),
+          run: ({ receipt, channel }) =>
+            Effect.map(deliveries.resend(receipt, channel), (resent) => ({ resent })),
+        }),
+        retention: staffOperation({
+          permission: "inbox.delete",
+          input: Named,
+          output: Schema.NullOr(Retention),
+          run: ({ form }) => retention.get(form),
+        }),
+        setRetention: staffOperation({
+          permission: "inbox.delete",
+          input: Schema.Struct({ ...Named.fields, days, previous: days }),
+          output: Schema.Struct({ saved: Schema.Boolean }),
+          run: ({ form, days, previous }) =>
+            Effect.map(retention.set(form, days, previous), (saved) => ({ saved })),
+        }),
+      },
+      staffHttp: {
+        /** `?form=trip`, with the inbox's `status` and `q` filters. */
+        export: staffRequest({
+          permission: "inbox.read",
+          run: (request) =>
+            Option.match(decodeExport(query(request)), {
+              onNone: () => Effect.succeed(notFound()),
+              onSome: (input) => Effect.map(exportCsv(input), (csv) => csv ?? notFound()),
+            }),
+        }),
+        /** `?receipt=…&question=waiver` */
+        attachment: staffRequest({
+          permission: "inbox.read",
+          run: (request) =>
+            Option.match(decodeAttachment(query(request)), {
+              onNone: () => Effect.succeed(notFound()),
+              onSome: ({ receipt, question }) =>
+                Effect.map(download(receipt, question), (file) => file ?? notFound()),
+            }),
+        }),
+      },
+    };
+  }),
+});

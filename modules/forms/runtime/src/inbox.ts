@@ -1,69 +1,177 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import type { InboxItem, InboxQuery } from "@repo/forms-contract";
+import type { Database } from "@pakshi/runtime";
+import type {
+  Answers,
+  ExportQuery,
+  InboxPage,
+  InboxQuery,
+  SubmissionDetail,
+} from "@repo/forms-contract";
+import { and, desc, eq, getTableColumns, lte, sql, type SQL } from "drizzle-orm";
+import * as Effect from "effect/Effect";
+
+import type { Deliveries } from "./deliveries.js";
+import { revisions, submissions, tombstones, uploads } from "./tables.js";
 
 export const pageSize = 25;
-const activeUnread = "read = 0 AND archived = 0";
 
-const staffAnswers = `json_patch(s.answers, (SELECT json_group_object(question, filename)
-  FROM forms_uploads WHERE receipt = s.receipt))`;
-const columns = `s.form, s.receipt, s.revision, s.locale, ${staffAnswers} AS answers, s.submitted_at AS submittedAt`;
-// Start each page in submission order. Starting at the unread index sorts every unread request.
-const fromInbox = "FROM forms_submissions s CROSS JOIN forms_inbox i USING (receipt)";
+const withFilenames = sql`json_patch(${submissions.answers},
+  (SELECT json_group_object(${uploads.question}, ${uploads.filename}) FROM ${uploads}
+    WHERE ${uploads.receipt} = ${submissions.receipt}))`;
+/**
+ * Staff see a file's name where the visitor's browser sent an upload's ID. Drizzle removes the
+ * table names from columns directly inside a selected fragment, which would compare
+ * `uploads.receipt` with itself. It leaves a nested fragment alone.
+ */
+const staffAnswers = sql<Answers>`${withFilenames}`.mapWith(submissions.answers);
+const isUnread = sql`${submissions.read} = 0 AND ${submissions.archived} = 0`;
 
-const withQuestions = "JOIN forms_revisions r USING (form, revision)";
+const { receipt, form, revision, locale, submittedAt, read, archived } =
+  getTableColumns(submissions);
+const columns = {
+  receipt,
+  form,
+  revision,
+  locale,
+  submittedAt,
+  read,
+  archived,
+  answers: staffAnswers,
+};
 
-export const list = `SELECT ${columns}, r.questions FROM forms_submissions s ${withQuestions}
-  ORDER BY s.submitted_at DESC, s.rowid DESC`;
+interface Range {
+  readonly revision: number;
+  readonly before: { readonly submittedAt: number; readonly receipt: string } | undefined;
+}
 
-export const detail = `SELECT ${columns}, r.questions, i.read, i.archived,
-  (SELECT json_group_object(question, json_object('filename', filename, 'type', type, 'size', size))
-   FROM forms_uploads WHERE receipt = s.receipt) AS attachments
-  ${fromInbox} ${withQuestions}
-  WHERE s.receipt = ?`;
+const newerThan = (position: SQL) =>
+  sql`(${submissions.submittedAt}, ${submissions.receipt}) < (${position})`;
 
-export const unread = `SELECT count(*) AS unread FROM forms_inbox WHERE ${activeUnread}`;
+const withStatus = {
+  active: eq(submissions.archived, false),
+  archived: eq(submissions.archived, true),
+  unread: isUnread,
+  all: undefined,
+};
 
-export const mark = `UPDATE forms_inbox SET read = coalesce(?, read), archived = coalesce(?, archived)
-  WHERE receipt = ?`;
-
-export type Position = Pick<InboxItem, "submittedAt" | "receipt">;
-
-export function page(
-  db: Pick<D1Database, "prepare">,
-  { status = "active", q, form, cursor }: InboxQuery,
-  range?: { revision: number; before: Position | undefined },
-) {
-  const conditions: string[] = [];
-  const params: (string | number)[] = [];
-  if (status === "unread") conditions.push(activeUnread);
-  else if (status === "archived") conditions.push("i.archived = 1");
-  else if (status === "active") conditions.push("i.archived = 0");
-  if (form) {
-    conditions.push("s.form = ?");
-    params.push(form);
-  }
-  if (range) {
-    conditions.push("s.revision <= ?");
-    params.push(range.revision);
-    if (range.before) {
-      conditions.push("(s.submitted_at, s.receipt) < (?, ?)");
-      params.push(range.before.submittedAt, range.before.receipt);
-    }
-  } else if (cursor) {
-    conditions.push(`(s.submitted_at, s.receipt) <
-      (SELECT submitted_at, receipt FROM forms_submissions WHERE receipt = ?
-       UNION ALL SELECT submitted_at, receipt FROM forms_tombstones WHERE receipt = ?)`);
-    params.push(cursor, cursor);
-  }
+function matching({ status = "active", q, form }: Pick<InboxQuery, "status" | "q" | "form">) {
   const search = q?.trim();
-  if (search) {
-    conditions.push(`(instr(lower(s.receipt), lower(?)) OR instr(lower(s.form), lower(?))
-      OR EXISTS (SELECT 1 FROM json_each(${staffAnswers}) WHERE instr(lower(value), lower(?))))`);
-    params.push(search, search, search);
-  }
-  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-  return db
-    .prepare(`SELECT ${columns}, i.read, i.archived ${fromInbox} ${where}
-    ORDER BY s.submitted_at DESC, s.receipt DESC LIMIT ${range ? pageSize : pageSize + 1}`)
-    .bind(...params);
+  const has = (value: SQL | typeof submissions.receipt | typeof submissions.form) =>
+    sql`instr(lower(${value}), lower(${search}))`;
+  return and(
+    withStatus[status],
+    form ? eq(submissions.form, form) : undefined,
+    search
+      ? sql`(${has(submissions.receipt)} OR ${has(submissions.form)}
+          OR EXISTS (SELECT 1 FROM json_each(${staffAnswers}) WHERE ${has(sql`value`)}))`
+      : undefined,
+  );
+}
+
+/** One page of an export, which only covers the revisions that existed when it began. */
+export function exportPage(
+  { db, run }: Database["Service"],
+  query: ExportQuery,
+  { revision, before }: Range,
+) {
+  return run(
+    db
+      .select(columns)
+      .from(submissions)
+      .where(
+        and(
+          matching(query),
+          lte(submissions.revision, revision),
+          before && newerThan(sql`${before.submittedAt}, ${before.receipt}`),
+        ),
+      )
+      .orderBy(desc(submissions.submittedAt), desc(submissions.receipt))
+      .limit(pageSize),
+  );
+}
+
+const withLocale = <Row extends { readonly locale: string | null }>({ locale, ...row }: Row) => ({
+  ...row,
+  ...(locale !== null && { locale }),
+});
+
+export function openInbox({ db, run }: Database["Service"], deliveries: Deliveries) {
+  const unread = Effect.map(
+    run(
+      db
+        .select({ unread: sql<number>`count(*)` })
+        .from(submissions)
+        .where(isUnread),
+    ),
+    ([row]) => row?.unread ?? 0,
+  );
+
+  const page = Effect.fnUntraced(function* (query: InboxQuery): Effect.fn.Return<InboxPage, Error> {
+    const { cursor } = query;
+    // A deleted submission still marks its place in the list.
+    const position = sql`SELECT ${submissions.submittedAt}, ${submissions.receipt} FROM ${submissions}
+        WHERE ${submissions.receipt} = ${cursor}
+      UNION ALL SELECT ${tombstones.submittedAt}, ${tombstones.receipt} FROM ${tombstones}
+        WHERE ${tombstones.receipt} = ${cursor}`;
+    const rows = yield* run(
+      db
+        .select(columns)
+        .from(submissions)
+        .where(and(matching(query), cursor === undefined ? undefined : newerThan(position)))
+        .orderBy(desc(submissions.submittedAt), desc(submissions.receipt))
+        .limit(pageSize + 1),
+    );
+    const items = rows.slice(0, pageSize);
+    const outcome = yield* deliveries.find(items.map((row) => row.receipt));
+    return {
+      items: items.map((row) => ({
+        ...withLocale(row),
+        notification: outcome(row.receipt, "notification")?.status ?? null,
+        webhook: outcome(row.receipt, "webhook")?.status ?? null,
+      })),
+      unread: yield* unread,
+      nextCursor: rows.length > pageSize ? (items.at(-1)?.receipt ?? null) : null,
+    };
+  });
+
+  const open = Effect.fnUntraced(function* (
+    receipt: string,
+  ): Effect.fn.Return<SubmissionDetail | null, Error> {
+    const [row] = yield* run(
+      db
+        .select({ ...columns, questions: revisions.questions })
+        .from(submissions)
+        .innerJoin(
+          revisions,
+          and(eq(revisions.form, submissions.form), eq(revisions.revision, submissions.revision)),
+        )
+        .where(eq(submissions.receipt, receipt)),
+    );
+    if (!row) return null;
+    const files = yield* run(db.select().from(uploads).where(eq(uploads.receipt, receipt)));
+    const outcome = yield* deliveries.find([receipt]);
+    return {
+      ...withLocale(row),
+      attachments: Object.fromEntries(
+        files.map(({ question, filename, type, size }) => [question, { filename, type, size }]),
+      ),
+      notification: outcome(receipt, "notification"),
+      webhook: outcome(receipt, "webhook"),
+    };
+  });
+
+  const mark = Effect.fnUntraced(function* (
+    receipt: string,
+    change: { readonly read?: boolean; readonly archived?: boolean },
+  ) {
+    const marked = yield* run(
+      db
+        .update(submissions)
+        .set(change)
+        .where(eq(submissions.receipt, receipt))
+        .returning({ receipt: submissions.receipt }),
+    );
+    return marked.length > 0;
+  });
+
+  return { unread, page, open, mark };
 }
