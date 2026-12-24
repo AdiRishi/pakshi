@@ -335,3 +335,13 @@ it("recognises the same release when Cloudflare reorders the keys of its setting
   expect(saved).toMatch(/^[a-f0-9]{64}$/u);
   expect(await release({ detail, title })).toBe(saved);
 });
+
+it("shows staff a new order of the fields as soon as it is live", async () => {
+  const { offered, deploy } = await launch();
+  const distance = { type: "number" };
+  const shown = async () => Object.keys((await offered()).collections.walks?.fields ?? {});
+  await deploy(withCollections({ walks: { ...walks, fields: { title, distance } } }), 2);
+  expect(await shown()).toEqual(["title", "distance"]);
+  await deploy(withCollections({ walks: { ...walks, fields: { distance, title } } }), 3);
+  expect(await shown()).toEqual(["distance", "title"]);
+});
