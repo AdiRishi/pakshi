@@ -1,13 +1,13 @@
-import { Combobox } from "@base-ui/react/combobox";
 import type { ContentDraft } from "@pakshi/staff";
 import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ExternalLink, X } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
-import { Button, buttonClass, IconButton } from "../components/button.tsx";
+import { api } from "../api.ts";
+import { buttonClass, IconButton } from "../components/button.tsx";
+import { Picker, useSettled } from "../components/picker.tsx";
 import { SortableList, SortableRow } from "../components/sortable.tsx";
 import { useLanguageName } from "../i18n/index.ts";
 import { collectionKey, entryQuery, useConfig } from "./data.ts";
@@ -59,7 +59,7 @@ export function ReferenceField({ label, input, onChange }: ReferenceFieldProps) 
         </SortableList>
       </div>
       {!readOnly && (
-        <Picker
+        <EntryPicker
           label={label}
           collection={collection}
           chosen={ids}
@@ -142,7 +142,7 @@ function Reference({ collection, id, title, draft, sortable, onRemove }: Referen
   );
 }
 
-interface PickerProps {
+interface EntryPickerProps {
   label: string;
   collection: string;
   chosen: readonly string[];
@@ -150,7 +150,7 @@ interface PickerProps {
   onPick: (id: string) => void;
 }
 
-function Picker({ label, collection, chosen, action, onPick }: PickerProps) {
+function EntryPicker({ label, collection, chosen, action, onPick }: EntryPickerProps) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -160,73 +160,28 @@ function Picker({ label, collection, chosen, action, onPick }: PickerProps) {
   const fields = config.collections[collection]?.fields ?? {};
 
   return (
-    <Combobox.Root<ContentDraft>
+    <Picker
+      label={label}
+      action={action}
       items={items}
-      filter={null}
-      value={null}
+      titleOf={(draft) => titleOf(fields, draft.data)}
+      error={error}
+      busy={isFetching}
+      text={text}
+      onText={setText}
       open={open}
-      onOpenChange={setOpen}
-      inputValue={text}
-      onInputValueChange={setText}
-      itemToStringLabel={(draft) => titleOf(fields, draft.data)}
-      isItemEqualToValue={(a, b) => a.id === b.id}
-      onValueChange={(draft) => {
-        if (!draft) return;
-        onPick(draft.id);
-        setText("");
-      }}
+      onOpen={setOpen}
+      onPick={onPick}
     >
-      <div className="mt-1">
-        <Combobox.Trigger render={<Button />} aria-label={`${label}, ${action}`}>
-          {action}
-        </Combobox.Trigger>
-      </div>
-      <Combobox.Portal>
-        <Combobox.Positioner
-          align="start"
-          sideOffset={6}
-          collisionPadding={8}
-          className="z-40 outline-none"
-        >
-          <Combobox.Popup
-            aria-busy={isFetching}
-            className="text-ink shadow-pop w-88 max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-xl bg-white transition duration-150 ease-out outline-none data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0"
-          >
-            <div className="border-line relative border-b">
-              <Search
-                aria-hidden
-                className="text-muted pointer-events-none absolute inset-y-0 left-3.5 my-auto size-4"
-              />
-              <Combobox.Input
-                aria-label={t("content.searchReference", { field: label })}
-                placeholder={t("content.search")}
-                className="placeholder:text-muted h-11 w-full bg-white pr-3 pl-10 text-base outline-none lg:text-sm"
-              />
-            </div>
-            <Combobox.Status className="text-muted px-3.5 not-empty:py-3">
-              {error ? describeError(t, error) : null}
-            </Combobox.Status>
-            <Combobox.Empty className="text-muted px-3.5 not-empty:py-3">
-              {error || isFetching ? null : t("content.emptySearch")}
-            </Combobox.Empty>
-            <Combobox.List className="max-h-[min(18rem,var(--available-height))] overflow-y-auto overscroll-contain p-1.5 data-empty:hidden">
-              {(draft: ContentDraft) => (
-                <Combobox.Item
-                  key={draft.id}
-                  value={draft}
-                  className="data-highlighted:bg-mist flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 outline-none select-none lg:min-h-9"
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    <EntryTitle draft={draft} />
-                  </span>
-                  {!draft.live && <span className="text-muted">{t("content.state.draft")}</span>}
-                </Combobox.Item>
-              )}
-            </Combobox.List>
-          </Combobox.Popup>
-        </Combobox.Positioner>
-      </Combobox.Portal>
-    </Combobox.Root>
+      {(draft) => (
+        <>
+          <span className="min-w-0 flex-1 truncate">
+            <EntryTitle draft={draft} />
+          </span>
+          {!draft.live && <span className="text-muted">{t("content.state.draft")}</span>}
+        </>
+      )}
+    </Picker>
   );
 }
 
@@ -234,11 +189,7 @@ function Picker({ label, collection, chosen, action, onPick }: PickerProps) {
 function useCandidates(collection: string, text: string, enabled: boolean) {
   const { locale } = useScope();
   const { defaultLocale } = useConfig();
-  const [q, setQ] = useState(text);
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text), 200);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const q = useSettled(text);
   return useQueries({
     queries: [...new Set([locale, defaultLocale])].map((searched) => ({
       queryKey: [...collectionKey(collection), "pick", searched, q],

@@ -8,8 +8,9 @@ import type { useRecordAction } from "./use-record-action.ts";
 
 interface ActionDialogProps {
   action: StaffCollection["actions"][number];
-  record: StoredRecord;
-  title: string;
+  /** Nothing when the action does not start from a record. */
+  record?: StoredRecord;
+  title?: string;
   run: ReturnType<typeof useRecordAction>;
   onClose: () => void;
 }

@@ -7,8 +7,8 @@ import { toasts } from "../components/toasts.tsx";
 import { recordsKey } from "./queries.ts";
 
 interface RecordAction extends Pick<StaffAction, "action" | "input"> {
-  /** The record as staff saw it when they chose the action. */
-  record: StoredRecord;
+  /** The record as staff saw it when they chose the action, unless it starts from none. */
+  record?: StoredRecord | undefined;
 }
 
 /** Runs the site's own code for a record and explains its answer. */
@@ -16,8 +16,13 @@ export function useRecordAction({ name }: StaffCollection, inDialog: boolean) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const run = useMutation({
-    mutationFn: ({ record: { id, version }, action, input }: RecordAction) =>
-      api.data("action", { collection: name, id, version, action, input }),
+    mutationFn: ({ record, action, input }: RecordAction) =>
+      api.data("action", {
+        collection: name,
+        ...(record && { id: record.id, version: record.version }),
+        action,
+        input,
+      }),
     onSuccess: (result) => {
       if (result.status === "done") toasts.add({ title: result.message ?? t("records.saved") });
     },

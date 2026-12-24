@@ -1,27 +1,23 @@
-import type { Filters, StaffCollection, StoredRecord, Values } from "@pakshi/staff";
+import type { StaffCollection, StoredRecord, Values } from "@pakshi/staff";
 import { z } from "zod/mini";
 
 import { titleOf } from "../content/entries.ts";
-import { decode, encode, type Input, type Inputs } from "../content/inputs.ts";
-
-const Plain = z.union([z.string(), z.number(), z.boolean()]);
+import { decode, encode, type Inputs } from "../content/inputs.ts";
 
 export type Collections = readonly StaffCollection[];
 
 export const findCollection = (collections: Collections, name: string) =>
   collections.find((collection) => collection.name === name);
 
-/** Names one of a record's references. The list includes the records they point at. */
-export function privateReferences({ fields }: StaffCollection, collections: Collections) {
-  return Object.entries(fields).flatMap(([name, field]) =>
-    field.type === "reference" && !field.many && findCollection(collections, field.collection)
-      ? [name]
-      : [],
-  );
-}
-
 export function recordTitle({ fields }: StaffCollection, record: Values) {
   return titleOf(fields, record);
+}
+
+const Ids = z.catch(z.array(z.string()), []);
+
+/** A record has one ID, a list of them, or `null` for each reference. */
+export function referenceIds(record: StoredRecord, name: string) {
+  return Ids.parse(record[name + "Ids"] ?? [record[name + "Id"]]);
 }
 
 /** A record carries the IDs of its references under their own names. */
@@ -53,11 +49,4 @@ export function newValues(inputs: Inputs): Values {
     "default" in field ? [[name, null]] : [],
   );
   return { ...Object.fromEntries(cleared), ...encode(inputs) };
-}
-
-/** A date finds that day and everything after it. Anything else must match exactly. */
-export function filterBy(name: string, input: Input): Filters | undefined {
-  const { data: value } = Plain.safeParse(encode({ [name]: input })[name]);
-  if (value === undefined) return undefined;
-  return { [name]: input.type === "date" || input.type === "datetime" ? { gte: value } : value };
 }

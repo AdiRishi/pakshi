@@ -172,6 +172,7 @@ function RecordCollections() {
           <Link
             to="/records/$collection"
             params={{ collection: collection.name }}
+            activeOptions={{ includeSearch: false }}
             className={collectionClass}
           >
             <span className="truncate">{fieldLabel(collection.name, collection)}</span>

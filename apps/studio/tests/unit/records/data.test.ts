@@ -2,7 +2,7 @@ import type { StaffCollection } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
 import { newInputs, type Inputs } from "../../../src/content/inputs.ts";
-import { changesBetween, filterBy, newValues, recordInputs } from "../../../src/records/data.ts";
+import { changesBetween, newValues, recordInputs } from "../../../src/records/data.ts";
 
 const bookings = {
   name: "bookings",
@@ -60,16 +60,4 @@ it("starts a form with the defaults and keeps one that staff cleared empty", () 
   });
   expect(newValues(inputs)).toEqual({ deposit: 450 });
   expect(newValues(type(inputs, "deposit", ""))).toEqual({ deposit: null });
-});
-
-it("finds a date from that day on and any other value exactly", () => {
-  const inputs = recordInputs(bookings, record);
-  function filter(name: keyof typeof bookings.fields) {
-    const input = inputs[name];
-    return input && filterBy(name, input);
-  }
-  expect(filter("day")).toEqual({ day: { gte: "2027-03-04" } });
-  expect(filter("status")).toEqual({ status: "new" });
-  expect(filter("walk")).toEqual({ walk: "harbour" });
-  expect(filter("deposit")).toEqual({ deposit: 450 });
 });

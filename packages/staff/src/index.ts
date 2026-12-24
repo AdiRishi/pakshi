@@ -24,6 +24,7 @@ export type {
   ListInput,
   RecordPage,
   StaffAction,
+  EntryTitle,
   StaffCollection,
   StoredRecord,
 } from "@repo/data-contract/site";
