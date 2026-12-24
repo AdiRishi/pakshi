@@ -47,7 +47,7 @@ const config = defineSite(
           free: integer({ required: true }),
         },
         indexes: [["dentist", "startsAt"]],
-        unique: [["dentist", "startsAt"]],
+        unique: [["dentist", "startsAt"], { fields: ["dentist"], when: { free: 0 } }],
       }),
       bookings: collection({
         label: "Bookings",
@@ -59,6 +59,7 @@ const config = defineSite(
           confirmed: date({ readOnly: true }),
           price: money({ currency: "GBP" }),
         },
+        unique: [{ fields: ["slot"], when: { status: ["booked"] } }],
       }),
     },
     modules: { places },
@@ -165,6 +166,12 @@ export async function rejectMistakes(site: Site) {
 
 // @ts-expect-error A rule must name the collection's own fields.
 collection({ fields: { name: text() }, unique: [["email"]] });
+
+const visit = { patient: text(), status: select(["booked", "cancelled"]) };
+// @ts-expect-error A condition only accepts the field's own choices.
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { status: "arrived" } }] });
+// @ts-expect-error Only a select can match one of several values.
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { patient: ["Asha"] } }] });
 
 // @ts-expect-error A default must be one of the choices.
 select(["booked", "cancelled"], { default: "arrived" });

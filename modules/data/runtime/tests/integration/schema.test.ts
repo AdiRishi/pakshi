@@ -252,6 +252,57 @@ it("adds a unique rule only when saved records already follow it, and drops a re
   await relaxed.save(patient({ name: "Asha" }));
 });
 
+it("rebuilds a unique rule when its condition changes", async () => {
+  const plan = {
+    type: "select",
+    options: ["basic", "gold", "left"],
+    required: true,
+    default: "basic",
+  } as const;
+  const rule = (...when: [string, ...string[]]) =>
+    patients({ name, plan }, { unique: [{ fields: ["name"], when: { plan: when } }] });
+  const gold = await open(rule("gold"));
+  await gold.save(patient({ name: "Asha" }), patient({ name: "Asha" }));
+  await expect(open(rule("gold", "basic"))).rejects.toThrow(
+    "patients allows one record per name when plan is basic or gold. Combinations stored more than once: 1.",
+  );
+  const left = await open(rule("left", "gold"));
+  await left.save(patient({ name: "Ben", plan: "left" }));
+  expect(await left.commit(patient({ name: "Ben", plan: "gold" }))).toMatchObject({
+    status: "duplicate",
+  });
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE name GLOB 'data_patients_one_per*'",
+  ).all();
+  expect(results).toEqual([{ name: "data_patients_one_per_name_when_plan=gold,left" }]);
+});
+
+it("checks a new condition against the defaults that records are about to get", async () => {
+  const before = await open(patients({ name }));
+  await before.save(patient({ name: "Asha" }), patient({ name: "Asha" }));
+  const plan = { type: "text", required: true, default: "basic" } as const;
+  const rule = (when: string) =>
+    patients({ name, plan }, { unique: [{ fields: ["name"], when: { plan: when } }] });
+  await expect(open(rule("basic"))).rejects.toThrow("when plan is basic");
+  await open(rule("gold"));
+});
+
+it.each([
+  [{ colour: "red" }, "patients.colour"],
+  [{ plan: "silver" }, "patients.plan"],
+  [{ name: ["Asha"] }, "patients.name"],
+  [{ clinic: "one" }, "patients.clinic"],
+])("refuses a condition that cannot work: %o", async (when, path) => {
+  const fields = {
+    name,
+    plan: { type: "select", options: ["basic", "gold"] },
+    clinic: { type: "reference", collection: "patients" },
+  } as const;
+  await expect(open(patients(fields, { unique: [{ fields: ["name"], when }] }))).rejects.toThrow(
+    path,
+  );
+});
+
 it("refuses two rules that the database would store under one name", async () => {
   const text = { type: "text" } as const;
   const fields = { a: text, b: text, aB: text };

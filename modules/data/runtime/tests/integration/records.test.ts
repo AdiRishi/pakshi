@@ -145,6 +145,33 @@ it("refuses a second appointment for the same dentist and time", async () => {
   });
 });
 
+it("frees a time when its appointment is cancelled, and guards it when one returns", async () => {
+  const unique = [
+    { fields: ["dentist", "startsAt"], when: { status: ["booked"] as const, paid: true } },
+  ];
+  const { save, commit } = await open({
+    ...clinic,
+    appointments: { ...clinic.appointments, unique },
+  });
+  await save(marlow);
+  const paid = (id: string, status = "booked") => appointment(id, { status, paid: true });
+  await save(paid("one"));
+  const taken = {
+    status: "duplicate",
+    collection: "appointments",
+    fields: ["dentist", "startsAt"],
+  };
+  expect(await commit(paid("two"))).toEqual(taken);
+  await save(appointment("unpaid"));
+  await save(paid("cancelled", "cancelled"));
+
+  const change = (id: string, status: string) =>
+    ({ type: "update", collection: "appointments", id, changes: { status } }) as const;
+  await save(change("one", "cancelled"));
+  await save(paid("two"));
+  expect(await commit(change("one", "booked"))).toEqual(taken);
+});
+
 it("changes a record only at the version the person saw", async () => {
   const { commit, save } = await open(clinic);
   await save(marlow);

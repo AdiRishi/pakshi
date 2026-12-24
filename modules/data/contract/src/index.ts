@@ -1,4 +1,12 @@
-import { checkFields, checkGroups, checkNames, FieldGroups, Fields, label } from "@repo/fields";
+import {
+  checkFields,
+  checkGroups,
+  checkNames,
+  FieldGroups,
+  Fields,
+  isScalarValue,
+  label,
+} from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import type * as Data from "./types.ts";
@@ -10,6 +18,7 @@ export type GetInput = Data.GetInput;
 export type CountInput = Data.CountInput;
 export type ListInput = Data.ListInput;
 export type Operation = Data.Operation;
+export type UniqueRule = Data.UniqueRule;
 export type StoredRecord = Data.StoredRecord;
 export type RecordPage = Data.RecordPage;
 export type CommitResult = Data.CommitResult;
@@ -18,6 +27,18 @@ export type ActionResult = Data.ActionResult;
 
 const name = Schema.NonEmptyString;
 const names = Schema.Array(name).check(Schema.isUnique());
+const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+
+const UniqueRule = Schema.Union([
+  names.check(Schema.isNonEmpty()),
+  Schema.Struct({
+    fields: names.check(Schema.isNonEmpty()),
+    when: Schema.Record(
+      Schema.String,
+      Schema.Union([scalar, names.check(Schema.isNonEmpty())]),
+    ).check(Schema.isMinProperties(1)),
+  }),
+]) satisfies Schema.Codec<Data.UniqueRule>;
 
 export const DataOptions = Schema.Struct({
   collections: Schema.Record(
@@ -26,7 +47,7 @@ export const DataOptions = Schema.Struct({
       label,
       fields: Fields,
       indexes: Schema.optionalKey(FieldGroups),
-      unique: Schema.optionalKey(FieldGroups),
+      unique: Schema.optionalKey(Schema.Array(UniqueRule)),
       actions: Schema.optionalKey(
         Schema.Record(
           Schema.String,
@@ -38,7 +59,6 @@ export const DataOptions = Schema.Struct({
   published: names,
 }) satisfies Schema.Codec<Data.DataOptions>;
 
-const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
 const bound = Schema.optionalKey(scalar);
 const filters = Schema.Record(
   Schema.String,
@@ -172,6 +192,24 @@ export const ActionResult = Schema.Union([
   Schema.Struct({ status: Schema.Literals(["missing", "conflict"]) }),
 ]) satisfies Schema.Codec<Data.ActionResult>;
 
+/** Kinds of field a rule's condition can compare. A moment or a reference is never a state. */
+const comparable = new Set(["text", "integer", "number", "boolean", "date", "money", "select"]);
+
+function checkCondition(fields: Fields, collection: string, rule: Data.UniqueRule) {
+  if (!("when" in rule)) return;
+  for (const [name, value] of Object.entries(rule.when)) {
+    const path = `${collection}.${name}`;
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    if (!field || !comparable.has(field.type))
+      throw new Error(`A unique rule cannot depend on ${path}. Use a plain field or a select.`);
+    const values = Array.isArray(value) ? value : [value];
+    if (Array.isArray(value) && field.type !== "select")
+      throw new Error(`Only a select can match one of several values. Check ${path}.`);
+    if (!values.every((item) => isScalarValue(field, item)))
+      throw new Error(`A unique rule compares ${path} with a value the field does not accept.`);
+  }
+}
+
 const systemNames = ["id", "version", "createdAt", "updatedAt"];
 
 export function checkCollections({ collections, published }: Data.DataOptions) {
@@ -179,12 +217,15 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
   if (Object.hasOwn(collections, "batch"))
     throw new Error('Rename the collection "batch". The SDK uses that name.');
   const known = [...Object.keys(collections), ...published];
-  for (const [collection, { fields, indexes, unique, actions = {} }] of Object.entries(
+  for (const [collection, { fields, indexes, unique = [], actions = {} }] of Object.entries(
     collections,
   )) {
     checkFields(fields, collection, { collections: known });
     checkGroups(fields, collection, indexes);
-    checkGroups(fields, collection, unique);
+    for (const rule of unique) {
+      checkGroups(fields, collection, ["when" in rule ? rule.fields : rule]);
+      checkCondition(fields, collection, rule);
+    }
     checkNames(Object.keys(actions), collection + ".actions");
     for (const [field, { type, localized }] of Object.entries(fields)) {
       const path = `${collection}.${field}`;

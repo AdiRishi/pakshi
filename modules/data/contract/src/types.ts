@@ -7,12 +7,20 @@ export type ActionDefinition = {
   readonly input?: Fields;
 };
 
+export type UniqueRule =
+  | readonly string[]
+  /** Only covers records that match every condition. A select can match one of several values. */
+  | {
+      readonly fields: readonly string[];
+      readonly when: Readonly<Record<string, Scalar | readonly string[]>>;
+    };
+
 export type DataCollection = {
   readonly label?: string;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
   /** Each rule allows one record per combination of values. A missing value is exempt. */
-  readonly unique?: readonly (readonly string[])[];
+  readonly unique?: readonly UniqueRule[];
   readonly actions?: Readonly<Record<string, ActionDefinition>>;
 };
 

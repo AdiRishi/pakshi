@@ -1,5 +1,5 @@
-import type { ActionDefinition } from "@repo/data-contract/site";
-import type { Fields, References } from "@repo/fields/site";
+import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
+import type { AtLeastOne, Fields, Keys, References, ValueOf } from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
@@ -8,10 +8,24 @@ import { dataClient, type Collections, type DataClient } from "./data.js";
 
 type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
 
+type Comparable = "text" | "integer" | "number" | "boolean" | "date" | "money" | "select";
+
+/** Only records that match every condition count. A select can match one of several values. */
+type When<F extends Fields> = AtLeastOne<{
+  readonly [K in Keys<F, Comparable>]?:
+    | ValueOf<F[K]>
+    | (F[K] extends { type: "select" } ? readonly ValueOf<F[K]>[] : never);
+}>;
+
+type UniqueRules<F extends Fields> = readonly (
+  | Groups<F>[number]
+  | { readonly fields: Groups<F>[number]; readonly when: When<F> }
+)[];
+
 interface PrivateCollection extends DefinedCollection {
   readonly publishing?: never;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
-  readonly unique?: readonly (readonly string[])[];
+  readonly unique?: readonly UniqueRule[];
 }
 
 /** Drafts and published revisions, from the Content module. */
@@ -32,7 +46,7 @@ type AnyCollections = Readonly<Record<string, Collection>>;
 export function collection<const Definition extends Collection>(
   definition: Definition & {
     readonly indexes?: Groups<Definition["fields"]>;
-    readonly unique?: Groups<Definition["fields"]>;
+    readonly unique?: UniqueRules<Definition["fields"]>;
   },
 ): Definition {
   return definition;

@@ -1,6 +1,19 @@
 import { InvalidRelease, type Database, type DatabaseError, type Statement } from "@pakshi/runtime";
+import type { Scalar, UniqueRule } from "@repo/data-contract";
 import { defaultOf, validateValues, type Field, type Value } from "@repo/fields";
-import { and, asc, count, eq, gt, isNotNull, isNull, notExists, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  notExists,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
 import {
@@ -111,23 +124,68 @@ interface IndexRule {
   readonly fields: readonly string[];
   readonly keys: readonly string[];
   readonly unique: boolean;
+  /** Which records a unique rule covers. Every other rule covers all of them. */
+  readonly when: readonly Condition[];
+}
+
+interface Condition {
+  readonly field: string;
+  readonly key: string;
+  readonly values: readonly Scalar[];
+}
+
+const byText = (a: string, b: string) => (a < b ? -1 : 1);
+
+/** Sorted, so that writing the same condition in another order changes nothing. */
+function conditionsOf({ columns }: CollectionTable, rule: UniqueRule): Condition[] {
+  if (!("when" in rule)) return [];
+  return Object.entries(rule.when)
+    .map(([field, value]) => ({
+      field,
+      key: columns.get(field)?.key ?? field,
+      values: Array.isArray(value) ? value.toSorted(byText) : [value],
+    }))
+    .toSorted((a, b) => byText(a.key, b.key));
+}
+
+/** The name holds the whole condition, so a changed one is a different index. */
+function conditionName(when: readonly Condition[]) {
+  const parts = when.map(
+    ({ key, values }) => key + "=" + values.map((value) => encodeURIComponent(value)).join(","),
+  );
+  return parts.length ? ["when_" + parts.join("&")] : [];
+}
+
+function matching(when: readonly Condition[], column: (key: string) => SQLWrapper) {
+  return when.map(({ key, values }) => {
+    const options = values.map((value) => sql`${value}`);
+    return sql`${column(key)} IN (${sql.join(options, sql`, `)})`;
+  });
 }
 
 /** The rules of the collection, then those that its fields ask for. */
-function indexRules({ tableName: table, columns, definition, fields }: CollectionTable) {
+function indexRules(target: CollectionTable) {
+  const { tableName: table, columns, definition, fields } = target;
   const { indexes = [], unique = [] } = definition;
   const single = Object.entries(fields).flatMap(([name, field]) => {
     // Deleting a record looks up whatever points at it.
     const lookedUp = field.type === "reference" && !field.many;
-    return field.unique || lookedUp ? [{ fields: [name], unique: field.unique === true }] : [];
+    return field.unique || lookedUp
+      ? [{ fields: [name], unique: field.unique === true, when: [] }]
+      : [];
   });
   return [
-    ...indexes.map((names) => ({ fields: names, unique: false })),
-    ...unique.map((names) => ({ fields: names, unique: true })),
+    ...indexes.map((names) => ({ fields: names, unique: false, when: [] })),
+    ...unique.map((rule) => ({
+      fields: "when" in rule ? rule.fields : rule,
+      unique: true,
+      when: conditionsOf(target, rule),
+    })),
     ...single,
   ].map((rule): IndexRule => {
     const keys = rule.fields.flatMap((name) => columns.get(name)?.key ?? []);
-    return { ...rule, keys, name: [table, rule.unique ? "one_per" : "by", ...keys].join("_") };
+    const kind = rule.unique ? "one_per" : "by";
+    return { ...rule, keys, name: [table, kind, ...keys, ...conditionName(rule.when)].join("_") };
   });
 }
 
@@ -154,12 +212,16 @@ function createIndexes(
       sql`CREATE INDEX ${quoted(`${table}_newest`)} ON ${quoted(table)} ("created_at" DESC, "id" DESC)`,
     ],
   ]);
-  for (const { name, keys, unique } of rules.values())
+  for (const { name, keys, unique, when } of rules.values()) {
+    const covered = when.length
+      ? sql` WHERE ${sql.join(matching(when, quoted), sql` AND `)}`.inlineParams()
+      : sql``;
     indexes.set(
       name,
       sql`CREATE ${sql.raw(unique ? "UNIQUE INDEX" : "INDEX")} ${quoted(name)}
-        ON ${quoted(table)} (${sql.join(keys.map(quoted), sql`, `)})`,
+        ON ${quoted(table)} (${sql.join(keys.map(quoted), sql`, `)})${covered}`,
     );
+  }
   for (const { tableName: link } of links.values())
     indexes.set(
       `${link}_by_target`,
@@ -281,19 +343,22 @@ const checkUnique = Effect.fnUntraced(function* (
   filled: ReadonlyMap<string, Value>,
 ) {
   // The change has not been made yet, so read each column as it will be.
-  const keys = rule.keys.map((key) => {
+  const later = (key: string) => {
     const preset = filled.get(key) ?? null;
     return stored.has(key) ? sql`coalesce(${quoted(key)}, ${preset})` : sql`${preset}`;
-  });
-  const given = keys.map((key) => sql`${key} IS NOT NULL`);
+  };
+  const keys = rule.keys.map(later);
+  const covered = [...keys.map((key) => sql`${key} IS NOT NULL`), ...matching(rule.when, later)];
   const [row] = yield* run(
     db.all<{ total: number }>(sql`SELECT count(*) AS total FROM (
-      SELECT 1 FROM ${quoted(table)} WHERE ${sql.join(given, sql` AND `)}
+      SELECT 1 FROM ${quoted(table)} WHERE ${sql.join(covered, sql` AND `)}
       GROUP BY ${sql.join(keys, sql`, `)} HAVING count(*) > 1)`),
   );
+  const when = rule.when.map(({ field, values }) => `${field} is ${values.join(" or ")}`);
+  const scope = when.length ? ` when ${when.join(" and ")}` : "";
   if (row?.total)
     return yield* refuse(
-      `${collection} allows one record per ${rule.fields.join(" and ")}. Combinations stored more than once: ${row.total}. Change those records first.`,
+      `${collection} allows one record per ${rule.fields.join(" and ")}${scope}. Combinations stored more than once: ${row.total}. Change those records first.`,
     );
 });
 
@@ -386,7 +451,11 @@ export const prepareSchema = Effect.fnUntraced(function* (
       if (owned.has(parent) && name !== parent && !indexes.has(name))
         execute(sql`DROP INDEX ${quoted(name)}`);
     for (const rule of isNew ? [] : rules.values())
-      if (rule.unique && (!present.has(rule.name) || rule.keys.some((key) => filled.has(key))))
+      if (
+        rule.unique &&
+        (!present.has(rule.name) ||
+          [...rule.keys, ...rule.when.map(({ key }) => key)].some((key) => filled.has(key)))
+      )
         yield* checkUnique(database, target, rule, stored, filled);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);
 

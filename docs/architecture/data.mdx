@@ -56,9 +56,29 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `text`, `integer`, `number`, `boolean`, `date`, `datetime`, `select` and `money` hold one value. `money` stores whole pence or cents, and its definition fixes the currency.
 - `reference` points at one record, or at several with `many: true`.
 - `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image from [Media](/capabilities/media), and only a published collection can use it.
-- `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt.
+- `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
 - `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
 - `readOnly: true` means staff can see the field but only the site's code can change it. A published collection cannot use it, because only staff write published entries. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
+
+### Free a time when its booking is cancelled
+
+A dentist can see one patient at 09:00, but a cancelled appointment must not keep the time. Give the rule a condition, and it only counts the records that match.
+
+```ts title="One appointment for each dentist and time"
+export const appointments = collection({
+	fields: {
+		dentist: reference("dentists", { required: true }),
+		startsAt: datetime({ required: true }),
+		status: select(["booked", "arrived", "cancelled"], { required: true, default: "booked" }),
+	},
+	indexes: [["startsAt"]],
+	unique: [{ fields: ["dentist", "startsAt"], when: { status: ["booked", "arrived"] } }],
+})
+```
+
+The database enforces the rule for site code and for staff in Studio. A second booking for the time returns `{ status: "duplicate", fields: ["dentist", "startsAt"] }`. So does moving a cancelled appointment back to `booked` once somebody else has the time.
+
+`when` compares a field with one value, or a `select` with one of several. Every condition must match. If a release changes the condition, the Runtime checks the stored records against the new one first.
 
 ### How the Runtime stores it
 
