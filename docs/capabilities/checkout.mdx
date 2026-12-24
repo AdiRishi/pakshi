@@ -316,18 +316,20 @@ A listener writes, "I paid for Harbour Loop, but it's still locked." Staff open 
 | List | What it answers |
 | --- | --- |
 | **Who can open what** | Everything that a person can open or could, and why: they bought it, a pass opens it, or staff gave it. Filter by part of the address. |
+| **Passes** | Every pass with its end, for a site with Subscriptions. |
 | **Problem reports** | What visitors sent with [`site.access.reportProblem`](/audio-walks#report-a-locked-walk). It shows whether they could open it then and can now, whether the purchase they named was paid and delivered, and whose account it was bought for. |
 
 If the purchase was paid but not delivered, [staff try again in Payments](/capabilities/payments#find-a-sale-that-was-not-delivered). If it went to another account, the listener has to sign in with that one.
 
 - **Give access** opens one or more things for a person, for good or until a date. Staff choose from what the site sells and what somebody already has.
-- **End access** takes effect at once and refunds nothing. If the payment is reported again, it doesn't open anything. A refund in Payments ends access by itself. A pass isn't ended here, because it ends as a whole.
+- **Give a pass** works in the same way. If the person already has that pass, it adds the time from its end until the chosen date. They can pay for the next period as usual.
+- **End access** and **End pass** take effect at once and refund nothing. If the payment is reported again, it doesn't open anything. A refund in Payments ends access by itself. If the buyer had already opened the page to renew a pass when staff ended it, they can still pay for that month, and then they get it.
 
-The list keeps who gave or ended something, when, and the note they wrote. Pakshi doesn't tell the visitor, so write to them.
+The lists keep who gave or ended something, when, and the note they wrote. Pakshi doesn't tell the visitor, so write to them.
 
 A person needs an account before staff can give them anything. They get one by signing in once.
 
-These lists show email addresses. They need `access.read`, and the buttons need `access.manage`. Giving and ending need a person who is signed in to Studio, because the list names them.
+These lists show email addresses. They need `access.read` and `subscriptions.read`, and the buttons need `access.manage` and `subscriptions.manage`. Giving and ending need a person who is signed in to Studio, because the list names them.
 
 For free access by a rule of its own, such as for every member of a club, a site checks its own record beside `site.access.has()`.
 

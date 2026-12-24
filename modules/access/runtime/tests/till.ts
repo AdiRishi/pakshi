@@ -65,7 +65,10 @@ const till = defineModule({
         }),
         closePass: operation(Pass, Schema.Null, ({ happened, closedAt = 1, ...pass }) => {
           const period = { ...always, ...pass };
-          return Effect.as(batch([passes.refund(period, closedAt, condition(happened))]), null);
+          return Effect.as(
+            batch([passes.end(period, { at: closedAt }, condition(happened))]),
+            null,
+          );
         }),
       },
     };

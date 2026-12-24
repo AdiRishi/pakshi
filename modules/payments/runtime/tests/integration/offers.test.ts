@@ -208,7 +208,7 @@ it.effect("a prepaid renewal extends only its own agreement and can be refunded 
     expect(yield* access.has("kim", "headland")).toBe(true);
     yield* checkout.refund({ checkoutId, amount: 500, idempotencyKey: "final" });
     yield* checkout.drain();
-    expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({ status: "refunded" });
+    expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({ status: "ended" });
     expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
   }),
 );
