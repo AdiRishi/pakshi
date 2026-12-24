@@ -24,13 +24,14 @@ async function service(
   context: TestContext,
   release: Project["release"],
   source?: Awaited<ReturnType<Project["operations"]["source"]>>,
+  inspect: Project["operations"]["inspect"] = unused,
 ) {
   const releases = releaseServer({
     project: "walks",
     internalName: "cloud-1a2b3c-walks",
     release,
     operations: {
-      inspect: unused,
+      inspect,
       addresses: unused,
       attach: unused,
       main: unused,
@@ -147,6 +148,21 @@ await test("a deployment shows its steps and its result, and a second one waits 
   ]);
   const [one, two] = ["first", "second"].map((name) => seal(name, { modules: [media] }).id);
   assert.deepEqual(order, [`start ${one}`, `end ${one}`, `start ${two}`, `end ${two}`]);
+});
+
+await test("a command that hangs keeps the container awake no longer than its customer", async (context) => {
+  const { url, state } = await service(
+    context,
+    () => assert.fail("Nobody deploys."),
+    undefined,
+    () => new Promise<never>(() => {}),
+  );
+  const customer = new AbortController();
+  const { signal } = customer;
+  await fetch(url + "inspection", { signal });
+  assert.deepEqual(await state(), { busy: true, deployment: null });
+  customer.abort();
+  while (JSON.stringify(await state()).includes("true")) await sleep(5);
 });
 
 await test("a deployment goes on when the customer's connection is lost, and says how it ended", async (context) => {

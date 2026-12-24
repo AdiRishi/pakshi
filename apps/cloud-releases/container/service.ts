@@ -63,6 +63,9 @@ function explain(error: Error) {
   return `The release service failed. If it happens again, give the operator of this Pakshi Cloud the ID ${id}.\n${outcome ?? "Run the command again."}`;
 }
 
+/** A backup's database can take 20 minutes. */
+const longest = 30 * 60_000;
+
 /** Serves one project, and runs one of its releases at a time. Nothing else waits for those. */
 export function releaseServer({ project, internalName, release, operations }: Project) {
   let last: Promise<void> = Promise.resolve();
@@ -124,14 +127,15 @@ export function releaseServer({ project, internalName, release, operations }: Pr
   /** Answers with lines of JSON until the work is done. */
   async function follow(response: ServerResponse, work: (send: Send) => Promise<void>) {
     response.writeHead(200, { "Content-Type": "application/x-ndjson" });
+    response.flushHeaders();
     // The customer may be gone by now. A release goes on without them.
     const send: Send = (line) => {
       if (!response.destroyed) response.write(JSON.stringify(line) + "\n");
     };
     // Something on the way can close a connection that stays quiet, and a step can take minutes.
     const alive = setInterval(() => response.write("\n"), 20_000);
+    response.once("close", () => clearInterval(alive));
     await work(send).catch((error: Error) => send({ error: hide(explain(error)) }));
-    clearInterval(alive);
     response.end();
   }
 
@@ -161,9 +165,15 @@ export function releaseServer({ project, internalName, release, operations }: Pr
       return;
     }
     requests++;
-    serve(request, response)
-      .catch(console.error)
-      .finally(() => requests--);
+    const done = () => requests--;
+    const work = serve(request, response).catch(console.error);
+    if (request.url === "/deployments") return void work.finally(done);
+    // A call to Cloudflare that never ends must not keep the container awake.
+    const stop = setTimeout(() => response.destroy(), longest);
+    response.once("close", () => {
+      clearTimeout(stop);
+      done();
+    });
   });
   return {
     server,
