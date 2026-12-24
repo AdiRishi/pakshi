@@ -12,7 +12,6 @@
   "dependencies": {
     "@repo/cloud-contract": "workspace:*",
     "@repo/domains": "workspace:*",
-    "@repo/release-format": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

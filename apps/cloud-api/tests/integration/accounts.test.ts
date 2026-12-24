@@ -1,6 +1,8 @@
 import type { ControlConfig, Project } from "@repo/cloud-contract";
+import { routeKey, workerName, type Route } from "@repo/domains";
+import type { CallSite } from "@repo/site-callbacks/types";
 import { env } from "cloudflare:workers";
-import { assert, expect, it } from "vitest";
+import { assert, beforeEach, expect, it } from "vitest";
 
 import control from "../../src/index.ts";
 
@@ -21,6 +23,23 @@ const target: Project = {
   accessDigest: "a".repeat(64),
 };
 
+beforeEach(async () => {
+  const { hostname, owner, accessDigest } = target;
+  const route = {
+    project,
+    hostname,
+    owner,
+    accessDigest,
+    activatedBy: owner,
+    environment: "production",
+    buildId: "b".repeat(64),
+    deployment: 1,
+    site: workerName("walks", "site", "0".repeat(12)),
+    runtime: workerName("walks", "runtime", "0".repeat(12)),
+  } satisfies Route;
+  await env.RELEASES.put(routeKey(hostname), JSON.stringify(route));
+});
+
 function controlWorker() {
   const config: ControlConfig = {
     operators: [{ id: "host", tokenHash: new Uint8Array(operator).toHex() }],
@@ -39,7 +58,7 @@ function controlWorker() {
   const runtime = {
     get() {
       return {
-        async fetch(request: Request) {
+        async managedStaff(_live: { readonly site: CallSite }, request: Request) {
           if (new URL(request.url).pathname === "/modules")
             return Response.json({ modules: ["forms", "booking"], permissions: declared });
           return Response.json({
@@ -50,8 +69,8 @@ function controlWorker() {
             cookie: request.headers.get("Cookie"),
           });
         },
-        async managedStaff(): Promise<never> {
-          throw new Error("No site deployed");
+        async fetch(): Promise<never> {
+          throw new Error("No deployment running");
         },
         async managedWebhook(): Promise<never> {
           throw new Error("No site deployed");
@@ -69,8 +88,6 @@ function controlWorker() {
     CLOUD_ACCOUNTS: true,
     ACTIVATION_TOKEN: "activation",
     RELEASES: env.RELEASES,
-    PRODUCTION_WORKFLOW_CODE: env.PRODUCTION_WORKFLOW_CODE,
-    PREVIEW_WORKFLOW_CODE: env.PREVIEW_WORKFLOW_CODE,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: origin,

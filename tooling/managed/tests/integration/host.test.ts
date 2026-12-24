@@ -45,13 +45,14 @@ await test("reading an existing host uses its deployed names and never provision
     },
     async activeDeployment(_auth, name, owner) {
       assert.equal(owner, "private-aaaaaaaa");
-      assert.equal(name, "private-aaaaaaaa-api");
-      return { id: "release", versionId: "installed" };
+      return { id: "release", versionId: name };
     },
     async cloudflare(_auth, path, init) {
       assert.equal(init?.method ?? "GET", "GET");
-      assert.equal(path, "/workers/workers/private-aaaaaaaa-api/versions/installed");
-      return { bindings };
+      const worker = path.split("/").at(-1) ?? "";
+      if (worker === "private-aaaaaaaa-api") return { bindings };
+      const bucket_name = worker + "-code";
+      return { bindings: [{ name: "WORKFLOW_CODE", type: "r2_bucket", bucket_name }] };
     },
     async provisionControl() {
       throw new Error("Unexpected provision");
@@ -63,6 +64,10 @@ await test("reading an existing host uses its deployed names and never provision
     assert.deepEqual(resources, {
       bucketName: "installed-builds",
       ticketBucketName: "installed-tickets",
+      workflowCode: {
+        production: "private-aaaaaaaa-workflows-production-code",
+        preview: "private-aaaaaaaa-workflows-preview-code",
+      },
       production: { sites: "current-sites", runtimes: "current-runtimes" },
       preview: { sites: "preview-sites", runtimes: "preview-runtimes" },
     });

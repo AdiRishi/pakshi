@@ -5,7 +5,7 @@ export default workerTests({
     compatibilityDate: "2026-09-18",
     compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["STAFF_DB"],
-    r2Buckets: ["RELEASES", "DRAFT_PREVIEWS", "PRODUCTION_WORKFLOW_CODE", "PREVIEW_WORKFLOW_CODE"],
+    r2Buckets: ["RELEASES", "DRAFT_PREVIEWS"],
     serviceBindings: { SCHEDULED: "scheduled" },
     workers: [
       {

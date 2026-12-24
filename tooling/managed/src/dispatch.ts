@@ -48,18 +48,16 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
     bindings: [],
   });
   for (const environment of ["production", "preview"] as const) {
-    const trusted: WorkerBinding[] = [
-      { name: "ENVIRONMENT", type: "plain_text", text: environment },
+    const runtimes: WorkerBinding =
       environment === "preview"
         ? { name: "RUNTIMES", type: "dispatch_namespace", namespace: preview.runtimes, outbound }
-        : { name: "RUNTIMES", type: "dispatch_namespace", namespace: production.runtimes },
-    ];
+        : { name: "RUNTIMES", type: "dispatch_namespace", namespace: production.runtimes };
     await uploadWorker(auth, {
       name: workers[environment],
       owner: name,
       source: sources.gateway,
       bindings: [
-        ...trusted,
+        runtimes,
         environment === "preview"
           ? { name: "SITES", type: "dispatch_namespace", namespace: preview.sites, outbound }
           : { name: "SITES", type: "dispatch_namespace", namespace: production.sites },
@@ -71,7 +69,9 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
       owner: name,
       source: sources.workflowHost,
       bindings: [
-        ...trusted,
+        runtimes,
+        { name: "ENVIRONMENT", type: "plain_text", text: environment },
+        { name: "ROUTES", type: "r2_bucket", bucket_name: bucketName },
         { name: "LOADER", type: "worker_loader" },
         { name: "WORKFLOWS", type: "workflow", workflow_name: host, class_name: "DynamicWorkflow" },
         {

@@ -1,5 +1,10 @@
 {
   "extends": "@repo/typescript-config/node.json",
   "include": ["src", "tests"],
-  "compilerOptions": { "allowImportingTsExtensions": true, "noEmit": true }
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true
+  }
 }

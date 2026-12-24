@@ -3,12 +3,14 @@ import { cliStaff, cloudError, staffAccess } from "@repo/cloud-staff";
 import {
   customHostnameSchema,
   domainChangeSchema,
+  isWorkerOf,
   matchesDomain,
   previewKey,
   readDomain,
   type Route,
-  runtimeName,
+  servedDomains,
   setDomain,
+  siteId,
 } from "@repo/domains";
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
 import { isModuleOperation, requestGrants } from "@repo/permissions";
@@ -25,50 +27,35 @@ import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
 import { accounts } from "./accounts.ts";
-import {
-  activate,
-  get,
-  list,
-  prepareActivation,
-  release,
-  upload,
-  type SiteNamespace,
-} from "./releases.ts";
-import { selectWorkflows, type WorkflowPublisher } from "./workflows.ts";
+import { release, switchRoute, type SiteNamespace } from "./releases.ts";
 
-/** The live release, and how to reach the Site Worker that serves it. */
-interface LiveRelease {
-  /** Whether the site has any, so that Studio offers its runs. */
-  readonly workflows: boolean;
-  readonly id: string;
-  readonly deployment: number;
+/** How the Runtime reaches the live Site Worker. It finds the live release in its database. */
+interface LiveSite {
   readonly site: CallSite;
 }
 
 interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
-    managedStaff(release: LiveRelease, request: Request): Promise<Response>;
-    managedWebhook(release: LiveRelease, request: Request): Promise<Response>;
+    managedStaff(live: LiveSite, request: Request): Promise<Response>;
+    managedWebhook(live: LiveSite, request: Request): Promise<Response>;
     managedJob(
-      release: LiveRelease,
+      live: LiveSite,
       job: QueuedJob,
       allows: (member: string, permission: string) => Promise<boolean>,
     ): Promise<boolean>;
-    drain(release: LiveRelease): Promise<void>;
+    drain(): Promise<void>;
   };
 }
 
 interface Bindings {
-  /** Prefixes the environment ID of every Runtime this installation owns. */
+  /** Prefixes the ID of every site that this installation owns. */
   INSTALLATION: string;
   CONTROL: ControlConfig;
   CLOUD_ACCOUNTS?: boolean;
   ACTIVATION_TOKEN: string;
   RELEASES: R2Bucket;
   DRAFT_PREVIEWS: R2Bucket;
-  PRODUCTION_WORKFLOW_CODE: R2Bucket;
-  PREVIEW_WORKFLOW_CODE: R2Bucket;
   PRODUCTION_SITES: SiteNamespace;
   PREVIEW_SITES: SiteNamespace;
   STAFF_TOKENS: string;
@@ -99,11 +86,8 @@ function sites(env: Bindings, target: Project) {
   return target.environment === "production" ? env.PRODUCTION_SITES : env.PREVIEW_SITES;
 }
 
-function live(env: Bindings, target: Project, route: Route): LiveRelease {
+function live(env: Bindings, target: Project, route: Route): LiveSite {
   return {
-    id: route.schema,
-    deployment: route.deployment,
-    workflows: route.workflows !== undefined,
     async site(call) {
       if (expired(target) || (await release(env.RELEASES, target)).route?.site !== route.site)
         throw new Error("The active site changed.");
@@ -116,17 +100,6 @@ function staffHeaders(env: Bindings, target: Project) {
   const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
   if (!Object.hasOwn(tokens, target.project)) throw new Error("Missing Runtime staff credential.");
   return new Headers({ Authorization: `Bearer ${tokens[target.project]}` });
-}
-
-function workflowPublisher(env: Bindings, target: Project): WorkflowPublisher {
-  return {
-    code:
-      target.environment === "production"
-        ? env.PRODUCTION_WORKFLOW_CODE
-        : env.PREVIEW_WORKFLOW_CODE,
-    headers: staffHeaders(env, target),
-    runtime: (name) => runtime(env, target, name),
-  };
 }
 
 /**
@@ -167,21 +140,19 @@ async function proxyStaff(
     headers.set("X-Pakshi-Permissions", JSON.stringify(grants));
   }
   const { route } = await release(env.RELEASES, target);
-  if (route?.workflows) headers.set("X-Pakshi-Workflow-Deployment", String(route.deployment));
-  else if (pathname === "/workflows" || pathname.startsWith("/workflows/")) return notFound();
+  if (!route) return new Response("Publish the project first.", { status: 409 });
   const preview = pathname === "/api/content/preview";
-  if (preview && !route) return notFound();
-  const service = runtime(env, target, route?.runtime ?? runtimeName(target));
   const forwarded = new Request(url, {
     method: request.method,
     body: request.body,
     headers,
     redirect: "manual",
   });
-  const result = await (route
-    ? service.managedStaff(live(env, target, route), forwarded)
-    : service.fetch(forwarded));
-  if (!preview || !route || !result.ok) return result;
+  const result = await runtime(env, target, route.runtime).managedStaff(
+    live(env, target, route),
+    forwarded,
+  );
+  if (!preview || !result.ok) return result;
   const grant = z
     .union([
       z.object({
@@ -264,35 +235,6 @@ async function staff(
   if (studio) return studio;
 
   const { method } = request;
-  if (path === "/workflow-catalogue/recover") {
-    if (
-      (role !== "owner" && role !== "publisher") ||
-      !approvedByHost(request, env.ACTIVATION_TOKEN)
-    )
-      return forbidden();
-    if (method !== "POST") return notFound();
-    const { route } = await release(env.RELEASES, target);
-    if (!route?.workflows) return notFound();
-    const rejected = await selectWorkflows(workflowPublisher(env, target), route);
-    if (rejected) return rejected;
-    const response = await proxyStaff(scoped, env, target);
-    return response.ok ? new Response(String(route.deployment)) : response;
-  }
-  if (path === "/schema/prepare") {
-    if (
-      (role !== "owner" && role !== "publisher") ||
-      !approvedByHost(request, env.ACTIVATION_TOKEN)
-    )
-      return forbidden();
-    if (method !== "POST") return notFound();
-    return proxyStaff(scoped, env, target);
-  }
-  if (path === "/initialize") {
-    if (role !== "owner" && role !== "publisher") return forbidden();
-    if (method !== "POST") return notFound();
-    await initializeStaff(env.STAFF_DB);
-    return proxyStaff(scoped, env, target);
-  }
   const issueLink = isOperatorLink(path);
   if (issueLink) {
     if (role !== "owner") return forbidden();
@@ -372,6 +314,23 @@ async function webhook(request: Request, env: Bindings, target: Project, path: s
   return runtime(env, target, route.runtime).managedWebhook(live(env, target, route), forwarded);
 }
 
+/** Passes one of the deployment's requests on to a Runtime, which may have no visitors yet. */
+async function reachRuntime(request: Request, env: Bindings, target: Project, rest: string[]) {
+  const [name = "", ...path] = rest;
+  if (!isWorkerOf(target.project, "runtime", name)) return forbidden();
+  const url = new URL("https://staff");
+  url.pathname = path.join("/");
+  url.search = new URL(request.url).search;
+  if (url.pathname === "/initialize") await initializeStaff(env.STAFF_DB);
+  const headers = staffHeaders(env, target);
+  for (const header of ["X-Pakshi-Version", "X-Pakshi-Given"]) {
+    const value = request.headers.get(header);
+    if (value !== null) headers.set(header, value);
+  }
+  const { method, body } = request;
+  return runtime(env, target, name).fetch(new Request(url, { method, body, headers }));
+}
+
 async function handle(request: Request, env: Bindings) {
   const config = controlConfigSchema.parse(env.CONTROL);
   const [, resource, project, operation, ...rest] = new URL(request.url).pathname.split("/");
@@ -401,8 +360,7 @@ async function handle(request: Request, env: Bindings) {
     actor === target.owner ? "owner" : target.grants.find((g) => g.operator === actor)?.role;
   if (actor && !role) return forbidden();
   const { method } = request;
-  const upgrading = operation === "upgrade-runtime" && !rest.length;
-  if (expired(target) && (operation === "staff" || upgrading || method !== "GET")) {
+  if (expired(target) && (operation === "staff" || method !== "GET")) {
     return new Response("Preview expired", { status: 410 });
   }
   if (operation === "staff") {
@@ -410,36 +368,14 @@ async function handle(request: Request, env: Bindings) {
   }
   if (!actor || !role || role === "staff") return forbidden();
   const bucket = env.RELEASES;
-  if (upgrading) {
-    if (role !== "owner" || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
-    if (method === "POST") {
-      const activation = await prepareActivation(bucket, target, actor, request);
-      if (activation instanceof Response) return activation;
-      if (!activation.upgradeRuntime)
-        return new Response("Expected a Runtime upgrade", { status: 400 });
-      return runtime(env, target, activation.record.runtime).fetch(
-        new Request("https://staff/initialize", {
-          method: "POST",
-          headers: staffHeaders(env, target),
-          redirect: "manual",
-        }),
-      );
-    }
-  }
-  if ((operation === undefined || upgrading) && method === "GET") {
+  if (operation === undefined && method === "GET") {
     const { owner, hostname, environment, expiresAt } = target;
     const { route } = await release(bucket, target);
     return Response.json({ owner, hostname, environment, expiresAt, role, route });
   }
-  if (operation === "builds") {
-    if (rest.length === 0 && method === "GET") return list(bucket, target);
-    const [id] = rest;
-    if (rest.length !== 1 || !id) return notFound();
-    if (method === "GET") return get(bucket, target, id);
-    if (method === "PUT") {
-      if (role === "reader") return forbidden();
-      return upload(bucket, target, id, actor, request);
-    }
+  if (operation === "domains" && !rest.length && method === "GET") {
+    const { route } = await release(bucket, target);
+    return Response.json(route ? await servedDomains(bucket, route) : []);
   }
   if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
     if (
@@ -453,18 +389,20 @@ async function handle(request: Request, env: Bindings) {
     if (config.projects.some((p) => p.hostname === hostname.data)) return domainConflict();
     return domain(request, bucket, target, hostname.data);
   }
-  if (operation === "activate" && !rest.length && method === "POST") {
-    const publish = role === "owner" || role === "publisher";
-    if (!publish || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
-    return activate(
-      bucket,
-      target,
-      actor,
-      request,
-      sites(env, target),
-      workflowPublisher(env, target),
-    );
-  }
+  const publishes =
+    (role === "owner" || role === "publisher") && approvedByHost(request, env.ACTIVATION_TOKEN);
+  if (operation === "runtimes" && rest.length > 1 && method === "POST")
+    return publishes ? reachRuntime(request, env, target, rest) : forbidden();
+  if (operation === "route" && !rest.length && method === "PUT")
+    return publishes
+      ? switchRoute(request, {
+          bucket,
+          target,
+          actor,
+          sites: sites(env, target),
+          installation: env.INSTALLATION,
+        })
+      : forbidden();
   return notFound();
 }
 
@@ -498,20 +436,14 @@ function staffCheck(env: Bindings, target: Project) {
 async function deliver(env: Bindings, target: Project) {
   if (expired(target)) return;
   const { route } = await release(env.RELEASES, target);
-  if (route) {
-    await runtime(env, target, route.runtime).drain(live(env, target, route));
-    if (route.workflows) {
-      const rejected = await selectWorkflows(workflowPublisher(env, target), route);
-      if (rejected) throw new Error("Could not recover the workflow catalogue.");
-    }
-  }
+  if (route) await runtime(env, target, route.runtime).drain();
 }
 
 /** All environments share one queue. Each message names the one it belongs to. */
 async function runJob(env: Bindings, job: QueuedJob) {
   const { projects } = controlConfigSchema.parse(env.CONTROL);
   const target = projects.find(
-    (project) => job.body.environment === `${runtimeName(project)}-${env.INSTALLATION}`,
+    (project) => job.body.environment === siteId(env.INSTALLATION, project),
   );
   // Nothing can run the work of a removed project or an expired preview.
   if (!target || expired(target)) return true;

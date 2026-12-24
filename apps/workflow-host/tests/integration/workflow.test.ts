@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { routeKey, type Route } from "@repo/domains";
 import {
   workflowInstanceId,
   workflowCodeKey,
@@ -46,7 +47,21 @@ const updated = {
   revision: createHash("sha256").update(second).digest("hex"),
   sdk: "modules-v3",
 };
-const id = "runtime-production-walks";
+const id = "club-walks";
+const hostname = "walks.example";
+const route = (deployment: number) =>
+  ({
+    project: "walks",
+    environment: "production",
+    hostname,
+    owner: "club",
+    activatedBy: "club",
+    accessDigest: "a".repeat(64),
+    buildId: "b".repeat(64),
+    deployment,
+    site: "walks-site-00000000000" + deployment,
+    runtime: "walks-runtime-00000000000" + deployment,
+  }) satisfies Route;
 const managedName = "workflow-host";
 
 function worker(
@@ -89,6 +104,7 @@ function managed(runtime: string, environment: "production" | "preview") {
           exportName: "DynamicWorkflow",
         },
         WORKFLOW_CODE: { type: "r2", name: "code" },
+        ROUTES: { type: "r2", name: "routes" },
         LOADER: { type: "worker-loader" },
       },
       exports: { DynamicWorkflow: { type: "workflow", name: "dynamic" } },
@@ -104,11 +120,13 @@ function managed(runtime: string, environment: "production" | "preview") {
 
 type Mode = "standalone" | "managed";
 
-function installation(mode: Mode) {
+/** The namespace only has the Runtime of the newest deployment. */
+function installation(mode: Mode, deployment: number) {
   const api = worker(id, runtime, {
     env: {
       DB: { type: "d1", id },
       ID: { type: "text", value: id },
+      NAME: { type: "text", value: route(deployment).runtime },
       ORIGINAL: { type: "json", value: original },
       UPDATED: { type: "json", value: updated },
       RUNTIME: { type: "worker", worker: id },
@@ -117,7 +135,7 @@ function installation(mode: Mode) {
             HOST: {
               type: "worker",
               worker: managedName,
-              props: { project: "walks", environment: "production" },
+              props: { environment: id, hostname },
             },
           }
         : {
@@ -149,22 +167,25 @@ async function connect(mf: Miniflare) {
 }
 
 async function startSite(mode: Mode) {
-  const options = installation(mode);
-  const mf = new Miniflare(options);
+  const mf = new Miniflare(installation(mode, 1));
   onTestFinished(() => mf.dispose());
+  async function switchTo(deployment: number) {
+    if (mode === "standalone") return;
+    const routes = await mf.getR2Bucket("ROUTES", managedName);
+    await routes.put(routeKey(hostname), JSON.stringify(route(deployment)));
+  }
+  await switchTo(1);
   if (mode === "managed") {
     const bucket = await mf.getR2Bucket("WORKFLOW_CODE", managedName);
-    await bucket.put(workflowCodeKey({ environment: id, revision: original.revision }), first, {
-      sha256: original.revision,
-    });
-    await bucket.put(workflowCodeKey({ environment: id, revision: updated.revision }), second, {
-      sha256: updated.revision,
-    });
+    await bucket.put(workflowCodeKey({ environment: id, revision: original.revision }), first);
+    await bucket.put(workflowCodeKey({ environment: id, revision: updated.revision }), second);
   }
   const api = await connect(mf);
   await api.initialize();
+  /** Replaces the Runtime, as a deployment does. */
   async function restart() {
-    await mf.setOptions(options);
+    await switchTo(2);
+    await mf.setOptions(installation(mode, 2));
     return connect(mf);
   }
   async function waitForQuote(runId: string, worker = "first") {
@@ -221,9 +242,7 @@ it("does not replace a withdrawn managed revision with the active release", asyn
   expect(await waitForQuote(runId)).toBe(1500);
   await api.upgrade();
   const bucket = await mf.getR2Bucket("WORKFLOW_CODE", managedName);
-  await bucket.put(workflowCodeKey({ environment: id, revision: original.revision }), second, {
-    sha256: updated.revision,
-  });
+  await bucket.put(workflowCodeKey({ environment: id, revision: original.revision }), second);
   const current = await restart();
   await current.approve("bay-9");
   await current.signal(runId);
@@ -231,22 +250,22 @@ it("does not replace a withdrawn managed revision with the active release", asyn
   expect(await current.payment("bay-9")).toBeNull();
 });
 
-it("restricts a managed preview to its private SDK and rejects other projects and expired routes", async () => {
-  const preview = "runtime-preview-walks";
-  const target = { project: "walks", environment: "preview", expiresAt: Date.now() + 60_000 };
+it("restricts a managed preview to its private SDK, until it expires", async () => {
+  const preview = "club-draft";
+  const draft = (expiresAt: number) =>
+    JSON.stringify({ ...route(1), environment: "preview", expiresAt } satisfies Route);
   const pin = { ...original, revision: createHash("sha256").update(isolation).digest("hex") };
   const service = { type: "worker", worker: managedName } as const;
   const api = worker(preview, runtime, {
     env: {
       DB: { type: "d1", id: preview },
       ID: { type: "text", value: preview },
+      NAME: { type: "text", value: route(1).runtime },
       ORIGINAL: { type: "json", value: pin },
       UPDATED: { type: "json", value: updated },
       RUNTIME: { type: "worker", worker: preview },
-      HOST: { ...service, props: target },
-      OTHER: { ...service, props: { ...target, project: "other" } },
-      EXPIRED: { ...service, props: { ...target, expiresAt: 1 } },
-      LIVE: { ...service, props: { project: "walks", environment: "production" } },
+      HOST: { ...service, props: { environment: preview, hostname } },
+      OTHER: { ...service, props: { environment: "club-other", hostname } },
     },
   });
   const mf = new Miniflare({
@@ -257,44 +276,36 @@ it("restricts a managed preview to its private SDK and rejects other projects an
     workers: [api, managed(preview, "preview")],
   });
   onTestFinished(() => mf.dispose());
-  const bucket = await mf.getR2Bucket("WORKFLOW_CODE", managedName);
-  await bucket.put(workflowCodeKey({ environment: preview, revision: pin.revision }), isolation, {
-    sha256: pin.revision,
-  });
+  const code = await mf.getR2Bucket("WORKFLOW_CODE", managedName);
+  await code.put(workflowCodeKey({ environment: preview, revision: pin.revision }), isolation);
+  const routes = await mf.getR2Bucket("ROUTES", managedName);
+  await routes.put(routeKey(hostname), draft(Date.now() + 60_000));
   const env = await mf.getBindings<{
     RUNTIME: Runtime;
     HOST: ManagedWorkflowHost;
     OTHER: ManagedWorkflowHost;
-    EXPIRED: ManagedWorkflowHost;
-    LIVE: ManagedWorkflowHost;
   }>(preview);
   await env.RUNTIME.initialize();
-  const { id: runId } = await env.RUNTIME.start("preview-booking");
-  await using instance = await mf.unsafeIntrospectWorkflowInstance(
-    managedName,
-    "DynamicWorkflow",
-    workflowInstanceId({ environment: preview, id: runId }),
-  );
-  await expect.poll(async () => (await env.RUNTIME.inspect(runId))?.status).toBe("complete");
-  expect(await instance.getOutput()).toEqual({
-    own: true,
-    foreign: false,
-    outbound: false,
-    bindings: ["RUNTIME"],
-  });
+  async function outcome(key: string) {
+    const { id: runId } = await env.RUNTIME.start(key);
+    await using instance = await mf.unsafeIntrospectWorkflowInstance(
+      managedName,
+      "DynamicWorkflow",
+      workflowInstanceId({ environment: preview, id: runId }),
+    );
+    await expect.poll(async () => (await env.RUNTIME.inspect(runId))?.status).toBe("complete");
+    return { runId, output: await instance.getOutput() };
+  }
+  const { runId, output } = await outcome("preview-booking");
+  expect(output).toEqual({ own: true, foreign: false, outbound: false, bindings: ["RUNTIME"] });
+  expect(await env.HOST.verify(preview, [pin])).toBe(true);
+  expect(await env.HOST.verify(preview, [pin, updated])).toBe(false);
   const run = { ...pin, id: runId, environment: preview };
-  expect(await env.HOST.status(run)).toMatchObject({ status: "complete" });
-  expect(await env.HOST.verify(preview, [pin], preview)).toBe(true);
-  expect(await env.HOST.verify(preview, [pin], id)).toBe(false);
-  expect(await env.HOST.verify(preview, [updated])).toBe(false);
   await expect(async () => env.OTHER.verify(preview, [pin])).rejects.toThrow(
     "Invalid workflow destination.",
   );
   await expect(async () => env.OTHER.status(run)).rejects.toThrow("Invalid workflow destination.");
-  await expect(async () => env.EXPIRED.status(run)).rejects.toThrow(
-    "Invalid workflow destination.",
-  );
-  await expect(async () => env.LIVE.status({ ...run, environment: id })).rejects.toThrow(
-    "Invalid workflow destination.",
-  );
+
+  await routes.put(routeKey(hostname), draft(1));
+  expect((await outcome("late-booking")).output).toMatchObject({ own: false });
 });
