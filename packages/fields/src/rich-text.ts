@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { Value } from "./types.ts";
+import type { RichText, RichTextNode, Value } from "./types.ts";
 
 const absolute = Schema.decodeUnknownOption(Schema.URLFromString);
 const href = Schema.NonEmptyString.check(
@@ -32,13 +32,7 @@ const inline = Schema.optionalKey(
 );
 const paragraph = Schema.Struct({ type: Schema.Literal("paragraph"), content: inline });
 
-interface Node {
-  readonly type: string;
-  readonly content?: readonly Node[];
-  readonly text?: string;
-}
-
-const block = Schema.suspend((): Schema.Codec<Node> => blockNode);
+const block = Schema.suspend((): Schema.Codec<RichTextNode> => blockNode);
 const list = Schema.NonEmptyArray(
   Schema.Struct({
     type: Schema.Literal("listItem"),
@@ -70,17 +64,18 @@ const blockNode = Schema.Union([
 const document = Schema.Struct({
   type: Schema.Literal("doc"),
   content: Schema.NonEmptyArray(block),
-});
+}) satisfies Schema.Codec<RichText>;
 const decode = Schema.decodeUnknownOption(document, { onExcessProperty: "error" });
 /** Reads the value of a `richText` field that has been checked before. */
 export const richTextIn = Schema.decodeUnknownSync(document);
 
-function hasText(node: Node): boolean {
-  return Boolean(node.text?.trim() || node.content?.some(hasText));
+function hasText(node: RichTextNode): boolean {
+  if (node.type === "text") return node.text.trim() !== "";
+  return "content" in node && (node.content?.some(hasText) ?? false);
 }
 
 export function richTextProblem(value: Value, required: boolean) {
   const result = decode(value);
   if (Option.isNone(result)) return "invalid";
-  if (required && !hasText(result.value)) return "required";
+  if (required && !result.value.content.some(hasText)) return "required";
 }
