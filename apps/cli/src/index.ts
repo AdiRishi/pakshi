@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { DataOptions } from "@repo/data-contract";
+import { FormsOptions } from "@repo/forms-contract";
 import { launch } from "@repo/local-dev";
 import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
@@ -18,10 +19,13 @@ import { auth, login, organizations, projects } from "./cloud.js";
 import { domain } from "./domain.js";
 import {
   addAuthGuide,
+  addEmailGuide,
   addRecordsGuide,
   authGuide,
   callbacksGuide,
   deploymentGuide,
+  emailGuide,
+  formsGuide,
   recordsGuide,
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
@@ -86,16 +90,20 @@ const dev = Command.make(
           studioAccess(staff, headerFile, options.owner, options.resetPassword),
         );
         yield* Console.log(`Site   ${site}\nStudio ${access.studio}\nStaff  ${staff}`);
-        const [endpoint, description] = modules.includes("forms")
-          ? (["/submissions", "the inbox"] as const)
-          : modules.includes("content")
-            ? (["/content", "the collection definitions"] as const)
-            : modules.includes("media")
-              ? (["/media", "the media library"] as const)
-              : (["/modules", "enabled modules"] as const);
+        const [endpoint, description] = modules.includes("content")
+          ? (["/content", "the collection definitions"] as const)
+          : modules.includes("media")
+            ? (["/media", "the media library"] as const)
+            : (["/modules", "enabled modules"] as const);
         yield* Console.log(
           `Use curl --header "@${headerFile}" "${new URL(endpoint, staff).href}" to read ${description}.`,
         );
+        const post = (path: string, input: string) =>
+          `curl --header "@${headerFile}" --json '${input}' "${new URL(path, staff).href}"`;
+        if (modules.includes("forms"))
+          yield* Console.log(`Read the inbox with ${post("/api/forms/inbox", "{}")}.`);
+        if (modules.includes("email"))
+          yield* Console.log(`Read simulated email with ${post("/api/email/testInbox", "null")}.`);
         if (modules.includes("auth"))
           yield* Console.log(
             `Read simulated visitor sign-in codes with curl --header "@${headerFile}" "${new URL("/test-auth-inbox", staff).href}".`,
@@ -127,6 +135,7 @@ const check = Command.make("check", {}, () =>
 ).pipe(Command.withDescription("Build, typecheck and test the site with a disposable Runtime"));
 
 const decodeData = Schema.decodeUnknownSync(DataOptions);
+const decodeForms = Schema.decodeUnknownSync(FormsOptions);
 
 const docs = Command.make("docs", {}, () =>
   Effect.gen(function* () {
@@ -140,6 +149,10 @@ const docs = Command.make("docs", {}, () =>
         if (module.id === "data") {
           const { collections } = decodeData(module.options);
           yield* Console.log(recordsGuide(collections));
+        } else if (module.id === "forms") {
+          yield* Console.log(formsGuide(operation, decodeForms(module.options)));
+        } else if (module.id === "email") {
+          yield* Console.log(emailGuide(operation));
         } else yield* Console.log(`${operation} · ${module.runtime}`);
         continue;
       }
@@ -236,27 +249,9 @@ const docs = Command.make("docs", {}, () =>
         }
         continue;
       }
-      for (const [form, definition] of Object.entries(module.definitions)) {
-        const id = JSON.stringify(form);
-        yield* Console.log(
-          [
-            `Forms · ${form}`,
-            `  const form = await ${operation}.get(${id})`,
-            `  await ${operation}.submit(${id}, { revision, idempotencyKey, answers${definition.locales ? ", locale" : ""} })`,
-            `  Required answers: ${JSON.stringify(definition.required)}`,
-            `  Supported controls: ${definition.controls.join(", ")}`,
-            ...(definition.locales ? [`  Languages: ${definition.locales.join(", ")}`] : []),
-            ...(definition.features?.length
-              ? [`  Features: ${definition.features.join(", ")}`]
-              : []),
-            "  Use projectForm(form.questions, answers, locale) to show steps and omit hidden answers.",
-            "  Use the displayed revision. Retry a lost reply with the original guest cookie, key and answers.",
-            "  Handle accepted, changed, invalid, conflict and forbidden. Only accepted includes a receipt.",
-          ].join("\n"),
-        );
-      }
     }
     if (!runtime.auth) yield* Console.log(addAuthGuide());
+    if (!runtime.modules?.some(({ id }) => id === "email")) yield* Console.log(addEmailGuide);
     if (!runtime.modules?.some(({ id }) => id === "data")) yield* Console.log(addRecordsGuide);
     yield* Console.log(callbacksGuide);
     yield* Console.log(deploymentGuide);

@@ -4,6 +4,12 @@ import type { TFunction } from "i18next";
 
 export const api = createStaffClient(new URL("../", location.href));
 
+/** Shows the same message as any other address that no longer leads anywhere. */
+export function found<T>(value: T | null): T {
+  if (value === null) throw new StaffError(404);
+  return value;
+}
+
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
   queryFn: () => api.session(),
@@ -12,13 +18,13 @@ export const sessionQuery = queryOptions({
 
 export const unreadQuery = queryOptions({
   queryKey: ["unread"],
-  queryFn: () => api.unreadCount(),
+  queryFn: async () => (await api.forms("unread", null)).unread,
   refetchInterval: 60_000,
 });
 
 export const formsQuery = queryOptions({
   queryKey: ["forms"],
-  queryFn: () => api.forms(),
+  queryFn: () => api.forms("list", null),
 });
 
 export const teamQuery = queryOptions({
@@ -29,7 +35,7 @@ export const teamQuery = queryOptions({
 export const submissionQuery = (receipt: string) =>
   queryOptions({
     queryKey: ["submission", receipt],
-    queryFn: () => api.open(receipt),
+    queryFn: async () => found(await api.forms("open", { receipt })),
     refetchInterval: ({ state }) =>
       state.data?.notification?.status === "pending" || state.data?.webhook?.status === "pending"
         ? 4_000
@@ -39,7 +45,7 @@ export const submissionQuery = (receipt: string) =>
 export const retentionQuery = (form: string) =>
   queryOptions({
     queryKey: ["retention", form],
-    queryFn: () => api.retention(form),
+    queryFn: async () => found(await api.forms("retention", { form })),
     // The current period decides whether a change needs a warning, so never start from an old one.
     gcTime: 0,
   });

@@ -1,4 +1,4 @@
-import type { InboxItem, InboxPage } from "@pakshi/staff";
+import { StaffError, type Channel, type InboxItem, type InboxPage } from "@pakshi/staff";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -29,7 +29,8 @@ export function useInbox() {
   const { search, filters } = useInboxFilters();
   const query = useInfiniteQuery({
     queryKey: [...inboxKey, search],
-    queryFn: ({ pageParam }) => api.inbox({ ...filters, ...(pageParam && { cursor: pageParam }) }),
+    queryFn: ({ pageParam }) =>
+      api.forms("inbox", { ...filters, ...(pageParam && { cursor: pageParam }) }),
     initialPageParam: "",
     getNextPageParam: (page: InboxPage) => page.nextCursor,
     placeholderData: keepPreviousData,
@@ -90,7 +91,10 @@ export function useMark() {
   const { t } = useTranslation();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ receipt, change }: Mark) => api.mark(receipt, change),
+    mutationFn: async ({ receipt, change }: Mark) => {
+      const { marked } = await api.forms("mark", { receipt, ...change });
+      if (!marked) throw new StaffError(404);
+    },
     onMutate: ({ receipt, change }) => {
       const detail = client.getQueryData(submissionQuery(receipt).queryKey);
       applyMark(client, { receipt, change });
@@ -128,7 +132,10 @@ export function useDelete(receipt: string) {
   const router = useRouter();
   const openNext = useOpenNext(receipt);
   return useMutation({
-    mutationFn: () => api.deleteSubmission(receipt),
+    mutationFn: async () => {
+      const { deleted } = await api.forms("delete", { receipt });
+      if (!deleted) throw new StaffError(404);
+    },
     onSuccess: async () => {
       toasts.add({ title: t("inbox.delete.done") });
       // A response that was already on its way could put the request back.
@@ -164,16 +171,14 @@ export function useDelete(receipt: string) {
   });
 }
 
-export type Channel = "notification" | "webhook";
-
 export function useRetryDelivery(receipt: string, channel: Channel) {
   const { t } = useTranslation();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => (channel === "webhook" ? api.retryWebhook(receipt) : api.retry(receipt)),
-    onSuccess: ({ retried }) => {
+    mutationFn: () => api.forms("resend", { receipt, channel }),
+    onSuccess: ({ resent }) => {
       toasts.add({
-        title: t(retried ? `inbox.${channel}.resending` : `inbox.${channel}.resendNotNeeded`),
+        title: t(resent ? `inbox.${channel}.resending` : `inbox.${channel}.resendNotNeeded`),
       });
       return Promise.all([
         client.invalidateQueries({ queryKey: submissionQuery(receipt).queryKey }),

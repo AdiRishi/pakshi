@@ -12,11 +12,6 @@ export function useSession() {
 }
 
 const permissionModule = {
-  "inbox.read": "forms",
-  "inbox.manage": "forms",
-  "inbox.delete": "forms",
-  "forms.edit": "forms",
-  "forms.publish": "forms",
   "content.edit": "content",
   "content.publish": "content",
   "media.manage": "media",

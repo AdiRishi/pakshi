@@ -2,6 +2,7 @@ import {
   localizeQuestion,
   projectForm,
   StaffError,
+  type Channel,
   type Question,
   type SubmissionDetail,
 } from "@pakshi/staff";
@@ -38,14 +39,7 @@ import { fileTypeNames } from "../forms/files.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { DeleteRequest } from "./delete-request.tsx";
-import {
-  desktop,
-  useInboxFilters,
-  useMark,
-  useOpenNext,
-  useRetryDelivery,
-  type Channel,
-} from "./inbox-data.ts";
+import { desktop, useInboxFilters, useMark, useOpenNext, useRetryDelivery } from "./inbox-data.ts";
 import { contactOf } from "./summary.ts";
 
 export function SubmissionPage() {
@@ -87,7 +81,7 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const opened = useRef(false);
   const { receipt, answers, questions, notification, webhook, read, submittedAt } = submission;
-  const canManage = can(session, "inbox.manage");
+  const canManage = can(session, "forms.inbox.manage");
   const form = forms.find(({ id }) => id === submission.form);
   const formName = displayName(submission.form);
   const contact = contactOf(answers);
@@ -246,9 +240,7 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
           <CopyButton text={receipt} label={t("inbox.copyReference")} />
         </Fact>
       </dl>
-      {can(session, "inbox.delete") && form?.operations?.includes("retention") && (
-        <DeleteRequest submission={submission} />
-      )}
+      {can(session, "forms.inbox.delete") && <DeleteRequest submission={submission} />}
     </article>
   );
 }
@@ -265,7 +257,15 @@ function AnswerText({ submission, question }: AnswerTextProps) {
     ? submission.attachments[question.id]
     : undefined;
   if (attachment) {
-    return <Attachment url={api.attachmentUrl(submission.receipt, question.id)} {...attachment} />;
+    return (
+      <Attachment
+        url={api.moduleUrl("forms", "attachment", {
+          receipt: submission.receipt,
+          question: question.id,
+        })}
+        {...attachment}
+      />
+    );
   }
   const answer = Object.hasOwn(submission.answers, question.id)
     ? submission.answers[question.id]
@@ -427,7 +427,7 @@ function FailedDelivery({ receipt, channel, title, delivery }: FailedDeliveryPro
           </p>
         )}
       </div>
-      {can(session, "inbox.manage") && (
+      {can(session, "forms.inbox.manage") && (
         <Button
           icon={<RotateCw aria-hidden />}
           pending={retry.isPending}

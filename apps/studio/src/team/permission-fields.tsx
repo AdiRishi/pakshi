@@ -6,9 +6,9 @@ import { Checkbox } from "../components/checkbox.tsx";
 import { isUsed, useSession } from "../session.ts";
 
 const permissionKeys = {
-  "inbox.read": "inboxRead",
-  "inbox.manage": "inboxManage",
-  "inbox.delete": "inboxDelete",
+  "forms.inbox.read": "inboxRead",
+  "forms.inbox.manage": "inboxManage",
+  "forms.inbox.delete": "inboxDelete",
   "forms.edit": "formsEdit",
   "forms.publish": "formsPublish",
   "content.edit": "contentEdit",
@@ -20,9 +20,9 @@ const permissionKeys = {
   "payments.refund": "paymentsRefund",
   "workflows.manage": "workflowsManage",
   "team.manage": "teamManage",
-} as const satisfies Record<Permission, string>;
+} as const satisfies Record<Permission, string> & Record<string, string>;
 
-const isBuiltin = (permission: string): permission is Permission =>
+const isTranslated = (permission: string): permission is keyof typeof permissionKeys =>
   Object.hasOwn(permissionKeys, permission);
 
 /** Explains a permission, including those the site's own modules declare. */
@@ -30,7 +30,7 @@ export function usePermissionText() {
   const { t } = useTranslation();
   const { modulePermissions } = useSession();
   return (permission: string) =>
-    isBuiltin(permission)
+    isTranslated(permission)
       ? {
           label: t(`team.permission.${permissionKeys[permission]}`),
           help: t(`team.permissionHelp.${permissionKeys[permission]}`),
@@ -44,8 +44,8 @@ function availablePermissions(session: Session): string[] {
 }
 
 const reading = new Map([
-  ["inbox.manage", "inbox.read"],
-  ["inbox.delete", "inbox.read"],
+  ["forms.inbox.manage", "forms.inbox.read"],
+  ["forms.inbox.delete", "forms.inbox.read"],
   ["orders.manage", "orders.read"],
   ["jobs.manage", "jobs.read"],
 ]);

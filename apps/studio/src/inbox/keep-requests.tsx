@@ -26,15 +26,14 @@ export function KeepRequests({
   const { t } = useTranslation();
   const session = useSession();
   const [open, setOpen] = useState(false);
-  const supported = forms.filter(({ operations }) => operations?.includes("retention"));
-  const initial = supported.find(({ id }) => id === selected) ?? supported[0];
-  if (!initial || !can(session, "inbox.delete")) return null;
+  const initial = forms.find(({ id }) => id === selected) ?? forms[0];
+  if (!initial || !can(session, "forms.inbox.delete")) return null;
   return (
     <>
       <IconButton label={t("inbox.keep.title")} onClick={() => setOpen(true)}>
         <CalendarClock aria-hidden />
       </IconButton>
-      {open && <KeepDialog forms={supported} initial={initial.id} onClose={() => setOpen(false)} />}
+      {open && <KeepDialog forms={forms} initial={initial.id} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -57,8 +56,10 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
   const period = periods.find((item) => item.days === days);
 
   const save = useMutation({
-    mutationFn: ({ next, previous }: { next: RetentionDays; previous: RetentionDays }) =>
-      api.setRetention(form, next, previous),
+    mutationFn: async ({ next, previous }: { next: RetentionDays; previous: RetentionDays }) => {
+      const { saved } = await api.forms("setRetention", { form, days: next, previous });
+      if (!saved) throw new StaffError(409);
+    },
     onSuccess: (_result, { next }) => {
       client.setQueryData(retentionQuery(form).queryKey, { days: next });
       toasts.add({ title: t("inbox.keep.saved"), description: displayName(form) });
