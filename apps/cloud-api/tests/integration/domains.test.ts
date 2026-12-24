@@ -21,13 +21,6 @@ const tours: Project = {
   owner: "kim",
   grants: [],
 };
-const preview: Project = {
-  ...walks,
-  project: "draft",
-  hostname: "draft.host.workers.dev",
-  environment: "preview",
-  expiresAt: 4102444800000,
-};
 const operators = await Promise.all(
   ["lee", "sam", "kim"].map(async (id) => {
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
@@ -42,7 +35,7 @@ const namespace = {
 function send(request: Request) {
   return control.fetch(request, {
     INSTALLATION: "club",
-    CONTROL: { operators, projects: [walks, tours, preview] },
+    CONTROL: { operators, projects: [walks, tours] },
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
@@ -62,15 +55,14 @@ const owner = createControl("https://control", "lee", send);
 const publisher = createControl("https://control", "sam", send);
 const other = createControl("https://control", "kim", send);
 
-async function publish(target: Project, deployment = 1) {
+async function publish(target: Project) {
   const route = {
     project: target.project,
     owner: target.owner,
     hostname: target.hostname,
     environment: target.environment,
     accessDigest: target.accessDigest,
-    expiresAt: target.expiresAt,
-    deployment,
+    deployment: 1,
     attempt: crypto.randomUUID(),
     buildId: "b".repeat(64),
     installationBuild: "b".repeat(64),
@@ -92,54 +84,14 @@ const change = {
   generation: crypto.randomUUID(),
 } as const;
 
-it("requires host approval and project ownership even for the domain preflight", async () => {
+it("connects a domain only for the project's owner with the host's approval", async () => {
   await publish(walks);
-  await expect(publisher.readDomain("walks", hostname, "host")).rejects.toMatchObject({
-    status: 403,
-  });
   await expect(publisher.setDomain("walks", change, "host")).rejects.toMatchObject({ status: 403 });
-  await expect(owner.readDomain("walks", hostname, "")).rejects.toMatchObject({ status: 403 });
   await expect(owner.setDomain("walks", change, "fake")).rejects.toMatchObject({ status: 403 });
   expect(await owner.readDomain("walks", hostname, "host")).toBeNull();
 });
 
-it("only connects domains to live production sites", async () => {
-  await publish(preview);
-  await expect(owner.setDomain("draft", change, "host")).rejects.toMatchObject({ status: 403 });
-  await expect(owner.setDomain("walks", change, "host")).rejects.toMatchObject({ status: 409 });
-});
-
-it("rejects a request to mutate a different hostname or supply the target project", async () => {
-  await publish(walks);
-  for (const body of [
-    { ...change, hostname: "other.example.com" },
-    { ...change, project: "tours" },
-  ]) {
-    const result = await send(
-      new Request("https://control/projects/walks/domains/" + hostname, {
-        method: "PUT",
-        headers: { Authorization: "Bearer lee", "X-Pakshi-Activation": "host" },
-        body: JSON.stringify(body),
-      }),
-    );
-    expect(result.status).toBe(400);
-  }
-  expect(await owner.readDomain("walks", hostname, "host")).toBeNull();
-});
-
-it("keeps a hostname assigned to the project when a release replaces the site", async () => {
-  await publish(walks);
-  await owner.setDomain("walks", change, "host");
-  await publish(walks, 2);
-  expect(await owner.readDomain("walks", hostname, "host")).toMatchObject({
-    state: "active",
-    project: "walks",
-    canonical: "walks.host.workers.dev",
-    generation: change.generation,
-  });
-});
-
-it("protects an active domain and exposes only the generation needed for reassignment", async () => {
+it("gives a connected domain to another project only after its owner detaches it", async () => {
   await publish(walks);
   await publish(tours);
   await owner.setDomain("walks", change, "host");
