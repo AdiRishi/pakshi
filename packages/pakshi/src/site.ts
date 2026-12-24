@@ -180,6 +180,8 @@ type WorkflowClient<W> =
     : never;
 
 export interface SiteConfig {
+  /** Where the business is, such as `Europe/London`. */
+  readonly timeZone?: string;
   /** The names and types of the values that the site's own code needs. Never the values. */
   readonly settings: SiteSettings;
   /** Records the Data module stores. */
@@ -308,6 +310,17 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
   return declared;
 }
 
+function withZone(callback: Callback<never>, siteZone: string | undefined): Callback<never> {
+  const { schedule } = callback;
+  if (!schedule) return callback;
+  const { timeZone = siteZone } = schedule;
+  if (timeZone === undefined)
+    throw new Error(
+      `The schedule ${schedule.name} needs a time zone. Set timeZone in defineSite, such as "Europe/London".`,
+    );
+  return { ...callback, schedule: { ...schedule, timeZone } };
+}
+
 export function defineSite<
   const M extends Modules = {},
   const C extends AnyCollections = {},
@@ -319,6 +332,11 @@ export function defineSite<
     /** Your name for each module in the SDK, such as `site.forms`. */
     readonly modules?: M;
     readonly workflows?: W;
+    /**
+     * Where the business is, such as `Europe/London`. Studio shows and reads every time in this
+     * zone, and schedules follow it.
+     */
+    readonly timeZone?: string;
     /** What this site's own code needs from its operator, such as `{ SMS_KEY: "text" }`. */
     readonly settings?: S;
   },
@@ -330,11 +348,13 @@ export function defineSite(
     modules = {},
     workflows = {},
     settings = {},
+    timeZone,
   }: {
     readonly collections?: AnyCollections;
     readonly modules?: Modules;
     readonly workflows?: Workflows;
     readonly settings?: SiteSettings;
+    readonly timeZone?: string;
   },
   callbacks: readonly Callback<never>[] = [],
 ): SiteConfig {
@@ -378,7 +398,8 @@ export function defineSite(
     published,
     modules: installed,
     workflows: Object.keys(workflows),
-    callbacks,
+    callbacks: callbacks.map((callback) => withZone(callback, timeZone)),
     settings,
+    ...(timeZone !== undefined && { timeZone }),
   };
 }

@@ -5,11 +5,13 @@ import { CircleCheck, CircleDashed, CircleX, Store, Truck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchBox } from "../components/search-box.tsx";
 import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { TimeZoneNote } from "../components/time-zone-note.tsx";
 import { formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
@@ -141,7 +143,7 @@ function SalesPage({ area, selected, search, query, onSearch, onFilter, children
 
 function SalesList({ area, selected, search, query }: ListProps) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const { items } = query;
   if (!items) {
     if (!query.isError) return <Loading rows={6} />;
@@ -163,7 +165,7 @@ function SalesList({ area, selected, search, query }: ListProps) {
     );
   }
 
-  const days = Map.groupBy(items, (item) => formatDay(item.createdAt, t, locale));
+  const days = Map.groupBy(items, (item) => formatDay(item.createdAt, t, clock));
   return (
     <div
       data-rows
@@ -172,6 +174,10 @@ function SalesList({ area, selected, search, query }: ListProps) {
         query.isPlaceholderData && "opacity-60",
       )}
     >
+      <TimeZoneNote
+        times={items.map(({ createdAt }) => createdAt)}
+        className="text-muted px-4 pt-3 text-sm lg:px-5"
+      />
       {Array.from(days, ([day, placed]) => (
         <section key={day}>
           <h2 className="text-muted sticky top-0 z-10 bg-white px-4 pt-4 pb-1.5 text-sm first-letter:uppercase lg:px-5">
@@ -209,6 +215,7 @@ function rowProps(selected: boolean) {
 function Row({ item, children }: { item: OrderItem | PaymentSummary; children: ReactNode }) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const clock = useClock();
   const { title, amount, currency, createdAt, status, balance } = item;
   const money = (value: number) => formatMoney(value, currency, locale);
   const physical = "orderId" in item;
@@ -229,10 +236,10 @@ function Row({ item, children }: { item: OrderItem | PaymentSummary; children: R
         {children}
         <time
           dateTime={new Date(createdAt).toISOString()}
-          title={formatMoment(createdAt, locale)}
+          title={formatMoment(createdAt, clock)}
           className="text-muted tabular-nums"
         >
-          {formatTime(createdAt, locale)}
+          {formatTime(createdAt, clock)}
         </time>
       </span>
       {balance ? (

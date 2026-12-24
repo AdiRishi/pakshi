@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Mark, type Tone } from "../components/mark.tsx";
 import { Empty } from "../components/states.tsx";
@@ -93,6 +94,7 @@ function timingOf({ active, startsAt, endsAt }: Discount): Timing {
 function DiscountRow({ discount, onEdit }: { discount: Discount; onEdit: () => void }) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const clock = useClock();
   const { code, label, currency, benefit, minimumSubtotal, startsAt, endsAt } = discount;
   const timing = timingOf(discount);
   const value =
@@ -104,9 +106,9 @@ function DiscountRow({ discount, onEdit }: { discount: Discount; onEdit: () => v
 
   function when() {
     if (timing === "scheduled" && startsAt !== undefined)
-      return t("store.discount.starts", { when: formatMoment(startsAt, locale, "medium") });
+      return t("store.discount.starts", { when: formatMoment(startsAt, clock, "medium") });
     if (timing === "live" && endsAt !== undefined)
-      return t("store.discount.ends", { when: formatMoment(endsAt, locale, "medium") });
+      return t("store.discount.ends", { when: formatMoment(endsAt, clock, "medium") });
     return t(`store.discount.timing.${timing}`);
   }
 

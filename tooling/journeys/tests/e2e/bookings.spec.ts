@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { loseReply } from "../http.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
@@ -137,6 +137,7 @@ function at(hour: number, days = 0) {
 
 test("a cancelled appointment frees its time for reception and for patients on the site", async ({
   createSite,
+  browser,
   page: owner,
   request,
 }) => {
@@ -153,7 +154,8 @@ test("a cancelled appointment frees its time for reception and for patients on t
         "import { defineSite }",
         "import { action, collection, datetime, defineSite, reference, select, text }",
       )
-      .replace(/^/u, 'import { localTime } from "./src/clinic-time.ts";\n')
+      .replace(/^/u, 'import { localTime, timeZone } from "./src/clinic-time.ts";\n')
+      .replace(`timeZone: "${zone}"`, "timeZone")
       .replace("collections: {", "collections: { " + collections)
       .replace(/\);\s*$/u, actions),
   );
@@ -304,4 +306,16 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await owner.getByLabel("Add a filter").selectOption({ label: "Patient" });
   await owner.getByRole("group", { name: "Patient" }).getByLabel("Value").fill("TOM");
   await expect(names).toHaveText(["Tomorrow Tom"]);
+
+  // Someone who works from Nepal reads the clinic's times, and Studio says so.
+  const zoneNote = /^Times are in /u;
+  await expect(owner.getByText(zoneNote)).toHaveCount(0);
+  await using away = await browser.newPage({
+    timezoneId: "Asia/Kathmandu",
+    storageState: await owner.context().storageState(),
+  });
+  await away.goto(owner.url());
+  const tom = (page: Page) => page.getByRole("row").filter({ hasText: "Tomorrow Tom" });
+  await expect(away.getByText(zoneNote)).toBeVisible();
+  await expect(tom(away)).toHaveText((await tom(owner).textContent()) ?? "");
 });

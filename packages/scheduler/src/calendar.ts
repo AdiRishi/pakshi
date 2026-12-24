@@ -4,6 +4,14 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+export const TimeZone = Schema.String.check(
+  Schema.makeFilter(
+    (value) =>
+      Option.exists(DateTime.zoneFromString(value), DateTime.isTimeZoneNamed) ||
+      "Use a named IANA time zone.",
+  ),
+);
+
 export const Schedule = Schema.Struct({
   name: Schema.NonEmptyString.check(Schema.isTrimmed()),
   cron: Schema.String.check(
@@ -17,13 +25,7 @@ export const Schedule = Schema.Struct({
       );
     }),
   ),
-  timeZone: Schema.String.check(
-    Schema.makeFilter(
-      (value) =>
-        Option.exists(DateTime.zoneFromString(value), DateTime.isTimeZoneNamed) ||
-        "Use a named IANA time zone.",
-    ),
-  ),
+  timeZone: TimeZone,
 });
 export type Schedule = typeof Schedule.Type;
 

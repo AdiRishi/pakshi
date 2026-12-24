@@ -11,7 +11,7 @@ type Awaitable<T> = T | Promise<T>;
 /** Site code the Runtime can run. `handler` is its permanent name. */
 export interface Callback<Site> {
   readonly handler: string;
-  readonly schedule?: { readonly name: string; readonly cron: string; readonly timeZone: string };
+  readonly schedule?: { readonly name: string; readonly cron: string; readonly timeZone?: string };
   readonly action?: {
     readonly collection: string;
     readonly name: string;
@@ -81,18 +81,20 @@ export function schedule<Site>({
 }: {
   readonly name: string;
   readonly cron: string;
-  readonly timeZone: string;
+  /** The site's own zone unless this names another. */
+  readonly timeZone?: string;
   readonly run: (input: Delivery & ScheduledRun & { readonly site: Site }) => Awaitable<void>;
 }): Callback<Site> {
-  const { name, timeZone } = declared;
+  const { name } = declared;
   return {
     handler: "schedule:" + name,
     schedule: declared,
     async run(site, input) {
       // SAFETY: The Runtime sends every scheduled run in this form.
-      const { id, attempt, scheduledAt, manual } = input as JobInput<{
+      const { id, attempt, scheduledAt, manual, timeZone } = input as JobInput<{
         scheduledAt: string;
         manual: boolean;
+        timeZone: string;
       }>;
       await run({
         site,

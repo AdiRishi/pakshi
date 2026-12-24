@@ -3,12 +3,12 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Mark } from "../components/mark.tsx";
 import { SearchInput } from "../components/search-box.tsx";
 import { Empty } from "../components/states.tsx";
 import { isPast } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { formatMoney } from "../money.ts";
 import { regionsOf } from "./catalogue.ts";
 import { AdjustGiftDialog } from "./gift-adjust-dialog.tsx";
@@ -76,7 +76,7 @@ function GiftCards({ overview: { giftCards } }: { overview: Overview }) {
 
 function GiftRow({ card, onEdit }: { card: GiftCard; onEdit: () => void }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const { locale, timeZone } = useClock();
   const { id, currency, balance, held, available, expiresAt, active } = card;
   const money = (amount: number) => formatMoney(amount, currency, locale);
   const expired = expiresAt !== null && isPast(expiresAt);
@@ -87,7 +87,7 @@ function GiftRow({ card, onEdit }: { card: GiftCard; onEdit: () => void }) {
     if (!balance) return t("store.gift.empty");
     if (expiresAt === null) return t("store.gift.ready");
     return t("store.gift.expires", {
-      date: new Date(expiresAt).toLocaleDateString(locale, { dateStyle: "medium" }),
+      date: new Date(expiresAt).toLocaleDateString(locale, { dateStyle: "medium", timeZone }),
     });
   }
 

@@ -1,5 +1,7 @@
-import type { Field, Filters, PageEntry, PageQuery } from "@pakshi/staff";
+import type { Field, Filters, PageEntry, PageQuery, Row } from "@pakshi/staff";
 import { z } from "zod/mini";
+
+import { addDays, dayOf, startOfDay } from "../clock.ts";
 
 const spans = ["upcoming", "today", "tomorrow", "week"] as const;
 export type Span = (typeof spans)[number];
@@ -74,6 +76,7 @@ export function methodOf(condition: Condition): Method {
 }
 
 const Day = z.iso.date();
+const Moment = z.catch(z.optional(z.iso.datetime()), undefined);
 
 /** Whether a field can use this condition. An address can be old, or typed by hand. */
 function suits(field: Field, condition: Condition) {
@@ -103,47 +106,46 @@ export function knownView({ fields, filters, sorts }: PageEntry, view: PageView)
   };
 }
 
-const twoDigits = (value: number) => String(value).padStart(2, "0");
-
-function dayOf(date: Date) {
-  return [date.getFullYear(), twoDigits(date.getMonth() + 1), twoDigits(date.getDate())].join("-");
+/** Whose clock says when a day begins, and what it says now. */
+export interface Today {
+  readonly now: number;
+  readonly timeZone: string | undefined;
 }
 
-/** Midnight in the reader's own time zone, some days after the given day. */
-function midnight(day: string, later = 0) {
-  const date = new Date(`${day}T00:00:00`);
-  date.setDate(date.getDate() + later);
-  return date;
-}
-
-function daysIn(span: Span, now: Date) {
-  const today = dayOf(now);
+function daysIn(span: Span, { now, timeZone }: Today) {
+  const today = dayOf(now, timeZone);
   if (span === "upcoming") return { from: today };
   if (span === "week") {
-    const monday = dayOf(midnight(today, -((now.getDay() + 6) % 7)));
-    return { from: monday, to: dayOf(midnight(monday, 6)) };
+    const monday = addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
+    return { from: monday, to: addDays(monday, 6) };
   }
-  const day = dayOf(midnight(today, span === "tomorrow" ? 1 : 0));
+  const day = addDays(today, span === "tomorrow" ? 1 : 0);
   return { from: day, to: day };
 }
 
-/** Both days are included. A moment belongs to the day it falls on where staff are. */
+/** Both days are included. A moment belongs to the day it falls on by the same clock. */
 function between(
   field: Field,
   { from, to }: { from?: string | undefined; to?: string | undefined },
+  { timeZone }: Today,
 ) {
+  const start = (day: string) => new Date(startOfDay(day, timeZone)).toISOString();
   if (field.type === "date") return { ...(from && { gte: from }), ...(to && { lte: to }) };
   return {
-    ...(from && { gte: midnight(from).toISOString() }),
-    ...(to && { lt: midnight(to, 1).toISOString() }),
+    ...(from && { gte: start(from) }),
+    ...(to && { lt: start(addDays(to, 1)) }),
   };
 }
 
-function filterFor(field: Field, condition: Condition, now: Date): Filters[string] | undefined {
+function filterFor(field: Field, condition: Condition, today: Today): Filters[string] | undefined {
   if ("contains" in condition) return condition.contains ? condition : undefined;
   if ("empty" in condition) return condition;
   if ("is" in condition) return condition.is === "" ? undefined : condition.is;
-  const range = between(field, "days" in condition ? daysIn(condition.days, now) : condition);
+  const range = between(
+    field,
+    "days" in condition ? daysIn(condition.days, today) : condition,
+    today,
+  );
   return Object.keys(range).length ? range : undefined;
 }
 
@@ -158,10 +160,10 @@ export function orderOf({ sorts, orderBy = {} }: PageEntry, { sort, order }: Pag
 }
 
 /** Builds the query for a view that suits the page. */
-export function queryFor(page: PageEntry, view: PageView, now: Date): PageQuery {
+export function queryFor(page: PageEntry, view: PageView, today: Today): PageQuery {
   const where = Object.entries(view.where ?? {}).flatMap(([name, condition]) => {
     const field = page.fields[name];
-    const filter = field && filterFor(field, condition, now);
+    const filter = field && filterFor(field, condition, today);
     return filter === undefined ? [] : [[name, filter] as const];
   });
   const { sort, order } = orderOf(page, view);
@@ -169,6 +171,22 @@ export function queryFor(page: PageEntry, view: PageView, now: Date): PageQuery 
     ...(where.length && { where: Object.fromEntries(where) }),
     ...(sort !== undefined && { orderBy: { [sort]: order } }),
   };
+}
+
+const isDays = (condition: Condition) =>
+  "days" in condition || "from" in condition || "to" in condition;
+
+/** Every moment that depends on the clock: those in the rows, and now if a filter names a day. */
+export function momentsIn({ fields }: PageEntry, { where = {} }: PageView, rows: readonly Row[]) {
+  const zoned = Object.keys(fields).filter((name) => fields[name]?.type === "datetime");
+  const moments = rows.flatMap((row) =>
+    ["createdAt", ...zoned].flatMap((name) => Moment.parse(row[name]) ?? []),
+  );
+  const filtered = zoned.some((name) => {
+    const condition = where[name];
+    return condition !== undefined && isDays(condition);
+  });
+  return [...moments.map((moment) => Date.parse(moment)), ...(filtered ? [Date.now()] : [])];
 }
 
 /** The moment staff look a row up by, such as when an appointment starts. */

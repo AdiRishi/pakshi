@@ -2,6 +2,8 @@ import type { Question, SubmissionDetail } from "@pakshi/staff";
 import type { TFunction } from "i18next";
 import { regexes } from "zod/mini";
 
+import { dayOf, momentAt, wallTime, type Clock } from "./clock.ts";
+
 type Answer = SubmissionDetail["answers"][string];
 
 export function capitalize(text: string) {
@@ -65,44 +67,53 @@ export function formatAnswer(
   return text;
 }
 
-function startOfDay(time: number) {
-  return new Date(time).setHours(0, 0, 0, 0);
-}
-
 export function isPast(time: number) {
   return time <= Date.now();
 }
 
-export function formatDay(time: number, t: TFunction, locale: string) {
-  const days = Math.round((startOfDay(Date.now()) - startOfDay(time)) / 86_400_000);
-  if (days === 0) return t("inbox.today");
-  if (days === 1) return t("inbox.yesterday");
-  const sameYear = new Date(time).getFullYear() === new Date().getFullYear();
-  return new Date(time).toLocaleDateString(locale, {
-    weekday: days < 7 ? "long" : undefined,
+/** The day of a moment and today's, on the same clock. */
+function days(time: number, { timeZone }: Clock) {
+  const [day, today] = [dayOf(time, timeZone), dayOf(Date.now(), timeZone)];
+  return {
+    ago: (Date.parse(today) - Date.parse(day)) / 86_400_000,
+    sameYear: day.slice(0, 4) === today.slice(0, 4),
+  };
+}
+
+export function formatDay(time: number, t: TFunction, clock: Clock) {
+  const { ago, sameYear } = days(time, clock);
+  if (ago === 0) return t("inbox.today");
+  if (ago === 1) return t("inbox.yesterday");
+  return new Date(time).toLocaleDateString(clock.locale, {
+    weekday: ago < 7 ? "long" : undefined,
     day: "numeric",
     month: "long",
     year: sameYear ? undefined : "numeric",
+    timeZone: clock.timeZone,
   });
 }
 
-export function formatTime(time: number, locale: string) {
-  return new Date(time).toLocaleTimeString(locale, { timeStyle: "short" });
+export function formatTime(time: number, { locale, timeZone }: Clock) {
+  return new Date(time).toLocaleTimeString(locale, { timeStyle: "short", timeZone });
 }
 
-export function formatMoment(time: number, locale: string, dateStyle: "long" | "medium" = "long") {
-  return new Date(time).toLocaleString(locale, { dateStyle, timeStyle: "short" });
+export function formatMoment(
+  time: number,
+  { locale, timeZone }: Clock,
+  dateStyle: "long" | "medium" = "long",
+) {
+  return new Date(time).toLocaleString(locale, { dateStyle, timeStyle: "short", timeZone });
 }
 
 /** Shows the time for today and the date for anything earlier. */
-export function formatRecent(time: number, locale: string) {
-  const date = new Date(time);
-  if (startOfDay(time) === startOfDay(Date.now())) return formatTime(time, locale);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(locale, {
+export function formatRecent(time: number, clock: Clock) {
+  const { ago, sameYear } = days(time, clock);
+  if (ago === 0) return formatTime(time, clock);
+  return new Date(time).toLocaleDateString(clock.locale, {
     day: "numeric",
     month: "short",
     year: sameYear ? undefined : "numeric",
+    timeZone: clock.timeZone,
   });
 }
 
@@ -111,17 +122,15 @@ export function formatRelative(time: number, locale: string) {
   return new Intl.RelativeTimeFormat(locale).format(hours, "hour");
 }
 
-/** A datetime-local control works in the reader's own time zone and carries no offset. */
-export function toLocalInput(instant: string) {
-  const date = new Date(instant);
-  if (Number.isNaN(date.getTime())) return "";
-  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return shifted.toISOString().slice(0, 16);
+/** A datetime-local control carries no zone, so it shows and takes what this clock says. */
+export function toLocalInput(instant: string, { timeZone }: Clock) {
+  const time = Date.parse(instant);
+  return Number.isNaN(time) ? "" : wallTime(time, timeZone).slice(0, 16);
 }
 
-export function fromLocalInput(text: string) {
-  const date = new Date(text);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+export function fromLocalInput(text: string, { timeZone }: Clock) {
+  const time = momentAt(text, timeZone);
+  return Number.isNaN(time) ? "" : new Date(time).toISOString();
 }
 
 /** Names the reader's own time zone unless another one is given. */

@@ -279,12 +279,13 @@ export const bookingsGuide = `Take bookings
   first record, even a cancelled one, so check record.status and book again with a new key.
   A reference to a published entry must exist and be published, or the write is "invalid".
 
-  Staff need "Manage records". They see Today, Tomorrow and This week for a collection's first
-  datetime field, in the time zone of their browser, and can filter, search and order by any
-  plain field.
+  Staff need "Manage records". They see Upcoming, Today, Tomorrow and This week for a collection's
+  first datetime field, and can filter, search and order by any plain field. Import timeZone from
+  src/clinic-time.ts into pakshi.config.ts and pass it to defineSite, or Studio shows each reader the
+  time zone of their own browser.
 
   A unique rule compares start times, not lengths. If lengths differ, add a collection with one
-  record for each 15-minute step, unique by dentist and time, with every field readOnly. Create
+  record for each 15-minute step, unique by dentist and time, with internal: true so that staff cannot change it. Create
   the appointment and its steps in one batch, and delete the steps when it is cancelled.
   A batch that swaps two appointments is a "duplicate". Cancel one, then move both in one batch.
   For a number of places, keep a record with the places left. In a batch, use

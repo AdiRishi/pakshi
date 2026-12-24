@@ -2,12 +2,13 @@ import clsx from "clsx";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, Field } from "../components/field.tsx";
 import { Select } from "../components/select.tsx";
+import { useTimeZoneNote } from "../components/time-zone-note.tsx";
 import { UnitField } from "../components/unit-field.tsx";
-import { fromLocalInput, timeZoneName, toLocalInput } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
+import { fromLocalInput, toLocalInput } from "../format.ts";
 import { BlocksField } from "./blocks-field.tsx";
 import { fieldLabel } from "./entries.ts";
 import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
@@ -279,22 +280,22 @@ interface DateFieldProps {
 }
 
 export function DateField({ label, tag, error, value, readOnly, onChange }: DateFieldProps) {
-  const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
+  const note = useTimeZoneNote();
   return (
     <Field
       label={label}
       tag={tag}
       error={error}
-      help={t("content.timeZone", { zone: timeZoneName(locale) })}
+      help={note([value ? Date.parse(value) : undefined])}
     >
       {(control) => (
         <input
           {...control}
           type="datetime-local"
           readOnly={readOnly}
-          value={toLocalInput(value)}
-          onChange={({ target }) => onChange(fromLocalInput(target.value))}
+          value={toLocalInput(value, clock)}
+          onChange={({ target }) => onChange(fromLocalInput(target.value, clock))}
           className={clsx(textClass, "sm:max-w-64")}
         />
       )}

@@ -90,6 +90,7 @@ export const siteModule = defineModule({
               attempt,
               scheduledAt: scheduledAt.toISOString(),
               manual,
+              timeZone,
             }),
           ),
       })),

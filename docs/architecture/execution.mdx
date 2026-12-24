@@ -164,7 +164,7 @@ schedule({
 })
 ```
 
-The scheduler stores the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
+A schedule without `timeZone` uses the one from `defineSite`. If neither is set, the build stops. The scheduler stores the time zone by name together with the next run time in UTC, so that the job still runs at 09:00 after the clocks change.
 
 The Runtime saves the job for each run in the same commit that moves the schedule to its next time. If two checks overlap, only one of them can move the schedule, so the run happens once. After an outage, a schedule that missed several times runs once, and `scheduledAt` is the earliest time it missed.
 

@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { can } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button, buttonClass, IconButton } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
@@ -15,7 +16,7 @@ import { Menu, MenuItem } from "../components/menu.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { capitalize, formatMoment } from "../format.ts";
-import { useLanguageName, useLocale } from "../i18n/index.ts";
+import { useLanguageName } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { ConflictDialog } from "./conflict-dialog.tsx";
 import { entryQuery, historyQuery, unsaved, useConfig, usePlace } from "./data.ts";
@@ -537,7 +538,7 @@ interface ScheduleProps {
 /** A schedule publishes the version that was reviewed, so later edits need to be pointed out. */
 function Schedule({ draft, at, place, canPublish, cancelling, onCancel }: ScheduleProps) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const { fields } = place.definition;
   const { data: history } = useQuery(historyQuery(place.collection, draft.id, place.locale));
   const reviewed = history?.find(({ action }) => action === "schedule");
@@ -547,7 +548,7 @@ function Schedule({ draft, at, place, canPublish, cancelling, onCancel }: Schedu
     <div className="bg-mist flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl p-4">
       <Clock aria-hidden className="text-muted size-5 shrink-0 max-sm:hidden" />
       <div className="min-w-0 flex-1 basis-64">
-        <p className="font-medium">{t("content.goesLive", { when: formatMoment(at, locale) })}</p>
+        <p className="font-medium">{t("content.goesLive", { when: formatMoment(at, clock) })}</p>
         {outdated && <p className="text-beak-ink text-pretty">{t("content.scheduleOutdated")}</p>}
       </div>
       {canPublish && (

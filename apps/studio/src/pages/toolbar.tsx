@@ -13,7 +13,6 @@ import { fieldLabel } from "../content/entries.ts";
 import { InputField } from "../content/fields.tsx";
 import { decode, encode, type Input } from "../content/inputs.ts";
 import { ScopeProvider } from "../content/scope.ts";
-import { timeZoneName } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { PageReference } from "./reference-field.tsx";
 import {
@@ -72,7 +71,6 @@ export function Toolbar({ page, view, onChange }: ToolbarProps) {
               { value: "week", label: t("records.method.week") },
             ]}
           />
-          {span !== "any" && <TimeZone />}
         </div>
       )}
       {Object.entries(where).map(([name, condition]) => {
@@ -146,14 +144,6 @@ export function Toolbar({ page, view, onChange }: ToolbarProps) {
   );
 }
 
-function TimeZone() {
-  const { t } = useTranslation();
-  const locale = useLocale();
-  return (
-    <p className="text-muted text-sm">{t("content.timeZone", { zone: timeZoneName(locale) })}</p>
-  );
-}
-
 interface FilterRowProps {
   name: string;
   field: FieldDefinition;
@@ -217,23 +207,8 @@ function Value({ name, field, condition, onChange }: FilterRowProps) {
         onChange={(is) => onChange({ is })}
       />
     ) : null;
-  if ("empty" in condition) return null;
-  // A day starts at a different moment for staff in another time zone.
-  const zoned = field.type === "datetime";
-  if ("days" in condition)
-    return (
-      zoned && (
-        <div className="sm:pt-8">
-          <TimeZone />
-        </div>
-      )
-    );
-  return (
-    <div className="grid gap-1.5">
-      <DayRange range={condition} onChange={onChange} />
-      {zoned && <TimeZone />}
-    </div>
-  );
+  if ("empty" in condition || "days" in condition) return null;
+  return <DayRange range={condition} onChange={onChange} />;
 }
 
 function TextValue({ text, onChange }: { text: string; onChange: (text: string) => void }) {

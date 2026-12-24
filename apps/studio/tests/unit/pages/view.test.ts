@@ -1,7 +1,7 @@
 import type { PageEntry } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { knownView, queryFor, PageView } from "../../../src/pages/view.ts";
+import { knownView, momentsIn, queryFor, PageView } from "../../../src/pages/view.ts";
 
 const appointments: PageEntry = {
   type: "page",
@@ -23,13 +23,14 @@ const appointments: PageEntry = {
   },
 };
 
-// Thursday 31 December 2026, in whichever time zone the tests run.
-const now = new Date(2026, 11, 31, 16, 45);
+// Thursday 31 December 2026, 16:45 in Auckland, which is 13 hours ahead of UTC.
+const now = { now: Date.UTC(2026, 11, 31, 3, 45), timeZone: "Pacific/Auckland" };
 const query = (view: PageView) => queryFor(appointments, knownView(appointments, view), now);
+/** Midnight in Auckland. */
 const local = (year: number, month: number, day: number) =>
-  new Date(year, month, day).toISOString();
+  new Date(Date.UTC(year, month, day, -13)).toISOString();
 
-it("lists a day from midnight to midnight where staff are, in time order", () => {
+it("lists a day from midnight to midnight at the site, in time order", () => {
   expect(query({ where: { startsAt: { days: "today" } }, sort: "startsAt" })).toEqual({
     where: { startsAt: { gte: local(2026, 11, 31), lt: local(2027, 0, 1) } },
     orderBy: { startsAt: "asc" },
@@ -46,6 +47,41 @@ it("lists a day from midnight to midnight where staff are, in time order", () =>
     startsAt: { gte: local(2026, 11, 28), lt: local(2027, 0, 4) },
     reviewOn: { gte: "2026-12-28", lte: "2027-01-03" },
   });
+});
+
+it("gives a day an hour less or more when the clocks change", () => {
+  const today = (moment: string) =>
+    queryFor(
+      appointments,
+      { where: { startsAt: { days: "today" } } },
+      {
+        now: Date.parse(moment),
+        timeZone: "Europe/London",
+      },
+    ).where;
+  expect(today("2027-03-28T12:00:00Z")).toEqual({
+    startsAt: { gte: "2027-03-28T00:00:00.000Z", lt: "2027-03-28T23:00:00.000Z" },
+  });
+  expect(today("2027-10-31T12:00:00Z")).toEqual({
+    startsAt: { gte: "2027-10-30T23:00:00.000Z", lt: "2027-11-01T00:00:00.000Z" },
+  });
+});
+
+it("knows which moments on a page depend on the clock", () => {
+  const rows = [
+    {
+      id: "one",
+      createdAt: "2026-12-01T09:00:00.000Z",
+      startsAt: "2027-07-01T08:00:00.000Z",
+      reviewOn: "2027-01-04",
+    },
+  ];
+  expect(momentsIn(appointments, {}, rows)).toEqual([
+    Date.UTC(2026, 11, 1, 9),
+    Date.UTC(2027, 6, 1, 8),
+  ]);
+  expect(momentsIn(appointments, { where: { reviewOn: { days: "today" } } }, [])).toEqual([]);
+  expect(momentsIn(appointments, { where: { startsAt: { days: "today" } } }, [])).toHaveLength(1);
 });
 
 it("opens in the page's own order until staff choose another", () => {

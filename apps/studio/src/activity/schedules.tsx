@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { api, can, describeError } from "../api.ts";
 import { once } from "../attempts.ts";
+import { dayOf, sameClock, useClock, type Clock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { Alert, Empty } from "../components/states.tsx";
@@ -16,7 +17,7 @@ import { useSession } from "../session.ts";
 import { jobsKey } from "./data.ts";
 import { jobLabel } from "./details.ts";
 import { Fact, Technical } from "./technical.tsx";
-import { formatClock, readTimetable, sameClock, weekdayName, type Timetable } from "./timetable.ts";
+import { formatClock, readTimetable, weekdayName, type Timetable } from "./timetable.ts";
 
 export function Schedules({ schedules }: { schedules: readonly JobSchedule[] }) {
   const { t } = useTranslation();
@@ -65,7 +66,8 @@ const mondayFirst = (days: readonly number[]) =>
 /** The next departure on the left, as on a ferry board, and the days it runs below the name. */
 function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
+  const { locale } = clock;
   const describe = useTimetableText();
   const [running, setRunning] = useState(false);
   const session = useSession();
@@ -96,8 +98,14 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
         <p className="mt-0.5">{describe(timetable)}</p>
         <p className="text-muted first-letter:uppercase">
           {timeZoneName(locale, timeZone)}
-          {nextAt !== null && !sameClock(nextAt, timeZone) && (
-            <>, {t("activity.jobs.local", { time: localTime(nextAt, timeZone, locale) })}</>
+          {nextAt !== null && !sameClock([nextAt], timeZone, clock.timeZone) && (
+            <>
+              ,{" "}
+              {t(clock.timeZone === undefined ? "activity.jobs.local" : "activity.jobs.atSite", {
+                time: readOn(clock, nextAt, timeZone),
+                zone: timeZoneName(locale, clock.timeZone),
+              })}
+            </>
           )}
         </p>
         {nextAt === null && (
@@ -132,13 +140,12 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
 }
 
 /** Adds the day only when it differs from the day in the schedule's own time zone. */
-function localTime(time: number, timeZone: string, locale: string) {
-  const date = new Date(time);
-  const sameDay = date.toLocaleDateString("en") === date.toLocaleDateString("en", { timeZone });
-  return date.toLocaleString(locale, {
+function readOn({ locale, timeZone }: Clock, time: number, scheduled: string) {
+  return new Date(time).toLocaleString(locale, {
     hour: "numeric",
     minute: "2-digit",
-    weekday: sameDay ? undefined : "long",
+    weekday: dayOf(time, timeZone) === dayOf(time, scheduled) ? undefined : "long",
+    timeZone,
   });
 }
 

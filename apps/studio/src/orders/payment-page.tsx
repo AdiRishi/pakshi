@@ -5,10 +5,10 @@ import { ArrowLeft, Banknote } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { useOpens } from "../shell/entries.ts";
 import { paymentQuery, usePaymentSearch } from "./data.ts";
@@ -65,7 +65,7 @@ function Details({ payment }: { payment: StaffPayment }) {
     taxMode,
     settled,
   } = payment;
-  const locale = useLocale();
+  const clock = useClock();
   const canFindOrder = hasGoods && delivery === "done" && opens("/orders");
 
   return (
@@ -83,7 +83,7 @@ function Details({ payment }: { payment: StaffPayment }) {
             {settled
               ? t("payments.closedBy", {
                   name: settled.by,
-                  date: formatMoment(settled.at, locale, "medium"),
+                  date: formatMoment(settled.at, clock, "medium"),
                 })
               : t(`payments.help.${status}`)}
           </output>

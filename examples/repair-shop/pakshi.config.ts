@@ -7,12 +7,14 @@ import { services } from "./src/collections/services.ts";
 import { dayKey } from "./src/days.ts";
 import { applyOutcome } from "./src/repairs.server.ts";
 import { estimateMenu, issueEstimate, moveRepair, setCancelled } from "./src/repairs.ts";
+import { shop } from "./src/shop.ts";
 
 const open = { status: { open: true, cancelled: false } } as const;
 const cancelled = { status: { open: false, cancelled: true } } as const;
 
 export default defineSite(
   {
+    timeZone: shop.timeZone,
     collections: { services, repairs },
     modules: {
       auth: auth(),

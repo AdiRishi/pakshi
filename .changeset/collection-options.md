@@ -10,3 +10,5 @@ Set `internal: true` on a collection that only the site's code should use. Studi
 Set `orderBy: { startsAt: "asc" }` on a collection for the order in which Studio opens its list. A list with a `datetime` field also has an **Upcoming** button.
 
 Set `when` on a staff action to offer it only on records that match, in the form of a conditional unique rule. The Runtime checks it before the action runs.
+
+Set `timeZone: "Europe/London"` in `defineSite`. Studio shows and reads every time in that zone, and a schedule uses it unless it names another. In `schedule()` and in a module's schedules, `timezone` is now `timeZone`.
