@@ -38,7 +38,9 @@ export function Toolbar({ page, view, onChange }: ToolbarProps) {
   const { where = {} } = view;
   const { fields, sorts } = page;
   // A list can also filter by the details that every row has, which no control here edits.
-  const filters = page.filters.filter((name) => Object.hasOwn(fields, name));
+  const filters = page.filters.filter(
+    (name) => Object.hasOwn(fields, name) && !Object.hasOwn(where, name),
+  );
   const { sort, order } = orderOf(page, view);
   const moment = mainMoment(page);
   const shown = moment === undefined ? undefined : where[moment];
@@ -99,13 +101,11 @@ export function Toolbar({ page, view, onChange }: ToolbarProps) {
                 }}
               >
                 <option value="">{t("records.chooseField")}</option>
-                {filters
-                  .filter((name) => !Object.hasOwn(where, name))
-                  .map((name) => (
-                    <option key={name} value={name}>
-                      {fieldLabel(name, fields[name])}
-                    </option>
-                  ))}
+                {filters.map((name) => (
+                  <option key={name} value={name}>
+                    {fieldLabel(name, fields[name])}
+                  </option>
+                ))}
               </Select>
             )}
           </Field>

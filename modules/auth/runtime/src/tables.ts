@@ -16,6 +16,7 @@ export const users = sqliteTable(names.user, {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
   twoFactorEnabled: integer("twoFactorEnabled", { mode: "boolean" }),
+  createdAt: text("createdAt").notNull(),
 });
 export const verifications = sqliteTable(names.verification, {
   identifier: text("identifier").notNull(),
@@ -72,6 +73,7 @@ export const migrations = [
       userId TEXT NOT NULL REFERENCES auth_user (id) ON DELETE CASCADE,
       verified INTEGER, failedVerificationCount INTEGER, lockedUntil DATE
     )`,
+    "CREATE INDEX auth_user_newest ON auth_user (createdAt, id)",
     "CREATE INDEX auth_two_factor_secret_idx ON auth_two_factor (secret)",
     "CREATE INDEX auth_two_factor_userId_idx ON auth_two_factor (userId)",
     `CREATE TABLE auth_email_failures (

@@ -1,6 +1,6 @@
 import { Caller, Database, Site } from "@pakshi/runtime";
-import type { TwoStepChoice, VisitorChange, VisitorChoice } from "@repo/auth-contract/site";
-import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import type { TwoStepChoice, VisitorChoice } from "@repo/auth-contract/site";
+import { and, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -27,7 +27,8 @@ type Statement = Parameters<Database["Service"]["batch"]>[0][number];
 
 /** What visitors and staff can do to an account as a whole. */
 export const openAccounts = Effect.fnUntraced(function* () {
-  const { db, run, batch } = yield* Database;
+  const database = yield* Database;
+  const { db, run, batch } = database;
   const site = yield* Site;
 
   const find = Effect.fnUntraced(function* (which: SQL | undefined) {
@@ -41,7 +42,7 @@ export const openAccounts = Effect.fnUntraced(function* () {
    * the visitor's ID and never their address.
    */
   const change = Effect.fnUntraced(function* (
-    action: VisitorChange["action"],
+    action: (typeof history.$inferInsert)["action"],
     { visitor, applies }: { readonly visitor: string | null; readonly applies: SQL | undefined },
     statements: readonly Statement[],
   ) {
@@ -80,6 +81,7 @@ export const openAccounts = Effect.fnUntraced(function* () {
     "id" in choice ? eq(users.id, choice.id) : eq(users.email, choice.email.toLowerCase());
 
   return {
+    exists: accountExists(database),
     remove,
 
     removeChosen: Effect.fnUntraced(function* (choice: VisitorChoice) {
@@ -108,25 +110,6 @@ export const openAccounts = Effect.fnUntraced(function* () {
       return { visitors: changed ? enrolled.length : 0 };
     }),
 
-    /** Changes to visitors' accounts, newest first. Pass the last one's ID to read on. */
-    history: Effect.fnUntraced(function* ({ before }: { readonly before?: number }) {
-      const rows = yield* run(
-        db
-          .select()
-          .from(history)
-          .where(before === undefined ? undefined : lt(history.id, before))
-          .orderBy(desc(history.id))
-          .limit(100),
-      );
-      return rows.map(({ id, at, staffId, staffEmail, action, visitor }) => ({
-        id,
-        at,
-        staff: staffId === null ? null : { id: staffId, email: staffEmail },
-        action,
-        visitor,
-      }));
-    }),
-
     /** Deletes old entries, and addresses that a request limit no longer needs. */
     cleanUp: Effect.fnUntraced(function* () {
       const now = yield* Clock.currentTimeMillis;
@@ -137,3 +120,5 @@ export const openAccounts = Effect.fnUntraced(function* () {
     }),
   };
 });
+
+export type Accounts = Effect.Success<ReturnType<typeof openAccounts>>;

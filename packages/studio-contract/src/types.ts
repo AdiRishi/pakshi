@@ -65,6 +65,10 @@ export type PageEntry = Shown & {
     readonly update: boolean;
     readonly delete: boolean;
   };
+  /** What staff read before they delete a row, besides that it can't be undone. */
+  readonly confirmDelete?: Label;
+  /** What an empty list says, unless a filter emptied it. */
+  readonly empty?: Label;
   readonly actions: readonly PageAction[];
 };
 
