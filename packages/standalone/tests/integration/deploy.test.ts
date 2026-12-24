@@ -62,6 +62,8 @@ await test("Studio follows the order of the code, also when only the order chang
   };
   await visits({ time: text, patient: text, email: text });
   assert.deepEqual(await shown(), ["time", "patient", "email"]);
+  // The site has no workflows, so Studio has no page for them.
+  assert.doesNotMatch(await (await operate("studio/entries")).text(), /workflows/u);
   await visits({ patient: text, time: text, email: text });
   assert.deepEqual(await shown(), ["patient", "time", "email"]);
 });

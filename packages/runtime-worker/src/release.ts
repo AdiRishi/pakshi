@@ -140,7 +140,7 @@ function build(
       modules,
       hostModules: workflowModules(env, {
         deployment,
-        listed: workflows ?? env.STAFF_PROJECT !== undefined,
+        listed: workflows ?? (isLocal(env) || !!env.WORKFLOW_REVISIONS?.length),
       }),
       problems: Effect.promise(() => readProblems(env.DB, id)),
     }),

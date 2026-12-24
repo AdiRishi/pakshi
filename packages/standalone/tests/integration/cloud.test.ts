@@ -10,6 +10,7 @@ import {
   destroy,
   detachHostname,
   readStandalone,
+  readStatus,
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
@@ -287,6 +288,7 @@ await test("a name that is taken stops the first deployment, and deleting the at
         assert.doesNotMatch(String(error), /--adopt/u);
         return true;
       });
+      await assert.rejects(readStatus(target), /Deploy it again, or delete what exists/u);
       await destroy(target);
       assert.deepEqual(account.names(), before);
     });
