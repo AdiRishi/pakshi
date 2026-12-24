@@ -7,6 +7,8 @@ export {
   encodeBuild,
   parseBuildId,
   sealBuild,
+  workerFirstRule,
 } from "./build.ts";
 export { operatorSettings, refuseExposedSettings } from "./settings.ts";
-export { assetPath, sourcePath, sourceDirectories } from "./paths.ts";
+export { countHeaderRules, withContentTypes } from "./headers.ts";
+export { pathProblem, sourcePath, sourceDirectories } from "./paths.ts";

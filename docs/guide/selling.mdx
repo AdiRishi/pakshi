@@ -62,14 +62,9 @@ Both paths are the page in step 4. Buyers come back to it after they paid, and s
 A purchase belongs to the browser that made it. This gives a browser a private ID the first time it sends something.
 
 ```diff title="src/worker.ts"
--import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
-+import {
-+  createClient,
+   createClient,
 +  issueGuest,
-+  runSiteCall,
-+  type RuntimeBinding,
-+  type SiteCall,
-+} from "pakshi/server";
+   runSiteCall,
 @@
 +    const cookies = request.headers.get("Cookie") ?? "";
 +    const known = /(?:^|;\s*)__Host-guest=([^;]+)/u.exec(cookies)?.[1];

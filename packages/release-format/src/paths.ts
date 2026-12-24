@@ -11,18 +11,21 @@ const projectFiles = new Set([
 ]);
 
 const privateName =
-  /^(?:node_modules|uploads|secrets?|credentials|id_rsa|id_ed25519)(?:\.|$)|\.local(?:\.|$)|\.(?:crt|pem|key|p12|pfx|cer|der|sqlite|db|map)$/iu;
+  /^(?:node_modules|secrets?|credentials|id_(?:rsa|dsa|ecdsa|ed25519))(?:\.|$)|\.local(?:\.|$)|\.(?:env|crt|pem|key|p8|p12|pfx|jks|kdbx|cer|der|sqlite3?|db|map)$/iu;
 
-function safePath(path: string) {
-  return path
-    .split("/")
-    .every(
-      (part) =>
-        /^[\w$@()+[\]-][\w$@()+[\]. -]*$/u.test(part) &&
-        !/[. ]$/u.test(part) &&
-        !privateName.test(part),
-    );
+/** Says why a build can't hold a file with this path, if it can't. */
+export function pathProblem(path: string) {
+  for (const part of path.split("/")) {
+    if (part === ".well-known") continue;
+    if (part.startsWith(".")) return "is hidden, so it may be private";
+    if (privateName.test(part)) return "has a name that looks private";
+    if (!/^[\w$@()+[\]. -]+$/u.test(part) || /^ |[. ]$/u.test(part))
+      return "has a name with a character other than a-z, 0-9, space and . _ - + @ $ ( ) [ ]";
+  }
+  return undefined;
 }
+
+export const safePath = (path: string) => !pathProblem(path);
 
 export const sourceDirectories: ReadonlySet<string> = new Set([
   "src",
@@ -42,15 +45,6 @@ export function sourcePath(path: string) {
     sourceDirectories.has(path.slice(0, path.indexOf("/"))) &&
     path !== "src/routeTree.gen.ts" &&
     safePath(path)
-  );
-}
-
-export function assetPath(path: string) {
-  return (
-    safePath(path) &&
-    /\.(?:m?js|css|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico|webmanifest|txt|xml|html)$/iu.test(
-      path,
-    )
   );
 }
 

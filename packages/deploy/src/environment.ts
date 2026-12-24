@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { rateLimit, releaseAssets } from "@repo/publish-worker";
-import type { BuildFile, ReleaseBuild } from "@repo/release-format";
+import { type BuildFile, type ReleaseBuild, withContentTypes } from "@repo/release-format";
 import type { Providers } from "@repo/runtime-assembly";
 import type { WorkflowRevision } from "@repo/workflow-protocol";
 import * as Alchemy from "alchemy";
@@ -124,9 +124,11 @@ const siteProps = Effect.fnUntraced(function* (
     await writeFiles(join(directory, "modules"), build.modules);
     await writeFiles(
       join(directory, "assets"),
-      releaseAssets(
-        build.assets,
-        retained.flatMap(({ assets }) => assets),
+      withContentTypes(
+        releaseAssets(
+          build.assets,
+          retained.flatMap(({ assets }) => assets),
+        ),
       ),
     );
   });
@@ -135,7 +137,10 @@ const siteProps = Effect.fnUntraced(function* (
     worker: {
       ...uploads,
       main: join(directory, "modules", build.mainModule),
-      assets: { directory: join(directory, "assets") },
+      assets: {
+        directory: join(directory, "assets"),
+        ...(build.workerFirst && { runWorkerFirst: [...build.workerFirst] }),
+      },
       env: { PAKSHI_BUILD_ID: build.id, PAKSHI_RELEASE: id, ...secrets(own.site) },
     },
   };

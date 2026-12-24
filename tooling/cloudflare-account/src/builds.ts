@@ -52,20 +52,23 @@ export default class Site extends WorkerEntrypoint {
 export function seal(
   page: string,
   config: ReleaseBuild["config"],
-  extra: Partial<Pick<ReleaseBuild, "settings" | "source" | "workflows">> = {},
+  extra: Partial<
+    Pick<ReleaseBuild, "assets" | "settings" | "source" | "workerFirst" | "workflows">
+  > = {},
 ) {
   const file = (path: string, text = page) => ({ path, bytes: Buffer.from(text) });
   return sealBuild({
     config,
     mainModule: "index.js",
     modules: [file("index.js", pages(page))],
-    assets: [file(`assets/${page}-Xb6x2vDt.js`, `console.log("${page}")`)],
+    assets: [file(`assets/${page}-Xb6x2vDt.js`, `console.log("${page}")`), ...(extra.assets ?? [])],
     source: [
       ...["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
         (path) => file(path),
       ),
       ...(extra.source ?? []),
     ],
+    ...(extra.workerFirst && { workerFirst: extra.workerFirst }),
     ...(extra.workflows && { workflows: extra.workflows }),
     ...(extra.settings && { settings: extra.settings }),
   });

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
+import { decodeBuild, encodeBuild, sealBuild, withContentTypes } from "@repo/release-format";
 import {
   captureBuild,
   describeLeftOut,
@@ -9,7 +9,8 @@ import {
   loadPreview,
   restoreSource,
 } from "@repo/site-build";
-import { beforeEach, expect, it } from "vitest";
+import { Miniflare } from "miniflare";
+import { beforeEach, expect, it, onTestFinished } from "vitest";
 
 const output = ".cloudflare/output/v1/workers/default";
 const settings = {
@@ -59,7 +60,8 @@ it("keeps the selected build and its source after newer edits and builds", async
   await writeFile("src/uncommitted.ts", "export const distance = 5;");
   await writeFile("src/.env", "SECRET=not-for-release");
   await writeFile("src/token.key", "not-for-release");
-  await writeFile(join(output, "assets/index.js.map"), "not-for-release");
+  await mkdir(join(output, "assets/assets"));
+  await writeFile(join(output, "assets/assets/index.js.map"), "not-for-release");
   const first = await captureBuild();
   expect(Buffer.from(encodeBuild(first)).includes("not-for-release")).toBe(false);
 
@@ -74,6 +76,88 @@ it("keeps the selected build and its source after newer edits and builds", async
   expect(await readFile("checkout/src/uncommitted.ts", "utf8")).toBe("export const distance = 5;");
   expect(await readFile("checkout/AGENTS.md", "utf8")).toBe("Keep the form ID.");
   expect(await readFile("checkout/pnpm-lock.yaml", "utf8")).toBe("lockfileVersion: '9.0'");
+});
+
+/** What Vite leaves behind for a file in `public`. */
+async function publicFile(path: string, contents: string | Uint8Array = path) {
+  for (const root of ["public", join(output, "assets")]) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), contents);
+  }
+}
+
+it("publishes and hands over any file in public", async () => {
+  const files = [".well-known/security.txt", "data.json", "menu.pdf", "uploads/Map (new).gpx"];
+  for (const path of [...files, ".DS_Store"]) await publicFile(path);
+  const build = decodeBuild(encodeBuild(await captureBuild()));
+  expect(build.assets.map(({ path }) => path)).toEqual([...files, "walk.svg"]);
+  await restoreSource(build, "checkout");
+  expect(await readFile("checkout/public/.well-known/security.txt", "utf8")).toBe(files[0]);
+});
+
+it("names each public file that cannot go online, and saves nothing", async () => {
+  await publicFile(".env", "KEY=private");
+  await publicFile("scan.pdf", new Uint8Array(25 * 1024 * 1024 + 1));
+  await publicFile("_headers", "/page\n  X-Robots-Tag: noindex\n".repeat(99));
+  const named = ["production.env", "keys/server.pem", "dump.sql", "Menü.pdf", "film.mp4"];
+  for (const path of named) await publicFile(path);
+  const error = await captureBuild().catch(String);
+  for (const path of [".env", "scan.pdf", "_headers", ...named])
+    expect(error).toContain(`\n  public/${path} `);
+  await expect(loadBuild()).rejects.toThrow("No saved build");
+});
+
+it("serves files with their registered type, except where the site sets one itself", async () => {
+  const file = (path: string, text = path) => ({ path, bytes: Buffer.from(text) });
+  const own = `/*.ics
+  Content-Type: text/plain
+/route.gpx
+  Content-Type: text/xml`;
+  const files = withContentTypes([
+    ...["walks.ics", "route.gpx", "other.gpx", "talk.m4a"].map((path) => file(path)),
+    file("_headers", own),
+  ]);
+  for (const { path, bytes } of files) await writeFile(path, bytes);
+  const server = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "site",
+          compatibilityDate: "2026-12-01",
+          assets: { directory: process.cwd() },
+          env: { ASSETS: { type: "assets" } },
+          manifest: {
+            mainModule: "site.js",
+            modulesRoot: process.cwd(),
+            modules: {
+              "site.js": {
+                type: "esm",
+                contents: "export default { fetch: (request, env) => env.ASSETS.fetch(request) }",
+              },
+            },
+          },
+        },
+      },
+    ],
+  });
+  onTestFinished(() => server.dispose());
+  const type = async (path: string) =>
+    (await server.dispatchFetch("http://site/" + path)).headers.get("Content-Type");
+  expect(await type("walks.ics")).toBe("text/plain");
+  expect(await type("route.gpx")).toBe("text/xml");
+  expect(await type("other.gpx")).toBe("application/gpx+xml");
+  // This server knows the type by itself, and Cloudflare only knows it from the rule.
+  expect(await readFile("_headers", "utf8")).toContain("/*.m4a\n  Content-Type: audio/mp4\n");
+});
+
+it("publishes a film once the site's own code answers for it", async () => {
+  await publicFile("films/harbour.mp4");
+  const assets = { runWorkerFirst: ["/*.mp4"] };
+  const env = { ...settings.env, ASSETS: { type: "assets" } };
+  await writeFile(join(output, "worker.config.json"), JSON.stringify({ ...settings, assets, env }));
+  const { id } = await captureBuild();
+  expect(await loadBuild()).toMatchObject({ id, workerFirst: ["/*.mp4"] });
+  expect((await loadPreview()).id).toBe(id);
 });
 
 it("refuses to save a build with a missing project input", async () => {
