@@ -3,12 +3,19 @@ import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import type { Json } from "@repo/protocol";
 import { openRelease, type JobQueue, type Release } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { builtinModules, type BuiltinBindings } from "./builtin.ts";
-import { currentDeployment, hasRun, initializeReleases, markRan } from "./deployments.ts";
+import {
+  currentDeployment,
+  hasRun,
+  initializeReleases,
+  markRan,
+  markSettled,
+} from "./deployments.ts";
 import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends BuiltinBindings, WorkflowBindings {
@@ -36,6 +43,7 @@ export interface Selection {
 }
 
 export interface OpenRelease {
+  readonly id: string;
   readonly config: RuntimeConfig;
   readonly release: Release;
 }
@@ -125,7 +133,7 @@ export async function open(env: Bindings, selection: Selection = {}): Promise<Op
   // Only a finished build is kept. Another request may not wait for this one's I/O.
   const config = await readConfig(env, selection.id);
   const release = await build(env, config, selection);
-  const entry = { config, release };
+  const entry = { id: id ?? (await releaseId(config)).id, config, release };
   const releases = opened.get(env) ?? new Map<string, OpenRelease>();
   opened.set(env, releases.set(key, entry));
   return entry;
@@ -136,25 +144,55 @@ export const isInvalidRelease = Schema.is(
   Schema.TaggedStruct("InvalidRelease", { message: Schema.String }),
 );
 
+/** Removes what only earlier releases needed, now that this one is live. */
+function settle({ DB }: Bindings, { id, release }: OpenRelease) {
+  return Effect.andThen(
+    release.settle(),
+    Effect.promise(() => markSettled(DB, id)),
+  );
+}
+
+export function settleNow(env: Bindings, live: OpenRelease) {
+  const failed = (error: Error) => Effect.sync(() => console.error(error.message));
+  return Effect.runPromise(Effect.catch(settle(env, live), failed));
+}
+
+/** Runs what is due for the live release. It settles a new one without a query of its own. */
+export function tick(env: Bindings, live: OpenRelease) {
+  return Effect.runPromise(
+    live.release.tick({
+      due: sql`EXISTS (SELECT 1 FROM runtime_releases WHERE id = ${live.id} AND settled = 0)`,
+      run: settle(env, live),
+    }),
+  );
+}
+
 /** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
-export async function prepare(env: Bindings, config: RuntimeConfig, current?: RuntimeConfig) {
+export async function prepare(env: Bindings, config: RuntimeConfig, current?: OpenRelease) {
   await initializeReleases(env.DB);
   const { id, definition } = await releaseId(config);
-  if (current) await markRan(env.DB, (await releaseId(current)).id);
+  if (current) {
+    await markRan(env.DB, current.id);
+    // An abandoned release can have left rules that the live one does not have.
+    await settleNow(env, current);
+  }
   const hides = isLocal(env) || (await hasRun(env.DB, id));
   const release = await build(env, config, {});
   const change = release.prepare({
     hides,
-    live: (module) => current?.modules?.find(({ id }) => id === module)?.options,
+    live: (module) => current?.config.modules?.find(({ id }) => id === module)?.options,
   });
   // Another initializer can install the same table after this one looked.
   await Effect.runPromise(
     Effect.retry(change, { times: 1, while: (error) => !isInvalidRelease(error) }),
   );
-  await env.DB.prepare("INSERT OR IGNORE INTO runtime_releases (id,config) VALUES (?,?)")
+  // From here the minute check would remove what this release has added.
+  if (current) await markSettled(env.DB, current.id);
+  await env.DB.prepare(`INSERT INTO runtime_releases (id,config) VALUES (?,?)
+    ON CONFLICT (id) DO UPDATE SET settled=0`)
     .bind(id, definition)
     .run();
-  return { id, release };
+  return { id, config, release };
 }
 
 /**

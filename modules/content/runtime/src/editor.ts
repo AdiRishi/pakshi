@@ -35,7 +35,6 @@ import { openChange } from "./changes.js";
 import {
   draftValues,
   loadSnapshots,
-  loadStored,
   readSnapshots,
   selectSnapshots,
   shownValues,
@@ -43,6 +42,7 @@ import {
   versionOf,
   type Snapshot,
 } from "./drafts.js";
+import type { Storage } from "./storage.js";
 import { entries, isLive, revisions, schedules, type Live } from "./tables.js";
 import {
   fromStored,
@@ -121,6 +121,7 @@ function reviewedFields({ fields }: Live, schedule: Snapshot["schedule"] | undef
 
 export function openEditor(
   database: Database["Service"],
+  storage: Storage,
   jobs: Jobs["Service"],
   staff: Staff["Service"],
   media: Media["Service"] | undefined,
@@ -252,13 +253,14 @@ export function openEditor(
     fields: Fields,
     data: Values,
     replace: Replace,
+    filled: (values: Values) => Values,
   ) {
     const common = onlyLocalized(fields, false);
     if (!Object.keys(common).length) return;
     const correction = pick(data, storedNames(common));
     for (const peer of yield* peers(stored, id, locale)) {
-      const next = replace(common, peer.values, correction);
-      if (!Equal.equals(next, peer.values)) change.show(peer.locale, next, false);
+      const next = filled(replace(common, peer.values, correction));
+      if (!Equal.equals(next, filled(peer.values))) change.show(peer.locale, next, false);
     }
     const waiting = yield* run(
       db
@@ -273,9 +275,8 @@ export function openEditor(
           storedNames({ [name]: field }).every((key) => schedule.reviewed.includes(key)),
         ),
       );
-      const approved = toStored(reviewed, fromStored(reviewed, snapshot));
-      if (!Equal.equals(approved, toStored(reviewed, fromStored(reviewed, data))))
-        change.cancel(schedule.locale, snapshot);
+      const shown = (values: Values) => toStored(reviewed, fromStored(reviewed, filled(values)));
+      if (!Equal.equals(shown(snapshot), shown(data))) change.cancel(schedule.locale, snapshot);
     }
   });
 
@@ -288,7 +289,7 @@ export function openEditor(
     const { locale } = input;
     // A schedule still runs while a rollback hides its collection or its language.
     const visible = action === "due" ? {} : yield* find(collection, locale);
-    const stored = yield* loadStored(database, collection);
+    const stored = yield* storage.find(collection);
     if (!stored) return { status: "missing" };
     const id = input.id ?? crypto.randomUUID();
     const current =
@@ -339,16 +340,21 @@ export function openEditor(
     if (action === "cancel" && !current?.schedule) return { status: "missing" };
     const edits = action === "save" || action === "restore";
     if (edits || publishes || action === "schedule") {
-      const errors = validateValues(fields, values, !edits);
+      // What a schedule holds is checked below, with everything else that will be live.
+      const errors = action === "due" ? {} : validateValues(fields, values, !edits);
       if (Object.keys(errors).length) return { status: "invalid", errors };
       const unknown = yield* missing(fields, values);
       if (Object.keys(unknown).length) return { status: "invalid", errors: unknown };
     }
 
+    const running = fieldsNow(collection);
+    const defaults = toStored(running, requiredDefaults(running));
+    /** A missing value means the default, also in what an earlier release stored. */
+    const filled = (values: Values): Values => ({ ...defaults, ...values });
     // A release can hide part of a group after staff approved it, so a schedule applies it whole.
     const [data, replace] =
       action === "due"
-        ? [pick(snapshot ?? {}, storedNames(fields)), replaceWhole]
+        ? [pick(filled(snapshot ?? {}), storedNames(fields)), replaceWhole]
         : [toStored(fields, values), replaceStored];
     const [shared, translated] = [false, true].map((localized) => {
       const part = onlyLocalized(fields, localized);
@@ -383,11 +389,11 @@ export function openEditor(
       if (action === "withdraw") change.withdraw(locale, everything);
       const live = () => inherited(stored, id, current.live);
       if (publishes) {
-        const next = replace(fields, yield* live(), data);
+        const next = filled(replace(fields, yield* live(), data));
         const errors = action === "due" ? lacking(collection, next) : {};
         if (Object.keys(errors).length) return { status: "invalid", errors };
         change.publish(locale, next);
-        yield* correctPeers(change, stored, id, locale, fields, data, replace);
+        yield* correctPeers(change, stored, id, locale, fields, data, replace, filled);
       }
       if (operation.action === "schedule") {
         const { at } = operation.input;
@@ -420,7 +426,7 @@ export function openEditor(
 
   const draft = Effect.fnUntraced(function* (collection: string, id: string, locale: string) {
     const fields = yield* find(collection, locale);
-    const stored = yield* loadStored(database, collection);
+    const stored = yield* storage.find(collection);
     const found = stored && (yield* loadSnapshots(database, stored, [id], locale)).get(id);
     return found ? yield* toDraft(collection, fields, locale, found) : null;
   });

@@ -1,17 +1,52 @@
 import content from "@pakshi/content-runtime";
 import data from "@pakshi/data-runtime";
+import { defineModule } from "@pakshi/runtime";
 import type { Change, Draft, StaffConfig } from "@repo/content-contract";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { assert, beforeAll, expect, it } from "vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { assert, beforeAll, expect, it, vi } from "vitest";
 
 import Runtime, { install, SiteApi } from "../../src/index.ts";
 import { memoryQueue, siteClient } from "../client.ts";
 
+/** Fails in a way that its types do not show. */
+const broken = defineModule({
+  name: "broken",
+  options: Schema.Struct({ fails: Schema.Boolean }),
+  migrations: [],
+  make: ({ fails }) =>
+    Effect.succeed({
+      settle: () =>
+        fails
+          ? Effect.promise(() => Promise.reject(new Error("The other service hung up.")))
+          : Effect.void,
+    }),
+});
+
+/** Stops the first `settle` that finds it until a test lets it go on. */
+let held: { readonly reached: () => void; readonly until: Promise<void> } | undefined;
+const slow = defineModule({
+  name: "slow",
+  options: Schema.Struct({}),
+  migrations: [],
+  make: () =>
+    Effect.succeed({
+      settle: () =>
+        Effect.promise(async () => {
+          held?.reached();
+          await held?.until;
+        }),
+    }),
+});
+
 beforeAll(() => {
+  install(slow);
   install(content);
   install(data);
+  install(broken);
 });
 
 const title = { type: "text", required: true } as const;
@@ -31,12 +66,13 @@ const withCollections = (collections: JsonObject) => ({
 });
 
 async function launch(collections: JsonObject = calendar.collections) {
+  const jobs = memoryQueue();
   const bindings = {
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
     IMAGES: env.IMAGES,
-    JOBS: memoryQueue().queue,
+    JOBS: jobs.queue,
     RUN_ID: "walking-club",
     CONFIG: withCollections(collections),
     SITE_ORIGIN: "https://walks.example",
@@ -85,9 +121,14 @@ async function launch(collections: JsonObject = calendar.collections) {
     assert((await staff("/schema/confirm", next)).ok);
     return revision;
   }
+  /** Runs the check that happens every minute, and the jobs it sends. */
+  async function minute() {
+    await runtime.drain();
+    await jobs.deliver(runtime);
+  }
   /** Asks the Runtime as a managed host does, which keeps the deployments to itself. */
+  const { STAFF_PROJECT: _project, STAFF_ORIGIN: _origin, ...own } = bindings;
   function managed(live: string | undefined, path: string, input: JsonObject | null) {
-    const { STAFF_PROJECT: _project, STAFF_ORIGIN: _origin, ...own } = bindings;
     const request = new Request("https://staff" + path, {
       method: "POST",
       headers: { authorization: "Bearer operator" },
@@ -96,7 +137,9 @@ async function launch(collections: JsonObject = calendar.collections) {
     const host = new Runtime(createExecutionContext(), own);
     return host.managedStaff({ id: live, deployment: 1 }, request);
   }
-  return { staff, schema, offered, form, client, deploy, managed };
+  const managedMinute = (live: string) =>
+    new Runtime(createExecutionContext(), own).drain({ id: live, deployment: 1 });
+  return { staff, schema, offered, form, client, deploy, jobs, minute, managed, managedMinute };
 }
 
 it("shows the active name in Studio while retained pages keep reading the same publication", async () => {
@@ -154,24 +197,25 @@ it("rejects a release that drops a stored value and accepts a rollback to a conf
   expect(await offered()).toEqual({ ...calendar, collections: expanded });
 });
 
+const level = { type: "select", options: ["easy", "steep"] } as const;
+/** A site with walks in two languages, and with visits in its own records. */
+const site = (options: JsonObject, visits: JsonObject = {}) => ({
+  modules: [
+    {
+      id: "content",
+      runtime: "@pakshi/content-runtime",
+      options: { locales: ["en", "fr"], defaultLocale: "en", collections: { walks }, ...options },
+    },
+    {
+      id: "data",
+      runtime: "@pakshi/data-runtime",
+      options: { collections: { visits: { fields: { level, ...visits } } }, published: [] },
+    },
+  ],
+});
+
 it("checks an abandoned release again, against what staff saved since", async () => {
   const { staff, form, deploy } = await launch();
-  const level = { type: "select", options: ["easy", "steep"] } as const;
-  const languages = { locales: ["en", "fr"], defaultLocale: "en" };
-  const site = (options: JsonObject, visits: JsonObject = {}) => ({
-    modules: [
-      {
-        id: "content",
-        runtime: "@pakshi/content-runtime",
-        options: { ...languages, collections: { walks }, ...options },
-      },
-      {
-        id: "data",
-        runtime: "@pakshi/data-runtime",
-        options: { collections: { visits: { fields: { level, ...visits } } }, published: [] },
-      },
-    ],
-  });
   const fields = { title, level, path: { type: "text", localized: true } } as const;
   const live = { collections: { walks: { ...walks, fields } } };
   await deploy(site(live), 2);
@@ -209,6 +253,427 @@ it("checks an abandoned release again, against what staff saved since", async ()
     expect(await refused.text()).toContain(reason);
     expect(refused.status).toBe(400);
   }
+});
+
+/** Adds the same fields to a walk and to a visit. */
+const both = (fields: JsonObject) =>
+  site({ collections: { walks: { ...walks, fields: { title, ...fields } } } }, fields);
+
+/** Publishes a walk and saves a visit with the same values. */
+async function writeBoth({ staff, form }: Awaited<ReturnType<typeof launch>>, values: JsonObject) {
+  const input = { ...(await form()), locale: "en", data: { title: "Pier", ...values } };
+  const saved = await (await staff("/api/content/save", input)).json<Change>();
+  assert(saved.status === "saved");
+  const { id, locale, version } = saved.draft;
+  const decision = { ...(await form()), id, locale, version };
+  const visit = { collection: "visits", key: crypto.randomUUID(), values };
+  for (const change of [staff("/api/content/publish", decision), staff("/api/data/create", visit)])
+    expect(await (await change).json()).toMatchObject({ status: "saved" });
+}
+
+const note = (preset: string) => ({ type: "text", required: true, default: preset }) as const;
+
+it("writes no defaults for a release that never goes live", async () => {
+  const club = await launch();
+  await club.deploy(both({}), 2);
+  await writeBoth(club, {});
+  const kept = { type: "boolean", required: true, default: true } as const;
+  for (const abandoned of [
+    { note: note("x"), kept },
+    { note: note("y") },
+    { note: { type: "text" } as const },
+  ])
+    expect((await club.staff("/schema/prepare", both(abandoned))).status).toBe(200);
+  await club.minute();
+  const next = await club.staff("/schema/prepare", both({ other: { type: "text" } }));
+  expect([next.status, await next.text()]).toEqual([200, expect.any(String)]);
+});
+
+it("remembers a value that people wrote, even if an abandoned release has it as its default", async () => {
+  const club = await launch();
+  await club.deploy(both({}), 2);
+  await club.deploy(both({ note: { type: "text" } }), 3);
+  await writeBoth(club, { note: "new" });
+  await club.deploy(both({}), 4);
+  expect((await club.staff("/schema/prepare", both({ note: note("new") }))).status).toBe(200);
+  const other = { type: "text" } as const;
+  for (const [release, reason] of [
+    [both({ other }), "walks.note disappeared. Records with a value: 1."],
+    [
+      site({ collections: { walks: { ...walks, fields: { title, note: other } } } }, { other }),
+      "visits.note disappeared. Records with a value: 1.",
+    ],
+  ] as const)
+    expect(await (await club.staff("/schema/prepare", release)).text()).toContain(reason);
+});
+
+it("shows a new default from the start, and keeps it when a later release changes it", async () => {
+  const club = await launch();
+  await club.deploy(both({}), 2);
+  await writeBoth(club, {});
+  const shown = async (deployment: string) => {
+    const visits = await (await club.staff("/api/data/list", { collection: "visits" })).json();
+    const { items } = await club.client(deployment).contentList("walks", {});
+    return [visits, { items: items.map(({ data }) => data) }];
+  };
+  const withNote = (value: string) => [
+    { items: [expect.objectContaining({ note: value })] },
+    { items: [{ title: "Pier", note: value }] },
+  ];
+  const first = await club.deploy(both({ note: note("x") }), 3);
+  expect(await shown(first)).toMatchObject(withNote("x"));
+  // The next deployment comes before the minute check has run.
+  const second = await club.deploy(both({ note: note("y") }), 4);
+  await club.minute();
+  expect(await shown(second)).toMatchObject(withNote("x"));
+});
+
+it("finds an entry by its default title before that is stored", async () => {
+  const { staff, form, deploy } = await launch();
+  const club = (fields: JsonObject) => {
+    const walk = { type: "reference", collection: "walks" } as const;
+    const { modules } = withCollections({ walks: { ...walks, fields } });
+    const collections = { visits: { fields: { walk } } };
+    const options = { collections, published: ["walks"] };
+    return { modules: [...modules, { id: "data", runtime: "@pakshi/data-runtime", options }] };
+  };
+  await deploy(club({ level }), 2);
+  const input = { ...(await form()), locale: "en", data: { level: "easy" } };
+  const saved = await (await staff("/api/content/save", input)).json<Change>();
+  assert(saved.status === "saved");
+  const { id, locale, version } = saved.draft;
+  await staff("/api/content/publish", { ...(await form()), id, locale, version });
+  await deploy(club({ level, title: { ...title, default: "Untitled" } }), 3);
+  const search = await staff("/api/data/entries", { collection: "walks", search: "unt" });
+  expect(await search.json()).toEqual([{ id, title: "Untitled" }]);
+});
+
+const visitFields = {
+  at: { type: "text", required: true },
+  status: { type: "select", options: ["booked", "cancelled"], required: true },
+} as const;
+const bookings = (rules: JsonObject = {}) => ({
+  modules: [
+    {
+      id: "data",
+      runtime: "@pakshi/data-runtime",
+      options: {
+        collections: {
+          visits: {
+            fields: visitFields,
+            ...rules,
+          },
+        },
+        published: [],
+      },
+    },
+  ],
+});
+const oneEach = bookings({ unique: [["at"]] });
+const counted = { status: { booked: true, cancelled: false } };
+const oneBooked = bookings({ unique: [{ fields: ["at"], when: counted }] });
+
+type Send = (path: string, input: JsonObject | null) => Promise<Response>;
+
+/** Books a time, and says how that went. */
+async function book(staff: Send, at: string, status = "booked", collection = "visits") {
+  const input = { collection, key: crypto.randomUUID(), values: { at, status } };
+  const result = await (await staff("/api/data/create", input)).json<{ status: string }>();
+  return result.status;
+}
+
+/** Publishes a walk, and says how that went. */
+async function announce(send: Send, name: string) {
+  const { collections } = await (await send("/api/content/config", null)).json<StaffConfig>();
+  const shown = {
+    collection: "walks",
+    fieldsVersion: collections["walks"]?.fieldsVersion ?? "",
+    locale: "en",
+  };
+  const saving = await send("/api/content/save", { ...shown, data: { title: name } });
+  const saved = await saving.json<Change>();
+  assert(saved.status === "saved");
+  const { id, version } = saved.draft;
+  const result = await (
+    await send("/api/content/publish", { ...shown, id, version })
+  ).json<Change>();
+  if (result.status !== "invalid") return result.status;
+  expect(result.errors).toEqual({ title: "unique" });
+  return "duplicate";
+}
+
+const kinds = [
+  { kind: "records", strict: oneEach, relaxed: bookings(), write: book },
+  {
+    kind: "published entries",
+    strict: withCollections({ walks: { ...walks, fields: { title: { ...title, unique: true } } } }),
+    relaxed: withCollections({ walks }),
+    write: announce,
+  },
+];
+
+it.each(kinds)(
+  "keeps a unique rule of $kind until a release without it is live",
+  async ({ strict, relaxed, write }) => {
+    const { staff, deploy, minute } = await launch();
+    await deploy(strict, 2);
+    expect(await write(staff, "nine")).toBe("saved");
+
+    // This deployment stops after the release was prepared.
+    expect((await staff("/schema/prepare", relaxed)).status).toBe(200);
+    await minute();
+    expect(await write(staff, "nine")).toBe("duplicate");
+    expect((await staff("/schema/prepare", strict)).status).toBe(200);
+
+    await deploy(relaxed, 3);
+    await minute();
+    expect(await write(staff, "nine")).toBe("saved");
+    expect(await (await staff("/schema/prepare", strict)).text()).toContain(
+      "Combinations stored more than once: 1.",
+    );
+  },
+);
+
+it("replaces a rule whose condition changed, once the new one is live", async () => {
+  const { staff, deploy, minute } = await launch();
+  await deploy(oneEach, 2);
+  expect(await book(staff, "nine")).toBe("saved");
+  expect((await staff("/schema/prepare", oneBooked)).status).toBe(200);
+  await minute();
+  expect(await book(staff, "nine", "cancelled")).toBe("duplicate");
+  await deploy(oneBooked, 3);
+  await minute();
+  expect(await book(staff, "nine", "cancelled")).toBe("saved");
+  expect(await book(staff, "nine")).toBe("duplicate");
+});
+
+it.each(kinds)(
+  "brings a unique rule of $kind back with a rollback, and drops one that was only prepared",
+  async ({ strict, relaxed, write }) => {
+    const { staff, deploy, minute } = await launch();
+    await deploy(strict, 2);
+    await deploy(relaxed, 3);
+    await minute();
+    await deploy(strict, 4);
+    await minute();
+    expect(await write(staff, "nine")).toBe("saved");
+    expect(await write(staff, "nine")).toBe("duplicate");
+
+    await deploy(relaxed, 5);
+    await minute();
+    // The live site follows a rule that waits for its release, until another one is prepared.
+    expect((await staff("/schema/prepare", strict)).status).toBe(200);
+    expect(await write(staff, "nine")).toBe("duplicate");
+    expect((await staff("/schema/prepare", { modules: [], colour: "red" })).status).toBe(400);
+    expect((await staff("/schema/prepare", relaxed)).status).toBe(200);
+    expect(await write(staff, "nine")).toBe("saved");
+  },
+);
+
+it.each(kinds)(
+  "keeps a unique rule of $kind on a managed host until its route names a release without it",
+  async ({ strict, relaxed, write }) => {
+    const { managed, managedMinute } = await launch();
+    const prepare = async (live: string | undefined, config: JsonObject) =>
+      (await managed(live, "/schema/prepare", config)).text();
+    const first = await prepare(undefined, strict);
+    const writing = (live: string) => write((path, input) => managed(live, path, input), "nine");
+    await managedMinute(first);
+    expect(await writing(first)).toBe("saved");
+    const second = await prepare(first, relaxed);
+    await managedMinute(first);
+    expect(await writing(first)).toBe("duplicate");
+    await managedMinute(second);
+    expect(await writing(second)).toBe("saved");
+  },
+);
+
+it("publishes what staff scheduled, whatever an abandoned release would say about it", async () => {
+  const { staff, form, client, deploy, minute } = await launch();
+  const shown = (fields: JsonObject) => withCollections({ walks: { ...walks, fields } });
+  const text = { type: "text" } as const;
+  const revision = await deploy(shown({ title, level, note: text }), 2);
+  const narrower = { type: "select", options: ["easy"] } as const;
+  const abandoned = shown({ title, level: narrower, note: { ...text, required: true } });
+  expect((await staff("/schema/prepare", abandoned)).status).toBe(200);
+
+  const data = { title: "Pier", level: "steep" };
+  const input = { ...(await form()), locale: "en", data };
+  const saved = await (await staff("/api/content/save", input)).json<Change>();
+  assert(saved.status === "saved");
+  const { id, locale, version } = saved.draft;
+  const at = Date.now() + 60_000;
+  const decision = { ...(await form()), id, locale, version, at };
+  expect(await (await staff("/api/content/schedule", decision)).json()).toMatchObject({
+    status: "saved",
+  });
+  vi.setSystemTime(at);
+  await minute();
+  vi.useRealTimers();
+  expect((await client(revision).contentGet("walks", id, {}))?.data).toEqual(data);
+});
+
+it("restores a missing rule, and runs the minute's other work when it cannot", async () => {
+  const { staff, deploy, minute } = await launch();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await deploy(oneEach, 2);
+  const [rule] = (
+    await env.DB.prepare(
+      "SELECT name FROM sqlite_schema WHERE name LIKE 'data_visits:one_per%'",
+    ).all<{ name: string }>()
+  ).results;
+  assert(rule);
+  await env.DB.prepare(`DROP INDEX "${rule.name}"`).run();
+  const [first, second] = ["nine", "nine"];
+  expect([await book(staff, first), await book(staff, second)]).toEqual(["saved", "saved"]);
+  await env.DB.prepare("INSERT INTO jobs_failures VALUES (?,?,?,?,?,?,?,?)")
+    .bind("old", "data", "mail", "null", "failed", 1, "Gone", "2020-01-01T00:00:00.000Z")
+    .run();
+
+  await minute();
+  expect(log.mock.calls.join()).toContain(
+    "visits allows one record per at. Combinations stored more than once: 1.",
+  );
+  expect((await env.DB.prepare("SELECT id FROM jobs_failures").all()).results).toEqual([]);
+
+  await env.DB.prepare("DELETE FROM data_visits WHERE rowid = 1").run();
+  await minute();
+  expect(await book(staff, "nine")).toBe("duplicate");
+  log.mockRestore();
+});
+
+it("fills a default after the rule that it would break is gone", async () => {
+  const { staff, deploy, minute } = await launch();
+  const visits = (kind: JsonObject, rules: JsonObject = {}) =>
+    bookings({ fields: { at: { type: "text", required: true }, kind }, ...rules });
+  await deploy(visits({ type: "text" }, { unique: [["at", "kind"]] }), 2);
+  for (const _copy of [1, 2]) {
+    const input = { collection: "visits", key: crypto.randomUUID(), values: { at: "nine" } };
+    expect(await (await staff("/api/data/create", input)).json()).toMatchObject({
+      status: "saved",
+    });
+  }
+  await deploy(visits(note("walk")), 3);
+  await minute();
+  const { results } = await env.DB.prepare("SELECT kind FROM data_visits").all();
+  expect(results).toEqual([{ kind: "walk" }, { kind: "walk" }]);
+});
+
+/** Puts a release live whose rule was removed by another prepared one, with duplicates stored. */
+async function launchBroken(live: JsonObject, before: JsonObject, other: JsonObject) {
+  const club = await launch();
+  const { staff, deploy } = club;
+  await deploy(before, 2);
+  const revision = await (await staff("/schema/prepare", live)).text();
+  expect((await staff("/schema/prepare", other)).status).toBe(200);
+  expect([await book(staff, "nine"), await book(staff, "nine")]).toEqual(["saved", "saved"]);
+  const next = { version: "broken", deployment: 3, revision };
+  expect((await staff("/schema/begin", next)).status).toBe(200);
+  expect((await staff("/schema/confirm", next)).status).toBe(200);
+  return club;
+}
+
+it("keeps trying to restore a rule after another release was refused", async () => {
+  const { staff, minute } = await launchBroken(oneEach, bookings(), bookings());
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  expect(log.mock.calls.join()).toContain("visits allows one record per at.");
+  const refused = await staff("/schema/prepare", bookings({ unique: [["status"]] }));
+  expect(refused.status).toBe(400);
+  await env.DB.prepare("DELETE FROM data_visits WHERE rowid = 1").run();
+  await minute();
+  log.mockRestore();
+  expect(await book(staff, "nine")).toBe("duplicate");
+});
+
+it("settles one collection when another still has duplicates", async () => {
+  const two = (visits: JsonObject, walks: JsonObject) => ({
+    modules: [
+      {
+        id: "data",
+        runtime: "@pakshi/data-runtime",
+        options: {
+          collections: {
+            visits: { fields: visitFields, ...visits },
+            walks: { fields: visitFields, ...walks },
+          },
+          published: [],
+        },
+      },
+    ],
+  });
+  const rule = { unique: [["at"]] };
+  const { staff, minute } = await launchBroken(two(rule, {}), two({}, rule), two({}, rule));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  log.mockRestore();
+  const walk = () => book(staff, "nine", "booked", "walks");
+  expect([await walk(), await walk()]).toEqual(["saved", "saved"]);
+});
+
+it("restores a rule that an older release removed because it settled too late", async () => {
+  const { staff, deploy, minute } = await launch();
+  const withSlow = (rules: JsonObject = {}) => ({
+    modules: [{ id: "slow", runtime: "@example/slow", options: {} }, ...bookings(rules).modules],
+  });
+  const waiting = Promise.withResolvers<void>();
+  const reached = Promise.withResolvers<void>();
+  held = { reached: reached.resolve, until: waiting.promise };
+  const { promise: started } = reached;
+  await deploy(withSlow(), 2);
+  const late = minute();
+  await started;
+  held = undefined;
+  await deploy(withSlow({ unique: [["at"]] }), 3);
+  await minute();
+  waiting.resolve();
+  await late;
+  await minute();
+  expect([await book(staff, "nine"), await book(staff, "nine")]).toEqual(["saved", "duplicate"]);
+});
+
+it("settles a release while the queue is out of reach", async () => {
+  const { staff, deploy, jobs, minute } = await launch();
+  await deploy(oneEach, 2);
+  expect(await book(staff, "nine")).toBe("saved");
+  await deploy(bookings(), 3);
+  await env.DB.prepare("INSERT INTO jobs_saved VALUES (?,?,?,?,?,?,?)")
+    .bind("due", "data", "mail", "null", "2020-01-01T00:00:00.000Z", "first", "2020")
+    .run();
+  jobs.queue.sendBatch = () => Promise.reject(new Error("The queue is down."));
+  await expect(minute()).rejects.toThrow("The queue is down.");
+  expect(await book(staff, "nine")).toBe("saved");
+});
+
+it("runs the minute check and prepares the next release when a module breaks", async () => {
+  const { staff, deploy, minute } = await launch();
+  const withBroken = (fails: boolean) => ({
+    modules: [{ id: "broken", runtime: "@example/broken", options: { fails } }],
+  });
+  await deploy(withBroken(true), 2);
+  await env.DB.prepare("INSERT INTO jobs_failures VALUES (?,?,?,?,?,?,?,?)")
+    .bind("old", "broken", "mail", "null", "failed", 1, "Gone", "2020-01-01T00:00:00.000Z")
+    .run();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  expect(log.mock.calls.join()).toContain("broken: The other service hung up.");
+  expect((await env.DB.prepare("SELECT id FROM jobs_failures").all()).results).toEqual([]);
+  expect((await staff("/schema/prepare", withBroken(false))).status).toBe(200);
+  log.mockRestore();
+});
+
+it("asks the database one thing in a minute without work", async () => {
+  const { deploy, minute } = await launch();
+  await deploy(oneEach, 2);
+  await minute();
+  const prepared = vi.spyOn(env.DB, "prepare");
+  await minute();
+  const queries = prepared.mock.calls.map(([query]) => query);
+  prepared.mockRestore();
+  expect(queries.filter((query) => query.includes("settled"))).toHaveLength(1);
+  expect(
+    queries.filter((query) => query.includes("jobs_") || query.includes("settled")),
+  ).toHaveLength(1);
 });
 
 it("lets a managed host return to a release that ran, but not to one it only prepared", async () => {

@@ -34,6 +34,7 @@ import type { Bucket } from "./host.ts";
 import {
   loadModules,
   prepareModules,
+  settleModules,
   type PreparedRelease,
   type LoadedModules,
   type ModuleEntry,
@@ -144,6 +145,8 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
         visit,
       ),
     prepare: (release: PreparedRelease) => prepareModules(db, modules, release),
+    /** Removes what only earlier releases needed. Call it for the live release. */
+    settle: () => settleModules(modules),
     /** Runs what is due and picks up any schedule this release adds, changes or removes. */
     tick: jobs.tick,
     invoke: (call: ModuleCall, visit: Visit): Effect.Effect<Json, Error> =>

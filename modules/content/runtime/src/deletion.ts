@@ -1,5 +1,5 @@
 import type { Database } from "@pakshi/runtime";
-import { fieldOfKey, invalid } from "@repo/collections";
+import { invalid } from "@repo/collections";
 import type { ContentOptions, Decision, Deletion, SiteDeletion } from "@repo/content-contract";
 import { titleField } from "@repo/fields";
 import { and, eq, exists, inArray, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -7,19 +7,9 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { loadStored } from "./drafts.js";
 import type { Editor } from "./editor.js";
-import {
-  entries,
-  images,
-  isLive,
-  openStored,
-  previews,
-  revisions,
-  schedules,
-  storedFields,
-  translations,
-} from "./tables.js";
+import type { Storage } from "./storage.js";
+import { entries, images, isLive, previews, revisions, schedules, translations } from "./tables.js";
 
 /** How many of the entries that stand in the way are named. */
 const mostNamed = 10;
@@ -27,28 +17,23 @@ const mostNamed = 10;
 /** Removes an entry for good, but only once nothing on the site needs it. */
 export function openDeletion(
   { db, run, batch }: Database["Service"],
+  storage: Storage,
   editor: Editor,
   { collections, defaultLocale }: ContentOptions,
 ) {
-  const database = { db, run, batch };
-
   /**
    * Finds the other entries that point at this one from a draft, a scheduled revision or a live
    * page. It also reads fields that the live release hides, because a later one can show them.
    */
   const referring = Effect.fnUntraced(function* (collection: string, id: string) {
-    const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
     const paths: { collection: string; path: string }[] = [];
     const live: SQL[] = [];
-    for (const [owner, rows] of known) {
-      const pointers = rows.filter(
-        ({ definition }) => definition.type === "reference" && definition.collection === collection,
-      );
-      const names = pointers.map(({ key, definition }) => fieldOfKey(key, definition));
+    for (const { collection: owner, fields, table, columns, links } of yield* storage.all) {
+      const names = Object.keys(fields).filter((name) => {
+        const field = fields[name];
+        return field?.type === "reference" && field.collection === collection;
+      });
       paths.push(...names.map((name) => ({ collection: owner, path: `$."${name}"` })));
-      const stored = names.length ? openStored(owner, rows) : undefined;
-      if (!stored) continue;
-      const { table, columns, links } = stored;
       const showing = (condition: SQL) =>
         sql`${entries.id} IN ${db.select({ id: table._entry }).from(table).where(condition)}`;
       for (const name of names) {
@@ -118,7 +103,7 @@ export function openDeletion(
     const draft = yield* editor.draft(collection, id, locale);
     if (!current || !draft) return { status: "missing" };
     if (draft.version !== version) return { status: "conflict" };
-    const stored = yield* loadStored(database, collection);
+    const stored = yield* storage.find(collection);
     if (!stored) return yield* invalid(`Unknown collection "${collection}".`);
     const { table } = stored;
 

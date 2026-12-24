@@ -59,6 +59,12 @@ export interface ModuleHandlers<Permission extends string = string> {
     readonly hides: boolean;
     readonly live: JsonObject | undefined;
   }) => Effect.Effect<Effect.Effect<void, Error>, Error>;
+  /**
+   * Does what has to wait until this release is live, such as removing an index that only an
+   * earlier one needed. It runs within a minute after the switch and again before the next
+   * release is prepared. After a failure it runs every minute, so it must be able to start over.
+   */
+  readonly settle?: () => Effect.Effect<void, Error>;
 }
 
 type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Identifier<

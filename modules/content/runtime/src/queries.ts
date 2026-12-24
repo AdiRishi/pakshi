@@ -2,6 +2,7 @@ import type { Database } from "@pakshi/runtime";
 import {
   filterBy,
   invalid,
+  orDefault,
   ordering,
   readLinks,
   readPage,
@@ -265,8 +266,10 @@ export function openQueries(
     titles: Effect.fnUntraced(function* (collection, choice) {
       const target = yield* find(collection);
       const { table, columns, fields } = target;
-      const named = columns.get(titleField(fields) ?? "")?.column;
-      const title = named ? sql<string>`coalesce(${named}, '')` : sql<string>`''`;
+      const named = columns.get(titleField(fields) ?? "");
+      const title = named
+        ? sql<string>`coalesce(${orDefault(named.column, named.fallback)}, '')`
+        : sql<string>`''`;
       const chosen =
         "ids" in choice
           ? sql`${table._entry} IN ${valuesOf(choice.ids)}`

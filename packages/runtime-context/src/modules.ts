@@ -6,6 +6,7 @@ import {
   tablePrefix,
 } from "@pakshi/runtime";
 import { settingPrefix, type JsonObject } from "@repo/protocol";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
@@ -169,4 +170,26 @@ export const prepareModules = Effect.fnUntraced(function* (
   const queries = yield* fileQueries(d1, modules);
   for (const change of changes) yield* change;
   yield* Effect.promise(() => d1.batch(queries));
+});
+
+function reasonOf(cause: Cause.Cause<Error>) {
+  const error = Cause.squash(cause);
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Lets each module remove what this release does not need. One failure does not stop the others. */
+export const settleModules = Effect.fnUntraced(function* (modules: LoadedModules) {
+  const problems: string[] = [];
+  for (const [name, { handlers }] of modules)
+    if (handlers.settle)
+      // A module can also fail in ways that its types don't show.
+      yield* Effect.suspend(handlers.settle).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => problems.push(`${name}: ${reasonOf(cause)}`)),
+        ),
+      );
+  if (problems.length)
+    return yield* Effect.fail(
+      new Error(`The live release does not follow all its rules yet. ${problems.join(" ")}`),
+    );
 });

@@ -5,16 +5,8 @@ import type { Fields, Values } from "@repo/fields";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
-import {
-  entries,
-  isLive,
-  openStored,
-  revisions,
-  schedules,
-  storedFields,
-  translations,
-  type Live,
-} from "./tables.js";
+import type { Storage } from "./storage.js";
+import { entries, isLive, revisions, schedules, translations, type Live } from "./tables.js";
 import {
   digest,
   fieldsVersion,
@@ -56,17 +48,6 @@ export const versionOf = Effect.fnUntraced(function* (
   fields: Fields,
 ) {
   return yield* digest(JSON.stringify([entry.version, locale, yield* fieldsVersion(fields)]));
-});
-
-/** Loads the collection with every field it has stored, or nothing if it has stored none. */
-export const loadStored = Effect.fnUntraced(function* (
-  { db, run }: Database["Service"],
-  collection: string,
-) {
-  const stored = yield* run(
-    db.select().from(storedFields).where(eq(storedFields.collection, collection)),
-  );
-  return openStored(collection, stored);
 });
 
 /** Selects everything about some entries in one language. Each table is read on its own. */
@@ -182,7 +163,7 @@ export const toDraft = Effect.fnUntraced(function* (
       id,
       locale,
       revision: live.revision,
-      data: fromStored(fields, live.values),
+      data: { ...requiredDefaults(fields), ...fromStored(fields, live.values) },
     },
   };
 });
@@ -193,12 +174,13 @@ export const toDraft = Effect.fnUntraced(function* (
  */
 export const listDrafts = Effect.fnUntraced(function* (
   database: Database["Service"],
+  storage: Storage,
   collection: string,
   fields: Fields,
   { locale, q = "", limit = 25, cursor }: DraftQuery,
 ): Effect.fn.Return<DraftPage, Error> {
   const { db } = database;
-  const stored = yield* loadStored(database, collection);
+  const stored = yield* storage.find(collection);
   if (!stored) return { items: [], nextCursor: null };
   const search = q.trim();
   const order = [
