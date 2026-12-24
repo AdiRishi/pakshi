@@ -845,6 +845,7 @@ export const fr: typeof en = {
         "Le prestataire de paiement doit encore confirmer un remboursement de {{amount}}. Si l'attente se prolonge, vérifiez le paiement auprès de lui.",
       sentBack:
         "Le remboursement est passé, mais la banque du client a renvoyé l'argent. Remboursez-le à nouveau ou payez-le autrement. Ce qu'un remboursement intégral a déjà annulé reste annulé.",
+      returned: "Les articles retournés ont coûté {{amount}} après réductions, taxe comprise.",
       uncertain: "Le remboursement a peut-être abouti. Vérifiez son état avant de réessayer.",
       problem: {
         invalid: "Le prestataire de paiement n'accepte pas ce montant. Vérifiez-le et réessayez.",
@@ -1016,6 +1017,8 @@ export const fr: typeof en = {
       resourceHelp:
         "Utilisez le nom exact que lui donne votre site. En cas de doute, demandez à votre développeur.",
       resourceRequired: "Indiquez ce que cela débloque.",
+      taxClass: "Taxe",
+      taxClassHelp: "Définissez le taux de chaque région dans Régions et livraison.",
       active: "Afficher dans la boutique",
       hidden: "Masquée",
       unlocks: "Débloque {{resource}}",
@@ -1106,13 +1109,19 @@ export const fr: typeof en = {
       country: "Pays",
       countryHelp: "Les commandes à livrer doivent avoir une adresse dans ce pays.",
       countryRequired: "Choisissez un pays.",
-      rate: "Taux de taxe",
-      rateHelp: "Saisissez 0 si vous n'appliquez pas de taxe.",
+      rates: "Taux de taxe",
+      ratesHelp:
+        "Ajoutez un taux pour chaque type de produit, par exemple Standard et Zéro. Choisissez-en un pour chaque variante. Saisissez 0 si vous n'appliquez pas de taxe.",
+      class: "Nom",
+      classRequired: "Saisissez un nom que vous n'avez pas encore utilisé.",
+      rate: "Taux",
+      addRate: "Ajouter un taux",
+      removeRate: "Retirer {{name}}",
       rateRequired: "Saisissez un taux entre 0 et 100.",
       mode: "Application de la taxe",
       inclusive: "Comprise dans les prix",
       exclusive: "Ajoutée au paiement",
-      shipping: "Taxer les frais de livraison",
+      shipping: "Taxer les frais de livraison comme les articles livrés",
     },
     shipping: {
       title: "Retrait et livraison",

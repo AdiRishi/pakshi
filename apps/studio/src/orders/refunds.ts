@@ -35,3 +35,9 @@ export function saleTotals(sale: Receipt) {
     full,
   };
 }
+
+/** What the buyer paid for the goods that came back, until staff have refunded it. */
+export function returnedDue(sale: Receipt & Partial<Pick<StaffOrder, "returnedValue">>) {
+  const { refunded, refundable } = saleTotals(sale);
+  return Math.min(Math.max((sale.returnedValue ?? 0) - refunded, 0), refundable);
+}

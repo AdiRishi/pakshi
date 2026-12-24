@@ -9,6 +9,12 @@ const line = (variantId: string, kind: OrderLine["kind"], quantity: number): Ord
   quantity,
   title: variantId,
   unitPrice: 800,
+  discount: 0,
+  discountLabel: null,
+  promotion: 0,
+  rateBps: 0,
+  tax: 0,
+  total: 800 * quantity,
 });
 
 const order = (status: OrderStatus) => ({
@@ -21,6 +27,7 @@ const order = (status: OrderStatus) => ({
     subtotal: 4000,
     discount: 0,
     shipping: 0,
+    shippingTax: 0,
     tax: 0,
     taxMode: "inclusive" as const,
     giftCard: 0,

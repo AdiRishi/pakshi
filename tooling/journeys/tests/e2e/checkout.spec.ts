@@ -105,7 +105,7 @@ test("a guest keeps gift credit at sign-in and a staff refund reaches the linked
   await page.goto(new URL("/en/basket", run.site).href);
   await expect(page.getByText("Gift card added")).toBeVisible();
   await page.getByRole("button", { name: "Review order" }).click();
-  await expect(page.getByText("Includes £1.80 VAT")).toBeVisible();
+  await expect(page.getByText("Includes £1.20 VAT")).toBeVisible();
   await page.getByRole("button", { name: "Pay £5.80" }).click();
   await page.getByRole("button", { name: "Simulate payment" }).click();
   await expect(page.getByRole("heading", { name: "What you ordered" })).toBeVisible();

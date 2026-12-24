@@ -11,7 +11,7 @@ import { toasts } from "../components/toasts.tsx";
 import { UnitField } from "../components/unit-field.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney, moneyInput, parseMoney } from "../money.ts";
-import { saleTotals, type Sale } from "./refunds.ts";
+import { returnedDue, saleTotals, type Sale } from "./refunds.ts";
 import { beforeHandover } from "./workflow.ts";
 
 interface RefundDialogProps {
@@ -26,7 +26,8 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   const { checkoutId, currency, balance } = sale;
   const { refundable, giftCard, giftReturned } = saleTotals(sale);
   const [reviewedKey] = useState(balance?.nextKey);
-  const [value, setValue] = useState(() => moneyInput(refundable, currency));
+  const returned = returnedDue(sale);
+  const [value, setValue] = useState(() => moneyInput(returned || refundable, currency));
   const [checked, setChecked] = useState(false);
   const money = (minor: number) => formatMoney(minor, currency, locale);
   const zeroDue = sale.amount === 0;
@@ -118,6 +119,11 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
           onChange={({ target }) => setValue(target.value)}
           error={checked ? problem : undefined}
         />
+      )}
+      {returned > 0 && (
+        <p className="text-muted text-pretty">
+          {t("orders.refund.returned", { amount: money(returned) })}
+        </p>
       )}
       {giftCard > giftReturned && (
         <p className="text-muted text-pretty">

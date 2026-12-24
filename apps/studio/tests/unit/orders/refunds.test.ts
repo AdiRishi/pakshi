@@ -1,7 +1,7 @@
 import type { RefundHistory } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { saleTotals } from "../../../src/orders/refunds.ts";
+import { returnedDue, saleTotals } from "../../../src/orders/refunds.ts";
 
 const balance: RefundHistory = {
   applying: false,
@@ -124,4 +124,13 @@ it("shows gift credit as returning only after a zero-due reversal and as returne
     giftPending: false,
     giftReturned: 1300,
   });
+});
+
+it("suggests what the returned goods cost, less what staff already refunded", () => {
+  const order = { amount: 1000, giftCard: 0, returnedValue: 600 };
+  expect(returnedDue({ ...order, balance })).toBe(600);
+  expect(returnedDue({ ...order, balance: { ...balance, refunded: 250 } })).toBe(350);
+  expect(returnedDue({ ...order, balance: { ...balance, refunded: 700 } })).toBe(0);
+  // A gift card paid the rest, so the provider can only return what it charged.
+  expect(returnedDue({ ...order, amount: 200, giftCard: 800, balance })).toBe(200);
 });
