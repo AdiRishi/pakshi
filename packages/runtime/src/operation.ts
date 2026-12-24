@@ -57,7 +57,10 @@ export type RequestHandler = (
   request: Request,
 ) => Effect.Effect<Response, Error, InvocationServices>;
 
-/** A staff request that is not JSON, such as an upload or a download. */
+/**
+ * A staff request that is not JSON, such as an upload or a download. The Runtime sandboxes the
+ * response, so a page it returns cannot run scripts or send forms.
+ */
 export interface StaffRequest<Permission extends string = string> {
   readonly permission: Allowed<Permission>;
   readonly run: RequestHandler;

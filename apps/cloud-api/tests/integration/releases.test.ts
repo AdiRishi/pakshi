@@ -172,6 +172,7 @@ function namespace(environment: string, pending = new Set<string>()) {
             cookie: request.headers.get("Cookie"),
             staff: request.headers.get("X-Pakshi-Staff"),
             permissions: request.headers.get("X-Pakshi-Permissions"),
+            headers: Object.fromEntries(request.headers),
           });
         },
         async managedJob() {
@@ -872,6 +873,33 @@ it("passes a module's raw requests on with only the member's own grants", async 
     403,
   );
   expect((await send(new Request(staffBase + path, { ...upload, headers }))).status).toBe(200);
+});
+
+it("gives a module the headers of a raw request, but none that carry authority", async () => {
+  const { reader } = await inviteEditor();
+  const headers = {
+    ...reader.headers,
+    Range: "bytes=0-99",
+    "If-None-Match": '"v1"',
+    "X-Upload-Offset": "4096",
+    Origin: new URL(staffBase).origin,
+    "Sec-Fetch-Site": "same-origin",
+    "X-Pakshi-Owner": "1",
+    "X-Pakshi-Release": "forged",
+  };
+  const sent = { method: "POST", headers, body: Uint8Array.of(1) };
+  const response = await send(new Request(staffBase + "api/maps/tiles", sent));
+  const { headers: received } = await response.json<{ headers: Record<string, string> }>();
+  expect(received).toMatchObject({
+    range: "bytes=0-99",
+    "if-none-match": '"v1"',
+    "x-upload-offset": "4096",
+    authorization: "Bearer runtime-credential",
+    "x-pakshi-staff": reader.session.id,
+  });
+  // The Runtime takes a browser's headers as a sign that the operator did not send the request.
+  for (const name of ["cookie", "origin", "sec-fetch-site", "x-pakshi-owner", "x-pakshi-release"])
+    expect(received).not.toHaveProperty(name);
 });
 
 it("serves Studio under the staff prefix and stops serving expired previews", async () => {

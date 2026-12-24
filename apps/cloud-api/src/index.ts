@@ -121,6 +121,18 @@ function workflowPublisher(env: Bindings, target: Project): WorkflowPublisher {
   };
 }
 
+/**
+ * What a module may see of a raw request. The Runtime also rejects its own credential on a
+ * request that names a browser's origin, and this Worker has already checked that.
+ */
+function moduleHeaders(request: Request) {
+  const headers = new Headers(request.headers);
+  for (const name of request.headers.keys())
+    if (/^(?:cookie|authorization|origin|sec-fetch-.*|x-pakshi-.*)$/u.test(name))
+      headers.delete(name);
+  return headers;
+}
+
 async function proxyStaff(
   request: Request,
   env: Bindings,
@@ -136,7 +148,8 @@ async function proxyStaff(
   const url = new URL("https://staff");
   url.pathname = pathname;
   url.search = search;
-  const headers = staffHeaders(env, target);
+  const headers = isModuleOperation(request) ? moduleHeaders(request) : new Headers();
+  for (const [name, value] of staffHeaders(env, target)) headers.set(name, value);
   if (session) {
     const grants = requestGrants(request, session.permissions);
     if (!grants.length) return forbidden();
@@ -150,8 +163,6 @@ async function proxyStaff(
     if (!type) return new Response("Expected a multipart upload", { status: 415 });
     headers.set("Content-Type", type);
   }
-  const type = request.headers.get("Content-Type");
-  if (type && isModuleOperation(request)) headers.set("Content-Type", type);
   const { route } = await release(env.RELEASES, target);
   if (route?.workflows) headers.set("X-Pakshi-Workflow-Deployment", String(route.deployment));
   else if (pathname === "/workflows" || pathname.startsWith("/workflows/")) return notFound();

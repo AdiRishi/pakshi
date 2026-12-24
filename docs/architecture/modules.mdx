@@ -144,7 +144,7 @@ A module that needs another module's service lists it in `needs`. The other modu
 subscriptions needs Access. Add the access module to modules in pakshi.config.ts.
 ```
 
-A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. Neither the Runtime nor Studio keeps a list of modules.
+A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. Neither the Runtime nor Studio keeps a list of modules.
 
 ## How the SDK gets its types
 

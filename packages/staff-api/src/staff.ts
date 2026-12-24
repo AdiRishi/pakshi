@@ -131,6 +131,15 @@ async function authenticate(
   };
 }
 
+/** A page on this origin could use the member's session, so a module's response never runs scripts. */
+function sandboxed(response: Response) {
+  const copy = new Response(response.body, response);
+  // Browsers enforce every policy, so this one adds to the handler's own.
+  copy.headers.append("Content-Security-Policy", "sandbox");
+  copy.headers.set("X-Content-Type-Options", "nosniff");
+  return copy;
+}
+
 /** `/api/<module>/<operation>`. An operation is a POST with JSON in and out. */
 const callModule = Effect.fnUntraced(function* (
   request: Request,
@@ -151,7 +160,7 @@ const callModule = Effect.fnUntraced(function* (
         operation.run(yield* decodeInput(yield* Effect.promise(() => request.text()))),
         (output) => Response.json(output),
       )
-    : operation.raw(request);
+    : Effect.map(operation.raw(request), sandboxed);
   const { id, email, owner } = staff;
   return yield* Effect.match(run(work, { id, email, owner }), {
     onSuccess: (response) => response,
@@ -245,7 +254,7 @@ const route = Effect.fnUntraced(function* (
 
 export async function handleStaff(request: Request, env: StaffBindings, services: StaffServices) {
   const access = await authenticate(request, env, services);
-  const response =
+  const answer =
     access instanceof Response
       ? access
       : await Effect.runPromise(
@@ -254,6 +263,8 @@ export async function handleStaff(request: Request, env: StaffBindings, services
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),
         );
+  // The headers of a redirect or a fetched response cannot change.
+  const response = new Response(answer.body, answer);
   if (!response.headers.has("Cache-Control")) response.headers.set("Cache-Control", "no-store");
   return response;
 }

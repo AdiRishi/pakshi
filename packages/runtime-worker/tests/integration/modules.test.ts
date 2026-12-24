@@ -8,6 +8,7 @@ import {
   operation,
   Site,
   staffOperation,
+  staffRequest,
   type Json,
 } from "@pakshi/runtime";
 import type { SiteCall } from "@repo/protocol";
@@ -57,6 +58,23 @@ const booking = defineModule({
             run(db.all(sql`DELETE FROM booking_seats WHERE guest = ${guest} RETURNING guest`)).pipe(
               Effect.map((rows) => ({ cancelled: rows.length === 1 })),
             ),
+        }),
+      },
+      staffHttp: {
+        ticket: staffRequest({
+          permission: "manage",
+          run: (request) => {
+            const guest = new URL(request.url).searchParams.get("guest");
+            const headers = {
+              "Content-Type": "text/html",
+              "Content-Security-Policy": "default-src 'none'",
+            };
+            return Effect.succeed(new Response(`<h1>${guest}</h1>`, { headers }));
+          },
+        }),
+        map: staffRequest({
+          permission: "manage",
+          run: () => Effect.succeed(Response.redirect("https://maps.example/harbour")),
         }),
       },
       webhooks: {
@@ -164,6 +182,27 @@ it("lets staff run a module's operation only with the permission it declares", a
   expect((await staff("/api/booking/reserve", cancel)).status).toBe(404);
   const visitor = new Request("https://staff.example/api/booking/cancel", { method: "POST" });
   expect((await runtime.fetch(visitor)).status).toBe(401);
+});
+
+it("never lets a page from a module run scripts with the staff session", async () => {
+  const { staff } = await start(false);
+  const page = await staff("/api/booking/ticket?guest=<script>alert(1)</script>");
+  expect(await page.text()).toContain("<script>");
+  expect(page.headers.get("Content-Security-Policy")).toBe("default-src 'none', sandbox");
+  expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+it("returns a response whose headers the module could not change, such as a redirect", async () => {
+  const { runtime } = await start(false);
+  const response = await runtime.fetch(
+    new Request("https://staff.example/api/booking/map", {
+      headers: { Authorization: "Bearer private" },
+      redirect: "manual",
+    }),
+  );
+  expect(response.status).toBe(302);
+  expect(response.headers.get("Location")).toBe("https://maps.example/harbour");
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
 });
 
 it("keeps each site build on the options of its own release", async () => {
