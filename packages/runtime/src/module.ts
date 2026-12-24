@@ -116,7 +116,10 @@ interface ModuleDefinition<
   /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
   readonly provides?: Offers;
   readonly permissions?: Readonly<Record<Permission, PermissionDefinition<NoInfer<Permission>>>>;
-  /** The first entry is migration 1. Append new ones and never edit an installed one. */
+  /**
+   * The first entry is migration 1. Append new ones and never edit an installed one. A backup
+   * leaves out a table whose name starts with `<module>_private_`, such as one for sessions.
+   */
   readonly migrations?: readonly (readonly [string, ...string[]])[];
   /**
    * SQL that selects the key in `Files` of each file the module's rows need, such as

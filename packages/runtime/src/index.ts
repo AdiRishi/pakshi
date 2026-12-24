@@ -38,6 +38,7 @@ export {
 } from "./module.js";
 export {
   operation,
+  personInStudio,
   staffOperation,
   staffRequest,
   type Operation,

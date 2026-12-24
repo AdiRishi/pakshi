@@ -66,3 +66,27 @@ it("refuses an edited or missing migration before another module changes", async
     await env.DB.prepare("SELECT 1 FROM sqlite_schema WHERE name='reports'").first(),
   ).toBeNull();
 });
+
+it("makes private tables again in a database restored from a backup, and keeps live ones", async () => {
+  const migrations = [
+    [
+      "CREATE TABLE bookings_records (id TEXT PRIMARY KEY) STRICT",
+      "CREATE TABLE bookings_private_links (id TEXT PRIMARY KEY) STRICT",
+    ],
+    ["ALTER TABLE bookings_private_links ADD COLUMN token TEXT"],
+  ] as const;
+  const bookings = { module: "bookings", migrations };
+  const links = () => env.DB.prepare("SELECT id, token FROM bookings_private_links").all();
+  await install(bookings);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO bookings_records VALUES ('walk-1')"),
+    env.DB.prepare("INSERT INTO bookings_private_links VALUES ('walk-1', 'hash')"),
+  ]);
+  await install(bookings);
+  expect((await links()).results).toEqual([{ id: "walk-1", token: "hash" }]);
+
+  await env.DB.prepare("DROP TABLE bookings_private_links").run();
+  await Promise.all([install(bookings), install(bookings)]);
+  expect((await links()).results).toEqual([]);
+  expect(await env.DB.prepare("SELECT id FROM bookings_records").first("id")).toBe("walk-1");
+});

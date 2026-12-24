@@ -33,8 +33,9 @@ const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
 const unported = new Set(["commerce", "orders"]);
 
+/** The module a table belongs to, unless the module keeps the table out of backups. */
 function owner(table: string) {
-  return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
+  return /^([a-z][a-z0-9]*)_(?!private_)[a-z0-9_]+$/u.exec(table)?.[1];
 }
 
 /** Also true for the Runtime's own tables, and for a module that a rollback has removed. */

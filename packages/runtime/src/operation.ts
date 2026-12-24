@@ -2,8 +2,8 @@ import type { Json } from "@repo/protocol";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { decodeInput } from "./input.js";
-import type { InvocationServices } from "./invocation.js";
+import { decodeInput, InvalidInput } from "./input.js";
+import { Caller, type InvocationServices } from "./invocation.js";
 
 export interface Operation<Input extends Json = never, Output extends Json = Json> {
   readonly run: (input: Json) => Effect.Effect<Output, Error, InvocationServices>;
@@ -27,6 +27,19 @@ export function operation<Input, Sent extends Json, Output, Returned extends Jso
     run: (value) => decode(value).pipe(Effect.flatMap(run), Effect.flatMap(encode)),
   };
 }
+
+/**
+ * The member of staff who makes this call in person. A deployment token also has every
+ * permission, but nobody can say who used it. Use this where a person must answer for the change.
+ */
+export const personInStudio = Effect.gen(function* () {
+  const { staff } = yield* Caller;
+  if (!staff || /^operator(?::|$)/u.test(staff.id))
+    return yield* new InvalidInput({
+      message: "Sign in to Studio to do this. A deployment token cannot.",
+    });
+  return staff;
+});
 
 /** One permission, or several of which a member needs any one. `null` allows every member. */
 export type Allowed<Permission extends string> = Permission | readonly Permission[] | null;
