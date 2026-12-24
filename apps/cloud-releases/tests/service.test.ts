@@ -30,6 +30,7 @@ async function service(
     project: "walks",
     internalName: "cloud-1a2b3c-walks",
     release,
+    destroy: unused,
     operations: {
       inspect,
       addresses: unused,
@@ -160,7 +161,7 @@ await test("a command that hangs keeps the container awake no longer than its cu
   const customer = new AbortController();
   const { signal } = customer;
   await fetch(url + "inspection", { signal });
-  assert.deepEqual(await state(), { busy: true, deployment: null });
+  assert.deepEqual(await state(), { busy: true, deployment: null, deletion: null });
   customer.abort();
   while (JSON.stringify(await state()).includes("true")) await sleep(5);
 });
@@ -172,7 +173,7 @@ await test("a deployment goes on when the customer's connection is lost, and say
     await opened;
     throw new Error("Set PAKSHI_FORMS_DUTY_EMAIL to an email address.");
   });
-  assert.deepEqual(await state(), { busy: false, deployment: null });
+  assert.deepEqual(await state(), { busy: false, deployment: null, deletion: null });
   const customer = new AbortController();
   await send(page("first"), customer.signal);
   customer.abort();

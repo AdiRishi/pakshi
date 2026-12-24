@@ -11,7 +11,7 @@ import { InvalidRequest } from "./protocol.ts";
 
 export type Operations = ReturnType<typeof projectOperations>;
 
-async function read<S extends z.ZodType>(request: IncomingMessage, schema: S) {
+export async function read<S extends z.ZodType>(request: IncomingMessage, schema: S) {
   const input = schema.safeParse(await json(request).catch(() => null));
   if (!input.success) throw new InvalidRequest("Update @pakshi/cli. This request is not valid.");
   return input.data;

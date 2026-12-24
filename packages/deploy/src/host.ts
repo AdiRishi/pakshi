@@ -52,6 +52,8 @@ export interface Host {
   readonly staffToken?: Redacted.Redacted<string>;
   /** Returns undefined if the site has no deployment database and `create` is false. */
   openDatabase(create: boolean): Promise<Query | undefined>;
+  /** Deletes the deployment database. */
+  deleteDatabase(): Promise<void>;
   /** Reads and writes the site's own data. */
   query(databaseId: string): Query;
   readObject(key: string): Promise<Uint8Array>;

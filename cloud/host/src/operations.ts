@@ -14,7 +14,9 @@ export function projectOperations(cloud: Installation, project: string) {
   const storage = async () => {
     found ??= host.findStorage();
     try {
-      return { ...auth, ...(await found) };
+      const existing = await found;
+      if (!existing) throw new Error("Deploy the project first.");
+      return { ...auth, ...existing };
     } catch (error) {
       found = undefined;
       throw error;

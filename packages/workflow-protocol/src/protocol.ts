@@ -79,11 +79,13 @@ export class MissingWorkflowBinding extends Error {}
 
 export { workflowInstanceId } from "./identity.ts";
 
+export const workflowCodePrefix = (environment: string) => `workflows/${environment}/`;
+
 export function workflowCodeKey({
   environment,
   revision,
 }: Pick<WorkflowRun, "environment" | "revision">) {
-  return `workflows/${environment}/${revision}.mjs`;
+  return `${workflowCodePrefix(environment)}${revision}.mjs`;
 }
 
 export interface WorkflowProgress {

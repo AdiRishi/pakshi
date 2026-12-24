@@ -11,6 +11,9 @@ const readDatabases = Schema.decodeUnknownSync(Schema.Array(database));
 const readResults = Schema.decodeUnknownSync(
   Schema.NonEmptyArray(Schema.Struct({ results: Schema.Array(Schema.Json) })),
 );
+const readObjects = Schema.decodeUnknownSync(
+  Schema.NullOr(Schema.Array(Schema.Struct({ key: Schema.NonEmptyString }))),
+);
 const existingDatabase = 7502;
 
 /** What Cloudflare calls the database and the bucket that hold a site's data. */
@@ -82,8 +85,7 @@ export function siteDatabases(auth: CloudflareAuth, site: string) {
     async findStorage() {
       const names = storageNames(site);
       const found = await findDatabase(names.database);
-      if (!found) throw new Error(`There is no database for ${site}. Deploy it first.`);
-      return { databaseId: found.uuid, filesBucketName: names.files };
+      return found && { databaseId: found.uuid, filesBucketName: names.files };
     },
     async openDatabase(create: boolean) {
       const found = (await findDatabase()) ?? (create ? await createDatabase() : undefined);
@@ -119,6 +121,19 @@ export function bucketObjects({ accountId, token }: CloudflareAuth, bucket: stri
         method: "PUT",
         body: new Blob([Buffer.from(bytes)]),
       });
+    },
+    /** Deletes every object whose key starts with this. */
+    async deleteObjects(prefix: string) {
+      const page = `/r2/buckets/${bucket}/objects?per_page=1000&prefix=${encodeURIComponent(prefix)}`;
+      for (;;) {
+        const found = readObjects(await cloudflare({ accountId, token }, page));
+        if (!found?.length) return;
+        await cloudflare({ accountId, token }, `/r2/buckets/${bucket}/objects`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(found.map(({ key }) => key)),
+        });
+      }
     },
   };
 }

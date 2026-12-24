@@ -4,6 +4,7 @@ import {
   bookmarkHeader,
   cloudProjectSchema,
   credentialInputSchema,
+  deletionSchema,
   deploymentSchema,
   grantInputSchema,
   inspectionSchema,
@@ -286,6 +287,18 @@ export function createAccounts(
         response,
         releaseSchema,
         "The connection to Pakshi Cloud ended before the deployment did. It can go on without you. Use pakshi status to see how it ends.",
+        report,
+      );
+    },
+    /**
+     * Deletes a project with all of its data, and tells `report` each step. It goes on if the
+     * connection breaks.
+     */
+    async destroy(project: string, report: (line: string) => void) {
+      return follow(
+        await request(`/projects/${projectSchema.parse(project)}/deletion`, { method: "POST" }),
+        deletionSchema,
+        "The connection to Pakshi Cloud ended before the deletion did. It goes on without you. Run the command again to see how far it is.",
         report,
       );
     },

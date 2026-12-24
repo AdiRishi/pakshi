@@ -26,7 +26,7 @@ import {
 import { customerDomains } from "@repo/hostnames";
 import { jobConsumers, jobQueues } from "@repo/provision";
 import type { CloudflareAuth } from "@repo/publish-worker";
-import { workflowCodeKey, workflowRevisions } from "@repo/workflow-protocol";
+import { workflowCodeKey, workflowCodePrefix, workflowRevisions } from "@repo/workflow-protocol";
 import * as Output from "alchemy/Output";
 import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
 import * as Effect from "effect/Effect";
@@ -57,7 +57,12 @@ export interface Installation {
 
 /** What the other commands need beside a release. */
 export interface CloudHost extends HostnameHost {
-  findStorage(): Promise<{ readonly databaseId: string; readonly filesBucketName: string }>;
+  /** Undefined before the first deployment. */
+  findStorage(): Promise<
+    { readonly databaseId: string; readonly filesBucketName: string } | undefined
+  >;
+  /** Deletes the project's builds and workflow code from the buckets that all projects share. */
+  deleteSharedFiles(): Promise<void>;
   /** Whether the site only simulates email, webhooks and checkout. */
   mode(): Promise<"production" | "simulated" | undefined>;
 }
@@ -151,6 +156,7 @@ export function cloudHost(cloud: Installation, project: string): CloudHost {
       ...props,
       name: runtimeName,
       namespace: cloud.runtimes,
+      tags: [environment],
       workersDev: false,
       env: {
         ...props.env,
@@ -178,6 +184,7 @@ export function cloudHost(cloud: Installation, project: string): CloudHost {
           ...siteProps,
           name: siteName,
           namespace: cloud.sites,
+          tags: [environment],
           workersDev: false,
         });
         yield* site.bind("Gateway", {
@@ -223,6 +230,10 @@ export function cloudHost(cloud: Installation, project: string): CloudHost {
     writeObject(name, bytes) {
       const { bucket, key } = object(name);
       return bucket.writeObject(key, bytes);
+    },
+    async deleteSharedFiles() {
+      await releases.deleteObjects(releaseKey(project, ""));
+      await workflowCode.deleteObjects(workflowCodePrefix(environment));
     },
     hostnames: {
       list: () => control.domains(project),

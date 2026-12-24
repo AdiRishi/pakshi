@@ -23,6 +23,7 @@ async function cloud(context: TestContext) {
   const home = mkdtempSync(join(tmpdir(), "pakshi-cli-"));
   context.after(() => rmSync(home, { recursive: true, force: true }));
   const deployments: string[] = [];
+  let deletions = 0;
   /** What the release service answers to a deployment. */
   let answer = "";
   const server = createServer((request, response) => {
@@ -53,7 +54,10 @@ async function cloud(context: TestContext) {
           expiresAt: 1,
         }),
       );
-    else if (url === "/cloud/projects/walks/deployments") {
+    else if (url === "/cloud/projects/walks/deletion") {
+      deletions++;
+      response.end('{"progress":"Taking the site offline."}\n{"result":{"project":"walks"}}\n');
+    } else if (url === "/cloud/projects/walks/deployments") {
       text(request).then((body) => {
         deployments.push(body);
         response.end(answer);
@@ -93,6 +97,7 @@ async function cloud(context: TestContext) {
     pakshi,
     run,
     deployments,
+    deletions: () => deletions,
     answers: (...lines: z.infer<typeof lineSchema>[]) => {
       answer = lines.map((line) => JSON.stringify(line) + "\n").join("");
     },
@@ -168,4 +173,19 @@ await test("a saved build goes to the linked Cloud project, and shows each step 
   const broken = await run("walks", ["rollback"]);
   assert.match(broken.stderr, /ended before the deployment did/u);
   assert.equal(broken.code, 1);
+});
+
+await test("a project is only deleted with its name, and its folder forgets it", async (context) => {
+  const { pakshi, deletions } = await cloud(context);
+  await pakshi(".", "pull", "walks");
+  for (const confirm of [[], ["--confirm=rides"]]) {
+    const { code, stderr } = await pakshi("walks", "destroy", ...confirm);
+    assert.equal(code, 1);
+    assert.match(stderr, /pakshi backup[^]*pass --confirm walks/u);
+  }
+  assert.equal(deletions(), 0);
+  const deleted = await pakshi("walks", "destroy", "--confirm", "walks");
+  assert.deepEqual(JSON.parse(deleted.stdout), { project: "walks", status: "destroyed" });
+  assert.match(deleted.stderr, /Taking the site offline/u);
+  assert.match((await pakshi("walks", "status")).stderr, /pakshi projects link/u);
 });

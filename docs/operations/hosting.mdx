@@ -177,6 +177,27 @@ Every hostname of a project shows its site, as on standalone hosting. The main o
 
 Claiming a project does not prove that someone controls its domain. The host verifies domain ownership separately.
 
+### Delete a project
+
+Deleting a project can't be undone. [Back it up](/operations/recovery#rehearse-a-recovery) first, and end subscriptions and open payment pages at the payment provider, because they go on. Then run this command in the project's folder. You need the `manage` permission.
+
+```sh
+pnpm exec pakshi destroy --confirm walks
+```
+
+1. **The site goes first.** Everybody loses access, and the route record is deleted. The site, Studio, webhooks, jobs and schedules all follow that record, so they stop within seconds. A deployment that is still running can't bring them back.
+2. **Then everything behind it.** The host detaches the custom domains and ends open workflow runs. It deletes the Workers, the queues, the data, the files, the deployment record and the builds.
+
+**The deletion finishes by itself.** The release service saves the decision before it deletes anything, and repeats the steps until nothing is left. If you lose the connection, run the command again to see how far it is.
+
+What stays:
+
+- **The name.** Nobody can create a project with it again, not even you, because its secrets come from its name. Pakshi Cloud also keeps the organization, who deleted the project and when.
+- **The accounts** of everyone who worked on it.
+- **The data, for up to seven days.** For that long, Cloudflare can [bring back a deleted database](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/undelete/). Whoever runs this Pakshi Cloud could do that. The files are gone at once.
+- **Workflow runs that had ended.** Cloudflare deletes them within 30 days.
+- **Your DNS records.** The command names the custom domains before it detaches them. Delete the CNAME and TXT records of each at your DNS provider.
+
 ## Connect a provider
 
 The club can [sell an audio walk](/audio-walks#sell-one-recording) through a provider that supports one-off charges. If it adds a monthly pass, that same merchant account must support renewals or the club needs another provider.
