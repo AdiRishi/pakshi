@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 
 import { settingPrefix, siteSettingName, type SiteSettings } from "@repo/protocol";
 import {
@@ -53,28 +53,62 @@ const workerConfig = Schema.decodeUnknownSync(
   { onExcessProperty: "error" },
 );
 
-function collect(root: string, kind: "source" | "assets" | "bundle") {
+type Kind = "source" | "assets" | "bundle";
+
+function find(root: string, kind: Kind) {
   rejectLinks(root);
-  const files: BuildFile[] = [];
+  const paths: string[] = [];
+  const leftOut: string[] = [];
   function walk(prefix: string) {
     const entries = readdirSync(join(root, prefix), { withFileTypes: true });
     for (const entry of entries) {
       const path = prefix + entry.name;
-      if (kind === "source" && !prefix && !sourceDirectories.has(path) && !sourcePath(path))
+      if (kind === "source" && !prefix && !sourceDirectories.has(path) && !sourcePath(path)) {
+        leftOut.push(entry.isDirectory() ? path + "/" : path);
         continue;
+      }
       if (entry.isDirectory()) {
         if (entry.name !== "node_modules" && !entry.name.startsWith(".")) walk(path + "/");
         continue;
       }
       if (!entry.isFile()) throw new Error(`Expected a regular file at ${path}.`);
-      if (kind === "source" && !sourcePath(path)) continue;
+      if (kind === "source" && !sourcePath(path)) {
+        leftOut.push(path);
+        continue;
+      }
       if (kind === "assets" && !assetPath(path)) continue;
       if (kind === "bundle" && path.endsWith(".map")) continue;
-      files.push({ path, bytes: readFileSync(join(root, path)) });
+      paths.push(path);
     }
   }
   walk("");
-  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return { paths: paths.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), leftOut };
+}
+
+function collect(root: string, kind: Kind) {
+  return find(root, kind).paths.map((path): BuildFile => ({
+    path,
+    bytes: readFileSync(join(root, path)),
+  }));
+}
+
+const generated = "src/routeTree.gen.ts";
+const folders = [...sourceDirectories]
+  .filter((name) => name !== "pakshi-packages")
+  .map((name) => name + "/")
+  .join(", ");
+const names =
+  "A name that looks private, such as secrets.json, or has a character such as é or & is left out.";
+
+/** Says which of the site's files a build does not save, if there are any. */
+export function describeLeftOut() {
+  const leftOut = find(".", "source").leftOut.filter(
+    (path) => path !== generated && !/^(?:\.|node_modules\/)/u.test(basename(path) + "/"),
+  );
+  if (!leftOut.length) return null;
+  return `The saved build leaves these files out:
+${leftOut.map((path) => `  ${path}`).join("\n")}
+Keep the site's files in ${folders}. ${names}`;
 }
 
 function readOutput(settings: SiteSettings = {}) {
@@ -124,12 +158,12 @@ export async function captureBuild(
     if (
       path.split("/").includes("node_modules") ||
       path.startsWith(".cloudflare/types/") ||
-      path === "src/routeTree.gen.ts"
+      path === generated
     )
       continue;
     if (!captured.has(path))
       throw new Error(
-        `The source snapshot excludes ${path}. Move site code under src/ or lib/ and keep private settings out of imports.`,
+        `The site needs ${path}, but a saved build leaves it out. Keep the site's files in ${folders}. ${names}`,
       );
   }
   const build = sealBuild({
