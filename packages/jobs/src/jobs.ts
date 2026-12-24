@@ -88,6 +88,8 @@ const maxMessage = 120_000;
 const maxBatch = 240_000;
 /** Leaves time for the request that saved a job to send it. */
 const sweepAfter = 30_000;
+/** A failed job can hold someone's address and message, so staff have this long to deal with it. */
+const keepFailures = 30 * 86_400_000;
 
 /** Names the dead-letter queue, so one consumer can tell the two apart. */
 export function deadLetterQueue(queue: string) {
@@ -236,13 +238,18 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
   const tick = Effect.fnUntraced(function* () {
     const now = yield* Clock.currentTimeMillis;
     const overdue = iso(now - sweepAfter);
+    const expired = iso(now - keepFailures);
     const rows = yield* run(
       db.all<{ module: string | null; name: string; cron: string; timezone: string; at: string }>(
         sql`SELECT module, name, cron, timezone, next_at AS at FROM jobs_schedules
-          UNION ALL SELECT NULL, '', '', '', '' WHERE EXISTS (
-            SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})`,
+          UNION ALL SELECT NULL, 'saved', '', '', '' WHERE EXISTS (
+            SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})
+          UNION ALL SELECT NULL, 'failures', '', '', '' WHERE EXISTS (
+            SELECT 1 FROM jobs_failures WHERE failed_at <= ${expired})`,
       ),
     );
+    const found = (table: string) =>
+      rows.some(({ module, name }) => module === null && name === table);
     const stored = new Map<string, Omit<OwnedSchedule, "automatic"> & { readonly at: string }>();
     for (const { module, ...row } of rows)
       if (module !== null) stored.set(scheduleKey({ module, name: row.name }), { module, ...row });
@@ -273,9 +280,10 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       changes.push(
         db.delete(schedules).where(and(eq(schedules.module, module), eq(schedules.name, name))),
       );
+    if (found("failures")) changes.push(db.delete(failures).where(lte(failures.failedAt, expired)));
     const [change, ...others] = changes;
     if (change) yield* batch([change, ...others]);
-    if (started.length || rows.some(({ module }) => module === null))
+    if (started.length || found("saved"))
       yield* flush(or(isSaved(started), lte(saved.savedAt, overdue)));
   });
 
@@ -392,6 +400,18 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     return true;
   });
 
+  /** Deletes a failed job with its data. The queue would record a `retrying` one again. */
+  const dismiss = (id: string) =>
+    Effect.map(
+      run(
+        db
+          .delete(failures)
+          .where(and(eq(failures.id, id), eq(failures.status, "failed")))
+          .returning({ id: failures.id }),
+      ),
+      ({ length }) => length > 0,
+    );
+
   /** The jobs waiting for a retry, as a queue hands them over when it has given up on them. */
   const retrying = Effect.map(
     Effect.suspend(() => run(db.select().from(failures).where(eq(failures.status, "retrying")))),
@@ -419,7 +439,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     return true;
   });
 
-  return { forModule, tick, hold, deliver, report, retry, retrying, runNow };
+  return { forModule, tick, hold, deliver, report, retry, dismiss, retrying, runNow };
 }
 
 export type JobsRuntime = ReturnType<typeof makeJobs>;

@@ -35,7 +35,7 @@ const bindings = (queue: JobQueue = env.JOBS) => ({ ...env, JOBS: queue });
 async function ready({
   queue,
   ...settings
-}: { queue?: JobQueue; preview?: boolean; closesInPreviews?: boolean } = {}) {
+}: { queue?: JobQueue; preview?: boolean; closesInPreviews?: boolean; closing?: null } = {}) {
   const release = await openKitchen(bindings(queue), settings);
   await Effect.runPromise(release.prepare({ hides: false }));
   await Effect.runPromise(release.tick());
@@ -160,6 +160,39 @@ it("keeps a dead letter with its last error until staff run it again", async () 
   expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
     { jobs: 1 },
   ]);
+});
+
+it("forgets a failed job when staff dismiss it, or after 30 days", async () => {
+  const kitchen = await ready({ closing: null });
+  const failed = async (count: number) =>
+    vi.waitFor(
+      async () =>
+        expect(await rows("SELECT id FROM jobs_failures WHERE status = 'failed'")).toHaveLength(
+          count,
+        ),
+      5000,
+    );
+  await call(kitchen, "weigh", "Priya's cake", -1);
+  await failed(1);
+  const [{ id } = { id: "" }] = await rows("SELECT id FROM jobs_failures");
+  await env.DB.prepare("UPDATE jobs_failures SET status = 'retrying'").run();
+  // The queue still holds this one and would only record it again.
+  expect(await staff(kitchen, "dismiss", { id: String(id) })).toEqual({ dismissed: false });
+  await env.DB.prepare("UPDATE jobs_failures SET status = 'failed'").run();
+  expect(await staff(kitchen, "dismiss", { id: String(id) })).toEqual({ dismissed: true });
+  expect(await rows("SELECT * FROM jobs_failures")).toEqual([]);
+  expect(await staff(kitchen, "dismiss", { id: String(id) })).toEqual({ dismissed: false });
+
+  await call(kitchen, "weigh", "Sam's cake", -1);
+  await failed(1);
+  const later = async (days: number) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + days * 86_400_000 });
+    await Effect.runPromise(kitchen.tick());
+    vi.useRealTimers();
+    return rows("SELECT id FROM jobs_failures");
+  };
+  expect(await later(29)).toHaveLength(1);
+  expect(await later(31)).toEqual([]);
 });
 
 it("tells the module why the queue gave up, and lets it run the same job again", async () => {

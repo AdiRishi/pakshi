@@ -92,7 +92,10 @@ export function openDeliveries(
     const [found] = yield* run(db.select().from(deliveries).where(failed));
     if (!found?.failedJob) return false;
     yield* run(db.update(deliveries).set({ status: "pending" }).where(failed));
-    yield* Effect.tapError(queue.retry(found.failedJob), () =>
+    const again = Effect.flatMap(queue.retry(found.failedJob), (retried) =>
+      retried ? Effect.void : queue.send(jobs[channel], { receipt }),
+    );
+    yield* Effect.tapError(again, () =>
       run(
         db
           .update(deliveries)

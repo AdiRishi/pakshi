@@ -80,6 +80,21 @@ it("shows staff why a notification failed and sends it again when they ask", asy
   expect(await rows("SELECT * FROM jobs_failures")).toEqual([]);
 });
 
+it("sends a notification again after its failed job was dismissed", async () => {
+  const site = await open({ definitions, notify: "duty" });
+  await site.setTestInbox(false);
+  const receipt = await site.accept("trip", input);
+  await site.deliver();
+  await rows("DELETE FROM jobs_failures");
+  await site.setTestInbox(true);
+  expect(await site.staff("resend", { receipt, channel: "notification" })).toEqual({
+    resent: true,
+  });
+  await site.deliver();
+  expect((await outcome(site, receipt)).notification).toMatchObject({ status: "sent" });
+  expect(await sentEmail()).toHaveLength(1);
+});
+
 it("signs each webhook and keeps its ID when staff send it again", async () => {
   const received = receiver(503, 500, 302);
   const site = await open({ definitions, webhook: "crm" }, { live: true, secrets });
