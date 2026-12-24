@@ -1,6 +1,6 @@
 import { RuntimeConfig } from "@repo/module-plan";
 import { makeBucketState, type BucketObjects } from "alchemy/State/BucketState";
-import { StateStoreError } from "alchemy/State/State";
+import { StateStoreError, type StateService } from "alchemy/State/State";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -32,6 +32,7 @@ const keys = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ key: Schema.S
 const entries = Schema.decodeUnknownSync(
   Schema.Array(Schema.Struct({ version: Schema.String, text: Schema.String })),
 );
+const holders = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ token: Schema.String })));
 const versions = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ version: Schema.String })));
 
 // Alchemy's bucket store adds a lease to every stage, so two deployments of a site can't overlap.
@@ -134,7 +135,8 @@ const settings = Schema.decodeUnknownSync(
 const encodeSettings = Schema.encodeSync(Schema.fromJsonString(Settings));
 
 export class Replaced extends Data.TaggedError("Replaced") {
-  override readonly message = "Another deployment has replaced this one. Run the command again.";
+  override readonly message =
+    "Another pakshi command took over this site while this one was paused. Check what is live with `pakshi inspect` before you run this one again.";
 }
 
 /** `hold` fails once another deployment has taken the lease, so a slow one can't overwrite it. */
@@ -191,6 +193,26 @@ function deploymentHistory(query: Query, hold: () => Promise<void>) {
 
 const locked = (error: StateStoreError) => error.message.startsWith("another deploy holds");
 
+/** Alchemy uses its state before and after each resource, so `hold` also stops those changes. */
+function guarded(state: StateService, hold: () => Promise<void>): StateService {
+  const held = Effect.mapError(
+    attempt(hold),
+    ({ message, cause }) =>
+      new StateStoreError({ message, ...(cause instanceof Error && { cause }) }),
+  );
+  return {
+    ...state,
+    get: (request) => Effect.andThen(held, state.get(request)),
+    getReplacedResources: (request) => Effect.andThen(held, state.getReplacedResources(request)),
+    set: (request) => Effect.andThen(held, state.set(request)),
+    delete: (request) => Effect.andThen(held, state.delete(request)),
+    deleteStack: (request) => Effect.andThen(held, state.deleteStack(request)),
+    list: (request) => Effect.andThen(held, state.list(request)),
+    getOutput: (request) => Effect.andThen(held, state.getOutput(request)),
+    setOutput: (request) => Effect.andThen(held, state.setOutput(request)),
+  };
+}
+
 /** Holds the site's deployment lease until the surrounding scope closes. */
 export const openStore = Effect.fnUntraced(function* (
   name: string,
@@ -225,12 +247,23 @@ export const openStore = Effect.fnUntraced(function* (
         : error,
     ),
   );
-  const hold = () =>
-    Effect.runPromise(
+  const holder = async () =>
+    holders(
+      await query(
+        "SELECT json_extract(body, '$.token') AS token FROM alchemy WHERE key = ?",
+        `${name}/${stage}/__lease__.json`,
+      ),
+    )[0]?.token;
+  const mine = yield* attempt(holder);
+  const hold = async () => {
+    await Effect.runPromise(
       check.pipe(
-        Effect.asVoid,
         Effect.mapError((error) => (error.message.includes("was lost") ? new Replaced() : error)),
       ),
     );
-  return { state, hold, history: deploymentHistory(query, hold) };
+    // Alchemy trusts its last check for five seconds, so it can miss that the lease was lost.
+    const token = await holder();
+    if (!token || token !== mine) throw new Replaced();
+  };
+  return { state: guarded(state, hold), hold, history: deploymentHistory(query, hold) };
 });
