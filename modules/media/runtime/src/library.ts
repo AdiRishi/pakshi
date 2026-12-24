@@ -1,7 +1,10 @@
+import type { ImageUses, WantedImage } from "@pakshi/media-service";
 import { Database, Files, Images } from "@pakshi/runtime";
 import { readPage, valuesOf } from "@repo/collections";
 import type {
   MediaAsset,
+  MediaDelete,
+  MediaDeleted,
   MediaPage,
   MediaQuery,
   MediaSize,
@@ -13,7 +16,7 @@ import type {
   MediaView,
   PreviewImages,
 } from "@repo/media-contract";
-import { and, asc, eq, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -26,6 +29,7 @@ type Row = typeof assets.$inferSelect;
 type Size = "original" | MediaSize;
 
 const pageSize = 25;
+const mostNamed = 10;
 const previewByteLimit = 2 * 1024 * 1024;
 const previewCount = 24;
 const batchSize = 25;
@@ -71,8 +75,9 @@ export const openLibrary = Effect.gen(function* () {
   const { db, run } = database;
   const files = yield* Files;
   const images = yield* Images;
-  const uses: ((image: SQLiteColumn) => SQL)[] = [];
-  const isPublic = () => or(...uses.map((shown) => shown(assets.id))) ?? sql`0`;
+  const modules: ImageUses[] = [];
+  const isPublic = () => or(...modules.map((uses) => uses.public?.(assets.id))) ?? sql`0`;
+  const isNeeded = () => or(isPublic(), ...modules.map(({ needed }) => needed(assets.id)));
 
   const upload = Effect.fnUntraced(function* ({
     original: file,
@@ -210,8 +215,19 @@ export const openLibrary = Effect.gen(function* () {
   const getMany = (ids: readonly string[]) =>
     Effect.map(select(ids, isPublic()), (rows) => rows.map(view));
 
-  const missing = (ids: readonly string[]) =>
-    Effect.map(select(ids), (rows) => new Set(ids).difference(new Set(rows.map(({ id }) => id))));
+  const missing = Effect.fnUntraced(function* (wanted: readonly WantedImage[]) {
+    const ids = wanted.map(({ id }) => id);
+    const found = new Set((yield* select(ids)).map(({ id }) => id));
+    return new Set(ids).difference(found);
+  });
+
+  const present = (wanted: readonly WantedImage[]) =>
+    notExists(
+      db
+        .select({ found: sql`1` })
+        .from(sql`json_each(${JSON.stringify(wanted.map(({ id }) => id))}) AS wanted`)
+        .where(sql`wanted.value NOT IN ${db.select({ id: assets.id }).from(assets).where(ready)}`),
+    );
 
   /**
    * Opens a stored file, or answers 404 without saying why. The files never change, so a browser
@@ -267,13 +283,50 @@ export const openLibrary = Effect.gen(function* () {
     return images;
   });
 
+  /** Deletes the files of rows that were claimed. If that fails, the hourly schedule goes on. */
+  const discard = Effect.fnUntraced(function* (claimed: readonly { readonly id: string }[]) {
+    const ids = claimed.map(({ id }) => id);
+    yield* files.delete(ids.flatMap((id) => sizes.map((size) => objectKey(id, size))));
+    yield* run(
+      db.delete(assets).where(and(eq(assets.status, "discarding"), inArray(assets.id, ids))),
+    );
+  });
+
+  /** Checks in the same statement that nothing needs the image, so no page can lose it. */
+  const remove = Effect.fnUntraced(function* ({
+    id,
+    version,
+  }: MediaDelete): Effect.fn.Return<MediaDeleted, Error> {
+    const claimed = yield* run(
+      db
+        .update(assets)
+        .set({ status: "discarding" })
+        .where(and(ready, eq(assets.id, id), eq(assets.version, version), sql`NOT (${isNeeded()})`))
+        .returning({ id: assets.id }),
+    );
+    if (claimed.length) {
+      yield* discard(claimed);
+      return { status: "deleted" };
+    }
+    const image = yield* get(id);
+    if (!image) return { status: "missing" };
+    if (image.version !== version) return { status: "conflict" };
+    const places = yield* Effect.forEach(modules, ({ find }) => find(id));
+    return { status: "used", by: places.flat().slice(0, mostNamed) };
+  });
+
   /** Claims each row before it deletes the files, so a slow upload cannot finish halfway. */
   const discardUnfinished = Effect.fnUntraced(function* () {
     const before = (yield* Clock.currentTimeMillis) - unfinishedLifetime;
     const oldest = db
       .select({ id: assets.id })
       .from(assets)
-      .where(and(ne(assets.status, "ready"), lte(assets.createdAt, before)))
+      .where(
+        and(
+          ne(assets.status, "ready"),
+          or(eq(assets.status, "discarding"), lte(assets.createdAt, before)),
+        ),
+      )
       .orderBy(assets.createdAt)
       .limit(batchSize);
     for (;;) {
@@ -285,11 +338,7 @@ export const openLibrary = Effect.gen(function* () {
           .returning({ id: assets.id }),
       );
       if (!claimed.length) return;
-      const ids = claimed.map(({ id }) => id);
-      yield* files.delete(ids.flatMap((id) => sizes.map((size) => objectKey(id, size))));
-      yield* run(
-        db.delete(assets).where(and(eq(assets.status, "discarding"), inArray(assets.id, ids))),
-      );
+      yield* discard(claimed);
       if (claimed.length < batchSize) return;
     }
   });
@@ -299,11 +348,13 @@ export const openLibrary = Effect.gen(function* () {
     list,
     get,
     update,
+    remove,
     getMany,
     missing,
+    present,
     preview,
     discardUnfinished,
-    showWhile: (shown: (image: SQLiteColumn) => SQL) => void uses.push(shown),
+    uses: (uses: ImageUses) => void modules.push(uses),
     file: (request: Request, id: string, size: Size) => serve(request, id, size),
     read: (request: Request, id: string, size: MediaSize) => serve(request, id, size, isPublic()),
   };

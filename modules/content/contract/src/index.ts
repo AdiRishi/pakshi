@@ -1,4 +1,4 @@
-import { FieldGroups, Fields, label } from "@repo/fields";
+import { FieldGroups, Fields, Filters, label, OrderBy } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import type * as Content from "./types.ts";
@@ -88,14 +88,6 @@ export const DraftQuery = Schema.Struct({
   cursor,
 }) satisfies Schema.Codec<DraftQuery>;
 
-const bound = Schema.optionalKey(Schema.Union([Schema.String, Schema.Finite]));
-const condition = Schema.Union([
-  Schema.String,
-  Schema.Finite,
-  Schema.Boolean,
-  Schema.Struct({ gte: bound, lte: bound }).check(Schema.isMinProperties(1)),
-]);
-
 /** What a lookup by ID accepts. */
 export const Lookup = Schema.Struct({
   locale: Schema.optionalKey(locale),
@@ -105,12 +97,8 @@ export const Lookup = Schema.Struct({
 
 export const Query = Schema.Struct({
   ...Lookup.fields,
-  where: Schema.optionalKey(
-    Schema.Record(Schema.String, condition).check(Schema.isMaxProperties(15)),
-  ),
-  orderBy: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Literals(["asc", "desc"])).check(Schema.isMaxProperties(5)),
-  ),
+  where: Schema.optionalKey(Filters),
+  orderBy: Schema.optionalKey(OrderBy),
   limit,
   cursor,
 }) satisfies Schema.Codec<Query>;

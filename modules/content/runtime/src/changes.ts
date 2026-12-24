@@ -158,6 +158,11 @@ export function openChange(
     unschedule(locale);
   }
 
+  /** Refuses the whole change unless this holds when it is saved. */
+  function requires(condition: SQL) {
+    conditions.push(condition);
+  }
+
   /** Another change can delete an entry while this one is on its way to point at it. */
   function pointAt(ids: readonly string[]) {
     if (ids.length)
@@ -181,5 +186,16 @@ export function openChange(
     ];
   }
 
-  return { statements, saveDraft, schedule, cancel, pointAt, publish, show, withdraw, taken };
+  return {
+    statements,
+    saveDraft,
+    schedule,
+    cancel,
+    requires,
+    pointAt,
+    publish,
+    show,
+    withdraw,
+    taken,
+  };
 }

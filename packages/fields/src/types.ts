@@ -6,6 +6,8 @@ export type FieldOptions = {
   /** Permanent storage key. Defaults to the field name. */
   readonly key?: string;
   readonly label?: Label;
+  /** What staff read beside the field in a form. */
+  readonly description?: Label;
   readonly required?: boolean;
   readonly unique?: boolean;
   /** Published collections only. Each language keeps its own value. */
@@ -21,6 +23,15 @@ type Default<Value> = {
   readonly default?: Value;
 };
 
+/** The lowest and the highest value that the field accepts, from staff and from site code. */
+type Range<Value> = { readonly min?: Value; readonly max?: Value };
+
+/** How many characters the field accepts. Blank text in an optional field is always accepted. */
+type Length = { readonly minLength?: number; readonly maxLength?: number };
+
+export type Limits = Range<string | number> & Length;
+export type Limit = keyof Limits;
+
 export type ListItem =
   | { readonly type: "text" }
   | { readonly type: "integer" }
@@ -31,18 +42,19 @@ export type ListItem =
 
 export type Field = FieldOptions &
   (
-    | ({ readonly type: "text"; readonly multiline?: boolean } & Default<string>)
-    | ({ readonly type: "integer" } & Default<number>)
-    | ({ readonly type: "number" } & Default<number>)
+    | ({ readonly type: "text"; readonly multiline?: boolean } & Length & Default<string>)
+    | ({ readonly type: "integer" } & Range<number> & Default<number>)
+    | ({ readonly type: "number" } & Range<number> & Default<number>)
     | ({ readonly type: "boolean" } & Default<boolean>)
-    | ({ readonly type: "date" } & Default<string>)
-    | ({ readonly type: "datetime" } & Default<string>)
+    | ({ readonly type: "date" } & Range<string> & Default<string>)
+    /** Its limits are ISO 8601 text, like its default. */
+    | ({ readonly type: "datetime" } & Range<string> & Default<string>)
     | ({
         readonly type: "select";
         readonly options: readonly [string, ...string[]];
       } & Default<string>)
     /** A whole number of the currency's smallest unit, such as pence. */
-    | ({ readonly type: "money"; readonly currency: string } & Default<number>)
+    | ({ readonly type: "money"; readonly currency: string } & Range<number> & Default<number>)
     | { readonly type: "reference"; readonly collection: string; readonly many?: boolean }
     | { readonly type: "list"; readonly of: ListItem }
     | { readonly type: "group"; readonly fields: Fields }
@@ -58,5 +70,5 @@ export interface Values {
   readonly [name: string]: Value;
 }
 
-export type Problem = "required" | "invalid" | "unique" | "reference";
+export type Problem = "required" | "invalid" | "unique" | "reference" | Limit;
 export type Problems = Readonly<Record<string, string>>;

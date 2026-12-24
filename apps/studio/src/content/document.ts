@@ -1,3 +1,4 @@
+import { richTextToPlain } from "@repo/fields/site";
 import { z } from "zod/mini";
 
 const safeProtocols = new Set(["http:", "https:", "mailto:", "tel:"]);
@@ -71,26 +72,8 @@ const Block: z.ZodMiniType<Block> = z.lazy(() =>
 export const RichText = z.object({ type: z.literal("doc"), content: z.array(Block) });
 export type RichText = z.infer<typeof RichText>;
 
-function blockText(block: Block): string {
-  switch (block.type) {
-    case "paragraph":
-    case "heading":
-      return (block.content ?? [])
-        .map((node) => (node.type === "text" ? node.text : "\n"))
-        .join("");
-    case "horizontalRule":
-      return "";
-    default:
-      return block.content.map(blockText).join("\n");
-  }
-}
-
-export function richTextToPlain(document: RichText) {
-  return document.content.map(blockText).join("\n").trim();
-}
-
 function isBlankBlock(block: Block): boolean {
-  return block.type === "paragraph" && !blockText(block).trim();
+  return block.type === "paragraph" && !richTextToPlain(block);
 }
 
 export function isBlankDocument(document: RichText) {

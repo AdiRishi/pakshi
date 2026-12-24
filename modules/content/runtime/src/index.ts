@@ -1,8 +1,10 @@
 import { Media } from "@pakshi/media-service";
 import {
   Database,
+  decodeQuery,
   defineModule,
   Environment,
+  exportRows,
   group,
   handleJob,
   InvalidRelease,
@@ -12,6 +14,8 @@ import {
   Staff,
   screen,
   staffOperation,
+  staffRequest,
+  type ExportedList,
   type InvocationServices,
 } from "@pakshi/runtime";
 import {
@@ -37,8 +41,8 @@ import {
   SiteWrite,
   Write,
 } from "@repo/content-contract";
-import { readableName } from "@repo/fields";
-import { and, eq, exists, sql } from "drizzle-orm";
+import { readableName, type Field } from "@repo/fields";
+import { ExportView } from "@repo/studio-contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -47,11 +51,12 @@ import * as Schema from "effect/Schema";
 import { openDeletion } from "./deletion.js";
 import { listDrafts, listRevisions } from "./drafts.js";
 import { openEditor, PublishScheduled, siteActor } from "./editor.js";
+import { imageUses } from "./images.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
 import { prepareContent, settleContent } from "./release.js";
 import { openStorage } from "./storage.js";
-import { images, migrations, openTables } from "./tables.js";
+import { migrations, openTables } from "./tables.js";
 import { fieldsVersion } from "./values.js";
 
 const In = { collection: Schema.String };
@@ -66,6 +71,19 @@ const Issued = Schema.Union([
   Schema.Struct({ status: Schema.Literal("conflict") }),
   Outdated,
 ]);
+const decodeExport = decodeQuery(
+  Schema.Struct({
+    ...In,
+    locale: DraftQuery.fields.locale,
+    q: DraftQuery.fields.q,
+    ...ExportView.fields,
+  }),
+);
+/** The underscore keeps this column apart from the fields of the site. */
+const isPublished = {
+  type: "boolean",
+  label: { en: "Published", fr: "Publié" },
+} as const satisfies Field;
 const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
 
 const refusing = <A>(check: () => A) =>
@@ -110,26 +128,18 @@ export default defineModule({
     ),
   make: Effect.fnUntraced(function* (options) {
     const database = yield* Database;
-    const { db } = database;
     const media = Option.getOrUndefined(yield* Effect.serviceOption(Media));
     const { collections } = options;
     const tables = yield* refusing(() => {
       checkContent(options, media !== undefined);
       return openTables(collections);
     });
-    media?.showWhile((image) =>
-      exists(
-        db
-          .select({ found: sql`1` })
-          .from(images)
-          .where(and(eq(images.image, image))),
-      ),
-    );
     const storage = openStorage(database, tables);
     const editor = openEditor(database, storage, yield* Jobs, yield* Staff, media, options);
+    media?.uses(imageUses(database, editor, options));
     const published = openQueries(database, tables, options);
     const previews = openPreviews(database, storage, yield* Environment, editor, published, media);
-    const remove = openDeletion(database, storage, editor, options);
+    const remove = openDeletion(database, storage, editor);
     const versions = new Map<string, string>();
     for (const [name, { fields }] of Object.entries(collections))
       versions.set(name, yield* fieldsVersion(fields));
@@ -148,6 +158,30 @@ export default defineModule({
     }: DraftQuery & { readonly collection: string }) {
       const fields = yield* editor.find(collection, query.locale);
       return yield* listDrafts(database, storage, collection, fields, query);
+    });
+
+    /** The drafts as staff see them, and whether visitors see something of each. */
+    const exportDrafts = Effect.fnUntraced(function* (request: Request) {
+      const { collection, locale, q = "", language, timeZone } = yield* decodeExport(request);
+      const fields = yield* editor.find(collection, locale);
+      const list: ExportedList = {
+        name: collection,
+        fields: { ...fields, _published: isPublished },
+        list: (part) =>
+          Effect.map(drafts({ collection, locale, q, ...part }), ({ items, nextCursor }) => ({
+            items: items.map(({ id, data, live, updatedAt }) => ({
+              ...(!Object.hasOwn(fields, "updatedAt") && {
+                updatedAt: new Date(updatedAt).toISOString(),
+              }),
+              ...data,
+              id,
+              _published: live !== null,
+            })),
+            nextCursor,
+          })),
+        titles: editor.titles,
+      };
+      return yield* exportRows(list, { language, timeZone });
     });
 
     interface Shown {
@@ -222,6 +256,10 @@ export default defineModule({
         ),
       ],
       jobs: [handleJob(PublishScheduled, ({ payload }) => editor.runScheduled(payload))],
+      staffHttp: {
+        /** The list that Studio shows, as a CSV file. */
+        export: staffRequest({ permission: ["edit", "publish"], run: exportDrafts }),
+      },
       staff: {
         config: staffOperation({
           permission: ["edit", "publish"],

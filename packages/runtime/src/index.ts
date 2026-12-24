@@ -3,7 +3,9 @@ export { Database, DatabaseError, type Statement, type Statements } from "./data
 export * as fields from "./fields.js";
 export { FileError, Files } from "./files.js";
 export { ImageError, Images } from "./images.js";
-export { decodeInput, InvalidInput } from "./input.js";
+export { csvFile, type Cell } from "./csv.js";
+export { exportRows, type ExportedList } from "./export.js";
+export { decodeInput, decodeQuery, InvalidInput } from "./input.js";
 export {
   Caller,
   Invocation,

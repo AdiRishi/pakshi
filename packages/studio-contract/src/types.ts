@@ -5,6 +5,7 @@ import type {
   JsonOf,
   Label,
   NeededKeys,
+  OrderBy,
   Problems,
   Values,
   When,
@@ -104,11 +105,18 @@ export type Row = Values & {
 
 export type PageQuery = {
   readonly where?: Filters;
-  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly orderBy?: OrderBy;
   readonly cursor?: string;
   /** Up to 100. The default is 25. */
   readonly limit?: number;
 };
+
+/** Who reads an exported file, which has the headings and the clock that they see in Studio. */
+export type ExportView = {
+  readonly language: string;
+  readonly timeZone: string;
+};
+export type ExportQuery = Pick<PageQuery, "where" | "orderBy"> & ExportView;
 
 export type RowPage<Listed extends Row = Row> = {
   readonly items: readonly Listed[];

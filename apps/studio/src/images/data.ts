@@ -49,6 +49,10 @@ export function refreshImages(client: QueryClient) {
   return client.invalidateQueries({ queryKey: listKey });
 }
 
+export function forgetImage(client: QueryClient, id: string) {
+  client.removeQueries({ queryKey: imageQuery(id).queryKey });
+}
+
 export function rememberImage(client: QueryClient, asset: MediaAsset) {
   client.setQueryData(imageQuery(asset.id).queryKey, asset);
 }

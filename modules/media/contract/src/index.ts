@@ -1,3 +1,4 @@
+import { Label } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import type * as Media from "./types.ts";
@@ -11,6 +12,8 @@ export type MediaAsset = Media.MediaAsset;
 export type MediaPage = Media.MediaPage;
 export type MediaUpdate = Media.MediaUpdate;
 export type MediaUpdated = Media.MediaUpdated;
+export type MediaDelete = Media.MediaDelete;
+export type MediaDeleted = Media.MediaDeleted;
 export type MediaUpload = Media.MediaUpload;
 export type MediaUploaded = Media.MediaUploaded;
 
@@ -82,6 +85,19 @@ export const MediaUpdated = Schema.Union([
   Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),
   Schema.Struct({ status: Schema.Literal("conflict") }),
 ]) satisfies Schema.Codec<MediaUpdated>;
+
+export const MediaDelete = Schema.Struct({
+  id: MediaId,
+  version: MediaId,
+}) satisfies Schema.Codec<MediaDelete>;
+
+export const MediaDeleted = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(["deleted", "missing", "conflict"]) }),
+  Schema.Struct({
+    status: Schema.Literal("used"),
+    by: Schema.Array(Schema.Struct({ label: Label, title: Schema.String, open: Schema.String })),
+  }),
+]) satisfies Schema.Codec<MediaDeleted>;
 
 export const MediaUploaded = Schema.Union([
   Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),

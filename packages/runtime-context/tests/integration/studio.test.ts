@@ -28,6 +28,9 @@ import { expect, it } from "vitest";
 
 import { openRelease } from "../../src/index.ts";
 
+/** How many rows each reading of the list of dogs asked for. */
+const read: number[] = [];
+
 const kennel = defineModule({
   name: "kennel",
   options: Schema.Struct({ dogs: Schema.Int }),
@@ -58,7 +61,10 @@ const kennel = defineModule({
             breed: fields.select(["collie", "pug"], { readOnly: true }),
           },
           list: pageByOffset(({ limit, offset }) =>
-            Effect.succeed(all.slice(offset, offset + limit)),
+            Effect.sync(() => {
+              read.push(limit);
+              return all.slice(offset, offset + limit);
+            }),
           ),
           create: {
             permission: "sell",
@@ -158,7 +164,18 @@ async function open(
       // SAFETY: The Runtime encodes each result with the schema this contract type comes from.
       return result as Result;
     };
+  const exportDogs = () => {
+    const query = JSON.stringify({ language: "en", timeZone: "UTC" });
+    const found = release.findStaffOperation("/api/kennel/dogs.export");
+    if (!found?.raw) throw new Error("Unknown download.");
+    const url = `https://staff.example/?query=${encodeURIComponent(query)}`;
+    const staff = { id: "mara", email: null, owner: false, permissions: [] };
+    return Effect.runPromise(
+      release.runStaff(found.raw(new Request(url)), { waitUntil: () => {}, callSite: null, staff }),
+    );
+  };
   return {
+    exportDogs,
     member: (...permissions: string[]) => as("mara", permissions),
     operator: as("operator", []),
   };
@@ -193,6 +210,25 @@ it("pages a list, and sends staff only the fields it declares", async () => {
   const rest = await list({ limit: 3, cursor: first.nextCursor });
   expect(rest.items.map(({ id }) => id)).toEqual(["dog-4", "dog-5"]);
   expect(rest.nextCursor).toBeNull();
+});
+
+it("reads a long list for a file only as fast as the browser takes it", async () => {
+  const { exportDogs } = await open(10_000);
+  read.length = 0;
+  const file = await exportDogs();
+  const reader = file.body?.pipeThrough(new TextDecoderStream()).getReader();
+  await reader?.read();
+  const early = read.length;
+  const chunks: string[] = [];
+  for (let part = await reader?.read(); part && !part.done; part = await reader?.read())
+    chunks.push(part.value);
+  expect(early).toBeLessThan(5);
+  expect(read.length).toBeGreaterThan(early);
+  expect(Math.max(...read)).toBeLessThan(1_000);
+  const lines = chunks.join("").trimEnd().split("\r\n");
+  expect(new Set(lines).size).toBe(10_000);
+  expect(lines.at(-1)).toBe('"Dog 10000",,,"dog-10000"');
+  expect(chunks.join("")).not.toContain("secret");
 });
 
 it("checks what staff send against the page's fields before the module sees it", async () => {

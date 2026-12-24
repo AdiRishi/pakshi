@@ -57,6 +57,8 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `reference` points at one record, or at several with `many: true`.
 - `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image from [Media](/capabilities/media), and only a published collection can use it.
 - `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
+- `description` is a sentence that staff read beside the field in every Studio form. Like `label`, it can be text in several languages.
+- `min` and `max` limit `integer`, `number`, `money`, `date` and `datetime`. `minLength` and `maxLength` limit the characters of a `text`. A `datetime` limit is ISO 8601 text. The fields of an action and of a module's page, and the parts of a group or a block, take the same limits.
 - `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
 - `readOnly: true` means staff can see the field but only the site's code can change it. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
 - `internal: true` leaves a field to the site's code. Studio and the staff API neither show nor accept it. If the field is also `required`, it needs a `default`, because staff could add no record without one. A `unique` field can't have a default, so leave out `required` there. Neither applies if the whole collection is internal. A collection with `publishing: true` can't have an internal field.
@@ -137,7 +139,7 @@ Published collections are read through `site.content`, which only ever returns p
 | `increment(id, { ifVersion, if, by })` | The same, for numbers. |
 | `delete(id, { ifVersion, if })` | `deleted`, or why the record is still there. |
 
-A `where` value must match exactly, and every condition must hold. For anything else, use one of these.
+A `where` value must match exactly, and every condition must hold. For anything else, use one of these, also for published entries.
 
 | Condition | Finds |
 | --- | --- |
@@ -169,13 +171,15 @@ A new reference must point at an entry that is published in some language, or th
 
 An included entry is `null` once staff withdraw it, even if the reference is `required`. With `many: true`, the list leaves it out. `dentistId` stays on the record. For another language, read the entry through `site.content`.
 
+The Runtime refuses a value outside its limits from staff, from your code and in a draft. `{ places: "max" }` names the limit. Blank text in an optional field counts as missing, so `minLength` allows it. `increment` checks the sum in the same step, so with `min: 0` a counter can't go below zero, however many people change it at once.
+
 An `invalid` result names each field and its problem, such as `{ places: "required" }`. A key set to `undefined` in a write means the same as leaving it out. `null` clears an optional field. An `ifVersion`, `if` or filter that is present but `undefined` throws, because leaving it out would silently remove the check.
 
 The query API must protect visibility and preserve the ordering of results.
 
 - **Reject a filter whose value is `undefined`.** If a site passes `leader: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one leader's walks silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all walks.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
-- **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. The stored reference is unaffected.
+- **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. A filter follows the same rule. `{ leader: null }` finds that walk, and the leader's ID does not. The stored reference is unaffected.
 - **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. When a record in `site.data` includes a published entry, Content decides what is visible.
 - **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
 - **Tie each page cursor to its query.** The cursor for the next page is only valid for the same collection, filters, and sort order. The site checks access again for every page. If records change while someone is paging, an item can still move between pages.

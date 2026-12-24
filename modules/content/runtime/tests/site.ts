@@ -17,6 +17,7 @@ import type {
   Write,
 } from "@repo/content-contract";
 import type { ModuleOperations } from "@repo/content-contract/staff";
+import type { MediaAsset, MediaDeleted } from "@repo/media-contract/site";
 import type { Json, JsonObject } from "@repo/protocol";
 import { openRelease, type JobMessage } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
@@ -157,9 +158,44 @@ export async function open(
     return image.id;
   }
 
+  /** Downloads the list of a collection, as Studio shows it. */
+  async function download(query: Json) {
+    const found = release.findStaffOperation("/api/content/export");
+    if (!found?.raw) throw new Error("Unknown download.");
+    const url = new URL("https://staff.walks.example/");
+    url.searchParams.set("query", JSON.stringify(query));
+    const file = await Effect.runPromise(
+      release.runStaff(found.raw(new Request(url)), {
+        ...visit,
+        staff: { id: "editor", email: null, owner: false, permissions: [] },
+      }),
+    );
+    return file.text();
+  }
+
+  /** Asks the image library to delete an image as it is now. */
+  async function deleteImage(id: string) {
+    const media = async <Result>(operation: string, input: Json) => {
+      const found = release.findStaffOperation(`/api/media/${operation}`);
+      if (!found?.run) throw new Error("The site has no image library.");
+      const result = await Effect.runPromise(
+        release.runStaff(found.run(input), {
+          ...visit,
+          staff: { id: "editor", email: null, owner: false, permissions: [] },
+        }),
+      );
+      // SAFETY: The module encodes each result with the schema this contract type comes from.
+      return result as Result;
+    };
+    const image = await media<MediaAsset | null>("get", { id });
+    return media<MediaDeleted>("delete", { id, version: image?.version ?? crypto.randomUUID() });
+  }
+
   return {
     options,
     staff,
+    deleteImage,
+    download,
     upload,
     draft: (collection: string, id: string, locale = "en") =>
       staff("get", { collection, id, locale }),

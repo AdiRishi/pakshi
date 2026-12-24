@@ -3,6 +3,7 @@ import {
   blocksIn,
   defaultOf,
   isGroup,
+  limitsOf,
   validateValues,
   type Field,
   type Fields,
@@ -79,7 +80,7 @@ export interface Layout {
   readonly dropped?: string;
 }
 
-/** What decides whether a stored value still means the same. Labels and rules do not. */
+/** What a stored value means, apart from the limits of its field. Labels and rules do not count. */
 function meaning(field: Field): Field {
   switch (field.type) {
     case "money":
@@ -344,7 +345,8 @@ export const refusesStored = (path: string, total: number, detail = "") =>
 
 /** Whether values stored under one definition need another look under the next. */
 export const changesMeaning = (before: Field, after: Field) =>
-  JSON.stringify(meaning(before)) !== JSON.stringify(meaning(after));
+  JSON.stringify([meaning(before), limitsOf(before)]) !==
+  JSON.stringify([meaning(after), limitsOf(after)]);
 
 /** The part of a field that a release hides. An entry can go without it, whatever it says. */
 function hiddenPart(field: Field): Field {

@@ -77,11 +77,24 @@ export async function open(
     // SAFETY: The module encodes each result with the schema this contract type comes from.
     return result as Result;
   };
+  /** Downloads the list of a collection, as a file that the browser saves. */
+  const download = async (collection: string, query: Json) => {
+    const found = release.findStaffOperation(`/api/data/${collection}.export`);
+    if (!found?.raw) throw new Error("Unknown download.");
+    const url = new URL("https://staff.example/");
+    url.searchParams.set("query", JSON.stringify(query));
+    return Effect.runPromise(
+      release.runStaff(found.raw(new Request(url)), {
+        ...visit,
+        staff: { id: "priya", email: null, owner: false, permissions: [] },
+      }),
+    );
+  };
   const commit = (...operations: Operation[]) => invoke<CommitResult>("commit", operations);
   async function save(...operations: Operation[]) {
     const result = await commit(...operations);
     if (result.status !== "saved") throw new Error(JSON.stringify(result));
     return result.record;
   }
-  return { invoke, staff, commit, save, settle };
+  return { invoke, staff, download, commit, save, settle };
 }

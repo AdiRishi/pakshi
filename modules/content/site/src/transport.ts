@@ -1,30 +1,14 @@
 import type { ContentOptions, Draft, Entry, Query, Value } from "@repo/content-contract/site";
-import { decodeValues, type DecodedValues } from "@repo/fields/site";
+import { decodeValues, encodeFilters, type DecodedValues, type Encodable } from "@repo/fields/site";
 
-type Bound = Date | string | number;
-type Filters = Readonly<
-  Record<string, Bound | boolean | { readonly gte?: Bound; readonly lte?: Bound }>
->;
-export type Request = Omit<Query, "where"> & { readonly where?: Filters };
+export type Request = Omit<Query, "where"> & {
+  readonly where?: Readonly<Record<string, Encodable>>;
+};
 
-function encodeBound(value: Bound) {
-  if (value === undefined) throw new Error("Content filter bounds cannot be undefined.");
-  return value instanceof Date ? value.toISOString() : value;
-}
-
-export function encodeQuery({ where, ...query }: Request): Query {
-  if (!where) return query;
-  const filters = Object.entries(where).map(([key, value]) => {
-    if (value === undefined) throw new Error(`Content filter "${key}" cannot be undefined.`);
-    if (value instanceof Date) return [key, value.toISOString()] as const;
-    if (!(value instanceof Object)) return [key, value] as const;
-    const range = Object.fromEntries(
-      Object.entries(value).map(([bound, limit]) => [bound, encodeBound(limit)]),
-    );
-    return [key, range] as const;
-  });
-  return { ...query, where: Object.fromEntries(filters) };
-}
+export const encodeQuery = (collection: string, { where, ...query }: Request): Query => ({
+  ...query,
+  ...(where && { where: encodeFilters(collection, where) }),
+});
 
 type Collections = ContentOptions["collections"];
 

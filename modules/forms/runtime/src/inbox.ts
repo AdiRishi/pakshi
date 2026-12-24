@@ -12,7 +12,7 @@ import * as Effect from "effect/Effect";
 import type { Deliveries } from "./deliveries.js";
 import { revisions, submissions, tombstones, uploads } from "./tables.js";
 
-export const pageSize = 25;
+const pageSize = 25;
 
 const withFilenames = sql`json_patch(${submissions.answers},
   (SELECT json_group_object(${uploads.question}, ${uploads.filename}) FROM ${uploads}
@@ -38,9 +38,15 @@ const columns = {
   answers: staffAnswers,
 };
 
+export interface Position {
+  readonly submittedAt: number;
+  readonly receipt: string;
+}
+
 interface Range {
   readonly revision: number;
-  readonly before: { readonly submittedAt: number; readonly receipt: string } | undefined;
+  readonly before: Position | undefined;
+  readonly limit: number;
 }
 
 const newerThan = (position: SQL) =>
@@ -72,7 +78,7 @@ function matching({ status = "active", q, form }: Pick<InboxQuery, "status" | "q
 export function exportPage(
   { db, run }: Database["Service"],
   query: ExportQuery,
-  { revision, before }: Range,
+  { revision, before, limit }: Range,
 ) {
   return run(
     db
@@ -86,7 +92,7 @@ export function exportPage(
         ),
       )
       .orderBy(desc(submissions.submittedAt), desc(submissions.receipt))
-      .limit(pageSize),
+      .limit(limit),
   );
 }
 

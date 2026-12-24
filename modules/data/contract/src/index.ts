@@ -5,10 +5,12 @@ import {
   defaultOf,
   FieldGroups,
   Fields,
+  Filters,
   isScalarValue,
-  shownFields,
   Label,
   label,
+  OrderBy,
+  shownFields,
   When,
 } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
@@ -30,7 +32,6 @@ export type CommitResult = Data.CommitResult;
 
 const name = Schema.NonEmptyString;
 const names = Schema.Array(name).check(Schema.isUnique());
-const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
 
 const direction = Schema.Literals(["asc", "desc"]);
 
@@ -69,24 +70,6 @@ export const DataOptions = Schema.Struct({
   published: names,
 }) satisfies Schema.Codec<Data.DataOptions>;
 
-const bound = Schema.optionalKey(scalar);
-const filters = Schema.Record(
-  Schema.String,
-  Schema.NullOr(
-    Schema.Union([
-      scalar,
-      Schema.Struct({
-        gt: bound,
-        gte: bound,
-        lt: bound,
-        lte: bound,
-        in: Schema.optionalKey(Schema.Array(scalar)),
-        contains: Schema.optionalKey(Schema.NonEmptyString),
-        empty: Schema.optionalKey(Schema.Literal(true)),
-      }).check(Schema.isMinProperties(1)),
-    ]),
-  ),
-).check(Schema.isMaxProperties(15));
 const include = Schema.optionalKey(names);
 
 export const GetInput = Schema.Struct({
@@ -97,14 +80,12 @@ export const GetInput = Schema.Struct({
 
 export const CountInput = Schema.Struct({
   collection: name,
-  where: Schema.optionalKey(filters),
+  where: Schema.optionalKey(Filters),
 }) satisfies Schema.Codec<Data.CountInput>;
 
 export const ListInput = Schema.Struct({
   ...CountInput.fields,
-  orderBy: Schema.optionalKey(
-    Schema.Record(Schema.String, direction).check(Schema.isMaxProperties(5)),
-  ),
+  orderBy: Schema.optionalKey(OrderBy),
   include,
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
   cursor: Schema.optionalKey(Schema.NonEmptyString),
@@ -114,7 +95,7 @@ const values = Schema.JsonObject;
 const target = { collection: name, id: Schema.NonEmptyString.check(Schema.isMaxLength(256)) };
 const condition = {
   ifVersion: Schema.optionalKey(Schema.String),
-  if: Schema.optionalKey(filters),
+  if: Schema.optionalKey(Filters),
 };
 
 /** Recognises a repeat of the same write. */

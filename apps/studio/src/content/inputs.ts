@@ -1,4 +1,5 @@
 import type { Field, Fields, Value, Values } from "@pakshi/staff";
+import { brokenLimit } from "@repo/fields/site";
 import { z } from "zod/mini";
 
 import { moneyInput, parseMoney } from "../money.ts";
@@ -242,6 +243,7 @@ export function newInputs(fields: Fields) {
   );
 }
 
+export type Limit = NonNullable<ReturnType<typeof brokenLimit>>;
 export type Problem =
   | "required"
   | "number"
@@ -250,16 +252,46 @@ export type Problem =
   | "reference"
   | "media"
   | "readOnly"
+  | Limit
   | "other";
 export type Problems = ReadonlyMap<string, Problem>;
 
 const Rejection = z.catch(
-  z.enum(["required", "invalid", "unique", "reference", "media", "readOnly", "other"]),
+  z.enum([
+    "required",
+    "invalid",
+    "unique",
+    "reference",
+    "media",
+    "readOnly",
+    "min",
+    "max",
+    "minLength",
+    "maxLength",
+    "other",
+  ]),
   "other",
 );
 
 export function readRejections(errors: Readonly<Record<string, string>>): Problems {
   return new Map(Object.entries(errors).map(([path, code]) => [path, Rejection.parse(code)]));
+}
+
+function findBrokenLimit(input: Input) {
+  switch (input.type) {
+    case "number":
+    case "integer":
+    case "money": {
+      const amount = readNumber(input);
+      return amount === undefined ? undefined : brokenLimit(input.field, amount);
+    }
+    case "text":
+    case "date":
+    case "datetime":
+      return brokenLimit(input.field, input.value);
+    default:
+      return undefined;
+  }
 }
 
 /** A draft may be incomplete, so missing answers only count when it is about to go live. */
@@ -281,6 +313,8 @@ export function findProblems(inputs: Inputs, goingLive: boolean) {
       ) {
         problems.set(path, "number");
       }
+      const limit = blank || input.field.readOnly ? undefined : findBrokenLimit(input);
+      if (limit) problems.set(path, limit);
       if (input.type === "group" && !blank) visit(input.value, `${path}.`);
       if (input.type === "blocks") {
         for (const [index, block] of input.value.entries()) {

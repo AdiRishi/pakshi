@@ -52,6 +52,30 @@ it("refuses values of the wrong kind and values that no field declares, also in 
   });
 });
 
+it("names the limit that a value breaks, also in a draft and inside a group", () => {
+  const fields = {
+    title: { type: "text", minLength: 3, maxLength: 5 },
+    places: { type: "integer", min: 1, max: 8 },
+    day: { type: "date", min: "2027-03-01" },
+    price: { type: "money", currency: "GBP", min: 0 },
+    visit: {
+      type: "group",
+      fields: { at: { type: "datetime", max: "2027-03-01T09:00:00.000Z" } },
+    },
+  } satisfies Fields;
+  const check = (data: Values) => validateValues(fields, data, false);
+  const at = (time: string) => ({ at: `2027-03-01T${time}:00.000Z` });
+  expect(
+    check({ title: "ab", places: 0, day: "2027-02-28", price: -1, visit: at("09:01") }),
+  ).toEqual({ title: "minLength", places: "min", day: "min", price: "min", "visit.at": "max" });
+  expect(check({ title: "abcdef", places: 9 })).toEqual({ title: "maxLength", places: "max" });
+  expect(
+    check({ title: "abc", places: 1, day: "2027-03-01", price: 0, visit: at("09:00") }),
+  ).toEqual({});
+  expect(check({ title: "abcde", places: 8 })).toEqual({});
+  expect(check({ title: "" })).toEqual({});
+});
+
 it("refuses formatted text that could run a script on the site", () => {
   const check = (paragraph: Values) => {
     const body = { type: "doc", content: [{ type: "paragraph", ...paragraph }] };

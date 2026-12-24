@@ -1,11 +1,9 @@
 import type { Database } from "@pakshi/runtime";
 import { invalid } from "@repo/collections";
-import type { ContentOptions, Decision, Deletion, SiteDeletion } from "@repo/content-contract";
-import { titleField } from "@repo/fields";
+import type { Decision, Deletion, SiteDeletion } from "@repo/content-contract";
 import { and, eq, exists, inArray, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
 import type { Editor } from "./editor.js";
 import type { Storage } from "./storage.js";
@@ -19,7 +17,6 @@ export function openDeletion(
   { db, run, batch }: Database["Service"],
   storage: Storage,
   editor: Editor,
-  { collections, defaultLocale }: ContentOptions,
 ) {
   /**
    * Finds the other entries that point at this one from a draft, a scheduled revision or a live
@@ -72,24 +69,6 @@ export function openDeletion(
     );
   });
 
-  /** Titles in the default language, for the people who have to change these entries. */
-  const describe = Effect.fnUntraced(function* (
-    found: readonly { id: string; collection: string }[],
-  ) {
-    return yield* Effect.forEach(found, ({ id, collection }) =>
-      Effect.gen(function* () {
-        const definition = Object.hasOwn(collections, collection)
-          ? collections[collection]
-          : undefined;
-        const name = definition && titleField(definition.fields);
-        const draft =
-          name === undefined ? null : yield* editor.draft(collection, id, defaultLocale);
-        const title = name === undefined ? undefined : draft?.data[name];
-        return { collection, id, title: Predicate.isString(title) ? title : "" };
-      }),
-    );
-  });
-
   /** `check` can refuse first. Whatever it read cannot change unseen, as every change is a new version. */
   const remove = Effect.fnUntraced(function* <Refused>(
     collection: string,
@@ -120,7 +99,7 @@ export function openDeletion(
       .from(entries)
       .where(yield* referring(collection, id));
     const found = yield* run(users.limit(mostNamed));
-    if (found.length) return { status: "referenced", by: yield* describe(found) };
+    if (found.length) return { status: "referenced", by: yield* editor.describe(found) };
 
     // Everything after the first statement runs only if that one still found nothing in the way.
     const mark = crypto.randomUUID();

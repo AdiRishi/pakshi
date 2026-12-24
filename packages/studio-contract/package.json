@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@repo/fields": "workspace:*",
+    "@repo/scheduler": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
