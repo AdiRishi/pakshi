@@ -64,7 +64,7 @@ Studio shows the provider and the account of each payment, so staff know which d
 Local sites and previews use a test merchant with its own payment page, whichever provider the site has chosen. They need no keys.
 
 <Callout type="warning" title="Pakshi cannot take real payments yet">
-  The provider modules accept test keys only, and nothing has run against a real provider.
+  The provider modules accept test keys only. Stripe has been [tested in its test mode](/contributing/verification#stripe-in-test-mode). Razorpay and mIPS have only run against stand-ins, because we have no account there.
 </Callout>
 
 A provider module is an ordinary [module](/architecture/modules#define-a-module), so anyone can publish one. It lists `PaymentProvider("<its name>")` from `@pakshi/payment-service` in `provides`, and returns an adapter. A provider with its own payment page needs nothing else. A form inside the site uses the embedded action with `provider: "other"`. No real provider has used that action yet.
