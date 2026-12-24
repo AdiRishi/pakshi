@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { BuiltinConfig, builtinNames, BuiltinSettings, validateBuiltins } from "./builtin.ts";
 
-export { contentRemoval, installedSettings, type BuiltinConfig } from "./builtin.ts";
+export { installedSettings, type BuiltinConfig } from "./builtin.ts";
 
 const Module = Schema.Struct({
   /** Permanent. The site chooses its own name for the SDK. */

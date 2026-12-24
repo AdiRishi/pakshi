@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { deadLetterQueue, jobRetries } from "@repo/jobs";
-import type { RuntimeConfig } from "@repo/module-plan";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AuthProvidersLive } from "alchemy/Auth/Registry";
@@ -77,29 +76,17 @@ function context(target: Target) {
   };
 }
 
-const bucketNames = {
-  media: "assets",
-  files: "files",
-} as const;
-type BucketStage = keyof typeof bucketNames;
-
-export function installedStorage(target: Target, config: RuntimeConfig) {
+export function installedStorage(target: Target) {
   const stack = parseName(target.name);
   return Effect.gen(function* () {
     const state = yield* makeLocalState();
     const { databaseId } = yield* Schema.decodeUnknownEffect(
       Schema.Struct({ databaseId: Schema.NonEmptyString }),
     )(yield* state.getOutput({ stack, stage: "environment" }));
-    const bucket = Effect.fnUntraced(function* (stage: BucketStage) {
-      return yield* Schema.decodeUnknownEffect(Schema.NonEmptyString)(
-        yield* state.getOutput({ stack, stage }),
-      );
-    });
-    return {
-      databaseId,
-      ...(config.media && { mediaBucketName: yield* bucket("media") }),
-      filesBucketName: yield* bucket("files"),
-    };
+    const filesBucketName = yield* Schema.decodeUnknownEffect(Schema.NonEmptyString)(
+      yield* state.getOutput({ stack, stage: "files" }),
+    );
+    return { databaseId, filesBucketName };
   }).pipe(
     Effect.provideService(Alchemy.AlchemyContext, context(target)),
     Effect.provide(PlatformServices),
@@ -109,7 +96,7 @@ export function installedStorage(target: Target, config: RuntimeConfig) {
 
 function deploy<A>(
   target: Target,
-  stage: "control" | "environment" | "queues" | BucketStage,
+  stage: "control" | "environment" | "queues" | "files",
   resources: Effect.Effect<A, never, Cloudflare.Providers>,
 ) {
   const stack = Alchemy.Stack(
@@ -155,23 +142,17 @@ export function provisionDatabase(target: Target) {
   );
 }
 
-export async function provisionBuckets(target: Target, config: RuntimeConfig) {
-  function provision(stage: BucketStage) {
-    return deploy(
-      target,
-      stage,
-      Effect.gen(function* () {
-        const bucket = yield* Cloudflare.R2.Bucket(bucketNames[stage], {
-          publicAccess: false,
-        });
-        return bucket.bucketName;
-      }),
-    );
-  }
-  return {
-    ...(config.media && { mediaBucketName: await provision("media") }),
-    filesBucketName: await provision("files"),
-  };
+/** Every module keeps its files here, under its own name. */
+export async function provisionBuckets(target: Target) {
+  const filesBucketName = await deploy(
+    target,
+    "files",
+    Effect.map(
+      Cloudflare.R2.Bucket("files", { publicAccess: false }),
+      ({ bucketName }) => bucketName,
+    ),
+  );
+  return { filesBucketName };
 }
 
 const queues = Effect.fnUntraced(function* (queueName: string) {

@@ -1,6 +1,6 @@
 import type { EnqueuePaid } from "@pakshi/payments-runtime";
 import type { RuntimeModule } from "@pakshi/runtime";
-import { contentRemoval, releaseId, RuntimeConfig } from "@repo/module-plan";
+import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import type { Json } from "@repo/protocol";
 import { openRelease, type JobQueue, type Release } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
@@ -153,22 +153,15 @@ export async function open(env: Bindings, selection: Selection = {}): Promise<Op
 
 /** Explains why a release cannot go live. Any other failure is unexpected. */
 export const isInvalidRelease = Schema.is(
-  Schema.Struct({
-    _tag: Schema.Literals(["InvalidRelease", "IncompatibleSchema"]),
-    message: Schema.String,
-  }),
+  Schema.TaggedStruct("InvalidRelease", { message: Schema.String }),
 );
 
 /** Checks a release against the stored data, applies its additive changes and saves it. */
-export async function prepare(env: Bindings, config: RuntimeConfig, current?: RuntimeConfig) {
+export async function prepare(env: Bindings, config: RuntimeConfig) {
   await initializeReleases(env.DB);
   const { id, definition } = await releaseId(config);
   const known = await env.DB.prepare("SELECT 1 FROM runtime_releases WHERE id=?").bind(id).first();
   const hides = known !== null || isLocal(env);
-  if (!hides && current) {
-    const removed = contentRemoval(current, config);
-    if (removed) throw Object.assign(new Error(removed), { _tag: "InvalidRelease" });
-  }
   const release = await build(env, config, {});
   const change = release.prepare({ hides });
   // Another initializer can install the same table after this one looked.

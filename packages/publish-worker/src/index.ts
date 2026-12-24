@@ -10,7 +10,6 @@ import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from
 import { uploadAssets } from "./assets.ts";
 import {
   activeDeployment,
-  backfillLoader,
   compatibility,
   configureWorker,
   ensureWorker,
@@ -178,7 +177,6 @@ interface Runtime {
   databaseId: string;
   /** Carries background jobs. */
   queueName: string;
-  mediaBucketName?: string;
   filesBucketName: string;
   paymentUrl?: string;
   staffToken: string;
@@ -244,28 +242,13 @@ export function runtimeFingerprint(
   return createHmac("sha256", runtime.staffToken).update(settings).digest("hex");
 }
 
-function bucketBindings({
-  config,
-  mediaBucketName,
-  filesBucketName,
-}: Pick<Runtime, "config" | "mediaBucketName" | "filesBucketName">) {
-  const bindings: Extract<WorkerBinding, { type: "r2_bucket" }>[] = [
-    { name: "FILES", type: "r2_bucket", bucket_name: filesBucketName },
-  ];
-  if (config.media) {
-    if (!mediaBucketName || mediaBucketName === filesBucketName)
-      throw new Error("Media requires its own private R2 bucket.");
-    bindings.push({ name: "MEDIA", type: "r2_bucket", bucket_name: mediaBucketName });
-  }
-  return bindings;
-}
-
 function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
   if (!staffToken.trim()) throw new Error("Runtime requires a staff token.");
   const { authEmailFrom: sender, settings } = providers;
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
+    { name: "FILES", type: "r2_bucket", bucket_name: runtime.filesBucketName },
     { name: "JOBS", type: "queue", queue_name: runtime.queueName },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
     { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },
@@ -279,7 +262,6 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
       namespace_id: "7725744",
       simple: { limit: 20, period: 60 },
     },
-    ...bucketBindings(runtime),
     ...Object.entries(settings).map(
       ([name, text]) => ({ name, type: "secret_text", text }) as const,
     ),
@@ -353,7 +335,6 @@ export async function stageRuntime(
   // A later site release can add callbacks without replacing the installed Runtime.
   await ensureWorker(auth, runtime.project, runtime.owner);
   bindings.push({ name: "SITE", type: "service", service: runtime.project });
-  if (runtime.config.content) bindings.push(backfillLoader);
   const body = trustedBody(runtime.source, [
     ...bindings,
     { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },
@@ -476,23 +457,19 @@ const hasUpload = Schema.is(upload);
 const hasDeployment = Schema.is(Schema.Struct({ script: Schema.NullOr(upload) }));
 
 type RuntimeStorage = WorkerTarget &
-  Pick<Runtime, "databaseId" | "mediaBucketName" | "filesBucketName" | "runId" | "config">;
+  Pick<Runtime, "databaseId" | "filesBucketName" | "runId" | "config">;
 
 async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage) {
   const settings = await cloudflare(auth, script(target) + "/settings");
   if (!hasBindings(settings)) throw new Error("Cannot read the Runtime bindings.");
   const get = (name: string) => settings.bindings.find((b) => b.name === name);
   const db = get("DB");
-  const expected = bucketBindings(target);
-  const buckets = settings.bindings.filter(({ name }) => name === "MEDIA" || name === "FILES");
+  const files = get("FILES");
   if (
     db?.type !== "d1" ||
     db.id !== target.databaseId ||
-    buckets.length !== expected.length ||
-    expected.some(({ name, bucket_name }) => {
-      const binding = get(name);
-      return binding?.type !== "r2_bucket" || binding.bucket_name !== bucket_name;
-    }) ||
+    files?.type !== "r2_bucket" ||
+    files.bucket_name !== target.filesBucketName ||
     get("RUN_ID")?.text !== target.runId ||
     !isDeepStrictEqual(get("CONFIG")?.json, target.config)
   )

@@ -97,9 +97,7 @@ export interface PublishingModule<Typed extends PublishedClient = PublishedClien
   readonly id: string;
   readonly publishes: true;
   readonly typed?: Typed;
-  withCollections(
-    collections: Readonly<Record<string, PublishedCollection>>,
-  ): SiteModule & { readonly collections: Readonly<Record<string, PublishedCollection>> };
+  withCollections(collections: Readonly<Record<string, PublishedCollection>>): SiteModule;
 }
 
 type Modules = Readonly<Record<string, SiteModule | PublishingModule>>;

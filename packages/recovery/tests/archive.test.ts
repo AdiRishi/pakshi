@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import type { JsonObject } from "@repo/protocol";
 import {
   cloudflareSource,
   createBackup,
@@ -44,8 +45,11 @@ const forms = {
 const build = sealBuild({
   config: {
     auth: { id: "auth" },
-    modules: [{ id: "data", runtime: "@pakshi/data-runtime", options: { collections: {} } }, forms],
-    media: { id: "media" },
+    modules: [
+      { id: "data", runtime: "@pakshi/data-runtime", options: { collections: {} } },
+      forms,
+      { id: "media", runtime: "@pakshi/media-runtime", options: {} },
+    ],
   },
   mainModule: "site.js",
   modules: [file("site.js")],
@@ -72,9 +76,6 @@ INSERT INTO forms_retention VALUES('walk',90);
 CREATE TABLE forms_tombstones(receipt TEXT PRIMARY KEY,form TEXT NOT NULL,key_hash TEXT NOT NULL,
   guest_id TEXT NOT NULL,answers_mac TEXT NOT NULL,submitted_at INTEGER NOT NULL,UNIQUE(form,key_hash)) STRICT;
 INSERT INTO forms_tombstones VALUES('erased','walk','key-hash','guest-digest','answers-mac',1770000000000);`;
-const collectionFields = `CREATE TABLE collection_fields(
-  source TEXT NOT NULL,name TEXT NOT NULL,definition TEXT NOT NULL,required INTEGER NOT NULL,
-  PRIMARY KEY(source,name)) STRICT;`;
 const dump = `PRAGMA defer_foreign_keys=TRUE;
 CREATE TABLE runtime_releases(id TEXT PRIMARY KEY,config TEXT NOT NULL) STRICT;
 INSERT INTO runtime_releases VALUES('live','{}');
@@ -93,8 +94,6 @@ INSERT INTO media_assets VALUES('${active}','ready','a.png','image/png',200,100,
 INSERT INTO media_assets VALUES('${archived}','ready','b.png','image/png',200,100,5,
   '[{"size":"small","type":"image/png","width":100,"height":50},{"size":"large","type":"image/png","width":200,"height":100}]',2,2,'','',1,'v');
 INSERT INTO media_assets VALUES('staged','staging','c.png','image/png',200,100,5,'[]',2,1,'','',0,'v');
-CREATE TABLE content_media(asset TEXT,id TEXT,locale TEXT,PRIMARY KEY(id,locale,asset)) STRICT;
-INSERT INTO content_media VALUES('${active}','walk','en');
 `;
 
 function stream(value: string) {
@@ -133,20 +132,31 @@ const applicationTables = [
   "forms_retention",
   "forms_tombstones",
   "media_assets",
-  "content_media",
 ];
 
+const images = {
+  [`media/${active}/original`]: "photo",
+  [`media/${active}/small`]: "sm",
+  [`media/${archived}/original`]: "photo",
+  [`media/${archived}/small`]: "sm",
+  [`media/${archived}/large`]: "big",
+};
+/** Where an archive keeps one of the images above. */
+const imagePath = (directory: string, id: string, size: string) =>
+  join(directory, "media", encodeURIComponent(`${id}/${size}`));
+
 function backup(directory: string, sql = dump, missing?: string) {
+  const stored = bucket(images);
   const source: BackupSource = {
-    ...bucket(),
+    ...stored,
+    async readFile(key) {
+      if (key === missing) throw new Error("Missing R2 object");
+      return stored.readFile(key);
+    },
     moduleTables: async () => [...applicationTables, "site_session", "staff_member"],
     async exportDatabase(tables) {
       assert.deepEqual(new Set(tables), new Set(applicationTables));
       return { bookmark: "d1-checkpoint", sql: stream(sql) };
-    },
-    async readObject(key) {
-      if (key === missing) throw new Error("Missing R2 object");
-      return stream(key.endsWith("/original") ? "photo" : key.endsWith("/small") ? "sm" : "big");
     },
   };
   return createBackup({ directory, identity, build, source });
@@ -164,7 +174,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and no
   assert.deepEqual(report.identity, identity);
   assert.equal(report.objects, 5);
   assert.equal(report.bytes, 17);
-  assert.equal(report.counts.media_assets, 2);
+  assert.equal(report.counts.media_assets, 3);
   assert.equal(report.counts.forms_retention, 1);
   assert.equal(report.counts.forms_tombstones, 1);
   assert.equal(report.counts.data_bookings, 1);
@@ -172,8 +182,8 @@ await test("rehearsal preserves the build, submission, draft, ready media and no
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
   assert.equal(restored.id, build.id);
-  assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
-  assert.equal(readFileSync(join(directory, "media", archived, "large"), "utf8"), "big");
+  assert.equal(readFileSync(imagePath(directory, active, "original"), "utf8"), "photo");
+  assert.equal(readFileSync(imagePath(directory, archived, "large"), "utf8"), "big");
   const file = join(directory, "database.sqlite");
   assert.equal(statSync(archive).mode & 0o777, 0o700);
   assert.equal(statSync(file).mode & 0o777, 0o400);
@@ -418,7 +428,7 @@ await test("a missing application table or broken reference prevents publication
   using temp = mkdtempDisposableSync(join(tmpdir(), "broken-"));
   const archive = join(temp.path, "archive");
   await assert.rejects(backup(archive, dump.replace(/^.*site_two_factor.*$/gmu, "")), /incomplete/);
-  await assert.rejects(backup(archive, dump.split("CREATE TABLE content_media")[0]), /incomplete/);
+  await assert.rejects(backup(archive, dump.split("CREATE TABLE media_assets")[0]), /incomplete/);
   await assert.rejects(
     backup(archive, dump.replace("('r','notification'", "('missing','notification'")),
     /incomplete/,
@@ -434,9 +444,9 @@ await test("the rehearsal refuses existing destinations, symlinks and changed ob
   mkdirSync(directory);
   await assert.rejects(restoreBackup({ archive, directory }), /new directory/);
   const fresh = join(temp.path, "other");
-  const object = join(archive, "media", archived, "original");
+  const object = imagePath(archive, archived, "original");
   unlinkSync(object);
-  symlinkSync(join(archive, "media", active, "original"), object);
+  symlinkSync(imagePath(archive, active, "original"), object);
   await assert.rejects(restoreBackup({ archive, directory: fresh }), /ordinary archive file/);
   unlinkSync(object);
   writeFileSync(object, "other");
@@ -469,171 +479,76 @@ await test("recovery cannot write inside the archive through another path", asyn
   assert.equal(existsSync(join(archive, "nested")), false);
 });
 
-const contentRelease = sealBuild({
-  ...build,
-  config: {
-    content: {
-      id: "content",
-      locales: ["en", "fr"],
-      defaultLocale: "en",
-      collections: {
-        walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
-      },
+const calendar = (fields: Record<string, JsonObject>) =>
+  sealBuild({
+    ...build,
+    config: {
+      modules: [
+        {
+          id: "content",
+          runtime: "@pakshi/content-runtime",
+          options: {
+            locales: ["en", "fr"],
+            defaultLocale: "en",
+            collections: { walks: { publishing: true, fields } },
+          },
+        },
+      ],
     },
-  },
-});
-const previousContent = `CREATE TABLE content_environment(singleton INTEGER PRIMARY KEY,id TEXT) STRICT;
-    INSERT INTO content_environment VALUES(1, 'environment');
-    CREATE TABLE content_entries(id TEXT PRIMARY KEY,collection TEXT,shared TEXT,version TEXT,updated_at INTEGER) STRICT;
-    INSERT INTO content_entries VALUES('1','walks','{}','v1',123);
-    CREATE TABLE content_translations(id TEXT,locale TEXT,data TEXT,PRIMARY KEY(id,locale)) STRICT;
-    INSERT INTO content_translations VALUES('1','fr','{"title":"Plage"}');
-    CREATE TABLE content_revisions(revision TEXT PRIMARY KEY,id TEXT,locale TEXT,action TEXT,actor TEXT,data TEXT,created_at INTEGER) STRICT;
-    INSERT INTO content_revisions VALUES('v1','1','fr','publish','editor','{"title":"Plage"}',67);
-    CREATE TABLE content_schedule(id TEXT,locale TEXT,revision TEXT,due INTEGER,PRIMARY KEY(id,locale)) STRICT;
-    INSERT INTO content_schedule VALUES('1','fr','v1',200);
-    CREATE TABLE content_links(collection TEXT,id TEXT,locale TEXT,field TEXT,position INTEGER,target TEXT) STRICT;
-    CREATE TABLE content_live_77616c6b73(id TEXT,locale TEXT,revision TEXT,data TEXT,withdrawn INTEGER,f_7469746c65 TEXT) STRICT;
-    INSERT INTO content_live_77616c6b73 VALUES('1','fr','v1','{"title":"Plage"}',0,'Plage');`;
-const contentMetadata = `${collectionFields}
-    INSERT INTO collection_fields VALUES('content_live_77616c6b73','title','{"required":false,"localized":true,"unique":false,"type":"text"}',0);`;
-
-await test("an installation without field definitions still produces a restorable format 3 archive", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "legacy-content-"));
-  using installed = new DatabaseSync(":memory:");
-  installed.exec(previousContent);
-  const previous = join(temp.path, "previous");
-  const legacy = await createBackup({
-    directory: previous,
-    identity,
-    build: contentRelease,
-    source: databaseSource(installed, previousContent),
   });
-  assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(previous, "manifest.json"), "utf8")), {
-    format: 3,
-  });
-  assert.deepEqual(
-    await restoreBackup({ archive: previous, directory: join(temp.path, "legacy") }),
-    legacy,
-  );
-});
+const contentTables = `
+  CREATE TABLE content_fields(collection TEXT,key TEXT,definition TEXT,PRIMARY KEY(collection,key)) STRICT;
+  INSERT INTO content_fields VALUES('walks','title','{"type":"text","localized":true}');
+  CREATE TABLE content_entries(id TEXT PRIMARY KEY,collection TEXT,shared TEXT,version TEXT UNIQUE,
+    updated_at INTEGER,create_key TEXT,UNIQUE(collection,create_key)) STRICT;
+  INSERT INTO content_entries VALUES('1','walks','{}','v1',123,NULL);
+  CREATE TABLE content_revisions(id TEXT PRIMARY KEY,entry_id TEXT REFERENCES content_entries(id),
+    locale TEXT,action TEXT,actor TEXT,data TEXT,created_at INTEGER) STRICT;
+  INSERT INTO content_revisions VALUES('r1','1','fr','publish','editor','{"title":"Plage"}',67);
+  CREATE TABLE content_schedules(entry_id TEXT REFERENCES content_entries(id),locale TEXT,
+    revision_id TEXT REFERENCES content_revisions(id),due_at INTEGER,reviewed TEXT,
+    PRIMARY KEY(entry_id,locale)) STRICT;
+  INSERT INTO content_schedules VALUES('1','fr','r1',200,'["title"]');
+  CREATE TABLE content_live_walks(_revision TEXT PRIMARY KEY REFERENCES content_revisions(id),
+    _entry TEXT REFERENCES content_entries(id),_locale TEXT,_withdrawn INTEGER,title TEXT) STRICT;
+  INSERT INTO content_live_walks VALUES('r1','1','fr',0,'Plage');`;
 
-await test("an export cannot omit installed collection metadata", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "partial-content-"));
-  using installed = new DatabaseSync(":memory:");
-  installed.exec(previousContent + contentMetadata);
-  await assert.rejects(
-    createBackup({
-      directory: join(temp.path, "archive"),
-      identity,
-      build: contentRelease,
-      source: databaseSource(installed, previousContent),
-    }),
-    /incomplete/,
-  );
-});
-
-await test("a Content archive retains the pinned transformation and its draft checkpoint", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "content-backfill-"));
-  using installed = new DatabaseSync(":memory:");
-  const sql =
-    previousContent +
-    contentMetadata +
-    `
-    CREATE TABLE migration_backfills (
-      id TEXT PRIMARY KEY, revision TEXT NOT NULL, definition TEXT NOT NULL, cursor TEXT NOT NULL
-    ) STRICT;
-    INSERT INTO migration_backfills VALUES
-      ('walk-leaders','december','["walks","guide","leader","leaders","name","en"]','1');`;
-  installed.exec(sql);
-  const archive = join(temp.path, "archive");
-  const directory = join(temp.path, "inspection");
-  const report = await createBackup({
-    directory: archive,
-    identity,
-    build: contentRelease,
-    source: databaseSource(installed, sql),
-  });
-  assert.equal(report.counts.migration_backfills, 1);
-  assert.deepEqual(await restoreBackup({ archive, directory }), report);
-  using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
-  const job = copy.prepare("SELECT * FROM migration_backfills WHERE id='walk-leaders'").get();
-  assert.deepEqual(
-    { ...job },
-    {
-      id: "walk-leaders",
-      revision: "december",
-      definition: '["walks","guide","leader","leaders","name","en"]',
-      cursor: "1",
-    },
-  );
-});
-
-await test("a restored release binds renamed Content fields to the saved projections and leaves schedules inert", async () => {
+await test("a restored release keeps renamed published values and leaves schedules inert", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "content-"));
+  using installed = new DatabaseSync(":memory:");
+  installed.exec(contentTables);
   const archive = join(temp.path, "archive");
   const directory = join(temp.path, "inspection");
-  const source: BackupSource = {
-    ...bucket(),
-    databaseId: identity.databaseId,
-    async exportDatabase(tables) {
-      assert.ok(tables.includes("collection_fields"));
-      assert.ok(tables.includes("content_live_77616c6b73"));
-      assert.ok(!tables.includes("content_previews"));
-      return { bookmark: "bookmark", sql: stream(previousContent + contentMetadata) };
-    },
-    async readObject() {
-      throw new Error("No media configured");
-    },
-  };
+  const renamed = calendar({ headline: { type: "text", key: "title", localized: true } });
+  const source = databaseSource(installed, contentTables);
   await assert.rejects(
     createBackup({
       directory: archive,
       identity,
-      build: contentRelease,
+      build: renamed,
       source: { ...source, databaseId: "other" },
     }),
     /database differ/,
   );
-  const { content } = contentRelease.config;
-  assert.ok(content);
-  const selected = sealBuild({
-    ...contentRelease,
-    config: {
-      content: {
-        ...content,
-        collections: {
-          walks: {
-            publishing: true,
-            fields: { headline: { type: "text", key: "title", localized: true } },
-          },
-        },
-      },
-    },
-  });
-  await createBackup({ directory: archive, identity, build: selected, source });
-  await restoreBackup({ archive, directory });
-  const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
-  assert.equal(restored.config.content?.collections.walks?.fields.headline?.key, "title");
+  const report = await createBackup({ directory: archive, identity, build: renamed, source });
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
+  assert.equal(decodeBuild(readFileSync(join(directory, "build.pakshi"))).id, renamed.id);
   using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
+  assert.equal(db.prepare("SELECT title FROM content_live_walks").get()?.title, "Plage");
   assert.equal(
-    db.prepare("SELECT f_7469746c65 FROM content_live_77616c6b73 WHERE locale='fr'").get()
-      ?.f_7469746c65,
-    "Plage",
+    db.prepare("SELECT revision_id FROM evidence_content_schedules").get()?.revision_id,
+    "r1",
   );
-  assert.equal(db.prepare("SELECT revision FROM evidence_content_schedule").get()?.revision, "v1");
   assert.equal(
-    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='content_schedule'").get(),
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE name='content_schedules'").get(),
     undefined,
   );
 });
 
-await test("a truncated D1 stream or invalid media identity leaves nothing to restore", async () => {
+await test("a truncated D1 stream leaves nothing to restore", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "truncated-"));
   const directory = join(temp.path, "archive");
   await assert.rejects(backup(directory, dump.trimEnd().slice(0, -1)), /unsupported SQL/);
-  await assert.rejects(backup(directory, dump.replaceAll(archived, "../../private")), /UUID/i);
-  await assert.rejects(backup(directory, dump.replace("200,100,5", "200,100,8")), /incomplete/);
   assert.deepEqual(readdirSync(temp.path), []);
 });
 
@@ -683,9 +598,6 @@ function registrationBackup(directory: string, bytes: string, size = bytes.lengt
     async readFile(key) {
       assert.equal(key, `forms/${claimed}`);
       return stream(bytes);
-    },
-    async readObject() {
-      throw new Error("No media configured");
     },
   };
   return createBackup({ directory, identity, build: registration, source });
@@ -753,9 +665,6 @@ await test("a backup keeps the files of every module the release installs, whate
         bookmark: "maps",
         sql: stream("CREATE TABLE maps_sheets(id TEXT PRIMARY KEY) STRICT;"),
       }),
-      async readObject() {
-        throw new Error("No media configured");
-      },
     },
   });
   assert.equal(report.objects, 9);
@@ -796,9 +705,6 @@ function backupMaps(directory: string, files: Pick<BackupSource, "listFiles" | "
       ...files,
       moduleTables: async () => ["maps_sheets", "runtime_files"],
       exportDatabase: async () => ({ bookmark: "maps", sql: stream(sheets) }),
-      async readObject() {
-        throw new Error("No media configured");
-      },
     },
   });
 }
@@ -915,9 +821,6 @@ await test("a backup includes every table the release's modules own, and no othe
             INSERT INTO ${table} VALUES (17, 'booking-17', '2026-01-01 12:00:00', '2026-01-01 12:00:00');`),
         };
       },
-      async readObject() {
-        throw new Error("Unexpected object");
-      },
     },
   });
   const restored = await restoreBackup({ archive, directory });
@@ -930,30 +833,22 @@ await test("a rollback backup retains publications from collections absent in th
   const archive = join(root.path, "archive");
   const directory = join(root.path, "restored");
   const sql =
-    previousContent +
-    contentMetadata +
+    contentTables +
     `
     CREATE TABLE runtime_releases(id TEXT PRIMARY KEY,config TEXT NOT NULL) STRICT;
     INSERT INTO runtime_releases VALUES('earlier','{}');
-    CREATE TABLE runtime_deployments(version TEXT PRIMARY KEY, number INTEGER, release TEXT, status TEXT) STRICT;
-    INSERT INTO runtime_deployments VALUES ('old-calendar',3,'earlier','active');
-    INSERT INTO collection_fields VALUES('content_live_62617973','name','{"type":"text"}',0);
-    CREATE TABLE content_live_62617973(id TEXT, data TEXT) STRICT;
-    INSERT INTO content_live_62617973 VALUES ('1','{"name":"Stand two"}');`;
+    CREATE TABLE content_live_bays(_revision TEXT PRIMARY KEY,name TEXT) STRICT;
+    INSERT INTO content_live_bays VALUES ('r2','Stand two');`;
   installed.exec(sql);
   installed.exec("CREATE TABLE staff_sessions(token TEXT)");
   const report = await createBackup({
     directory: archive,
-    build: contentRelease,
+    build: calendar({ title: { type: "text", localized: true } }),
     identity,
     source: databaseSource(installed, sql),
   });
-  assert.equal(report.counts.content_live_62617973, 1);
-  await restoreBackup({ archive, directory });
+  assert.equal(report.counts.content_live_bays, 1);
+  assert.deepEqual(await restoreBackup({ archive, directory }), report);
   using db = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
-  assert.equal(
-    db.prepare("SELECT data FROM content_live_62617973").get()?.data,
-    '{"name":"Stand two"}',
-  );
-  assert.equal(db.prepare("SELECT release FROM runtime_deployments").get()?.release, "earlier");
+  assert.equal(db.prepare("SELECT name FROM content_live_bays").get()?.name, "Stand two");
 });

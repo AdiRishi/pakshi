@@ -12,8 +12,7 @@
   "dependencies": {
     "@repo/bindings": "workspace:*",
     "@repo/module-plan": "workspace:*",
-    "@repo/release-format": "workspace:*",
-    "@repo/schema-plan": "workspace:*"
+    "@repo/release-format": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

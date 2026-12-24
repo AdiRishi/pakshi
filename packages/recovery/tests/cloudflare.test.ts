@@ -9,7 +9,6 @@ const target = {
   accountId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   databaseId: "7103231a-77db-462f-854f-483a23390fa5",
   token: "operator-token",
-  mediaBucketName: "production-media",
 };
 const account = "https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const endpoint = `${account}/d1/database/7103231a-77db-462f-854f-483a23390fa5/export`;
@@ -17,7 +16,7 @@ const signed = "https://exports.r2.cloudflarestorage.com/site.sql?X-Amz-Signatur
 const key = "media/261cb5f5-14b0-4f78-ba85-21e204368274/original";
 const tables = [
   "content_entries",
-  "content_live_6162",
+  "content_live_walks",
   "data_bookings",
   "payments_checkouts",
   "payments_refunds",
@@ -80,7 +79,6 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     [],
     ["media_assets", "staff_session"],
     ["credentials"],
-    ["content_live_616"],
     ["forms_deliveries", "test_webhook_deliveries"],
     ["orders", "orders_links"],
     ["payments_checkouts", "test_payment_sessions"],
@@ -152,25 +150,14 @@ await test("a failed SQL transfer redacts the signed URL even after the response
   await assert.rejects(new Response(sql).text(), { message: "D1 download failed." });
 });
 
-await test("R2 reads binary media using a literal object path", async () => {
-  const source = cloudflareSource(target, async (input, init) => {
-    const request = new Request(input, init);
-    assert.equal(request.method, "GET");
-    assert.equal(request.url, `${account}/r2/buckets/production-media/objects/${key}`);
-    assert.equal(request.headers.get("authorization"), "Bearer operator-token");
-    return new Response(Uint8Array.of(0, 128, 255));
-  });
-  const stream = await source.readObject(key);
-  assert.deepEqual(await new Response(stream).bytes(), Uint8Array.of(0, 128, 255));
-  await assert.rejects(source.readObject("media/../original"), /Invalid object key/);
-  await assert.rejects(source.readObject("payments/attempts/checkout"), /Invalid object key/);
-});
-
-await test("missing or partial R2 data fails the backup without exposing the response body", async () => {
-  for (const status of [404, 206]) {
-    const source = cloudflareSource(target, async () => new Response("private", { status }));
-    await assert.rejects(source.readObject(key), {
-      message: `R2 media download returned HTTP ${status}.`,
+await test("a failed or partial R2 download fails the backup without exposing the response body", async () => {
+  for (const status of [500, 206]) {
+    const source = cloudflareSource(
+      { ...target, filesBucketName: "private-files" },
+      async () => new Response("private", { status }),
+    );
+    await assert.rejects(source.readFile(key), {
+      message: `R2 file download returned HTTP ${status}.`,
     });
   }
 });

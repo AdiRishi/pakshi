@@ -1,5 +1,4 @@
 export {
-  mediaUploadType,
   isModuleOperation,
   permissions,
   permitsTeam,

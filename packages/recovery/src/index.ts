@@ -18,7 +18,6 @@ import { dirname, join, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { decodeBuild, encodeBuild, type ReleaseBuild } from "@repo/release-format";
-import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
@@ -43,8 +42,6 @@ export interface BackupSource {
   listFiles(prefix: string): Promise<readonly { readonly key: string; readonly size: number }[]>;
   /** `null` if the bucket does not have the file. */
   readFile(key: string): Promise<ReadableStream<Uint8Array> | null>;
-  /** An image in the media library, which has a bucket of its own. */
-  readObject(key: string): Promise<ReadableStream<Uint8Array>>;
 }
 
 const identity = z.strictObject({
@@ -169,7 +166,7 @@ interface StoredObject {
   readonly key: string;
   /** Relative to the archive. */
   readonly path: string;
-  readonly size: number | null;
+  readonly size: number;
   /** `null` if the object is gone. */
   readonly read: () => Promise<AsyncIterable<Uint8Array> | null>;
 }
@@ -182,9 +179,8 @@ async function copyObjects(directory: string, objects: readonly StoredObject[]) 
     if (!body) continue;
     const file = join(directory, path);
     mkdirSync(dirname(file), { mode: 0o700, recursive: true });
-    const result = await transfer(body, file, size ?? 2 * 1024 * 1024);
-    if (size === null ? !result.bytes : size !== result.bytes)
-      throw new Error("An object is missing or incomplete.");
+    const result = await transfer(body, file, size);
+    if (size !== result.bytes) throw new Error("An object is missing or incomplete.");
     bytes += result.bytes;
     checksums[key] = result.sha256;
   }
@@ -216,28 +212,21 @@ export async function createBackup(options: {
     const build = decodeBuild(data);
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
-    const { content, modules } = build.config;
+    const { modules } = build.config;
     const moduleTables = await source.moduleTables?.();
     let format: Manifest["format"] = 3;
     if (modules && !moduleTables) throw new Error("Cannot list module tables.");
     const checkout = moduleTables?.some((table) => checkoutTables.has(table));
-    const revisions = moduleTables?.includes("runtime_releases");
-    const collections =
-      content && (revisions || !moduleTables || moduleTables.includes(schemaTable));
-    if (checkout || collections) format = checkout || revisions ? currentFormat : 4;
+    if (checkout) format = currentFormat;
     const tables = backupTables(build, format, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
-    const { counts, media } = inspectSnapshot(file, tables);
-    const objects: StoredObject[] = [...media].map(([key, size]) => ({
-      key,
-      path: key,
-      size,
-      read: () => source.readObject(key),
-    }));
+    const counts = inspectSnapshot(file, tables);
+    const objects: StoredObject[] = [];
     const ids = (modules ?? []).map(({ id }) => id);
     for (const id of ids) {
+      // Listing after the export finds every file that the exported rows can name.
       for (const { key, size } of await source.listFiles(`${id}/`))
         objects.push({ key, path: filePath(key), size, read: () => readListed(source, key) });
     }
@@ -294,31 +283,21 @@ export async function restoreBackup({
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
     const inventory = Object.keys(expected.counts).map((name) => name.replace(/^evidence_/u, ""));
-    const { counts, media } = inspectSnapshot(
-      file,
-      backupTables(build, expected.format, inventory),
-    );
+    const counts = inspectSnapshot(file, backupTables(build, expected.format, inventory));
     const files = Object.keys(expected.checksums).filter(
-      (key) => key !== database && key !== release && !media.has(key),
+      (key) => key !== database && key !== release,
     );
-    if (
-      !isDeepStrictEqual(counts, expected.counts) ||
-      media.size + files.length !== expected.objects
-    )
+    if (!isDeepStrictEqual(counts, expected.counts) || files.length !== expected.objects)
       throw new Error("The restored counts differ from the manifest.");
-    const stored = (key: string, location: string, size?: number | null): StoredObject => {
-      const source = archivePath(root, location);
-      return {
-        key,
-        path: location,
-        size: size === undefined ? lstatSync(source).size : size,
-        read: async () => localStream(source),
-      };
-    };
-    const copied = await copyObjects(path, [
-      ...[...media].map(([key, size]) => stored(key, key, size)),
-      ...files.map((key) => stored(key, filePath(key))),
-    ]);
+    const copied = await copyObjects(
+      path,
+      files.map((key) => {
+        const location = filePath(key);
+        const source = archivePath(root, location);
+        const { size } = lstatSync(source);
+        return { key, path: location, size, read: async () => localStream(source) };
+      }),
+    );
     const verified = { ...copied.checksums, [database]: copy.sha256, [release]: checksum(data) };
     if (!isDeepStrictEqual(verified, expected.checksums) || copied.bytes !== expected.bytes)
       throw new Error("Invalid object checksums or size.");

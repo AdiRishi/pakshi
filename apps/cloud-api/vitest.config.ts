@@ -17,10 +17,10 @@ export default workerTests({
           async deliver(site, call) {
             await site(call);
           }
-          async publish(actors, allowed) {
+          async publish(actors, allows) {
             const published = [];
             for (const actor of actors) {
-              if (await allowed(actor)) published.push(actor);
+              if (await allows(actor, "content.publish")) published.push(actor);
             }
             return published;
           }

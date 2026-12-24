@@ -1,5 +1,6 @@
 import { globSync } from "node:fs";
 
+import type { ContentOptions } from "@repo/content-contract";
 import type { DataOptions } from "@repo/data-contract";
 import type { FormsOptions } from "@repo/forms-contract";
 
@@ -226,6 +227,32 @@ export const bookingsGuide = `Take bookings
   increment(id, { by: { left: -1 }, if: { left: { gte: 1 } } }) with the booking.
   Declare an index for each lookup a page or staff repeat, such as ["startsAt"] or
   ["dentist", "startsAt"]. Queries still work without one.`;
+
+export function contentGuide(
+  client: string,
+  { locales, defaultLocale, collections }: ContentOptions,
+) {
+  const guides = Object.entries(collections).map(([name, { fields }]) => {
+    const collection = `${client}[${JSON.stringify(name)}]`;
+    return `  const page = await ${collection}.list({ locale: ${JSON.stringify(defaultLocale)} })
+  const entry = await ${collection}.get(id)
+  Fields: ${Object.keys(fields).join(", ")}`;
+  });
+  return `Content · ${locales.join(", ")} (default ${defaultLocale})
+${guides.join("\n")}
+  list and get only return what is published. Staff edit and publish drafts in Studio.
+  Site code can also write drafts, for an import or to fill in a new field.
+  const result = await collection.drafts.update(id, { version, changes })
+  Handle saved, invalid, conflict and missing. Then await collection.publish(id, { version }).
+  Pass the version of the draft you read. Never show a draft to visitors.`;
+}
+
+export function mediaGuide(client: string) {
+  return `Media
+  const images = await ${client}.getMany(ids)
+  const response = await ${client}.read(id, "small")
+  Visitors can only read an image while a published entry shows it. Originals stay private.`;
+}
 
 export const callbacksGuide = `Staff actions, jobs and discounts
   Import { action, defineDiscount, defineSite, on, schedule } from "pakshi" in pakshi.config.ts.

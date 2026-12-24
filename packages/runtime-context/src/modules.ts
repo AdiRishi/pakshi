@@ -5,11 +5,12 @@ import {
   type RuntimeModule,
   tablePrefix,
 } from "@pakshi/runtime";
-import { MigrationError, prepareMigrations } from "@repo/migrations";
 import { settingPrefix, type JsonObject } from "@repo/protocol";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
+
+import { MigrationError, prepareMigrations } from "./migrations.ts";
 
 /** A module this release uses, with the site's settings for it. */
 export interface ModuleEntry {

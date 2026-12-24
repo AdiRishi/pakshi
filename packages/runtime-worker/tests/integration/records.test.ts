@@ -1,3 +1,4 @@
+import content from "@pakshi/content-runtime";
 import data from "@pakshi/data-runtime";
 import type { Change, Draft } from "@repo/content-contract";
 import type { CommitResult, EntryTitle, RecordPage, StoredRecord } from "@repo/data-contract";
@@ -9,7 +10,10 @@ import { assert, beforeAll, expect, it } from "vitest";
 import Runtime, { install, SiteApi } from "../../src/index.ts";
 import { memoryQueue, siteClient } from "../client.ts";
 
-beforeAll(() => install(data));
+beforeAll(() => {
+  install(content);
+  install(data);
+});
 
 const name = { type: "text", required: true } as const;
 const dentist = { type: "reference", collection: "dentists" } as const;
@@ -25,18 +29,21 @@ async function clinic() {
     SITE_ORIGIN: "https://clinic.example",
     STAFF_TOKEN: "operator",
     CONFIG: {
-      content: {
-        id: "content",
-        defaultLocale: "en",
-        locales: ["en"],
-        collections: {
-          dentists: {
-            publishing: true,
-            fields: { name, joined: { type: "datetime" }, mentor: dentist },
+      modules: [
+        {
+          id: "content",
+          runtime: "@pakshi/content-runtime",
+          options: {
+            defaultLocale: "en",
+            locales: ["en"],
+            collections: {
+              dentists: {
+                publishing: true,
+                fields: { name, joined: { type: "datetime" }, mentor: dentist },
+              },
+            },
           },
         },
-      },
-      modules: [
         {
           id: "data",
           runtime: "@pakshi/data-runtime",
@@ -69,19 +76,18 @@ async function clinic() {
     );
   }
   assert((await staff("initialize", {})).ok);
-  // Content asks an editor which fields it shows.
-  const shown = "field=name&field=joined&field=mentor";
-  async function change(path: string, input: JsonObject): Promise<Draft> {
-    const answer = await staff(`content/dentists${path}?${shown}`, input);
+  const shown = { collection: "dentists", fields: ["name", "joined", "mentor"] };
+  async function change(operation: string, input: JsonObject): Promise<Draft> {
+    const answer = await staff("api/content/" + operation, { ...shown, ...input });
     assert(answer.ok, await answer.clone().text());
     const result = await answer.json<Change>();
     assert(result.status === "saved", JSON.stringify(result));
     return result.draft;
   }
-  const write = (values: JsonObject) => change("", { locale: "en", data: values });
+  const write = (values: JsonObject) => change("save", { locale: "en", data: values });
   const decide = (draft: Draft, decision: "publish" | "withdraw") => {
     const { id, locale, version } = draft;
-    return change(`/${id}/${decision}`, { id, locale, version });
+    return change(decision, { id, locale, version });
   };
   const site = siteClient(new SiteApi(createExecutionContext(), bindings));
   return { staff, write, decide, site };
@@ -164,7 +170,7 @@ it("lets staff without access to Content choose a published entry by its title",
   expect(await titles({})).toEqual(choices);
   expect(await titles({ search: "MARL" })).toEqual([choices[1]]);
   expect(await titles({ ids: [hidden.id, adams.id] })).toEqual([choices[0]]);
-  expect((await staff("content/dentists", {}, reception)).status).toBe(403);
+  expect((await staff("api/content/list", { collection: "dentists" }, reception)).status).toBe(403);
   expect((await staff("api/data/entries", { collection: "dentists" }, ["inbox.read"])).status).toBe(
     403,
   );

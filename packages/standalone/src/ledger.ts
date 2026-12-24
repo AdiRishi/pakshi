@@ -48,9 +48,6 @@ const ledger = Schema.Struct({
   ),
   runtime: Schema.NullOr(runtime),
   upgrades: Schema.optionalKey(Schema.Natural),
-  backfills: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ id: Schema.NonEmptyString, buildId: Schema.NonEmptyString })),
-  ),
   upgrading: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({

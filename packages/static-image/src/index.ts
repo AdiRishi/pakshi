@@ -21,7 +21,7 @@ function jpeg(view: View, original: boolean) {
     const marker = view.u8(offset++);
     if (marker === 0xd9) {
       if (!scan || offset !== view.byteLength) reject();
-      return { type: "image/jpeg", ...JPG.calculate(view) };
+      return { ...JPG.calculate(view), type: "image/jpeg" as const };
     }
     const length = view.u16be(offset);
     if (length < 2 || offset + length >= view.byteLength) reject();
@@ -62,7 +62,7 @@ function png(view: View, original: boolean) {
     if (view.is(chunk, "IDAT") && length) data = true;
     if (view.is(chunk, "IEND")) {
       if (!data || length || offset !== view.byteLength) reject();
-      return { type: "image/png", ...PNG.calculate(view) };
+      return { ...PNG.calculate(view), type: "image/png" as const };
     }
   }
   return reject();
@@ -102,7 +102,7 @@ function webp(view: View, original: boolean) {
     offset = end;
   }
   if (!frame) reject();
-  return { type: "image/webp", ...canvas };
+  return { ...canvas, type: "image/webp" as const };
 }
 
 function parse(view: View, original: boolean) {

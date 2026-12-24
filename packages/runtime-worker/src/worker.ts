@@ -3,7 +3,7 @@ import type { Credentials, Json, ModuleBinding, ModuleCall } from "@repo/protoco
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
 import { handleStaff, validBearer } from "@repo/staff-api";
-import { canPublish, initializeStaff } from "@repo/staff-directory";
+import { initializeStaff, memberAllows } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import type { WorkflowRun, WorkflowRuntime } from "@repo/workflow-protocol";
 import { WorkflowUnavailable } from "@repo/workflow-protocol/runtime";
@@ -12,8 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
-import { handleBackfill } from "./backfill.ts";
-import { contentService, drainBuiltins, mediaService } from "./builtin.ts";
+import { drainBuiltins } from "./builtin.ts";
 import {
   announcer,
   decodeConfig,
@@ -32,7 +31,6 @@ import { store } from "./shop.ts";
 import { workflowService, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends ReleaseBindings, WorkflowBindings {
-  readonly BACKFILL_LOADER?: WorkerLoader;
   readonly STAFF_TOKEN?: string;
   readonly STAFF_SECRET?: string;
   readonly PAKSHI_VERSION?: WorkerVersionMetadata;
@@ -41,7 +39,11 @@ export interface Bindings extends ReleaseBindings, WorkflowBindings {
 /** Which release answers, and how to reach its Site Worker. */
 interface Connection extends Selection {
   readonly site?: CallSite | undefined;
+  readonly allows?: StaffCheck | undefined;
 }
+
+/** Whether a staff member holds a permission now, by its full name. */
+type StaffCheck = (member: string, permission: string) => Promise<boolean>;
 
 const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
 
@@ -54,8 +56,9 @@ function siteWorker({ SITE }: Bindings): CallSite | undefined {
   return SITE && ((call) => SITE.pakshi(call));
 }
 
-function visit(context: ExecutionContext, { site, label }: Connection) {
+function visit(context: ExecutionContext, { site, label, allows }: Connection) {
   return {
+    allows: allows ?? null,
     waitUntil: (work: Promise<unknown>) => context.waitUntil(work),
     callSite: siteCaller(site, label),
   };
@@ -217,9 +220,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   }
 
   /** The managed host owns the queue. `false` asks it to deliver the job again. */
-  async managedJob(connection: ManagedRelease, job: QueuedJob) {
+  async managedJob(connection: ManagedRelease, job: QueuedJob, allows: StaffCheck) {
     this.#requireManaged();
-    return this.#deliver(await open(this.env, connection), connection, job);
+    return this.#deliver(await open(this.env, connection), { ...connection, allows }, job);
   }
 
   #deliver({ release }: OpenRelease, connection: Connection, job: QueuedJob) {
@@ -228,7 +231,13 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
 
   override async queue(batch: MessageBatch<JobMessage>) {
     const { env } = this;
-    const connection = { site: siteWorker(env) };
+    const { DB, STAFF_PROJECT: project } = env;
+    const connection: Connection = {
+      site: siteWorker(env),
+      ...(project && {
+        allows: (member, permission) => memberAllows(DB, project, member, permission),
+      }),
+    };
     const opening = liveRelease(env).then(async (live) => ({
       live,
       current: live ?? (await open(env)),
@@ -265,7 +274,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       return new Response(`Invalid release. ${reason}`, { status: 400 });
     }
     try {
-      return new Response((await prepare(this.env, config, current.config)).id);
+      return new Response((await prepare(this.env, config)).id);
     } catch (error) {
       if (isInvalidRelease(error)) return new Response(error.message, { status: 400 });
       throw error;
@@ -276,12 +285,6 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const { env } = this;
     const action = new URL(request.url).pathname.slice("/schema/".length);
     if (action === "prepare") return this.#prepareRelease(request, current);
-    if (action === "backfill") {
-      const content = current?.config.content;
-      if (!env.STAFF_PROJECT || !content || !env.BACKFILL_LOADER)
-        return new Response(null, { status: 404 });
-      return handleBackfill(request, env.DB, content, env.BACKFILL_LOADER);
-    }
     return switchRelease(env, action, await request.text());
   }
 
@@ -291,7 +294,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     // The first request creates the tables that record releases.
     if (pathname === "/initialize") return this.#answerStaff(request, await open(env), managed);
     const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
-    if (!live && (pathname.startsWith("/content") || pathname.startsWith("/api/")))
+    if (!live && pathname.startsWith("/api/"))
       return new Response("A release is in progress.", { status: 503 });
     return this.#answerStaff(request, live, managed);
   }
@@ -325,8 +328,6 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
         },
       }),
       handleSchema: (change: Request) => this.#changeRelease(change, live),
-      content: contentService(env, config),
-      media: mediaService(env, config),
     });
   }
 
@@ -376,18 +377,13 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   }
 
   /** Cron runs this every minute, for the environment's own Worker or for a managed host. */
-  async drain(authorize?: (actor: string) => Promise<boolean>, managed?: ManagedRelease) {
+  async drain(managed?: ManagedRelease) {
     const { env, ctx } = this;
     const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
-    const { DB, STAFF_PROJECT: project } = env;
-    const check = project ? (actor: string) => canPublish(DB, project, actor) : authorize;
     const current = live ?? (await open(env));
     await Promise.all([
       live && Effect.runPromise(live.release.tick()),
-      drainBuiltins(env, current.config, {
-        shop: shopFor(env, ctx, current, live),
-        canPublish: live && check,
-      }),
+      drainBuiltins(env, current.config, shopFor(env, ctx, current, live)),
       workflows(env, ctx)?.recover(),
     ]);
   }

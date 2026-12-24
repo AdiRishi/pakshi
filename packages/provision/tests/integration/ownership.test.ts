@@ -70,12 +70,12 @@ await test("an existing R2 bucket cannot become another site's media library", a
   };
   t.mock.method(globalThis, "fetch", occupied);
   await assert.rejects(
-    provisionBuckets({ name, accountId, stateDirectory: state.path }, { media: { id: "media" } }),
+    provisionBuckets({ name, accountId, stateDirectory: state.path }),
     /Refusing to adopt/u,
   );
 });
 
-await test("the host can recover each site's private buckets", async (t) => {
+await test("the host can recover each site's private bucket", async (t) => {
   using state = mkdtempDisposableSync(join(tmpdir(), "pakshi-"));
   const target = { name, accountId, stateDirectory: state.path };
   const buckets = new Set<string>();
@@ -110,15 +110,7 @@ await test("the host can recover each site's private buckets", async (t) => {
   };
   t.mock.method(globalThis, "fetch", provider);
   const { databaseId } = await provisionDatabase(target);
-  const { filesBucketName } = await provisionBuckets(target, {});
+  const { filesBucketName } = await provisionBuckets(target);
   assert.deepEqual([...buckets], [filesBucketName]);
-  const config = {
-    media: { id: "media" },
-  } as const;
-  const storage = await provisionBuckets(target, config);
-  assert.ok(storage.mediaBucketName && buckets.has(storage.mediaBucketName));
-  assert.equal(storage.filesBucketName, filesBucketName);
-  assert.equal(new Set(Object.values(storage)).size, 2);
-  assert.deepEqual(await installedStorage(target, config), { databaseId, ...storage });
-  assert.deepEqual(await installedStorage(target, {}), { databaseId, filesBucketName });
+  assert.deepEqual(await installedStorage(target), { databaseId, filesBucketName });
 });

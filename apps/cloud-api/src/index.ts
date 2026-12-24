@@ -11,14 +11,14 @@ import {
   setDomain,
 } from "@repo/domains";
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
-import { isModuleOperation, mediaUploadType, requestGrants } from "@repo/permissions";
+import { isModuleOperation, requestGrants } from "@repo/permissions";
 import { dispatchSite } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
 import {
   authorize,
-  canPublish,
   initializeStaff,
   isOperatorLink,
+  memberAllows,
   type SiteAccess,
 } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
@@ -47,8 +47,12 @@ interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
     managedStaff(release: LiveRelease, request: Request): Promise<Response>;
-    managedJob(release: LiveRelease, job: QueuedJob): Promise<boolean>;
-    drain(canPublish: (actor: string) => Promise<boolean>, release: LiveRelease): Promise<void>;
+    managedJob(
+      release: LiveRelease,
+      job: QueuedJob,
+      allows: (member: string, permission: string) => Promise<boolean>,
+    ): Promise<boolean>;
+    drain(release: LiveRelease): Promise<void>;
   };
 }
 
@@ -158,15 +162,10 @@ async function proxyStaff(
     if (session.owner) headers.set("X-Pakshi-Owner", "1");
     headers.set("X-Pakshi-Permissions", JSON.stringify(grants));
   }
-  if (request.method === "POST" && pathname === "/media") {
-    const type = mediaUploadType(request);
-    if (!type) return new Response("Expected a multipart upload", { status: 415 });
-    headers.set("Content-Type", type);
-  }
   const { route } = await release(env.RELEASES, target);
   if (route?.workflows) headers.set("X-Pakshi-Workflow-Deployment", String(route.deployment));
   else if (pathname === "/workflows" || pathname.startsWith("/workflows/")) return notFound();
-  const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
+  const preview = pathname === "/api/content/preview";
   if (preview && !route) return notFound();
   const service = runtime(env, target, route?.runtime ?? runtimeName(target));
   const forwarded = new Request(url, {
@@ -180,13 +179,18 @@ async function proxyStaff(
     : service.fetch(forwarded));
   if (!preview || !route || !result.ok) return result;
   const grant = z
-    .object({
-      token: z.string().min(1),
-      expiresAt: z.int().positive(),
-      url: z.literal("https://" + route.hostname + "/__pakshi/preview"),
-    })
+    .union([
+      z.object({
+        status: z.literal("issued"),
+        token: z.string().min(1),
+        expiresAt: z.int().positive(),
+        url: z.literal("https://" + route.hostname + "/__pakshi/preview"),
+      }),
+      z.object({ status: z.enum(["conflict", "changed"]) }),
+    ])
     .parse(await result.json());
-  await env.DRAFT_PREVIEWS.put(previewKey(route, grant.token), String(grant.expiresAt));
+  if (grant.status === "issued")
+    await env.DRAFT_PREVIEWS.put(previewKey(route, grant.token), String(grant.expiresAt));
   return Response.json(grant);
 }
 
@@ -440,31 +444,38 @@ async function handle(request: Request, env: Bindings) {
   return notFound();
 }
 
+/** Answers for team members and for the operators who can open this project's Studio. */
+function staffCheck(env: Bindings, target: Project) {
+  return async (member: string, permission: string) => {
+    if (member.startsWith("operator:")) {
+      const id = member.slice("operator:".length);
+      const grants =
+        id === target.owner
+          ? ownerOperatorGrants
+          : target.grants.some((grant) => grant.operator === id && grant.role === "staff")
+            ? staffOperatorGrants
+            : [];
+      return grants.includes(permission);
+    }
+    // Only a standalone site's own operator token acts as "operator".
+    return (
+      member !== "operator" &&
+      memberAllows(
+        env.STAFF_DB,
+        `${target.environment}:${target.project}`,
+        member,
+        permission,
+        projectAccess(env, target),
+      )
+    );
+  };
+}
+
 async function deliver(env: Bindings, target: Project) {
   if (expired(target)) return;
   const { route } = await release(env.RELEASES, target);
   if (route) {
-    await runtime(env, target, route.runtime).drain(
-      async (actor) => {
-        if (actor.startsWith("operator:")) {
-          const id = actor.slice("operator:".length);
-          return (
-            id === target.owner ||
-            target.grants.some((grant) => grant.operator === id && grant.role === "staff")
-          );
-        }
-        return (
-          actor !== "operator" &&
-          canPublish(
-            env.STAFF_DB,
-            `${target.environment}:${target.project}`,
-            actor,
-            projectAccess(env, target),
-          )
-        );
-      },
-      live(env, target, route),
-    );
+    await runtime(env, target, route.runtime).drain(live(env, target, route));
     if (route.workflows) {
       const rejected = await selectWorkflows(workflowPublisher(env, target), route);
       if (rejected) throw new Error("Could not recover the workflow catalogue.");
@@ -482,7 +493,11 @@ async function runJob(env: Bindings, job: QueuedJob) {
   if (!target || expired(target)) return true;
   const { route } = await release(env.RELEASES, target);
   if (!route) return false;
-  return runtime(env, target, route.runtime).managedJob(live(env, target, route), job);
+  return runtime(env, target, route.runtime).managedJob(
+    live(env, target, route),
+    job,
+    staffCheck(env, target),
+  );
 }
 
 export default {

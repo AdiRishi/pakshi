@@ -41,7 +41,6 @@ export async function upgrade(options: RuntimeOptions, host = upgradeHost) {
       project: name,
       versionId: runtime.versionId,
       source: await settings.assemble(),
-      hasContent: Boolean(build.config.content),
     });
     await workers.verify(name, current);
     await workers.verify(runtimeName, { id: runtime.id, versionId: runtime.versionId });

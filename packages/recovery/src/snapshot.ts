@@ -1,20 +1,9 @@
 import { constants as sqlite, DatabaseSync } from "node:sqlite";
 
 import type { ReleaseBuild } from "@repo/release-format";
-import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
-const journals = ["migration_backfills"];
-const content = [
-  "content_environment",
-  "content_entries",
-  "content_translations",
-  "content_revisions",
-  "content_schedule",
-  "content_links",
-];
-const media = ["media_assets", "content_media"];
-const evidence = ["content_schedule", "payments_paid_events"];
+const evidence = ["content_schedules", "payments_paid_events"];
 const payments = ["payments_checkouts", "payments_refunds"];
 
 // Each initializer installs its tables together. A rollback can leave the whole group behind.
@@ -43,22 +32,14 @@ const checkoutModules = [
   ],
 ];
 export const checkoutTables = new Set(checkoutModules.flat());
-const allowed = new Set([
-  ...journals,
-  ...content,
-  schemaTable,
-  ...media,
-  ...checkoutTables,
-  "site_user",
-  "site_two_factor",
-]);
+const allowed = new Set([...checkoutTables, "site_user", "site_two_factor"]);
 
 /** The Runtime's own releases, pending work and guests. */
 const coreModules = ["runtime", "jobs", "guests", "workflow"];
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
-const unported = new Set(["media", "content", "payments", "commerce", "orders"]);
+const unported = new Set(["payments", "commerce", "orders"]);
 
 function owner(table: string) {
   return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
@@ -68,7 +49,6 @@ export function isBackupTable(name: string) {
   const module = owner(name);
   return (
     allowed.has(name) ||
-    /^content_live_(?:[a-f0-9]{2})+$/u.test(name) ||
     (module !== undefined && !privateOwners.has(module) && !unported.has(module))
   );
 }
@@ -88,25 +68,12 @@ export function backupTables(
     tables.push("site_user");
     if (format >= 2) tables.push("site_two_factor");
   }
-  if (format >= 4 && config.content) tables.push(schemaTable);
-  if (config.content) {
-    tables.push(...content);
-    for (const name of Object.keys(config.content.collections)) {
-      tables.push("content_live_" + Buffer.from(name).toString("hex"));
-    }
-  }
-  if (config.media) tables.push(...media);
   if (format >= 5) {
     for (const group of checkoutModules) {
       if (group.some((name) => moduleTables.includes(name))) tables.push(...group);
     }
   }
-  if (format >= 5 && config.content)
-    tables.push(...moduleTables.filter((table) => table.startsWith("content_live_")));
   if (!tables.length) throw new Error("No application tables to export.");
-  for (const journal of journals) {
-    if (moduleTables.includes(journal)) tables.push(journal);
-  }
   return [...new Set(tables)];
 }
 
@@ -178,9 +145,6 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
-  if (tables.includes("media_assets")) {
-    db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
-  }
   for (const name of payments) {
     if (tables.includes(name)) db.exec(`UPDATE ${name} SET lease=NULL WHERE lease IS NOT NULL`);
   }
@@ -218,68 +182,17 @@ async function ingest(db: DatabaseSync, stream: ReadableStream<Uint8Array>) {
   if (quote || (pending + decoder.decode()).trim()) throw new Error("Truncated dump");
 }
 
-const variant = z.strictObject({
-  size: z.enum(["small", "large"]),
-  type: z.enum(["image/png", "image/jpeg", "image/webp"]),
-  width: z.int().positive(),
-  height: z.int().positive(),
-});
-const asset = z.object({
-  id: z.uuidv4(),
-  status: z.literal("ready"),
-  bytes: z
-    .int()
-    .positive()
-    .max(8 * 1024 * 1024),
-  small_bytes: z
-    .int()
-    .positive()
-    .max(2 * 1024 * 1024),
-  variants: z.string(),
-});
-
 export function inspectSnapshot(path: string, expected: readonly string[]) {
   using db = new DatabaseSync(path, { readOnly: true });
   db.exec("PRAGMA trusted_schema=OFF");
   const tables = expected.map((name) => (evidence.includes(name) ? "evidence_" + name : name));
   checkTables(db, tables);
-  if (tables.includes(schemaTable) && tables.includes("runtime_releases")) {
-    const sources = db.prepare(`SELECT DISTINCT source FROM ${schemaTable}`).all();
-    for (const row of sources) {
-      if (!tables.includes(z.string().parse(row.source)))
-        throw new Error("The export omitted a retained collection.");
-    }
-  }
   const counts: Record<string, number> = {};
   for (const name of tables) {
     const count = db.prepare(`SELECT count(*) AS n FROM "${name}"`).get()?.n;
     counts[name] = z.int().nonnegative().parse(count);
   }
-  const media = new Map<string, number | null>();
-  if (tables.includes("media_assets")) {
-    if (
-      db
-        .prepare(
-          "SELECT 1 FROM content_media WHERE NOT EXISTS (SELECT 1 FROM media_assets WHERE id=asset)",
-        )
-        .get()
-    )
-      throw new Error("Published media is missing.");
-    for (const row of db.prepare("SELECT * FROM media_assets").iterate()) {
-      const { id, bytes, small_bytes, variants } = asset.parse(row);
-      const sizes = z
-        .array(variant)
-        .parse(JSON.parse(variants))
-        .map((v) => v.size);
-      if (sizes.join() !== "small" && sizes.join() !== "small,large")
-        throw new Error("Invalid media variants.");
-      const base = "media/" + id + "/";
-      media.set(base + "original", bytes);
-      media.set(base + "small", small_bytes);
-      if (sizes.includes("large")) media.set(base + "large", null);
-    }
-  }
-  return { counts, media };
+  return counts;
 }
 
 /** The keys of the files that these modules' rows need, from the queries the Runtime saved. */

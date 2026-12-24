@@ -152,10 +152,13 @@ it("rejects traversal in a source snapshot", async () => {
 
 const calendar = {
   id: "content",
-  locales: ["en", "fr"],
-  defaultLocale: "en",
-  collections: {
-    walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
+  runtime: "@pakshi/content-runtime",
+  options: {
+    locales: ["en", "fr"],
+    defaultLocale: "en",
+    collections: {
+      walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
+    },
   },
 };
 
@@ -167,7 +170,7 @@ it("keeps a content-only build independent of its SDK alias and local changes", 
   await captureBuild();
   await writeFile("pakshi.config.ts", config);
   const preview = await loadPreview();
-  expect(preview.runtime).toEqual({ content: calendar });
+  expect(preview.runtime).toEqual({ modules: [calendar] });
 });
 
 it("packages Auth on its own under its permanent ID", async () => {
@@ -185,8 +188,8 @@ it("packages both modules under their permanent IDs", async () => {
     config.replace("forms: {", `calendar: ${JSON.stringify(calendar)}, requests: {`),
   );
   const build = decodeBuild(encodeBuild(await captureBuild()));
-  expect(build.config.content).toEqual(calendar);
   expect(build.config.modules).toMatchObject([
+    calendar,
     { id: "forms", options: { definitions: { enquiry: { required: { email: "text" } } } } },
   ]);
 });
@@ -198,40 +201,6 @@ it("rejects duplicate module IDs instead of overwriting one SDK alias with anoth
     `export default { callbacks: [], workflows: [], modules: { calendar: ${content}, listings: ${content} } };`,
   );
   await expect(captureBuild()).rejects.toThrow("Add the content module only once.");
-});
-
-it("rejects a content manifest whose default language cannot be served", async () => {
-  const content = JSON.stringify({ ...calendar, defaultLocale: "de" });
-  await writeFile(
-    "pakshi.config.ts",
-    `export default { callbacks: [], workflows: [], modules: { calendar: ${content} } };`,
-  );
-  await expect(captureBuild()).rejects.toThrow(Error);
-});
-
-it("requires Media when a content block embeds a photo in a group", async () => {
-  const fields = {
-    body: {
-      type: "blocks",
-      blocks: { stop: { location: { type: "group", fields: { photo: { type: "media" } } } } },
-    },
-  };
-  const content = JSON.stringify({
-    ...calendar,
-    collections: { walks: { publishing: true, fields } },
-  });
-  await writeFile(
-    "pakshi.config.ts",
-    `export default { callbacks: [], workflows: [], modules: { events: ${content} } };`,
-  );
-  await expect(captureBuild()).rejects.toThrow("Enable Media");
-  await writeFile(
-    "pakshi.config.ts",
-    `export default { callbacks: [], workflows: [], modules: { events: ${content}, gallery: { id: "media" } } };`,
-  );
-  const build = decodeBuild(encodeBuild(await captureBuild()));
-  expect(build.config.media).toEqual({ id: "media" });
-  expect(build.config.content?.collections.walks?.fields).toEqual(fields);
 });
 
 const siteWith = (callbacks: string) => `

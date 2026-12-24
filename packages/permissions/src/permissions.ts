@@ -1,8 +1,5 @@
 /** Permissions of the features that are not modules yet, and of the team page. */
 export const permissions = [
-  "content.edit",
-  "content.publish",
-  "media.manage",
   "commerce.manage",
   "orders.read",
   "orders.manage",
@@ -41,15 +38,6 @@ export interface Invitation {
   expiresAt: number;
 }
 
-const multipart =
-  /^multipart\/form-data\s*;\s*boundary=(?:"[a-z0-9'()+_,./:=?-]{1,70}"|[a-z0-9'._+-]{1,70})$/iu;
-
-export function mediaUploadType(request: Request) {
-  if (request.method !== "POST" || new URL(request.url).pathname !== "/media") return null;
-  const type = request.headers.get("Content-Type");
-  return type && multipart.test(type) ? type : null;
-}
-
 const routes: [RegExp, Permission[]][] = [
   [/^GET \/commerce$/, ["commerce.manage"]],
   [
@@ -60,15 +48,6 @@ const routes: [RegExp, Permission[]][] = [
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
   [/^POST \/payments\/(?:list|get|refund|reconcile)$/, ["payments.refund"]],
   [/^(?:POST \/workflows(?:\/[^/]+\/signals)?|GET \/workflows(?:\/[^/]+)?)$/, ["workflows.manage"]],
-  [
-    /^GET \/media(?:\/[^/]+(?:\/(?:original|small|large))?)?$/,
-    ["media.manage", "content.edit", "content.publish"],
-  ],
-  [/^(?:POST \/media|PUT \/media\/[^/]+)$/, ["media.manage"]],
-  [/^GET \/content(?:\/[^/]+(?:\/[^/]+(?:\/history)?)?)?$/, ["content.edit", "content.publish"]],
-  [/^POST \/content\/[^/]+(?:\/[^/]+\/restore)?$/, ["content.edit"]],
-  [/^POST \/content\/[^/]+\/[^/]+\/preview$/, ["content.edit", "content.publish"]],
-  [/^POST \/content\/[^/]+\/[^/]+\/(?:publish|withdraw|schedule|cancel)$/, ["content.publish"]],
 ];
 
 /** What a module declares. The Runtime checks the permission, because it knows the module. */

@@ -25,7 +25,10 @@ declare global {
       STAFF_DB: D1Database;
       SCHEDULED: {
         deliver(site: CallSite, call: SiteCall): Promise<void>;
-        publish(actors: string[], allowed: (actor: string) => Promise<boolean>): Promise<string[]>;
+        publish(
+          actors: string[],
+          allows: (actor: string, permission: string) => Promise<boolean>,
+        ): Promise<string[]>;
       };
     }
   }
@@ -134,8 +137,15 @@ function namespace(environment: string, pending = new Set<string>()) {
               body: await request.text(),
             });
           if (path === "/modules")
-            return Response.json({ modules: ["forms", "content", "media"], permissions: [] });
-          if (path === "/media" && request.method === "POST") {
+            return Response.json({
+              modules: ["forms", "content", "media"],
+              permissions: [
+                { id: "content.edit", label: "Edit content" },
+                { id: "content.publish", label: "Publish content" },
+                { id: "media.manage", label: "Upload and organise images" },
+              ],
+            });
+          if (path === "/api/media/upload") {
             const form = await request.formData();
             const original = form.get("original");
             if (!(original instanceof File)) return new Response(null, { status: 400 });
@@ -147,7 +157,7 @@ function namespace(environment: string, pending = new Set<string>()) {
               permissions: request.headers.get("X-Pakshi-Permissions"),
             });
           }
-          if (path === "/media/harbour/small") {
+          if (path === "/api/media/file") {
             return new Response(Uint8Array.of(0, 42, 255), {
               headers: {
                 "Content-Type": "image/png",
@@ -156,8 +166,9 @@ function namespace(environment: string, pending = new Set<string>()) {
               },
             });
           }
-          if (path === "/content/walks/one/preview")
+          if (path === "/api/content/preview")
             return Response.json({
+              status: "issued",
               token: crypto.randomUUID(),
               expiresAt: Date.now() + 60_000,
               url: "https://walks.example.com/__pakshi/preview",
@@ -277,11 +288,14 @@ it("keeps staff on the active build's collections across a failed release and a 
     const fields = distance ? { ...walks.fields, km: { type: "number" } as const } : walks.fields;
     const content = {
       id: "content",
-      locales: ["en"],
-      defaultLocale: "en",
-      collections: { walks: { ...walks, fields } },
+      runtime: "@pakshi/content-runtime",
+      options: {
+        locales: ["en"],
+        defaultLocale: "en",
+        collections: { walks: { ...walks, fields } },
+      },
     } as const;
-    return sealBuild({ ...first, config: { content } });
+    return sealBuild({ ...first, config: { modules: [content] } });
   };
   const original = calendar(false);
   const updated = calendar(true);
@@ -289,7 +303,7 @@ it("keeps staff on the active build's collections across a failed release and a 
   const { id: next } = await releaseId(updated.config);
   const staff = async () => {
     const result = await send(
-      new Request("https://control/projects/walks/staff/content", {
+      new Request("https://control/projects/walks/staff/api/content/config", {
         headers: { Authorization: "Bearer sam", "X-Release": "unsolicited" },
       }),
     );
@@ -515,7 +529,7 @@ it("stages privately and switches staff, scheduled work and the sealed site toge
   const live = await owner.activate("walks", plan, "host");
   const staff = async () => {
     const result = await send(
-      new Request("https://control/projects/walks/staff/content", {
+      new Request("https://control/projects/walks/staff/api/content/config", {
         headers: { Authorization: "Bearer sam" },
       }),
     );
@@ -624,18 +638,18 @@ it("authenticates staff separately and selects the Runtime and its private crede
         headers: { Authorization: `Bearer ${token}` },
       }),
     );
-  expect((await staff("walks/staff/content", "jo")).status).toBe(403);
+  expect((await staff("walks/staff/api/content/config", "jo")).status).toBe(403);
   expect((await staff("walks/staff/initialize", "sam")).status).toBe(403);
   expect((await staff("walks/staff/test-auth-inbox", "sam")).status).toBe(403);
   expect((await staff("walks/staff/test-auth-inbox", "lee")).status).toBe(200);
-  const inbox = await staff("walks/staff/content", "sam");
+  const inbox = await staff("walks/staff/api/content/config", "sam");
   expect(await inbox.json()).toMatchObject({
-    path: "/content",
+    path: "/api/content/config",
     environment: "production",
     authorization: "Bearer runtime-credential",
-    permissions: '["content.edit","content.publish"]',
+    permissions: expect.stringContaining('"content.edit","content.publish"'),
   });
-  const other = await staff("other/staff/content", "kim");
+  const other = await staff("other/staff/api/content/config", "kim");
   expect(await other.json()).toMatchObject({
     environment: "preview",
     authorization: "Bearer other-credential",
@@ -738,7 +752,8 @@ it("requires host approval and the project owner to issue a reset for a shared s
   const reset = await post("password-resets/complete", browser, { ...change, token });
   expect(reset.status).toBe(204);
   expect(reset.headers.has("Set-Cookie")).toBe(false);
-  const inbox = (headers: HeadersInit) => send(new Request(staffBase + "content", { headers }));
+  const inbox = (headers: HeadersInit) =>
+    send(new Request(staffBase + "api/content/config", { headers }));
   expect((await inbox(reader.headers)).status).toBe(401);
   expect((await inbox(admin.headers)).status).toBe(200);
   expect(await (await post("session", browser, change)).json()).toEqual(reader.session);
@@ -752,9 +767,9 @@ it("uses current project grants and sends only verified staff details to the Run
     "X-Pakshi-Staff": admin.session.id,
     "X-Pakshi-Permissions": '["payments.refund"]',
   };
-  const inbox = () => new Request(staffBase + "content?q=hill", { headers });
+  const inbox = () => new Request(staffBase + "api/content/config?q=hill", { headers });
   expect(await (await send(inbox())).json()).toMatchObject({
-    path: "/content",
+    path: "/api/content/config",
     search: "?q=hill",
     authorization: "Bearer runtime-credential",
     staff: reader.session.id,
@@ -763,7 +778,11 @@ it("uses current project grants and sends only verified staff details to the Run
   });
   expect((await post("payments/list", headers, {})).status).toBe(403);
   expect(
-    (await send(new Request("https://control/projects/other/staff/content", { headers }))).status,
+    (
+      await send(
+        new Request("https://control/projects/other/staff/api/content/config", { headers }),
+      )
+    ).status,
   ).toBe(401);
   const preview = {
     ...config,
@@ -789,8 +808,6 @@ it("keeps new grants off requests to older Runtimes", async () => {
   expect(admin.session.permissions).toContain("payments.refund");
   const inbox = await send(new Request(staffBase + "commerce", { headers: admin.headers }));
   expect(await inbox.json()).toMatchObject({ permissions: '["commerce.manage"]' });
-  const schedule = await post("content/walks/one/schedule", { Authorization: "Bearer lee" }, {});
-  expect(await schedule.json()).toMatchObject({ permissions: '["content.publish"]' });
 });
 
 it("requires a staff session for shop access even when the operator owns the project", async () => {
@@ -912,7 +929,7 @@ it("serves Studio under the staff prefix and stops serving expired previews", as
       p.environment === "preview" ? { ...p, expiresAt: 1 } : p,
     ),
   };
-  for (const path of ["studio/", "session", "content"]) {
+  for (const path of ["studio/", "session", "api/content/config"]) {
     const response = await send(
       new Request("https://control/projects/other/staff/" + path),
       expired,
@@ -1002,9 +1019,9 @@ it.each([
   },
 );
 
-it("issues previews only to content staff on an active deployment", async () => {
-  const path = "content/walks/one/preview";
-  const decision = { id: "one", version: "v1", locale: "en" };
+it("issues previews only on an active deployment and lets the dispatcher open them", async () => {
+  const path = "api/content/preview";
+  const decision = { collection: "walks", id: "one", version: "v1", locale: "en" };
   const ownerHeaders = { Authorization: "Bearer lee" };
   expect((await post(path, ownerHeaders, decision)).status).toBe(404);
   await owner.upload("walks", first);
@@ -1013,23 +1030,17 @@ it("issues previews only to content staff on an active deployment", async () => 
     await post("bootstrap", ownerHeaders, { email: "lee@example.com" }),
     "Lee",
   );
-  const reader = await accept(
-    await post("invitations", admin.headers, {
-      email: "reader@example.com",
-      permissions: ["commerce.manage"],
-    }),
-    "Guide",
-  );
-  expect((await post(path, reader.headers, decision)).status).toBe(403);
   const grant = await post(path, admin.headers, decision);
   expect(grant.headers.get("Cache-Control")).toBe("no-store");
   expect(await grant.json()).toMatchObject({
+    status: "issued",
     url: "https://walks.example.com/__pakshi/preview",
     token: expect.any(String),
   });
+  expect((await env.DRAFT_PREVIEWS.list()).objects).toHaveLength(1);
 });
 
-it("checks the current publisher grant across the scheduler RPC boundary", async () => {
+it("answers whether a member may still publish when a job asks across RPC", async () => {
   await owner.upload("walks", first);
   await owner.activate("walks", plan, "host");
   const admin = await accept(
@@ -1043,31 +1054,38 @@ it("checks the current publisher grant across the scheduler RPC boundary", async
     }),
     "Guide",
   );
-  const schedule = await post("content/walks/one/schedule", { Authorization: "Bearer sam" }, {});
+  const schedule = await post("api/content/schedule", { Authorization: "Bearer sam" }, {});
   expect(await schedule.json()).toMatchObject({ staff: "operator:sam" });
   const authors = [admin.session.id, editor.session.id, "operator:sam", "operator:jo"];
   async function publish(settings: ControlConfig) {
     const published: string[] = [];
     const services = bindings(settings);
-    const ctx = createExecutionContext();
-    control.scheduled(
-      createScheduledController(),
-      {
-        ...services,
-        PRODUCTION_RUNTIMES: {
-          get(name) {
-            return {
-              ...services.PRODUCTION_RUNTIMES.get(name),
-              async drain(allowed) {
-                published.push(...(await env.SCHEDULED.publish(authors, allowed)));
-              },
-            };
+    const body = {
+      environment: "runtime-production-walks-" + services.INSTALLATION,
+      id: crypto.randomUUID(),
+      module: "content",
+      name: "publish-scheduled",
+      payload: null,
+    };
+    const batch: MessageBatch<JobMessage> = {
+      queue: "jobs",
+      messages: [{ id: body.id, timestamp: new Date(), attempts: 1, body, ack() {}, retry() {} }],
+      metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+      ackAll() {},
+      retryAll() {},
+    };
+    await control.queue(batch, {
+      ...services,
+      PRODUCTION_RUNTIMES: {
+        get: (name) => ({
+          ...services.PRODUCTION_RUNTIMES.get(name),
+          async managedJob(_release, _job, allows) {
+            published.push(...(await env.SCHEDULED.publish(authors, allows)));
+            return true;
           },
-        },
+        }),
       },
-      ctx,
-    );
-    await waitOnExecutionContext(ctx);
+    });
     return published;
   }
   expect(await publish(config)).toEqual([admin.session.id, editor.session.id, "operator:sam"]);
@@ -1083,7 +1101,7 @@ it("checks the current publisher grant across the scheduler RPC boundary", async
   ).toEqual([admin.session.id]);
 });
 
-it("forwards uploads only with current media access and the original multipart boundary", async () => {
+it("forwards an upload with the member's own grants and the original multipart boundary", async () => {
   const owner = await accept(
     await post("bootstrap", { Authorization: "Bearer lee" }, { email: "lee@example.com" }),
     "Lee",
@@ -1102,28 +1120,23 @@ it("forwards uploads only with current media access and the original multipart b
   body.set("folder", "Walks");
   body.set("alt", "Île aux Aigrettes");
   const upload = (headers: HeadersInit) =>
-    send(new Request(staffBase + "media", { method: "POST", headers, body }));
-  expect(
-    (await upload({ ...editor.headers, "X-Pakshi-Permissions": '["media.manage"]' })).status,
-  ).toBe(403);
+    send(new Request(staffBase + "api/media/upload", { method: "POST", headers, body }));
+  const forged = await upload({ ...editor.headers, "X-Pakshi-Permissions": '["media.manage"]' });
+  expect(await forged.json()).toMatchObject({ permissions: '["content.edit"]' });
   expect((await upload({ ...owner.headers, Origin: "https://walks.example.com" })).status).toBe(
     403,
   );
-  const malformed = new Request(staffBase + "media", {
-    method: "POST",
-    headers: { Authorization: "Bearer lee", "Content-Type": "multipart/form-data" },
-    body: "missing-raster-part",
-  });
-  expect((await send(malformed)).status).toBe(415);
   const result = await upload({ ...owner.headers, "X-Pakshi-Permissions": '["commerce.manage"]' });
   expect(await result.json()).toEqual({
     original: "harbour.png",
     bytes: [0, 42, 255],
     alt: "Île aux Aigrettes",
     cookie: null,
-    permissions: '["media.manage"]',
+    permissions: expect.stringContaining('"orders.read"'),
   });
-  const file = new Request(staffBase + "media/harbour/small", { headers: editor.headers });
+  const file = new Request(staffBase + "api/media/file?id=harbour&size=small", {
+    headers: editor.headers,
+  });
   const photo = await send(file);
   expect(photo.headers.get("Content-Type")).toBe("image/png");
   expect(photo.headers.get("X-Content-Type-Options")).toBe("nosniff");
@@ -1159,10 +1172,7 @@ it("runs staff operations, schedules and queued jobs on the live release of the 
         await env.SCHEDULED.deliver(site, call);
         return true;
       },
-      async drain(
-        _allowed: (actor: string) => Promise<boolean>,
-        { id, deployment, site }: LiveRelease,
-      ) {
+      async drain({ id, deployment, site }: LiveRelease) {
         drained.push({ name, id, deployment });
         if (name === "runtime-production-walks") await env.SCHEDULED.deliver(site, call);
       },

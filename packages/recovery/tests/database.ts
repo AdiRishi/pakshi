@@ -40,9 +40,6 @@ export function localSource(db: D1Database): BackupSource {
     async readFile() {
       assert.fail("This backup has no files.");
     },
-    async readObject() {
-      assert.fail("This backup has no objects.");
-    },
   };
 }
 
