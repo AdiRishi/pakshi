@@ -10,10 +10,15 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",
     "@repo/release-format": "workspace:*",
+    "@repo/runtime-assembly": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

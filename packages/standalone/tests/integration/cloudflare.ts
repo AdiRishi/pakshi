@@ -478,6 +478,12 @@ export function cloudflareAccount(context: TestContext) {
       const script = scripts.get(name);
       return script && live(script);
     },
+    /** The value that the live version of a Worker has for one of its text bindings. */
+    liveBinding(name: string, binding: string) {
+      const script = scripts.get(name);
+      const { bindings } = (script && metadataOf(script)) ?? {};
+      return bindings?.find((entry) => entry.name === binding)?.text;
+    },
     attach: (hostname: string, service: string) => domains.push({ id: id(), hostname, service }),
     /** Workers with a binding to a Worker that was deleted, which does not come back by itself. */
     deadLinks: () =>

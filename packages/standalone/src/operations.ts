@@ -1,6 +1,18 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { issuePasswordReset } from "@repo/deploy";
+import {
+  attempt,
+  checkTarget,
+  DeploymentError,
+  issuePasswordReset,
+  loadBuild,
+  openSession,
+  originOf,
+  run,
+  storage,
+  syncAddresses,
+  type Target,
+} from "@repo/deploy";
 import { normalizeDomain } from "@repo/hostnames";
 import { readDeployment, type Operation } from "@repo/recovery-kit";
 import { restoreSource } from "@repo/site-build";
@@ -10,15 +22,9 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { originOf, syncAddresses } from "./addresses.ts";
-import { attempt, DeploymentError } from "./attempt.ts";
-import { loadBuild } from "./builds.ts";
-import { storage } from "./environment.ts";
-import { cloudflareHost, type Host, type OpenHost } from "./host.ts";
-import { runtimeClient } from "./runtime.ts";
-import { openSession, run } from "./session.ts";
+import { cloudflareHost, type OpenHost, type StandaloneHost } from "./host.ts";
 import { saveStaffHeader } from "./staff.ts";
-import { checkTarget, runtimeName, type Target } from "./target.ts";
+import { builds } from "./workers.ts";
 
 const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openHost: OpenHost) {
   const session = yield* openSession({ accountId, name }, openHost, "existing");
@@ -35,7 +41,7 @@ const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openH
     release,
     installed,
     token,
-    runtime: runtimeClient({ name: runtimeName(name), staff: host.staff, token }),
+    authorization: `Bearer ${token}`,
     build: yield* attempt(() => loadBuild(host, release.buildId)),
   };
 });
@@ -46,14 +52,14 @@ export function resetStaffPassword(
 ) {
   return run(
     Effect.gen(function* () {
-      const { host, token, runtime } = yield* openLive(target, openHost);
+      const { host, token, authorization } = yield* openLive(target, openHost);
       const { directory } = yield* attempt(() => saveStaffHeader(target, token));
       return yield* attempt(() =>
         issuePasswordReset({
           staff: host.staff,
           email: target.email,
           directory,
-          authorization: runtime.headers.authorization,
+          authorization,
         }),
       );
     }),
@@ -69,11 +75,11 @@ export function readStatus(
 ): Promise<readonly Studio.HealthProblem[]> {
   return run(
     Effect.gen(function* () {
-      const { host, runtime } = yield* openLive(target, openHost);
+      const { host, authorization } = yield* openLive(target, openHost);
       return yield* attempt(async () => {
         const response = await fetch(new URL("/api/jobs/health", host.staff), {
           method: "POST",
-          headers: { ...runtime.headers, "Content-Type": "application/json" },
+          headers: { authorization, "Content-Type": "application/json" },
           body: "null",
           redirect: "error",
         });
@@ -94,7 +100,7 @@ export function readStandalone(
   return run(
     Effect.gen(function* () {
       const { host, installed, release, token, build } = yield* openLive(target, openHost);
-      const { runtimeVersion = "local", databaseId, filesBucketName } = installed;
+      const { runtime: runtimeVersion = "local", databaseId, filesBucketName } = installed;
       const report = yield* attempt(() =>
         readDeployment(
           operation,
@@ -136,12 +142,17 @@ export async function pull(
 export function destroy(target: Target, openHost: OpenHost = cloudflareHost) {
   return run(
     Effect.gen(function* () {
-      const { host, apply, created, destroy } = yield* openSession(target, openHost, "existing");
-      const existing = yield* created;
+      const { host, stack } = yield* openSession(target, openHost, "existing");
+      const existing = yield* stack.created;
       // A deployment that found a name taken has created only some of these.
       const stored = ["Data", "Builds", "Files"].filter((id) => existing.includes(id));
-      if (stored.length) yield* apply(storage(target.name, { forceDestroy: true }), stored);
-      yield* destroy;
+      const emptied = { forceDestroy: true };
+      if (stored.length)
+        yield* stack.apply(
+          Effect.andThen(storage(target.name, emptied), builds(target.name, emptied)),
+          stored,
+        );
+      yield* stack.destroy;
       yield* attempt(() => host.deleteDatabase());
     }),
   );
@@ -154,7 +165,7 @@ const openHostnames = Effect.fnUntraced(function* (target: Target, openHost: Ope
 });
 
 /** A new hostname needs a DNS record and a certificate before it answers. */
-async function answers({ hostnames }: Host, hostname: string, seconds: number) {
+async function answers({ hostnames }: StandaloneHost, hostname: string, seconds: number) {
   const reach = () =>
     fetch(originOf(hostname) + "/api/ready", {
       cache: "no-store",
