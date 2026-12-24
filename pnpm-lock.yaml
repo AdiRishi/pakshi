@@ -460,6 +460,9 @@ importers:
       '@pakshi/stripe-runtime':
         specifier: workspace:*
         version: link:../../modules/stripe/runtime
+      '@pakshi/subscriptions-runtime':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/runtime
       alchemy:
         specifier: 'catalog:'
         version: 2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)
@@ -2794,9 +2797,6 @@ importers:
       '@repo/quotes':
         specifier: workspace:*
         version: link:../quotes
-      '@repo/subscriptions-contract':
-        specifier: workspace:*
-        version: link:../../subscriptions/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2872,6 +2872,9 @@ importers:
       '@pakshi/stripe-runtime':
         specifier: workspace:*
         version: link:../../stripe/runtime
+      '@pakshi/subscriptions-runtime':
+        specifier: workspace:*
+        version: link:../../subscriptions/runtime
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -3072,9 +3075,6 @@ importers:
 
   modules/subscriptions/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3131,9 +3131,6 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/runtime-context':
-        specifier: workspace:*
-        version: link:../../../packages/runtime-context
       '@repo/subscriptions-contract':
         specifier: workspace:*
         version: link:../contract
@@ -3179,9 +3176,6 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../payments/contract
       '@repo/subscriptions-contract':
         specifier: workspace:*
         version: link:../contract
@@ -3795,6 +3789,9 @@ importers:
       '@pakshi/stripe-runtime':
         specifier: workspace:*
         version: link:../../modules/stripe/runtime
+      '@pakshi/subscriptions-runtime':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/runtime
       '@repo/bindings':
         specifier: workspace:*
         version: link:../bindings
@@ -3927,12 +3924,6 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
-      '@pakshi/subscription-service':
-        specifier: workspace:*
-        version: link:../../modules/subscriptions/service
-      '@pakshi/subscriptions-runtime':
-        specifier: workspace:*
-        version: link:../../modules/subscriptions/runtime
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../../modules/auth/contract
@@ -4006,6 +3997,9 @@ importers:
       '@pakshi/payments-runtime':
         specifier: workspace:*
         version: link:../../modules/payments/runtime
+      '@pakshi/subscriptions-runtime':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/runtime
       '@repo/access-contract':
         specifier: workspace:*
         version: link:../../modules/access/contract
@@ -4021,6 +4015,9 @@ importers:
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
+      '@repo/subscriptions-contract':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -4817,9 +4814,6 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
-      '@pakshi/subscription-service':
-        specifier: workspace:*
-        version: link:../../modules/subscriptions/service
       '@pakshi/subscriptions-runtime':
         specifier: workspace:*
         version: link:../../modules/subscriptions/runtime
@@ -4832,6 +4826,9 @@ importers:
       '@repo/runtime-context':
         specifier: workspace:*
         version: link:../../packages/runtime-context
+      '@repo/subscriptions-contract':
+        specifier: workspace:*
+        version: link:../../modules/subscriptions/contract
       effect:
         specifier: 4.2.1
         version: 4.2.1

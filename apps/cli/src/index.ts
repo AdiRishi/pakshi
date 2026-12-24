@@ -32,6 +32,7 @@ import {
   checkoutGuide,
   emailGuide,
   formsGuide,
+  membershipsGuide,
   mediaGuide,
   recordsGuide,
   settingsGuide,
@@ -168,6 +169,8 @@ const docs = Command.make("docs", {}, () =>
           yield* Console.log(mediaGuide(operation));
         } else if (module.id === "access") {
           yield* Console.log(accessGuide(operation));
+        } else if (module.id === "subscriptions") {
+          yield* Console.log(membershipsGuide(operation));
         } else if (module.id === "payments") {
           const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
           const options = decodePayments(module.options);
@@ -194,13 +197,6 @@ const docs = Command.make("docs", {}, () =>
   const order = await ${operation}.byCheckout({ checkoutId })
   Handle private links on ${module.path} with ${operation}.get({ orderId, token }).
   Clear the fragment after reading the order and token. Keep them out of logs.`);
-        continue;
-      }
-      if (module.id === "subscriptions") {
-        yield* Console.log(`Memberships
-  const passes = await ${operation}.list()
-  Each renewal needs a new payment. Pass the original agreementId when renewing.
-  To stop renewals, use ${operation}.cancelAtPeriodEnd(agreementId).`);
         continue;
       }
     }

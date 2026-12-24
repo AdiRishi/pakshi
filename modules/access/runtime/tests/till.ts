@@ -31,6 +31,8 @@ const Pass = Schema.Struct({
   checkoutId: Schema.String,
   agreementId: Schema.String,
   customerId: Schema.String,
+  /** Whether the till's own change went through. */
+  happened: Schema.Boolean,
 });
 
 /** Another module that sells access, as Payments and Subscriptions do. */
@@ -43,23 +45,20 @@ const till = defineModule({
     const { fulfil, refund } = yield* Purchases;
     const { batch } = yield* Database;
     const passes = yield* Memberships;
-    const either = sql`1 = 0 OR 1 = 1`;
+    const condition = (happened: boolean) => (happened ? sql`1 = 0 OR 1 = 1` : sql`1 = 0`);
     return {
       site: {
         customer: operation(Schema.String, Schema.String, customer.resolve),
         fulfil: operation(Sale, Schema.Null, (sale) => Effect.as(fulfil(sale), null)),
         refund: operation(Sale, Schema.Null, (sale) => Effect.as(refund(sale), null)),
-        openPass: operation(Pass, Schema.Null, (pass) => {
+        openPass: operation(Pass, Schema.Null, ({ happened, ...pass }) => {
           const period = { ...pass, startsAt: 0, endsAt: Number.MAX_SAFE_INTEGER };
-          return Effect.as(batch([passes.grant(period, ["harbour-loop"], either)]), null);
+          const statement = passes.grant(period, ["harbour-loop"], condition(happened));
+          return Effect.as(batch([statement]), null);
         }),
-        closePass: operation(Pass, Schema.Null, (pass) => {
+        closePass: operation(Pass, Schema.Null, ({ happened, ...pass }) => {
           const period = { ...pass, startsAt: 0, endsAt: Number.MAX_SAFE_INTEGER };
-          const { agreementId } = pass;
-          return Effect.as(
-            batch([passes.refund(period, 1, either), passes.cancel(agreementId, 1, either)]),
-            null,
-          );
+          return Effect.as(batch([passes.refund(period, 1, condition(happened))]), null);
         }),
       },
     };

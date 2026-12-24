@@ -23,6 +23,7 @@
     "@pakshi/razorpay-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@pakshi/stripe-runtime": "workspace:*",
+    "@pakshi/subscriptions-runtime": "workspace:*",
     "@repo/bindings": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/module-plan": "workspace:*",

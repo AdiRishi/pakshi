@@ -75,7 +75,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     orders_actions: 1,
     access_purchases: 1,
     access_memberships: 1,
-    subscription_periods: 1,
+    subscriptions_periods: 1,
     commerce_purchases: 1,
     commerce_stock_changes: 3,
     commerce_gift_changes: 3,

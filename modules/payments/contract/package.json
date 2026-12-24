@@ -21,7 +21,6 @@
     "@repo/orders-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/quotes": "workspace:*",
-    "@repo/subscriptions-contract": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

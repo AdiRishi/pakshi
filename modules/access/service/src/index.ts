@@ -41,7 +41,5 @@ export class Memberships extends Context.Service<
       paid: SQL,
     ) => Statement;
     readonly refund: (period: MembershipPeriod, refundedAt: number, refunded: SQL) => Statement;
-    /** Closes every period of the agreement, including those that have not started. */
-    readonly cancel: (agreementId: string, cancelledAt: number, cancelled: SQL) => Statement;
   }
 >()("access/Memberships") {}

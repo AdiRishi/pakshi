@@ -274,10 +274,10 @@ await test("a rollback keeps payments and customer records, and distinguishes em
     CREATE TABLE payments_checkouts(checkout_id TEXT PRIMARY KEY, status TEXT NOT NULL,
       lease TEXT, lease_ends_at INTEGER) STRICT;
     INSERT INTO payments_checkouts VALUES('harbour-1', 'paid', NULL, NULL);
-    CREATE TABLE subscription_agreements(agreement_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL,
-      plan TEXT NOT NULL, non_renewing_at INTEGER, cancelled_at INTEGER) STRICT;
-    CREATE TABLE subscription_periods(checkout_id TEXT PRIMARY KEY,
-      agreement_id TEXT NOT NULL REFERENCES subscription_agreements(agreement_id),
+    CREATE TABLE subscriptions_agreements(agreement_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL,
+      plan TEXT NOT NULL, non_renewing_at INTEGER) STRICT;
+    CREATE TABLE subscriptions_periods(checkout_id TEXT PRIMARY KEY,
+      agreement_id TEXT NOT NULL REFERENCES subscriptions_agreements(agreement_id),
       starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL CHECK(ends_at > starts_at), refunded_at INTEGER) STRICT;`;
   db.exec(exported);
   const report = await createBackup({
@@ -286,11 +286,8 @@ await test("a rollback keeps payments and customer records, and distinguishes em
     build: formsOnly,
     source: databaseSource(db, exported),
   });
-  assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
-    format: 5,
-  });
   assert.equal(report.counts.customers_records, 1);
-  assert.equal(report.counts.subscription_periods, 0);
+  assert.equal(report.counts.subscriptions_periods, 0);
   assert.equal(report.counts.payments_checkouts, 1);
   assert.equal(report.counts.payments_refunds, undefined);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);

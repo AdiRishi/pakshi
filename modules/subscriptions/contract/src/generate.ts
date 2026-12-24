@@ -1,5 +1,5 @@
 import { writeDeclarations } from "@repo/contract-generator";
 
-import { Membership } from "./index.ts";
+import * as subscriptions from "./index.ts";
 
-await writeDeclarations("dist/site.d.ts", { Membership });
+await writeDeclarations("dist/site.d.ts", subscriptions);
