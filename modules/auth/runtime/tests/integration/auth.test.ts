@@ -248,6 +248,12 @@ it("serves none of the code types and password checks that sign-in does not use"
   }
 });
 
+it("reads the current visitor with one database query", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  expect(await countQueries(visitor.currentUser)).toEqual({ result: user, queries: 1 });
+});
+
 it("lets a visitor request a code while someone else floods made-up addresses", async () => {
   const requests = Array.from({ length: 60 }, (_, index) =>
     browser({}, `198.51.100.${index}`).requestCode(`made-up-${index}@walks.example`),
@@ -433,6 +439,15 @@ function beforeQuery(pattern: RegExp, overlap: () => Promise<void>) {
     return statement;
   });
   onTestFinished(() => pause.mockRestore());
+}
+
+async function countQueries<T>(work: () => Promise<T>) {
+  const prepare = vi.spyOn(env.DB, "prepare");
+  try {
+    return { result: await work(), queries: prepare.mock.calls.length };
+  } finally {
+    prepare.mockRestore();
+  }
 }
 
 it("rejects a password that a reset replaced while the visitor was signing in", async () => {

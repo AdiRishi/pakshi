@@ -84,7 +84,8 @@ export function options(name: DirectoryName, { db, origin, secret }: Directory) 
     secret,
     hooks: rejectSupersededPasswords(name, db),
     advanced: {
-      database: { joins: true },
+      // Deployment validates the schema. Checking it here adds queries to every request.
+      database: { joins: true, validateSchema: false },
       // Better Auth's automatic __Secure- prefix would override the stricter __Host- prefix.
       useSecureCookies: false,
       cookiePrefix: port ? `${prefix}-${port}` : prefix,
