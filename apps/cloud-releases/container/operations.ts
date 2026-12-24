@@ -59,6 +59,8 @@ export async function sendBackup(
       response.setHeader(bookmarkHeader, bookmark);
       return stream(sql);
     }
+    case "GET /backup/mode":
+      return answer(await operations.mode());
     case "GET /backup/files":
       return answer([...(await source.listFiles(searchParams.get("prefix") ?? ""))]);
     case "GET /backup/file": {

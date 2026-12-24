@@ -7,6 +7,7 @@ import {
   siteDatabases,
   uploads,
   type HostnameHost,
+  type Storage,
   type Target,
 } from "@repo/deploy";
 import { workerDomains } from "@repo/hostnames";
@@ -18,6 +19,7 @@ import {
   json,
   type CloudflareAuth,
 } from "@repo/publish-worker";
+import { cloudflareStore, type LiveStore } from "@repo/recovery-kit";
 import * as Schema from "effect/Schema";
 
 import { buildsBucket, placeholderScript, runtimeName, standaloneWorkers } from "./workers.ts";
@@ -25,6 +27,8 @@ import { buildsBucket, placeholderScript, runtimeName, standaloneWorkers } from 
 /** What standalone's other commands need beside a release. */
 export interface StandaloneHost extends HostnameHost {
   readonly auth: CloudflareAuth;
+  /** Where a backup goes. */
+  store(storage: Storage): LiveStore;
 }
 export type OpenHost = (target: Target) => Promise<StandaloneHost>;
 
@@ -113,6 +117,9 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Stand
     ...siteDatabases(auth, name),
     ...bucketObjects(auth, buildsBucket(name)),
     auth,
+    undelete: (databaseId) =>
+      `Run pnpm exec cf d1 undelete ${databaseId} --force. See pnpm exec pakshi docs recover-a-site.`,
+    store: (storage) => cloudflareStore({ ...auth, ...storage }),
     providers: Cloudflare.providers(),
     site,
     staff,

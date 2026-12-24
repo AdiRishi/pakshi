@@ -13,11 +13,11 @@ export {
 } from "./environment.ts";
 export type { HostnameHost } from "./hostnames.ts";
 export * as hostnames from "./hostnames.ts";
-export type { Host, OpenHost, Uploaded } from "./host.ts";
+export type { Host, OpenHost, Storage, Uploaded } from "./host.ts";
 export { openLive } from "./live.ts";
 export type { RuntimeBundle } from "./modules.ts";
 export { probe, verifyAssets } from "./probes.ts";
-export { askSite, deployRelease, type Change } from "./release.ts";
+export { askSite, deployRelease, type Change, type SavedData } from "./release.ts";
 export { openSession, run, taken } from "./session.ts";
 export type { OperatorSettings } from "./settings.ts";
 export { bucketObjects, siteDatabases } from "./storage.ts";

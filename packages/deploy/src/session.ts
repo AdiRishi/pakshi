@@ -78,6 +78,13 @@ function siteStack(
   return {
     /** What a deployment has created so far. */
     created: state.list({ stack: name, stage }),
+    /** Has the next deployment create a resource again that somebody deleted. Returns what undoes it. */
+    forget: Effect.fnUntraced(function* (fqn: string) {
+      const resource = { stack: name, stage, fqn };
+      const value = yield* state.get(resource);
+      yield* state.delete(resource);
+      return value ? Effect.asVoid(state.set({ ...resource, value })) : Effect.void;
+    }),
     /** Fails if something else in the account already uses one of the names. */
     check: <A>(resources: Resources<A>) => Effect.asVoid(plan(resources)),
     apply: Effect.fnUntraced(function* <A>(resources: Resources<A>, include?: readonly string[]) {

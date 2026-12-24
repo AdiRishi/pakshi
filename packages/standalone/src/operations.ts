@@ -10,7 +10,7 @@ import {
   storage,
   type Target,
 } from "@repo/deploy";
-import { readDeployment, type Operation } from "@repo/recovery-kit";
+import { readDeployment } from "@repo/recovery-kit";
 import { restoreSource } from "@repo/site-build";
 import { HealthProblem } from "@repo/studio-contract";
 import type * as Studio from "@repo/studio-contract/site";
@@ -76,7 +76,7 @@ export function readStatus(
 /** Inspecting a site also saves the header for its staff API, so that a new checkout can use it. */
 export function readStandalone(
   target: Target,
-  operation: Operation,
+  operation: { action: "inspect"; reference?: string } | { action: "backup"; directory: string },
   openHost: OpenHost = cloudflareHost,
 ) {
   return run(
@@ -84,9 +84,10 @@ export function readStandalone(
       const { host, history, installed, release } = yield* openLive(target, openHost);
       const build = yield* attempt(() => loadBuild(host, release.buildId));
       const { runtime: runtimeVersion = "local", databaseId, filesBucketName } = installed;
+      const mode = (yield* attempt(history.settings))?.mode ?? "production";
       const report = yield* attempt(() =>
         readDeployment(
-          operation,
+          operation.action === "backup" ? { ...operation, mode } : operation,
           { ...host.auth, databaseId, filesBucketName },
           {
             host: "standalone",
@@ -101,8 +102,7 @@ export function readStandalone(
       const { headerFile } = yield* attempt(() =>
         saveStaffHeader(target, operator(installed.staffToken)),
       );
-      const settings = yield* attempt(history.settings);
-      return { ...report, mode: settings?.mode, staff: host.staff + "/", headerFile };
+      return { ...report, mode, staff: host.staff + "/", headerFile };
     }),
   );
 }

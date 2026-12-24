@@ -12,7 +12,8 @@ import { syncAddresses } from "./addresses.ts";
 import { attempt, DeploymentError } from "./attempt.ts";
 import { loadBuild, loadWorkflow, saveBuild } from "./builds.ts";
 import { environment, type EnvironmentRelease } from "./environment.ts";
-import type { Host, OpenHost, RuntimeId } from "./host.ts";
+import type { Host, OpenHost, RuntimeId, Storage } from "./host.ts";
+import { databaseGone } from "./live.ts";
 import {
   assemble,
   buildModules,
@@ -27,12 +28,23 @@ import { selectSettings, type OperatorSettings, type RunningRelease } from "./se
 import { Replaced, type Query, type Release, type ReleaseSwitch } from "./store.ts";
 import type { Target } from "./target.ts";
 
+/** What a backup puts into a site, after its database exists and before its Runtime starts. */
+export interface SavedData {
+  /** The deployment that the backup is from. The new one gets a higher number. */
+  readonly deployment: number;
+  /** Fails if the site has any other data. `configured` says whether it still has its settings. */
+  readonly check: (storage: Storage | undefined, configured: boolean) => Promise<void>;
+  /** Loads what an earlier try has not loaded yet. */
+  readonly load: (storage: Storage) => Promise<void>;
+}
+
 export type Change =
   | {
       readonly build: ReleaseBuild;
       /** Makes a new site a test site, which sends no real email and stays one. */
       readonly simulated: boolean;
       readonly settings: OperatorSettings;
+      readonly saved?: SavedData;
     }
   | { readonly rollback: string | undefined; readonly settings: OperatorSettings };
 
@@ -200,7 +212,12 @@ const release = Effect.fnUntraced(function* (
     "build" in change ? "create" : "existing",
   );
   const { host, history } = session;
-  const installed = yield* session.output;
+  const saved = "build" in change ? change.saved : undefined;
+  const known = yield* attempt(history.settings);
+  const installed = yield* attempt(() => host.findStorage());
+  if (saved) yield* attempt(() => saved.check(installed, known !== undefined));
+  const earlier = yield* session.output;
+  if (!saved && !installed && earlier) return yield* databaseGone(host, earlier);
   const recorded = yield* attempt(history.releases);
   const seen = recorded.length
     ? yield* attempt(() => host.siteRelease()).pipe(
@@ -214,10 +231,9 @@ const release = Effect.fnUntraced(function* (
       )
     : undefined;
   const releases = yield* attempt(() => follow(host, recorded, seen));
-  const saved = yield* attempt(history.settings);
   const current = releases.findLast(({ status }) => status === "live");
   const simulated = "build" in change && change.simulated;
-  if (simulated && current && saved?.mode === "production")
+  if (simulated && current && known?.mode === "production")
     return yield* new DeploymentError({
       message: `${name} sends real email, so it cannot become a test site. Deploy the test site under a name of its own.`,
     });
@@ -236,7 +252,10 @@ const release = Effect.fnUntraced(function* (
     ? yield* attempt(() => readDeployments(host.query(installed.databaseId)))
     : [];
   const deployment =
-    Math.max(0, ...[...releases, ...switches].map((earlier) => earlier.deployment)) + 1;
+    Math.max(
+      saved?.deployment ?? 0,
+      ...[...releases, ...switches].map((earlier) => earlier.deployment),
+    ) + 1;
   const revision = yield* attempt(() => identify(config));
   // The installed Runtime may be broken or gone, so nothing before the new one depends on it.
   const required = installed
@@ -259,7 +278,7 @@ const release = Effect.fnUntraced(function* (
     deployed.set(id, { config: release.config, name });
   }
   // A test site stays one, so that a forgotten option never sends real email.
-  const mode = simulated || saved?.mode === "simulated" ? "simulated" : "production";
+  const mode = simulated || known?.mode === "simulated" ? "simulated" : "production";
   const { source, runtimeOnly } = yield* attempt(() =>
     assemble(host, target, [...deployed.values()], modules),
   );
@@ -267,7 +286,7 @@ const release = Effect.fnUntraced(function* (
   const { providers, own, values, moved, kept } = yield* attempt(() =>
     selectSettings(
       mode,
-      saved?.values ?? {},
+      known?.values ?? {},
       change.settings,
       [...deployed.values()],
       { build, live },
@@ -309,8 +328,12 @@ const release = Effect.fnUntraced(function* (
       if (release.status === "pending") open.set(toSwitch(release).release, toSwitch(release));
     for (const { status, ...earlier } of switches)
       if (status === "pending") open.set(earlier.release, earlier);
-    const reached = seen && open.get(seen);
-    for (const earlier of open.values()) if (earlier !== reached) await runtime.cancel(earlier);
+    for (const earlier of open.values())
+      if (earlier.release !== seen) await runtime.cancel(earlier);
+    // A database from a backup doesn't know a deployment that came after it.
+    const reached = switches.find(
+      ({ release, status }) => release === seen && status === "pending",
+    );
     if (reached) await runtime.confirm(reached);
     for (const release of releases) {
       if (recorded.includes(release)) continue;
@@ -326,6 +349,7 @@ const release = Effect.fnUntraced(function* (
       progress("Checking the release against the stored data.");
       await saveBuild(host, build);
       await session.hold();
+      await saved?.load(output);
       const runtime = await connect(output);
       await runtime.initialize(host.environment);
       await session.hold();
@@ -410,7 +434,17 @@ const release = Effect.fnUntraced(function* (
   if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
   yield* attempt(session.hold);
   yield* attempt(() => host.runtimeOnly.stage(moved, kept));
+  // Alchemy still takes a database for its own that somebody has deleted.
+  const undo = saved && !installed ? yield* session.stack.forget("Data") : undefined;
   yield* session.stack.apply(resources).pipe(
+    Effect.tapCause(() =>
+      undo
+        ? attempt(() => host.findStorage()).pipe(
+            Effect.flatMap((created) => (created ? Effect.void : undo)),
+            Effect.ignore,
+          )
+        : Effect.void,
+    ),
     // Alchemy only reports this once everything else has gone through.
     Effect.catchTag("DestroyError", ({ failures, blocked }) => {
       const left = [...failures, ...blocked].map(({ fqn }) => fqn).join(", ");

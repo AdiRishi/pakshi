@@ -1,13 +1,6 @@
-import { randomInt } from "node:crypto";
+import { createHash, createHmac, randomInt } from "node:crypto";
 import { once } from "node:events";
-import {
-  globSync,
-  mkdirSync,
-  mkdtempDisposableSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempDisposableSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { bundle, target } from "@repo/cloudflare-account";
+import { createBackup } from "@repo/recovery-kit";
 import type { ReleaseBuild } from "@repo/release-format";
 import {
   deploy,
@@ -101,18 +95,30 @@ export async function account(context: TestContext) {
   /** The Runtime-only settings of the live Runtime, and those of the next one. */
   let held: OperatorSettings = {};
   let staged: OperatorSettings = {};
-  /** The file that holds this site's D1 database. */
+  /** The ID of the site's D1 database, until it is deleted. */
+  let data: string | undefined;
+  /** Opens a D1 database. The running Worker writes to the same file, which has the hash of its ID as its name. */
   function openLocalDatabase(id: string) {
-    const files = globSync(join(directory.path, "alchemy/local/**/*.sqlite"));
-    for (const file of files) {
-      // The running Worker writes to it too.
-      const db = new DatabaseSync(file, { timeout: 5000 });
-      if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'runtime_releases'").get())
-        return db;
-      db.close();
-    }
-    throw new Error(`The site has no database ${id}. Found ${files.join(", ")}.`);
+    data = id;
+    const folder = "cloudflare-runtime-D1DatabaseObject";
+    const key = createHash("sha256").update(folder).digest();
+    const hash = (value: string | Buffer) =>
+      createHmac("sha256", key).update(value).digest().subarray(0, 16);
+    const name = Buffer.concat([hash(id), hash(hash(id))]).toString("hex");
+    const file = join(directory.path, "alchemy/local/d1", folder, name + ".sqlite");
+    return new DatabaseSync(file, { timeout: 5000 });
   }
+  const queryData =
+    (id: string) =>
+    async (sql: string, ...params: string[]) => {
+      using db = openLocalDatabase(id);
+      return readRows(
+        db
+          .prepare(sql)
+          .all(...params)
+          .map((row) => ({ ...row })),
+      );
+    };
   const workerExists = (worker: string) =>
     fetch(worker === target.name ? site : staff).then(
       () => true,
@@ -163,18 +169,27 @@ export async function account(context: TestContext) {
       database?.close();
       rmSync(path);
       database = undefined;
+      data = undefined;
     },
-    query:
-      (id) =>
-      async (sql, ...params) => {
-        using db = openLocalDatabase(id);
-        return readRows(
-          db
-            .prepare(sql)
-            .all(...params)
-            .map((row) => ({ ...row })),
-        );
+    query: queryData,
+    undelete: (databaseId) => `Undelete ${databaseId}.`,
+    findStorage: async () =>
+      data === undefined ? undefined : { databaseId: data, filesBucketName: "files" },
+    store: ({ databaseId }) => ({
+      query: queryData(databaseId),
+      async importSql(file) {
+        using db = openLocalDatabase(databaseId);
+        const sql = readFileSync(file, "utf8");
+        // D1 has this limit.
+        for (const statement of sql.split(";\n"))
+          if (Buffer.byteLength(statement) > 100_000) throw new Error("Statement too long.");
+        db.exec(sql);
       },
+      listFiles: async () => [],
+      async writeFile(key) {
+        throw new Error(`This host has no bucket for ${key}.`);
+      },
+    }),
     connect: async () => (path, init) => fetch(new URL(path, staff), init),
     runtimeOnly: {
       list: async () => Object.keys(held),
@@ -217,6 +232,50 @@ export async function account(context: TestContext) {
   }
   return {
     open,
+    /** Loses the site's data, as if someone deleted its database in the dashboard. */
+    loseData() {
+      data = undefined;
+    },
+    /** Saves the data and this build as `pakshi backup` does. */
+    async backUp(archive: string, build: ReleaseBuild, mode: "production" | "simulated") {
+      if (!data) throw new Error("The site has no data.");
+      using db = openLocalDatabase(data);
+      const tables = db
+        .prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table'")
+        .all()
+        .map(({ name, sql }) => ({ name: String(name), sql: String(sql) }));
+      const quote = db.prepare("SELECT quote(?) AS value");
+      return await createBackup({
+        directory: archive,
+        identity: {
+          host: "standalone",
+          project: target.name,
+          databaseId: data,
+          runtimeVersion: "local",
+          deployment: 1,
+        },
+        mode,
+        build,
+        source: {
+          moduleTables: async () => tables.map(({ name }) => name),
+          async exportDatabase(selected) {
+            const lines = tables
+              .filter(({ name }) => selected.includes(name))
+              .flatMap(({ name, sql }) => [
+                sql,
+                ...db
+                  .prepare(`SELECT * FROM "${name}"`)
+                  .all()
+                  .map((row) => Object.values(row).map((value) => quote.get(value)?.value))
+                  .map((values) => `INSERT INTO "${name}" VALUES (${values.join(",")})`),
+              ]);
+            return { bookmark: "saved", sql: new Blob([lines.join(";\n") + ";\n"]).stream() };
+          },
+          listFiles: async () => [],
+          readFile: async () => null,
+        },
+      });
+    },
     site,
     staff,
     staffApi,

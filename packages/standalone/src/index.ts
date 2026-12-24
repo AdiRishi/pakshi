@@ -1,4 +1,4 @@
-export { deploy, rollback } from "./release.ts";
+export { deploy, restoreSite, rollback } from "./release.ts";
 export {
   addresses,
   attachHostname,

@@ -57,10 +57,6 @@ export interface Installation {
 
 /** What the other commands need beside a release. */
 export interface CloudHost extends HostnameHost {
-  /** Undefined before the first deployment. */
-  findStorage(): Promise<
-    { readonly databaseId: string; readonly filesBucketName: string } | undefined
-  >;
   /** Deletes the project's builds and workflow code from the buckets that all projects share. */
   deleteSharedFiles(): Promise<void>;
   /** Whether the site only simulates email, webhooks and checkout. */
@@ -215,6 +211,10 @@ export function cloudHost(cloud: Installation, project: string): CloudHost {
       if (!query) return undefined;
       const sealed = await Effect.runPromise(Effect.provide(sealing(environment), encryption));
       return (await readSettings(query, sealed))?.mode;
+    },
+    undelete(databaseId) {
+      console.error(`The D1 database ${databaseId} of ${project} is deleted.`);
+      return "Ask the operator of this Pakshi Cloud to do it today. They find its ID in the log of the release service.";
     },
     site: originOf(site),
     staff,

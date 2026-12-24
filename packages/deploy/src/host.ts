@@ -24,6 +24,12 @@ export interface RuntimeWorker {
   ) => Resources<{ readonly id: Alchemy.Input<string | undefined> }>;
 }
 
+/** Where a site keeps its data. */
+export interface Storage {
+  readonly databaseId: string;
+  readonly filesBucketName: string;
+}
+
 /** What visitors get from one deployment. */
 export interface Uploaded {
   readonly buildId: string;
@@ -54,6 +60,10 @@ export interface Host {
   openDatabase(create: boolean): Promise<Query | undefined>;
   /** Deletes the deployment database. */
   deleteDatabase(): Promise<void>;
+  /** Finds the site's data without its deployment record, if there is any. */
+  findStorage(): Promise<Storage | undefined>;
+  /** Tells whoever deploys the site how a deleted database comes back. */
+  undelete(databaseId: string): string;
   /** Reads and writes the site's own data. */
   query(databaseId: string): Query;
   readObject(key: string): Promise<Uint8Array>;

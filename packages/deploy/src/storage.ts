@@ -81,7 +81,6 @@ export function siteDatabases(auth: CloudflareAuth, site: string) {
 
   return {
     query,
-    /** Finds the site's data without its deployment record, so also while a deployment runs. */
     async findStorage() {
       const names = storageNames(site);
       const found = await findDatabase(names.database);
