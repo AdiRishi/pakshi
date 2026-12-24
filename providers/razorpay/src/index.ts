@@ -330,7 +330,11 @@ export function razorpayProvider({
         } catch (error) {
           if (!(error instanceof api.Refused)) throw error;
           // Razorpay also refuses to repeat a refund that an earlier request made.
-          return (await findRefund(input)) ?? { status: "rejected" };
+          const existing = await findRefund(input);
+          if (existing) return existing;
+          // The refund exists, but the list doesn't show it yet.
+          if (/duplicate receipt|already been processed/iu.test(error.description)) throw error;
+          return { status: "rejected" };
         }
         return readRefund(input, id);
       },

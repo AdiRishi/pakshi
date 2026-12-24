@@ -462,6 +462,9 @@ it.each(["Duplicate receipt found for this refund request.", "Refund has already
     const processed = { ...pendingRefund, status: "processed" };
     const earlier = { ...processed, id: "rfnd_Desk", receipt: null };
     routes.set(refundPath, refusal(reason));
+    routes.set(refundsPath, Response.json({ entity: "collection", items: [earlier] }));
+    await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
+
     routes.set(refundsPath, Response.json({ entity: "collection", items: [earlier, processed] }));
     routes.set("GET /v1/refunds/rfnd_Walks", Response.json(processed));
     expect(await refunds.start(refund)).toEqual({

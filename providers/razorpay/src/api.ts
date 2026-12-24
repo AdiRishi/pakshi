@@ -79,7 +79,13 @@ const failure = Schema.Struct({
 const busy = /operation is in progress/iu;
 
 /** Razorpay evaluated this request and declined it. Other errors leave the outcome unknown. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  readonly description: string;
+  constructor(description: string) {
+    super("Razorpay refused the request.");
+    this.description = description;
+  }
+}
 
 export function razorpayApi(keyId: string, keySecret: string) {
   const authorization = "Basic " + btoa(keyId + ":" + keySecret);
@@ -100,8 +106,8 @@ export function razorpayApi(keyId: string, keySecret: string) {
         signal: AbortSignal.timeout(8000),
       });
       if (response.status === 400) {
-        const { error } = Schema.decodeUnknownSync(failure)(await response.json());
-        if (!busy.test(error.description ?? "")) throw new Refused("Razorpay refused the request.");
+        const { description = "" } = Schema.decodeUnknownSync(failure)(await response.json()).error;
+        if (!busy.test(description)) throw new Refused(description);
       }
       if (!response.ok) throw new Error("Razorpay request failed.");
       return Schema.decodeUnknownSync(schema)(await response.json());
