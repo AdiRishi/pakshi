@@ -239,6 +239,7 @@ it("revokes the signed-out browser's cookie without revoking other sessions", as
 it("changes a password only with the current one, and ends every other session", async () => {
   const { send } = await owner();
   const phone = await signedIn(await login(password));
+  const link = await tokenOf(await recover(email));
   const change = (current: string) =>
     send("PUT", "/password", JSON.stringify({ current, password: replacement }));
   expect(await change("not my password")).toMatchObject({ status: 401 });
@@ -248,6 +249,8 @@ it("changes a password only with the current one, and ends every other session",
   const cookie = changed.headers.getSetCookie()[0]?.split(";")[0] ?? "";
   expect(await browser(cookie)("GET", "/session")).toMatchObject({ status: 200 });
   expect(await phone.send("GET", "/session")).toMatchObject({ status: 401 });
+  // Somebody else may have read the mailbox that holds the link.
+  expect(await reset(link)).toMatchObject({ status: 410 });
   expect(await login(password)).toMatchObject({ status: 401 });
   expect(await login(replacement)).toMatchObject({ status: 200 });
 });
@@ -283,6 +286,8 @@ it("emails a reset link to a member only, and answers a stranger the same", asyn
   };
   expect(await ask(email)).toEqual(await ask("stranger@example.com"));
   expect(sent.map(({ to }) => to)).toEqual([email]);
+  // Anyone can ask for another link, and that must not cancel the one that is on its way.
+  await ask(email);
   const link = new URL(/https:\S+/u.exec(sent[0]?.text ?? "")?.[0] ?? "");
   expect(link.origin).toBe(origin);
   const token = new URLSearchParams(link.hash.slice(1)).get("reset") ?? "";
@@ -290,9 +295,9 @@ it("emails a reset link to a member only, and answers a stranger the same", asyn
   expect(await login(replacement)).toMatchObject({ status: 200 });
 
   // Nobody can fill a mailbox, or learn from the limit who has an account.
+  await ask("stranger@example.com");
   for (const address of [email, "stranger@example.com"]) {
-    await ask(address);
-    await ask(address);
+    expect(await ask(address)).toMatchObject({ status: 204 });
     expect(await ask(address)).toMatchObject({ status: 429 });
   }
   expect(await ask("other@example.com", false)).toMatchObject({ status: 409 });

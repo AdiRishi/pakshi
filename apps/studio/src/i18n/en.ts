@@ -58,7 +58,9 @@ export const en = {
     linkEmail: "Your staff email",
     sendLink: "Email me a link",
     linkSent:
-      "If this address has a staff account here, a link is on its way. Open the newest one within 30 minutes.",
+      "If this address has a staff account here, a link is on its way. It works once, for 30 minutes.",
+    linkLimited:
+      "Someone has asked for several links for this address. Look for one in the mailbox, or try again in half an hour.",
     resetTitle: "Reset your Studio password",
     resetHelp:
       "Enter your staff email. Changing your password signs you out of Studio on every device.",

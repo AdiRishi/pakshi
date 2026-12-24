@@ -107,7 +107,7 @@ Verify the member's identity and staff email privately. Select a project where t
 pnpm operator reset-password walks lee@example.com
 ```
 
-Share the link in `resetFile` only with that person. The link expires after 30 minutes. A replacement cancels the previous link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends the member's Studio sessions and preserves their grants.
+Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends the member's Studio sessions and preserves their grants.
 
 ## Connect a production domain
 

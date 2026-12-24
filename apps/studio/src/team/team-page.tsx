@@ -255,6 +255,7 @@ function HandOver({ member: { id, name }, onClose, onBack }: HandOverProps) {
         <PasswordField
           label={t("auth.currentPassword")}
           autoComplete="current-password"
+          maxLength={128}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={submitted && !password ? t("auth.passwordRequired") : undefined}

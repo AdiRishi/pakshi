@@ -61,7 +61,9 @@ export const fr: typeof en = {
     linkEmail: "Votre e-mail d'équipe",
     sendLink: "M'envoyer un lien",
     linkSent:
-      "Si cette adresse a un compte d'équipe ici, un lien arrive par e-mail. Ouvrez le plus récent dans les 30 minutes.",
+      "Si cette adresse a un compte d'équipe ici, un lien arrive par e-mail. Il fonctionne une seule fois, pendant 30 minutes.",
+    linkLimited:
+      "Plusieurs liens ont été demandés pour cette adresse. Cherchez-en un dans la boîte de réception, ou réessayez dans une demi-heure.",
     resetTitle: "Réinitialiser votre mot de passe Studio",
     resetHelp:
       "Saisissez l'adresse e-mail associée à ce lien. Le changement de mot de passe vous déconnectera de Studio sur tous vos appareils.",

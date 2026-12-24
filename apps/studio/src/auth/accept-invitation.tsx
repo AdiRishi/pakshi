@@ -8,7 +8,6 @@ import { Button } from "../components/button.tsx";
 import { minimumPassword, PasswordField, TextField } from "../components/field.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Alert } from "../components/states.tsx";
-import { Forgot } from "./forgot.tsx";
 import { AuthFrame } from "./frame.tsx";
 
 interface AcceptInvitationProps {
@@ -109,7 +108,6 @@ export function AcceptInvitation({ token, onDone }: AcceptInvitationProps) {
           {t(isNew ? "auth.join" : "auth.accept")}
         </Button>
       </form>
-      {!isNew && <Forgot />}
       <button
         type="button"
         onClick={onDone}

@@ -238,7 +238,7 @@ On Pakshi Cloud, this is the password of the whole Cloud account. CLI sessions, 
 
 ### Reset a Studio password
 
-**On a site with the Email module, staff do this themselves.** They choose **Forgot your password?** on the sign-in page and get a link by email. The answer is the same whether or not the address has an account, and it comes before Pakshi looks. Each address can ask three times in five minutes. A test site doesn't offer it, because it only simulates email.
+**On a site with the Email module, staff do this themselves.** They choose **Forgot your password?** on the sign-in page and get a link by email. The answer is the same whether or not the address has an account, and it comes before Pakshi looks. After three requests for an address, the next one has to wait half an hour. A test site doesn't offer it, because it only simulates email.
 
 **Everywhere else, the operator makes the link.** On Pakshi Cloud, that's whoever runs the installation, because Cloud can't send email yet. Studio says whom to ask. The operator can do this for any current team member, including the sole owner. An invitation cannot reset an existing account.
 
@@ -257,7 +257,7 @@ Before issuing a link as the operator, verify the person's identity and staff em
   pnpm operator reset-password walks lee@example.com
   ```
 
-Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Issuing another link for the same account replaces the first, even across managed projects.
+Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Changing the password cancels every link of that account.
 
 Open the link, enter the staff email and choose a password of 12 to 128 characters. Sign in again. The reset ends every Studio session for that account and clears its sign-in cooldown. On Pakshi Cloud, it also ends CLI sessions, CI credentials and open invitations that the person sent. Project permissions and visitor accounts stay unchanged.
 

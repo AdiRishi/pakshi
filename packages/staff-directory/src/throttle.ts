@@ -5,7 +5,7 @@ interface Limit {
 }
 
 const passwords: Limit = { attempts: 5, seconds: 60 };
-const links: Limit = { attempts: 3, seconds: 5 * 60 };
+const links: Limit = { attempts: 3, seconds: 30 * 60 };
 
 // A fixed set of counters bounds storage even when every email is new.
 // The secret keeps callers from choosing another account's counter.

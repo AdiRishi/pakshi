@@ -1,3 +1,4 @@
+import { StaffError } from "@pakshi/staff";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,7 @@ import { Alert } from "../components/states.tsx";
 import { Language } from "../i18n/index.ts";
 
 /** Sends a reset link where the site can, and says whom to ask where it can't. */
-export function Forgot({ email: known = "" }: { email?: string | undefined }) {
+export function Forgot({ email: known = "" }: { email: string | undefined }) {
   const { t } = useTranslation();
   const accounts = useQuery(accountsQuery);
   const [open, setOpen] = useState(false);
@@ -33,7 +34,8 @@ export function Forgot({ email: known = "" }: { email?: string | undefined }) {
   );
 }
 
-/** The button that opened the form is gone, and the focus with it. */
+/** What had the focus is gone, first the button and then the form. */
+const focus = (element: HTMLElement | null) => element?.focus();
 const focusFirst = (form: HTMLFormElement | null) => form?.querySelector("input")?.focus();
 
 function LinkRequest({ email: known }: { email: string }) {
@@ -52,8 +54,22 @@ function LinkRequest({ email: known }: { email: string }) {
     if (email.trim()) request.mutate(email.trim());
   }
 
+  function failure(error: Error) {
+    if (!(error instanceof StaffError)) return describeError(t, error);
+    if (error.status === 400) return t("team.emailInvalid");
+    return error.status === 429 ? t("auth.linkLimited") : describeError(t, error);
+  }
+
   if (request.isSuccess)
-    return <output className="text-mint-ink mt-6 block text-pretty">{t("auth.linkSent")}</output>;
+    return (
+      <output
+        ref={focus}
+        tabIndex={-1}
+        className="text-mint-ink mt-6 block text-pretty outline-none"
+      >
+        {t("auth.linkSent")}
+      </output>
+    );
   return (
     <form
       ref={focusFirst}
@@ -61,7 +77,7 @@ function LinkRequest({ email: known }: { email: string }) {
       onSubmit={submit}
       className="border-line mt-6 grid gap-5 border-t pt-6"
     >
-      {request.isError && <Alert>{describeError(t, request.error)}</Alert>}
+      {request.isError && <Alert>{failure(request.error)}</Alert>}
       <TextField
         label={t("auth.linkEmail")}
         type="email"

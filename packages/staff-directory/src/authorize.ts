@@ -51,8 +51,10 @@ const Accept = Schema.Struct({
   password,
 });
 const LinkRequest = Schema.Struct({ email, locale: Locale });
-const NewPassword = Schema.Struct({ current: Schema.String, password });
-const HandOver = Schema.Struct({ password: Schema.String });
+// Better Auth throws an error for a longer one.
+const knownPassword = Schema.String.check(Schema.isMaxLength(128));
+const NewPassword = Schema.Struct({ current: knownPassword, password });
+const HandOver = Schema.Struct({ password: knownPassword });
 const Invite = Schema.Struct({ email, permissions: Grants });
 const Update = Schema.Struct({ permissions: Grants });
 
@@ -206,8 +208,8 @@ async function route(request: Request, context: StaffContext) {
     return issued(await staff.invite(session, body.email.toLowerCase(), body.permissions));
   }
 
-  const [, resource, id, extra] = pathname.split("/");
-  if (resource === "team" && id && extra === "owner" && method === "PUT") {
+  const [, resource, id, extra, more] = pathname.split("/");
+  if (resource === "team" && id && extra === "owner" && more === undefined && method === "PUT") {
     if (!session.owner) return error(403);
     // There, a Studio belongs to an admin of its project.
     if (hasAccess) return error(409);

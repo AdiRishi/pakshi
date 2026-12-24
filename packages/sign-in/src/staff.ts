@@ -26,11 +26,10 @@ export async function initializeSignIn(db: D1Database) {
   await plan.runMigrations();
   const triggers = [
     ...sessionTriggers(names, "staff"),
-    `CREATE TRIGGER staff_replace_reset
-      AFTER INSERT ON staff_verification WHEN NEW.identifier GLOB 'reset:*'
+    `CREATE TRIGGER staff_cancel_resets
+      AFTER UPDATE OF password ON staff_account
       BEGIN
-        DELETE FROM staff_verification WHERE value = NEW.value AND id <> NEW.id
-          AND identifier GLOB 'reset:*';
+        DELETE FROM staff_verification WHERE value = NEW.userId AND identifier GLOB 'reset:*';
       END`,
   ];
   // A new version may change a trigger, so installing one replaces it.
