@@ -60,6 +60,41 @@ test("Studio shows why sign-in emails failed without naming the visitor", async 
   await expect(owner.getByText("walker@example.com")).toHaveCount(0);
 });
 
+test("a visitor deletes their account and the club keeps the booking without their address", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built");
+  const email = "leaver@example.com";
+  const account = new URL("/en/account", run.site).href;
+  await page.goto(account);
+  await signInVisitor(page, run.staff, email);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  const url = new URL("/api/bookings", run.site);
+  const session = await page.request.get(new URL("/__pakshi/auth/get-session", run.site).href);
+  const { id: expectedVisitorId } = (await session.json()).user;
+  const data = {
+    key: crypto.randomUUID(),
+    places: 3,
+    requestedDates: ["2099-05-14"],
+    expectedVisitorId,
+  };
+  await expect(
+    await page.request.post(url.href, { headers: { Origin: url.origin }, data }),
+  ).toBeOK();
+  const bookings = async () => JSON.stringify(await callStaff(run.staff, "data/bookings.list", {}));
+  expect(await bookings()).toContain(email);
+
+  await page.getByRole("button", { name: "Delete your account" }).click();
+  await expect(page.getByText("with no automatic refund")).toBeVisible();
+  await page.getByRole("button", { name: "Delete for good" }).click();
+  await expect(page.getByText("Your account is deleted.")).toBeVisible();
+  await expect.poll(bookings).toContain("Deleted account");
+  expect(await bookings()).not.toContain(email);
+  await page.goto(account);
+  await expect(page.getByLabel("Your email")).toBeVisible();
+});
+
 test("bookings require the current visitor and reject a supplied owner or contact", async ({
   weekendWalks,
   page,

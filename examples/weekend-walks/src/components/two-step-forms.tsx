@@ -17,7 +17,7 @@ import { AccountForm, StepTitle } from "./account-form";
 import { Button } from "./button";
 import { Stop } from "./stop";
 
-interface ChangeProps {
+export interface ChangeProps {
   locale: Locale;
   asksForPassword: boolean;
   onCancel: () => void;
@@ -37,8 +37,8 @@ interface ConfirmChangeProps extends ChangeProps {
   children?: ReactNode;
 }
 
-/** Asks for the password, if there is one, before a change to two-step sign-in. */
-function ConfirmChange({
+/** Asks for the password, if there is one, before a change to the account. */
+export function ConfirmChange({
   locale,
   asksForPassword,
   onCancel,

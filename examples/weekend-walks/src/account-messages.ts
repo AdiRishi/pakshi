@@ -4,6 +4,7 @@ import { messages } from "./messages";
 const en = {
   signInIntro: "Use a code we email you, or your password if you've set one.",
   signedOutIntro: "You've been signed out. Sign in again to carry on.",
+  deletedIntro: "Your account is deleted. You can start a new one with the same address.",
   usePassword: "Use a password",
   useEmailedCode: "Use an emailed code",
   password: "Password",
@@ -85,6 +86,16 @@ const en = {
   turningOff: "Turning off…",
   twoStepDisabled: "Two-step sign-in is off. We signed you out on your other devices.",
 
+  deleteAccount: "Delete your account",
+  deleteIntro: "This deletes your sign-in and your listening journals.",
+  confirmDelete: "Delete your account for good",
+  deleteWarning:
+    "You lose every audio walk and pass you've paid for, with no automatic refund. A new account won't bring them back.",
+  deleteKept:
+    "We keep your orders for our accounts. A group walk you asked for stays on our calendar without your address.",
+  deleteNow: "Delete for good",
+  deleting: "Deleting…",
+
   problems: {
     ...messages.en.signInProblems,
     passwordMissing: "Enter your password.",
@@ -111,6 +122,7 @@ export type ProblemMessage = keyof AccountMessages["problems"];
 const fr: AccountMessages = {
   signInIntro: "Utilisez un code envoyé par e-mail, ou votre mot de passe si vous en avez un.",
   signedOutIntro: "Votre session est terminée. Reconnectez-vous pour continuer.",
+  deletedIntro: "Votre compte est supprimé. Vous pouvez en créer un autre avec la même adresse.",
   usePassword: "Utiliser un mot de passe",
   useEmailedCode: "Utiliser un code reçu par e-mail",
   password: "Mot de passe",
@@ -201,6 +213,16 @@ const fr: AccountMessages = {
   turningOff: "Désactivation…",
   twoStepDisabled:
     "La validation en deux étapes est désactivée. Vos autres appareils ont été déconnectés.",
+
+  deleteAccount: "Supprimer votre compte",
+  deleteIntro: "Votre connexion et vos carnets d'écoute seront supprimés.",
+  confirmDelete: "Supprimer définitivement votre compte",
+  deleteWarning:
+    "Vous perdez toutes les balades audio et tous les abonnements que vous avez payés, sans remboursement automatique. Un nouveau compte ne vous les rendra pas.",
+  deleteKept:
+    "Nous gardons vos commandes pour notre comptabilité. Une balade de groupe que vous avez demandée reste au calendrier, sans votre adresse.",
+  deleteNow: "Supprimer définitivement",
+  deleting: "Suppression…",
 
   problems: {
     ...messages.fr.signInProblems,

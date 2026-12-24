@@ -110,6 +110,10 @@ export function savePassword(input: { email: string; otp: string; password: stri
   return accepted(visitors.emailOtp.resetPassword(input));
 }
 
+export function deleteAccount(password?: string) {
+  return accepted(visitors.deleteUser({ password }));
+}
+
 export async function startTwoStep(password?: string) {
   const setup = await accepted(visitors.twoFactor.enable({ password }));
   if (setup.method !== "totp") throw new Error("Expected a key for an authenticator app.");

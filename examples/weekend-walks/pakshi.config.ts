@@ -18,6 +18,7 @@ import { leaders } from "./src/collections/leaders.ts";
 import { walks } from "./src/collections/walks.ts";
 import { confirmBooking } from "./src/confirm-booking.ts";
 import { timeZone } from "./src/dates.ts";
+import { forgetVisitor } from "./src/forget-visitor.server.ts";
 import { groupEnquiry } from "./src/forms/group-enquiry.ts";
 import { startJournal } from "./src/journals.server.ts";
 import { defaultLocale, locales } from "./src/locale.ts";
@@ -58,6 +59,7 @@ export default defineSite(
         if (checkout.resources.includes(walk))
           await startJournal(site.data.journals, checkout.recipientId, walk);
     }),
+    on("visitor.deleted", ({ visitor, site }) => forgetVisitor(site.data, visitor.id)),
     action("bookings", "confirm", {
       label: "Confirm a date",
       input: { date: date({ label: "Date", required: true }) },
