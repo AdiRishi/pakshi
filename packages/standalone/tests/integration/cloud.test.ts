@@ -324,8 +324,8 @@ await test("the first deployment decides whether a site is a test site", async (
 });
 
 await test("deleting a site removes everything it created", async (context) => {
-  const report = context.mock.method(console, "error");
   const account = await deployed(context);
+  const report = context.mock.method(console, "error");
   account.attach("walks.example", "walks");
   await destroy(target);
   assert.deepEqual(account.names(), []);

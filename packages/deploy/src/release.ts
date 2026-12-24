@@ -177,11 +177,15 @@ const release = Effect.fnUntraced(function* (
   openHost: OpenHost,
 ) {
   const { accountId, name } = target;
+  // Standard output is for the result.
+  const progress = (step: string) => console.error(step);
+  if ("build" in change) progress("Checking the modules.");
   // A module that cannot start must stop a deployment before it creates anything.
   const modules =
     "build" in change
       ? yield* attempt(() => buildModules(target, change.build.config))
       : new Map<string, string>();
+  progress("Reading the deployment record.");
   const session = yield* openSession(
     { accountId, name },
     openHost,
@@ -302,6 +306,7 @@ const release = Effect.fnUntraced(function* (
 
   const steps = {
     async prepare(output: Output) {
+      progress("Checking the release against the stored data.");
       await saveBuild(host, build);
       await session.hold();
       const runtime = await connect(output);
@@ -321,11 +326,12 @@ const release = Effect.fnUntraced(function* (
       await history.start(record, revision.definition);
       begun = runtime;
       await runtime.begin(toSwitch(record));
-      // The pages are replaced next.
       await session.hold();
+      progress("Replacing the pages.");
     },
     async confirm(output: Output) {
       created = output;
+      progress("Checking that visitors get the new release.");
       const runtime = begun ?? (await connect(output));
       if (host.switchTo) {
         await session.hold();
@@ -367,6 +373,7 @@ const release = Effect.fnUntraced(function* (
     retained,
   };
   const resources = environment(host, selected, steps);
+  progress("Uploading the Runtime.");
   if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
   yield* session.stack.apply(resources).pipe(
     // Alchemy only reports this once everything else has gone through.
