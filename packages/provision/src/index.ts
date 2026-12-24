@@ -31,7 +31,7 @@ const parseName = Schema.decodeUnknownSync(
   Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/u)),
 );
 
-function accountConfig(accountId: string) {
+export function accountConfig(accountId: string) {
   return ConfigProvider.layerAdd(
     ConfigProvider.fromEnv({ env: { CLOUDFLARE_ACCOUNT_ID: parseAccountId(accountId) } }),
   );
@@ -155,41 +155,52 @@ export async function provisionBuckets(target: Target) {
   return { filesBucketName };
 }
 
-const queues = Effect.fnUntraced(function* (queueName: string) {
-  const queue = yield* Cloudflare.Queues.Queue("jobs", { name: queueName });
-  const dead = yield* Cloudflare.Queues.Queue("dead-jobs", { name: deadLetterQueue(queueName) });
-  return { queueId: queue.queueId, deadLetterQueueId: dead.queueId };
+/** The queue for background jobs and the one that collects what never succeeded. */
+export const jobQueues = Effect.fnUntraced(function* (name: string) {
+  const queueName = name + "-jobs";
+  return {
+    jobs: yield* Cloudflare.Queues.Queue("jobs", { name: queueName }),
+    dead: yield* Cloudflare.Queues.Queue("dead-jobs", { name: deadLetterQueue(queueName) }),
+  };
 });
 
-/** Creates the queue for background jobs and the one that collects what never succeeded. */
+/** Delivers jobs to a Worker that is already live. */
+export const jobConsumers = Effect.fnUntraced(function* (
+  { jobs, dead }: Effect.Success<ReturnType<typeof jobQueues>>,
+  scriptName: Alchemy.Input<string>,
+) {
+  yield* Cloudflare.Queues.Consumer("deliver", {
+    queueId: jobs.queueId,
+    scriptName,
+    deadLetterQueue: dead.queueName,
+    // The Runtime sets a longer delay after each failure. This one is for a Runtime that stops
+    // before it can, which would otherwise use up every retry at once.
+    settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
+  });
+  yield* Cloudflare.Queues.Consumer("bury", {
+    queueId: dead.queueId,
+    scriptName,
+    // Cloudflare deletes what this cannot record, so keep trying for about 50 hours.
+    settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: 100, retryDelay: 1800 },
+  });
+});
+
 export function provisionQueues(target: Target) {
-  const queueName = target.name + "-jobs";
-  return deploy(target, "queues", Effect.as(queues(queueName), { queueName }));
+  return deploy(
+    target,
+    "queues",
+    Effect.map(jobQueues(target.name), ({ jobs }) => ({ queueName: jobs.queueName })),
+  );
 }
 
-/** Delivers jobs to a Worker that is already live. */
 export function attachQueues(target: Target, scriptName: string) {
-  const queueName = target.name + "-jobs";
   return deploy(
     target,
     "queues",
     Effect.gen(function* () {
-      const { queueId, deadLetterQueueId } = yield* queues(queueName);
-      yield* Cloudflare.Queues.Consumer("deliver", {
-        queueId,
-        scriptName,
-        deadLetterQueue: deadLetterQueue(queueName),
-        // The Runtime sets a longer delay after each failure. This one is for a Runtime that stops
-        // before it can, which would otherwise use up every retry at once.
-        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
-      });
-      yield* Cloudflare.Queues.Consumer("bury", {
-        queueId: deadLetterQueueId,
-        scriptName,
-        // Cloudflare deletes what this cannot record, so keep trying for about 50 hours.
-        settings: { batchSize: 10, maxWaitTimeMs: 1000, maxRetries: 100, retryDelay: 1800 },
-      });
-      return { queueName };
+      const queues = yield* jobQueues(target.name);
+      yield* jobConsumers(queues, scriptName);
+      return { queueName: queues.jobs.queueName };
     }),
   );
 }
