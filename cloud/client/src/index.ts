@@ -45,7 +45,14 @@ export function createControl(
         response = await attempt();
       }
     }
-    if (!response.ok) throw new ControlError(response.status, await response.text());
+    if (!response.ok) {
+      const plain = response.headers.get("Content-Type")?.startsWith("text/plain");
+      const text = await response.text();
+      throw new ControlError(
+        response.status,
+        plain ? text : `Pakshi Cloud request failed (HTTP ${response.status}).`,
+      );
+    }
     return response;
   }
   return {

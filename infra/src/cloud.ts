@@ -98,24 +98,6 @@ export const cloud = Effect.gen(function* () {
       proxied: true,
     });
   }
-  const control = yield* Cloudflare.Worker("Control", {
-    ...worker("cloud-api"),
-    ...onWorkersDev,
-    env: {
-      INSTALLATION: name,
-      SITE_ADDRESS: address,
-      STAFF_ORIGIN: Cloudflare.Worker.URL,
-      STAFF_DB: database,
-      STAFF_SECRET: staffSecret,
-      OPERATOR_TOKEN: operatorToken,
-      PROJECT_KEY: projectKey,
-      RELEASES: releases,
-      SITES: sites,
-      RUNTIMES: runtimes,
-      LIMITER: Cloudflare.Workers.RateLimit("LIMITER", rateLimit),
-      VERSION: Cloudflare.Workers.VersionMetadata("VERSION"),
-    },
-  });
   const checks = yield* Cloudflare.Queues.Queue("Checks", {
     name: Output.map(name, (prefix) => prefix + "-checks"),
     // The next check replaces one that failed.
@@ -134,6 +116,60 @@ export const cloud = Effect.gen(function* () {
       RUNTIMES: runtimes,
     },
   });
+  const shared = {
+    accountId,
+    name,
+    address,
+    releases: releases.bucketName,
+    workflowCode: workflowCode.bucketName,
+    sites: sites.name,
+    runtimes: runtimes.name,
+    gateway: gateway.workerName,
+    workflowHost: workflows.workerName,
+    background: { worker: background.workerName, url: Output.interpolate`${background.url}` },
+  };
+  const deployments = yield* Cloudflare.Worker("Deployments", {
+    ...worker("cloud-releases"),
+    // It logs why a container did not start.
+    observability: { enabled: true },
+    env: {
+      CLOUDFLARE_API_TOKEN: Config.Redacted("PROJECTS_API_TOKEN"),
+      INSTALLATION: shared,
+      OPERATOR_TOKEN: operatorToken,
+      PROJECT_KEY: projectKey,
+      PROJECTS: Cloudflare.DurableObject("ProjectReleases", {
+        containers: [
+          Cloudflare.Container("ReleaseService", {
+            schedulingPolicy: "durable_object",
+            observability: { logs: { enabled: true } },
+            context: fileURLToPath(new URL("../../apps/cloud-releases/image", import.meta.url)),
+            dockerfile: fileURLToPath(
+              new URL("../../apps/cloud-releases/Dockerfile", import.meta.url),
+            ),
+          }),
+        ],
+      }),
+    },
+  });
+  const control = yield* Cloudflare.Worker("Control", {
+    ...worker("cloud-api"),
+    ...onWorkersDev,
+    env: {
+      INSTALLATION: name,
+      SITE_ADDRESS: address,
+      STAFF_ORIGIN: Cloudflare.Worker.URL,
+      STAFF_DB: database,
+      STAFF_SECRET: staffSecret,
+      OPERATOR_TOKEN: operatorToken,
+      PROJECT_KEY: projectKey,
+      RELEASES: releases,
+      SITES: sites,
+      RUNTIMES: runtimes,
+      DEPLOYMENTS: deployments,
+      LIMITER: Cloudflare.Workers.RateLimit("LIMITER", rateLimit),
+      VERSION: Cloudflare.Workers.VersionMetadata("VERSION"),
+    },
+  });
   yield* Cloudflare.Queues.Consumer("Check", {
     queueId: checks.queueId,
     scriptName: background.workerName,
@@ -141,19 +177,10 @@ export const cloud = Effect.gen(function* () {
   });
   yield* PrepareDatabase({ url: control.url, token: operatorToken, version: control.versionId });
   return {
-    accountId,
-    name,
-    address,
+    ...shared,
     url: control.url,
+    dispatcher: dispatcher.workerName,
     operatorToken,
     projectKey,
-    releases: releases.bucketName,
-    workflowCode: workflowCode.bucketName,
-    sites: sites.name,
-    runtimes: runtimes.name,
-    gateway: gateway.workerName,
-    workflowHost: workflows.workerName,
-    dispatcher: dispatcher.workerName,
-    background: { worker: background.workerName, url: background.url },
   };
 });

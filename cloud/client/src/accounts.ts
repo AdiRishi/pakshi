@@ -2,6 +2,7 @@ import {
   accountEmailSchema,
   cloudProjectSchema,
   credentialInputSchema,
+  deploymentSchema,
   grantInputSchema,
   issuedCredentialSchema,
   loginChallengeSchema,
@@ -14,8 +15,10 @@ import {
   projectInputSchema,
   projectInvitationSchema,
   projectMemberSchema,
+  releaseLineSchema,
   sessionScopesSchema,
   visibleProjectSchema,
+  type ReleaseCommand,
 } from "@repo/cloud-contract";
 import { operatorSchema, projectSchema } from "@repo/domains";
 import { HealthProblem } from "@repo/studio-contract";
@@ -29,9 +32,24 @@ const invitation = z.strictObject({
   expiresAt: z.int().positive(),
 });
 
-const decodeStatus = Schema.decodeUnknownSync(
-  Schema.Struct({ problems: Schema.Array(HealthProblem) }),
-);
+const decodeProblems = Schema.decodeUnknownSync(Schema.Array(HealthProblem));
+const statusSchema = z.object({
+  problems: z.unknown().transform((problems) => decodeProblems(problems)),
+  deployment: deploymentSchema.nullable(),
+});
+
+/** The lines of an answer until it ends or breaks. Empty ones only keep the connection open. */
+async function* lines(answer: Response) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  try {
+    for await (const chunk of answer.body ?? []) {
+      const parts = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = parts.pop() ?? "";
+      yield* parts.filter(Boolean);
+    }
+  } catch {}
+}
 
 async function result<S extends z.ZodType>(response: Response, schema: S) {
   const parsed = schema.safeParse(await response.json().catch(() => null));
@@ -48,7 +66,7 @@ export function createAccounts(
   async function request(path: string, init?: RequestInit) {
     const headers = new Headers(init?.headers);
     if (token) headers.set("Authorization", "Bearer " + token);
-    if (init?.body) headers.set("Content-Type", "application/json");
+    if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     const response = await send(
       new Request(base + "/cloud" + path, {
         ...init,
@@ -167,7 +185,32 @@ export function createAccounts(
     /** What needs a person on the live site, with the messages for whoever deploys it. */
     async status(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/status`);
-      return decodeStatus(await response.json());
+      return result(response, statusSchema);
+    },
+    /**
+     * Deploys a build, or an earlier one again, and tells `report` each step. The deployment goes on
+     * if the connection breaks.
+     */
+    async deploy(
+      project: string,
+      command: ReleaseCommand,
+      build: Uint8Array<ArrayBuffer> | undefined,
+      report: (line: string) => void,
+    ) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/deployments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Blob([JSON.stringify(command) + "\n", ...(build ? [build] : [])]),
+      });
+      for await (const text of lines(response)) {
+        const line = releaseLineSchema.parse(JSON.parse(text));
+        if ("result" in line) return line.result;
+        if ("error" in line) throw new Error(line.error);
+        report(line.progress);
+      }
+      throw new Error(
+        "The connection to Pakshi Cloud ended before the deployment did. It can go on without you. Use pakshi status to see how it ends.",
+      );
     },
     async grants(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/grants`);

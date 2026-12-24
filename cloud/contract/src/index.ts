@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export * from "./registry.ts";
 export * from "./accounts.ts";
+export * from "./deployments.ts";
 
 export const domainStatusSchema = z.union([
   domainClaimSchema.extend({ state: z.literal("active") }),

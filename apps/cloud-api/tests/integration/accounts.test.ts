@@ -11,7 +11,7 @@ const project = "walks";
 const base = "/projects/walks/staff/";
 
 /** An installation where the project has a live site as soon as somebody creates it. */
-async function cloud() {
+async function cloud(workers: Parameters<typeof installed>[0] = {}) {
   const route = {
     project,
     buildId: "b".repeat(64),
@@ -48,6 +48,7 @@ async function cloud() {
         },
       }),
     },
+    ...workers,
   });
   const { send } = installation;
 
@@ -169,9 +170,47 @@ it("gives the live build and its health only to a login with the permission for 
   expect((await read("build", investigator)).status).toBe(403);
   expect(await (await read("status", investigator)).json()).toEqual({
     problems: [{ module: "payments", for: "operator", message: "Set STRIPE_KEY." }],
+    deployment: null,
   });
   expect((await read("status", source)).status).toBe(403);
   expect((await read("build", other.headers)).status).toBe(403);
+});
+
+it("passes a deployment on only for somebody who may publish that project, without their login", async () => {
+  const received: Request[] = [];
+  let deployment: object | null = null;
+  const { join, login, create, send } = await cloud({
+    DEPLOYMENTS: {
+      async fetch(input: RequestInfo | URL, init?: RequestInit) {
+        const request = new Request(input, init);
+        if (request.method === "GET") return Response.json(deployment);
+        received.push(request);
+        return new Response('{"progress":"Uploading the Runtime."}\n');
+      },
+    },
+  });
+  const { headers, organization } = await join(admin);
+  const other = await join(editor);
+  await create("rides", { headers, organization });
+  const deploy = (actor: Headers) =>
+    send("/cloud/projects/rides/deployments", actor, { command: "rollback" });
+  const reader = await login(headers, organization, ["source.read", "diagnose"], "rides");
+  for (const actor of [other.headers, reader, { Authorization: "Bearer operator" }])
+    expect((await deploy(actor)).ok).toBe(false);
+  expect(received).toEqual([]);
+  const publisher = await login(headers, organization, ["publish"], "rides");
+  expect(await (await deploy(publisher)).text()).toContain("Uploading the Runtime.");
+  const [request] = received;
+  assert(request);
+  expect(request.url).toBe(origin + "/rides");
+  expect(await request.json()).toEqual({ command: "rollback" });
+  expect(request.headers.has("Authorization")).toBe(false);
+
+  // Nobody has seen the site yet, but its first deployment can already say how it goes.
+  const status = () => send("/cloud/projects/rides/status", reader);
+  expect((await status()).status).toBe(409);
+  deployment = { command: "deploy", step: "Uploading the Runtime.", endedAt: null };
+  expect(await (await status()).json()).toEqual({ problems: [], deployment });
 });
 
 it("issues a credential for no more than the login may do, until it is revoked", async () => {
