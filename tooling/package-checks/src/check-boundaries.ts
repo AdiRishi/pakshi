@@ -53,6 +53,11 @@ function checkTree(root: string, forbidden: RegExp) {
 for (const name of ["standalone", "runtime-worker", "local-dev", "deploy", "studio"]) {
   checkTree(`@repo/${name}`, /^cloud\//u);
 }
+// Pakshi Cloud deploys with these, next to the credentials of every project. They must not be able
+// to start a site's own code.
+for (const name of ["deploy", "cloud-host"]) {
+  checkTree(`@repo/${name}`, /^packages\/(site-build|local-dev)$/u);
+}
 for (const pkg of packages) {
   if (pkg.packageJson.name === "pakshi" || pkg.relativeDir.endsWith("/site")) {
     checkTree(
