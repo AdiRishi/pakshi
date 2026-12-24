@@ -167,7 +167,7 @@ A pattern can also have a fixed ending, such as `*-pakshi.example.com`. This is 
 
 ### Connect a custom domain
 
-For [standalone hosting](/operations/domains), the CLI attaches a root domain or subdomain directly to the Site Worker. For the domains of its customers, Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/) to connect customer domains. Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
+For [standalone hosting](/operations/domains), the CLI attaches a root domain or subdomain directly to the Site Worker. For its customers' domains, Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/). Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
 
 The owner adds a CNAME to the project's own address, and a TXT record that is different for every project. A CNAME can still point here after its project has let go of the domain, so without the TXT record another customer could take it over. [Connect a domain](/operations/domains#on-pakshi-cloud) has the steps. The default design requires neither Enterprise apex proxying nor custom hostname metadata.
 

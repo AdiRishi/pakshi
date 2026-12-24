@@ -29,7 +29,10 @@ export function customDomains(db: D1Database, routes: Parameters<typeof publishD
       if (!ours) return;
       // The other way round, a new holder's copy could be deleted.
       await publishDomain(routes, hostname, null);
-      await db.prepare("DELETE FROM cloud_domain WHERE hostname = ?").bind(hostname).run();
+      await db
+        .prepare("DELETE FROM cloud_domain WHERE hostname = ? AND project = ?")
+        .bind(hostname, project)
+        .run();
     },
   };
 }

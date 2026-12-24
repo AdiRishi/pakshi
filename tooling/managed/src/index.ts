@@ -5,22 +5,31 @@ import * as Redacted from "effect/Redacted";
 
 const usage = `Usage: operator [--stage <name>] <command>
   invite <email>
-  reset-password <email>`;
+  reset-password <email>
+  domain <project> <main|detach> <hostname>`;
 
-/** What only the operator of a Pakshi Cloud can do. Everybody else uses the pakshi CLI. */
+/**
+ * What only the operator of a Pakshi Cloud can do. Everybody else uses the pakshi CLI. Returns a line
+ * of JSON for them.
+ */
 export async function runOperator(argv: string[], open = readInstallation) {
-  const [stage = "", command, email, ...rest] =
-    argv[0] === "--stage" ? argv.slice(1) : ["prod", ...argv];
-  if (!email || rest.length || (command !== "invite" && command !== "reset-password"))
-    throw new Error(usage);
-  const { url, operatorToken } = await open(stage);
-  const accounts = createAccounts(url, Redacted.value(operatorToken));
-  if (command === "reset-password") {
-    const resetFile = await savePrivateFile(await accounts.resetPassword(email));
-    return console.log(JSON.stringify({ resetFile }));
+  const [stage = "", command, ...args] = argv[0] === "--stage" ? argv.slice(1) : ["prod", ...argv];
+  const [subject = "", action, hostname = ""] = args;
+  const connect = async () => {
+    const { url, operatorToken } = await open(stage);
+    return createAccounts(url, Redacted.value(operatorToken));
+  };
+  if (command === "domain" && args.length === 3 && (action === "main" || action === "detach"))
+    return JSON.stringify(await (await connect()).changeDomain(subject, { action, hostname }));
+  if (command === "reset-password" && args.length === 1) {
+    const link = await (await connect()).resetPassword(subject);
+    return JSON.stringify({ resetFile: await savePrivateFile(link) });
   }
-  const { link, expiresAt } = await accounts.inviteAccount(email);
-  console.log(JSON.stringify({ inviteFile: await savePrivateFile(link), expiresAt }));
+  if (command === "invite" && args.length === 1) {
+    const { link, expiresAt } = await (await connect()).inviteAccount(subject);
+    return JSON.stringify({ inviteFile: await savePrivateFile(link), expiresAt });
+  }
+  throw new Error(usage);
 }
 
-if (import.meta.main) await runOperator(process.argv.slice(2));
+if (import.meta.main) console.log(await runOperator(process.argv.slice(2)));
