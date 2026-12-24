@@ -171,6 +171,8 @@ Some writes in two modules must commit together. One module's service then retur
 
 A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. Neither the Runtime nor Studio keeps a list of modules.
 
+The Runtime checks an operation's input against its schema and refuses properties that the schema does not have. The answer has one line for each wrong property and lists the accepted ones, as in `city: Unknown property. Accepted: town.` A handler that receives the whole request can check what it reads the same way with `decodeInput(schema)`.
+
 ## How the SDK gets its types
 
 The SDK infers its types directly from the site's configuration. The starter contains this file, and the author never has to edit it.

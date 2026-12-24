@@ -12,6 +12,7 @@ import {
   staffRequest,
   Users,
   type RuntimeModule,
+  type Json,
 } from "@pakshi/runtime";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -252,8 +253,8 @@ it.each<{ problem: string; entries: Entries; message: string }>([
   },
   {
     problem: "invalid settings",
-    entries: [[weather, { today: "" }]],
-    message: "Invalid weather settings.",
+    entries: [[weather, { tomorrow: "Sun", today: "Rain" }]],
+    message: "Invalid weather settings. tomorrow: Unknown property. Accepted: today.",
   },
 ])("explains a $problem before anything starts", async ({ entries, message }) => {
   const error = await open(...entries).catch((cause: unknown) => cause);
@@ -333,10 +334,13 @@ it("finds staff operations and webhooks by the module that declares them", async
 
 it("names an unknown operation or a wrong input for the site's author", async () => {
   const release = await open([walks], [weather, { today: "Rain" }]);
-  const invoke = (operation: string, input: null | { town: number }) =>
+  const invoke = (operation: string, input: Json) =>
     Effect.runPromise(release.invoke({ module: "walks", operation, input }, visit));
   await expect(invoke("cancel", null)).rejects.toThrow("This site has no walks.cancel operation.");
-  await expect(invoke("forecast", { town: 4 })).rejects.toThrow("town");
+  await expect(invoke("forecast", { town: 4 })).rejects.toThrow("town: Expected string");
+  await expect(invoke("forecast", { city: "Rye" })).rejects.toThrow(
+    "city: Unknown property. Accepted: town.\ntown: Missing key",
+  );
   await expect(invoke("broken", null)).rejects.toThrow("Out of order");
 });
 

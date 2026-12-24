@@ -187,13 +187,19 @@ it("lets staff run a module's operation only with the permission it declares", a
   expect(await seats()).toEqual([{ guest: "Mina" }]);
   const invalid = await staff("/api/booking/cancel", { name: "Mina" }, ["booking.manage"]);
   expect(invalid.status).toBe(400);
-  expect(await invalid.text()).toContain("name");
+  expect(await invalid.text()).toBe("name: Unknown property. Accepted: guest.\nguest: Missing key");
   const allowed = await staff("/api/booking/cancel", cancel, ["booking.manage"]);
   expect(await allowed.json()).toEqual({ cancelled: true });
   expect(await seats()).toEqual([]);
   // The operator's own token can do everything a staff owner can.
   expect(await (await staff("/api/booking/cancel", cancel)).json()).toEqual({ cancelled: false });
   expect((await staff("/api/booking/reserve", cancel)).status).toBe(404);
+  const headers = { Authorization: "Bearer private" };
+  const empty = await runtime.fetch(
+    new Request("https://staff.example/api/booking/cancel", { method: "POST", headers }),
+  );
+  expect(empty.status).toBe(400);
+  expect(await empty.text()).toBe("Send the operation's input as JSON.");
   const visitor = new Request("https://staff.example/api/booking/cancel", { method: "POST" });
   expect((await runtime.fetch(visitor)).status).toBe(401);
 });

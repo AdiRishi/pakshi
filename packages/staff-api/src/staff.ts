@@ -74,7 +74,7 @@ export function validBearer(request: Request, token: string) {
 }
 
 const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
-const decodeInput = Schema.decodeEffect(Schema.fromJsonString(Schema.Json));
+const decodeInput = Schema.decodeOption(Schema.fromJsonString(Schema.Json));
 
 const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
 
@@ -148,12 +148,13 @@ const callModule = Effect.fnUntraced(function* (
     actor === "operator" ? { id: actor, email: null, owner: true, permissions: [] } : actor;
   if (!staff.owner && !operation.permissions.some((id) => staff.permissions.includes(id)))
     return new Response("Forbidden", { status: 403 });
-  const work = operation.run
-    ? Effect.map(
-        operation.run(yield* decodeInput(yield* Effect.promise(() => request.text()))),
-        (output) => Response.json(output),
-      )
-    : Effect.map(operation.raw(request), sandboxed);
+  let work;
+  if (operation.run) {
+    const input = decodeInput(yield* Effect.promise(() => request.text()));
+    if (Option.isNone(input))
+      return new Response("Send the operation's input as JSON.", { status: 400 });
+    work = Effect.map(operation.run(input.value), (output) => Response.json(output));
+  } else work = Effect.map(operation.raw(request), sandboxed);
   const { id, email, owner } = staff;
   return yield* Effect.match(run(work, { id, email, owner }), {
     onSuccess: (response) => response,

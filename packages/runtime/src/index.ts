@@ -2,6 +2,7 @@ export type { Json, JsonObject } from "@repo/protocol";
 export { Database, DatabaseError, type Statement, type Statements } from "./database.js";
 export { FileError, Files } from "./files.js";
 export { ImageError, Images } from "./images.js";
+export { decodeInput, InvalidInput } from "./input.js";
 export {
   Caller,
   Invocation,
@@ -33,7 +34,6 @@ export {
   type RuntimeModule,
 } from "./module.js";
 export {
-  InvalidInput,
   operation,
   staffOperation,
   staffRequest,

@@ -166,14 +166,24 @@ it("gives a file a name that a download can have, ending in what the file is", a
   ]);
 });
 
-it("rejects malformed and duplicate parts before writing a library entry", async () => {
+it("names the parts that are wrong before writing a library entry", async () => {
   const duplicate = new FormData();
   for (const [name, part] of Object.entries({ original: portrait, folder: "", alt: "" }))
     duplicate.set(name, part);
   duplicate.append("folder", "Other");
-  const malformed = new FormData();
-  malformed.set("original", "missing.png");
-  for (const body of [duplicate, malformed]) expect((await media.send(body)).status).toBe(400);
+  await expect(media.send(duplicate)).rejects.toThrow("Send folder only once.");
+  const misnamed = new FormData();
+  misnamed.set("file", portrait);
+  misnamed.set("folder", "");
+  await expect(media.send(misnamed)).rejects.toThrow(
+    [
+      "file: Unknown property. Accepted: original, folder, alt.",
+      "original: Missing key",
+      "alt: Missing key",
+    ].join("\n"),
+  );
+  const cut = { "Content-Type": "multipart/form-data; boundary=upload" };
+  expect((await media.send("--upload\r\n", cut)).status).toBe(400);
   expect((await media.send("{}", { "Content-Type": "application/json" })).status).toBe(415);
   expect((await media.library()).items).toEqual([]);
 });
