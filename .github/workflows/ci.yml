@@ -17,67 +17,107 @@ env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
 
+# The rules of the default branch require each job of a pull request by its name.
 jobs:
-  packages:
-    name: Packages
+  verify:
+    name: Verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm check:boundaries
-      - run: pnpm typecheck
-      - run: pnpm lint
-      # Turbo's default of ten starves the Worker tests on a small runner until they time out.
-      - run: pnpm test --filter='!@repo/journeys' --concurrency=4
-      - run: pnpm build
-      - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          path: apps/docs/dist
-          include-hidden-files: true
 
-  journeys:
-    name: Journeys ${{ matrix.shard }}
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Check package boundaries
+        run: pnpm check:boundaries
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      # Turbo's default of ten starves the Worker tests on a small runner until they time out.
+      - name: Test
+        run: pnpm test --filter='!@repo/journeys' --concurrency=4
+
+      - name: Build
+        run: pnpm build
+
+  e2e:
+    name: End-to-end (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm --filter @repo/journeys exec playwright install --with-deps chromium --only-shell
-      - run: pnpm exec turbo run preview-packages --filter=@repo/journeys
-      - run: pnpm --filter @repo/journeys test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  # Branch protection requires this one check.
-  verify:
-    name: Verify
-    if: always()
-    needs: [packages, journeys]
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Install Chromium
+        run: pnpm --filter @repo/journeys exec playwright install --with-deps chromium --only-shell
+
+      - name: Pack the packages
+        run: pnpm exec turbo run preview-packages --filter=@repo/journeys
+
+      - name: Test end to end
+        run: pnpm --filter @repo/journeys test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - run: test "$PACKAGES $JOURNEYS" = "success success"
-        env:
-          PACKAGES: ${{ needs.packages.result }}
-          JOURNEYS: ${{ needs.journeys.result }}
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-  deploy:
-    name: Deploy docs
+      - name: Review dependencies
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+
+  docs:
+    name: Docs · GitHub Pages
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: verify
+    needs: [verify, e2e]
     runs-on: ubuntu-latest
     concurrency: github-pages
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - id: deployment
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Build
+        run: pnpm docs:build
+
+      - name: Upload
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/docs/dist
+          include-hidden-files: true
+
+      - name: Deploy
+        id: deploy
         uses: actions/deploy-pages@v5
