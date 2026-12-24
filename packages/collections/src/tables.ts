@@ -33,7 +33,12 @@ export const createStoredFields = (name: string) => `CREATE TABLE ${name} (
     ) STRICT`;
 
 /** A reference to one record is stored in a column named after its field with this added. */
-export const referenceSuffix = "_id";
+const referenceSuffix = "_id";
+
+/** The name of the field behind a stored column, which `key` on a renamed field must match. */
+export function fieldOfKey(key: string, field: Field) {
+  return field.type === "reference" && !field.many ? key.slice(0, -referenceSuffix.length) : key;
+}
 
 function columnBuilder(name: string, field: Field): SQLiteColumnBuilderBase {
   switch (field.type) {

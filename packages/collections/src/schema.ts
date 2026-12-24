@@ -18,8 +18,8 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import {
+  fieldOfKey,
   orDefault,
-  referenceSuffix,
   type CollectionTable,
   type FieldColumn,
   type FieldLinks,
@@ -94,6 +94,9 @@ function storage(field: Field) {
       return "TEXT";
   }
 }
+
+/** Whether one column can hold the values of both. If not, `prepareSchema` refuses the release. */
+export const sameStorage = (before: Field, after: Field) => storage(before) === storage(after);
 
 /** Names what a field holds, for a message to the site author. */
 function contents(field: Field) {
@@ -287,6 +290,19 @@ export function refuse(message: string) {
   return new InvalidRelease({ message });
 }
 
+export const disappeared = (collection: string, name: string, total: number) =>
+  `${collection}.${name} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${name}" on the new one. Otherwise restore it.`;
+
+export const collectionDisappeared = (collection: string, total: number) =>
+  `The collection ${collection} disappeared. Records stored: ${total}. Restore the collection.`;
+
+export const refusesStored = (path: string, total: number, detail = "") =>
+  `${path} no longer accepts every stored value. Records affected: ${total}.${detail} Keep accepting them until those records have changed.`;
+
+/** Whether values stored under one definition need another look under the next. */
+export const changesMeaning = (before: Field, after: Field) =>
+  JSON.stringify(meaning(before)) !== JSON.stringify(meaning(after));
+
 /** Checks every stored value as a write would. An empty value counts as missing. */
 const checkValues = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
@@ -332,12 +348,12 @@ const checkFields = Effect.fnUntraced(function* (
     const { field, key } = entry;
     const path = `${collection}.${name}`;
     const before = stored.get(key);
-    if (before && storage(before) !== storage(field))
+    if (before && !sameStorage(before, field))
       return yield* refuse(
         `${path} already stores ${contents(before)} and cannot hold ${contents(field)}. Give the new field its own key, such as key: "${name}2", or restore the old definition.`,
       );
     const isColumn = "column" in entry;
-    const changed = before && JSON.stringify(meaning(before)) !== JSON.stringify(meaning(field));
+    const changed = before && changesMeaning(before, field);
     const tightened = before && field.required && !before.required;
     const { empty, refused } =
       isColumn && (changed || tightened)
@@ -351,9 +367,7 @@ const checkFields = Effect.fnUntraced(function* (
       const inUse = removed.length
         ? ` Options still in use: ${removed.map((option) => `"${option}"`).join(", ")}.`
         : "";
-      return yield* refuse(
-        `${path} no longer accepts every stored value. Records affected: ${refused.length}.${inUse} Keep accepting them until those records have changed.`,
-      );
+      return yield* refuse(refusesStored(path, refused.length, inUse));
     }
     if (field.required) {
       // A release without this field may have run since, and saved records that lack it.
@@ -457,10 +471,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
       );
     if (hides) continue;
     const total = yield* countStored(tableName(collection), sql`1`);
-    if (total)
-      return yield* refuse(
-        `The collection ${collection} disappeared. Records stored: ${total}. Restore the collection.`,
-      );
+    if (total) return yield* refuse(collectionDisappeared(collection, total));
   }
 
   for (const target of tables.values()) {
@@ -490,11 +501,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
           reference && field.many
             ? yield* countStored(`${target.tableName}_${key}`, sql`1`)
             : yield* countStored(target.tableName, sql`${quoted(key)} IS NOT NULL`);
-        const own = reference && !field.many ? key.slice(0, -referenceSuffix.length) : key;
-        if (total)
-          return yield* refuse(
-            `${collection}.${own} disappeared. Records with a value: ${total}. If you renamed the field, set key: "${own}" on the new one. Otherwise restore it.`,
-          );
+        if (total) return yield* refuse(disappeared(collection, fieldOfKey(key, field), total));
       }
       for (const column of columns.values())
         if (!stored.has(column.key))

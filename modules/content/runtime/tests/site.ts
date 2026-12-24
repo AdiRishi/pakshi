@@ -1,0 +1,260 @@
+import media from "@pakshi/media-runtime";
+import type {
+  Change,
+  Collection,
+  Decision,
+  Draft,
+  DraftPage,
+  DraftQuery,
+  Entry,
+  Page,
+  Query,
+  Restore,
+  Schedule,
+  SiteWrite,
+  Values,
+  Write,
+} from "@repo/content-contract";
+import type { ModuleOperations } from "@repo/content-contract/staff";
+import type { Json, JsonObject } from "@repo/protocol";
+import { openRelease, type JobMessage } from "@repo/runtime-context";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import { assert } from "vitest";
+
+import content from "../src/index.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+      FILES: R2Bucket;
+    }
+  }
+}
+
+export type Collections = Readonly<Record<string, Omit<Collection, "publishing">>>;
+
+type InputOf<Operation> = Operation extends { input?: (input: infer Input) => void }
+  ? Input
+  : never;
+type OutputOf<Operation> = Operation extends { output?: infer Output } ? Output : never;
+
+interface Options {
+  readonly db?: D1Database;
+  /** Lets stored fields disappear, as for a release that has run here before. */
+  readonly hides?: boolean;
+  readonly locales?: readonly string[];
+  readonly withMedia?: boolean;
+}
+
+const sent: JobMessage[] = [];
+export const forgetJobs = () => void sent.splice(0);
+
+/** Opens a release of a site, as its Site Worker, its staff and its queue see it. */
+export async function open(
+  collections: Collections,
+  { db = env.DB, hides = false, locales = ["en", "fr"], withMedia = true }: Options = {},
+) {
+  const send = async (message: JobMessage) => void sent.push(message);
+  const options: JsonObject = JSON.parse(
+    JSON.stringify({
+      locales,
+      defaultLocale: "en",
+      collections: Object.fromEntries(
+        Object.entries(collections).map(([name, entry]) => [name, { publishing: true, ...entry }]),
+      ),
+    }),
+  );
+  const release = await Effect.runPromise(
+    openRelease({
+      db,
+      queue: {
+        send,
+        async sendBatch(messages) {
+          for (const { body } of messages) await send(body);
+        },
+      },
+      files: env.FILES,
+      limiter: { limit: async () => ({ success: true }) },
+      secrets: {},
+      environment: {
+        id: "walks",
+        siteOrigin: "https://walks.example",
+        mode: "simulated",
+        preview: false,
+        release: null,
+      },
+      site: { handlers: [], schedules: [] },
+      modules: [
+        { module: content, options },
+        ...(withMedia ? [{ module: media, options: {} }] : []),
+      ],
+    }),
+  );
+  await Effect.runPromise(release.prepare({ hides }));
+
+  const visit = { waitUntil: () => {}, callSite: null };
+  const invoke = async <Result>(module: string, operation: string, input: Json) => {
+    const result = await Effect.runPromise(release.invoke({ module, operation, input }, visit));
+    // SAFETY: The module encodes each result with the schema this contract type comes from.
+    return result as Result;
+  };
+  async function staff<Name extends keyof ModuleOperations>(
+    operation: Name,
+    input: InputOf<ModuleOperations[Name]>,
+    member = "editor",
+  ) {
+    const found = release.findStaffOperation(`/api/content/${operation}`);
+    if (!found?.run) throw new Error("Unknown staff operation.");
+    const json: Json = JSON.parse(JSON.stringify(input));
+    const result = await Effect.runPromise(
+      release.runStaff(found.run(json), {
+        ...visit,
+        staff: { id: member, email: null, owner: false },
+      }),
+    );
+    // SAFETY: The module encodes each result with the schema this contract type comes from.
+    return result as OutputOf<ModuleOperations[Name]>;
+  }
+
+  const shown = (collection: string) => ({
+    collection,
+    fields: Object.keys(collections[collection]?.fields ?? {}),
+  });
+  const decision = ({ id, locale, version }: Decision) => ({ id, locale, version });
+  async function known(change: Promise<Change | { status: "changed" }>): Promise<Change> {
+    const result = await change;
+    assert(result.status !== "changed", "The editor showed other fields.");
+    return result;
+  }
+
+  async function upload(name = "walk.png"): Promise<string> {
+    const found = release.findStaffOperation("/api/media/upload");
+    if (!found?.raw) throw new Error("The site has no image library.");
+    const bytes = Uint8Array.fromBase64(png);
+    const body = new FormData();
+    for (const part of ["original", "small"])
+      body.set(part, new File([bytes], name, { type: "image/png" }));
+    body.set("alt", "Harbour");
+    body.set("folder", "walks");
+    const response = await Effect.runPromise(
+      release.runStaff(found.raw(new Request("https://staff/", { method: "POST", body })), {
+        ...visit,
+        staff: { id: "editor", email: null, owner: false },
+      }),
+    );
+    const { id } = await response.json<{ id: string }>();
+    return id;
+  }
+
+  return {
+    staff,
+    upload,
+    draft: (collection: string, id: string, locale = "en") =>
+      staff("get", { collection, id, locale }),
+    drafts: (collection: string, query: DraftQuery) => staff("list", { collection, ...query }),
+    history: (collection: string, id: string, locale = "en") =>
+      staff("history", { collection, id, locale }),
+    save: (collection: string, { id, locale, version, data }: Write, member?: string) =>
+      known(
+        staff(
+          "save",
+          { ...shown(collection), locale, data, ...(id && version && { id, version }) },
+          member,
+        ),
+      ),
+    publish: (collection: string, input: Decision, member?: string) =>
+      known(staff("publish", { ...shown(collection), ...decision(input) }, member)),
+    withdraw: (collection: string, input: Decision) =>
+      known(staff("withdraw", { ...shown(collection), ...decision(input) })),
+    cancel: (collection: string, input: Decision) =>
+      known(staff("cancel", { ...shown(collection), ...decision(input) })),
+    schedule: (collection: string, { at, ...input }: Schedule, member = "publisher") =>
+      known(staff("schedule", { ...shown(collection), ...decision(input), at }, member)),
+    restore: (collection: string, { revision, ...input }: Restore) =>
+      known(staff("restore", { ...shown(collection), ...decision(input), revision })),
+    issuePreview: (collection: string, input: Decision) =>
+      staff("preview", { ...shown(collection), ...decision(input) }),
+    preview: (token: string, fallback = false) =>
+      invoke<Entry | null>("content", "preview", { token, fallback }),
+    list: (collection: string, query: Query = {}) =>
+      invoke<Page>("content", "list", { collection, query }),
+    get: (collection: string, id: string, query: Query = {}) =>
+      invoke<Entry | null>("content", "get", { collection, id, query }),
+    /** What the site's own code can do with drafts. */
+    code: {
+      drafts: (collection: string, query: DraftQuery) =>
+        invoke<DraftPage>("content", "drafts", { collection, ...query }),
+      save: (collection: string, input: SiteWrite) =>
+        invoke<Change>("content", "save", { collection, ...input }),
+      publish: (collection: string, input: Decision) =>
+        invoke<Change>("content", "publish", { collection, ...decision(input) }),
+      withdraw: (collection: string, input: Decision) =>
+        invoke<Change>("content", "withdraw", { collection, ...decision(input) }),
+    },
+    shownImages: async (ids: readonly string[]) =>
+      (await invoke<{ id: string }[]>("media", "getMany", ids)).map(({ id }) => id),
+    readImage: (id: string) =>
+      Effect.runPromise(
+        release.request("media", new Request(`https://runtime/${id}/small`), visit),
+      ),
+    /** Runs the check that happens every minute, and every job it sends. */
+    async minute(allows: (member: string) => boolean = () => true) {
+      await Effect.runPromise(release.tick());
+      const jobs = sent.splice(0);
+      const outcomes = await Promise.all(
+        jobs.map((body) =>
+          Effect.runPromise(
+            release.deliver(
+              { body, attempts: 1, dead: false },
+              {
+                ...visit,
+                allows: async (member, permission) =>
+                  permission === "content.publish" && allows(member),
+              },
+            ),
+          ),
+        ),
+      );
+      assert(!outcomes.includes(false), "A job failed.");
+      return jobs.map(({ module, name }) => `${module}.${name}`);
+    },
+  };
+}
+export type Site = Awaited<ReturnType<typeof open>>;
+
+export const png =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+export async function saved(change: Promise<Change>): Promise<Draft> {
+  const result = await change;
+  assert(result.status === "saved", JSON.stringify(result));
+  return result.draft;
+}
+
+/** Saves a new English entry and publishes it. */
+export async function publishNew(site: Site, collection: string, data: Values) {
+  const draft = await saved(site.save(collection, { locale: "en", data }));
+  return saved(site.publish(collection, draft));
+}
+
+/** Runs `change` once, just before the next edit of an entry commits, as another request could. */
+export function beforeChange<A>(change: () => Promise<A>) {
+  let state: "waiting" | "writing" | "done" = "waiting";
+  const database: Pick<D1Database, "prepare" | "batch"> = {
+    prepare(query) {
+      if (state === "waiting" && query.startsWith('update "content_entries"')) state = "writing";
+      return env.DB.prepare(query);
+    },
+    async batch<Row>(statements: D1PreparedStatement[]) {
+      if (state === "writing") {
+        state = "done";
+        await change();
+      }
+      return env.DB.batch<Row>(statements);
+    },
+  };
+  // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
+  return database as D1Database;
+}

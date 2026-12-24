@@ -9,10 +9,22 @@ export {
   type OrderBy,
   type Queryable,
 } from "./queries.js";
-export { indexRules, prepareSchema, refuse, type Layout, type Rule } from "./schema.js";
+export {
+  changesMeaning,
+  collectionDisappeared,
+  disappeared,
+  indexRules,
+  prepareSchema,
+  refuse,
+  refusesStored,
+  sameStorage,
+  type Layout,
+  type Rule,
+} from "./schema.js";
 export {
   buildTables,
   createStoredFields,
+  fieldOfKey,
   snakeCase,
   storedFieldsTable,
   type CollectionTable,

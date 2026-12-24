@@ -1,7 +1,5 @@
-import type { Entry, Query, Value } from "@repo/content-contract/site";
+import type { ContentOptions, Draft, Entry, Query, Value } from "@repo/content-contract/site";
 import { decodeValues, type DecodedValues } from "@repo/fields/site";
-
-import type { Options } from "./types.js";
 
 type Bound = Date | string | number;
 type Filters = Readonly<
@@ -28,7 +26,7 @@ export function encodeQuery({ where, ...query }: Request): Query {
   return { ...query, where: Object.fromEntries(filters) };
 }
 
-type Collections = Options["collections"];
+type Collections = ContentOptions["collections"];
 
 function isEntry(value: Value): value is Entry {
   return value instanceof Object && "data" in value && "collection" in value;
@@ -48,4 +46,27 @@ export function decodeEntry(collections: Collections, entry: Entry): DecodedEntr
     else if (value) data[name] = expand(value);
   }
   return { ...entry, data };
+}
+
+/** Names the entries behind a draft's references as a published entry does. */
+export function decodeDraft(
+  collections: Collections,
+  { id, collection, locale, version, updatedAt, live, data }: Draft,
+) {
+  const fields = collections[collection]?.fields ?? {};
+  const decoded = decodeValues(fields, data);
+  for (const [name, field] of Object.entries(fields)) {
+    if (field.type !== "reference") continue;
+    delete decoded[name];
+    decoded[name + (field.many ? "Ids" : "Id")] = data[name] ?? (field.many ? [] : null);
+  }
+  return {
+    id,
+    collection,
+    locale,
+    version,
+    updatedAt: new Date(updatedAt),
+    published: live !== null,
+    data: decoded,
+  };
 }

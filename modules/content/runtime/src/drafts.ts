@@ -1,155 +1,269 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import type { Draft, DraftPage, DraftQuery, Fields, Revision } from "@repo/content-contract";
-import { storageKey } from "@repo/fields";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import type { Database, Statement } from "@pakshi/runtime";
+import { readPage, valuesOf } from "@repo/collections";
+import type { Draft, DraftPage, DraftQuery, Revision } from "@repo/content-contract";
+import type { Fields, Values } from "@repo/fields";
+import { and, desc, eq, or, sql } from "drizzle-orm";
+import * as Effect from "effect/Effect";
 
-import { decodeValues, digest, table } from "./schema.js";
-import { visibleValues } from "./values.js";
+import {
+  entries,
+  isLive,
+  openStored,
+  revisions,
+  schedules,
+  storedFields,
+  translations,
+  type Live,
+} from "./tables.js";
+import { digest, fromStored, liveValues, storedNames } from "./values.js";
 
-export function versionOf(version: string, locale: string, fields: Fields) {
-  // Preserve existing review tokens unless the name or its storage identity changes.
-  const names = Object.entries(fields).map(([name, field]) => {
-    const key = storageKey(name, field);
-    return key === name ? name : name + ":" + key;
-  });
-  return digest(JSON.stringify([version, locale, names.sort()]));
+type Query = Database["Service"]["db"];
+
+/** One language of an entry, as it is stored. */
+export interface Snapshot {
+  readonly entry: typeof entries.$inferSelect;
+  readonly translation: Values;
+  readonly live: { readonly revision: string; readonly values: Values } | null;
+  readonly schedule: typeof schedules.$inferSelect | null;
 }
 
-export interface DraftRow {
-  id: string;
-  version: string;
-  shared: string;
-  translation: string | null;
-  revision: string | null;
-  live: string | null;
-  updatedAt: number;
-  scheduledAt: number | null;
-  scheduledRevision: string | null;
+/** The draft's own values, including those of hidden fields. */
+export const draftValues = ({ entry, translation }: Snapshot): Values => ({
+  ...entry.shared,
+  ...translation,
+});
+
+/**
+ * Changes when the draft does, and also when the site's fields do. Staff then review the
+ * fields they actually see.
+ */
+export function versionOf({ entry }: Pick<Snapshot, "entry">, locale: string, fields: Fields) {
+  const names = Object.keys(fields);
+  const shown = storedNames(fields).map((key, index) => [names[index], key]);
+  return digest(
+    JSON.stringify([entry.version, locale, shown.sort(([a = ""], [b = ""]) => (a < b ? -1 : 1))]),
+  );
 }
 
-export function selectDraft(collection: string) {
-  return `SELECT e.id,e.version,e.shared,e.updated_at AS updatedAt,
-    t.data AS translation,l.revision,l.data AS live,s.due AS scheduledAt, s.revision AS scheduledRevision
-    FROM content_entries e
-    LEFT JOIN content_translations t ON t.id=e.id AND t.locale=?1
-    LEFT JOIN ${table(collection)} l ON l.id=e.id AND l.locale=?1 AND l.withdrawn=0
-    LEFT JOIN content_schedule s ON s.id=e.id AND s.locale=?1
-    WHERE e.collection=?2`;
+/** Loads the collection with every field it has stored, or nothing if it has stored none. */
+export const loadStored = Effect.fnUntraced(function* (
+  { db, run }: Database["Service"],
+  collection: string,
+) {
+  const stored = yield* run(
+    db.select().from(storedFields).where(eq(storedFields.collection, collection)),
+  );
+  return openStored(collection, stored);
+});
+
+/** Selects everything about some entries in one language. Each table is read on its own. */
+export function selectSnapshots(
+  db: Query,
+  { table, links }: Live,
+  ids: readonly string[],
+  locale: string,
+): readonly [Statement, ...Statement[]] {
+  const wanted = valuesOf(ids);
+  const live = and(sql`${table._entry} IN ${wanted}`, eq(table._locale, locale), isLive(table));
+  return [
+    db
+      .select()
+      .from(entries)
+      .where(sql`${entries.id} IN ${wanted}`),
+    db
+      .select()
+      .from(translations)
+      .where(and(sql`${translations.entry} IN ${wanted}`, eq(translations.locale, locale))),
+    db
+      .select()
+      .from(schedules)
+      .where(and(sql`${schedules.entry} IN ${wanted}`, eq(schedules.locale, locale))),
+    db.select().from(table).where(live),
+    ...[...links.values()].map(({ table: link }) =>
+      db
+        .select()
+        .from(link)
+        .where(
+          sql`${link.record} IN ${db.select({ revision: table._revision }).from(table).where(live)}`,
+        )
+        .orderBy(link.record, link.position),
+    ),
+  ];
 }
 
-export function draftValues(row: DraftRow) {
-  return { ...decodeValues(row.shared), ...decodeValues(row.translation ?? "{}") };
+interface Link {
+  readonly record: string;
+  readonly target: string;
 }
 
-export async function readDraft(
+/** Reads the answers to `selectSnapshots`, in the same order. */
+export function readSnapshots(
+  stored: Live,
+  [found, translated, scheduled, published, ...linked]: readonly [
+    readonly (typeof entries.$inferSelect)[],
+    readonly (typeof translations.$inferSelect)[],
+    readonly (typeof schedules.$inferSelect)[],
+    readonly Live["table"]["$inferSelect"][],
+    ...(readonly Link[])[],
+  ],
+): ReadonlyMap<string, Snapshot> {
+  const translation = new Map(translated.map((row) => [row.entry, row.data]));
+  const schedule = new Map(scheduled.map((row) => [row.entry, row]));
+  const live = new Map(
+    published.map((row) => {
+      const links = new Map(
+        [...stored.links.keys()].map((name, index) => [
+          name,
+          (linked[index] ?? [])
+            .filter((link) => link.record === row._revision)
+            .map((link) => link.target),
+        ]),
+      );
+      return [row._entry, { revision: row._revision, values: liveValues(stored, row, links) }];
+    }),
+  );
+  return new Map(
+    found
+      .filter(({ collection }) => collection === stored.collection)
+      .map((entry) => [
+        entry.id,
+        {
+          entry,
+          translation: translation.get(entry.id) ?? {},
+          live: live.get(entry.id) ?? null,
+          schedule: schedule.get(entry.id) ?? null,
+        },
+      ]),
+  );
+}
+
+export const loadSnapshots = Effect.fnUntraced(function* (
+  { db, batch }: Database["Service"],
+  stored: Live,
+  ids: readonly string[],
+  locale: string,
+) {
+  const results = yield* batch(selectSnapshots(db, stored, ids, locale));
+  // SAFETY: Each answer has the type of the statement at its position above.
+  return readSnapshots(stored, results as Parameters<typeof readSnapshots>[1]);
+});
+
+export const toDraft = Effect.fnUntraced(function* (
   collection: string,
   fields: Fields,
   locale: string,
-  row: DraftRow,
-): Promise<Draft> {
-  const { id, live, revision, updatedAt, scheduledAt } = row;
+  snapshot: Snapshot,
+): Effect.fn.Return<Draft> {
+  const { entry, live, schedule } = snapshot;
+  const { id, updatedAt } = entry;
   return {
     collection,
     id,
     locale,
     updatedAt,
-    scheduledAt,
-    version: await versionOf(row.version, locale, fields),
-    data: visibleValues(fields, draftValues(row)),
-    live:
-      live && revision
-        ? { collection, id, locale, revision, data: visibleValues(fields, decodeValues(live)) }
-        : null,
+    scheduledAt: schedule?.dueAt ?? null,
+    version: yield* versionOf(snapshot, locale, fields),
+    data: fromStored(fields, draftValues(snapshot)),
+    live: live && {
+      collection,
+      id,
+      locale,
+      revision: live.revision,
+      data: fromStored(fields, live.values),
+    },
   };
-}
+});
 
-export class InvalidDraftCursor extends Error {
-  readonly _tag = "InvalidDraftCursor";
-}
+/** Newest change first. A search looks through every value of the draft, however deep. */
+export const listDrafts = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  collection: string,
+  fields: Fields,
+  { locale, q = "", limit = 25, cursor }: DraftQuery,
+): Effect.fn.Return<DraftPage, Error> {
+  const { db } = database;
+  const stored = yield* loadStored(database, collection);
+  if (!stored) return { items: [], nextCursor: null };
+  const search = q.trim();
+  const order = [
+    { name: "updatedAt", column: entries.updatedAt, direction: "desc" },
+    { name: "id", column: entries.id, direction: "desc" },
+  ] as const;
+  const shown = valuesOf(storedNames(fields));
+  const mentions = (values: typeof entries.shared | typeof translations.data) =>
+    sql`EXISTS (SELECT 1 FROM json_each(${values}) AS field, json_tree(json_quote(field.value)) AS part
+      WHERE field.key IN ${shown} AND instr(lower(part.atom), lower(${search})))`;
+  const { rows: page, nextCursor } = yield* readPage(
+    database,
+    { order, query: [collection, locale, search], cursor, limit },
+    (part) =>
+      db
+        .select({ id: entries.id, updatedAt: entries.updatedAt })
+        .from(entries)
+        .where(
+          and(
+            eq(entries.collection, collection),
+            part.where,
+            search
+              ? or(
+                  eq(entries.id, search),
+                  mentions(entries.shared),
+                  sql`EXISTS (SELECT 1 FROM ${translations} WHERE ${and(
+                    eq(translations.entry, entries.id),
+                    eq(translations.locale, locale),
+                    mentions(translations.data),
+                  )})`,
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(...part.orderBy)
+        .limit(part.limit),
+  );
+  const snapshots = yield* loadSnapshots(
+    database,
+    stored,
+    page.map(({ id }) => id),
+    locale,
+  );
+  return {
+    items: yield* Effect.forEach(
+      page.flatMap(({ id }) => snapshots.get(id) ?? []),
+      (snapshot) => toDraft(collection, fields, locale, snapshot),
+    ),
+    nextCursor,
+  };
+});
 
-const parseCursor = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      id: Schema.String,
-      time: Schema.Natural,
-      scope: Schema.String,
-    }),
-  ),
-);
-
-export function draftQueries(db: D1Database) {
-  function select(collection: string, id: string, locale: string) {
-    return db.prepare(selectDraft(collection) + " AND e.id=?3").bind(locale, collection, id);
-  }
-
-  async function drafts(
-    collection: string,
-    fields: Fields,
-    { locale, q, cursor }: DraftQuery,
-  ): Promise<DraftPage> {
-    const size = 25;
-    const search = q?.trim() ?? "";
-    const scope = await digest(
-      JSON.stringify([
-        collection,
-        locale,
-        search,
-        await db.prepare("SELECT id FROM content_environment").first<string>("id"),
-      ]),
-    );
-    const params: (string | number)[] = [locale, collection];
-    let sql = selectDraft(collection);
-    if (cursor) {
-      const after = parseCursor(cursor);
-      if (Option.isNone(after) || after.value.scope !== scope) throw new InvalidDraftCursor();
-      sql += " AND (e.updated_at,e.id)<(?,?)";
-      params.push(after.value.time, after.value.id);
-    }
-    if (search) {
-      sql += ` AND (e.id=? OR EXISTS (
-        SELECT 1 FROM json_each(e.shared) f, json_tree(json_quote(f.value)) v
-        WHERE f.key IN (SELECT value FROM json_each(?)) AND instr(lower(v.atom), lower(?))
-        UNION ALL SELECT 1 FROM json_each(t.data) f, json_tree(json_quote(f.value)) v
-        WHERE f.key IN (SELECT value FROM json_each(?)) AND instr(lower(v.atom), lower(?))))`;
-      const keys = JSON.stringify(
-        Object.entries(fields).map(([name, field]) => storageKey(name, field)),
-      );
-      params.push(search, keys, search, keys, search);
-    }
-    const page = await db
-      .prepare(sql + " ORDER BY e.updated_at DESC,e.id DESC LIMIT ?")
-      .bind(...params, size + 1)
-      .all<DraftRow>();
-    const last = page.results[size - 1];
-    return {
-      items: await Promise.all(
-        page.results.slice(0, size).map((row) => readDraft(collection, fields, locale, row)),
-      ),
-      nextCursor:
-        page.results.length > size && last
-          ? JSON.stringify({ scope, id: last.id, time: last.updatedAt })
-          : null,
-    };
-  }
-
-  async function history(
-    collection: string,
-    fields: Fields,
-    id: string,
-    locale: string,
-  ): Promise<Revision[]> {
-    const rows = await db
-      .prepare(`SELECT r.revision AS id,r.locale,r.data,r.action,r.actor,r.created_at AS createdAt
-      FROM content_revisions r JOIN content_entries e ON e.id=r.id
-      WHERE e.collection=? AND r.id=? AND r.locale=? ORDER BY r.created_at DESC,r.rowid DESC`)
-      .bind(collection, id, locale)
-      .all<Omit<Revision, "data"> & { data: string }>();
-    return rows.results.map((row) => ({
-      ...row,
-      data: visibleValues(fields, decodeValues(row.data)),
-    }));
-  }
-
-  return { drafts, history, select };
-}
+export const listRevisions = Effect.fnUntraced(function* (
+  { db, run }: Database["Service"],
+  collection: string,
+  fields: Fields,
+  id: string,
+  locale: string,
+): Effect.fn.Return<readonly Revision[], Error> {
+  const rows = yield* run(
+    db
+      .select()
+      .from(revisions)
+      .where(
+        and(
+          eq(revisions.entry, id),
+          eq(revisions.locale, locale),
+          sql`EXISTS (SELECT 1 FROM ${entries} WHERE ${and(
+            eq(entries.id, id),
+            eq(entries.collection, collection),
+          )})`,
+        ),
+      )
+      .orderBy(desc(revisions.createdAt), sql`rowid DESC`),
+  );
+  return rows.map(({ id: revision, action, actor, createdAt, data }) => ({
+    id: revision,
+    locale,
+    action,
+    actor,
+    createdAt,
+    data: fromStored(fields, data),
+  }));
+});

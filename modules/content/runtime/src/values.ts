@@ -1,74 +1,70 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import { missingMediaFields } from "@pakshi/media-runtime/references";
-import {
-  mediaReferences,
-  type Collection,
-  type Fields,
-  type Value,
-  type Values,
-} from "@repo/content-contract";
-import { storageKey } from "@repo/fields";
+import { snakeCase } from "@repo/collections";
+import { storageKey, type Field, type Fields, type Value, type Values } from "@repo/fields";
+import * as Effect from "effect/Effect";
 
-export function requireField(fields: Fields, name: string) {
-  const field = fields[name];
-  if (!field || !Object.hasOwn(fields, name)) throw new Error("Unknown content field");
-  return field;
-}
+import type { Live } from "./tables.js";
 
-export function storedValues(fields: Fields, data: Values): Values {
-  return Object.fromEntries(
-    Object.entries(data).map(([name, value]) => [
-      storageKey(name, requireField(fields, name)),
-      value,
-    ]),
-  );
-}
+const storedName = (name: string, field: Field) => snakeCase(storageKey(name, field));
 
-export function visibleValues(fields: Fields, data: Values, localized?: boolean): Values {
+/** Stores values under each field's permanent key. A field without a value is left out. */
+export function toStored(fields: Fields, values: Values): Values {
   return Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) => {
-      if (localized !== undefined && Boolean(field.localized) !== localized) return [];
-      const key = storageKey(name, field);
-      const value = Object.hasOwn(data, key) ? data[key] : undefined;
-      return value !== undefined ? [[name, value]] : [];
+      const value = Object.hasOwn(values, name) ? values[name] : undefined;
+      return value == null ? [] : [[storedName(name, field), value]];
     }),
   );
 }
 
-export function retainHidden(fields: Fields, previous: Values, data: Values): Values {
-  const hidden = Object.entries(previous).filter(([key]) => !Object.hasOwn(fields, key));
-  return { ...Object.fromEntries(hidden), ...data };
+/** Reads stored values under the names these fields have now, and leaves out any other. */
+export function fromStored(fields: Fields, stored: Values): Values {
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]) => {
+      const key = storedName(name, field);
+      const value = Object.hasOwn(stored, key) ? stored[key] : undefined;
+      return value == null ? [] : [[name, value]];
+    }),
+  );
 }
 
-export function references(collection: Collection, data: Values) {
-  return Object.entries(collection.fields).flatMap(([key, field]) => {
-    const value = Object.hasOwn(data, key) ? data[key] : undefined;
-    if (field.type !== "reference" || value == null) return [];
-    const ids: readonly Value[] = Array.isArray(value) ? value : [value];
-    return ids.map((id, position) => ({
-      field: key,
-      collection: field.collection,
-      target: id,
-      position,
-      many: field.many,
-    }));
-  });
+export const storedNames = (fields: Fields) =>
+  Object.entries(fields).map(([name, field]) => storedName(name, field));
+
+/** Replaces the values of these fields and keeps those of any field they do not include. */
+export function replaceStored(fields: Fields, previous: Values, next: Values): Values {
+  const known = new Set(storedNames(fields));
+  return {
+    ...Object.fromEntries(Object.entries(previous).filter(([key]) => !known.has(key))),
+    ...next,
+  };
 }
 
-export async function missingReferences(db: D1Database, collection: Collection, data: Values) {
-  const refs = references(collection, data);
-  const errors = new Map<string, string>();
-  if (refs.length) {
-    const rows = await db
-      .prepare(`SELECT DISTINCT json_extract(r.value,'$.field') AS field
-      FROM json_each(?) r LEFT JOIN content_entries e
-      ON e.id=json_extract(r.value,'$.target') AND e.collection=json_extract(r.value,'$.collection')
-      WHERE e.id IS NULL`)
-      .bind(JSON.stringify(refs))
-      .all<{ field: string }>();
-    for (const row of rows.results) errors.set(row.field, "reference");
+export const onlyLocalized = (fields: Fields, localized: boolean): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([, field]) => (field.localized === true) === localized),
+  );
+
+/** Reads a published row. `links` holds the entries behind each reference to many. */
+export function liveValues(
+  { columns, links }: Pick<Live, "columns" | "links">,
+  row: Readonly<Record<string, Value>>,
+  linked: ReadonlyMap<string, readonly string[]> = new Map(),
+): Values {
+  const values: Record<string, Value> = {};
+  for (const name of columns.keys()) {
+    const value = row[name] ?? null;
+    if (value !== null) values[name] = value;
   }
-  const assets = mediaReferences(collection.fields, data);
-  for (const field of await missingMediaFields(db, assets)) errors.set(field, "media");
-  return Object.fromEntries(errors);
+  for (const name of links.keys()) {
+    const ids = linked.get(name);
+    if (ids?.length) values[name] = ids;
+  }
+  return values;
+}
+
+export function digest(text: string) {
+  return Effect.promise(async () => {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return new Uint8Array(hash).toHex();
+  });
 }
