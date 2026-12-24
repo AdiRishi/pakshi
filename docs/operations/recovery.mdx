@@ -134,7 +134,7 @@ A backup includes the tables of every module that the site has used, even after 
 | Check | Where to look |
 | --- | --- |
 | Original buyer, agreed terms, merchant and payment status | Match `payments_checkouts` and `payments_refunds` by checkout ID. A pending attempt can still be payable. |
-| Recipient and access | Follow `customers_records` to `access_grants`, whose `kind` is `purchase`, `pass` or `gift`. Check `ended_at`, and compare passes with `subscriptions_agreements` and `subscriptions_periods`. |
+| Recipient and access | Follow `customers_records` to `access_grants`, whose `kind` is `purchase`, `pass` or `gift`. Check `ended_at` there and in `subscriptions_periods`, and compare passes with `subscriptions_agreements`. |
 | Order and physical handover | Compare `orders_records` and `orders_actions` with the latest dispatches, collections and returns. A row in `orders_actions` with `restore` but no `restored_at` holds goods that are not back in stock yet. |
 | Price and reservation | Check `commerce_carts`, `commerce_quotes` and `commerce_purchases` against the saved catalogue, tax, shipping and discount rules. Use the accepted quote for fulfilment. |
 | Stock and gift credit | Compare balances and holds in `commerce_stock` and `commerce_gift_cards` with `commerce_stock_changes` and `commerce_gift_changes`. Keep `commerce_writes` so retries recognise earlier adjustments. |

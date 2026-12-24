@@ -170,6 +170,13 @@ export default defineModule({
         }),
       ),
     );
+    passes?.sells(
+      sold.flatMap(({ title, fulfilment }) =>
+        fulfilment.kind === "pass"
+          ? [{ plan: fulfilment.plan, title, resources: fulfilment.resources }]
+          : [],
+      ),
+    );
     const completes = new Map([
       ["access", grantsAccess],
       ["subscriptions", passes !== null],

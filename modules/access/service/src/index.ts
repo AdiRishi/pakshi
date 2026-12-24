@@ -47,6 +47,9 @@ export interface MembershipPeriod {
   readonly customerId: string;
   readonly startsAt: number;
   readonly endsAt: number;
+  /** The member of staff who gave the period, and what they wrote about it. */
+  readonly givenBy?: string | undefined;
+  readonly note?: string | undefined;
 }
 
 /**
@@ -63,7 +66,13 @@ export class Memberships extends Context.Service<
       resources: readonly string[],
       saved: SQL,
     ) => Statement;
-    /** Ends the period of a checkout that was refunded. */
-    readonly refund: (period: MembershipPeriod, refundedAt: number, refunded: SQL) => Statement;
+    /** Ends one period, or every period of the pass that is not over. */
+    readonly end: (
+      pass: Pick<MembershipPeriod, "agreementId" | "customerId"> & {
+        readonly checkoutId?: string;
+      },
+      ended: { readonly at: number; readonly by?: string },
+      changed: SQL,
+    ) => Statement;
   }
 >()("access/Memberships") {}

@@ -6,7 +6,7 @@ import {
 } from "@pakshi/access-service";
 import type { Database } from "@pakshi/runtime";
 import { openGrants } from "@repo/access-contract";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -62,26 +62,25 @@ export function openMemberships({ db }: Database["Service"]): Memberships["Servi
     grant: (period, resources, saved) => {
       const { checkoutId, agreementId, customerId, startsAt, endsAt } = period;
       return db.run(sql`INSERT INTO ${grants}
-        (kind, source, agreement_id, customer_id, starts_at, ends_at, resource)
+        (kind, source, agreement_id, customer_id, starts_at, ends_at, given_by, note, resource)
         SELECT DISTINCT 'pass', ${checkoutId}, ${agreementId}, ${customerId}, ${startsAt},
-          ${endsAt}, value
+          ${endsAt}, ${period.givenBy ?? null}, ${period.note ?? null}, value
         FROM json_each(${JSON.stringify(resources)})
         -- A plan can change before the payment is confirmed again. The first grant stands.
         WHERE (${saved}) AND NOT EXISTS (
           SELECT 1 FROM ${grants} WHERE kind = 'pass' AND source = ${checkoutId})`);
     },
-    refund: ({ checkoutId, agreementId, customerId }, refundedAt, refunded) =>
+    end: ({ checkoutId, agreementId, customerId }, { at, by }, changed) =>
       db
         .update(grants)
-        .set({ endedAt: refundedAt })
+        .set({ endedAt: at, endedBy: by ?? null })
         .where(
           and(
-            eq(grants.kind, "pass"),
-            eq(grants.source, checkoutId),
             eq(grants.agreementId, agreementId),
             eq(grants.customerId, customerId),
+            checkoutId === undefined ? gt(grants.endsAt, at) : eq(grants.source, checkoutId),
             isNull(grants.endedAt),
-            sql`(${refunded})`,
+            sql`(${changed})`,
           ),
         ),
   };

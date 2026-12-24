@@ -15,6 +15,7 @@ const subscriptionsThat = (fulfil: () => Effect.Effect<void, Error>) =>
     migrations: subscriptions.migrations,
     layer: () =>
       Layer.succeed(Passes, {
+        sells: () => {},
         renewalStart: () => Effect.succeed(null),
         fulfil,
         refund: fulfil,

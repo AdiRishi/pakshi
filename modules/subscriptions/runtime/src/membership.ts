@@ -26,7 +26,7 @@ export const memberships = Effect.fnUntraced(function* (
         SELECT agreement_id AS agreementId, customer_id AS customerId, plan,
           starts_at AS startsAt, ends_at AS endsAt, non_renewing_at,
           CASE
-            WHEN refunded_at IS NOT NULL THEN 'refunded'
+            WHEN ended_at IS NOT NULL THEN 'ended'
             WHEN ends_at <= ${now} THEN 'expired'
             WHEN starts_at > ${now} THEN 'scheduled'
             ELSE 'active'
