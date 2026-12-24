@@ -64,7 +64,7 @@ await test("a deployment survives passing database faults, also after a change w
   let lost = 0;
   account.interrupt((_request, path) =>
     path.startsWith("/d1/database") && ++refused % 40 === 1
-      ? Response.json({ success: false, errors: [{ code: 7500 }] }, { status: 500 })
+      ? Response.json({ success: false, errors: [{ code: 7429 }] }, { status: 429 })
       : undefined,
   );
   account.loseAnswers((path) => path.startsWith("/d1/database") && ++lost % 25 === 1);

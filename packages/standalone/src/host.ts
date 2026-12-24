@@ -84,8 +84,8 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Host>
 
   const runtime = `/workers/scripts/${runtimeName(name)}/deployments`;
   /**
-   * D1 answers a few requests with a passing server error, sometimes after it did what they ask.
-   * So every request sent this way must be safe to repeat.
+   * A busy database answers 429, and D1 answers a few requests with a passing server error,
+   * sometimes after it did what they ask. So every request sent this way must be safe to repeat.
    */
   let deleted = false;
   async function database(path: string, init?: RequestInit) {
@@ -94,7 +94,8 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Host>
         return await cloudflare(auth, "/d1/database" + path, init);
       } catch (error) {
         // Alchemy still releases its lease in the deleted database, and ignores the failure.
-        if (deleted || !(error instanceof CloudflareError) || error.status < 500) throw error;
+        if (deleted || !(error instanceof CloudflareError)) throw error;
+        if (error.status !== 429 && error.status < 500) throw error;
         console.error(`${error.message} Asking the database again in ${seconds} s.`);
         await sleep(seconds * 1000);
       }
