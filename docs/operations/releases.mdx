@@ -35,6 +35,8 @@ For managed projects, the builder captures a source snapshot with each build, in
 
 Keep site code in `src/` or `lib/`. The CLI also saves the project configuration, lockfile, instructions, and eligible files under `public/`, `migrations/`, `tests/`, and `scripts/`. For local distributions it includes the Pakshi archives in `pakshi-packages/`. Keep secrets outside those directories. Git ignore rules do not determine what the CLI saves. The build lists the files it leaves out, except hidden and generated ones.
 
+Every file in `public/` goes online, or the build stops and [names the file and the reason](/guide/start#add-public-files). It leaves out only source maps, which contain the site's code, and `.DS_Store`, `.gitignore` and `.gitkeep`. A deployment adds a rule to the site's `_headers` for each extension, with the content type registered for it. A rule of the site for that extension or for one file replaces it.
+
 After compiling, the CLI checks the TypeScript project's file list and the dependencies of `pakshi.config.ts` against the snapshot. If it reports an excluded input, move that file into the project before rebuilding. Put assets and other inputs that TypeScript cannot see in the saved directories too.
 
 Standalone teams keep their source in their own systems. Each deployment saves its sealed build in the site's private R2 bucket, so a [rollback](#roll-back) works from any checkout. The build contains its source, so another developer can [get the source of the live site](/operations/ownership#get-the-source-of-a-standalone-site).

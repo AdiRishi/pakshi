@@ -19,6 +19,7 @@
     "effect": "catalog:",
     "esbuild": "catalog:",
     "get-tsconfig": "5.0.0-beta.7",
+    "mime": "catalog:",
     "miniflare": "catalog:"
   },
   "devDependencies": {

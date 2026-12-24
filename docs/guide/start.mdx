@@ -46,6 +46,21 @@ The command also prints a `headerFile` and a `staff` address. With them you can 
 
 Never put the header, an invitation or a password in code, logs or chat.
 
+## Add public files
+
+Everyone can read what you put in `public/`. A menu at `public/menu.pdf` is online at `/menu.pdf`, and `public/.well-known/security.txt` at the same path. Keep files that visitors pay for or sign in for out of it.
+
+`pnpm build` stops if a file can't go online, and says why:
+
+- The file is hidden, or its name looks private, such as `.env`, `server.key` or `dump.sql`. Only `.well-known` may start with a dot. The build can't know every private name, so look at what you put there.
+- The name has a character such as é or &. Rename the file.
+- The file is larger than 25 MiB, the most Cloudflare serves.
+- It is a sound or a film of a kind that `assets.runWorkerFirst` in `cloudflare.config.ts` doesn't list. Add the pattern that the message gives you.
+
+A player asks for a sound or a film in parts, and Cloudflare only sends whole files. So the files in that list go through `serveFile` in `src/worker.ts`, which cuts out the part. It reads the whole file into memory each time. Keep files small, and use a video service for long films.
+
+To set headers or redirects for files, add Cloudflare's [`_headers`](https://developers.cloudflare.com/workers/static-assets/headers/) or [`_redirects`](https://developers.cloudflare.com/workers/static-assets/redirects/) to `public/`. Cloudflare reads 100 rules in `_headers`, and Pakshi needs one for each kind of file in the site.
+
 ## Check it
 
 ```sh

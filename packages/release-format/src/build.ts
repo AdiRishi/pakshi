@@ -5,7 +5,7 @@ import { RuntimeConfig, validateModules } from "@repo/module-plan";
 import { settingPattern, settingTypes, type SiteSettings } from "@repo/protocol";
 import * as Schema from "effect/Schema";
 
-import { assetPath, modulePath, requiredSource, sourcePath } from "./paths.ts";
+import { modulePath, requiredSource, safePath, sourcePath } from "./paths.ts";
 
 export interface BuildFile {
   readonly path: string;
@@ -18,6 +18,8 @@ export interface ReleaseBuild {
   readonly mainModule: string;
   readonly modules: readonly BuildFile[];
   readonly assets: readonly BuildFile[];
+  /** Paths such as `/*.mp4` that the site's own code answers, even if there is a file for them. */
+  readonly workerFirst?: readonly string[];
   readonly workflows?: readonly WorkflowBundle[];
   /** The names and types of what the site's own code needs from its operator. */
   readonly settings?: SiteSettings;
@@ -64,6 +66,8 @@ const siteSettings = Schema.Record(
   Schema.Literals(settingTypes),
 );
 
+export const workerFirstRule = Schema.String.check(Schema.isPattern(/^!?\/[^\s]*$/u));
+
 const manifest = Schema.Struct({
   format: Schema.Literal(2).annotate({
     message: "Unsupported build format. Build the site again and deploy to a fresh Runtime.",
@@ -76,6 +80,7 @@ const manifest = Schema.Struct({
   mainModule: Schema.NonEmptyString,
   modules: files,
   assets: files,
+  workerFirst: Schema.optionalKey(Schema.Array(workerFirstRule)),
   source: files,
   sourceRevision: digest,
   workflows: Schema.optionalKey(workflowFiles),
@@ -102,6 +107,7 @@ function headerFor(build: Omit<ReleaseBuild, "id">) {
     mainModule: build.mainModule,
     modules: describe(build.modules),
     assets: describe(build.assets),
+    ...(build.workerFirst?.length && { workerFirst: build.workerFirst }),
     source,
     sourceRevision: sha256(Buffer.from(JSON.stringify(source))),
     ...(build.workflows?.length && { workflows: describeWorkflows(build.workflows) }),
@@ -114,7 +120,7 @@ function validateBuild(build: Omit<ReleaseBuild, "id">) {
   validateModules(build.config);
   for (const [files, accepted] of [
     [build.modules, modulePath],
-    [build.assets, assetPath],
+    [build.assets, safePath],
     [build.source, sourcePath],
   ] as const) {
     const seen = new Set<string>();
@@ -182,6 +188,7 @@ export function decodeBuild(bytes: Uint8Array): ReleaseBuild {
     mainModule: manifest.mainModule,
     modules: read(manifest.modules),
     assets: read(manifest.assets),
+    ...(manifest.workerFirst && { workerFirst: manifest.workerFirst }),
     source: read(manifest.source),
     ...(manifest.workflows && {
       workflows: manifest.workflows.map(({ size, ...pin }) => ({
