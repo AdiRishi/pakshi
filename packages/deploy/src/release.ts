@@ -184,7 +184,7 @@ const release = Effect.fnUntraced(function* (
 ) {
   const { accountId, name } = target;
   // Standard output is for the result.
-  const progress = (step: string) => console.error(step);
+  const progress = target.report ?? console.error;
   if ("build" in change) progress("Checking the modules.");
   // A module that cannot start must stop a deployment before it creates anything.
   const modules =
@@ -344,7 +344,7 @@ const release = Effect.fnUntraced(function* (
         // The new Runtime would take over a key that nothing has tried.
         if (unread.some((setting) => runtimeOnly.some((prefix) => setting.startsWith(prefix))))
           throw new Error(`${problem}, or leave it out. The site keeps the settings it had.`);
-        console.warn(problem + ".");
+        progress(problem + ".");
       }
       // The live release can use the new values from here. If this deployment stops later, the
       // next one must not bring back a value that the operator has replaced.
@@ -412,7 +412,7 @@ const release = Effect.fnUntraced(function* (
     // Alchemy only reports this once everything else has gone through.
     Effect.catchTag("DestroyError", ({ failures, blocked }) => {
       const left = [...failures, ...blocked].map(({ fqn }) => fqn).join(", ");
-      console.error(
+      progress(
         `The release is live, but these could not be deleted: ${left}. The next deployment tries again.`,
       );
       return created ? session.saveOutput(created) : Effect.void;
@@ -431,7 +431,11 @@ const release = Effect.fnUntraced(function* (
         ),
         Effect.flatMap((outcome) =>
           outcome && outcome !== reason(cause)
-            ? new DeploymentError({ message: `${reason(cause)}\n${outcome}`, cause })
+            ? new DeploymentError({
+                message: `${reason(cause)}\n${outcome}`,
+                cause: Cause.squash(cause),
+                outcome,
+              })
             : failed,
         ),
       );
