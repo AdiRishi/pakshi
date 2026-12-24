@@ -355,7 +355,7 @@ it("rechecks the server record for duplicate and late notices of the same paymen
   responses.set(sessionPath, Response.json(complete));
   for (const { body, headers } of [paid, paid, earlier]) {
     const notice = await provider.verify(body, headers);
-    if (!notice) throw new Error("Missing verified notice.");
+    if (!notice || !("sessionId" in notice)) throw new Error("Missing verified notice.");
     expect(await provider.read(purchase, notice.sessionId)).toMatchObject({
       status: "paid",
       paymentId: "pi_walks",
@@ -410,7 +410,6 @@ it("retries a refund by its own reference and reconciles Stripe's current refund
   });
   responses.set("/v1/refunds/re_walks", Response.json({ ...pendingRefund, status: "succeeded" }));
   expect((await refunds.start(refund)).status).toBe("succeeded");
-  expect((await refunds.read(refund, "re_walks")).status).toBe("succeeded");
 });
 
 it.each([
@@ -422,11 +421,12 @@ it.each([
 ])("rejects a mismatched refund %j", async (mismatch) => {
   const { provider, responses } = testAccount();
   if (!provider.refunds) throw new Error("Missing Stripe refunds.");
+  responses.set("/v1/refunds", Response.json(pendingRefund));
   responses.set(
     "/v1/refunds/re_walks",
     Response.json({ ...pendingRefund, status: "succeeded", ...mismatch }),
   );
-  await expect(provider.refunds.read(refund, "re_walks")).rejects.toThrow(/Stripe checkout/u);
+  await expect(provider.refunds.start(refund)).rejects.toThrow(/Stripe checkout/u);
 });
 
 it("does not refund a different checkout or replay an old refund", async () => {
@@ -568,4 +568,52 @@ it("never forwards a malformed embedded action to the browser", async () => {
   await expect(provider.read({ ...purchase, presentation: "embedded" }, open.id)).rejects.toThrow(
     /Stripe checkout/u,
   );
+});
+
+it("lists every refund and dispute of a payment, whoever started it", async () => {
+  const { provider, responses } = testAccount();
+  responses.set(
+    "/v1/refunds",
+    list(
+      { ...pendingRefund, status: "succeeded" },
+      { ...pendingRefund, id: "re_dashboard", metadata: {} },
+    ),
+  );
+  const dispute = { id: "dp_walks", object: "dispute", amount: 750, currency: "gbp" };
+  for (const [status, outcome] of [
+    ["needs_response", "pending"],
+    ["under_review", "pending"],
+    ["lost", "succeeded"],
+    ["won", "failed"],
+  ] as const) {
+    responses.set("/v1/disputes", list({ ...dispute, status }));
+    expect(await provider.reversals(purchase, "pi_walks")).toEqual([
+      {
+        id: "re_walks",
+        kind: "refund",
+        reference: "walk-refund-1",
+        amount: 250,
+        status: "succeeded",
+      },
+      { id: "re_dashboard", kind: "refund", reference: null, amount: 250, status: "pending" },
+      { id: "dp_walks", kind: "dispute", reference: null, amount: 750, status: outcome },
+    ]);
+  }
+  responses.set("/v1/refunds", list());
+  responses.set("/v1/disputes", list({ ...dispute, status: "warning_needs_response" }));
+  expect(await provider.reversals(purchase, "pi_walks")).toEqual([]);
+  responses.set("/v1/disputes", list({ ...dispute, status: "lost", currency: "usd" }));
+  await expect(provider.reversals(purchase, "pi_walks")).rejects.toThrow(/Stripe checkout/u);
+});
+
+it.each([
+  "refund.created",
+  "refund.updated",
+  "charge.refunded",
+  "charge.dispute.created",
+  "charge.dispute.closed",
+])("points a %s event at the payment to read again", async (type) => {
+  const { provider } = testAccount();
+  const { body, headers } = await signedNotice({ type });
+  expect(await provider.verify(body, headers)).toEqual({ paymentId: "pi_walks" });
 });

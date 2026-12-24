@@ -323,6 +323,8 @@ async function signedEvent(
     payment?: { entity: { order_id: string } };
     order?: { entity: { id: string; receipt: string } };
     payment_link?: { entity: typeof link | typeof paidLink };
+    refund?: { entity: { payment_id: string } };
+    dispute?: { entity: { payment_id: string } };
   },
   account = "acc_Walks",
 ) {
@@ -368,7 +370,7 @@ it("reconciles a duplicate paid notice and an earlier failed event against the s
   routes.set(orderPath, Response.json(paid));
   for (const { body, headers } of [success, success, failure]) {
     const notice = await provider.verify(body, headers);
-    if (!notice) throw new Error("Missing authenticated order notice.");
+    if (!notice || !("sessionId" in notice)) throw new Error("Missing authenticated order notice.");
     expect(notice).toEqual({ checkoutId: embedded.checkoutId, sessionId: "order_Walks" });
     expect(await provider.read(embedded, notice.sessionId)).toMatchObject({
       status: "paid",
@@ -439,7 +441,7 @@ it("sends a normal refund once per refund reference and reconciles the provider'
     "GET /v1/refunds/rfnd_Walks",
     Response.json({ ...pendingRefund, status: "processed" }),
   );
-  expect((await refunds.read(refund, "rfnd_Walks")).status).toBe("succeeded");
+  expect((await refunds.start(refund)).status).toBe("succeeded");
 });
 
 const refundPath = "POST /v1/payments/pay_Walks/refund";
@@ -527,11 +529,12 @@ it.each([
 ])("rejects a refund for another request %j", async (mismatch) => {
   const { provider, routes } = testAccount();
   if (!provider.refunds) throw new Error("No refunds for account.");
+  routes.set("POST /v1/payments/pay_Walks/refund", Response.json(pendingRefund));
   routes.set(
     "GET /v1/refunds/rfnd_Walks",
     Response.json({ ...pendingRefund, status: "processed", ...mismatch }),
   );
-  await expect(provider.refunds.read(refund, "rfnd_Walks")).rejects.toThrow(/Razorpay/u);
+  await expect(provider.refunds.start(refund)).rejects.toThrow(/Razorpay/u);
 });
 
 it("omits refunds when the merchant has not enabled them", () => {
@@ -631,4 +634,54 @@ it("tells a refusal from an unanswered request, for checkouts and refunds alike"
     await expect(provider.start(hosted)).rejects.toThrow(/Razorpay/u);
     await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
   }
+});
+
+it("lists every refund and dispute of a payment, whoever started it", async () => {
+  const { provider, routes } = testAccount();
+  const disputes = "GET /v1/disputes?from=1770000000&count=100&skip=";
+  const request = { ...embedded, createdAt: 1_770_000_000_900 };
+  const dispute = { id: "disp_Walks", payment_id: "pay_Walks", amount: 75000, currency: "INR" };
+  routes.set(
+    "GET /v1/payments/pay_Walks/refunds?count=100",
+    Response.json({
+      items: [{ ...pendingRefund, id: "rfnd_Desk", receipt: null, status: "processed" }],
+    }),
+  );
+  routes.set(
+    disputes + "0",
+    Response.json({
+      has_more: true,
+      items: [{ ...dispute, id: "disp_Other", payment_id: "pay_Other", status: "lost" }],
+    }),
+  );
+  for (const [status, outcome] of [
+    ["open", "pending"],
+    ["lost", "succeeded"],
+    ["won", "failed"],
+    ["closed", "failed"],
+  ] as const) {
+    routes.set(
+      disputes + "100",
+      Response.json({ has_more: false, items: [{ ...dispute, status }] }),
+    );
+    expect(await provider.reversals(request, "pay_Walks")).toEqual([
+      { id: "rfnd_Desk", kind: "refund", reference: null, amount: 25000, status: "succeeded" },
+      { id: "disp_Walks", kind: "dispute", reference: null, amount: 75000, status: outcome },
+    ]);
+  }
+  routes.set(disputes + "0", Response.json({ entity: "collection" }));
+  expect(await provider.reversals(request, "pay_Walks")).toHaveLength(1);
+});
+
+it("points refund and dispute events at the payment to read again", async () => {
+  const { provider } = testAccount();
+  const entity = { payment_id: "pay_Walks" };
+  for (const { body, headers } of [
+    await signedEvent("refund.processed", { refund: { entity }, payment: { entity: captured } }),
+    await signedEvent("payment.dispute.lost", {
+      dispute: { entity },
+      payment: { entity: captured },
+    }),
+  ])
+    expect(await provider.verify(body, headers)).toEqual({ paymentId: "pay_Walks" });
 });

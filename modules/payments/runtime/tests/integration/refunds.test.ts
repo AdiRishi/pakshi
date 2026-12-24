@@ -118,12 +118,7 @@ it.effect("a lost refund reply reuses its original reference and creation time",
 it.effect("no refund is final until a matching status read confirms the provider's result", () =>
   Effect.gen(function* () {
     const { merchant, payments, request, reversals } = yield* paid();
-    for (const mismatch of [
-      { amount: 799 },
-      { currency: "USD" },
-      { paymentId: "another" },
-      { id: "other" },
-    ]) {
+    for (const mismatch of [{ amount: 799 }, { currency: "USD" }, { paymentId: "another" }]) {
       merchant.reported = mismatch;
       expect(yield* payments.refund(request)).toEqual({ status: "pending", refunded: 0 });
       yield* TestClock.adjust("1 minute");

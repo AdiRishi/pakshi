@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 export const orderId = Schema.String.check(Schema.isPattern(/^order_[a-zA-Z0-9]+$/u));
 export const linkId = Schema.String.check(Schema.isPattern(/^plink_[a-zA-Z0-9]+$/u));
-const paymentId = Schema.String.check(Schema.isPattern(/^pay_[a-zA-Z0-9]+$/u));
+export const paymentId = Schema.String.check(Schema.isPattern(/^pay_[a-zA-Z0-9]+$/u));
 const refundId = Schema.String.check(Schema.isPattern(/^rfnd_[a-zA-Z0-9]+$/u));
 
 export const createdOrder = Schema.Struct({ id: orderId });
@@ -59,17 +59,30 @@ export const payment = Schema.Struct({
   captured: Schema.Boolean,
 });
 export const payments = Schema.Struct({ items: Schema.Array(payment) });
-export const refunds = Schema.Struct({
-  items: Schema.Array(Schema.Struct({ id: refundId, receipt: Schema.NullOr(Schema.String) })),
-});
 export const refund = Schema.Struct({
   id: refundId,
   entity: Schema.Literal("refund"),
   amount: Schema.Natural,
   currency: Schema.NonEmptyString,
   payment_id: paymentId,
-  receipt: Schema.NonEmptyString,
+  receipt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   status: Schema.NonEmptyString,
+});
+export const refunds = Schema.Struct({ items: Schema.Array(refund) });
+export const disputes = Schema.Struct({
+  has_more: Schema.optionalKey(Schema.Boolean),
+  // Razorpay leaves the list out when it is empty.
+  items: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.NonEmptyString,
+        payment_id: paymentId,
+        amount: Schema.Natural,
+        currency: Schema.NonEmptyString,
+        status: Schema.NonEmptyString,
+      }),
+    ),
+  ),
 });
 
 const failure = Schema.Struct({

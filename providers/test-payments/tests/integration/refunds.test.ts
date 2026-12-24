@@ -22,11 +22,12 @@ async function paid() {
     reference: "965aaa8c-38d3-410d-a916-44e0dadebc11",
     createdAt: audio.createdAt + 1000,
   } satisfies RefundRequest;
-  return { request, refunds: provider.refunds };
+  const history = () => provider.reversals(audio, payment.paymentId);
+  return { request, refunds: provider.refunds, history };
 }
 
 it("recovers a lost refund response exactly once and retains the remaining balance", async () => {
-  const { request, refunds } = await paid();
+  const { request, refunds, history } = await paid();
   const lost = makeTestPayments({ ...config, settings: { refund: "lose-reply" } });
   await expect(lost.provider.refunds.start(request)).rejects.toThrow(Error);
   const recovered = await issue(lost.provider.refunds, request);
@@ -37,7 +38,15 @@ it("recovers a lost refund response exactly once and retains the remaining balan
     currency: "GBP",
     status: "succeeded",
   });
-  expect(await refunds.read(request, recovered.id)).toEqual(recovered);
+  expect(await history()).toEqual([
+    {
+      id: recovered.id,
+      kind: "refund",
+      reference: request.reference,
+      amount: 300,
+      status: "succeeded",
+    },
+  ]);
   expect(await refunds.start(request)).toEqual(recovered);
   const balance = { ...request, reference: "balance", amount: 525 };
   const [first, second] = await Promise.all([refunds.start(balance), refunds.start(balance)]);
@@ -63,9 +72,7 @@ it("binds each refund to one paid session, original amount, currency, time and r
   ]) {
     const changed = { ...request, ...change };
     await expect(refunds.start(changed)).rejects.toThrow(Error);
-    await expect(refunds.read(changed, original.id)).rejects.toThrow(Error);
   }
-  await expect(refunds.read(request, "another-id")).rejects.toThrow(Error);
   const other = makeTestPayments({ ...config, merchant: "Another club" });
   expect(await other.provider.refunds.start(request)).toEqual({ status: "rejected" });
   expect(await refunds.start(request)).toEqual(original);
@@ -88,7 +95,6 @@ it("keeps failed refunds final but leaves the full amount available for a new re
   const failed = await issue(failing.provider.refunds, request);
   expect(failed.status).toBe("failed");
   expect(await refunds.start(request)).toEqual(failed);
-  expect(await refunds.read(request, failed.id)).toEqual(failed);
   const full = await refunds.start({ ...request, reference: "full", amount: 825 });
   expect(full.status).toBe("succeeded");
 });

@@ -1,6 +1,6 @@
 import type { PaymentProvider, PaymentRefund, RefundRequest } from "@pakshi/payment-service";
-import { purchase, type Attempt, type PaidCheckout } from "@repo/checkout";
-import { Clock, Effect, Schema } from "effect";
+import { paymentRequest, purchase, type Attempt, type PaidCheckout } from "@repo/checkout";
+import { Clock, Effect, Option, Schema } from "effect";
 
 import {
   creditReceipt,
@@ -25,7 +25,7 @@ export type RefundResult =
 
 export type RefundedCheckout = PaidCheckout & {
   readonly refundId: string;
-  /** The total verified refund amount in minor units for this purchase. */
+  /** The total returned to the buyer in minor units, including lost disputes. */
   readonly refunded: number;
 };
 
@@ -37,6 +37,7 @@ export interface Options {
 
 export const table = `CREATE TABLE IF NOT EXISTS payments_refunds (
   reference TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'refund' CHECK (kind IN ('refund', 'dispute')),
   checkout_id TEXT NOT NULL REFERENCES payments_checkouts(checkout_id),
   idempotency_key TEXT NOT NULL,
   amount INTEGER NOT NULL CHECK (amount >= 0),
@@ -55,12 +56,13 @@ export const due = `CREATE INDEX IF NOT EXISTS payments_refunds_due
   ON payments_refunds(status, due_at) WHERE notified_at IS NULL`;
 
 const columns = `checkout_id AS checkoutId, idempotency_key AS idempotencyKey,
-  amount, reference, created_at AS createdAt, refund_id AS refundId, status, lease`;
+  kind, amount, reference, created_at AS createdAt, refund_id AS refundId, status, lease`;
 
 export const Refund = Schema.Struct({
   checkoutId: Schema.NonEmptyString,
   idempotencyKey: Schema.NonEmptyString,
   reference: Schema.NonEmptyString,
+  kind: Schema.Literals(["refund", "dispute"]),
   amount: Schema.Natural,
   createdAt: Schema.Natural,
   refundId: Schema.NullOr(Schema.NonEmptyString),
@@ -87,34 +89,21 @@ function requestFor(row: Paid, refund: Refund): RefundRequest {
   };
 }
 
-function matches(result: PaymentRefund, request: RefundRequest, id: string | null) {
+function matches(result: PaymentRefund, request: RefundRequest) {
   return (
     Boolean(result.id) &&
-    (id === null || result.id === id) &&
     result.amount === request.amount &&
     result.currency === request.payment.currency &&
     result.paymentId === request.payment.paymentId
   );
 }
 
-async function issue(row: Paid, refund: Refund, adapter: NonNullable<PaymentProvider["refunds"]>) {
-  const request = requestFor(row, refund);
-  let id = refund.refundId;
-  if (!id) {
-    const result = await adapter.start(request);
-    if (result.status === "rejected") return { refundId: null, status: "failed" as const };
-    if (!matches(result, request, null)) return null;
-    id = result.id;
-    if (result.status === "pending") return { refundId: id, status: result.status };
-  }
-  const current = await adapter.read(request, id);
-  return { refundId: id, status: matches(current, request, id) ? current.status : "pending" };
-}
-
+/** A dispute can cover money that an earlier refund already returned, so the charge caps the total. */
 export function verifiedTotal(db: Database, checkoutId: string) {
   return db
-    .prepare(`SELECT sum(amount) AS refunded FROM payments_refunds
-    WHERE checkout_id = ? AND status = 'succeeded'`)
+    .prepare(`SELECT min(json_extract(terms, '$.amount'), (
+      SELECT sum(amount) FROM payments_refunds WHERE checkout_id = c.checkout_id AND status = 'succeeded'
+    )) AS refunded FROM payments_checkouts c WHERE checkout_id = ?`)
     .bind(checkoutId)
     .first<number>("refunded");
 }
@@ -138,6 +127,55 @@ export function makeRefunds(
     );
   }
 
+  /** Copies the merchant's refunds and disputes. Returns false if the merchant didn't answer. */
+  const sync = Effect.fnUntraced(function* (row: Paid) {
+    if (row.terms.amount === 0) return true;
+    const adapter = account(row);
+    if (!adapter) return false;
+    const { checkoutId, paymentId } = row;
+    const reversals = yield* Effect.option(
+      Effect.tryPromise(() => adapter.reversals(paymentRequest(row), paymentId)),
+    );
+    if (Option.isNone(reversals)) return false;
+    if (reversals.value.length === 0) return true;
+    const now = yield* Clock.currentTimeMillis;
+    yield* Effect.promise(() =>
+      db.batch(
+        reversals.value.map(({ id, kind, reference, amount, status }) =>
+          db
+            .prepare(`INSERT INTO payments_refunds
+          (reference, kind, checkout_id, idempotency_key, amount, created_at, refund_id, status)
+          SELECT coalesce((SELECT reference FROM payments_refunds
+              WHERE checkout_id = ?2 AND (refund_id = ?1 OR reference = ?3)), ?1),
+            ?4, ?2, 'merchant:' || ?1, ?5, ?6, ?1, ?7 WHERE true
+          ON CONFLICT (reference) DO UPDATE SET refund_id = excluded.refund_id, status = excluded.status
+          WHERE payments_refunds.status = 'pending' AND payments_refunds.amount = excluded.amount`)
+            .bind(id, checkoutId, reference, kind, amount, now, status),
+        ),
+      ),
+    );
+    return true;
+  });
+
+  const issue = Effect.fnUntraced(function* (row: Paid, refund: Refund) {
+    const adapter = account(row)?.refunds;
+    if (!adapter) return;
+    const request = requestFor(row, refund);
+    const result = yield* Effect.option(Effect.tryPromise(() => adapter.start(request)));
+    if (Option.isNone(result)) return;
+    const { value } = result;
+    if (value.status !== "rejected" && !matches(value, request)) return;
+    const [refundId, status] =
+      value.status === "rejected" ? [null, "failed"] : [value.id, value.status];
+    yield* Effect.promise(() =>
+      db
+        .prepare(`UPDATE payments_refunds SET refund_id = ?, status = ?
+      WHERE reference = ? AND status = 'pending'`)
+        .bind(refundId, status, refund.reference)
+        .run(),
+    );
+  });
+
   const check = Effect.fnUntraced(function* (row: Paid, reference: string, now: number) {
     const claimed = yield* Effect.promise(async () =>
       decode(
@@ -151,26 +189,14 @@ export function makeRefunds(
       ),
     );
     if (!claimed) return;
-    const adapter = account(row)?.refunds;
-    const result =
-      adapter &&
-      (yield* Effect.orElseSucceed(
-        Effect.tryPromise(() => issue(row, claimed, adapter)),
-        () => null,
-      ));
-    const status = result?.status ?? "pending";
+    if (claimed.refundId) yield* sync(row);
+    else yield* issue(row, claimed);
     yield* Effect.promise(() =>
       db
         .prepare(`UPDATE payments_refunds
-      SET status = ?, refund_id = ?, lease = NULL, due_at = ?
+      SET lease = NULL, due_at = CASE status WHEN 'pending' THEN ? ELSE 0 END
       WHERE reference = ? AND lease = ?`)
-        .bind(
-          status,
-          result?.refundId ?? claimed.refundId,
-          status === "pending" ? nextCheck(claimed.createdAt, now) : 0,
-          claimed.reference,
-          claimed.lease,
-        )
+        .bind(nextCheck(claimed.createdAt, now), claimed.reference, claimed.lease)
         .run(),
     );
   });
@@ -271,5 +297,5 @@ export function makeRefunds(
     }
   });
 
-  return { refund, drain, total };
+  return { refund, sync, drain, total };
 }

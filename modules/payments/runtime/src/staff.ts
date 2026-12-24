@@ -27,6 +27,7 @@ const row = Schema.Struct({
   attempts: Schema.fromJsonString(
     Schema.Array(
       Schema.Struct({
+        kind: Refund.fields.kind,
         createdAt: Refund.fields.createdAt,
         refundId: Refund.fields.refundId,
         status: Refund.fields.status,
@@ -48,7 +49,7 @@ const columns = `c.checkout_id AS checkoutId, c.created_at AS createdAt, c.buyer
   CASE WHEN json_extract(c.terms, '$.amount') > 0 THEN c.payment_id END AS paymentId,
   c.fulfilled_at IS NOT NULL AS fulfilled,
   (SELECT json_group_array(json_object(
-    'amount', r.amount, 'createdAt', r.created_at,
+    'kind', r.kind, 'amount', r.amount, 'createdAt', r.created_at,
     'refundId', CASE WHEN r.amount > 0 THEN r.refund_id END,
     'status', r.status, 'applied', r.notified_at IS NOT NULL
   ) ORDER BY r.created_at, r.rowid) FROM payments_refunds r
@@ -58,17 +59,22 @@ function balance({ attempts, terms }: Row) {
   let refunded = 0;
   let pending = 0;
   let applying = false;
+  let disputed = false;
   let full = false;
   for (const attempt of attempts) {
-    if (attempt.status === "pending") pending += attempt.amount;
+    if (attempt.status === "pending") {
+      pending += attempt.amount;
+      disputed ||= attempt.kind === "dispute";
+    }
     if (attempt.status === "succeeded") {
-      refunded += attempt.amount;
+      refunded = Math.min(refunded + attempt.amount, terms.amount);
       applying ||= !attempt.applied;
       // A zero-due sale is reversed only once there is a successful local refund.
       full = refunded === terms.amount;
     }
   }
-  return { refunded, pending, applying, full, failed: attempts.at(-1)?.status === "failed" };
+  const failed = attempts.findLast(({ kind }) => kind === "refund")?.status === "failed";
+  return { refunded, pending, applying, disputed, full, failed };
 }
 
 function history(row: Row) {
@@ -98,7 +104,8 @@ function filter(status: NonNullable<PaymentList["status"]>) {
       return `EXISTS (SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id
         AND r.status = 'succeeded')`;
     case "failed":
-      return `(SELECT r.status FROM payments_refunds r WHERE r.checkout_id = c.checkout_id
+      return `(SELECT r.status FROM payments_refunds r
+        WHERE r.checkout_id = c.checkout_id AND r.kind = 'refund'
         ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) = 'failed'`;
   }
 }

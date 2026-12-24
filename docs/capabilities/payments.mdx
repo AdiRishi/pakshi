@@ -111,6 +111,18 @@ The Runtime acknowledges a verified webhook only after it has durably accepted t
 
 A successful acknowledgement can stop automatic retries. The same event can still arrive again through a duplicate delivery or a [manual resend](https://docs.stripe.com/webhooks#manual-retries). Reprocessing it must leave the original payment and fulfilment intact.
 
+## Refunds and disputes outside Pakshi
+
+Staff can refund a payment in the provider's dashboard, and a buyer's bank can dispute one. The provider reports both by webhook. The Runtime then reads every refund and dispute of that payment from the provider and records the ones it doesn't have. The same rules apply as for a refund in Studio. A full refund withdraws only this purchase's access, cancels an order that hasn't left, and returns the gift credit.
+
+| Dispute | What happens |
+| --- | --- |
+| Open | The customer keeps the purchase. Staff can't refund the disputed amount as well. Studio shows the payment as disputed. |
+| Won | Nothing changes. |
+| Lost | The disputed amount counts as refunded. |
+
+An early inquiry from the bank takes no money, so Pakshi ignores it until it becomes a dispute. mIPS reports neither refunds nor disputes.
+
 ## Test every adapter
 
 Before a site can use an adapter, it has to pass these cases for each kind of payment that it offers.
@@ -123,5 +135,7 @@ Before a site can use an adapter, it has to pass these cases for each kind of pa
 - The provider refuses the payment.
 - The bank rejects a delayed payment after the buyer has finished.
 - The buyer pays while the session is being closed.
+- Staff refund the payment in the provider's dashboard.
+- The buyer's bank opens a dispute, and the merchant wins or loses it.
 
 Run these cases with simulated providers and in each provider's own test environment. A simulation can only reproduce the behaviour its author anticipated.
