@@ -1,3 +1,4 @@
+import type { Payments } from "@pakshi/payment-service";
 import type { Database, DatabaseError } from "@pakshi/runtime";
 import type {
   AdjustGiftCard,
@@ -23,7 +24,7 @@ import { digest, write } from "./writes.js";
 
 type Fields = Readonly<Record<string, string | number | null>>;
 
-export function staffOperations(database: Database["Service"]) {
+export function staffOperations(database: Database["Service"], { stocked }: Payments["Service"]) {
   const { db } = database;
   function save(
     table: string,
@@ -141,6 +142,7 @@ export function staffOperations(database: Database["Service"]) {
   const adjustStock = Effect.fnUntraced(function* (data: AdjustStock) {
     const now = yield* Clock.currentTimeMillis;
     const { variantId, delta, reason } = data;
+    const wake = delta > 0 ? [yield* stocked] : [];
     return yield* write(database, {
       operation: "adjustStock",
       input: data,
@@ -155,6 +157,7 @@ export function staffOperations(database: Database["Service"]) {
           { revision, kind: "adjustment", reason, now },
           sql`SELECT ${variantId},${delta},0 WHERE ${saved}`,
         ),
+        ...wake,
       ],
     });
   });

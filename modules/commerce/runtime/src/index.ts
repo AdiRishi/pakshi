@@ -61,7 +61,7 @@ const forbidden = { status: "forbidden" } as const;
 const invalid = { status: "invalid" } as const;
 const Saved = Schema.Union([SaveResult, Forbidden]);
 
-const saved = Effect.fnUntraced(function* (result: Effect.Effect<SaveResult, Error>) {
+const saved = Effect.fnUntraced(function* <R>(result: Effect.Effect<SaveResult, Error, R>) {
   const { status } = yield* result;
   if (status !== "saved") return yield* Effect.fail(new Error(status));
 });
@@ -100,7 +100,7 @@ export default defineModule({
       QuoteSource("commerce"),
       Effect.gen(function* () {
         const database = yield* Database;
-        const { restock, refundGift } = reversalOperations(database);
+        const { restock, refundGift } = reversalOperations(database, yield* Payments);
         return {
           ...purchaseOperations(database),
           refundGift: (input) => saved(refundGift(input)),
@@ -122,7 +122,7 @@ export default defineModule({
         : Effect.succeed(null);
     };
     const { cart, saveCart, claimCart, prepare } = cartOperations(database, discountFor);
-    const staff = staffOperations(database);
+    const staff = staffOperations(database, yield* Payments);
 
     return {
       studio: [

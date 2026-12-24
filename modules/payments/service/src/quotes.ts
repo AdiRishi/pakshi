@@ -1,4 +1,4 @@
-import type { Statement } from "@pakshi/runtime";
+import type { Invocation, Statement } from "@pakshi/runtime";
 import type { Quote } from "@repo/quotes";
 import type { SQL } from "drizzle-orm";
 import * as Context from "effect/Context";
@@ -80,8 +80,11 @@ export interface QuoteSource {
     readonly amount: number;
     readonly idempotencyKey: string;
   }) => Effect.Effect<void, Error>;
-  /** Takes returned goods back into stock once per idempotencyKey. Fails until it has. */
-  readonly restock: (input: QuoteRestock) => Effect.Effect<void, Error>;
+  /**
+   * Takes returned goods back into stock once per idempotencyKey. Fails until it has. Add the
+   * statement from `Payments.stocked`, so that a sale can have them.
+   */
+  readonly restock: (input: QuoteRestock) => Effect.Effect<void, Error, Invocation>;
 }
 
 /**

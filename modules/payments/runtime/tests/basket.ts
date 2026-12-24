@@ -75,7 +75,7 @@ export const shop = Effect.fnUntraced(function* (
   return { ...site, commerce, orders };
 });
 
-const address = {
+export const address = {
   name: "Alex Walker",
   line1: "4 River St",
   city: "London",
