@@ -25,12 +25,22 @@ import { inspectDeployment } from "./inspect.ts";
 import { backupTables, importSnapshot, inspectSnapshot, requiredFiles } from "./snapshot.ts";
 export { printReport } from "./report.ts";
 export { cloudflareSource, inspectDeployment };
-export { cloudflareStore } from "./cloudflare.ts";
+export { cloudflareStore, staffQuery } from "./cloudflare.ts";
 export { openArchive, type LiveArchive, type LiveStore } from "./live.ts";
+
+const staffMember = z.strictObject({
+  name: z.string(),
+  email: z.string(),
+  owner: z.boolean(),
+  permissions: z.array(z.string()),
+});
+export type StaffMember = z.infer<typeof staffMember>;
 
 export interface BackupSource {
   readonly databaseId?: string;
   moduleTables?(): Promise<string[]>;
+  /** Who can open Studio. */
+  staff?(): Promise<readonly StaffMember[]>;
   exportDatabase(
     tables: readonly string[],
   ): Promise<{ bookmark: string; sql: ReadableStream<Uint8Array> }>;
@@ -51,6 +61,7 @@ const identity = z.strictObject({
 export type BackupIdentity = z.infer<typeof identity>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
+/** From the first release on, every backup stays restorable, so a new field has to be optional. */
 const manifest = z.strictObject({
   format: z.literal(5),
   identity,
@@ -67,9 +78,20 @@ const manifest = z.strictObject({
   files: z.record(z.string(), z.int().nonnegative()),
   /** Files that the modules' rows need but the bucket did not have. */
   missing: z.array(z.string()),
+  /** So that somebody can invite them again. Their accounts are not in the archive. */
+  staff: z.array(staffMember).optional(),
 });
 type Manifest = z.infer<typeof manifest>;
-export type BackupReport = Omit<Manifest, "format" | "checksums">;
+export type BackupReport = Omit<Manifest, "format" | "checksums" | "staff">;
+
+function readManifest(bytes: Buffer) {
+  const { data } = manifest.safeParse(JSON.parse(bytes.toString()));
+  if (!data)
+    throw new Error(
+      "Another version of Pakshi made this backup, and this one can't read it. Install the version of @pakshi/cli that made it, or the newest one, and run the command again.",
+    );
+  return data;
+}
 
 const database = "database.sqlite";
 const release = "build.pakshi";
@@ -218,6 +240,7 @@ export async function createBackup(options: {
     const moduleTables = await source.moduleTables?.();
     if (modules && !moduleTables) throw new Error("Cannot list module tables.");
     const tables = backupTables(moduleTables);
+    const staff = await source.staff?.();
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
@@ -256,6 +279,7 @@ export async function createBackup(options: {
       checksums,
       files,
       missing,
+      staff,
     });
   });
 }
@@ -279,7 +303,7 @@ export async function restoreBackup({
     const bytes = read("manifest.json");
     if (checksum(bytes) !== read("manifest.sha256").toString())
       throw new Error("Invalid manifest checksum.");
-    const expected = manifest.parse(JSON.parse(bytes.toString()));
+    const expected = readManifest(bytes);
     const data = read(release);
     if (checksum(data) !== expected.checksums[release])
       throw new Error("Invalid release checksum.");
@@ -317,13 +341,14 @@ export async function copyArchive(input: { archive: string; directory: string })
   const report = await restoreBackup(input);
   const at = (path: string) => join(input.directory, path);
   const bytes = readFileSync(at("manifest.json"));
-  const { checksums } = manifest.parse(JSON.parse(bytes.toString()));
+  const { checksums, staff = [] } = readManifest(bytes);
   const keys = Object.keys(checksums).filter((key) => key !== database && key !== release);
   return {
     report,
     build: decodeBuild(readFileSync(at(release))),
     database: at(database),
     files: keys.map((key) => ({ key, path: at(filePath(key)) })),
+    staff,
     /** Names this archive and no other. */
     digest: checksum(bytes),
   };

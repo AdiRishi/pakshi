@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { bundle, target } from "@repo/cloudflare-account";
-import { createBackup } from "@repo/recovery-kit";
+import { createBackup, staffQuery } from "@repo/recovery-kit";
 import type { ReleaseBuild } from "@repo/release-format";
 import {
   deploy,
@@ -258,6 +258,7 @@ export async function account(context: TestContext) {
         build,
         source: {
           moduleTables: async () => tables.map(({ name }) => name),
+          staff: async () => JSON.parse(String(db.prepare(staffQuery).get()?.staff)),
           async exportDatabase(selected) {
             const lines = tables
               .filter(({ name }) => selected.includes(name))

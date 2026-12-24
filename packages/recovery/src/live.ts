@@ -170,7 +170,10 @@ export async function openArchive(archive: string, environment: string) {
   };
   try {
     const directory = join(temporary.path, "archive");
-    const { report, build, files, database, digest } = await copyArchive({ archive, directory });
+    const { staff, report, build, files, database, digest } = await copyArchive({
+      archive,
+      directory,
+    });
     chmodSync(database, 0o600);
     using db = new DatabaseSync(database, { enableForeignKeyConstraints: false });
     const woken = wake(db, environment);
@@ -179,6 +182,7 @@ export async function openArchive(archive: string, environment: string) {
     writeSql(db, sql);
     return {
       ...woken,
+      staff,
       report,
       build,
       digest,

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import {
   deployRelease,
   type Change,
@@ -5,9 +7,11 @@ import {
   type RuntimeBundle,
   type Target,
 } from "@repo/deploy";
-import { openArchive } from "@repo/recovery-kit";
+import { openArchive, type LiveArchive } from "@repo/recovery-kit";
 import type { ReleaseBuild } from "@repo/release-format";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 import { cloudflareHost, type OpenHost } from "./host.ts";
 import { saveStaffHeader } from "./staff.ts";
@@ -59,6 +63,40 @@ function age(since: string) {
   return hours < 48 ? plural(hours, "hour") : plural(Math.round(hours / 24), "day");
 }
 
+const readPermissions = Schema.decodeUnknownSync(
+  Schema.Struct({
+    permissions: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        label: Schema.Union([Schema.String, Schema.Struct({ en: Schema.String })]),
+      }),
+    ),
+  }),
+);
+
+/** Lists who was on the staff, with the permissions as Studio names them. */
+async function describeStaff(
+  staff: LiveArchive["staff"],
+  { staff: url, headerFile }: { staff: string; headerFile: string },
+) {
+  const [name = "", value = ""] = (await readFile(headerFile, "utf8")).split(": ");
+  // The site is live by now, so without an answer the names of the permissions have to do.
+  const labels = await fetch(new URL("modules", url), { headers: { [name]: value } })
+    .then(async (response) => readPermissions(await response.json()).permissions)
+    .then(
+      (permissions) =>
+        new Map(
+          permissions.map(({ id, label }) => [id, Predicate.isString(label) ? label : label.en]),
+        ),
+    )
+    .catch(() => new Map<string, string>());
+  const lines = staff.map(({ name, email, owner, permissions }) => {
+    const allowed = permissions.map((id) => labels.get(id) ?? id);
+    return `  ${name} <${email}>: ${owner ? "Owner" : allowed.join(", ") || "No permissions"}`;
+  });
+  return `These people were on the staff. Invite them again in Studio, with the same permissions:\n${lines.join("\n")}`;
+}
+
 /** Deploys the build of a backup with its rows and files, to a site that has no data. */
 export async function restoreSite(
   {
@@ -71,7 +109,7 @@ export async function restoreSite(
 ) {
   const host = await openHost(target);
   using saved = await openArchive(archive, host.environment);
-  const { build, report, digest, deployment, jobs, runs, schedules, tooLarge } = saved;
+  const { build, report, digest, deployment, jobs, runs, schedules, tooLarge, staff } = saved;
   const { createdAt, counts, objects, missing, identity } = report;
   // A test site stays one, also as a copy, and also if a second try leaves out the option.
   let test = simulated || report.mode === "simulated";
@@ -127,6 +165,7 @@ export async function restoreSite(
     },
     openHost,
   );
+  if (staff.length) console.error(await describeStaff(staff, released));
   return {
     ...released,
     restored: {
@@ -138,6 +177,7 @@ export async function restoreSite(
       jobs,
       schedules,
       runs,
+      staff,
     },
   };
 }

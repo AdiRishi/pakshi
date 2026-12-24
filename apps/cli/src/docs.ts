@@ -67,7 +67,7 @@ function describe({ config }: Site) {
 function index(site: Site, guides: readonly Guide[]) {
   const ids = new Set(Object.values(site.config.modules).map(({ id }) => id));
   const missing = available.filter(({ id }) => !ids.has(id));
-  const column = (text: string, width: number) => "  " + text.padEnd(width);
+  const width = Math.max(...guides.map(({ topic }) => topic.length)) + 2;
   return [
     `Pakshi ${version}`,
     "",
@@ -84,7 +84,7 @@ function index(site: Site, guides: readonly Guide[]) {
       : []),
     "",
     "Guides: pnpm exec pakshi docs <topic>",
-    ...guides.map(({ topic, description }) => column(topic, 12) + description),
+    ...guides.map(({ topic, description }) => "  " + topic.padEnd(width) + description),
     "",
     "Start with: pnpm exec pakshi docs start",
   ].join("\n");

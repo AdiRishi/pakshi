@@ -88,6 +88,7 @@ await test("a backup needs no turn, and what a customer restores is what the pro
     {
       databaseId: "walks-data",
       moduleTables: async () => ["forms_submissions", "auth_private_session"],
+      staff: async () => [],
       exportDatabase: async (tables) => {
         assert.deepEqual(tables, ["forms_submissions"]);
         return { bookmark: "bookmark-1", sql: new Blob([dump]).stream() };
@@ -110,7 +111,8 @@ await test("a backup needs no turn, and what a customer restores is what the pro
     identity: { host: "managed", project: "walks", deployment: 1 },
     build: seal("live", { modules: [forms()] }),
     mode: await client.backup("walks").mode(),
-    source: client.backup("walks"),
+    // The control Worker answers this part itself.
+    source: { ...client.backup("walks"), staff: async () => [] },
   });
   finish();
   await (await deployment).text();

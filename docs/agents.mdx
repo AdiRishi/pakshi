@@ -9,7 +9,13 @@ Use this when an owner asks you for a website that runs on Pakshi. If you can't 
 
 ## Open or create the project
 
-**An existing Pakshi site:** work in its directory. Run `pnpm install --frozen-lockfile` and keep its package versions and its hosting. If the site is online and nobody has its source, [get it from the owner's Cloudflare account](/guide/live-site#if-you-dont-have-the-source).
+**An existing Pakshi site:** work in its directory. Run `pnpm install --frozen-lockfile` and keep its package versions and its hosting. If the site is online and nobody has its source, get it from the owner's Cloudflare account. Every deployment saves it there. [Get access](/guide/deploy#2-get-access), make a new site as below, and run this in it:
+
+```sh
+pnpm exec pakshi pull ../their-site --account-id "$CLOUDFLARE_ACCOUNT_ID" --name their-site
+```
+
+`--name` is the name of the site's Worker, which is also the first part of its `workers.dev` address. [Change a live site](/guide/live-site#if-you-dont-have-the-source) says what the copy leaves out.
 
 **A new site:** Pakshi's packages aren't on npm yet, so create the site from a checkout. Use Node 26 and pnpm 12.30.1.
 
