@@ -6,7 +6,12 @@ import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import type { SiteSettings } from "@repo/protocol";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import type { WorkflowBundle } from "@repo/release-format";
-import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
+import {
+  bundleModules,
+  initializeRuntime,
+  linkRuntime,
+  simulatedWorker,
+} from "@repo/runtime-assembly";
 import {
   buildWorkflows,
   isWorkflowEntry,
@@ -16,6 +21,7 @@ import {
 } from "@repo/site-build";
 import type { SiteWorker } from "@repo/site-callbacks/dispatch";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
+import { workflowRevisions } from "@repo/workflow-protocol";
 import {
   getDefaultDevRegistryPath,
   getWorkerRegistry,
@@ -83,13 +89,21 @@ export async function launch({
     const { workflows, dependencies } = saved
       ? { workflows: saved, dependencies: [] }
       : await buildWorkflows(declared);
+    const code = await bundleModules(config.modules ?? [], { catalogue });
     return {
       config,
-      contents: await assembleRuntime(runtimeSource, config, { catalogue }),
+      contents: await linkRuntime(runtimeSource, code),
       workflows: localWorkflows(storage, workflows, values),
-      dependencies: Object.keys(settings).length
-        ? [...dependencies, resolve(localSettingsFile)]
-        : dependencies,
+      /** Everything that can change in the Runtime. esbuild links the same code in different ways. */
+      identity: JSON.stringify([config, [...code], workflowRevisions(workflows), values]),
+      dependencies: [
+        ...dependencies,
+        ...(Object.keys(settings).length ? [resolve(localSettingsFile)] : []),
+        // The site's own modules, which pakshi.config.ts names without importing them.
+        ...(config.modules ?? []).flatMap(({ runtime }) =>
+          runtime.startsWith(".") ? [resolve(runtime)] : [],
+        ),
+      ],
     };
   }
   let current = await prepare(
@@ -160,10 +174,7 @@ export async function launch({
   }
   await activate(current);
 
-  async function reload() {
-    const next = await loadSiteConfig();
-    const updated = await prepare(next.runtime, next.workflows, next.settings);
-    dependencies = [...next.dependencies, ...updated.dependencies];
+  async function replace(updated: typeof current) {
     try {
       // The site and Studio keep the working configuration until the database is ready.
       await runtime.setOptions(options(current, updated));
@@ -193,8 +204,12 @@ export async function launch({
       if (!possibleFix && !isWorkflowEntry(resolve(file)) && !dependencies.includes(resolve(file)))
         return;
       loadFailed = true;
-      await reload();
+      const next = await loadSiteConfig();
+      const updated = await prepare(next.runtime, next.workflows, next.settings);
+      dependencies = [...next.dependencies, ...updated.dependencies];
       loadFailed = false;
+      // A restart cuts off every request that is calling the Runtime.
+      if (updated.identity !== current.identity) await replace(updated);
     }).catch((error) => console.error("Cannot reload pakshi.config.ts", error));
   }
 
