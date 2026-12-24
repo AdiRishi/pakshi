@@ -131,7 +131,7 @@ it.effect("no refund is final until a matching status read confirms the provider
       expect(reversals.size).toBe(0);
     }
     merchant.reported = {};
-    yield* TestClock.adjust("1 minute");
+    yield* TestClock.adjust("10 minutes");
     yield* payments.drain();
     expect([...reversals.values()]).toMatchObject([{ refunded: 800 }]);
     expect(merchant.issued.size).toBe(1);
@@ -197,6 +197,28 @@ it.effect("a lost grant acknowledgement cannot hold up a verified refund", () =>
     expect(yield* payments.recover(audio)).toMatchObject({
       status: "paid",
       fulfilment: "pending",
+      refunded: 800,
+    });
+  }),
+);
+
+it.effect("staff can try again after the merchant refuses a refund", () =>
+  Effect.gen(function* () {
+    const { merchant, payments, request, checkoutId } = yield* paid();
+    merchant.nextStatus = "rejected";
+    const staff = Effect.map(payments.staff.get({ checkoutId }), (item) => item?.balance);
+    const first = (yield* staff)?.nextKey;
+    if (!first) throw new Error("Refund unavailable");
+    expect(yield* payments.refund({ ...request, idempotencyKey: first })).toEqual({
+      status: "failed",
+      refunded: 0,
+    });
+    merchant.nextStatus = "succeeded";
+    const next = (yield* staff)?.nextKey;
+    if (!next) throw new Error("Refund unavailable");
+    expect(next).not.toBe(first);
+    expect(yield* payments.refund({ ...request, idempotencyKey: next })).toEqual({
+      status: "succeeded",
       refunded: 800,
     });
   }),

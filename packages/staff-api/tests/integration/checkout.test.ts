@@ -283,3 +283,24 @@ it("pages through pending checkouts and finds a settled charge by its payment ID
     nextCursor: null,
   });
 });
+
+it("tells an operator what the merchant knows about one checkout", async () => {
+  const { api, checkout, pay } = await shop(["payments.refund"]);
+  const { checkoutId } = await Effect.runPromise(
+    checkout.start({ buyer, offer: "map", idempotencyKey: "map" }),
+  ).then((result) => {
+    assert("checkoutId" in result);
+    return result;
+  });
+  expect(await api.payments.reconcile({ checkoutId })).toEqual({ checkoutId, status: "pending" });
+  expect(await api.payments.reconcile({ checkoutId: "missing" })).toEqual({ status: "missing" });
+  await pay(
+    await Effect.runPromise(checkout.start({ buyer, offer: "map", idempotencyKey: "map" })),
+  );
+  expect(await api.payments.reconcile({ checkoutId })).toMatchObject({ status: "paid" });
+});
+
+it("needs the refund permission to reconcile", async () => {
+  const { api } = await shop(["orders.read"]);
+  await expect(api.payments.reconcile({ checkoutId: "any" })).rejects.toThrow(Error);
+});

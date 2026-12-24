@@ -1,3 +1,4 @@
+import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import {
   supportsPayment,
   type PaymentProvider,
@@ -37,14 +38,17 @@ export interface PaymentsOptions extends Refunds.Options {
   readonly fulfil: (purchase: PaidCheckout) => Effect.Effect<void, string>;
 }
 
+/** `missing` means this database has no such checkout. `unreachable` means the merchant did not answer. */
+export type Reconciliation = CheckoutStatus | { readonly status: "missing" | "unreachable" };
+
 type Account = Pick<PaymentProvider, "provider" | "merchant">;
 export interface PaymentWebhook extends Account {
   readonly body: string;
   readonly headers: Parameters<PaymentProvider["verify"]>[1];
 }
 
-function matches(row: Checkouts.Checkout, session: PaymentSession, sessionId: string | null) {
-  if (!session.id || (sessionId !== null && session.id !== sessionId)) return false;
+function matches(row: Checkouts.Checkout, session: PaymentSession) {
+  if (!session.id || (row.sessionId !== null && session.id !== row.sessionId)) return false;
   if (
     session.checkoutId !== row.checkoutId ||
     session.amount !== row.terms.amount ||
@@ -79,7 +83,8 @@ export function paymentRuntime({
   release,
 }: PaymentsOptions & {
   review?: Parameters<typeof staffPayments>[1];
-  release?: (row: Checkouts.Checkout) => Effect.Effect<void>;
+  /** Statements that free what the checkout holds. They run straight after the write that closes it. */
+  release?: (row: Attempt, now: number) => readonly D1PreparedStatement[];
 }) {
   const checkouts = Checkouts.makeCheckouts(db);
   const providers = [provider, ...previousProviders];
@@ -98,66 +103,11 @@ export function paymentRuntime({
       ),
     );
 
-  const observe = Effect.fnUntraced(function* (
+  const describe = Effect.fnUntraced(function* (
     row: Checkouts.Checkout,
-    adapter: PaymentProvider,
-    method: "start" | "recover" | { sessionId: string },
-  ): Effect.fn.Return<PaymentSession | null> {
-    const request = paymentRequest(row);
-    const reading = method !== "start" && method !== "recover";
-    const id = reading ? method.sessionId : row.sessionId;
-    const session = yield* tryExternal(() =>
-      reading ? adapter.read(request, method.sessionId) : adapter[method](request),
-    );
-    if (!session || !matches(row, session, id)) return null;
-    let verified = session;
-    if (!reading && (session.status === "paid" || session.status === "expired")) {
-      const current = yield* tryExternal(() => adapter.read(request, session.id));
-      verified =
-        current &&
-        (session.status === "paid"
-          ? current.status === "paid" && current.paymentId === session.paymentId
-          : current.status === "expired") &&
-        matches(row, current, session.id)
-          ? current
-          : { ...session, status: "pending" };
-    }
-    if (!(yield* Effect.promise(() => checkouts.accept(row, verified)))) return null;
-    if (verified.status === "expired" && release) yield* release(row);
-    return verified;
-  });
-
-  const refresh = Effect.fnUntraced(function* (
-    row: Checkouts.Checkout,
-    source: "start" | "status" | "drain",
+    session: PaymentSession | null = null,
   ): Effect.fn.Return<CheckoutStatus> {
     const { checkoutId } = row;
-    const adapter = account(row);
-    let session: PaymentSession | null = null;
-    if (row.status === "pending" || (row.status === "creating" && source !== "status")) {
-      const now = yield* Clock.currentTimeMillis;
-      const claimed = yield* Effect.promise(() => checkouts.claim(checkoutId, now));
-      if (claimed) {
-        let dueAt = source === "drain" ? now + Checkouts.leaseMillis : now;
-        if (claimed.status === "creating") {
-          const free = claimed.terms.amount === 0;
-          if ((adapter || free) && (yield* Effect.promise(() => checkouts.begin(claimed)))) {
-            if (free) dueAt = now;
-            else if (adapter) session = yield* observe(claimed, adapter, "start");
-          }
-        } else if (adapter) {
-          session = yield* observe(
-            claimed,
-            adapter,
-            claimed.sessionId ? { sessionId: claimed.sessionId } : "recover",
-          );
-        }
-        yield* Effect.promise(() => checkouts.release(claimed, dueAt));
-      }
-      const current = yield* Effect.promise(() => checkouts.find(checkoutId));
-      if (!current) return { checkoutId, status: "pending" };
-      row = current;
-    }
     if (row.status === "paid") {
       return {
         checkoutId,
@@ -166,28 +116,106 @@ export function paymentRuntime({
         refunded: yield* Effect.promise(() => refunds.total(checkoutId)),
       };
     }
-    if (row.status === "expired") return { checkoutId, status: "expired" };
-    if (session?.status === "open" && session.id === row.sessionId) {
+    if (row.status === "pending" && session?.status === "open" && session.id === row.sessionId)
       return { checkoutId, status: "ready", action: session.action };
+    return { checkoutId, status: row.status };
+  });
+
+  const close = Effect.fnUntraced(function* (
+    row: Checkouts.Checkout,
+    status: "expired" | "rejected",
+    sessionId: string | null = null,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    return yield* Effect.promise(() =>
+      checkouts.close(row, status, sessionId, release?.(row, now) ?? []),
+    );
+  });
+
+  const record = Effect.fnUntraced(function* (row: Checkouts.Checkout, session: PaymentSession) {
+    if (!matches(row, session)) return null;
+    const saved =
+      session.status === "expired"
+        ? yield* close(row, "expired", session.id)
+        : yield* Effect.promise(() => checkouts.accept(row, session));
+    return saved ? session : null;
+  });
+
+  const contact = Effect.fnUntraced(function* (
+    row: Checkouts.Checkout,
+    { opening, closing }: { opening: boolean; closing: boolean },
+  ): Effect.fn.Return<PaymentSession | null> {
+    const { sessionId } = row;
+    if (closing && !sessionId) {
+      // The buyer never received this session, so nobody can pay it.
+      yield* close(row, "expired");
+      return null;
     }
-    return { checkoutId, status: "pending" };
+    const adapter = account(row);
+    if (!adapter) return null;
+    const request = paymentRequest(row);
+    if (sessionId) {
+      const session = yield* tryExternal(() =>
+        closing ? adapter.expire(request, sessionId) : adapter.read(request, sessionId),
+      );
+      return session && (yield* record(row, session));
+    }
+    const session = yield* tryExternal(
+      async () => (opening ? null : await adapter.find(request)) ?? adapter.start(request),
+    );
+    if (session?.status === "rejected") {
+      yield* close(row, "rejected");
+      return null;
+    }
+    return session && (yield* record(row, session));
+  });
+
+  const refresh = Effect.fnUntraced(function* (
+    row: Checkouts.Checkout,
+    purpose: "open" | "read" | "cancel",
+  ): Effect.fn.Return<CheckoutStatus> {
+    if (row.status !== "pending") return yield* describe(row);
+    const { checkoutId } = row;
+    const opening = purpose === "open";
+    const now = yield* Clock.currentTimeMillis;
+    const claimed = opening ? row : yield* Effect.promise(() => checkouts.claim(checkoutId, now));
+    let session: PaymentSession | null = null;
+    if (claimed) {
+      const { createdAt, expiresAt } = claimed;
+      session = yield* contact(claimed, {
+        opening,
+        closing: purpose === "cancel" || now >= expiresAt,
+      });
+      const next = Checkouts.nextCheck(createdAt, now);
+      yield* Effect.promise(() =>
+        checkouts.release(claimed, now < expiresAt ? Math.min(next, expiresAt) : next),
+      );
+    }
+    const current = yield* Effect.promise(() => checkouts.find(checkoutId));
+    return yield* describe(current ?? row, session);
   });
 
   const attempt = Effect.fnUntraced(function* (
     { buyer, idempotencyKey, ...terms }: CheckoutInput,
-    createdAt?: number,
+    openedAt?: number,
   ): Effect.fn.Return<Attempt | null> {
     if (terms.amount > 0 && !supportsPayment(provider.capabilities, terms)) return null;
+    const createdAt = openedAt ?? (yield* Clock.currentTimeMillis);
     return {
       buyer,
       idempotencyKey,
       terms,
       checkoutId: crypto.randomUUID(),
-      createdAt: createdAt ?? (yield* Clock.currentTimeMillis),
+      createdAt,
+      expiresAt: createdAt + Checkouts.sessionMillis,
       provider: provider.provider,
       merchant: provider.merchant,
     };
   });
+
+  /** Only the request that inserted the checkout opens it. Any other waits for its lease. */
+  const resume = (row: Checkouts.Checkout, fresh: Attempt | null) =>
+    refresh(row, row.checkoutId === fresh?.checkoutId ? "open" : "read");
 
   const start = Effect.fnUntraced(function* (
     input: CheckoutInput,
@@ -196,13 +224,15 @@ export function paymentRuntime({
     if (Option.isNone(decoded)) return { status: "invalid" };
     const { buyer, idempotencyKey, ...terms } = decoded.value;
     let row = yield* Effect.promise(() => checkouts.byKey({ buyer, idempotencyKey }));
+    let fresh: Attempt | null = null;
     if (!row) {
       const original = yield* attempt(decoded.value);
       if (!original) return { status: "unsupported" };
+      fresh = original;
       row = yield* Effect.promise(() => checkouts.insert(original));
     }
     if (!row || !sameTerms(terms, row.terms)) return { status: "conflict" };
-    return yield* refresh(row, "start");
+    return yield* resume(row, fresh);
   });
 
   const status = Effect.fnUntraced(function* ({
@@ -210,12 +240,33 @@ export function paymentRuntime({
     buyer,
   }: Pick<Attempt, "checkoutId" | "buyer">) {
     const row = yield* Effect.promise(() => checkouts.find(checkoutId));
-    return row?.buyer === buyer ? yield* refresh(row, "status") : null;
+    return row?.buyer === buyer ? yield* refresh(row, "read") : null;
   });
 
   const recover = Effect.fnUntraced(function* (scope: PurchaseKey) {
     const row = yield* Effect.promise(() => checkouts.byKey(scope));
-    return row && (yield* refresh(row, "status"));
+    return row && (yield* refresh(row, "read"));
+  });
+
+  const cancel = Effect.fnUntraced(function* (scope: PurchaseKey) {
+    const row = yield* Effect.promise(() => checkouts.byKey(scope));
+    return row && (yield* refresh(row, "cancel"));
+  });
+
+  /** After a restore, compare one saved checkout with the session the merchant has for its ID. */
+  const reconcile = Effect.fnUntraced(function* ({
+    checkoutId,
+  }: Pick<Attempt, "checkoutId">): Effect.fn.Return<Reconciliation> {
+    const row = yield* Effect.promise(() => checkouts.find(checkoutId));
+    if (!row) return { status: "missing" };
+    if (row.status === "paid") return yield* describe(row);
+    const adapter = account(row);
+    if (!adapter) return { status: "unreachable" };
+    const found = yield* Effect.option(Effect.tryPromise(() => adapter.find(paymentRequest(row))));
+    if (Option.isNone(found)) return { status: "unreachable" };
+    if (found.value) yield* record(row, found.value);
+    const current = yield* Effect.promise(() => checkouts.find(checkoutId));
+    return yield* describe(current ?? row);
   });
 
   const webhook = Effect.fnUntraced(function* (event: PaymentWebhook) {
@@ -224,21 +275,22 @@ export function paymentRuntime({
     const notice = yield* tryExternal(() => adapter.verify(event.body, event.headers));
     if (!notice?.sessionId) return false;
     const row = yield* Effect.promise(() => checkouts.find(notice.checkoutId));
-    if (
-      !row ||
-      account(row) !== adapter ||
-      row.status === "creating" ||
-      (row.sessionId && row.sessionId !== notice.sessionId)
-    )
+    if (!row || account(row) !== adapter || (row.sessionId && row.sessionId !== notice.sessionId))
       return false;
     if (row.status === "paid") return true;
-    return (yield* observe(row, adapter, notice)) !== null;
+    const session = yield* tryExternal(() => adapter.read(paymentRequest(row), notice.sessionId));
+    if (!session || !matches(row, session)) return false;
+    if (row.status !== "pending" && session.status !== "paid") return true;
+    return (yield* record(row, session)) !== null;
   });
 
   const drain = Effect.fnUntraced(function* () {
     const now = yield* Clock.currentTimeMillis;
     const pending = yield* Effect.promise(() => checkouts.pending(now));
-    for (const row of pending) yield* refresh(row, "drain");
+    yield* Effect.forEach(pending, (row) => refresh(row, "read"), {
+      concurrency: 5,
+      discard: true,
+    });
     for (let i = 0; i < 10; i++) {
       const row = yield* Effect.promise(() => checkouts.claimPaid(now));
       if (!row) break;
@@ -257,11 +309,13 @@ export function paymentRuntime({
       webhook,
       drain,
       recover,
+      cancel,
+      reconcile,
       refund: refunds.refund,
       staff: staffPayments(db, review),
     },
     checkouts,
     attempt,
-    resume: (row: Checkouts.Checkout) => refresh(row, "start"),
+    resume,
   };
 }

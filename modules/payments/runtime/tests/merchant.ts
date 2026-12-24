@@ -2,6 +2,7 @@ import type {
   PaymentNotice,
   PaymentProvider,
   PaymentRefund,
+  PaymentRejection,
   PaymentRequest,
   PaymentSession,
   RefundRequest,
@@ -41,14 +42,15 @@ export class Merchant implements PaymentProvider {
   readonly sessions = new Map<string, { request: PaymentRequest; current: PaymentSession }>();
   readonly notices = new Map<string, PaymentNotice>();
   loseReply = false;
-  recoverable = true;
+  refuse = false;
   unavailable = false;
 
   constructor(merchant = "walks") {
     this.merchant = merchant;
   }
 
-  async start(request: PaymentRequest): Promise<PaymentSession> {
+  async start(request: PaymentRequest): Promise<PaymentSession | PaymentRejection> {
+    if (this.refuse) return { status: "rejected" };
     const id = crypto.randomUUID();
     const { checkoutId, amount, currency } = request;
     const current: PaymentSession = {
@@ -67,8 +69,8 @@ export class Merchant implements PaymentProvider {
     return current;
   }
 
-  async recover(request: PaymentRequest) {
-    if (this.unavailable || !this.recoverable) return null;
+  async find(request: PaymentRequest) {
+    if (this.unavailable) throw new Error("The merchant is down");
     return (
       Array.from(this.sessions.values()).find((session) => Equal.equals(session.request, request))
         ?.current ?? null
@@ -83,12 +85,24 @@ export class Merchant implements PaymentProvider {
     return session.current;
   }
 
+  async expire(request: PaymentRequest, sessionId: string) {
+    const current = await this.read(request, sessionId);
+    if (current.status === "open") this.close(request.checkoutId);
+    return this.read(request, sessionId);
+  }
+
   session(checkoutId: string) {
     const saved = Array.from(this.sessions.values()).find(
       (session) => session.request.checkoutId === checkoutId,
     );
     if (!saved) throw new Error("No payable session");
     return saved;
+  }
+
+  close(checkoutId: string) {
+    const session = this.session(checkoutId);
+    const { id, amount, currency } = session.current;
+    session.current = { id, amount, currency, checkoutId, status: "expired" };
   }
 
   pay(checkoutId: string, paymentId: string = crypto.randomUUID()) {
@@ -115,7 +129,7 @@ export class Merchant implements PaymentProvider {
 
 export class RefundingMerchant extends Merchant {
   readonly issued = new Map<string, { request: RefundRequest; result: PaymentRefund }>();
-  nextStatus: PaymentRefund["status"] = "succeeded";
+  nextStatus: PaymentRefund["status"] | "rejected" = "succeeded";
   loseRefundReply = false;
   reported: Partial<PaymentRefund> = {};
 
@@ -126,6 +140,7 @@ export class RefundingMerchant extends Merchant {
         if (!Equal.equals(previous.request, request)) throw new Error("Different refund terms");
         return previous.result;
       }
+      if (this.nextStatus === "rejected") return { status: this.nextStatus };
       const result: PaymentRefund = {
         id: crypto.randomUUID(),
         paymentId: request.payment.paymentId,

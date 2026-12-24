@@ -115,13 +115,18 @@ export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): F
     }
 
     const quoteId = item.reference;
-    const quote = yield* commerce.settle({ buyer, checkoutId, amount, currency, quoteId });
-    if (!quote) return yield* Effect.fail("The payment does not match an accepted quote.");
+    // A zero total is a reversal only when a verified refund actually exists.
+    const reversed =
+      full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId))) === amount;
+    const payment = { buyer, checkoutId, amount, currency, quoteId };
+    const quote = yield* commerce.settle(payment, { reclaim: !reversed });
+    if (!quote) {
+      // The holds went back before the payment arrived. A refund has nothing to reverse.
+      if (refund || reversed) return { recipientId: null, resources: [] };
+      return yield* Effect.fail("The goods in this quote are no longer available.");
+    }
     const { order, grant } = cartFulfilment(quote);
     if (grant && (!refund || full)) {
-      // A zero total is a reversal only when a verified refund actually exists.
-      const reversed =
-        full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId))) === amount;
       yield* access.purchases[reversed ? "refund" : "fulfil"]({ checkoutId, ...grant });
     }
     if (full && quote.giftCard > 0) {

@@ -29,6 +29,7 @@ export const audio = {
   presentation: "hosted",
   returnUrl: "https://walks.example/account/purchases?locale=en",
   createdAt: 1_770_000_000_000,
+  expiresAt: 1_770_002_100_000,
 } satisfies PaymentRequest;
 
 export function confirm(url: string, decision: "pay" | "cancel") {

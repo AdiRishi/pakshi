@@ -67,6 +67,14 @@ export const confirmBasket = createServerFn({ method: "POST" })
     return outcome(unknown ? await guestSite.checkout.confirm(data) : result);
   });
 
+/** Frees the basket for changes. Returns the purchase as it stands, in case the buyer already paid. */
+export const cancelPayment = createServerFn({ method: "POST" })
+  .validator(z.object({ quoteId: z.string().min(1) }))
+  .handler(
+    async ({ context: { site, guestSite }, data }) =>
+      (await site.checkout.cancel(data)) ?? (await guestSite.checkout.cancel(data)),
+  );
+
 async function findPurchase(site: Site, { checkoutId, recovery }: z.infer<typeof lookup>) {
   const found = await (checkoutId
     ? site.checkout.status(checkoutId)

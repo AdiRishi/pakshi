@@ -84,7 +84,7 @@ export function makeTestPayments(options: TestPaymentsOptions) {
     ]);
   }
 
-  async function recover(request: PaymentRequest): Promise<PaymentSession | null> {
+  async function find(request: PaymentRequest): Promise<PaymentSession | null> {
     const { checkoutId, amount, currency, title, createdAt, returnUrl, presentation } = request;
     if (presentation !== "hosted") return null;
     const row = await db
@@ -113,12 +113,18 @@ export function makeTestPayments(options: TestPaymentsOptions) {
     }
   }
 
+  async function read(request: PaymentRequest, sessionId: string) {
+    const session = await find(request);
+    if (!session || session.id !== sessionId) throw new Error("Test checkout mismatch.");
+    return session;
+  }
+
   const provider = {
     ...account,
     capabilities,
     refunds: refundLedger(db, merchant, settings.refund),
     verify,
-    recover,
+    find,
     async start(request) {
       const { checkoutId, amount, currency, title, createdAt, returnUrl } = request;
       if (
@@ -128,7 +134,7 @@ export function makeTestPayments(options: TestPaymentsOptions) {
         !checkoutId ||
         !urls.returnToSite(returnUrl)
       ) {
-        throw new Error("Unsupported test payment.");
+        return { status: "rejected" };
       }
       const result = await db
         .prepare(`INSERT INTO test_payment_sessions
@@ -148,14 +154,19 @@ export function makeTestPayments(options: TestPaymentsOptions) {
         .run();
       if (settings.loseStartReply && result.meta.changes)
         throw new Error("Test checkout reply lost.");
-      const session = await recover(request);
+      const session = await find(request);
       if (!session) throw new Error("Test checkout terms mismatch.");
       return session;
     },
-    async read(request, sessionId) {
-      const session = await recover(request);
-      if (!session || session.id !== sessionId) throw new Error("Test checkout mismatch.");
-      return session;
+    read,
+    async expire(request, sessionId) {
+      await db
+        .prepare(`UPDATE test_payment_sessions
+        SET status = 'cancelled', webhook_key = ?, webhook_attempts = NULL
+        WHERE merchant = ? AND id = ? AND status = 'open'`)
+        .bind(secret(), merchant, sessionId)
+        .run();
+      return read(request, sessionId);
     },
   } satisfies PaymentProvider;
 

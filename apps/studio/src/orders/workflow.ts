@@ -17,6 +17,7 @@ export const paymentStatuses = [
   "pending",
   "paid",
   "expired",
+  "rejected",
   "refunding",
   "refunded",
   "failed",

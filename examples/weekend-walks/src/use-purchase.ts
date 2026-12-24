@@ -8,7 +8,7 @@ import { type LoggedPurchase, openPurchase, updatePurchase } from "./purchase-lo
 import { type confirmBasket, startPurchase } from "./purchases";
 
 type Reply = Awaited<ReturnType<typeof confirmBasket>>;
-type Refusal = Exclude<Reply, { checkoutId: string }>;
+type Refusal = Exclude<Reply, { status: "ready" | "pending" | "expired" | "paid" }>;
 
 type Status = "idle" | "pending" | "unanswered";
 
@@ -42,7 +42,8 @@ export function usePayment(locale: Locale) {
       purchase = open();
       reply = await send(purchase);
     }
-    if (!("checkoutId" in reply)) {
+    if (reply.status === "rejected") updatePurchase(purchase.id, { settled: "expired" });
+    if (reply.status === "rejected" || !("checkoutId" in reply)) {
       setStatus("idle");
       return onRefused(reply);
     }

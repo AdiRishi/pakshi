@@ -50,10 +50,13 @@ const orders = Schema.Struct({
   ),
 });
 const zone = Schema.Struct({
-  answer: Schema.Struct({
-    operation_status: Schema.Literal("success"),
-    payment_zone_data: Schema.NonEmptyString,
-  }),
+  answer: Schema.Union([
+    Schema.Struct({
+      operation_status: Schema.Literal("success"),
+      payment_zone_data: Schema.NonEmptyString,
+    }),
+    Schema.Struct({ operation_status: Schema.Literal("fail") }),
+  ]),
 });
 const notification = Schema.Struct({ ...identity, status: Schema.Literal("success") });
 const decrypted = Schema.Union([
@@ -63,20 +66,17 @@ const decrypted = Schema.Union([
   Schema.Struct({ status: Schema.Literal("success"), data: notification }),
 ]);
 
-function order(request: PaymentRequest) {
-  if (
-    request.presentation !== "embedded" ||
-    !Number.isSafeInteger(request.amount) ||
-    request.amount < 100 ||
-    Math.round((request.amount / 100) * 100) !== request.amount
-  ) {
-    throw new Error("Unsupported mIPS payment.");
-  }
-  return {
-    id_order: orderReference(request.checkoutId),
-    currency: request.currency,
-    amount: request.amount / 100,
-  };
+function supported(request: PaymentRequest) {
+  return (
+    request.presentation === "embedded" &&
+    Number.isSafeInteger(request.amount) &&
+    request.amount >= 100 &&
+    Math.round((request.amount / 100) * 100) === request.amount
+  );
+}
+
+function order({ checkoutId, amount, currency }: PaymentRequest) {
+  return { id_order: orderReference(checkoutId), currency, amount: amount / 100 };
 }
 
 export function mipsProvider(config: MipsSettings): PaymentProvider {
@@ -126,21 +126,17 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
     );
   }
 
-  async function reconcile(
-    request: PaymentRequest,
-    original: ReturnType<typeof order>,
-    zoneHtml?: string,
-  ): Promise<PaymentSession> {
-    const { checkoutId, currency, amount } = request;
+  async function lookup(request: PaymentRequest) {
+    const { currency, amount } = request;
+    const original = order(request);
     const id = original.id_order;
     const result = await post(
       "orders_management",
       { authentify, instruction: "get_order_all_data", order: original },
       orders,
     );
-    const terms = { id, checkoutId, amount, currency };
     const [record, ...others] = result.orders ?? [];
-    if (!record) return { ...terms, status: "pending" };
+    if (!record) return null;
     if (others.length || record.id_order !== id || !belongsToMerchant(record)) {
       throw new Error("Unexpected mIPS order.");
     }
@@ -148,19 +144,32 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
     if (record.amount !== expectedAmount || record.currency !== currency) {
       throw new Error("mIPS order terms mismatch.");
     }
-    switch (record.order_status) {
+    return record;
+  }
+
+  function terms({ checkoutId, amount, currency }: PaymentRequest) {
+    return { id: orderReference(checkoutId), checkoutId, amount, currency };
+  }
+
+  async function sessionFor(
+    request: PaymentRequest,
+    record: Awaited<ReturnType<typeof lookup>>,
+    zoneHtml?: string,
+  ): Promise<PaymentSession> {
+    const session = terms(request);
+    switch (record?.order_status) {
       case "success":
-        return { ...terms, status: "paid", paymentId: id };
+        return { ...session, status: "paid", paymentId: session.id };
       case "expired":
       case "cancelled":
-        return { ...terms, status: "expired" };
+        return { ...session, status: "expired" };
       case "waiting": {
         const src = zoneHtml
           ? await iframeSource(zoneHtml)
           : config.useOrderLink && record.order_link;
         if (src) {
           return {
-            ...terms,
+            ...session,
             status: "open",
             action: {
               kind: "embedded",
@@ -171,7 +180,18 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
         }
       }
     }
-    return { ...terms, status: "pending" };
+    return { ...session, status: "pending" };
+  }
+
+  async function find(request: PaymentRequest) {
+    const record = await lookup(request);
+    return record && sessionFor(request, record);
+  }
+
+  async function original(request: PaymentRequest, sessionId: string) {
+    if (orderReference(request.checkoutId) !== sessionId)
+      throw new Error("mIPS checkout mismatch.");
+    return lookup(request);
   }
 
   return {
@@ -179,8 +199,8 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
     merchant,
     capabilities,
     async start(request) {
-      if (!supportsPayment(capabilities, request)) {
-        throw new Error("Unsupported mIPS payment.");
+      if (!supportsPayment(capabilities, request) || !supported(request)) {
+        return { status: "rejected" };
       }
       const original = order(request);
       const { answer } = await post(
@@ -194,15 +214,22 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
         },
         zone,
       );
-      return reconcile(request, original, answer.payment_zone_data);
+      const record = await lookup(request);
+      if (answer.operation_status === "success")
+        return sessionFor(request, record, answer.payment_zone_data);
+      // A repeated start can fail because the order already exists.
+      return record ? sessionFor(request, record) : { status: "rejected" };
     },
-    async recover(request) {
-      return reconcile(request, order(request));
-    },
+    find,
     async read(request, sessionId) {
-      const original = order(request);
-      if (original.id_order !== sessionId) throw new Error("mIPS checkout mismatch.");
-      return reconcile(request, original);
+      return sessionFor(request, await original(request, sessionId));
+    },
+    async expire(request, sessionId) {
+      const record = await original(request, sessionId);
+      // mIPS cannot close an order. Pakshi stops offering it and still honours a late payment.
+      return !record || record.order_status === "waiting" || record.order_status === "fail"
+        ? { ...terms(request), status: "expired" }
+        : sessionFor(request, record);
     },
     async verify(body) {
       const encrypted = ciphertext(body);

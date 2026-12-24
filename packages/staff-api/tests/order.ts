@@ -66,8 +66,9 @@ const merchant: PaymentProvider = {
   merchant: "walks",
   capabilities: [{ currency: "GBP", presentation: "hosted" }],
   start: charge,
-  recover: charge,
+  find: charge,
   read: charge,
+  expire: charge,
   verify: async () => null,
   refunds: { start: refund, read: refund },
 };

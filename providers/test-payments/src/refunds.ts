@@ -60,7 +60,11 @@ export function refundLedger(
         .run();
       if (outcome === "lose-reply" && result.meta.changes)
         throw new Error("Test refund reply lost.");
-      return read(request);
+      const issued = await db
+        .prepare("SELECT 1 FROM test_payment_refunds WHERE merchant = ? AND reference = ?")
+        .bind(merchant, reference)
+        .first();
+      return issued ? read(request) : { status: "rejected" };
     },
   };
 }

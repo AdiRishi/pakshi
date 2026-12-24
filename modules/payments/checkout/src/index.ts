@@ -63,6 +63,8 @@ export const Attempt = Schema.Struct({
   ...identity,
   checkoutId: name,
   createdAt: Schema.Natural,
+  /** The buyer has until then to pay. */
+  expiresAt: Schema.Natural,
   provider: name,
   merchant: name,
   terms: Terms,
@@ -76,9 +78,14 @@ export type PaidCheckout = Pick<Attempt, "checkoutId" | "buyer" | "createdAt"> &
     readonly paymentId: string;
   };
 
-export function paymentRequest({ checkoutId, createdAt, terms }: Attempt): PaymentRequest {
+export function paymentRequest({
+  checkoutId,
+  createdAt,
+  expiresAt,
+  terms,
+}: Attempt): PaymentRequest {
   const { title, amount, currency, presentation, returnUrl } = terms;
-  return { checkoutId, createdAt, title, amount, currency, presentation, returnUrl };
+  return { checkoutId, createdAt, expiresAt, title, amount, currency, presentation, returnUrl };
 }
 
 export function purchase(

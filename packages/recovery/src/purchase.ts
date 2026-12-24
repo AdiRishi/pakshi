@@ -5,7 +5,7 @@ import type { databaseQuery } from "./cloudflare.ts";
 
 const decision = z.enum(["granted", "denied", "unknown"]);
 const purchase = z.object({
-  payment: z.enum(["verified", "pending", "expired", "covered", "unknown"]),
+  payment: z.enum(["verified", "pending", "expired", "rejected", "covered", "unknown"]),
   grant: z.enum(["granted", "inactive", "missing", "unknown"]),
   recipientAccess: decision,
   listenerAccess: decision,
@@ -76,8 +76,7 @@ export async function inspectPurchase(
       CASE WHEN requested IS NOT NULL AND resource IS NULL THEN 'unknown'
         WHEN status = 'paid' AND amount = 0 THEN 'covered'
         WHEN status = 'paid' THEN 'verified'
-        WHEN status IN ('pending', 'creating') THEN 'pending'
-        WHEN status = 'expired' THEN 'expired'
+        WHEN status IN ('pending', 'expired', 'rejected') THEN status
         ELSE 'unknown' END AS payment,
       CASE granted WHEN 1 THEN 'granted' WHEN 0 THEN 'denied' ELSE 'unknown' END AS reportedVisit,
       ${tables.access ? accessFacts : noAccessFacts}

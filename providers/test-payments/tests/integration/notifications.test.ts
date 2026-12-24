@@ -7,7 +7,7 @@ import {
 } from "@pakshi/payments-runtime";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { makeTestPayments } from "../../src/index.ts";
 import { audio, config, confirm, setup } from "../fixture.ts";
@@ -84,6 +84,8 @@ it("settles through the verified webhook before the buyer returns and fulfils on
 });
 
 it("recovers a lost start reply and a payment completed after the tab closes without a webhook", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
   const test = await setup({ settings: { loseStartReply: true, payment: "delayed" } });
   const { options, payments, orders, notify } = await shop(test);
   const pending = await Effect.runPromise(payments.start(order));
@@ -100,6 +102,7 @@ it("recovers a lost start reply and a payment completed after the tab closes wit
     throw new Error("Delivery unavailable");
   });
   const resumed = makePayments({ ...options, provider: restarted.provider });
+  vi.setSystemTime(Date.now() + 60_000);
   await Effect.runPromise(resumed.drain());
   expect(orders).toMatchObject([{ checkoutId: pending.checkoutId, offer: "printed-map" }]);
   await restarted.drain(notify);

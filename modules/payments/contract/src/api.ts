@@ -29,6 +29,7 @@ export type CheckoutOperations = {
   start: Operation<Start, CheckoutResult | Unauthenticated>;
   status: Operation<string, CheckoutStatus | null>;
   recover: Operation<Recovery, CheckoutStatus | null>;
+  cancel: Operation<Recovery, CheckoutStatus | null>;
   prepare: Operation<Prepare, PrepareResult | Unauthenticated>;
   confirm: Operation<Confirm, Confirmation>;
 };
