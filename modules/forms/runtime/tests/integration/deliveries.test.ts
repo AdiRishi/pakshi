@@ -15,7 +15,7 @@ const input = { revision: 1, idempotencyKey: "once", answers: { name: "Ada" } };
 const secret = "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const secrets = {
   PAKSHI_EMAIL_FROM: "desk@walks.example",
-  PAKSHI_FORMS_CRM_URL: "https://crm.example/hook?key=private",
+  PAKSHI_FORMS_CRM_URL: "https://crm.weekendwalks.org/hook?key=private",
   PAKSHI_FORMS_CRM_SECRET: secret,
   PAKSHI_FORMS_FRONT_DESK_EMAIL: "front@walks.example",
 };
@@ -146,12 +146,18 @@ it.each([
   },
   ...[
     "not an address",
-    "http://hooks.example/",
-    "https://name:password@hooks.example/",
-    "https://hooks.example/#",
+    "http://hooks.weekendwalks.org/",
+    "https://name:password@hooks.weekendwalks.org/",
+    "https://hooks.weekendwalks.org/#",
     "https://localhost/",
     "https://10.0.0.1/",
     "https://[::1]/",
+    "https://crm.internal/",
+    "https://metadata.google.internal/",
+    "https://db.local/",
+    "https://hooks.example/",
+    "https://hooks.weekendwalks.ogr/",
+    "https://co.uk/",
   ].map((address) => ({
     problem: `the webhook address ${address}`,
     options: { definitions, webhook: "crm" },

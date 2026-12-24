@@ -73,12 +73,22 @@ it("lists the release's own forms with their published questions, not their draf
   expect(await staff("draft", { form: "retired" })).toBeNull();
 });
 
-it("stops a release that can no longer show a published question, and names it", async () => {
-  await open({ definitions });
-  const without = { ...definition, initialQuestions: definition.initialQuestions.slice(0, 2) };
+it("stops a release that cannot show a question, and says who can fix it", async () => {
   const controls = ["text", "integer"] as const;
-  await expect(open({ definitions: { [form]: { ...without, controls } } })).rejects.toThrow(
-    "forms.group-enquiry.date: The site does not support date questions.",
+  const without = { ...definition, controls };
+  const reason = "forms.group-enquiry.date: The site does not support date questions.";
+  const refusal = async (changed: FormDefinition) =>
+    open({ definitions: { [form]: changed } }).then(
+      () => "accepted",
+      (error: Error) => error.message,
+    );
+  expect(await refusal(without)).toBe(reason);
+
+  await open({ definitions });
+  expect(
+    await refusal({ ...without, initialQuestions: definition.initialQuestions.slice(0, 2) }),
+  ).toBe(
+    `${reason}\nThe live site already shows the group-enquiry form with these questions. Change them in Studio and publish the form, then deploy or roll back again. Or keep them, and deploy a release that supports them.`,
   );
 });
 

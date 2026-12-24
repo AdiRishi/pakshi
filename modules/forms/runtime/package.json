@@ -24,7 +24,8 @@
     "effect": "catalog:",
     "image-size": "catalog:",
     "pdf-lib": "1.17.1",
-    "standardwebhooks": "1.4.2"
+    "standardwebhooks": "1.4.2",
+    "tldts": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

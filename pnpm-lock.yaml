@@ -2312,6 +2312,9 @@ importers:
       standardwebhooks:
         specifier: 1.4.2
         version: 1.4.2
+      tldts:
+        specifier: 'catalog:'
+        version: 7.6.10
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'

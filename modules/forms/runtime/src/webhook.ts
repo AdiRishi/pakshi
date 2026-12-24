@@ -3,13 +3,19 @@ import type { SubmissionDetail } from "@repo/forms-contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Webhook } from "standardwebhooks";
+import { parse } from "tldts";
 
 const Endpoint = Schema.String.check(
   Schema.makeFilter((value) => {
     const url = URL.parse(value);
+    const { domain, isIcann, isSpecialUse } = parse(url?.hostname ?? "", {
+      detectSpecialUse: true,
+    });
     return (
       (url?.protocol === "https:" &&
-        /\.[a-z][a-z0-9-]*$/u.test(url.hostname) &&
+        domain !== null &&
+        isIcann === true &&
+        isSpecialUse === false &&
         !url.username &&
         !url.password &&
         !value.includes("#")) ||

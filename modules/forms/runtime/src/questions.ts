@@ -48,17 +48,25 @@ export function openQuestions(
   const prepare = Effect.fnUntraced(function* () {
     const seeds: Statement[] = [];
     const problems: string[] = [];
+    const published: string[] = [];
     for (const [form, definition] of definitions) {
       const current = yield* get(form);
       const questions = current?.questions ?? initialQuestions(definition);
-      for (const [id, reason] of validateQuestions(definition, questions))
-        problems.push(`forms.${form}.${id}: ${reason}`);
-      if (current) continue;
+      const refused = [...validateQuestions(definition, questions)];
+      for (const [id, reason] of refused) problems.push(`forms.${form}.${id}: ${reason}`);
+      if (current) {
+        if (refused.length) published.push(form);
+        continue;
+      }
       seeds.push(
         db.insert(revisions).values({ form, revision: 1, questions }).onConflictDoNothing(),
         db.insert(drafts).values({ form, version: 1, questions }).onConflictDoNothing(),
       );
     }
+    for (const form of published)
+      problems.push(
+        `The live site already shows the ${form} form with these questions. Change them in Studio and publish the form, then deploy or roll back again. Or keep them, and deploy a release that supports them.`,
+      );
     if (problems.length) return yield* new InvalidRelease({ message: problems.join("\n") });
     const [seed, ...others] = seeds;
     return seed ? Effect.asVoid(batch([seed, ...others])) : Effect.void;

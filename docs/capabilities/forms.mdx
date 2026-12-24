@@ -29,7 +29,7 @@ export const groupEnquiry = defineForm({
 
 On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. You can change the Forms configuration with a later release. If staff have published a question that the new release could not show, or one that no longer satisfies `required`, the deployment stops and names it. Publish a compatible form first, or keep the control.
+The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. You can change the Forms configuration with a later release. If staff have published a question that the new release could not show, or one that no longer satisfies `required`, the deployment stops and names it. A rollback stops in the same way. Change the question in Studio and publish the form first, or deploy a release that supports it.
 
 ## Let staff edit the questions
 
@@ -47,7 +47,7 @@ The club wants to know whether a group prefers the morning or afternoon. An orga
 
 The published form is now at revision 2. A visitor who submitted revision 1 sees the same receipt as before. Staff can tell the difference between a question that went unanswered and one that was never asked.
 
-The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control missing from any release still serving visitors.
+The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control that the live release does not declare. An earlier release may still lack that control, so a rollback to it stops and names the question.
 
 These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. Studio and custom editors use the same staff API.
 
