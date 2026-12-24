@@ -40,6 +40,8 @@ test("a guest buys postcards that staff hand over, take back and refund", async 
   await pack.click();
   await page.getByRole("link", { name: "Basket (3)" }).click();
   await page.getByRole("radio", { name: /Ferry steps/u }).check();
+  await page.getByLabel("Full name").fill("Asha Rao");
+  await page.getByLabel("Email address").fill("asha@example.com");
   await page.getByRole("button", { name: "Review order" }).click();
   await expect(page.getByText("Three or more packs")).toBeVisible();
   await page.getByRole("button", { name: "Pay £15.30" }).click();
@@ -49,7 +51,9 @@ test("a guest buys postcards that staff hand over, take back and refund", async 
   await using owner = await browser.newPage();
   await acceptInvitation(owner, run.inviteFile);
   await owner.getByRole("link", { name: "Orders", exact: true }).click();
-  await owner.getByRole("link", { name: /Postcards from the quay/u }).click();
+  await owner.getByRole("link", { name: /Postcards from the quay.*Asha Rao/u }).click();
+  await expect(owner.getByRole("heading", { name: "Order 1", exact: true })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "asha@example.com" })).toBeVisible();
   const press = (name: string) => owner.getByRole("button", { name }).click();
   await press("Mark as packed");
   const packing = owner.getByRole("dialog", { name: "Pack this order" });

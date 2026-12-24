@@ -8,7 +8,7 @@ const storageKey = "weekend-walks-basket";
 
 export type BasketContents = Pick<
   BasketChange,
-  "lines" | "delivery" | "discountCode" | "giftCardCode"
+  "lines" | "delivery" | "contact" | "discountCode" | "giftCardCode"
 >;
 
 /** Leaves a paid basket behind, so the next item starts a new one. */
@@ -90,6 +90,7 @@ export function useBasket() {
       ...edit({
         lines: [...(to?.lines ?? [])],
         delivery: to?.delivery,
+        contact: to?.contact,
         discountCode: to?.discountCode,
       }),
       cartId,

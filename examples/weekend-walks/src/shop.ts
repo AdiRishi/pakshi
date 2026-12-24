@@ -48,12 +48,15 @@ export const addressFields = z.object({
 
 export type Address = z.infer<typeof addressFields>;
 
+export const contactFields = z.object({ name: text, email: z.email().max(254) });
+
 const basketChange = z.object({
   cartId,
   revision: z.uuidv4().nullable(),
   idempotencyKey: z.uuidv4(),
   lines: z.array(z.object({ variantId: text, quantity: z.int().min(1).max(99) })).max(100),
   delivery: z.object({ methodId: text, address: addressFields.optional() }).optional(),
+  contact: contactFields.optional(),
   discountCode: text.optional(),
   giftCardCode: z.string().trim().min(16).max(256).nullable().optional(),
 }) satisfies z.ZodType<Omit<SaveCart, keyof typeof market>>;
