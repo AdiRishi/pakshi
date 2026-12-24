@@ -1,11 +1,11 @@
-import type { Fields, Values } from "@repo/fields/site";
+import type { Fields, Label, Values } from "@repo/fields/site";
 
 export type { Field, FieldOptions, Fields, Value, Values } from "@repo/fields/site";
 
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type Collection = {
   readonly publishing: true;
-  readonly label?: string;
+  readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
 };

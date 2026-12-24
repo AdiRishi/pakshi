@@ -9,7 +9,7 @@ import {
 } from "@pakshi/runtime";
 import type { Json } from "@repo/protocol";
 import { nextRun, type Schedule } from "@repo/scheduler";
-import { and, asc, desc, eq, exists, gt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, lte, or, sql, type SQL } from "drizzle-orm";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -462,6 +462,14 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       ({ length }) => length > 0,
     );
 
+  /** The number of failed jobs that wait for staff. */
+  const countFailed = Effect.map(
+    Effect.suspend(() =>
+      run(db.select({ failed: count() }).from(failures).where(eq(failures.status, "failed"))),
+    ),
+    ([row]) => row?.failed ?? 0,
+  );
+
   /** The jobs waiting for a retry, as a queue hands them over when it has given up on them. */
   const retrying = Effect.map(
     Effect.suspend(() =>
@@ -496,7 +504,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     return true;
   });
 
-  return { forModule, tick, hold, deliver, report, retry, dismiss, retrying, runNow };
+  return { forModule, tick, hold, deliver, report, retry, dismiss, countFailed, retrying, runNow };
 }
 
 export type JobsRuntime = ReturnType<typeof makeJobs>;

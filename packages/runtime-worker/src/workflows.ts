@@ -1,6 +1,6 @@
-import { defineModule, InvalidInput, operation } from "@pakshi/runtime";
+import { defineModule, group, InvalidInput, operation, screen } from "@pakshi/runtime";
 import type { ModuleBinding } from "@repo/protocol";
-import type { ModuleEntry } from "@repo/runtime-context";
+import { activity, type ModuleEntry } from "@repo/runtime-context";
 import type { StaffBindings } from "@repo/staff-api";
 import {
   sameWorkflowRevision,
@@ -124,6 +124,8 @@ export function workflowService(
     const [, resource, id, action, extra] = pathname.split("/");
     if (resource !== "workflows" || !id || extra !== undefined) return notFound();
     if (method === "GET" && !action) return result(await runs.inspect(id));
+    if (method === "POST" && action === "delete")
+      return (await runs.remove(id)) ? new Response(null, { status: 204 }) : notFound();
     if (method === "POST" && action === "signals")
       return result(await runs.signal(id, await request.json()));
     return notFound();
@@ -154,7 +156,14 @@ const Started = Schema.Struct({ id: Schema.String, status: Schema.String });
 /** Lets the site start and signal its own workflows. A run keeps the release that started it. */
 export function workflowModules(
   env: WorkflowBindings,
-  deployment: number | undefined,
+  {
+    deployment,
+    listed,
+  }: {
+    readonly deployment: number | undefined;
+    /** Whether Studio offers the runs. */
+    readonly listed: boolean;
+  },
 ): ModuleEntry[] {
   const service = workflowService(env, () => {
     throw new WorkflowUnavailable();
@@ -176,8 +185,29 @@ export function workflowModules(
   const module = defineModule({
     name: "workflows",
     options: Schema.Struct({}),
+    ...(listed && {
+      permissions: {
+        manage: {
+          label: { en: "Manage workflows", fr: "Gérer les processus" },
+          help: {
+            en: "Start workflows, check their status and send decisions.",
+            fr: "Lancer les processus, suivre leur état et transmettre les décisions.",
+          },
+        },
+      },
+    }),
     make: () =>
       Effect.succeed({
+        studio: listed
+          ? [
+              group("activity", activity, [
+                screen("/activity/workflows", {
+                  label: { en: "Workflows", fr: "Processus" },
+                  permission: "manage",
+                }),
+              ]),
+            ]
+          : [],
         site: {
           start: operation(
             Schema.Struct({ name: Schema.String, key: Schema.String, input: Schema.Json }),

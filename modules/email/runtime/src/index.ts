@@ -56,7 +56,15 @@ export default defineModule({
   options: Schema.Struct({}),
   provides: [Email],
   migrations,
-  permissions: { test: { label: "See and control the test inbox" } },
+  permissions: {
+    test: {
+      label: { en: "Use the test inbox", fr: "Utiliser la boîte de test" },
+      help: {
+        en: "Read and empty the email that a preview would have sent.",
+        fr: "Lire et vider les e-mails qu'un aperçu aurait envoyés.",
+      },
+    },
+  },
   layer: () =>
     Layer.effect(
       Email,

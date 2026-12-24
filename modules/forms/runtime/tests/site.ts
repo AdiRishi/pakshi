@@ -113,7 +113,12 @@ export async function open(
     // SAFETY: The module encodes each result with the schema this contract type comes from.
     return result as Result;
   };
-  const member = { id: "priya", email: "priya@walks.example", owner: false };
+  const member = {
+    id: "priya",
+    email: "priya@walks.example",
+    owner: false,
+    permissions: ["forms.inbox.read"],
+  };
 
   async function staff<Name extends keyof ModuleOperations>(
     operation: Name,
@@ -125,6 +130,21 @@ export async function open(
     const result = await during(release.runStaff(found.run(json), { ...visit, staff: member }));
     // SAFETY: The module encodes each result with the schema this contract type comes from.
     return result as OutputOf<ModuleOperations[Name]>;
+  }
+
+  /** What needs a person, as Activity lists it. */
+  async function problems() {
+    const found = release.findStaffOperation("/api/jobs/health");
+    if (!found?.run) throw new Error("The Runtime has no health check.");
+    return during(release.runStaff(found.run(null), { ...visit, staff: member }));
+  }
+
+  /** What Studio shows beside the inbox. */
+  async function unread() {
+    const found = release.findStaffOperation("/api/studio/badges");
+    if (!found?.run) throw new Error("Studio has no badges.");
+    const badges = await during(release.runStaff(found.run(null), { ...visit, staff: member }));
+    return Object(badges)["/inbox"];
   }
 
   async function download(name: "export" | "attachment", query: Record<string, string>) {
@@ -224,6 +244,8 @@ export async function open(
     accept,
     upload,
     staff,
+    unread,
+    problems,
     download,
     issueGuest,
     visitor,

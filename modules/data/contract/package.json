@@ -6,9 +6,6 @@
     ".": "./dist/index.js",
     "./site": {
       "types": "./dist/types.d.ts"
-    },
-    "./staff": {
-      "types": "./dist/staff.d.ts"
     }
   },
   "scripts": {

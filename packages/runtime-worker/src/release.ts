@@ -40,6 +40,8 @@ export interface Selection {
   /** The build and deployment of the calling site. */
   readonly label?: string | undefined;
   readonly deployment?: number | undefined;
+  /** Whether a managed site has workflows. A standalone Runtime knows from its own bindings. */
+  readonly workflows?: boolean | undefined;
 }
 
 export interface OpenRelease {
@@ -87,12 +89,17 @@ async function readConfig(env: Bindings, id: string | undefined) {
   return decodeConfig(saved);
 }
 
-function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Selection) {
+function build(env: Bindings, config: RuntimeConfig, { label, deployment, workflows }: Selection) {
   const modules = (config.modules ?? []).map(({ id: name, options }) => {
     const module = installed.get(name);
     if (!module) throw new MissingModule(name);
     return { module, options };
   });
+  const { order = [] } = config;
+  const builtin = builtinModules(env, config, config.site?.handlers ?? []);
+  const ordered = [...builtin, ...modules].toSorted(
+    (a, b) => order.indexOf(a.module.name) - order.indexOf(b.module.name),
+  );
   return Effect.runPromise(
     openRelease({
       db: env.DB,
@@ -110,11 +117,11 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
         release: label ?? null,
       },
       site: config.site ?? { handlers: [], schedules: [] },
-      modules: [
-        ...builtinModules(env, config, config.site?.handlers ?? []),
-        ...workflowModules(env, deployment),
-        ...modules,
-      ],
+      modules: ordered,
+      hostModules: workflowModules(env, {
+        deployment,
+        listed: workflows ?? env.STAFF_PROJECT !== undefined,
+      }),
     }),
   );
 }
@@ -131,8 +138,8 @@ class MissingModule extends Error {
 const opened = new WeakMap<Bindings, Map<string, OpenRelease>>();
 
 export async function open(env: Bindings, selection: Selection = {}): Promise<OpenRelease> {
-  const { id, label, deployment } = selection;
-  const key = JSON.stringify([id, label, deployment]);
+  const { id, label, deployment, workflows } = selection;
+  const key = JSON.stringify([id, label, deployment, workflows]);
   const known = opened.get(env)?.get(key);
   if (known) return known;
   // Only a finished build is kept. Another request may not wait for this one's I/O.

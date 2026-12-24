@@ -9,6 +9,7 @@ import {
   deploy,
   manageDomain,
   readStandalone,
+  readStatus,
   reconcile,
   resetStaffPassword,
   rollback,
@@ -34,6 +35,16 @@ await test("writes the selected member's reset link only to a private file for t
   assert.ok(link.hash === "#reset=" + resetToken);
   active.delete("walks-runtime");
   await assert.rejects(resetStaffPassword(selected, host), /Deployment changed/u);
+});
+
+await test("status reads the messages for the operator from the verified Runtime only", async (context) => {
+  const { host, active, problems } = cloud(context);
+  await deploy(publish(save("calendar")), host);
+  assert.deepEqual(await readStatus(target, host), []);
+  problems.push({ module: "ferry", for: "operator", message: "Set PAKSHI_FERRY_KEY." });
+  assert.deepEqual(await readStatus(target, host), problems);
+  active.delete("walks-runtime");
+  await assert.rejects(readStatus(target, host), /Deployment changed/u);
 });
 
 await test("a lost Site binding activation still produces just one public release", async (context) => {

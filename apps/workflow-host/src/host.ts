@@ -18,7 +18,7 @@ import {
   type WorkflowRuntime,
   type WorkflowSignal,
 } from "@repo/workflow-protocol";
-import { cloudflareWorkflows } from "@repo/workflow-protocol/worker";
+import { cloudflareWorkflows, deleteInstance } from "@repo/workflow-protocol/worker";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { z } from "zod";
 
@@ -104,6 +104,12 @@ export default class ManagedWorkflows
 
   send(run: WorkflowRun, event: WorkflowSignal) {
     return this.#host().send(run, event);
+  }
+
+  delete(run: WorkflowRun) {
+    const { run: checked } = check(this.env, route.parse({ target: this.ctx.props, run }));
+    // The wrapped binding offers no deletion.
+    return deleteInstance(this.env.WORKFLOWS, checked);
   }
 }
 

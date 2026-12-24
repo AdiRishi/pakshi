@@ -10,7 +10,7 @@ import {
 import { RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { sessionQuery } from "./api.ts";
+import { entriesQuery, sessionQuery } from "./api.ts";
 import { AcceptInvitation } from "./auth/accept-invitation.tsx";
 import { AuthFrame } from "./auth/frame.tsx";
 import type { AuthLink } from "./auth/link.ts";
@@ -19,6 +19,7 @@ import { LoadFailed } from "./components/states.tsx";
 import { ToastProvider } from "./components/toasts.tsx";
 import { createStudioRouter } from "./router.tsx";
 import { SessionProvider } from "./session.ts";
+import { EntriesProvider } from "./shell/entries.ts";
 
 export function App({ link }: { link: AuthLink | undefined }) {
   const [client] = useState(createClient);
@@ -54,7 +55,9 @@ function createClient(): QueryClient {
   function onError(error: Error) {
     if (!(error instanceof StaffError)) return;
     if (error.status === 401) client.setQueryData(sessionQuery.queryKey, null);
-    if (error.status === 403) client.invalidateQueries(sessionQuery).catch(reportError);
+    if (error.status === 403)
+      for (const query of [sessionQuery, entriesQuery])
+        client.invalidateQueries({ queryKey: query.queryKey }).catch(reportError);
   }
   const client = new QueryClient({
     queryCache: new QueryCache({ onError }),
@@ -106,5 +109,16 @@ function Gate({ resetEmail }: { resetEmail: string | undefined }) {
 
 function Studio() {
   const [router] = useState(createStudioRouter);
-  return <RouterProvider router={router} />;
+  const entries = useQuery(entriesQuery);
+  if (entries.data)
+    return (
+      <EntriesProvider value={entries.data}>
+        <RouterProvider router={router} />
+      </EntriesProvider>
+    );
+  return entries.isError ? (
+    <AuthFrame>
+      <LoadFailed error={entries.error} retry={() => entries.refetch()} />
+    </AuthFrame>
+  ) : null;
 }

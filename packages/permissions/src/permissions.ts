@@ -1,4 +1,9 @@
-/** Permissions of the features that are not modules yet, and of the team page. */
+import type { Label } from "@repo/fields/site";
+
+/**
+ * TEMPORARY. Permissions that `routes` checks below, for features that have no staff operations
+ * of their own yet. Their modules also declare them. Delete each with its routes.
+ */
 export const permissions = [
   "commerce.manage",
   "orders.read",
@@ -11,8 +16,11 @@ export type Permission = (typeof permissions)[number];
 
 /** A module declares its own, such as `data.manage`. */
 export interface ModulePermission {
-  id: string;
-  label: string;
+  readonly id: string;
+  readonly label: Label;
+  readonly help?: Label | undefined;
+  /** The ID of another permission that this one is useless without. */
+  readonly needs?: string | undefined;
 }
 
 export interface Member {
@@ -25,9 +33,10 @@ export interface Member {
 
 export interface Session extends Member {
   project: string;
-  modules: string[];
-  /** Permissions declared by the site's modules, whoever holds them. */
-  modulePermissions: ModulePermission[];
+  /** The modules in the site's configuration. */
+  modules: readonly string[];
+  /** Every permission of this site, whoever holds it. */
+  available: readonly ModulePermission[];
 }
 
 export interface Invitation {
@@ -45,7 +54,10 @@ const routes: [RegExp, Permission[]][] = [
   ],
   [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
-  [/^(?:POST \/workflows(?:\/[^/]+\/signals)?|GET \/workflows(?:\/[^/]+)?)$/, ["workflows.manage"]],
+  [
+    /^(?:POST \/workflows(?:\/[^/]+\/(?:signals|delete))?|GET \/workflows(?:\/[^/]+)?)$/,
+    ["workflows.manage"],
+  ],
 ];
 
 /** What a module declares. The Runtime checks the permission, because it knows the module. */
@@ -53,12 +65,13 @@ export function isModuleOperation(request: Request) {
   return new URL(request.url).pathname.startsWith("/api/");
 }
 
-/** The permissions a member holds that allow this request. */
+/** The permissions to pass on with this request, or `null` if none of them allows it. */
 export function requestGrants(request: Request, grants: readonly string[]) {
   if (isModuleOperation(request)) return [...grants];
   const operation = `${request.method} ${new URL(request.url).pathname}`;
   const match = routes.find(([pattern]) => pattern.test(operation));
-  return match ? match[1].filter((grant) => grants.includes(grant)) : [];
+  const allowed = match?.[1].filter((grant) => grants.includes(grant));
+  return allowed?.length ? allowed : null;
 }
 
 export function permitsTeam(grants: readonly string[], target: readonly string[]) {

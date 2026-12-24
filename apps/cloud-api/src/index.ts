@@ -38,6 +38,8 @@ import { selectWorkflows, type WorkflowPublisher } from "./workflows.ts";
 
 /** The live release, and how to reach the Site Worker that serves it. */
 interface LiveRelease {
+  /** Whether the site has any, so that Studio offers its runs. */
+  readonly workflows: boolean;
   readonly id: string;
   readonly deployment: number;
   readonly site: CallSite;
@@ -101,6 +103,7 @@ function live(env: Bindings, target: Project, route: Route): LiveRelease {
   return {
     id: route.schema,
     deployment: route.deployment,
+    workflows: route.workflows !== undefined,
     async site(call) {
       if (expired(target) || (await release(env.RELEASES, target)).route?.site !== route.site)
         throw new Error("The active site changed.");
@@ -157,7 +160,7 @@ async function proxyStaff(
   for (const [name, value] of staffHeaders(env, target)) headers.set(name, value);
   if (session) {
     const grants = requestGrants(request, session.permissions);
-    if (!grants.length) return forbidden();
+    if (!grants) return forbidden();
     headers.set("X-Pakshi-Staff", session.id);
     if (session.email) headers.set("X-Pakshi-Email", session.email);
     if (session.owner) headers.set("X-Pakshi-Owner", "1");
@@ -195,9 +198,13 @@ async function proxyStaff(
   return Response.json(grant);
 }
 
+/** Text, or the same text in several languages. */
+const label = z.union([z.string(), z.object({ en: z.string() }).catchall(z.string())]);
 const siteAccess = z.object({
   modules: z.array(z.string()),
-  permissions: z.array(z.object({ id: z.string(), label: z.string() })),
+  permissions: z.array(
+    z.object({ id: z.string(), label, help: label.optional(), needs: z.string().optional() }),
+  ),
 }) satisfies z.ZodType<SiteAccess>;
 
 async function readSiteAccess(env: Bindings, target: Project) {

@@ -1,5 +1,6 @@
 export type { Json, JsonObject } from "@repo/protocol";
 export { Database, DatabaseError, type Statement, type Statements } from "./database.js";
+export * as fields from "./fields.js";
 export { FileError, Files } from "./files.js";
 export { ImageError, Images } from "./images.js";
 export { decodeInput, InvalidInput } from "./input.js";
@@ -31,6 +32,8 @@ export {
   tablePrefix,
   type CoreServices,
   type ModuleHandlers,
+  type PermissionDefinition,
+  type Problem,
   type RuntimeModule,
 } from "./module.js";
 export {
@@ -45,3 +48,16 @@ export {
 export { Secrets } from "./secrets.js";
 export { Environment, Site, SiteError } from "./site.js";
 export { Staff, StaffError } from "./staff.js";
+export {
+  action,
+  group,
+  page,
+  pageByOffset,
+  screen,
+  type PageAction,
+  type PageDefinition,
+  type StudioEntry,
+  type StudioGroup,
+  type StudioPage,
+  type StudioScreen,
+} from "./studio.js";

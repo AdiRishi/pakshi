@@ -22,8 +22,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@repo/fields": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }

@@ -3,7 +3,12 @@ import * as Schema from "effect/Schema";
 import type * as Types from "./types.ts";
 
 const flag = Schema.optionalKey(Schema.Boolean);
-export const label = Schema.optionalKey(Schema.NonEmptyString.check(Schema.isTrimmed()));
+const words = Schema.NonEmptyString.check(Schema.isTrimmed());
+export const Label = Schema.Union([
+  words,
+  Schema.StructWithRest(Schema.Struct({ en: words }), [Schema.Record(Schema.String, words)]),
+]) satisfies Schema.Codec<Types.Label>;
+export const label = Schema.optionalKey(Label);
 const options = {
   key: Schema.optionalKey(Schema.NonEmptyString),
   label,
@@ -12,7 +17,7 @@ const options = {
   localized: flag,
   readOnly: flag,
 };
-const words = Schema.optionalKey(Schema.String);
+const plain = Schema.optionalKey(Schema.String);
 const amount = Schema.optionalKey(Schema.Finite);
 const choices = Schema.NonEmptyArray(Schema.NonEmptyString).check(Schema.isUnique());
 const select = { type: Schema.Literal("select"), options: choices };
@@ -27,12 +32,12 @@ export const Fields = Schema.Record(
 ).check(Schema.isBetweenProperties(1, 80));
 
 export const Field = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag, default: words }),
+  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag, default: plain }),
   Schema.Struct({ type: Schema.Literals(["integer", "number"]), ...options, default: amount }),
   Schema.Struct({ type: Schema.Literal("boolean"), ...options, default: flag }),
-  Schema.Struct({ type: Schema.Literals(["date", "datetime"]), ...options, default: words }),
+  Schema.Struct({ type: Schema.Literals(["date", "datetime"]), ...options, default: plain }),
   Schema.Struct({ type: Schema.Literals(["media", "richText"]), ...options }),
-  Schema.Struct({ ...options, ...select, default: words }),
+  Schema.Struct({ ...options, ...select, default: plain }),
   Schema.Struct({
     type: Schema.Literal("money"),
     ...options,

@@ -3,6 +3,7 @@ import type { en } from "./en.ts";
 export const fr: typeof en = {
   common: {
     cancel: "Annuler",
+    goBack: "Revenir",
     close: "Fermer",
     copied: "Copié",
     retry: "Réessayer",
@@ -83,25 +84,14 @@ export const fr: typeof en = {
   shell: {
     skip: "Aller au contenu",
     nav: "Principal",
-    inbox: "Demandes",
-    orders: "Commandes",
-    payments: "Paiements",
-    store: "Boutique",
     more: "Plus",
-    records: "Dossiers",
-    content: "Contenu",
-    images: "Images",
-    forms: "Formulaires",
-    activity: "Activité",
-    team: "Équipe",
     account: "Compte",
     signOut: "Se déconnecter",
     signOutFailed: "La déconnexion a échoué",
-    unread_one: "{{count}} non lue",
-    unread_other: "{{count}} non lues",
+    waiting: "{{count}} en attente",
     noAccess: "Vous n'avez encore accès à rien",
     noAccessHelp: "Demandez des autorisations à une personne qui gère l'équipe.",
-    areaDenied: "Vous n'avez pas accès à cette rubrique",
+    unavailable: "Cette page n'existe pas, ou vous n'y avez pas accès",
   },
   inbox: {
     title: "Demandes",
@@ -451,13 +441,9 @@ export const fr: typeof en = {
     leaveHelp: "Vos modifications de ce formulaire seront perdues.",
   },
   content: {
-    collections: "Collections",
     collection: "Collection",
     language: "Langue du contenu",
     languages: "Langues",
-    none: "Ce site n'a aucun contenu à modifier",
-    noneHelp:
-      "Le code du site déclare ses collections. Elles apparaîtront ici après la prochaine version.",
     new: "Nouvelle fiche",
     search: "Rechercher une fiche",
     more: "Afficher plus",
@@ -1031,7 +1017,6 @@ export const fr: typeof en = {
     },
   },
   store: {
-    section: "Partie de la boutique",
     sections: {
       products: "Produits",
       stock: "Stock",
@@ -1324,10 +1309,7 @@ export const fr: typeof en = {
     },
   },
   records: {
-    collection: "Collection",
     more: "Afficher plus",
-    none: "Aucun dossier à gérer",
-    noneHelp: "Ce site ne conserve aucun dossier privé.",
     empty: "Rien pour l'instant",
     emptyHelp: "Les nouveaux dossiers de votre site s'affichent ici.",
     noMatch: "Aucun dossier ne correspond",
@@ -1358,6 +1340,9 @@ export const fr: typeof en = {
     add: "Ajouter un dossier",
     edit: "Modifier le dossier",
     editName: "Modifier {{record}}",
+    showName: "Afficher {{record}}",
+    confirmAction: "{{action}} ?",
+    confirmActionFor: "{{action}} pour {{record}} ?",
     actions: "Actions",
     actionsFor: "Actions pour {{record}}",
     save: "Enregistrer",
@@ -1394,8 +1379,6 @@ export const fr: typeof en = {
     },
   },
   activity: {
-    unavailable: "Ce site n'a peut-être ni tâche ni processus, ou votre compte n'y a pas accès.",
-    section: "Partie de l'activité",
     sections: { jobs: "Tâches", workflows: "Processus" },
     technical: "Détails techniques",
     copyId: "Copier l'identifiant",
@@ -1427,6 +1410,9 @@ export const fr: typeof en = {
       started: "{{job}} est en cours",
       gone: "Cette tâche n'est plus planifiée. Rechargez la page pour voir les tâches actuelles.",
       problems: "Problèmes",
+      health: "À vérifier",
+      askOperator: "Un problème concerne la personne qui gère le site. Demandez-lui de vérifier.",
+      open: "Ouvrir",
       status: { retrying: "Nouvel essai prévu", failed: "Échec" },
       none: "Aucun problème",
       noneHelp: "Les tâches qui échouent apparaissent ici avec la raison.",
@@ -1449,6 +1435,12 @@ export const fr: typeof en = {
       more: "Afficher les problèmes précédents",
     },
     workflows: {
+      delete: "Supprimer l'exécution",
+      deleteTitle: "Supprimer {{run}} ?",
+      deleteHelp:
+        "Les données de départ, les décisions et le résultat sont supprimés définitivement. La référence est conservée et ne peut pas lancer une autre exécution.",
+      deleteAction: "Supprimer définitivement",
+      deleted: "Exécution supprimée",
       list: "Processus lancés",
       show: "Afficher",
       all: "Tous",
@@ -1521,7 +1513,7 @@ export const fr: typeof en = {
         "Ce que concerne ce processus, par exemple un numéro de réservation. Chaque référence lance un processus une seule fois.",
       referenceRequired: "Saisissez une référence.",
       startConflict:
-        "Cette référence existe déjà avec d'autres détails, ou une nouvelle version du site est en cours de publication. Vérifiez la liste, puis choisissez une autre référence ou réessayez dans une minute.",
+        "Cette référence existe déjà avec d'autres détails, son exécution a été supprimée, ou une nouvelle version du site est en cours de publication. Vérifiez la liste, puis choisissez une autre référence ou réessayez dans une minute.",
       startMissing: "La version actuelle du site ne contient plus ce processus.",
       startRepeat:
         "Vous pouvez appuyer à nouveau sur Lancer avec les mêmes détails. Le processus ne sera pas lancé deux fois.",
@@ -1610,44 +1602,5 @@ export const fr: typeof en = {
     removeTitle: "Retirer {{name}} de l'équipe ?",
     removeHelp: "Cette personne perd immédiatement l'accès à Studio.",
     removed: "{{name}} ne fait plus partie de l'équipe",
-    permission: {
-      inboxRead: "Lire les demandes",
-      inboxManage: "Gérer les demandes",
-      inboxDelete: "Supprimer les demandes",
-      formsEdit: "Modifier les formulaires",
-      formsPublish: "Publier les formulaires",
-      contentEdit: "Modifier le contenu",
-      contentPublish: "Publier le contenu",
-      mediaBrowse: "Voir les images",
-      mediaManage: "Gérer les images",
-      commerceManage: "Gérer la boutique",
-      ordersRead: "Consulter les commandes",
-      ordersManage: "Gérer les commandes",
-      paymentsRefund: "Rembourser les paiements",
-      workflowsManage: "Gérer les processus",
-      teamManage: "Gérer l'équipe",
-    },
-    permissionHelp: {
-      inboxRead: "Voir et télécharger ce que les visiteurs envoient.",
-      inboxManage: "Archiver les demandes, les marquer comme lues et renvoyer les notifications.",
-      inboxDelete:
-        "Supprimer définitivement des demandes et choisir combien de temps le site les conserve.",
-      formsEdit: "Modifier les questions et enregistrer des brouillons.",
-      formsPublish: "Mettre en ligne un brouillon enregistré.",
-      contentEdit: "Écrire des fiches et des traductions, et enregistrer des brouillons.",
-      contentPublish: "Mettre des fiches en ligne, les programmer et les retirer.",
-      mediaBrowse: "Parcourir la bibliothèque d'images. La modification du contenu l'inclut.",
-      mediaManage: "Importer, décrire et archiver des images.",
-      commerceManage:
-        "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",
-      ordersRead:
-        "Rechercher les commandes et consulter les coordonnées des clients et les détails de livraison.",
-      ordersManage:
-        "Consulter et traiter les commandes, enregistrer les retours et créer des liens privés de suivi.",
-      paymentsRefund:
-        "Consulter les paiements et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
-      workflowsManage: "Lancer les processus, suivre leur état et transmettre les décisions.",
-      teamManage: "Inviter et retirer des personnes, et modifier leurs accès.",
-    },
   },
 };

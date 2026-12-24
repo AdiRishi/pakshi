@@ -7,7 +7,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { version } from "../package.json";
+import { printStatus } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
+import { target } from "./target.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
 const settings: Record<string, string> = {};
@@ -37,10 +39,6 @@ export const build = Command.make("build", {}, () =>
   }),
 ).pipe(Command.withDescription("Compile and save the site, configuration and source together"));
 
-export const target = {
-  accountId: Flag.String("account-id").pipe(Flag.withDescription("Cloudflare account ID")),
-  name: Flag.String("name").pipe(Flag.withDescription("Standalone Site Worker name")),
-};
 const runtimeTarget = {
   ...target,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
@@ -83,6 +81,8 @@ async function publishSite(
   const release = await deploy({ ...(await runtimeOptions(options)), build });
   const access = await studioAccess(release.staff, release.headerFile, email);
   console.log(JSON.stringify({ ...release, ...access }));
+  // The site is live by now, so a failed check must not look like a failed deployment.
+  await printStatus(options, console.error).catch((error: Error) => console.error(error.message));
 }
 
 export const deploy = Command.make(

@@ -14,7 +14,6 @@ export type ModuleOperations = {
   /** Publishes the reviewed version of the draft. */
   publish: Declares<Named & Pick<Forms.Draft, "version">, Forms.PublishResult | null>;
   inbox: Declares<Forms.InboxQuery, Forms.InboxPage>;
-  unread: Declares<null, Pick<Forms.InboxPage, "unread">>;
   open: Declares<Received, Forms.SubmissionDetail | null>;
   mark: Declares<
     Received & { readonly read?: boolean; readonly archived?: boolean },

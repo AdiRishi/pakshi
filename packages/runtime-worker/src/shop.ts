@@ -8,7 +8,15 @@ import { Customers } from "@pakshi/customer-service";
 import { Orders } from "@pakshi/order-service";
 import { makeOrders, orders as orderService } from "@pakshi/orders-runtime";
 import { Payments, QuoteSource, type Sale } from "@pakshi/payment-service";
-import { Caller, defineModule, Invocation, Site, type RuntimeModule } from "@pakshi/runtime";
+import {
+  Caller,
+  defineModule,
+  group,
+  Invocation,
+  screen,
+  Site,
+  type RuntimeModule,
+} from "@pakshi/runtime";
 import type { SiteUser } from "@repo/auth-contract/site";
 import { DiscountProposal, Prepare, type DiscountInput } from "@repo/commerce-contract";
 import type { BuiltinConfig } from "@repo/module-plan";
@@ -86,11 +94,35 @@ function ordersModule(db: D1Database, config: BuiltinConfig) {
   return defineModule({
     name: "orders",
     options: none,
+    permissions: {
+      read: {
+        label: { en: "View orders", fr: "Consulter les commandes" },
+        help: {
+          en: "Search orders and see customer and delivery details.",
+          fr: "Rechercher les commandes et consulter les coordonnées des clients et les détails de livraison.",
+        },
+      },
+      manage: {
+        label: { en: "Manage orders", fr: "Gérer les commandes" },
+        help: {
+          en: "Update fulfilment, record returns and issue private order links.",
+          fr: "Traiter les commandes, enregistrer les retours et créer des liens privés de suivi.",
+        },
+        needs: "read",
+      },
+    },
     needs: [Payments],
     provides: [Orders],
     layer: () => orderService(orders),
     make: () =>
       Effect.succeed({
+        studio: [
+          screen("/orders", {
+            label: { en: "Orders", fr: "Commandes" },
+            icon: "package",
+            permission: ["read", "manage"],
+          }),
+        ],
         prepare: () => Effect.succeed(orders.initialize()),
         site: {
           order: visit<"order">((query, shopper) => orders.site.get(query, buyerOf(shopper))),
@@ -126,6 +158,15 @@ function commerceModule(db: D1Database, handlers: readonly string[]) {
   return defineModule({
     name: "commerce",
     options: none,
+    permissions: {
+      manage: {
+        label: { en: "Manage the store", fr: "Gérer la boutique" },
+        help: {
+          en: "Edit products, stock, prices, taxes, shipping, discounts and gift cards.",
+          fr: "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",
+        },
+      },
+    },
     needs: [Payments, Orders],
     provides: [QuoteSource("commerce")],
     layer: () => quoteSource(commerce),
@@ -135,6 +176,27 @@ function commerceModule(db: D1Database, handlers: readonly string[]) {
       const sellsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
       const { cart, claimCart, saveCart, catalogue } = commerce.site;
       return {
+        studio: [
+          group("store", { label: { en: "Store", fr: "Boutique" }, icon: "store" }, [
+            screen("/store/products", {
+              label: { en: "Products", fr: "Produits" },
+              permission: "manage",
+            }),
+            screen("/store/stock", { label: "Stock", permission: "manage" }),
+            screen("/store/regions", {
+              label: { en: "Regions and delivery", fr: "Régions et livraison" },
+              permission: "manage",
+            }),
+            screen("/store/discounts", {
+              label: { en: "Discount codes", fr: "Codes de réduction" },
+              permission: "manage",
+            }),
+            screen("/store/gift-cards", {
+              label: { en: "Gift cards", fr: "Cartes cadeaux" },
+              permission: "manage",
+            }),
+          ]),
+        ],
         prepare: () => Effect.succeed(commerce.initialize()),
         site: {
           catalogue: visit<"catalogue">((query) => catalogue(query)),

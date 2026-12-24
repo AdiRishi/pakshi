@@ -1,10 +1,10 @@
 import type { JobFailure } from "@pakshi/staff";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, can, describeError } from "../api.ts";
+import { api, can, describeError, refreshList } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { Mark } from "../components/mark.tsx";
@@ -13,11 +13,12 @@ import { toasts } from "../components/toasts.tsx";
 import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
-import { jobsKey, jobsQuery } from "./data.ts";
+import { SectionPicker } from "../shell/section-picker.tsx";
+import { healthQuery, jobsKey, jobsQuery } from "./data.ts";
 import { jobLabel } from "./details.ts";
 import { DismissJob } from "./dismiss-job.tsx";
+import { Health } from "./health.tsx";
 import { Schedules } from "./schedules.tsx";
-import { SectionPicker } from "./section-picker.tsx";
 import { Fact, Technical } from "./technical.tsx";
 
 export function JobsPage() {
@@ -33,13 +34,13 @@ export function JobsPage() {
       <div className="mx-auto max-w-3xl pt-5 pb-16 lg:pt-10">
         <header className="grid gap-4 px-5 lg:px-8">
           <h1 className="flex min-h-10 items-center text-xl lg:min-h-9">{title}</h1>
-          <SectionPicker section="jobs" />
+          <SectionPicker />
         </header>
         {latest ? (
           <>
-            <Schedules schedules={latest.schedules} />
-            <section className="mt-10">
+            <section className="mt-6">
               <h2 className="px-5 text-lg lg:px-8">{t("activity.jobs.problems")}</h2>
+              <Health />
               {failures.length ? (
                 <ul className="mt-2 px-5 lg:px-8">
                   {failures.map((failure) => (
@@ -47,7 +48,7 @@ export function JobsPage() {
                   ))}
                 </ul>
               ) : (
-                <Empty title={t("activity.jobs.none")} help={t("activity.jobs.noneHelp")} />
+                <NoFailures />
               )}
               <LoadMore
                 query={jobs}
@@ -55,6 +56,7 @@ export function JobsPage() {
                 className="px-5 pt-4 lg:px-8"
               />
             </section>
+            <Schedules schedules={latest.schedules} />
           </>
         ) : jobs.isError ? (
           <LoadFailed error={jobs.error} retry={() => jobs.refetch()} />
@@ -64,6 +66,14 @@ export function JobsPage() {
       </div>
     </div>
   );
+}
+
+/** Says that all is well only once the modules agree. */
+function NoFailures() {
+  const { t } = useTranslation();
+  const { data } = useQuery(healthQuery);
+  if (data?.length !== 0) return null;
+  return <Empty title={t("activity.jobs.none")} help={t("activity.jobs.noneHelp")} />;
 }
 
 function Failure({ failure }: { failure: JobFailure }) {
@@ -94,7 +104,7 @@ function Failure({ failure }: { failure: JobFailure }) {
         title: t("activity.jobs.retryFailed"),
         description: describeError(t, problem),
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: jobsKey }),
+    onSettled: () => refreshList(client, jobsKey),
   });
 
   return (

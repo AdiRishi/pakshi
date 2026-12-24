@@ -159,8 +159,8 @@ test("a clinic's own provider key works in server code and never leaves it", asy
     await page.goto(site.site);
     await expect(page.getByRole("heading", { name: "Services" })).toBeVisible();
     await site.staff.post("api/jobs/run", job());
-    await site.staff.post("api/data/action", {
-      data: { collection: "texts", action: "send", input: {}, key: crypto.randomUUID() },
+    await site.staff.post("api/data/texts.run.send", {
+      data: { input: {}, key: crypto.randomUUID() },
     });
     await expect
       .poll(() => new Set(sms.texts))

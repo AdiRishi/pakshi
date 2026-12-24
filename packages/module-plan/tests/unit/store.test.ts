@@ -12,7 +12,7 @@ const checkout = { id: "payments", runtime: "@pakshi/payments-runtime", options:
 
 await test("a site can sell without Commerce or Orders", () => {
   const plan = planModules({ modules: { auth, checkout } });
-  assert.deepEqual(Object.keys(plan).toSorted(), ["auth", "modules"]);
+  assert.deepEqual(Object.keys(plan).toSorted(), ["auth", "modules", "order"]);
 });
 
 const refused: readonly [string, Modules, string][] = [

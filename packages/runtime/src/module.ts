@@ -1,3 +1,4 @@
+import type { Label } from "@repo/fields/site";
 import type { JsonObject } from "@repo/protocol";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -9,12 +10,14 @@ import type { Database } from "./database.js";
 import type { Files } from "./files.js";
 import type { Images } from "./images.js";
 import { decodeInput } from "./input.js";
+import type { InvocationServices } from "./invocation.js";
 import type { JobHandler, Jobs, Schedule } from "./jobs.js";
 import type { Limiter } from "./limiter.js";
 import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
 import type { Secrets } from "./secrets.js";
 import type { Environment, Site } from "./site.js";
 import type { Staff } from "./staff.js";
+import type { StudioEntry } from "./studio.js";
 
 /** Available to every module. */
 export type CoreServices =
@@ -50,6 +53,14 @@ export interface ModuleHandlers<Permission extends string = string> {
   readonly jobs?: readonly JobHandler[];
   readonly schedules?: readonly Schedule[];
   /**
+   * What needs a person, such as a payment without an answer. It runs every minute for each
+   * member who sees Activity, so make it one small query of the module's own tables. Leave out
+   * failed jobs, because the Runtime reports those of every module.
+   */
+  readonly health?: Effect.Effect<readonly Problem[], Error, InvocationServices>;
+  /** Pages and screens for staff, in the order of the navigation. */
+  readonly studio?: readonly StudioEntry<Permission>[];
+  /**
    * Checks that stored data suits this release and returns the additive change to make.
    * The Runtime installs every module's migrations, then runs every check, and only then
    * applies the changes the checks returned. `hides` is true
@@ -68,15 +79,27 @@ export interface ModuleHandlers<Permission extends string = string> {
   readonly settle?: () => Effect.Effect<void, Error>;
 }
 
-type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Identifier<
-  Needs[number]
->;
+export interface Problem {
+  /** An `operator` problem reaches staff without its message, which may name a setting. */
+  readonly for: "staff" | "operator";
+  readonly message: Label;
+  /** Studio's address for the place where staff can fix it. */
+  readonly open?: `/${string}`;
+}
 
-interface PermissionOptions {
-  readonly label: string;
+export interface PermissionDefinition<Permission extends string = string> {
+  readonly label: Label;
+  /** Shown below the label on the team page. */
+  readonly help?: Label;
+  /** Another permission of this module that this one is useless without. */
+  readonly needs?: Permission;
   /** Permissions of other modules that this work needs, such as "media.browse". */
   readonly includes?: readonly string[];
 }
+
+type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Identifier<
+  Needs[number]
+>;
 
 interface ModuleDefinition<
   Options,
@@ -92,7 +115,7 @@ interface ModuleDefinition<
   readonly needs?: Needs;
   /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
   readonly provides?: Offers;
-  readonly permissions?: Readonly<Record<Permission, PermissionOptions>>;
+  readonly permissions?: Readonly<Record<Permission, PermissionDefinition<NoInfer<Permission>>>>;
   /** The first entry is migration 1. Append new ones and never edit an installed one. */
   readonly migrations?: readonly (readonly [string, ...string[]])[];
   /**
@@ -142,7 +165,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly name: string;
   readonly needs: readonly string[];
   readonly provides: readonly string[];
-  readonly permissions: Readonly<Record<string, PermissionOptions>>;
+  readonly permissions: Readonly<Record<string, PermissionDefinition>>;
   readonly migrations: readonly (readonly [string, ...string[]])[];
   readonly requiredFiles: string | null;
   readonly configure: (

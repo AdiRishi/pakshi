@@ -53,6 +53,7 @@ export const migrations = [
       error TEXT NOT NULL, failed_at TEXT NOT NULL
     ) STRICT`,
     "CREATE INDEX jobs_failures_newest ON jobs_failures (failed_at DESC, id DESC)",
+    "CREATE INDEX jobs_failures_waiting ON jobs_failures (module) WHERE status = 'failed'",
     `CREATE TABLE jobs_schedules (
       module TEXT NOT NULL, name TEXT NOT NULL, cron TEXT NOT NULL, timezone TEXT NOT NULL,
       next_at TEXT NOT NULL, last_at TEXT, PRIMARY KEY (module, name)

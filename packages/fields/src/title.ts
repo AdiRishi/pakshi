@@ -13,3 +13,13 @@ export function titleField(fields: Fields) {
     texts[0];
   return best?.name;
 }
+
+/** Turns a name from code into words, such as "walkLeaders" into "Walk leaders". */
+export function readableName(name: string) {
+  const words = name
+    .replaceAll(/(?<=[a-z0-9])(?=[A-Z])/g, " ")
+    .toLowerCase()
+    .replaceAll(/[-_]+/g, " ")
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

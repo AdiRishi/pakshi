@@ -2,7 +2,7 @@ import { Argument, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { target } from "./release.js";
+import { target } from "./target.js";
 
 const directory = Argument.String("directory");
 

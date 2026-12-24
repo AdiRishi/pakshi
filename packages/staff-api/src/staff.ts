@@ -20,8 +20,8 @@ export interface StaffBindings {
 }
 
 type FoundOperation = {
-  /** A member needs any one of these. */
-  readonly permissions: readonly string[];
+  /** A member needs any one of these. `null` allows every member. */
+  readonly permissions: readonly string[] | null;
 } & (
   | {
       readonly run: (input: Schema.Json) => Effect.Effect<Schema.Json, Error, InvocationServices>;
@@ -38,16 +38,6 @@ export interface ModuleOperations {
     effect: Effect.Effect<A, Error, InvocationServices>,
     staff: StaffMember,
   ) => Effect.Effect<A, Error>;
-}
-
-function enabledModules(env: StaffBindings, request: Request, config: RuntimeConfig) {
-  const names = moduleNames(config);
-  if (
-    env.WORKFLOW_ENVIRONMENT &&
-    (env.STAFF_PROJECT || request.headers.has("X-Pakshi-Workflow-Deployment"))
-  )
-    names.push("workflows");
-  return names;
 }
 
 export interface StaffServices extends ShopServices {
@@ -78,17 +68,19 @@ const decodeInput = Schema.decodeOption(Schema.fromJsonString(Schema.Json));
 
 const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
 
-interface Actor extends StaffMember {
-  readonly permissions: readonly string[];
-}
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+
+const siteAccess = ({ config, operations }: StaffServices) => ({
+  modules: moduleNames(config),
+  permissions: operations.permissions,
+});
 
 async function authenticate(
   request: Request,
   env: StaffBindings,
-  { config, operations }: StaffServices,
-): Promise<Response | Actor | "operator"> {
+  services: StaffServices,
+): Promise<Response | StaffMember | "operator"> {
   const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
   if (!token?.trim()) return unauthorized();
   const trusted = request.headers.has("Authorization");
@@ -101,10 +93,7 @@ async function authenticate(
       secret,
       project,
       trusted,
-      site: async () => ({
-        modules: enabledModules(env, request, config),
-        permissions: operations.permissions,
-      }),
+      site: async () => siteAccess(services),
     });
   }
 
@@ -113,7 +102,7 @@ async function authenticate(
   const grants = request.headers.get("X-Pakshi-Permissions");
   if (id === null && grants === null) return "operator";
   const permissions = decodeGrants(grants ?? "");
-  if (!id || Option.isNone(permissions) || !requestGrants(request, permissions.value).length) {
+  if (!id || Option.isNone(permissions) || !requestGrants(request, permissions.value)) {
     return new Response("Forbidden", { status: 403 });
   }
   return {
@@ -137,7 +126,7 @@ function sandboxed(response: Response) {
 const callModule = Effect.fnUntraced(function* (
   request: Request,
   { find, run }: ModuleOperations,
-  actor: Actor | "operator",
+  actor: StaffMember | "operator",
 ) {
   const { pathname } = new URL(request.url);
   const operation = find(pathname);
@@ -146,8 +135,9 @@ const callModule = Effect.fnUntraced(function* (
     return new Response("Use POST for this operation.", { status: 405 });
   const staff =
     actor === "operator" ? { id: actor, email: null, owner: true, permissions: [] } : actor;
-  if (!staff.owner && !operation.permissions.some((id) => staff.permissions.includes(id)))
-    return new Response("Forbidden", { status: 403 });
+  const allowed =
+    staff.owner || (operation.permissions?.some((id) => staff.permissions.includes(id)) ?? true);
+  if (!allowed) return new Response("Forbidden", { status: 403 });
   let work;
   if (operation.run) {
     const input = decodeInput(yield* Effect.promise(() => request.text()));
@@ -155,8 +145,8 @@ const callModule = Effect.fnUntraced(function* (
       return new Response("Send the operation's input as JSON.", { status: 400 });
     work = Effect.map(operation.run(input.value), (output) => Response.json(output));
   } else work = Effect.map(operation.raw(request), sandboxed);
-  const { id, email, owner } = staff;
-  return yield* Effect.match(run(work, { id, email, owner }), {
+  const { id, email, owner, permissions } = staff;
+  return yield* Effect.match(run(work, { id, email, owner, permissions }), {
     onSuccess: (response) => response,
     onFailure: (error) => {
       if (isInvalidInput(error)) return new Response(error.message, { status: 400 });
@@ -172,9 +162,9 @@ const route = Effect.fnUntraced(function* (
   request: Request,
   services: StaffServices,
   env: StaffBindings,
-  actor: Actor | "operator",
+  actor: StaffMember | "operator",
 ) {
-  const { config, operations, initialize, testCodes, handleSchema, workflows } = services;
+  const { operations, initialize, testCodes, handleSchema, workflows } = services;
   const { method } = request;
   const { pathname } = new URL(request.url);
   const [, resource] = pathname.split("/");
@@ -205,11 +195,7 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
-  if (pathname === "/modules" && method === "GET")
-    return Response.json({
-      modules: enabledModules(env, request, config),
-      permissions: operations.permissions,
-    });
+  if (pathname === "/modules" && method === "GET") return Response.json(siteAccess(services));
   if (isModuleOperation(request)) return yield* callModule(request, operations, actor);
   if (resource === "commerce" || resource === "orders") {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
