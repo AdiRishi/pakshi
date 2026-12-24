@@ -121,7 +121,7 @@ If the command stops, read the message and run it again. If it says that another
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
 ```
 
-This puts the previous version online again, from any copy of the source. For an older one, add its build ID. It checks the stored records like a deployment, so it can be refused too. The data stays, also what visitors sent in the meantime. Running it once more returns to the newer version. Undo the change in the source too, or the next deployment brings it back.
+This puts the previous version online again, from any copy of the source. For an older one, add its build ID. It checks the stored records like a deployment, so it can be refused too. The data stays, also what visitors sent in the meantime. Running it once more returns to the newer version. If that version removed a field and people have filled it in again since, clear it first, as above. Undo the change in the source too, or the next deployment brings it back.
 
 ## Check it
 

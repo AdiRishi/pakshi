@@ -10,6 +10,7 @@ export const workerTests = (options: Parameters<typeof cloudflareTest>[0]) =>
       include: ["tests/integration/**/*.test.ts"],
       // Many of these run side by side, and a busy machine can hold one up for several seconds.
       testTimeout: 30_000,
+      hookTimeout: 30_000,
       setupFiles: [fileURLToPath(new URL("./reset-storage.ts", import.meta.url))],
     },
   });

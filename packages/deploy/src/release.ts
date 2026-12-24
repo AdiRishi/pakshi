@@ -330,14 +330,15 @@ const release = Effect.fnUntraced(function* (
       // Only code that the database has accepted, so an older checkout can't replace a newer module.
       await saveModules(host, config, modules);
       await catchUp(runtime);
-      const unread = await runtime.prepare(
-        revision,
-        mode === "simulated"
-          ? []
-          : Object.keys(change.settings).filter(
-              (setting) => change.settings[setting] && !Object.hasOwn(own.site, setting),
-            ),
-      );
+      const unread = await runtime.prepare(revision, {
+        rollback,
+        given:
+          mode === "simulated"
+            ? []
+            : Object.keys(change.settings).filter(
+                (setting) => change.settings[setting] && !Object.hasOwn(own.site, setting),
+              ),
+      });
       if (unread.length) {
         const problem = `This release does not read ${unread.join(", ")}. Check the spelling`;
         // The new Runtime would take over a key that nothing has tried.

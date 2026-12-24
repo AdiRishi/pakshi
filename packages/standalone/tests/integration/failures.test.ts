@@ -34,7 +34,7 @@ await test("the live release keeps the modules that a failed deployment removes"
   await operate("data/bookings.create", { key: "first", values: { guest: "Ada" } });
   // The next site no longer has the module's package.
   rmSync("seats.ts");
-  const next = seal("map", { modules: [forms()] });
+  const next = seal("map", { modules: [forms(), records({ bookings })] });
   const accept = refuse(context, "/schema/begin");
   await assert.rejects(publish(next), /Refused/u);
   accept();

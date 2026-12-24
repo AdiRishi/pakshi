@@ -16,10 +16,10 @@ import * as Schema from "effect/Schema";
 
 import {
   currentDeployment,
-  hasRun,
   mainAddress,
   markRan,
   markSettled,
+  mayHide,
   readProblems,
   saveProblems,
   servesSite,
@@ -244,12 +244,32 @@ export function migrateInstalled({ DB }: Bindings) {
   return Effect.runPromise(migrateModules(DB, [...installed.values()]));
 }
 
+const optionsOf = ({ modules = [] }: RuntimeConfig, module: string) =>
+  modules.find(({ id }) => id === module)?.options;
+
+/** The modules that a release drops and that say what their absence means for their data. */
+function droppedBy(config: RuntimeConfig, live: OpenRelease | undefined) {
+  const kept = new Set(moduleNames(config));
+  return (live?.config.modules ?? []).flatMap((module) => {
+    const options = kept.has(module.id) ? null : installed.get(module.id)?.whenDropped;
+    return options ? [{ ...module, options }] : [];
+  });
+}
+
+interface Preparation {
+  /** The release that answers now. */
+  readonly current?: OpenRelease;
+  /** Whether this goes back to an earlier release, which may hide what is newer. */
+  readonly rollback?: boolean;
+  /** The names of the settings that the operator sets with this release. */
+  readonly given?: readonly string[] | null;
+}
+
 /** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
 export async function prepare(
   env: Bindings,
   config: RuntimeConfig,
-  current?: OpenRelease,
-  given: readonly string[] | null = null,
+  { current, rollback = false, given = null }: Preparation = {},
 ) {
   if (current) await checkDropped(env.DB, config);
   const { id, definition } = await releaseId(config);
@@ -257,11 +277,20 @@ export async function prepare(
   const live = current && (await markRan(env.DB, current.id)) ? current : undefined;
   // An abandoned release can have left rules that the live one does not have.
   if (live) await settleNow(env, live);
-  const hides = isLocal(env) || (await hasRun(env.DB, id));
+  const { hides, kept, again } = isLocal(env)
+    ? { hides: true, kept: [], again: false }
+    : await mayHide(env.DB, { release: id, live: live?.id, rollback });
+  const shown = kept.map((saved) => decodeConfig(saved));
   const release = await build(env, id, config, {});
-  const change = release.prepare({
+  const dropped = droppedBy(config, live);
+  const checked = dropped.length
+    ? await build(env, id, { ...config, modules: [...(config.modules ?? []), ...dropped] }, {})
+    : release;
+  const change = checked.prepare({
     hides,
-    live: (module) => live?.config.modules?.find(({ id }) => id === module)?.options,
+    live: (module) => live && optionsOf(live.config, module),
+    shown: (module) =>
+      shown.map((earlier) => optionsOf(earlier, module)).filter((options) => options !== undefined),
     given,
   });
   // Another initializer can install the same table after this one looked.
@@ -270,9 +299,9 @@ export async function prepare(
   );
   // From here the minute check would remove what this release has added.
   if (live) await markSettled(env.DB, live.id);
-  await env.DB.prepare(`INSERT INTO runtime_releases (id,config) VALUES (?,?)
-    ON CONFLICT (id) DO UPDATE SET config=excluded.config, settled=0`)
-    .bind(id, definition)
+  await env.DB.prepare(`INSERT INTO runtime_releases (id,config,again) VALUES (?,?,?)
+    ON CONFLICT (id) DO UPDATE SET config=excluded.config, again=excluded.again, settled=0`)
+    .bind(id, definition, Number(again))
     .run();
   return { id, config, env, release };
 }

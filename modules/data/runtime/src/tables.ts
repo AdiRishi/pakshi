@@ -77,7 +77,7 @@ export const layout = (tables: Tables): Layout => ({
   within: () => [],
   enforced: true,
   keepsNested: false,
-  dropped: "Otherwise keep it with internal: true, which hides it from staff.",
+  dropped: "keep it with internal: true, which hides it from staff",
 });
 
 export function queryable(target: CollectionTable): Queryable {

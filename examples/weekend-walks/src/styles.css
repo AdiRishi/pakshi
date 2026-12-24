@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/dm-sans/index.css";
 @import "./theme.css";
 
 @layer base {

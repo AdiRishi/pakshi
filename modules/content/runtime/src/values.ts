@@ -14,7 +14,8 @@ import * as Effect from "effect/Effect";
 
 import type { Live } from "./tables.js";
 
-const storedName = (name: string, field: Field) => snakeCase(storageKey(name, field));
+/** The name of a field in the tables and in the JSON of a draft or a revision. */
+export const storedName = (name: string, field: Field) => snakeCase(storageKey(name, field));
 
 /** The field as its JSON is stored, with the permanent key of every part in place of its name. */
 export function storedForm(field: Field): Field {

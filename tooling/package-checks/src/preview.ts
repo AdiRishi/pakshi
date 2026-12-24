@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { appendFile, copyFile, mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+
+import { parseDocument } from "yaml";
 
 import { pack } from "./pack.ts";
 
@@ -43,10 +45,11 @@ export async function installPreview(directory: string) {
       await copyFile(join(directory, file), join(site, path));
       overrides[name] = "file:./" + path;
     }
-    await appendFile(
-      join(site, "pnpm-workspace.yaml"),
-      "\noverrides: " + JSON.stringify(overrides) + "\n",
-    );
+    const workspace = join(site, "pnpm-workspace.yaml");
+    const settings = parseDocument(await readFile(workspace, "utf8"));
+    for (const [name, archive] of Object.entries(overrides))
+      settings.setIn(["overrides", name], archive);
+    await writeFile(workspace, settings.toString());
     execFileSync("pnpm", ["install", "--prefer-offline", "--loglevel=error"], {
       cwd: site,
       stdio: "inherit",

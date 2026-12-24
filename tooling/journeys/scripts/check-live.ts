@@ -399,7 +399,11 @@ try {
   await checkJobs(extended);
 
   await deleteRuntime(auth);
-  await eventually(() => assert.rejects(extended.call("vault/read")));
+  await assert.rejects(cloudflare(auth, `/workers/scripts/${name}-runtime/settings`), /404/u);
+  // Cloudflare can keep answering with a deleted Worker for a while.
+  const deleted = Date.now();
+  await eventually(() => assert.rejects(extended.call("vault/read")), 180);
+  console.log(`The deleted Runtime answered for ${Math.round((Date.now() - deleted) / 1000)} s.`);
   // Nobody can read the key back, so it is gone with the Runtime.
   await assert.rejects(pakshi(second, publish), /Set PAKSHI_VAULT_TOKEN/u);
   await open(await pakshi(second, publish, rotated));

@@ -137,7 +137,11 @@ export const TitlesQuery = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
 }) satisfies Schema.Codec<Studio.TitlesQuery>;
 export const Titles = Schema.Array(
-  Schema.Struct({ id: Schema.String, title: Schema.String }),
+  Schema.Struct({
+    id: Schema.String,
+    title: Schema.String,
+    withdrawn: Schema.optionalKey(Schema.Boolean),
+  }),
 ) satisfies Schema.Codec<readonly Studio.Title[]>;
 
 const invalid = Schema.Struct({
@@ -158,10 +162,10 @@ export const UpdateInput = Schema.Struct({
   changes: values,
 }) satisfies Schema.Codec<Studio.UpdateInput>;
 export const SaveResult = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("saved"), id: Schema.optionalKey(name) }),
+  Schema.Struct({ status: Schema.Literal("saved"), row: Schema.optionalKey(Row) }),
   Schema.Struct({
     status: Schema.Literal("exists"),
-    id: Schema.optionalKey(name),
+    row: Schema.optionalKey(Row),
     changed: Schema.Boolean,
   }),
   Schema.Struct({ status: Schema.Literal("duplicate"), fields: names }),

@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/schibsted-grotesk/index.css";
 @import "./theme.css";
 
 @layer components {

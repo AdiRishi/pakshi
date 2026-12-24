@@ -1322,6 +1322,7 @@ export const en = {
     ascending: "Ascending. Reverse the order",
     descending: "Descending. Reverse the order",
     unavailable: "No longer available",
+    withdrawn: "{{entry}} (withdrawn)",
     add: "Add record",
     edit: "Edit record",
     editName: "Edit {{record}}",

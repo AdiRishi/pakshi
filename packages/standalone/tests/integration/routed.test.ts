@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 
+import * as Schema from "effect/Schema";
+
 import {
   account,
   calendar,
@@ -21,6 +23,12 @@ import {
 import { routedAccount } from "./routed.ts";
 
 const routed = async (context: TestContext) => account(context, await routedAccount());
+const readSaved = Schema.decodeUnknownSync(
+  Schema.Struct({
+    status: Schema.Literal("saved"),
+    row: Schema.Struct({ id: Schema.String, version: Schema.String }),
+  }),
+);
 const walks = { publishing: true, fields: { title: { type: "text", localized: true } } };
 const content = calendar({ walks });
 
@@ -49,7 +57,8 @@ await test("a deployment can add a form, a language, a first collection and modu
   assert.equal((await operate("forms/retention", { form: "party" })).status, 200);
   assert.equal(await call("seats/free"), 12);
   const added = await operate("data/bookings.create", { key: "first", values: { guest: "Ada" } });
-  assert.partialDeepStrictEqual(await added.json(), { status: "saved" });
+  // A collection can go once it is empty.
+  await operate("data/bookings.delete", readSaved(await added.json()).row);
   await publish(seal("calendar", { modules: [forms(), content] }));
   assert.equal(await page(), "calendar");
   assert.equal((await operate("seats/total")).status, 404);

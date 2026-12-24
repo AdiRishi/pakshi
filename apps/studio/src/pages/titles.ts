@@ -1,5 +1,6 @@
 import type { PageEntry, TitlesQuery } from "@pakshi/staff";
 import { queryOptions, useQueries } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { pagesKey } from "./queries.ts";
@@ -12,11 +13,12 @@ export const titlesQuery = (page: PageEntry, wanted: TitlesQuery) =>
 
 const most = 50;
 
-/** Names whatever rows point at. An entry that staff withdrew has no title. */
+/** Names whatever rows point at, and says which entries staff have withdrawn. */
 export function useTitles(
   page: PageEntry,
   wanted: readonly { collection: string; ids: readonly string[] }[],
 ) {
+  const { t } = useTranslation();
   const queries = wanted.flatMap(({ collection, ids }) => {
     const unique = [...new Set(ids)].toSorted((a, b) => (a < b ? -1 : 1));
     const chunks = Array.from({ length: Math.ceil(unique.length / most) }, (_, index) =>
@@ -28,7 +30,14 @@ export function useTitles(
     queries,
     combine: (results) => ({
       pending: results.some(({ data }) => data === undefined),
-      titles: new Map(results.flatMap(({ data = [] }) => data.map(({ id, title }) => [id, title]))),
+      titles: new Map(
+        results.flatMap(({ data = [] }) =>
+          data.map(({ id, title, withdrawn }) => [
+            id,
+            withdrawn ? t("records.withdrawn", { entry: title || t("content.untitled") }) : title,
+          ]),
+        ),
+      ),
     }),
   });
 }

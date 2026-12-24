@@ -313,7 +313,8 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       return new Response(`Invalid release. ${reason}`, { status: 400 });
     }
     try {
-      const { id, release } = await prepare(this.env, config, current, given);
+      const rollback = new URL(request.url).searchParams.has("rollback");
+      const { id, release } = await prepare(this.env, config, { current, rollback, given });
       const unread = JSON.stringify(release.unread(given ?? []));
       return new Response(id, { headers: { "X-Pakshi-Unread": unread } });
     } catch (error) {

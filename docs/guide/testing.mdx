@@ -58,8 +58,8 @@ after(() => local.stop());
 async function add(collection: string, values: Record<string, string>) {
   const page = local.staff.page("data", collection);
   const result = await page("create", { key: crypto.randomUUID(), values });
-  assert(result.status === "saved" && result.id);
-  return result.id;
+  assert(result.status === "saved" && result.row);
+  return result.row.id;
 }
 
 const filling = await add("treatments", { name: "Filling", minutes: "60" });
@@ -102,7 +102,7 @@ test("nobody can book on a closed day", async () => {
 
 | Use | For |
 | --- | --- |
-| `local.staff.page("data", "appointments")("list", {})` | What the site has saved. `local.staff` has every call of the [Staff API](/guide/staff-api), with types. |
+| `local.staff.page("data", "appointments")("list", {})` | What the site has saved. `local.staff` has every call of the [Staff API](/guide/staff-api), with types. For the types of your own fields, add `import type config from "../pakshi.config.ts"` and call `startSite<typeof config>()`. |
 | `await fetch(new URL("/book", local.site))` | A page as a visitor gets it |
 | `await local.emails()` | Every simulated email, oldest first. A new one takes about a second to arrive. |
 | `local.staff.jobs("run", { module: "site", name: "remind", id: crypto.randomUUID() })` | That a schedule calls your code. It always runs as if its time had come now. |

@@ -2,6 +2,7 @@ import {
   checkFields,
   checkGroups,
   checkNames,
+  defaultOf,
   FieldGroups,
   Fields,
   isScalarValue,
@@ -64,7 +65,7 @@ export const DataOptions = Schema.Struct({
         ),
       ),
     }),
-  ).check(Schema.isMinProperties(1)),
+  ),
   published: names,
 }) satisfies Schema.Codec<Data.DataOptions>;
 
@@ -246,6 +247,19 @@ function refuseInternal(
       );
 }
 
+/** Staff add records too, so a field they never see cannot stop them. */
+function refuseUnfillable(fields: Fields, collection: string) {
+  for (const [name, field] of Object.entries(fields)) {
+    if (!field.internal || !field.required || defaultOf(field) !== undefined) continue;
+    const remedy = field.unique
+      ? "Leave out required: true"
+      : "Give it a default, or leave out required: true";
+    throw new Error(
+      `Staff can add to ${collection}, but they cannot fill in ${collection}.${name}, because it is internal. ${remedy}. If only the site's code adds these records, set internal: true on ${collection} instead.`,
+    );
+  }
+}
+
 const systemNames = ["id", "version", "createdAt", "updatedAt"];
 
 export function checkCollections({ collections, published }: Data.DataOptions) {
@@ -258,8 +272,10 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
     { internal, fields, indexes, unique = [], actions = {} },
   ] of Object.entries(collections)) {
     checkFields(fields, collection, { collections: known });
-    if (!internal) refuseInternal(fields, collection, collections);
-    else if (Object.keys(actions).length)
+    if (!internal) {
+      refuseInternal(fields, collection, collections);
+      refuseUnfillable(fields, collection);
+    } else if (Object.keys(actions).length)
       throw new Error(`Staff cannot see ${collection}, so remove its actions or internal: true.`);
     checkGroups(fields, collection, indexes);
     for (const rule of unique) {
