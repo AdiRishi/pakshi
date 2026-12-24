@@ -30,6 +30,7 @@ const tax = { mode: "inclusive", rates: { standard: 2000 } } as const
 
 const modules = {
 	...existingModules,
+	customers: customers(),
 	access: access(),
 	checkout: checkout({ offers, tax }),
 }
