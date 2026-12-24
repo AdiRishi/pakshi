@@ -114,9 +114,15 @@ export type CommitResult =
   | { readonly status: "exists"; readonly operation: number; readonly record: StoredRecord }
   | { readonly status: "invalid"; readonly operation: number; readonly errors: Problems }
   | {
-      /** `referenced` means other records still point at the one to delete. */
-      readonly status: "missing" | "conflict" | "unmet" | "referenced";
+      readonly status: "missing" | "conflict" | "unmet";
       readonly operation: number;
+    }
+  | {
+      /** Other records still point at the one to delete. */
+      readonly status: "referenced";
+      readonly operation: number;
+      /** A collection with such a record. */
+      readonly by: string;
     }
   | {
       readonly status: "duplicate";

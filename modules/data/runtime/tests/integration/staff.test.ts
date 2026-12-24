@@ -220,3 +220,35 @@ it("shows staff the message when the site's action throws", async () => {
     }),
   ).toEqual({ status: "refused", message: "The calendar is offline." });
 });
+
+it("deletes the version staff saw, unless another record still refers to it", async () => {
+  const { staff, invoke, save } = await open({
+    members: { fields: { name: { type: "text", required: true } } },
+    visits: { fields: { member: { type: "reference", collection: "members" } } },
+  });
+  const read = await save({
+    type: "create",
+    collection: "members",
+    id: "asha",
+    values: { name: "Asha" },
+  });
+  const edited = await save({
+    type: "update",
+    collection: "members",
+    id: "asha",
+    changes: { name: "Asha Rao" },
+  });
+  await save({ type: "create", collection: "visits", id: "first", values: { member: "asha" } });
+  const remove = (version = "") => staff("delete", { collection: "members", id: "asha", version });
+
+  expect(await remove(read?.version)).toEqual({ status: "conflict", operation: 0 });
+  expect(await remove(edited?.version)).toEqual({
+    status: "referenced",
+    operation: 0,
+    by: "visits",
+  });
+  expect(await invoke("count", { collection: "members" })).toBe(1);
+  await save({ type: "delete", collection: "visits", id: "first" });
+  expect(await remove(edited?.version)).toEqual({ status: "saved", record: null });
+  expect(await remove(edited?.version)).toEqual({ status: "missing", operation: 0 });
+});

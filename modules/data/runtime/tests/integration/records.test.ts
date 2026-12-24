@@ -338,7 +338,7 @@ it("refuses to delete a record that others still point at", async () => {
   const { commit, save, invoke } = await open(classes);
   await save(yoga, book("asha")[1]);
   const remove = { type: "delete", collection: "classes", id: "yoga" } as const;
-  expect(await commit(remove)).toEqual({ status: "referenced", operation: 0 });
+  expect(await commit(remove)).toEqual({ status: "referenced", operation: 0, by: "bookings" });
   await save({ type: "delete", collection: "bookings", id: "booking-asha" }, remove);
   expect(await invoke("count", { collection: "classes" })).toBe(0);
 });

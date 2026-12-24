@@ -62,7 +62,11 @@ test("staff choose a published entry and never overwrite a change they have not 
           day: text({ label: "Day", required: true }),
           leader: reference("leaders", { label: "Leader", required: true }),
           notes: text({ label: "Notes" }),
+          board: text({ label: "Board", readOnly: true, default: "harbour" }),
           history: text({ label: "History", multiline: true, readOnly: true, default: ${JSON.stringify(history)} }),
+        }, unique: [["board"]] }), shifts: collection({ label: "Shifts", fields: {
+          rota: reference("rotas", { label: "Rota", required: true }),
+          place: text({ label: "Place", required: true }),
         } }) },`,
       )
       .replace(
@@ -127,6 +131,92 @@ test("staff choose a published entry and never overwrite a change they have not 
   await rota.getByRole("button", { name: "Announce" }).click();
   await announcing.getByLabel("Message").fill("No walk today");
   await submitOffline(owner, announcing, "Announce");
+
+  const add = owner.getByRole("button", { name: "Add record" });
+  async function fillRota(day: string) {
+    await adding.getByLabel("Day").fill(day);
+    await adding.getByRole("combobox", { name: "Leader, Choose an entry" }).click();
+    await owner.getByRole("option", { name: "Priya Nair" }).click();
+  }
+  await add.click();
+  await fillRota("Sunday");
+  await adding.getByRole("button", { name: "Save" }).click();
+  // The form has no field for what is taken, so the dialog has to say it.
+  await expect(adding.getByRole("alert")).toContainText("Another record already uses these values");
+  await adding.getByRole("button", { name: "Cancel" }).click();
+
+  const data = async (operation: string, input: Readonly<Record<string, Schema.Json>>) =>
+    (await site.staff.post("api/data/" + operation, { data: input })).json();
+  const [kept] = (await data("list", { collection: "rotas" })).items;
+  const places = Array.from({ length: 26 }, (_, index) => `Pier ${index + 1}`);
+  const shifts = await Promise.all(
+    places.map((place) =>
+      data("create", { collection: "shifts", key: place, values: { rota: kept.id, place } }),
+    ),
+  );
+
+  const deleting = owner.getByRole("alertdialog", { name: "Delete Saturday?" });
+  const confirm = deleting.getByRole("button", { name: "Delete permanently" });
+  async function openDelete() {
+    await rota.getByRole("button", { name: "Edit Saturday" }).click();
+    await editing.getByRole("button", { name: "Delete record" }).click();
+  }
+  await openDelete();
+  await changeElsewhere(owner, site.staffURL, "Back on");
+  await confirm.click();
+  await expect(deleting.getByRole("alert")).toContainText("Someone else changed this record");
+  await deleting.getByRole("button", { name: "Cancel" }).click();
+  await openDelete();
+  await confirm.click();
+  await expect(deleting.getByRole("alert")).toContainText(
+    "A record in Shifts still refers to this",
+  );
+
+  // A list stays on screen when the connection drops, and says why it can't go on.
+  await deleting.getByRole("button", { name: "Cancel" }).click();
+  await owner.getByRole("link", { name: "Shifts", exact: true }).click();
+  await expect(owner.getByRole("rowheader")).toHaveCount(25);
+  await owner.context().setOffline(true);
+  const refresh = owner.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/api/data/list"),
+  );
+  await owner.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await refresh;
+  await owner.getByRole("button", { name: "Load more" }).click();
+  await expect(owner.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await expect(owner.getByRole("rowheader")).toHaveCount(25);
+  // A page that was never opened has nothing to show, until the connection is back.
+  await owner.getByRole("link", { name: "Team", exact: true }).click();
+  await expect(owner.getByRole("alert")).toContainText("This didn't load");
+  await owner.context().setOffline(false);
+  await expect(owner.getByRole("list", { name: "Members" })).toBeVisible();
+
+  await Promise.all(
+    shifts.map(({ record: { id, version } }) =>
+      data("delete", { collection: "shifts", id, version }),
+    ),
+  );
+  await owner.getByRole("link", { name: "Rotas", exact: true }).click();
+  await openDelete();
+  await loseReply(owner, "/api/data/delete");
+  await confirm.click();
+  await expect(deleting.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await confirm.click();
+  await expect(deleting).toHaveCount(0);
+  await expect(owner.getByText("Record deleted")).toBeVisible();
+  await expect(owner.getByText("Nothing here yet")).toBeVisible();
+  await expect(add).toBeFocused();
+
+  // The record was saved and then changed, so pressing again must not claim it was just saved.
+  await add.click();
+  await fillRota("Saturday");
+  await loseReply(owner, "/api/data/create");
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await changeElsewhere(owner, site.staffURL, "Moved to noon");
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding.getByRole("alert")).toContainText("already added and has changed since");
+  await adding.getByRole("button", { name: "Cancel" }).click();
 
   const { items } = await (await site.staff.get("content/leaders?locale=en")).json();
   const [{ id, version }] = items;

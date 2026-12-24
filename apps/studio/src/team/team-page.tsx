@@ -36,7 +36,9 @@ export function TeamPage() {
           </Button>
         </header>
         {team.isPending && <Loading rows={3} />}
-        {team.isError && <LoadFailed error={team.error} retry={() => team.refetch()} />}
+        {team.isError && !team.data && (
+          <LoadFailed error={team.error} retry={() => team.refetch()} />
+        )}
         {team.data && (
           <>
             <ul aria-label={t("team.members")} className="divide-line mt-6 divide-y">

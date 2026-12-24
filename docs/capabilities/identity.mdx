@@ -182,7 +182,7 @@ Custom staff clients can call `staff.resetPassword({ email, token, password })` 
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. The Weekend Walks starter uses `data.manage` for coordinators. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further. An editor who can publish a walk may have no authority to confirm bookings. A field marked [`readOnly`](/architecture/data#define-a-collection) can only change through the site's code.
+Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. The Weekend Walks starter uses `data.manage` for coordinators. Deleting a record needs `data.delete` as well. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further. An editor who can publish a walk may have no authority to confirm bookings. A field marked [`readOnly`](/architecture/data#define-a-collection) can only change through the site's code.
 
 ### Custom staff screens and actions
 

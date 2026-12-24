@@ -68,12 +68,17 @@ const StaffUpdate = Schema.Struct({
   version: Schema.String,
   changes: Schema.JsonObject,
 });
+const StaffDelete = Schema.Struct({
+  collection: Schema.String,
+  id: Schema.NonEmptyString,
+  version: Schema.String,
+});
 
 export default defineModule({
   name: "data",
   options: DataOptions,
   migrations,
-  permissions: { manage: { label: "Manage records" } },
+  permissions: { manage: { label: "Manage records" }, delete: { label: "Delete records" } },
   make: Effect.fnUntraced(function* (options) {
     const database = yield* Database;
     const site = yield* Site;
@@ -240,6 +245,18 @@ export default defineModule({
               ))
             );
           }),
+        }),
+        delete: staffOperation({
+          permission: "delete",
+          input: StaffDelete,
+          output: CommitResult,
+          run: ({ collection, id, version }) =>
+            commit(
+              database,
+              tables,
+              [{ type: "delete", collection, id, ifVersion: version }],
+              published,
+            ),
         }),
         action: staffOperation({
           permission: "manage",

@@ -5,7 +5,7 @@ import { CircleCheck, CircleDashed, CircleX, Store, Truck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "../components/button.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchBox } from "../components/search-box.tsx";
 import { Select } from "../components/select.tsx";
@@ -190,18 +190,7 @@ function SalesList({ area, selected, search, query }: ListProps) {
           </ul>
         </section>
       ))}
-      {query.hasNextPage && (
-        <div className="px-4 pt-3 lg:px-5">
-          <Button
-            pending={query.isFetchingNextPage}
-            onClick={() => {
-              query.fetchNextPage().catch(reportError);
-            }}
-          >
-            {t("orders.more")}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={query} label={t("orders.more")} className="px-4 pt-3 lg:px-5" />
     </div>
   );
 }

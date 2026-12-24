@@ -54,7 +54,7 @@ export function useTitles(wanted: readonly (Target & { ids: readonly string[] })
   return useQueries({
     queries,
     combine: (results) => ({
-      pending: results.some(({ isPending }) => isPending),
+      pending: results.some(({ data }) => data === undefined),
       titles: new Map(results.flatMap(({ data = [] }) => data.map(({ id, title }) => [id, title]))),
     }),
   });

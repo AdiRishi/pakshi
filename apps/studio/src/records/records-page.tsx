@@ -8,12 +8,14 @@ import { useTranslation } from "react-i18next";
 
 import { recordCollectionsQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import { Select } from "../components/select.tsx";
 import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useWide } from "../components/use-wide.ts";
 import { fieldLabel } from "../content/entries.ts";
 import { ActionDialog } from "./action-dialog.tsx";
 import { findCollection, type Collections } from "./data.ts";
+import { DeleteDialog } from "./delete-dialog.tsx";
 import { EditDialog } from "./edit-dialog.tsx";
 import { recordsQuery } from "./queries.ts";
 import { RecordCards } from "./record-cards.tsx";
@@ -99,9 +101,10 @@ function Records({ label, collection, collections }: RecordsProps) {
   );
 
   function list() {
-    if (records.isRefetchError || (!items && records.isError))
+    if (!items) {
+      if (!records.isError) return <Loading rows={6} />;
       return <LoadFailed error={records.error} retry={() => records.refetch()} />;
-    if (!items) return <Loading rows={6} />;
+    }
     if (!items.length)
       return view.where ? (
         <Empty title={t("records.noMatch")} />
@@ -153,21 +156,23 @@ function Records({ label, collection, collections }: RecordsProps) {
         />
       </header>
       {list()}
-      {records.hasNextPage && (
-        <div className="px-5 pt-3 lg:px-8">
-          <Button
-            pending={records.isFetchingNextPage}
-            onClick={() => {
-              records.fetchNextPage().catch(reportError);
-            }}
-          >
-            {t("records.more")}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={records} label={t("records.more")} className="px-5 pt-3 lg:px-8" />
       {adding && <EditDialog collection={collection} onClose={() => setAdding(false)} />}
       {opened?.kind === "edit" && (
-        <EditDialog collection={collection} opened={opened} onClose={close} />
+        <EditDialog
+          collection={collection}
+          opened={opened}
+          onClose={close}
+          onDelete={() => setOpened({ ...opened, kind: "delete" })}
+        />
+      )}
+      {opened?.kind === "delete" && (
+        <DeleteDialog
+          collection={collection}
+          collections={collections}
+          opened={opened}
+          onClose={close}
+        />
       )}
       {opened?.kind === "action" && (
         <ActionDialog
