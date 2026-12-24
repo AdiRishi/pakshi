@@ -46,6 +46,21 @@ const refused: readonly [string, Modules, string][] = [
     'The offer "library-monthly" sells a pass. Enable Subscriptions with @pakshi/subscriptions.',
   ],
   [
+    "a recording without Auth or Access",
+    { checkout: selling({ "harbour-audio": recording }) },
+    'The offer "harbour-audio" grants access. Enable Auth with @pakshi/auth and Access with @pakshi/access.',
+  ],
+  [
+    "a recording without Auth",
+    { access, checkout: selling({ "harbour-audio": recording }) },
+    'The offer "harbour-audio" grants access. Enable Auth with @pakshi/auth.',
+  ],
+  [
+    "a pass without Access",
+    { auth, subscriptions, checkout: selling({ "library-monthly": pass }) },
+    'The offer "library-monthly" sells a pass. Enable Access with @pakshi/access.',
+  ],
+  [
     "a map without Orders",
     { checkout: selling({ "printed-map": map }) },
     'The offer "printed-map" is something to collect. Enable Orders with @pakshi/orders.',
