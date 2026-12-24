@@ -87,23 +87,24 @@ The ID can refer to a purchase on a different account. The site receives no info
 
 The club wants each purchase to come with a fresh field journal. Pakshi knows that a payment cleared. Only the club knows what a walker should find in a journal.
 
-The agent defines a private `journals` collection and registers a handler for `checkout.paid`. The handler runs in the site's own code with the recipient saved at checkout. It needs no browser session.
+The agent defines a `journals` [collection](/architecture/data#define-a-collection) and registers a handler for `checkout.paid`. The handler runs in the site's own code with the recipient saved at checkout. It needs no browser session.
 
 ```ts title="Start a journal for the purchased walk"
 on("checkout.paid", async ({ checkout, site }) => {
 	if (!checkout.recipientId) return
 	for (const walk of checkout.resources) {
-		const key = checkout.resources.length === 1 ? checkout.id : checkout.id + ":" + walk
-		const result = await site.data.journals.createIfAbsent(key, {
+		const listener = checkout.recipientId
+		const result = await site.data.journals.createIfAbsent(`${listener}:${walk}`, {
+			listener,
 			walk,
-			visitedStops: "[]",
+			visitedStops: [],
 		})
 		if (result.status !== "saved") throw new Error("Could not start the listening journal.")
 	}
 })
 ```
 
-The player can open as soon as Access grants the recording. Suppose the handler creates the journal but its reply gets lost. By the time Pakshi retries, the walker has checked off two stops. Using the checkout ID and `createIfAbsent` preserves both entries. [Jobs and workflows](/architecture/execution#follow-one-delivery) follows that retry through the two Workers.
+The player can open as soon as Access grants the recording. Suppose the handler creates the journal but its reply gets lost. By the time Pakshi retries, the walker has checked off two stops. `createIfAbsent` finds the journal under the listener and the walk, and preserves both entries. A second purchase of the same walk keeps them too. [Jobs and workflows](/architecture/execution#follow-one-delivery) follows that retry through the two Workers.
 
 ## Offer the whole library
 
