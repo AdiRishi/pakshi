@@ -183,24 +183,16 @@ on("visitor.deleted", async ({ site, visitor }) => {
   const check = (status: string, done: string) => {
     if (status !== done && status !== "missing") throw new Error(`Could not finish: ${status}`)
   }
-  for (;;) {
-    const { items } = await messages.list({ where: { patient: visitor.id } })
-    if (!items.length) break
-    for (const { id } of items) check((await messages.delete(id)).status, "deleted")
+  for await (const { id } of messages.all({ where: { patient: visitor.id } }))
+    check((await messages.delete(id)).status, "deleted")
+  for await (const { id } of appointments.all({ where: { patient: visitor.id } })) {
+    const changes = { name: "Deleted patient", phone: null }
+    check((await appointments.update(id, { changes })).status, "saved")
   }
-  let cursor: string | undefined
-  do {
-    const page = await appointments.list({ where: { patient: visitor.id }, cursor })
-    for (const { id } of page.items) {
-      const changes = { name: "Deleted patient", phone: null }
-      check((await appointments.update(id, { changes })).status, "saved")
-    }
-    cursor = page.nextCursor ?? undefined
-  } while (cursor)
 })
 ```
 
-- **Check every result.** `delete` and `update` don't throw. They return a status, such as `referenced` when another record still points at this one. If the code ignores it, the loop above never ends and the record stays.
+- **Check every result.** `delete` and `update` don't throw. They return a status, such as `referenced` when another record still points at this one. If the code ignores it, the record stays and nobody finds out.
 - **Store the account's ID on every record about a visitor,** and declare an index for it. The handler can't find a record that only holds an address.
 - **Make the code safe to repeat.** The Runtime saves the event with the deletion and [tries a failed handler again](/architecture/execution#rules-for-running-deliveries). It appears under **Activity** if it keeps failing.
 - **Keep what the law requires.** A clinic may have to keep a medical record for years. Then remove only what isn't needed for it.

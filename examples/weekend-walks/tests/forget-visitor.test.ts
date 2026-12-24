@@ -22,21 +22,17 @@ await test("a deleted visitor's journals go, and their bookings stay without an 
   const bookings = [booking("one", "sam"), booking("two", "ida"), booking("three", "sam")];
   const records: Data = {
     journals: {
-      list: async ({ where } = {}) => ({
-        items: journals.filter(({ listener }) => listener === where?.listener).slice(0, 1),
-        nextCursor: null,
-      }),
+      async *all({ where } = {}) {
+        yield* journals.filter(({ listener }) => listener === where?.listener);
+      },
       async delete(id) {
         journals = journals.filter((entry) => entry.id !== id);
         return { status: "deleted" };
       },
     },
     bookings: {
-      async list({ where, cursor } = {}) {
-        const found = bookings.filter(({ requestedBy }) => requestedBy === where?.requestedBy);
-        const at = Number(cursor ?? 0);
-        const more = at + 1 < found.length;
-        return { items: found.slice(at, at + 1), nextCursor: more ? String(at + 1) : null };
+      async *all({ where } = {}) {
+        yield* bookings.filter(({ requestedBy }) => requestedBy === where?.requestedBy);
       },
       async update(id, { changes }) {
         const found = bookings.find((entry) => entry.id === id);
@@ -57,27 +53,25 @@ await test("a deleted visitor's journals go, and their bookings stay without an 
   );
 });
 
-await test("a record that cannot be removed fails the job instead of repeating it forever", async () => {
-  let calls = 0;
+await test("a record that cannot be removed fails the job, and one that is gone does not", async () => {
   const records: Data = {
     journals: {
-      list: async () => ({ items: [journal("harbour", "sam")], nextCursor: null }),
-      async delete() {
-        if (++calls > 5) throw new Error("Still asking");
-        return { status: "referenced" };
+      async *all() {
+        yield journal("harbour", "sam");
       },
+      delete: async () => ({ status: "referenced" }),
     },
     bookings: {
-      list: async () => ({ items: [booking("one", "sam")], nextCursor: null }),
+      async *all() {
+        yield booking("one", "sam");
+      },
       update: async () => ({ status: "missing" }),
     },
   };
   await assert.rejects(forgetVisitor(records, "sam"), /harbour.*referenced/u);
-  assert.equal(calls, 1);
-  const { journals: _, ...rest } = records;
   const gone: Data = {
-    ...rest,
-    journals: { ...records.journals, list: async () => ({ items: [], nextCursor: null }) },
+    ...records,
+    journals: { ...records.journals, delete: async () => ({ status: "missing" }) },
   };
   await forgetVisitor(gone, "sam");
 });
