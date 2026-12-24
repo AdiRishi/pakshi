@@ -27,12 +27,13 @@ const report = z.object({
   webhook: status,
 });
 
-function deliveries(table: "email_deliveries" | "forms_webhook_deliveries" | null) {
-  if (!table) return { pending: "NULL", failed: "NULL", status: "'unknown'" };
+function deliveries(installed: 0 | 1, channel: "notification" | "webhook") {
+  if (!installed) return { pending: "NULL", failed: "NULL", status: "'unknown'" };
+  const where = `FROM forms_deliveries WHERE channel='${channel}'`;
   return {
-    pending: `(SELECT count(*) FROM ${table} WHERE status='pending')`,
-    failed: `(SELECT count(*) FROM ${table} WHERE status='failed')`,
-    status: `coalesce((SELECT status FROM ${table} WHERE receipt=input.ref), 'unknown')`,
+    pending: `(SELECT count(*) ${where} AND status='pending')`,
+    failed: `(SELECT count(*) ${where} AND status='failed')`,
+    status: `coalesce((SELECT status ${where} AND receipt=input.ref), 'unknown')`,
   };
 }
 
@@ -50,8 +51,7 @@ export async function inspectDeployment(options: Inspection) {
     z.object({
       submissions: present,
       tombstones: present,
-      email: present,
-      webhook: present,
+      deliveries: present,
       payments: present,
       access: present,
       reports: present,
@@ -59,15 +59,14 @@ export async function inspectDeployment(options: Inspection) {
     `SELECT
        count(*) FILTER (WHERE name='forms_submissions') AS submissions,
        count(*) FILTER (WHERE name='forms_tombstones') AS tombstones,
-       count(*) FILTER (WHERE name='email_deliveries') AS email,
-       count(*) FILTER (WHERE name='forms_webhook_deliveries') AS webhook,
+       count(*) FILTER (WHERE name='forms_deliveries') AS deliveries,
        count(*) FILTER (WHERE name='payments_checkouts') AS payments,
        count(*) FILTER (WHERE name IN ('customers', 'access_purchases', 'access_memberships')) = 3 AS access,
        count(*) FILTER (WHERE name='access_reports') AS reports
      FROM sqlite_schema WHERE type='table'`,
   );
-  const email = deliveries(tables.email ? "email_deliveries" : null);
-  const webhooks = deliveries(tables.webhook ? "forms_webhook_deliveries" : null);
+  const email = deliveries(tables.deliveries, "notification");
+  const webhooks = deliveries(tables.deliveries, "webhook");
   const accepted = tables.submissions
     ? "(SELECT 'accepted' FROM forms_submissions WHERE receipt=input.ref)"
     : "NULL";

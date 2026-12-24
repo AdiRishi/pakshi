@@ -59,7 +59,21 @@ try {
     .split(/\n(?=\S)/u)
     .filter((error) => error.trim() && !error.includes("/node_modules/drizzle-orm/"));
   if (errors.length) throw new Error(errors.join("\n"));
-  execFileSync(process.execPath, ["index.ts"], { cwd, stdio: "inherit" });
+  // Only a Worker has this module. A Runtime package may read its bindings from it.
+  await writeFile(
+    join(cwd, "workers.mjs"),
+    `import { registerHooks } from "node:module";
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === "cloudflare:workers"
+      ? { url: "data:text/javascript,export const env = {}", shortCircuit: true }
+      : next(specifier, context),
+});`,
+  );
+  execFileSync(process.execPath, ["--import", "./workers.mjs", "index.ts"], {
+    cwd,
+    stdio: "inherit",
+  });
   for (const command of Object.keys(pkg.bin ?? {})) {
     execFileSync(join(cwd, "node_modules", ".bin", command), ["--help"], { cwd, stdio: "inherit" });
   }

@@ -24,17 +24,22 @@ import { openDatabase } from "./database.ts";
 import {
   findStaffOperation,
   invokeSite,
+  jobGaveUp,
   receiveWebhook,
   requestSite,
   runJob,
-  type FoundOperation,
 } from "./dispatch.ts";
+import type { Bucket } from "./host.ts";
 import { loadModules, prepareModules, type LoadedModules, type ModuleEntry } from "./modules.ts";
 
 export interface ReleaseOptions {
   readonly db: D1Database;
   readonly queue: JobQueue;
   readonly environment: Environment["Service"];
+  readonly files: Bucket;
+  readonly limiter: RateLimit;
+  /** The operator's settings, by their full names. */
+  readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
   readonly modules: readonly ModuleEntry[];
 }
@@ -43,7 +48,7 @@ type Visit = Omit<Arrival, "credentials" | "staff">;
 
 const decodeSchedules = Schema.decodeUnknownEffect(SiteOptions.fields.schedules);
 
-const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules) {
+const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules, preview: boolean) {
   const owned: OwnedSchedule[] = [];
   for (const [module, { handlers }] of modules) {
     const declared = (handlers.schedules ?? []).map(({ name, cron, timezone }) => ({
@@ -57,23 +62,34 @@ const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules) {
           new InvalidRelease({ message: `Invalid schedules in ${module}. ${message}` }),
       ),
     );
-    owned.push(...schedules.map((schedule) => ({ module, ...schedule })));
+    const inPreviews = new Set(
+      handlers.schedules?.flatMap(({ name, runInPreviews }) => (runInPreviews ? [name] : [])),
+    );
+    for (const schedule of schedules)
+      owned.push({ module, ...schedule, automatic: !preview || inPreviews.has(schedule.name) });
   }
   return owned;
 });
 
 /** Builds everything one release can do. The result holds no request data and can be reused. */
 export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions) {
-  const { db, queue, environment, site } = options;
+  const { db, queue, environment, files, limiter, secrets, site } = options;
   const database = openDatabase(db);
   const jobs = makeJobs({
     database,
     queue,
     environment: environment.id,
     schedules: () => schedules,
-    automatic: !environment.preview,
   });
-  const core = coreServices({ database, jobs, environment, site });
+  const core = coreServices({
+    database,
+    jobs,
+    environment,
+    files,
+    limiter,
+    secrets,
+    site,
+  });
   const entry = (module: RuntimeModule, settings: JsonObject = {}): ModuleEntry => ({
     module,
     options: settings,
@@ -90,7 +106,14 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     ],
     core,
   );
-  const schedules = yield* ownedSchedules(modules);
+  const schedules = yield* ownedSchedules(modules, environment.preview);
+  const deliver = (job: QueuedJob, visit: Visit) =>
+    jobs.deliver(
+      job,
+      (message, attempt) =>
+        arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
+      (message, failure) => arrive(jobGaveUp(modules, message, failure), database, services, visit),
+    );
 
   return {
     permissions: [...modules.values()].flatMap(({ module }) =>
@@ -123,17 +146,19 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     webhook: (request: Request, visit: Visit): Effect.Effect<Response, Error> =>
       arrive(receiveWebhook(modules, request), database, services, visit),
     findStaffOperation: (path: string) => findStaffOperation(modules, path),
-    runStaffOperation: (
-      { run }: FoundOperation,
-      input: Json,
+    runStaff: <A>(
+      effect: Effect.Effect<A, Error, InvocationServices>,
       visit: Visit & { readonly staff: StaffMember },
-    ): Effect.Effect<Json, Error> => arrive(run(input), database, services, visit),
+    ): Effect.Effect<A, Error> => arrive(effect, database, services, visit),
     /** Keeps a job until a release is live to run it. */
     hold: jobs.hold,
     /** `false` asks the queue to try again. */
-    deliver: (job: QueuedJob, visit: Visit) =>
-      jobs.deliver(job, (message, attempt) =>
-        arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
+    deliver,
+    /** For a queue that has lost its messages. Staff can then run each job again. */
+    abandonRetries: (visit: Visit) =>
+      Effect.flatMap(
+        jobs.retrying,
+        Effect.forEach((job) => deliver(job, visit), { discard: true }),
       ),
   };
 });

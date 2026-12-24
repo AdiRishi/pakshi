@@ -10,6 +10,7 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
     }
   }
 }
@@ -34,6 +35,9 @@ export async function open(
     openRelease({
       db: env.DB,
       queue: { send: unused, sendBatch: unused },
+      files: env.FILES,
+      limiter: { limit: unused },
+      secrets: {},
       environment: {
         id: "clinic",
         siteOrigin: "https://clinic.example",
@@ -56,9 +60,9 @@ export async function open(
   };
   const staff = async <Result>(operation: string, input: Json) => {
     const found = release.findStaffOperation("/api/data/" + operation);
-    if (!found) throw new Error("Unknown staff operation.");
+    if (!found?.run) throw new Error("Unknown staff operation.");
     const result = await Effect.runPromise(
-      release.runStaffOperation(found, input, {
+      release.runStaff(found.run(input), {
         ...visit,
         staff: { id: "priya", email: "priya@clinic.example", owner: false },
       }),

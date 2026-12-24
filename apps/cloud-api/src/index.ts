@@ -11,7 +11,7 @@ import {
   setDomain,
 } from "@repo/domains";
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
-import { mediaUploadType, requestGrants } from "@repo/permissions";
+import { isModuleOperation, mediaUploadType, requestGrants } from "@repo/permissions";
 import { dispatchSite } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
 import {
@@ -121,6 +121,18 @@ function workflowPublisher(env: Bindings, target: Project): WorkflowPublisher {
   };
 }
 
+/**
+ * What a module may see of a raw request. The Runtime also rejects its own credential on a
+ * request that names a browser's origin, and this Worker has already checked that.
+ */
+function moduleHeaders(request: Request) {
+  const headers = new Headers(request.headers);
+  for (const name of request.headers.keys())
+    if (/^(?:cookie|authorization|origin|sec-fetch-.*|x-pakshi-.*)$/u.test(name))
+      headers.delete(name);
+  return headers;
+}
+
 async function proxyStaff(
   request: Request,
   env: Bindings,
@@ -136,7 +148,8 @@ async function proxyStaff(
   const url = new URL("https://staff");
   url.pathname = pathname;
   url.search = search;
-  const headers = staffHeaders(env, target);
+  const headers = isModuleOperation(request) ? moduleHeaders(request) : new Headers();
+  for (const [name, value] of staffHeaders(env, target)) headers.set(name, value);
   if (session) {
     const grants = requestGrants(request, session.permissions);
     if (!grants.length) return forbidden();
@@ -190,8 +203,9 @@ async function readSiteAccess(env: Bindings, target: Project) {
 
 const staffOperatorGrants = [
   "jobs.read",
-  "inbox.read",
-  "inbox.manage",
+  "email.test",
+  "forms.inbox.read",
+  "forms.inbox.manage",
   "forms.edit",
   "forms.publish",
   "content.edit",
@@ -201,7 +215,7 @@ const staffOperatorGrants = [
 const ownerOperatorGrants = [
   "jobs.manage",
   ...staffOperatorGrants,
-  "inbox.delete",
+  "forms.inbox.delete",
   "workflows.manage",
 ];
 
@@ -281,9 +295,6 @@ async function staff(
     if (role !== "owner" && role !== "staff") return forbidden();
     if (path === "/test-auth-inbox") {
       if (role !== "owner" || method !== "GET") return forbidden();
-      return proxyStaff(scoped, env, target);
-    }
-    if (path === "/test-inbox" && (method === "GET" || method === "PUT")) {
       return proxyStaff(scoped, env, target);
     }
     return proxyStaff(scoped, env, target, {

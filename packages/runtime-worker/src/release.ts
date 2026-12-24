@@ -5,6 +5,7 @@ import type { Json } from "@repo/protocol";
 import { openRelease, type JobQueue, type Release } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { announcePaid, builtinModules, type BuiltinBindings } from "./builtin.ts";
@@ -13,7 +14,9 @@ import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends BuiltinBindings, WorkflowBindings {
   readonly CONFIG: RuntimeConfig;
+  readonly FILES: R2Bucket;
   readonly JOBS: JobQueue;
+  readonly LIMITER: RateLimit;
   readonly RUN_ID: string;
   /** Set by the host for a preview environment. */
   readonly PREVIEW?: boolean;
@@ -33,6 +36,15 @@ export interface OpenRelease {
   readonly release: Release;
 }
 
+/** The host passes on each setting of a module as a binding of the same name. */
+function moduleSecrets(env: Bindings) {
+  return Object.fromEntries(
+    Object.entries(env).flatMap(([name, value]) =>
+      name.startsWith("PAKSHI_") && Predicate.isString(value) ? [[name, value]] : [],
+    ),
+  );
+}
+
 const installed = new Map<string, RuntimeModule>();
 
 /** Called by the assembled Runtime for each module the operator selected. */
@@ -41,7 +53,7 @@ export function install(module: RuntimeModule) {
   installed.set(module.name, module);
 }
 
-function isLocal(env: Bindings) {
+export function isLocal(env: Bindings) {
   return env.STAFF_PROJECT === "local" && !env.STAFF_ORIGIN;
 }
 
@@ -68,6 +80,9 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
     openRelease({
       db: env.DB,
       queue: env.JOBS,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      secrets: moduleSecrets(env),
       environment: {
         id: env.RUN_ID,
         siteOrigin: env.SITE_ORIGIN ?? "",

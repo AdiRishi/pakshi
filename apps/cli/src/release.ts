@@ -10,16 +10,13 @@ import { version } from "../package.json";
 import { owner, studioAccess } from "./studio.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
-export const catalogue = process.env.PAKSHI_CATALOGUE;
-const webhook = {
-  destination: process.env.PAKSHI_WEBHOOK_DESTINATION,
-  url: process.env.PAKSHI_WEBHOOK_URL,
-  secret: process.env.PAKSHI_WEBHOOK_SECRET,
-};
-delete process.env.PAKSHI_CATALOGUE;
-delete process.env.PAKSHI_WEBHOOK_DESTINATION;
-delete process.env.PAKSHI_WEBHOOK_URL;
-delete process.env.PAKSHI_WEBHOOK_SECRET;
+const settings: Record<string, string> = {};
+for (const [name, value] of Object.entries(process.env))
+  if (value && name.startsWith("PAKSHI_") && !name.startsWith("PAKSHI_CLOUD_")) {
+    settings[name] = value;
+    delete process.env[name];
+  }
+export const catalogue = settings.PAKSHI_CATALOGUE;
 
 async function compile() {
   execFileSync("pnpm", ["exec", "cf", "build"], { stdio: "inherit" });
@@ -59,11 +56,6 @@ interface Publication {
 
 async function runtimeOptions({ accountId, name, simulateEmail }: Omit<Publication, "owner">) {
   const runtimeSource = await readFile(new URL("./runtime.mjs", import.meta.url), "utf8");
-  const {
-    PAKSHI_EMAIL_FROM: from,
-    PAKSHI_EMAIL_TO: to,
-    PAKSHI_EMAIL_DESTINATION: destination,
-  } = process.env;
   return {
     accountId,
     name,
@@ -71,9 +63,8 @@ async function runtimeOptions({ accountId, name, simulateEmail }: Omit<Publicati
     runtimeMajor: Number.parseInt(version, 10),
     catalogue,
     mode: simulateEmail ? ("simulated" as const) : ("production" as const),
-    ...(!simulateEmail && from && to && destination && { email: { from, to, destination } }),
-    authEmailFrom: process.env.PAKSHI_AUTH_EMAIL_FROM,
-    webhook: simulateEmail ? undefined : webhook,
+    authEmailFrom: settings.PAKSHI_AUTH_EMAIL_FROM,
+    settings,
   };
 }
 

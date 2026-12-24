@@ -52,7 +52,7 @@ const waiver: Question = {
   maxBytes: 2 * 1024 * 1024,
 };
 
-const form: Omit<FormSummary, "id" | "revision" | "notification"> = {
+const form: Omit<FormSummary, "id" | "revision" | "notification" | "webhook"> = {
   controls: ["text", "email", "integer", "number", "choice", "multiChoice", "checkbox", "file"],
   required: { email: "email", places: "integer" },
   features: ["steps", "conditions"],

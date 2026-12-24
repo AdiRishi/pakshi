@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import {
   answers,
+  callStaff,
   fillEnquiry,
   openEnquiry,
   publishQuestions,
@@ -36,24 +37,19 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await fillEnquiry(page, site);
   await send(page);
   const receipt = await readReceipt(page);
-  const submission = new URL(`submissions/${encodeURIComponent(receipt)}`, staffURL);
-  expect((await page.request.get(submission.href)).status()).toBe(401);
-  const fromSite = await owner.request.get(submission.href, {
-    headers: { Origin: new URL(site).origin },
-  });
-  expect(fromSite.status()).toBe(403);
+  const read = (reader: Page, from: string) =>
+    reader.request.post(new URL("api/forms/open", staffURL).href, {
+      data: { receipt },
+      headers: { Origin: new URL(from).origin },
+    });
+  expect((await read(page, staffURL)).status()).toBe(401);
+  expect((await read(owner, site)).status()).toBe(403);
+  expect((await read(owner, staffURL)).status()).toBe(200);
 
   const enquiry = owner
     .getByRole("region", { name: "Requests" })
     .getByRole("link", { name: answers.email });
   const reference = owner.getByRole("article").getByText(receipt, { exact: true });
-  // A managed Studio upgrade can precede the project's first Runtime with file questions.
-  const detail = await openEnquiry(run.staff, receipt);
-  await owner.route(
-    submission.href,
-    (route) => route.fulfill({ json: { ...detail, attachments: undefined } }),
-    { times: 1 },
-  );
   await owner.reload();
   await enquiry.click();
   await expect(reference).toBeVisible();
@@ -78,11 +74,32 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await owner.getByRole("button", { name: "Alex" }).click();
   await owner.getByRole("menuitem", { name: "Sign out" }).click();
   await owner.getByLabel("Email").fill(email);
-  expect((await owner.request.get(submission.href)).status()).toBe(401);
+  expect((await read(owner, staffURL)).status()).toBe(401);
   await owner.getByLabel("Password", { exact: true }).fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
   await enquiry.click();
   await expect(reference).toBeVisible();
+});
+
+test("a request says why its email has not arrived while the site keeps trying", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await callStaff(run.staff, "email/setTestInbox", { available: false });
+  await fillEnquiry(page, run.site);
+  await send(page);
+  const receipt = await readReceipt(page);
+  await expect
+    .poll(() => openEnquiry(run.staff, receipt))
+    .toMatchObject({ notification: { status: "pending", error: expect.any(String) } });
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: answers.email }).click();
+  const enquiry = owner.getByRole("article");
+  await expect(enquiry.getByText("Not sent yet. Pakshi keeps trying.")).toBeVisible();
+  await expect(enquiry.getByText("The test inbox is unavailable.")).toBeVisible();
 });
 
 test("an owner can export a request and erase it without a visitor retry restoring it", async ({
@@ -134,6 +151,37 @@ test("an owner can export a request and erase it without a visitor retry restori
   await expect(owner.getByText("No requests yet")).toBeVisible();
 });
 
+test("a shorter period cannot replace one that a colleague chose while staff were confirming", async ({
+  weekendWalks,
+  browser,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("button", { name: "Keep requests" }).click();
+  await owner.getByRole("combobox", { name: "Keep requests" }).selectOption({ label: "30 days" });
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  const confirm = owner.getByRole("button", { name: "Save and delete" });
+  await expect(confirm).toBeVisible();
+
+  const form = "group-enquiry";
+  await callStaff(run.staff, "forms/setRetention", { form, days: 365, previous: null });
+  // Studio reads the period again when staff come back to its tab after ten seconds.
+  await owner.clock.setSystemTime(Date.now() + 11_000);
+  const [refetched] = await Promise.all([
+    owner.waitForResponse("**/api/forms/retention", { timeout: 10_000 }),
+    owner.evaluate("window.dispatchEvent(new Event('visibilitychange'))"),
+  ]);
+  expect(await refetched.json()).toEqual({ days: 365 });
+
+  await confirm.click();
+  await expect(
+    owner.getByText("Someone changed the retention period", { exact: false }),
+  ).toBeVisible();
+  expect(await callStaff(run.staff, "forms/retention", { form })).toEqual({ days: 365 });
+  await expect(owner.getByRole("combobox", { name: "Keep requests" })).toHaveValue("year");
+});
+
 test("only staff can download the original photo attached to a guest enquiry", async ({
   weekendWalks,
   browser,
@@ -163,12 +211,9 @@ test("only staff can download the original photo attached to a guest enquiry", a
   const receipt = await readReceipt(page);
   const uploadId = attempt.answers.meetingPoint;
   expect(uploadId).toMatch(/\S/u);
-  for (const path of ["inbox", "submissions"]) {
-    const response = await authenticatedResponse(run.staff.get(path));
-    const list = await response.text();
-    expect(list).toContain(receipt);
-    expect(list).not.toContain(uploadId);
-  }
+  const requests = JSON.stringify(await callStaff(run.staff, "forms/inbox", {}));
+  expect(requests).toContain(receipt);
+  expect(requests).not.toContain(uploadId);
 
   await owner.reload();
   await owner

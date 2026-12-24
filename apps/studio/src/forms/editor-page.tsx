@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { api, can, formsQuery } from "../api.ts";
+import { api, can, formsQuery, found } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { LeaveGuard } from "../components/leave-guard.tsx";
@@ -44,7 +44,7 @@ export function FormEditorPage() {
   const forms = useQuery(formsQuery);
   const draft = useQuery({
     queryKey: ["draft", id],
-    queryFn: () => api.draft(id),
+    queryFn: async () => found(await api.forms("draft", { form: id })),
     // The editor owns the draft once it loads. A refetch must never replace unsaved edits.
     staleTime: Infinity,
     gcTime: 0,

@@ -60,6 +60,10 @@ function localSource(db: Database): BackupSource {
       assert.ok(dump);
       return { bookmark: "before-payment", sql: new Blob([dump.join("\n")]).stream() };
     },
+    listFiles: async () => [],
+    async readFile() {
+      assert.fail("A checkout backup has no files.");
+    },
     async readObject() {
       assert.fail("A checkout backup has no objects.");
     },

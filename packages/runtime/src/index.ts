@@ -1,5 +1,6 @@
 export type { Json, JsonObject } from "@repo/protocol";
 export { Database, DatabaseError, type Statement, type Statements } from "./database.js";
+export { FileError, Files } from "./files.js";
 export {
   Caller,
   Invocation,
@@ -12,13 +13,16 @@ export {
   defineJob,
   handleJob,
   JobError,
+  JobRefused,
   Jobs,
   type Delivery,
   type Job,
+  type JobFailure,
   type JobHandler,
   type Schedule,
   type ScheduledRun,
 } from "./jobs.js";
+export { Limiter } from "./limiter.js";
 export {
   defineModule,
   InvalidRelease,
@@ -31,7 +35,11 @@ export {
   InvalidInput,
   operation,
   staffOperation,
+  staffRequest,
   type Operation,
+  type RequestHandler,
   type StaffOperation,
+  type StaffRequest,
 } from "./operation.js";
+export { Secrets } from "./secrets.js";
 export { Environment, Site, SiteError } from "./site.js";

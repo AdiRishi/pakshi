@@ -19,14 +19,16 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/email-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
-    "@effect/vitest": "catalog:",
-    "@repo/delivery": "workspace:*",
+    "@repo/email-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/test-inbox": "workspace:*",
+    "@repo/protocol": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",

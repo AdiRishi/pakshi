@@ -110,8 +110,10 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       ?.split(/;\s*/u)
       .find((entry) => entry.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
+    const address = request.headers.get("CF-Connecting-IP") ?? undefined;
     const site = createClient(config, env.PAKSHI, {
       guest,
+      address,
       cookie: request.headers.get("Cookie") ?? undefined,
     });
     if (url.pathname.startsWith("/api/audio/")) return recording(request, site.access);

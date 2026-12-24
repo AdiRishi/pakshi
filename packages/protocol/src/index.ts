@@ -1,12 +1,16 @@
+export { settingPrefix } from "./settings.ts";
+
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
 export interface JsonObject {
   readonly [key: string]: Json;
 }
 
-/** What the visitor's browser sent. The Runtime verifies it. */
+/** Who the visitor is. The Runtime verifies the cookie and the guest credential. */
 export interface Credentials {
   readonly cookie?: string | undefined;
   readonly guest?: string | undefined;
+  /** The `CF-Connecting-IP` header. Modules use it to limit abuse. */
+  readonly address?: string | undefined;
 }
 
 export interface ModuleCall {

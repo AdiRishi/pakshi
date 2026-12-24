@@ -3,9 +3,10 @@ import {
   type CoreServices,
   type ModuleHandlers,
   type RuntimeModule,
+  tablePrefix,
 } from "@pakshi/runtime";
 import { MigrationError, prepareMigrations } from "@repo/migrations";
-import type { JsonObject } from "@repo/protocol";
+import { settingPrefix, type JsonObject } from "@repo/protocol";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
@@ -39,6 +40,12 @@ export const planModules = Effect.fnUntraced(function* (entries: readonly Module
   for (const entry of entries) {
     const { name, provides } = entry.module;
     if (byName.has(name)) return yield* invalid(`Add the ${name} module only once.`);
+    const prefix = tablePrefix(name);
+    const other = [...byName.keys()].find((known) => tablePrefix(known) === prefix);
+    if (other)
+      return yield* invalid(
+        `The ${other} and ${name} modules would share the ${prefix} tables and the ${settingPrefix(name)} settings. Remove one of them.`,
+      );
     byName.set(name, entry);
     for (const service of provides) providers.set(service, entry);
   }
@@ -96,6 +103,36 @@ export const loadModules = Effect.fnUntraced(function* (
   return { modules: loaded, services: provided };
 });
 
+/** For a backup, which reads them from the exported database because it runs no module code. */
+const fileQueries = Effect.fnUntraced(function* (d1: D1Database, modules: LoadedModules) {
+  const changes = [
+    d1.prepare(`CREATE TABLE IF NOT EXISTS runtime_files (
+      module TEXT PRIMARY KEY, query TEXT NOT NULL
+    ) STRICT`),
+  ];
+  for (const { module } of modules.values()) {
+    const { name, requiredFiles: query } = module;
+    if (query === null) {
+      changes.push(d1.prepare("DELETE FROM runtime_files WHERE module = ?").bind(name));
+      continue;
+    }
+    yield* Effect.tryPromise({
+      try: () => d1.prepare(`SELECT * FROM (${query}) LIMIT 0`).all(),
+      catch: (error) =>
+        invalid(`The requiredFiles query of ${name} does not work. ${String(error)}`),
+    });
+    changes.push(
+      d1
+        .prepare(
+          `INSERT INTO runtime_files VALUES (?, ?)
+            ON CONFLICT (module) DO UPDATE SET query = excluded.query`,
+        )
+        .bind(name, query),
+    );
+  }
+  return changes;
+});
+
 /** Installs migrations, checks every module against the stored data, then applies its changes. */
 export const prepareModules = Effect.fnUntraced(function* (
   d1: D1Database,
@@ -122,5 +159,7 @@ export const prepareModules = Effect.fnUntraced(function* (
   const changes: Effect.Effect<void, Error>[] = [];
   for (const { handlers } of modules.values())
     if (handlers.prepare) changes.push(yield* handlers.prepare(release));
+  const queries = yield* fileQueries(d1, modules);
   for (const change of changes) yield* change;
+  yield* Effect.promise(() => d1.batch(queries));
 });

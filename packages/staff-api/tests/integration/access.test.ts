@@ -1,5 +1,5 @@
 import { makeCommerce } from "@pakshi/commerce-runtime";
-import type { Permission, StaffPayment } from "@pakshi/staff";
+import type { StaffPayment } from "@pakshi/staff";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { paidOrder, placeOrder } from "../order.ts";
 import { operator, staff, standalone, studio } from "../studio.ts";
 
-function member(...grants: Permission[]) {
+function member(...grants: string[]) {
   return {
     ...operator,
     "X-Pakshi-Staff": "member",
@@ -30,9 +30,9 @@ async function shop() {
   return { services: { commerce, orders, payments }, checkoutId };
 }
 
-it("keeps shop data and refund authority away from inbox and team managers", async () => {
+it("keeps shop data and refund authority away from other members and team managers", async () => {
   const { services, checkoutId } = await shop();
-  const api = await studio(services, ["inbox.read", "team.manage"]);
+  const api = await studio(services, ["notes.read", "team.manage"]);
   await expect(api.commerce.overview()).rejects.toMatchObject({ status: 403 });
   await expect(api.orders.list()).rejects.toMatchObject({ status: 403 });
   await expect(api.payments.list()).rejects.toMatchObject({ status: 403 });
@@ -83,7 +83,7 @@ it("requires verified member grants at the managed Runtime and keeps order detai
     { ...reader, "X-Pakshi-Staff": "operator" },
     { ...reader, "X-Pakshi-Staff": "operator:admin" },
     { ...reader, "X-Pakshi-Permissions": '["orders.read","orders.read"]' },
-    { ...member("inbox.read"), "X-Pakshi-Owner": "1" },
+    { ...member("notes.read"), "X-Pakshi-Owner": "1" },
     member("payments.refund"),
     member("commerce.manage"),
   ]) {

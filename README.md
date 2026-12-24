@@ -96,19 +96,18 @@ Open `/fr/private-walks`. Ask for a call, enter a number, then go back and untic
 Set `staff` and `headerFile` from the launcher's JSON output. Make the local email provider unavailable, then submit another enquiry through the site.
 
 ```sh
-curl --fail --header "@$headerFile" --json '{"available":false}' -X PUT "${staff%/}/test-inbox"
+curl --fail --header "@$headerFile" --json '{"available":false}' "${staff%/}/api/email/setTestInbox"
 ```
 
-Set `receipt` to the new reference. The submission stays readable while delivery retries. Once the notification status is `failed`, restore the provider and retry the delivery.
+Set `receipt` to the new reference. The submission stays readable while the notification waits for its next attempt, and its status shows the reason. Read it, then restore the provider.
 
 ```sh
-curl --fail --header "@$headerFile" "${staff%/}/submissions/$receipt"
-curl --fail --header "@$headerFile" --json '{"available":true}' -X PUT "${staff%/}/test-inbox"
-curl --fail --header "@$headerFile" -X POST "${staff%/}/submissions/$receipt/retry"
-curl --fail --header "@$headerFile" "${staff%/}/test-inbox"
+curl --fail --header "@$headerFile" --json "{\"receipt\":\"$receipt\"}" "${staff%/}/api/forms/open"
+curl --fail --header "@$headerFile" --json '{"available":true}' "${staff%/}/api/email/setTestInbox"
+curl --fail --header "@$headerFile" --json 'null' "${staff%/}/api/email/testInbox"
 ```
 
-The next delivery pass adds the notification to the test inbox. No email leaves the machine.
+The first retry comes after 20 seconds, and each later wait is twice as long. The notification then reaches the test inbox. No email leaves the machine.
 
 ## Deploy to your own Cloudflare account
 
@@ -138,7 +137,7 @@ The upgrade keeps the live Site Worker and existing sessions. If the command sto
 
 Retry an interrupted release with the same build ID. If activation stays unresolved, run `pnpm exec pakshi reconcile --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"` and follow the [recovery steps](docs/operations/releases.mdx#recover-a-standalone-activation). An old version can still be live while Cloudflare processes the request.
 
-The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM`, `PAKSHI_EMAIL_TO`, and `PAKSHI_EMAIL_DESTINATION` on the publisher before the first deployment. Omit `--simulate-email`. The destination must match the form's `notify` value. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
+The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM` and `PAKSHI_FORMS_DUTY_EMAIL` on the publisher before the first deployment. The last one is the address for the form's `notify: "duty"`. Omit `--simulate-email`. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 
 ## Verify the packaged site
 

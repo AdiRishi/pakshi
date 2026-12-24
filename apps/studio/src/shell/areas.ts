@@ -39,7 +39,7 @@ export interface Area {
 }
 
 const areas: readonly Area[] = [
-  { to: "/inbox", label: "inbox", icon: Inbox, module: "forms", any: ["inbox.read"] },
+  { to: "/inbox", label: "inbox", icon: Inbox, module: "forms", any: ["forms.inbox.read"] },
   {
     to: "/orders",
     label: "orders",

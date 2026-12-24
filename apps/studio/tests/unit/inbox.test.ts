@@ -29,6 +29,7 @@ it("keeps a past text answer readable when a question now accepts numbers", () =
       read: false,
       archived: false,
       notification: null,
+      webhook: null,
       answers: { email: "guide@example.com", places: "four adults" },
     },
     {
@@ -37,6 +38,7 @@ it("keeps a past text answer readable when a question now accepts numbers", () =
       controls: ["integer", "text"],
       required: {},
       notification: null,
+      webhook: null,
       questions: [{ id: "places", label: "Places", control: "integer" }],
     },
     "en",
@@ -53,6 +55,7 @@ it("shows choices in the words the visitor read and leaves out bare ticks", () =
     read: false,
     archived: false,
     notification: null,
+    webhook: null,
     locale: "fr",
     answers: {
       email: "guide@example.com",
@@ -68,6 +71,7 @@ it("shows choices in the words the visitor read and leaves out bare ticks", () =
     required: {},
     locales: ["en", "fr"],
     notification: null,
+    webhook: null,
     questions: [
       { id: "email", label: "Email", control: "email" },
       { id: "dog", label: "Bringing a dog", control: "checkbox" },

@@ -259,11 +259,11 @@ it("requires both a project role and live environment grants before passing a st
       "PUT",
     );
   await grant(1, "staff");
-  expect((await send(base + "inbox", other.headers)).status).toBe(401);
+  expect((await send(base + "commerce", other.headers)).status).toBe(401);
   const invitation = await send(
     base + "invitations",
     headers,
-    JSON.stringify({ email: editor, permissions: ["inbox.read", "booking.manage"] }),
+    JSON.stringify({ email: editor, permissions: ["commerce.manage", "booking.manage"] }),
   );
   const pending = await invitation.json<{ token: string }>();
   const editorSession = await send(
@@ -274,9 +274,9 @@ it("requires both a project role and live environment grants before passing a st
   const { id } = await editorSession.json<{ id: string }>();
   const cli = await login(other.headers, organization, ["staff"]);
   for (const actor of [cli, other.headers]) {
-    expect(await (await send(base + "inbox", actor)).json()).toEqual({
+    expect(await (await send(base + "commerce", actor)).json()).toEqual({
       id,
-      permissions: '["inbox.read"]',
+      permissions: '["commerce.manage"]',
       cookie: null,
     });
   }
@@ -287,15 +287,15 @@ it("requires both a project role and live environment grants before passing a st
   await send(
     base + "team/" + id,
     headers,
-    JSON.stringify({ permissions: ["inbox.read", "inbox.manage"] }),
+    JSON.stringify({ permissions: ["commerce.manage", "payments.refund"] }),
     "PUT",
   );
-  expect((await send(base + "inbox/item", cli, "{}", "PATCH")).status).toBe(403);
-  expect((await send(base + "inbox/item", other.headers, "{}", "PATCH")).status).toBe(200);
+  expect((await send(base + "payments/list", cli, "{}")).status).toBe(403);
+  expect((await send(base + "payments/list", other.headers, "{}")).status).toBe(200);
   await grant(2, "publisher");
-  expect((await send(base + "inbox", other.headers)).status).toBe(403);
-  expect((await send(base + "inbox", cli)).status).toBe(403);
-  expect((await send(base + "inbox", owner)).status).toBe(200);
+  expect((await send(base + "commerce", other.headers)).status).toBe(403);
+  expect((await send(base + "commerce", cli)).status).toBe(403);
+  expect((await send(base + "content", owner)).status).toBe(200);
 });
 
 it("keeps organization membership management separate from project administration", async () => {
@@ -349,7 +349,7 @@ it("uses an existing Studio account and revokes its CLI sessions when the passwo
   const [personal] = await result.json<{ organization: string; personal: boolean }[]>();
   assert(personal?.personal);
   const cli = await login(headers, personal.organization, ["projects.create"], null);
-  expect((await send(base + "inbox", headers)).status).toBe(200);
+  expect((await send(base + "commerce", headers)).status).toBe(200);
   const recovery = await send(base + "password-resets", host, JSON.stringify({ email: admin }));
   const reset = await recovery.json<{ token: string }>();
   const changed = await send(

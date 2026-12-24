@@ -7,7 +7,7 @@ import type { Module, RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 import { build, type Plugin } from "esbuild";
 
-import { checkRuntime } from "./simulated.js";
+import { checkRuntime, type Providers } from "./simulated.js";
 export { initializeRuntime, simulatedWorker } from "./simulated.js";
 
 const readCatalogue = Schema.decodeUnknownSync(
@@ -113,9 +113,10 @@ ${imports.join("\n")}`,
 export async function deploymentRuntime(
   source: string,
   config: RuntimeConfig,
+  providers: Providers,
   from: ModuleSource = {},
 ) {
   const bundle = await assembleRuntime(source, config, from);
-  if (config.modules) await checkRuntime(bundle, config);
+  if (config.modules) await checkRuntime(bundle, config, providers);
   return bundle;
 }

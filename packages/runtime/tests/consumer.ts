@@ -4,9 +4,12 @@ import {
   defineModule,
   Environment,
   handleJob,
+  Files,
   Jobs,
   operation,
+  Secrets,
   staffOperation,
+  staffRequest,
 } from "@pakshi/runtime";
 import { Context, Effect, Layer, Schema } from "effect";
 
@@ -51,6 +54,42 @@ export const walks = defineModule({
         },
         jobs: [handleJob(Remind, ({ payload }) => Effect.log(payload.day.getTime()))],
       };
+    }),
+});
+
+export const maps = defineModule({
+  name: "maps",
+  options: Schema.Struct({}),
+  permissions: { read: { label: "See maps" }, draw: { label: "Draw maps" } },
+  make: () =>
+    Effect.gen(function* () {
+      const files = yield* Files;
+      const key: string = yield* (yield* Secrets).get("KEY", Schema.NonEmptyString, "the map key");
+      return {
+        staffHttp: {
+          sheet: staffRequest({
+            permission: ["read", "draw"],
+            run: () =>
+              Effect.map(files.get(key), (file) => new Response(file && "Sheet", { status: 200 })),
+          }),
+        },
+      };
+    }),
+});
+
+defineModule({
+  name: "wrong-request",
+  options: Schema.Struct({}),
+  permissions: { read: { label: "See maps" } },
+  make: () =>
+    // @ts-expect-error A raw request only uses the module's own permissions, too.
+    Effect.succeed({
+      staffHttp: {
+        sheet: staffRequest({
+          permission: ["read", "draw"],
+          run: () => Effect.succeed(new Response()),
+        }),
+      },
     }),
 });
 

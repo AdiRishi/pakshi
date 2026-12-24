@@ -34,6 +34,8 @@ function upload() {
 async function start() {
   const runtime = new Runtime(createExecutionContext(), {
     DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
     JOBS: memoryQueue().queue,
     MEDIA: env.MEDIA,
     CONFIG: { media },
@@ -62,7 +64,7 @@ it("allows content editors to read private images but reserves changes for the m
   const asset = await uploadResult.json<MediaAsset>();
   const path = "/" + asset.id;
   expect((await runtime.fetch(new Request(origin + "/media" + path + "/small"))).status).toBe(401);
-  expect((await staff("inbox.read", path + "/original")).status).toBe(403);
+  expect((await staff("orders.read", path + "/original")).status).toBe(403);
   const thumbnail = await staff("content.edit", path + "/small");
   expect(thumbnail.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await thumbnail.bytes()).toEqual(png);

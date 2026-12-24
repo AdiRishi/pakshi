@@ -18,15 +18,13 @@ interface ExportProps {
 export function ExportRequests({ forms, filters }: ExportProps) {
   const { t } = useTranslation();
   const [choosing, setChoosing] = useState(false);
-  const exportable = forms.filter(({ operations }) => operations?.includes("export"));
   const form = filters.form ?? (forms.length === 1 ? forms[0]?.id : undefined);
   const label = t("inbox.export.title");
 
   if (form !== undefined) {
-    if (!exportable.some(({ id }) => id === form)) return null;
     return (
       <a
-        href={api.exportUrl({ ...filters, form })}
+        href={api.moduleUrl("forms", "export", { ...filters, form })}
         download
         aria-label={label}
         title={label}
@@ -36,7 +34,7 @@ export function ExportRequests({ forms, filters }: ExportProps) {
       </a>
     );
   }
-  const [first] = exportable;
+  const [first] = forms;
   if (!first) return null;
   return (
     <>
@@ -46,7 +44,7 @@ export function ExportRequests({ forms, filters }: ExportProps) {
       {choosing && (
         <ExportDialog
           filters={filters}
-          forms={exportable}
+          forms={forms}
           initial={first.id}
           onClose={() => setChoosing(false)}
         />
@@ -90,7 +88,7 @@ function ExportDialog({ forms, filters, initial, onClose }: ExportDialogProps) {
       <DialogActions>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <a
-          href={api.exportUrl({ ...filters, form })}
+          href={api.moduleUrl("forms", "export", { ...filters, form })}
           download
           onClick={onClose}
           className={buttonClass({ variant: "primary" })}

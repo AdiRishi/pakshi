@@ -1,17 +1,28 @@
-import { Database, defineJob, defineModule, Jobs, operation, type Json } from "@pakshi/runtime";
+import {
+  Database,
+  defineJob,
+  defineModule,
+  handleJob,
+  JobRefused,
+  Jobs,
+  operation,
+  type Json,
+} from "@pakshi/runtime";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { openRelease, type JobQueue } from "../../src/index.ts";
+import { consumeJobs, openRelease, type JobMessage, type JobQueue } from "../../src/index.ts";
 import { openKitchen } from "../worker.ts";
 
 declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
       JOBS: JobQueue;
     }
   }
@@ -19,9 +30,12 @@ declare global {
 
 afterEach(() => vi.useRealTimers());
 
-const bindings = (queue: JobQueue = env.JOBS) => ({ DB: env.DB, JOBS: queue });
+const bindings = (queue: JobQueue = env.JOBS) => ({ ...env, JOBS: queue });
 
-async function ready({ queue, ...settings }: { queue?: JobQueue; preview?: boolean } = {}) {
+async function ready({
+  queue,
+  ...settings
+}: { queue?: JobQueue; preview?: boolean; closesInPreviews?: boolean } = {}) {
   const release = await openKitchen(bindings(queue), settings);
   await Effect.runPromise(release.prepare({ hides: false }));
   await Effect.runPromise(release.tick());
@@ -29,7 +43,12 @@ async function ready({ queue, ...settings }: { queue?: JobQueue; preview?: boole
 }
 type Kitchen = Awaited<ReturnType<typeof ready>>;
 
-async function call(kitchen: Kitchen, operation: "order" | "ping", order: string, failures = 0) {
+async function call(
+  kitchen: Kitchen,
+  operation: "order" | "ping" | "weigh",
+  order: string,
+  failures = 0,
+) {
   const context = createExecutionContext();
   await Effect.runPromise(
     kitchen.invoke(
@@ -42,9 +61,9 @@ async function call(kitchen: Kitchen, operation: "order" | "ping", order: string
 
 async function staff(kitchen: Kitchen, operation: string, input: Json = {}) {
   const found = kitchen.findStaffOperation("/api/jobs/" + operation);
-  if (!found) throw new Error("Unknown operation.");
+  if (!found?.run) throw new Error("Unknown operation.");
   return Effect.runPromise(
-    kitchen.runStaffOperation(found, input, {
+    kitchen.runStaff(found.run(input), {
       waitUntil: () => {},
       callSite: null,
       staff: { id: "chef", email: null, owner: true },
@@ -66,6 +85,40 @@ it("delivers a saved job through the queue once its order is committed", async (
   );
   expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
   expect(await staff(kitchen, "list")).toMatchObject({ failures: [] });
+});
+
+it("waits twice as long before each retry, and leaves dead letters to their own queue", async () => {
+  const requested = async (queue: string, attempts: number) => {
+    let delay: number | undefined;
+    const body = {
+      environment: "kitchen",
+      id: "1",
+      module: "kitchen",
+      name: "tidy",
+      payload: null,
+    };
+    const batch: MessageBatch<JobMessage> = {
+      queue,
+      messages: [
+        {
+          id: "1",
+          timestamp: new Date(),
+          body,
+          attempts,
+          ack() {},
+          retry: (options) => void (delay = options?.delaySeconds),
+        },
+      ],
+      metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+      ackAll() {},
+      retryAll() {},
+    };
+    await consumeJobs(batch, async () => false);
+    return delay;
+  };
+  const delays = await Promise.all([1, 2, 3, 10].map((attempt) => requested("jobs", attempt)));
+  expect(delays).toEqual([20, 40, 80, 10_240]);
+  expect(await requested("jobs-dead", 1)).toBeUndefined();
 });
 
 it("retries a failure under the same ID and forgets it after success", async () => {
@@ -106,6 +159,47 @@ it("keeps a dead letter with its last error until staff run it again", async () 
   );
   expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
     { jobs: 1 },
+  ]);
+});
+
+it("tells the module why the queue gave up, and lets it run the same job again", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "weigh", "flour", 1);
+  const notes = [1, 2, 3].map((attempt) => ({ attempt, note: "flour" }));
+  const gaveUp = { attempt: 0, note: "flour: Cannot weigh flour." };
+  await vi.waitFor(async () => expect(await attempts()).toEqual([...notes, gaveUp]), 5000);
+
+  const [{ id } = { id: "" }] = await rows("SELECT id FROM jobs_failures");
+  await env.DB.prepare(
+    "UPDATE jobs_failures SET payload = json_set(payload, '$.failures', 0)",
+  ).run();
+  const again = (module: string) =>
+    Effect.runPromise(
+      kitchen.invoke(
+        { module, operation: "again", input: String(id) },
+        { waitUntil: () => {}, callSite: null },
+      ),
+    );
+  expect(await again("kitchen")).toBe(true);
+  await vi.waitFor(async () => expect(await attempts()).toHaveLength(5), 5000);
+  expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
+    { jobs: 1 },
+  ]);
+  await vi.waitFor(async () => expect(await rows("SELECT * FROM jobs_failures")).toEqual([]));
+  expect(await again("kitchen")).toBe(false);
+});
+
+it("does not repeat a job that its module refused", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "weigh", "air", -1);
+  await vi.waitFor(async () =>
+    expect(await staff(kitchen, "list")).toMatchObject({
+      failures: [{ name: "weigh", status: "failed", attempts: 1, error: "Cannot weigh air." }],
+    }),
+  );
+  expect(await attempts()).toEqual([
+    { attempt: 1, note: "air" },
+    { attempt: 0, note: "air: Cannot weigh air." },
   ]);
 });
 
@@ -193,6 +287,18 @@ it("keeps previews quiet until someone runs a schedule by hand", async () => {
   expect(await rows("SELECT DISTINCT job FROM kitchen_attempts")).toEqual([{ job: id }]);
 });
 
+it("runs a schedule by the clock in a preview when its module asks for it", async () => {
+  const kitchen = await ready({ preview: true, closesInPreviews: true });
+  await dueAt("2026-07-01T21:00:00.000Z");
+  await Effect.runPromise(kitchen.tick());
+  await vi.waitFor(async () =>
+    expect(await attempts()).toMatchObject([{ note: "2026-07-01T21:00:00.000Z on time" }]),
+  );
+  expect(await staff(kitchen, "list")).toMatchObject({
+    schedules: [{ name: "close", nextAt: expect.any(String), lastAt: "2026-07-01T21:00:00.000Z" }],
+  });
+});
+
 const past = "2026-07-01T21:00:00.000Z";
 
 it("starts a new schedule at its next time, never at one before it existed", async () => {
@@ -277,6 +383,9 @@ it("keeps jobs with the same key apart, whichever module or job they belong to",
   const release = await Effect.runPromise(
     openRelease({
       db: env.DB,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      secrets: {},
       queue: { send: offline, sendBatch: offline },
       environment: { id: "walks", siteOrigin: "", mode: "live", preview: false, release: null },
       site: { handlers: [], schedules: [] },
@@ -304,3 +413,100 @@ it("keeps jobs with the same key apart, whichever module or job they belong to",
     { module: "kiosk", name: "receipt" },
   ]);
 });
+
+it.each(["failed", "retrying"])(
+  "keeps the newest payload when a job with a key is saved again while it is %s",
+  async (status) => {
+    let broken = true;
+    const received: string[] = [];
+    const Total = defineJob("total", Schema.String);
+    const till = defineModule({
+      name: "till",
+      options: Schema.Struct({}),
+      make: Effect.fnUntraced(function* () {
+        const { batch } = yield* Database;
+        const jobs = yield* Jobs;
+        return {
+          site: {
+            close: operation(
+              Schema.String,
+              Schema.Null,
+              Effect.fnUntraced(function* (total) {
+                yield* batch([yield* jobs.save(Total, total, "monday")]);
+                return null;
+              }),
+            ),
+          },
+          jobs: [
+            handleJob(Total, ({ payload }) => {
+              const message = "The bank is closed.";
+              if (broken)
+                return Effect.fail(
+                  status === "failed" ? new JobRefused({ message }) : new Error(message),
+                );
+              return Effect.sync(() => void received.push(payload));
+            }),
+          ],
+        };
+      }),
+    });
+    const queued: JobMessage[] = [];
+    const release = await Effect.runPromise(
+      openRelease({
+        db: env.DB,
+        files: env.FILES,
+        limiter: env.LIMITER,
+        secrets: {},
+        queue: {
+          send: async (body) => void queued.push(body),
+          sendBatch: async (messages) => void queued.push(...messages.map(({ body }) => body)),
+        },
+        environment: { id: "shop", siteOrigin: "", mode: "live", preview: false, release: null },
+        site: { handlers: [], schedules: [] },
+        modules: [{ module: till, options: {} }],
+      }),
+    );
+    await Effect.runPromise(release.prepare({ hides: false }));
+    const close = async (total: string) => {
+      const work: Promise<unknown>[] = [];
+      const visit = { waitUntil: (task: Promise<unknown>) => void work.push(task), callSite: null };
+      await Effect.runPromise(
+        release.invoke({ module: "till", operation: "close", input: total }, visit),
+      );
+      await Promise.all(work);
+    };
+    const deliver = (messages: JobMessage[], attempts = 1, dead = false) =>
+      Promise.all(
+        messages.map((body) =>
+          Effect.runPromise(
+            release.deliver({ body, attempts, dead }, { waitUntil: () => {}, callSite: null }),
+          ),
+        ),
+      );
+    await close("10");
+    const earlier = queued.splice(0);
+    await deliver(earlier);
+    await close("12");
+    await deliver(queued.splice(0));
+    if (status === "retrying") {
+      await deliver(earlier, 2);
+      await deliver(earlier, 1, true);
+    }
+    const failures = await rows("SELECT id, status, payload FROM jobs_failures");
+    expect(failures).toMatchObject([{ status: "failed", payload: '"12"' }]);
+
+    broken = false;
+    const found = release.findStaffOperation("/api/jobs/retry");
+    if (!found?.run) throw new Error("Unknown operation.");
+    await Effect.runPromise(
+      release.runStaff(found.run({ id: String(failures[0]?.id) }), {
+        waitUntil: () => {},
+        callSite: null,
+        staff: { id: "chef", email: null, owner: true },
+      }),
+    );
+    await deliver(queued);
+    expect(received).toEqual(["12"]);
+    expect(await rows("SELECT * FROM jobs_failures")).toEqual([]);
+  },
+);

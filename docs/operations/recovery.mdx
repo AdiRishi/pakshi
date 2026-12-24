@@ -27,9 +27,9 @@ Check `receipt.submission` first.
 | `erased` | Forms accepted the request and later deleted its answers and delivery records. |
 | `unknown` | The database has no record of this receipt. |
 
-Check `receipt.delivery` for email and `receipt.webhook` for the webhook. Either can be `pending`, `failed` or `sent`, even if the current build no longer sends that notification. A failure leaves the request in the Inbox. A status of `sent` means the provider or receiver accepted the message. In simulation, delivery stays local. A status of `unknown` means the database has no delivery record for that channel.
+Check `receipt.delivery` for email and `receipt.webhook` for the webhook. Either can be `pending`, `failed` or `sent`, even if the current build no longer sends that notification. A failure leaves the request in the Inbox. A status of `sent` means the provider or receiver accepted the message. In simulation, delivery stays local. A status of `unknown` means the database has no record of a message on that channel.
 
-The report identifies the current build and Runtime. It counts retained requests, pending and failed emails and webhooks, publications due and incomplete uploads at least 24 hours old. A missing delivery table gives `null` counts. An empty queue gives zero. The report omits answers, guest identifiers, retry fingerprints, destinations and provider error messages.
+The report identifies the current build and Runtime. It counts retained requests, pending and failed emails and webhooks, publications due and incomplete uploads at least 24 hours old. A site without Forms gives `null` counts. An empty queue gives zero. The report omits answers, guest identifiers, retry fingerprints, destinations and provider error messages.
 
 ## Explain a problem before changing anything
 
@@ -95,7 +95,11 @@ pnpm exec pakshi backup "$ARCHIVE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name 
 pnpm --filter @repo/managed operator "$STATE" backup walks "$ARCHIVE"
 ```
 
-The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the originals and responsive files for ready images, including archived ones. For forms with file questions, the archive includes attachments claimed by a submission. It excludes unclaimed uploads, even if they are still valid. An incomplete export leaves no finished archive.
+The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the originals and responsive files for ready images, including archived ones. It also copies the private files of every module in the release. An upload that no request has claimed yet is included with its row, and the live site deletes both after about an hour. An incomplete export leaves no finished archive.
+
+The archive can also contain the file of a request that was just deleted. Forms deletes the file seconds after the request, or later if the bucket is unavailable. A backup in between still copies it. To be sure that a deleted file is not in a backup, compare the `forms` folder with the `id` column of `forms_uploads` where `receipt` is set.
+
+The site stays live during a backup. A file that it deletes in the meantime is left out. In the report, `files` counts the private files of each module. `missing` names the files that the modules' records need but the bucket did not have. The command still saves the archive, lists those files on standard error and exits with code 2. A backup that failed exits with code 1. A missing file can belong to a request that staff deleted during the backup. Check that request on the live site, then run the backup again.
 
 Treat the archive as private customer data. It includes form answers, content revisions and source code. Keep an encrypted copy in separate storage. Keep the host credentials, deployment state and staff access records separately. The archive excludes staff sessions, guest credentials and preview grants.
 
@@ -105,9 +109,9 @@ Use the site CLI to restore an archive from either host. Use a trusted archive. 
 pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"
 ```
 
-Compare the returned build ID, bookmark, table counts and media counts with the backup report. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. The command runs no site code. It keeps delivery and schedule records in separate evidence tables so inspecting them cannot send mail or publish a draft.
+Compare the returned build ID, bookmark, table counts, file counts and `missing` with the backup report. Restoring an incomplete archive also exits with code 2. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. Each module's files are in a folder with its name, and the rest of the key is URL-encoded, as in `forms/<upload ID>`. A key too long for a file name is replaced with its SHA-256 hash. The command runs no site code. It renames the tables of scheduled publications and paid events, so they start with `evidence_`. Other tables keep their names, including `forms_deliveries` and saved jobs. Never point a live Runtime at the restored database, because it would send that work again.
 
-For Forms, format 3 includes retention periods and the records used to recognise retries after deletion. Protect the environment's form replay secret separately from the archive. Before resuming writes after a recovery, reconcile deletions that happened after the backup. Otherwise a restore could bring back erased answers or files.
+For Forms, the archive includes retention periods and the records used to recognise retries after deletion. Before resuming writes after a recovery, reconcile deletions that happened after the backup. Otherwise a restore could bring back erased answers or files.
 
 For Records and Content, format 4 includes the field definitions in `collection_fields`, including hidden fields. Format 5 adds the collection revisions and the standalone release history. It also keeps data for entire collections hidden by a rollback. For example, a backup of the earlier repair shop can still contain newer workshop bays. Check the table counts for those collections too. You can still back up older installations and restore earlier archive formats.
 

@@ -24,7 +24,8 @@ import {
 } from "@pakshi/staff";
 
 export async function previewChoices(staff: StaffClient, form: FormSummary) {
-  const draft = await staff.draft(form.id);
+  const draft = await staff.forms("draft", { form: form.id });
+  if (!draft) return;
   const answers: Answers = {};
   for (const question of draft.questions) {
     if (question.control !== "multiChoice") continue;
@@ -49,26 +50,28 @@ export const waiver: Question = {
 };
 
 export async function reviewSubmission(staff: StaffClient, receipt: string) {
-  const { questions, answers, locale, attachments } = await staff.open(receipt);
+  const submission = await staff.forms("open", { receipt });
+  if (!submission) return;
+  const { questions, answers, locale, attachments } = submission;
   return questions.map((question) => ({
     label: localizeQuestion(question, locale).label,
     answer: Object.hasOwn(attachments, question.id)
-      ? staff.attachmentUrl(receipt, question.id)
+      ? staff.moduleUrl("forms", "attachment", { receipt, question: question.id })
       : answers[question.id],
   }));
 }
 
 export function exportUnread(staff: StaffClient, form: string, q: string): string {
-  return staff.exportUrl({ form, status: "unread", q });
+  return staff.moduleUrl("forms", "export", { form, status: "unread", q });
 }
 
 export async function updateRetention(staff: StaffClient, form: string, days: RetentionDays) {
-  const current = await staff.retention(form);
-  if (current.days !== days) await staff.setRetention(form, days, current.days);
+  const current = await staff.forms("retention", { form });
+  if (current) await staff.forms("setRetention", { form, days, previous: current.days });
 }
 
-export function deleteSubmission(staff: StaffClient, receipt: string): Promise<void> {
-  return staff.deleteSubmission(receipt);
+export async function deleteSubmission(staff: StaffClient, receipt: string): Promise<boolean> {
+  return (await staff.forms("delete", { receipt })).deleted;
 }
 
 export async function confirmBooking(staff: StaffClient, cursor?: string) {

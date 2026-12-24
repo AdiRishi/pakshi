@@ -81,7 +81,7 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     ["media_assets", "staff_session"],
     ["credentials"],
     ["content_live_616"],
-    ["forms_webhook_deliveries", "test_webhook_deliveries"],
+    ["forms_deliveries", "test_webhook_deliveries"],
     ["orders", "orders_links"],
     ["payments_checkouts", "test_payment_sessions"],
     ["payments_refunds", "test_payment_refunds"],
@@ -175,21 +175,71 @@ await test("missing or partial R2 data fails the backup without exposing the res
   }
 });
 
-await test("attachment reads use only the Forms bucket and an exact UUID path", async () => {
-  const attachment = "forms/261cb5f5-14b0-4f78-ba85-21e204368274";
+await test("the files of a module are listed to the last page of the private bucket", async () => {
+  const pages = [
+    { cursor: null, keys: ["maps/a", "maps/b"], next: "page 2" },
+    { cursor: "page 2", keys: ["maps/c"], next: undefined },
+  ];
   const provider: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
-    assert.equal(request.url, `${account}/r2/buckets/private-forms/objects/${attachment}`);
+    const url = new URL(request.url);
+    assert.equal(url.origin + url.pathname, `${account}/r2/buckets/private-files/objects`);
+    assert.equal(url.searchParams.get("prefix"), "maps/");
     assert.equal(request.headers.get("authorization"), "Bearer operator-token");
-    return new Response("attachment");
+    const page = pages.find(({ cursor }) => cursor === url.searchParams.get("cursor"));
+    assert.ok(page);
+    return Response.json({
+      success: true,
+      result: page.keys.map((key) => ({ key, size: 3, etag: "e" })),
+      result_info: { is_truncated: page.next !== undefined, cursor: page.next },
+    });
   };
-  const source = cloudflareSource({ ...target, formFilesBucketName: "private-forms" }, provider);
-  assert.equal(await new Response(await source.readObject(attachment)).text(), "attachment");
-  for (const key of ["forms/..", attachment + "/original", attachment + "?list"]) {
-    await assert.rejects(source.readObject(key), /Invalid object key/);
+  const source = cloudflareSource({ ...target, filesBucketName: "private-files" }, provider);
+  assert.deepEqual(await source.listFiles("maps/"), [
+    { key: "maps/a", size: 3 },
+    { key: "maps/b", size: 3 },
+    { key: "maps/c", size: 3 },
+  ]);
+  await assert.rejects(cloudflareSource(target, provider).listFiles("maps/"), /valid R2 bucket/);
+});
+
+await test("a listing that is cut short or malformed fails the backup", async () => {
+  for (const response of [
+    { success: true, result: [], result_info: { is_truncated: true } },
+    { success: true, result: [{ key: "other/a", size: 1 }] },
+    { success: false, result: null },
+  ]) {
+    const source = cloudflareSource({ ...target, filesBucketName: "private-files" }, async () =>
+      Response.json(response),
+    );
+    await assert.rejects(source.listFiles("maps/"), { message: "R2 file listing failed." });
   }
-  await assert.rejects(
-    cloudflareSource(target, provider).readObject(attachment),
-    /valid R2 bucket/,
+});
+
+await test("a file's key cannot reach another path of the Cloudflare API", async () => {
+  const requested: string[] = [];
+  const source = cloudflareSource(
+    { ...target, filesBucketName: "private-files" },
+    async (input) => {
+      requested.push(new Request(input).url);
+      return new Response("file");
+    },
   );
+  for (const key of ["maps/../../../workers", "maps/a?b#c"]) {
+    const body = await source.readFile(key);
+    assert.equal(await new Response(body).text(), "file");
+  }
+  assert.deepEqual(requested, [
+    `${account}/r2/buckets/private-files/objects/maps%2F..%2F..%2F..%2Fworkers`,
+    `${account}/r2/buckets/private-files/objects/maps%2Fa%3Fb%23c`,
+  ]);
+});
+
+await test("a private file that is gone reads as nothing, and any other refusal is an error", async () => {
+  const answer = (status: number) =>
+    cloudflareSource({ ...target, filesBucketName: "private-files" }, async () =>
+      Response.json({ success: false }, { status }),
+    ).readFile("maps/a");
+  assert.equal(await answer(404), null);
+  await assert.rejects(answer(403), { message: "R2 file download returned HTTP 403." });
 });

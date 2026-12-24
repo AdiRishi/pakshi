@@ -1,12 +1,9 @@
 import { constants as sqlite, DatabaseSync } from "node:sqlite";
 
-import { hasFormFiles } from "@repo/module-plan";
 import type { ReleaseBuild } from "@repo/release-format";
 import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
-const formTables = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
-const retentionTables = ["forms_retention", "forms_tombstones"];
 const journals = ["migration_backfills"];
 const content = [
   "content_environment",
@@ -17,8 +14,7 @@ const content = [
   "content_links",
 ];
 const media = ["media_assets", "content_media"];
-const deliveries = ["email_deliveries", "forms_webhook_deliveries"];
-const evidence = [...deliveries, "content_schedule", "payments_paid_events"];
+const evidence = ["content_schedule", "payments_paid_events"];
 const payments = ["payments_checkouts", "payments_refunds"];
 
 // Each initializer installs its tables together. A rollback can leave the whole group behind.
@@ -48,33 +44,21 @@ const checkoutModules = [
 ];
 export const checkoutTables = new Set(checkoutModules.flat());
 const allowed = new Set([
-  ...formTables,
-  ...retentionTables,
   ...journals,
   ...content,
   schemaTable,
   ...media,
-  "forms_uploads",
-  ...deliveries,
   ...checkoutTables,
   "site_user",
   "site_two_factor",
 ]);
-
-export function hasFormRetention(tables: readonly string[]) {
-  const present = (name: string) => tables.includes(name);
-  const retention = retentionTables.some(present);
-  if (!formTables.every(present) || (retention && !retentionTables.every(present)))
-    throw new Error("Cannot back up an incomplete Forms schema.");
-  return retention;
-}
 
 /** The Runtime's own releases, pending work and guests. */
 const coreModules = ["runtime", "jobs", "guests", "workflow"];
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
-const unported = new Set(["forms", "email", "media", "content", "payments", "commerce", "orders"]);
+const unported = new Set(["media", "content", "payments", "commerce", "orders"]);
 
 function owner(table: string) {
   return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
@@ -103,16 +87,6 @@ export function backupTables(
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_two_factor");
-  }
-  if (config.forms) {
-    tables.push(...formTables);
-    if (format >= 3) tables.push(...retentionTables);
-  }
-  if (hasFormFiles(config)) tables.push("forms_uploads");
-  if (config.forms?.notify) tables.push("email_deliveries");
-  if (config.forms?.webhook) {
-    if (format < 3) throw new Error("A Forms webhook requires a complete retention schema.");
-    tables.push("forms_webhook_deliveries");
   }
   if (format >= 4 && config.content) tables.push(schemaTable);
   if (config.content) {
@@ -204,13 +178,10 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
-  if (tables.includes("forms_uploads")) {
-    db.exec("DELETE FROM forms_uploads WHERE receipt IS NULL");
-  }
   if (tables.includes("media_assets")) {
     db.exec("DELETE FROM media_assets WHERE status IN ('staging','discarding')");
   }
-  for (const name of [...deliveries, ...payments]) {
+  for (const name of payments) {
     if (tables.includes(name)) db.exec(`UPDATE ${name} SET lease=NULL WHERE lease IS NOT NULL`);
   }
   for (const name of evidence) {
@@ -247,15 +218,6 @@ async function ingest(db: DatabaseSync, stream: ReadableStream<Uint8Array>) {
   if (quote || (pending + decoder.decode()).trim()) throw new Error("Truncated dump");
 }
 
-const attachment = z.object({
-  id: z.uuidv4(),
-  status: z.literal("ready"),
-  receipt: z.string().min(1),
-  size: z
-    .int()
-    .positive()
-    .max(8 * 1024 * 1024),
-});
 const variant = z.strictObject({
   size: z.enum(["small", "large"]),
   type: z.enum(["image/png", "image/jpeg", "image/webp"]),
@@ -293,13 +255,7 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
     const count = db.prepare(`SELECT count(*) AS n FROM "${name}"`).get()?.n;
     counts[name] = z.int().nonnegative().parse(count);
   }
-  const objects = new Map<string, number | null>();
-  if (tables.includes("forms_uploads")) {
-    for (const row of db.prepare("SELECT id, status, receipt, size FROM forms_uploads").iterate()) {
-      const { id, size } = attachment.parse(row);
-      objects.set("forms/" + id, size);
-    }
-  }
+  const media = new Map<string, number | null>();
   if (tables.includes("media_assets")) {
     if (
       db
@@ -318,10 +274,35 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
       if (sizes.join() !== "small" && sizes.join() !== "small,large")
         throw new Error("Invalid media variants.");
       const base = "media/" + id + "/";
-      objects.set(base + "original", bytes);
-      objects.set(base + "small", small_bytes);
-      if (sizes.includes("large")) objects.set(base + "large", null);
+      media.set(base + "original", bytes);
+      media.set(base + "small", small_bytes);
+      if (sizes.includes("large")) media.set(base + "large", null);
     }
   }
-  return { counts, objects };
+  return { counts, media };
+}
+
+/** The keys of the files that these modules' rows need, from the queries the Runtime saved. */
+export function requiredFiles(path: string, modules: readonly string[]) {
+  using db = new DatabaseSync(path, { readOnly: true });
+  db.exec("PRAGMA trusted_schema=OFF");
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='runtime_files'").get()) return [];
+  const saved = z
+    .array(z.object({ module: z.string(), query: z.string() }))
+    .parse(db.prepare("SELECT module, query FROM runtime_files").all());
+  const reads = new Set([
+    sqlite.SQLITE_SELECT,
+    sqlite.SQLITE_READ,
+    sqlite.SQLITE_FUNCTION,
+    sqlite.SQLITE_RECURSIVE,
+  ]);
+  db.setAuthorizer((action) => (reads.has(action) ? sqlite.SQLITE_OK : sqlite.SQLITE_DENY));
+  return saved
+    .filter(({ module }) => modules.includes(module))
+    .flatMap(({ module, query }) =>
+      db
+        .prepare(query)
+        .all()
+        .map((row) => `${module}/${z.string().parse(Object.values(row)[0])}`),
+    );
 }

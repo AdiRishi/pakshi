@@ -83,6 +83,7 @@ const en = {
     conflict: "You already sent this request with different answers. We kept the original.",
     forbidden:
       "We couldn't verify this request. Use the browser you started with and allow cookies.",
+    limited: "Too many requests came from your connection. Wait a minute, then send it again.",
   },
   requestReceived: "Request received",
   requestReceivedHint:
@@ -217,6 +218,8 @@ const fr: Messages = {
       "Vous avez déjà envoyé cette demande avec d'autres réponses. Nous avons conservé la première.",
     forbidden:
       "Nous n'avons pas pu vérifier cette demande. Utilisez le navigateur dans lequel vous l'avez commencée et autorisez les cookies.",
+    limited:
+      "Votre connexion a envoyé trop de demandes. Attendez une minute, puis renvoyez la vôtre.",
   },
   requestReceived: "Demande reçue",
   requestReceivedHint:

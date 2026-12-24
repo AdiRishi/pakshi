@@ -29,7 +29,9 @@ export const groupEnquiry = defineForm({
 
 On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
 
-The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. Keep the Forms configuration unchanged across site releases. Use a fresh environment to try a different contract, including the starter's change from plain text to an email field.
+The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. You can change the Forms configuration with a later release. If staff have published a question that the new release could not show, or one that no longer satisfies `required`, the deployment stops and names it. A rollback stops in the same way. Change the question in Studio and publish the form first.
+
+Studio refuses a change that the live release does not support, such as a new control for a required question. Deploy a release that declares both controls and does not require the question. Publish the form, then deploy the release that requires the new control.
 
 ## Let staff edit the questions
 
@@ -47,7 +49,7 @@ The club wants to know whether a group prefers the morning or afternoon. An orga
 
 The published form is now at revision 2. A visitor who submitted revision 1 sees the same receipt as before. Staff can tell the difference between a question that went unanswered and one that was never asked.
 
-The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control missing from any release still serving visitors.
+The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control that the live release does not declare. An earlier release may still lack that control, so a rollback to it stops and names the question.
 
 These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. Studio and custom editors use the same staff API.
 
@@ -111,7 +113,7 @@ Add a file question in Studio and choose the types and maximum size. For example
 
 Forms accepts still JPEG, PNG and WebP images and unencrypted PDFs. The Runtime checks the filename, byte count and file contents. It rejects PDFs with embedded files or scripts. Treat downloads as untrusted documents. The checks do not scan for malware.
 
-Each question accepts one file up to 8 MiB. A form can have eight file questions with a combined limit of 24 MiB. Optional and conditional questions count toward both limits. Include `file` in the controls before deploying so the host provisions private storage.
+Each question accepts one file up to 8 MiB. A form can have eight file questions with a combined limit of 24 MiB. Optional and conditional questions count toward both limits. Files stay in the environment's private bucket.
 
 Use the visitor's guest credential for both requests. Send the raw file body in the upload request. A custom site can pass the incoming request to its SDK without parsing multipart data.
 
@@ -125,11 +127,11 @@ const result = await site.forms.upload("group-enquiry", {
 }, request)
 ```
 
-For `uploaded`, put `result.id` in `answers.waiver` when submitting. For `changed`, show the new questions before uploading again. A rejected upload returns `invalid`, a missing guest credential returns `forbidden`, and a full staging area returns `limited`.
+For `uploaded`, put `result.id` in `answers.waiver` when submitting. For `changed`, show the new questions before uploading again. A rejected upload returns `invalid`, a missing guest credential returns `forbidden`, and `limited` means that the staging area is full or the visitor has tried too often.
 
 The guest has one hour to submit the file with that question and revision. Keep the same upload ID when retrying a submission after a lost reply. A successful submission claims the file in the same transaction as the receipt. Scheduled cleanup deletes expired, unclaimed uploads. Each guest can stage eight files totalling 24 MiB. Each environment can stage 256 files totalling 256 MiB.
 
-Staff can search the inbox by filename. Open the receipt to download the file. A custom staff client can read `submission.attachments.waiver` for the filename, type and size, and use `staff.attachmentUrl(submission.receipt, "waiver")` for the download. The request needs an authenticated staff session with `inbox.read`.
+Staff can search the inbox by filename. Open the receipt to download the file. A custom staff client can read `submission.attachments.waiver` for the filename, type and size, and use `staff.moduleUrl("forms", "attachment", { receipt, question: "waiver" })` for the download. The request needs an authenticated staff session with `forms.inbox.read`.
 
 ## Show the form and submit it
 
@@ -170,6 +172,8 @@ switch (result.status) {
 		return explainReusedKey()
 	case "forbidden":
 		return showAccessDenied()
+	case "limited":
+		return askToTryLater()
 }
 ```
 
@@ -183,7 +187,7 @@ Two visitors have revision 1 open when the organiser publishes the new question.
 
 Forms compares selections independently of the order in which the visitor ticked them. It preserves the first submission's order, revision and language. Staff can read the labels from that revision, even after the organiser edits or removes a question.
 
-The site creates the idempotency key before the first attempt, and sends the same key with every retry of the same answers. The Runtime also needs to know [who is submitting](/system#how-a-request-identifies-its-caller), so a guest must have their credential before the first attempt.
+The site creates the idempotency key with `crypto.randomUUID()` before the first attempt, and sends the same key with every retry of the same answers. The Runtime also needs to know [who is submitting](/system#how-a-request-identifies-its-caller), so a guest must have their credential before the first attempt.
 
 The Runtime applies the first row that matches.
 
@@ -194,15 +198,29 @@ The Runtime applies the first row that matches.
 | The key has been used by this caller with different answers. | `conflict` | No |
 | The key is new, but the questions have changed since the visitor saw them. | `changed`, with the new questions | No |
 | The key is new, but some answers are not valid. | `invalid`, with an error for each field | No |
+| The key is new, but this visitor has sent too many. | `limited` | No |
 | The key is new, and everything is valid. | `accepted`, with a new receipt | Yes |
 
 **The Runtime must look for an earlier attempt before it checks the revision.** Reversing those checks would return `changed` to the first visitor even though staff already have the submission.
 
 When the result is `changed`, the site should show the new questions and keep any answers that still fit. Submitting again after that is a new attempt and needs a new key.
 
+### Limit spam
+
+Forms accepts about 20 new submissions a minute from one visitor, and as many uploads. It counts with [Cloudflare's rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/), which keeps an approximate count at each Cloudflare location. A retry of a saved submission never counts.
+
+Pass the visitor's IP address to `createClient`, so that clearing cookies doesn't reset the count. Without it, Forms counts each guest credential.
+
+```ts title="src/worker.ts"
+const site = createClient(config, env.PAKSHI, {
+	guest,
+	address: request.headers.get("CF-Connecting-IP") ?? undefined,
+})
+```
+
 ## Save everything together
 
-The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications, the [pending email](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that concurrent requests can never create two submissions. Identical retries by the same caller return the same receipt.
+The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications or a webhook, the [job that sends it](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that concurrent requests can never create two submissions. Identical retries by the same caller return the same receipt.
 
 The same commit must also check that the form revision is still current. If staff publish new questions between the first check and the save, the result has to be `changed`.
 
@@ -223,27 +241,29 @@ Form         Revision 1
 Notification Delivery failed
 ```
 
-Call `await staff.unreadCount()` with `inbox.read` to get the number of unread, unarchived requests across all forms. Studio uses this operation to refresh the Inbox badge every minute. The response contains no answers or attachment details. The count matches `page.unread` even when a search or filter narrows the list.
+Every operation has a typed call on the staff client, such as `await staff.forms("open", { receipt })`. Call `await staff.forms("unread", null)` with `forms.inbox.read` to get the number of unread, unarchived requests across all forms. Studio uses this operation to refresh the Inbox badge every minute. The response contains no answers or attachment details. The count matches `unread` in `staff.forms("inbox", query)` even when a search or filter narrows the list.
 
 The site SDK has no inbox operation. The club builds [booking history](/group-walks#give-groups-a-booking-history) with a separate collection whose records belong to verified users.
 
-If the email provider is down, staff can still read the submission. They can also resend the notification, and doing so must not create a second submission.
+If the email provider is down, staff can still read the submission. The inbox shows whether each email and webhook is waiting, sent or failed, with the reason for the last failure. Staff with `forms.inbox.manage` can send a failed one again. Doing so must not create a second submission.
+
+Notifications need the [Email module](/capabilities/email). `notify: "duty"` names a setting on the host. Set `PAKSHI_FORMS_DUTY_EMAIL` on the publisher to the address that should receive them. A hyphen in the name becomes an underscore. The email contains the receipt and leaves out the answers.
 
 ## Send a signed webhook
 
-Set `webhook: "crm"` alongside `definitions` to send a `form.submitted` event for each accepted request. This is optional and independent of email. Choose the alias before provisioning the environment. Only the host knows the address and signing secret.
+Set `webhook: "crm"` alongside `definitions` to send a `form.submitted` event for each accepted request. This is optional and independent of email. Only the host knows the address and signing secret.
 
-On the production publisher set `PAKSHI_WEBHOOK_DESTINATION` to the alias, `PAKSHI_WEBHOOK_URL` to the receiver's public HTTPS endpoint and `PAKSHI_WEBHOOK_SECRET` to a private `whsec_` key encoding 32 random bytes in Base64. Keep those values out of the site source. Simulation signs and verifies locally without contacting the endpoint.
+The name `crm` is part of both settings. On the production publisher, set `PAKSHI_FORMS_CRM_URL` to the receiver's public HTTPS endpoint and `PAKSHI_FORMS_CRM_SECRET` to a private `whsec_` key encoding 32 random bytes in Base64. Keep those values out of the site source. A missing or malformed value stops the deployment. Simulation signs and verifies locally without contacting the endpoint.
 
-Keep all three settings for later site releases. Both hosts check the endpoint and key even when the alias stays the same. A site release cannot rotate the key or redirect existing deliveries.
+Keep both settings for later site releases. The host stops a release if either has changed since the Runtime was installed. For now, turn on notifications and webhooks before the first deployment, because an installed Runtime cannot take new settings.
 
 Use a [Standard Webhooks](https://www.standardwebhooks.com/) verifier with the original request body and the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Verify the signature and timestamp before accepting the event. The JSON body contains `type`, `timestamp` and `data`. The data includes the form, revision, receipt, submission time, language when present, answers and attachment metadata. Files remain private.
 
-Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. After a failure it schedules retries with delays of one minute, five minutes, 30 minutes, two hours and eight hours. Staff with `inbox.manage` can retry a failed webhook from the request. Each retry uses the original delivery ID.
+Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. After a failure the [queue tries again](/architecture/execution#rules-for-running-deliveries) for almost six hours. After that, staff with `forms.inbox.manage` can send the webhook again from the request. Every attempt keeps the original `webhook-id`.
 
 ## Download requests
 
-In Studio, filter the Inbox and choose **Download requests**. If the results span several forms, choose one. The download includes every matching request, including rows beyond the first page. Staff need `inbox.read`.
+In Studio, filter the Inbox and choose **Download requests**. If the results span several forms, choose one. The download includes every matching request, including rows beyond the first page. Staff need `forms.inbox.read`.
 
 The CSV has one row per submission. The first columns identify the receipt, form, question revision, language, submission time in UTC, and read and archive status. Each question has an `answer.<id>` column, including questions retired in later revisions. Empty cells can mean a visitor skipped the question or never saw it. Look up the original revision for the distinction.
 
@@ -251,13 +271,13 @@ Choice answers use their stored keys. Multiple selections appear as JSON arrays.
 
 ## Delete requests
 
-Archiving a request hides it from the active inbox. To erase its answers, open it and choose **Delete request**, then **Delete permanently**. Staff need `inbox.delete` for deletion and retention. Grant it separately from permission to archive requests.
+Archiving a request hides it from the active inbox. To erase its answers, open it and choose **Delete request**, then **Delete permanently**. Staff need `forms.inbox.delete` for deletion and retention. Grant it separately from permission to archive requests.
 
-By default, the site keeps requests until someone deletes them. In the Inbox, choose **Keep requests** to set a period of 30, 90 or 365 days for one form. The period starts at submission, including for archived requests. Check the effect on older requests before confirming a shorter period. The next scheduled runs remove eligible requests in batches. Changing the setting leaves form drafts untouched.
+By default, the site keeps requests until someone deletes them. In the Inbox, choose **Keep requests** to set a period of 30, 90 or 365 days for one form. The period starts at submission, including for archived requests. Check the effect on older requests before confirming a shorter period. A schedule removes eligible requests every ten minutes. Changing the setting leaves form drafts untouched.
 
-Deletion removes the answers and stops attachment downloads. The scheduled cleanup removes the stored files. Notifications still waiting in the queue are cancelled. A message already in flight can still arrive. Earlier backups, downloads and delivered messages keep their copies.
+Deletion removes the answers and stops attachment downloads. A job deletes the stored files straight away. If the bucket is unavailable, the job tries again, and the scheduled cleanup removes anything left. Notifications and webhooks that are still waiting are cancelled. A message already in flight can still arrive. Earlier backups, downloads and delivered messages keep their copies.
 
-The Runtime keeps the receipt, form ID, original timestamp, guest identifier and fingerprints of the retry key and answers. Retrying the same submission as the same guest returns its original receipt without restoring answers, files or queued notifications. A changed answer still returns `conflict`.
+The Runtime keeps the receipt, form ID, original timestamp, guest identifier and fingerprints of the retry key and answers. The visitor's own key signs the fingerprint of the answers, and the database only holds a hash of that key. Someone who copies the database cannot check a guess at the answers, as long as the site creates unpredictable keys. Retrying the same submission as the same guest returns its original receipt without restoring answers, files or queued notifications. A changed answer still returns `conflict`.
 
 ## Acceptance test
 
@@ -266,7 +286,7 @@ Use the packaged application for this test. A successful HTTP response alone can
 1. Install the packaged CLI and SDK outside the Pakshi repository, create a site, and start both Workers locally with test providers.
 2. Configure notifications, make the test email provider unavailable, and submit as a guest. Drop the reply after the Runtime commits. Retry with the same key and guest credential.
 3. Open the inbox in a separate staff session. There must be exactly one submission, with the original answers and the same reference that the guest received.
-4. Verify that the notification failed. Restore the test provider and retry the notification as staff. Verify that it reaches the test email inbox and the staff inbox still contains one submission.
+4. Verify that the notification is still waiting and shows the reason. Restore the test provider. Verify that the next attempt, within a minute, reaches the test email inbox and the staff inbox still contains one submission.
 5. Try to read that submission through the staff API as the guest. This must fail.
 6. Send the same key from a different browser. This must return no receipt and create no submission.
 7. While another visitor is filling in the form, publish the new time preference question through the staff API. That visitor must be shown the new question before their answers are accepted.

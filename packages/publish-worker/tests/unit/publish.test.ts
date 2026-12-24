@@ -31,21 +31,15 @@ const service = { name: "PAKSHI", type: "service", service: gateway.service, pro
 
 const forms = {
   id: "forms",
-  definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } },
+  runtime: "@pakshi/forms-runtime",
+  options: { definitions: { walk: { controls: ["text"], required: {}, initialQuestions: [] } } },
 } as const;
-
-const withFiles = {
-  ...forms,
-  definitions: {
-    ...forms.definitions,
-    registration: { controls: ["text", "file"], required: {}, initialQuestions: [] },
-  },
-} as const;
+const email = { id: "email", runtime: "@pakshi/email-runtime", options: {} } as const;
 
 function build(chunk: string) {
   const source = (path: string) => ({ path, bytes: Buffer.from("private") });
   return sealBuild({
-    config: { forms },
+    config: { modules: [forms] },
     mainModule: "server.mjs",
     modules: [{ path: "server.mjs", bytes: Buffer.from("export default {}") }],
     assets: [{ path: `assets/walk-${chunk}.js`, bytes: Buffer.from(chunk) }],
@@ -94,6 +88,8 @@ const standaloneRuntime = {
   staffToken: "staff-secret",
   siteAuthSecret: "a".repeat(64),
   mode: "simulated",
+  settings: {},
+  filesBucketName: "walks-files",
   siteOrigin: "https://walks.example.org",
   staffOrigin: "https://studio.example.org",
   config: { auth: { id: "auth" } },
@@ -238,7 +234,6 @@ test("new and upgraded standalone Content installations can load isolated transf
     versionId: installed,
     source: "export default {}",
     project: "walks",
-    forms: false,
     hasContent: true,
   });
   expect(upload).toMatchObject({ bindings: expect.arrayContaining([loader]) });
@@ -249,13 +244,12 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
     { name: "STAFF_SECRET", type: "secret_text" },
     { name: "STAFF_TOKEN", type: "secret_text" },
     { name: "SITE_AUTH_SECRET", type: "secret_text" },
-    { name: "FORM_REPLAY_SECRET", type: "secret_text" },
-    { name: "WEBHOOK_SECRET", type: "secret_text" },
+    { name: "PAKSHI_FORMS_CRM_SECRET", type: "secret_text" },
     { name: "DB", type: "d1", id: "walks" },
     { name: "MEDIA", type: "r2_bucket", bucket_name: "private-photos" },
     { name: "RUN_ID", type: "plain_text", text: "unchanged" },
     { name: "MODE", type: "plain_text", text: "production" },
-    { name: "CONFIG", type: "json", json: { forms } },
+    { name: "CONFIG", type: "json", json: { modules: [forms] } },
     { name: "SITE", type: "service", service: "walks" },
   ];
   let upload: Schema.Json | undefined;
@@ -275,7 +269,6 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
     project: "walks",
     versionId: installed,
     source: "export default {}",
-    forms: true,
     hasContent: false,
   });
   expect(result).toBe(upgraded);
@@ -298,20 +291,6 @@ test("an upgrade inherits the deployed Runtime bindings even after another versi
   });
 });
 
-test("a Forms upgrade needs the installed replay secret", async () => {
-  api(() => success({ id: installed, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] }));
-  await expect(
-    stageRuntimeUpgrade(auth, {
-      name: "walks-runtime",
-      versionId: installed,
-      source: "new",
-      project: "walks",
-      forms: true,
-      hasContent: false,
-    }),
-  ).rejects.toThrow(/Forms replay secret/);
-});
-
 test("an upgrade cannot replace a missing staff secret or inherit from a different version", async () => {
   for (const response of [
     { id: installed, bindings: [{ name: "STAFF_TOKEN", type: "secret_text" }] },
@@ -326,7 +305,6 @@ test("an upgrade cannot replace a missing staff secret or inherit from a differe
         project: "walks",
         versionId: installed,
         source: "new",
-        forms: false,
         hasContent: false,
       }),
     ).rejects.toThrow(/Runtime bindings/);
@@ -439,12 +417,12 @@ test("a managed site uses the publisher's gateway identity and the cached asset 
   });
   await stageSite(auth, {
     ...gateway,
-    build: sealBuild({ ...build("BOypkAGK"), config: { forms: withFiles } }),
+    build: build("BOypkAGK"),
   });
   expect(JSON.parse(metadata)).toMatchObject({ assets: { jwt: "cached" }, bindings: [service] });
 });
 
-test("a private Runtime gets host secrets and can send only to the approved address", async () => {
+test("a production Runtime gets its storage, limiter and mail bindings", async () => {
   let metadata = "";
   api((_request, path, body) => {
     if (path !== "/dispatch/namespaces/live-runtimes/scripts/walks")
@@ -461,30 +439,36 @@ test("a private Runtime gets host secrets and can send only to the approved addr
     source: "export default {}",
     runId: "test",
     staffToken: "staff-secret",
-    formReplaySecret: "f".repeat(64),
     mode: "production",
     siteOrigin: "https://walks.example.org",
-    config: { forms: { ...forms, notify: "staff" }, media: { id: "media" } },
+    settings: {},
+    config: { media: { id: "media" } },
+    filesBucketName: "walks-files",
     mediaBucketName: "walks-photos",
-    email: { from: "bot@example.org", to: "walks@example.org", destination: "staff" },
   });
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
-      { name: "FORM_REPLAY_SECRET", type: "secret_text", text: "f".repeat(64) },
       { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
       { name: "DB", type: "d1", id: "database" },
       { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-photos" },
       { name: "SITE_ORIGIN", type: "plain_text", text: "https://walks.example.org" },
       { name: "PREVIEW", type: "json", json: true },
-      { name: "EMAIL", type: "send_email", destination_address: "walks@example.org" },
+      { name: "FILES", type: "r2_bucket", bucket_name: "walks-files" },
+      {
+        name: "LIMITER",
+        type: "ratelimit",
+        namespace_id: expect.stringMatching(/^[1-9]\d*$/u),
+        simple: { limit: 20, period: 60 },
+      },
+      { name: "EMAIL", type: "send_email" },
     ]),
   });
 });
 
-const webhook = {
-  destination: "dispatch",
-  url: "https://hooks.pakshi.dev/enquiries?key=private",
-  secret: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+const settings = {
+  PAKSHI_EMAIL_FROM: "bot@example.org",
+  PAKSHI_FORMS_CRM_URL: "https://hooks.pakshi.dev/enquiries?key=private",
+  PAKSHI_FORMS_CRM_SECRET: "whsec_private",
 };
 const formsRuntime = {
   name: "walks",
@@ -495,126 +479,42 @@ const formsRuntime = {
   source: "export default {}",
   runId: "test",
   staffToken: "staff-secret",
-  formReplaySecret: "f".repeat(64),
   mode: "production",
   siteOrigin: "https://walks.example.org",
-  config: { forms: { ...forms, webhook: "dispatch" } },
+  filesBucketName: "walks-files",
+  settings: { ...settings, PAKSHI_CLOUD_TOKEN: "operator", PATH: "/usr/bin" },
+  config: { modules: [email, forms] },
 } as const;
 
-test("only a production Runtime with webhooks enabled receives the private endpoint and signing key", async () => {
+test("a Runtime receives only the operator's settings for its own modules, as secrets", async () => {
   let metadata = "";
   api((_request, _path, body) => {
     metadata = readMetadata(body?.get("metadata"));
     return success({ deployment_id: "deployed" });
   });
-  await publishRuntime(auth, { ...formsRuntime, webhook });
+  await publishRuntime(auth, formsRuntime);
   expect(JSON.parse(metadata)).toMatchObject({
-    bindings: expect.arrayContaining([
-      { name: "CONFIG", type: "json", json: formsRuntime.config },
-      { name: "WEBHOOK_DESTINATION", type: "secret_text", text: "dispatch" },
-      { name: "WEBHOOK_URL", type: "secret_text", text: webhook.url },
-      { name: "WEBHOOK_SECRET", type: "secret_text", text: webhook.secret },
-    ]),
+    bindings: expect.arrayContaining(
+      Object.entries(settings).map(([name, text]) => ({ name, type: "secret_text", text })),
+    ),
   });
-  for (const runtime of [
-    { ...formsRuntime, mode: "simulated" as const },
-    { ...formsRuntime, config: { forms } },
-  ]) {
-    await publishRuntime(auth, { ...runtime, webhook });
-    expect(metadata).not.toContain("WEBHOOK_");
-    expect(metadata).not.toContain(webhook.url);
-    expect(metadata).not.toContain(webhook.secret);
-  }
+  expect(metadata).not.toContain("operator");
+  expect(metadata).not.toContain("/usr/bin");
+  await publishRuntime(auth, { ...formsRuntime, config: { modules: [email] } });
+  expect(metadata).toContain(settings.PAKSHI_EMAIL_FROM);
+  expect(metadata).not.toContain("PAKSHI_FORMS_");
+  await publishRuntime(auth, { ...formsRuntime, mode: "simulated" });
+  expect(metadata).not.toContain("PAKSHI_");
+  expect(metadata).not.toContain("send_email");
 });
 
-test("webhook configuration errors name the setting without disclosing host credentials", async () => {
-  api(() => success({}));
-  await expect(publishRuntime(auth, formsRuntime)).rejects.toThrow(/PAKSHI_WEBHOOK_DESTINATION/);
-  for (const url of [
-    "not a url",
-    "http://hooks.pakshi.dev/",
-    "https://name:password@hooks.pakshi.dev/",
-    "https://hooks.pakshi.dev/#",
-    "https://localhost/",
-    "https://metadata.google.internal/",
-    "https://printer.local/",
-    "https://10.0.0.1/",
-    "https://0x7f000001/",
-    "https://[::1]/",
-  ]) {
-    const attempt = publishRuntime(auth, { ...formsRuntime, webhook: { ...webhook, url } });
-    await expect(attempt).rejects.toThrow(/PAKSHI_WEBHOOK_URL/);
-    await expect(attempt).rejects.toMatchObject({ message: expect.not.stringContaining(url) });
-  }
-  for (const secret of [
-    webhook.secret.slice(6),
-    webhook.secret.slice(0, -1),
-    webhook.secret.slice(0, -2) + "9=",
-    "whsec_c2hvcnQ=",
-  ]) {
-    const attempt = publishRuntime(auth, { ...formsRuntime, webhook: { ...webhook, secret } });
-    await expect(attempt).rejects.toThrow(/PAKSHI_WEBHOOK_SECRET/);
-    await expect(attempt).rejects.toMatchObject({ message: expect.not.stringContaining(secret) });
-  }
-});
-
-test("Forms refuses missing, short or shared replay secrets", async () => {
-  const runtime = {
-    name: "walks",
-    namespace: "runtimes",
-    preview: false,
-    databaseId: "database",
-    queueName: "walks-jobs",
-    source: "export default {}",
-    runId: "test",
-    staffToken: "s".repeat(64),
-    siteAuthSecret: "a".repeat(64),
-    mode: "simulated",
-    siteOrigin: "https://walks.example.org",
-    config: { forms, auth: { id: "auth" } },
-  } as const;
-  for (const formReplaySecret of [undefined, "short", runtime.staffToken, runtime.siteAuthSecret]) {
-    await expect(publishRuntime(auth, { ...runtime, formReplaySecret })).rejects.toThrow(
-      /separate replay secret/,
-    );
-  }
-});
-
-test("only file-enabled Runtimes receive a dedicated private attachment bucket", async () => {
-  const runtime = {
-    name: "walks",
-    namespace: "runtimes",
-    preview: false,
-    databaseId: "database",
-    queueName: "walks-jobs",
-    source: "export default {}",
-    runId: "test",
-    staffToken: "staff-secret",
-    formReplaySecret: "f".repeat(64),
-    mode: "simulated",
-    siteOrigin: "https://walks.example.org",
-    config: { forms: withFiles, media: { id: "media" } },
-    mediaBucketName: "walks-images",
-  } as const;
-  let metadata = "";
-  api((_request, _path, body) => {
-    metadata = readMetadata(body?.get("metadata"));
-    return success({ deployment_id: "deployed" });
-  });
-  await expect(publishRuntime(auth, runtime)).rejects.toThrow(/separate private R2/);
+test("published media never shares a bucket with modules' private files", async () => {
+  const runtime = { ...formsRuntime, config: { media: { id: "media" } } } as const;
+  api(() => success({ deployment_id: "deployed" }));
+  await expect(publishRuntime(auth, runtime)).rejects.toThrow(/own private R2 bucket/);
   await expect(
-    publishRuntime(auth, { ...runtime, formFilesBucketName: "walks-images" }),
-  ).rejects.toThrow(/separate private R2/);
-  const storage = { ...runtime, formFilesBucketName: "walks-uploads" };
-  await publishRuntime(auth, storage);
-  expect(JSON.parse(metadata)).toMatchObject({
-    bindings: expect.arrayContaining([
-      { name: "FORM_FILES", type: "r2_bucket", bucket_name: "walks-uploads" },
-      { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-images" },
-    ]),
-  });
-  await publishRuntime(auth, { ...storage, config: { forms } });
-  expect(metadata).not.toContain("r2_bucket");
+    publishRuntime(auth, { ...runtime, mediaBucketName: runtime.filesBucketName }),
+  ).rejects.toThrow(/own private R2 bucket/);
 });
 
 test("Auth restricts the production sender and gives simulated Runtimes no mail binding", async () => {
@@ -629,6 +529,8 @@ test("Auth restricts the production sender and gives simulated Runtimes no mail 
     staffToken: "staff-secret",
     siteAuthSecret: "a".repeat(64),
     config: { auth: { id: "auth" } },
+    filesBucketName: "walks-files",
+    settings: {},
     siteOrigin: "https://walks.example.org",
     authEmailFrom: "login@example.org",
   } as const;
@@ -647,7 +549,6 @@ test("Auth restricts the production sender and gives simulated Runtimes no mail 
   });
   await publishRuntime(auth, { ...runtime, mode: "simulated" });
   expect(metadata).toContain("SITE_AUTH_SECRET");
-  expect(metadata).not.toContain("FORM_REPLAY_SECRET");
   expect(metadata).not.toContain("send_email");
   expect(metadata).not.toContain(runtime.authEmailFrom);
 });
@@ -756,7 +657,7 @@ test("recovery reads the active deployment, even when the same version was deplo
 });
 
 test("an operator cannot back up another project's storage after a Runtime binding changes", async () => {
-  const config = { forms: withFiles, media: { id: "media" } } as const;
+  const config = { modules: [forms], media: { id: "media" } } as const;
   const runtime = {
     name: "walks",
     namespace: "runtimes",
@@ -764,10 +665,10 @@ test("an operator cannot back up another project's storage after a Runtime bindi
     config,
     databaseId: "walks-d1",
     mediaBucketName: "walks-images",
-    formFilesBucketName: "walks-files",
+    filesBucketName: "walks-files",
   };
   const database = { name: "DB", type: "d1", id: "walks-d1" };
-  const files = { name: "FORM_FILES", type: "r2_bucket", bucket_name: "walks-files" };
+  const files = { name: "FILES", type: "r2_bucket", bucket_name: "walks-files" };
   const media = { name: "MEDIA", type: "r2_bucket", bucket_name: "walks-images" };
   api((_request, path) =>
     path.endsWith("/settings")
@@ -819,7 +720,6 @@ test("a binding-only Runtime version keeps the deployed secrets and targets each
     versionId: installed,
     source: "trusted",
     project: "walks",
-    forms: false,
     hasContent: false,
     workflows: [old, updated],
   });

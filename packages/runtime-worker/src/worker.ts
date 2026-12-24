@@ -1,10 +1,8 @@
-import type { StaffMember } from "@pakshi/runtime";
-import { InvalidEmail } from "@repo/email-provider";
 import { validateModules } from "@repo/module-plan";
 import type { Credentials, Json, ModuleBinding, ModuleCall } from "@repo/protocol";
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
-import { handleStaff } from "@repo/staff-api";
+import { handleStaff, validBearer } from "@repo/staff-api";
 import { canPublish, initializeStaff } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import type { WorkflowRun, WorkflowRuntime } from "@repo/workflow-protocol";
@@ -15,13 +13,7 @@ import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
 import { handleBackfill } from "./backfill.ts";
-import {
-  contentService,
-  drainBuiltins,
-  formsService,
-  mediaService,
-  notifications,
-} from "./builtin.ts";
+import { contentService, drainBuiltins, mediaService } from "./builtin.ts";
 import {
   announcer,
   decodeConfig,
@@ -29,6 +21,7 @@ import {
   open,
   prepare,
   isInvalidRelease,
+  isLocal,
   siteCaller,
   switchRelease,
   type Bindings as ReleaseBindings,
@@ -235,10 +228,14 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
 
   override async queue(batch: MessageBatch<JobMessage>) {
     const { env } = this;
-    const live = await liveRelease(env);
-    const current = live ?? (await open(env));
     const connection = { site: siteWorker(env) };
+    const opening = liveRelease(env).then(async (live) => ({
+      live,
+      current: live ?? (await open(env)),
+    }));
     await consumeJobs(batch, async (job) => {
+      // Awaited here, so that each message gets its own delay if the database is unavailable.
+      const { live, current } = await opening;
       // Recording a failure needs no handler, so any release can do it.
       if (live || job.dead) return this.#deliver(current, connection, job);
       // The pending release may be the only one that knows this job.
@@ -248,9 +245,12 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   }
 
   async #initialize() {
-    const { env } = this;
+    const { env, ctx } = this;
     if (env.STAFF_PROJECT) await initializeStaff(env.DB);
-    await prepare(env, env.CONFIG);
+    const { release } = await prepare(env, env.CONFIG);
+    // A local queue lives in memory, so it is empty whenever the Runtime starts.
+    if (isLocal(env))
+      await Effect.runPromise(release.abandonRetries(visit(ctx, { site: siteWorker(env) })));
     return env.RUN_ID;
   }
 
@@ -312,16 +312,8 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       config,
       operations: {
         permissions: release.permissions,
-        find: (path) => {
-          const operation = release.findStaffOperation(path);
-          return (
-            operation && {
-              permission: operation.permission,
-              run: (input: Json, staff: StaffMember) =>
-                release.runStaffOperation(operation, input, { ...during, staff }),
-            }
-          );
-        },
+        find: (path) => release.findStaffOperation(path),
+        run: (effect, staff) => release.runStaff(effect, { ...during, staff }),
       },
       workflows: workflows(env, ctx, managed?.deployment),
       testCodes: siteAuth(env, config)?.mailbox?.list,
@@ -335,8 +327,6 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       handleSchema: (change: Request) => this.#changeRelease(change, live),
       content: contentService(env, config),
       media: mediaService(env, config),
-      forms: formsService(env, config),
-      notifications: notifications(env, config),
     });
   }
 
@@ -373,7 +363,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       }
       return await this.#staff(request);
     } catch (error) {
-      if (error instanceof InvalidEmail) return new Response(error.message, { status: 400 });
+      // A release that cannot be built never reaches the staff API, which explains other refusals.
+      if (isInvalidRelease(error) && env.STAFF_TOKEN && validBearer(request, env.STAFF_TOKEN))
+        return new Response(error.message, { status: 400 });
       console.error(error instanceof Error ? error.message : String(error));
       return new Response("The Runtime could not complete the request.", { status: 500 });
     }

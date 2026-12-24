@@ -12,10 +12,13 @@
   },
   "dependencies": {
     "@pakshi/data-runtime": "workspace:*",
+    "@pakshi/email-runtime": "workspace:*",
+    "@pakshi/forms-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@repo/bindings": "workspace:*",
     "@repo/jobs": "workspace:*",
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "drizzle-orm": "catalog:",
@@ -24,10 +27,7 @@
     "miniflare": "catalog:"
   },
   "devDependencies": {
-    "@repo/email-provider": "workspace:*",
     "@repo/postgres": "workspace:*",
-    "@repo/r2": "workspace:*",
-    "@repo/test-inbox": "workspace:*",
     "@repo/test-payments": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

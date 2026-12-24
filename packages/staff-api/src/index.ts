@@ -1,1 +1,1 @@
-export { handleStaff, type StaffBindings, type StaffServices } from "./staff.ts";
+export { handleStaff, validBearer, type StaffBindings, type StaffServices } from "./staff.ts";

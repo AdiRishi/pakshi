@@ -1,174 +1,232 @@
-import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
-import { UploadInput, type PublishedForm, type UploadResult } from "@repo/forms-contract";
+import type { Database, Files, Limiter } from "@pakshi/runtime";
+import type { SubmitInput, UploadInput, UploadResult } from "@repo/forms-contract";
 import { guestUploadLimit } from "@repo/forms-contract/projection";
-import { Effect, Schema } from "effect";
+import { and, eq, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
+import * as Effect from "effect/Effect";
 
 import { acceptsFilename, readFile } from "./file-content.js";
+import type { Questions } from "./questions.js";
+import type { Visitor } from "./submit.js";
+import { revisions, uploads } from "./tables.js";
 
-type Database = Pick<D1Database, "prepare">;
-export type Files = Pick<R2Bucket, "put" | "get" | "delete">;
-const hour = 60 * 60 * 1000;
+type Query = Database["Service"]["db"];
+
+const minute = 60_000;
+const hour = 60 * minute;
+const batchSize = 25;
 const environmentLimit = { count: 256, bytes: 256 * 1024 * 1024 };
-const validInput = Schema.is(UploadInput);
+const now = sql`unixepoch() * 1000`;
+const unclaimed = isNull(uploads.receipt);
 
-// A sweep must not delete an object while its R2 put can still finish.
-export const expireObsolete = `UPDATE forms_uploads SET expires_at = 0
-  WHERE receipt IS NULL AND form = ?1 AND status IN ('receiving', 'ready')
-    AND revision < (SELECT max(revision) FROM forms_revisions WHERE form = ?1)`;
+const latestRevision = (form: string | typeof uploads.form) =>
+  sql`(SELECT max(${revisions.revision}) FROM ${revisions} WHERE ${revisions.form} = ${form})`;
 
-export const missing = `SELECT key AS question FROM json_each(?4) AS answer
-  WHERE NOT EXISTS (SELECT 1 FROM forms_uploads
-    WHERE id = answer.value AND question = answer.key AND form = ?1 AND revision = ?2
-      AND owner = ?3 AND status = 'ready' AND receipt IS NULL AND expires_at > unixepoch() * 1000)`;
-
-export function claim(db: Database, receipt: string, uploads: string) {
+/** Leaves out a file whose write to the bucket can still finish after a sweep. */
+export function expireObsolete(db: Query, form: string) {
   return db
-    .prepare(`UPDATE forms_uploads SET receipt = ?1
-      WHERE id IN (SELECT value FROM json_each(?2))
-        AND EXISTS (SELECT 1 FROM forms_submissions WHERE receipt = ?1)`)
-    .bind(receipt, uploads);
+    .update(uploads)
+    .set({ expiresAt: 0 })
+    .where(
+      and(
+        unclaimed,
+        eq(uploads.form, form),
+        inArray(uploads.status, ["receiving", "ready"]),
+        sql`${uploads.revision} < ${latestRevision(form)}`,
+      ),
+    );
 }
 
-function key(id: string) {
-  return "forms/" + id;
+interface FileAnswers {
+  readonly form: string;
+  readonly revision: number;
+  readonly guest: string;
+  /** The upload that answers each file question. */
+  readonly answers: Readonly<Record<string, SubmitInput["answers"][string] | undefined>>;
 }
 
-async function sweep(db: Database, files: Files) {
-  const expired = await db
-    .prepare(`UPDATE forms_uploads SET status = 'discarding'
-      WHERE id IN (SELECT id FROM forms_uploads
-        WHERE receipt IS NULL AND expires_at <= unixepoch() * 1000
-        ORDER BY expires_at, size DESC LIMIT 25) RETURNING id`)
-    .all<{ id: string }>();
-  const ids = expired.results.map(({ id }) => id);
-  return ids.length ? discard(db, files, ids) : 0;
+/** Questions whose upload is not this guest's, not ready, or already used. */
+export function missingFiles({ form, revision, guest, answers }: FileAnswers) {
+  return sql`SELECT key AS question FROM json_each(${JSON.stringify(answers)}) AS answer
+    WHERE NOT EXISTS (SELECT 1 FROM ${uploads} WHERE ${and(
+      sql`${uploads.id} = answer.value`,
+      sql`${uploads.question} = answer.key`,
+      eq(uploads.form, form),
+      eq(uploads.revision, revision),
+      eq(uploads.guest, guest),
+      eq(uploads.status, "ready"),
+      unclaimed,
+      sql`${uploads.expiresAt} > ${now}`,
+    )})`;
 }
 
-async function discard(db: Database, files: Files, ids: string[]) {
-  await files.delete(ids.map(key));
-  const result = await db
-    .prepare(`DELETE FROM forms_uploads
-      WHERE status = 'discarding' AND id IN (SELECT value FROM json_each(?))`)
-    .bind(JSON.stringify(ids))
-    .run();
-  return result.meta.changes;
+export function claim(db: Query, { answers }: FileAnswers, receipt: string, accepted: SQL) {
+  return db
+    .update(uploads)
+    .set({ receipt })
+    .where(
+      and(
+        sql`${uploads.id} IN (SELECT value FROM json_each(${JSON.stringify(answers)}))`,
+        accepted,
+      ),
+    );
 }
 
-const reserve = `INSERT INTO forms_uploads
-    (id, form, revision, question, owner, filename, type, size, expires_at, status)
-  SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch() * 1000 + ${10 * 60 * 1000}, 'receiving'
-  WHERE ?3 = (SELECT max(revision) FROM forms_revisions WHERE form = ?2)
-    AND (SELECT count(*) < ${environmentLimit.count} AND total(size) + ?8 <= ${environmentLimit.bytes}
-      FROM forms_uploads WHERE receipt IS NULL)
-    AND (SELECT count(*) < ${guestUploadLimit.count} AND total(size) + ?8 <= ${guestUploadLimit.bytes}
-      FROM forms_uploads WHERE receipt IS NULL AND owner = ?5 AND expires_at > unixepoch() * 1000)`;
-
-async function store(db: Database, files: Files, id: string, input: UploadInput, request: Request) {
-  const bytes = await readFile(request, input);
-  if (!bytes) {
-    await db
-      .prepare("DELETE FROM forms_uploads WHERE id = ? AND status = 'receiving'")
-      .bind(id)
-      .run();
-    return false;
-  }
-  // The reader may have lost its reservation to a sweep while waiting for bytes.
-  // Give the R2 write a fresh deadline so a later sweep can recover a crashed writer.
-  const writing = await db
-    .prepare(`UPDATE forms_uploads
-      SET status = 'writing', expires_at = unixepoch() * 1000 + ${hour}
-      WHERE id = ? AND status = 'receiving' AND expires_at > unixepoch() * 1000`)
-    .bind(id)
-    .run();
-  if (!writing.meta.changes) return false;
-  await files.put(key(id), bytes);
-  const ready = await db
-    .prepare(`UPDATE forms_uploads
-      SET status = 'ready', expires_at = unixepoch() * 1000 + ${hour}
-      WHERE id = ? AND status = 'writing' AND expires_at > unixepoch() * 1000
-        AND revision = (SELECT max(revision) FROM forms_revisions WHERE form = forms_uploads.form)`)
-    .bind(id)
-    .run();
-  if (ready.meta.changes) return true;
-  await db
-    .prepare(`UPDATE forms_uploads SET status = 'discarding', expires_at = 0
-      WHERE id = ? AND status = 'writing'`)
-    .bind(id)
-    .run();
-  await discard(db, files, [id]);
-  return false;
-}
-
-export function makeUploads(
-  db: Database,
-  files: Files | undefined,
-  get: (name: string) => Effect.Effect<PublishedForm | null>,
+export function openUploads(
+  { db, run }: Database["Service"],
+  files: Files["Service"],
+  limiter: Limiter["Service"],
+  questions: Questions,
 ) {
-  const upload: (
+  const withStatus = (id: string, status: "receiving" | "writing") =>
+    and(eq(uploads.id, id), eq(uploads.status, status));
+
+  const discard = Effect.fnUntraced(function* (ids: readonly string[]) {
+    if (!ids.length) return;
+    yield* files.delete(ids);
+    yield* run(
+      db
+        .delete(uploads)
+        .where(and(eq(uploads.status, "discarding"), inArray(uploads.id, [...ids]))),
+    );
+  });
+
+  const sweepSome = Effect.fnUntraced(function* () {
+    const oldest = db
+      .select({ id: uploads.id })
+      .from(uploads)
+      .where(and(unclaimed, lte(uploads.expiresAt, now)))
+      .orderBy(uploads.expiresAt, sql`${uploads.size} DESC`)
+      .limit(batchSize);
+    const expired = yield* run(
+      db
+        .update(uploads)
+        .set({ status: "discarding" })
+        .where(inArray(uploads.id, oldest))
+        .returning({ id: uploads.id }),
+    );
+    yield* discard(expired.map(({ id }) => id));
+    return expired.length;
+  });
+
+  /** Deletes files that no submission claimed in time, or whose submission is gone. */
+  const sweep = Effect.fnUntraced(function* () {
+    while ((yield* sweepSome()) === batchSize);
+  });
+
+  const reserve = Effect.fnUntraced(function* (
+    id: string,
+    form: string,
+    { revision, question, filename, type, size }: UploadInput,
+    guest: string,
+  ) {
+    const room = ({ count, bytes }: typeof environmentLimit, whose: SQL | undefined) =>
+      sql`(SELECT count(*) < ${count} AND total(${uploads.size}) + ${size} <= ${bytes}
+        FROM ${uploads} WHERE ${and(unclaimed, whose)})`;
+    const reserved = yield* run(
+      db
+        .insert(uploads)
+        .select(
+          sql`SELECT ${id}, ${form}, ${revision}, ${question}, ${guest}, ${filename}, ${type},
+              ${size}, ${now} + ${10 * minute}, 'receiving', NULL
+            WHERE ${revision} = ${latestRevision(form)}
+              AND ${room(environmentLimit, undefined)}
+              AND ${room(
+                guestUploadLimit,
+                and(eq(uploads.guest, guest), sql`${uploads.expiresAt} > ${now}`),
+              )}`,
+        )
+        .returning({ id: uploads.id }),
+    );
+    return reserved.length > 0;
+  });
+
+  const store = Effect.fnUntraced(function* (id: string, input: UploadInput, request: Request) {
+    const bytes = yield* Effect.promise(() => readFile(request, input));
+    if (!bytes) {
+      yield* run(db.delete(uploads).where(withStatus(id, "receiving")));
+      return false;
+    }
+    // A sweep may have taken the reservation while the bytes arrived. The write gets a new
+    // deadline, so a later sweep can remove the file if this Worker stops halfway.
+    const writing = yield* run(
+      db
+        .update(uploads)
+        .set({ status: "writing", expiresAt: sql`${now} + ${hour}` })
+        .where(and(withStatus(id, "receiving"), sql`${uploads.expiresAt} > ${now}`))
+        .returning({ id: uploads.id }),
+    );
+    if (!writing.length) return false;
+    yield* files.put(id, bytes);
+    const ready = yield* run(
+      db
+        .update(uploads)
+        .set({ status: "ready", expiresAt: sql`${now} + ${hour}` })
+        .where(
+          and(
+            withStatus(id, "writing"),
+            sql`${uploads.expiresAt} > ${now}`,
+            sql`${uploads.revision} = ${latestRevision(uploads.form)}`,
+          ),
+        )
+        .returning({ id: uploads.id }),
+    );
+    if (ready.length) return true;
+    yield* run(
+      db
+        .update(uploads)
+        .set({ status: "discarding", expiresAt: 0 })
+        .where(withStatus(id, "writing")),
+    );
+    yield* discard([id]);
+    return false;
+  });
+
+  const upload = Effect.fnUntraced(function* (
     name: string,
     input: UploadInput,
     request: Request,
-    guestId: string,
-  ) => Effect.Effect<UploadResult> = Effect.fnUntraced(
-    function* (name, input, request, guestId): Effect.fn.Return<UploadResult> {
-      if (!files || !guestId) return { status: "forbidden" };
-      const form = yield* get(name);
-      if (!form || !validInput(input)) return { status: "invalid", errors: { form: "file" } };
-      if (form.revision !== input.revision) return { status: "changed", form };
-      const question = form.questions.find(({ id }) => id === input.question);
-      const invalid = { status: "invalid", errors: { [input.question]: "file" } } as const;
-      if (
-        question?.control !== "file" ||
-        !question.accept.includes(input.type) ||
-        input.size > question.maxBytes ||
-        !acceptsFilename(input)
-      )
-        return invalid;
-      const id = crypto.randomUUID();
-      const reservation = db
-        .prepare(reserve)
-        .bind(
-          id,
-          name,
-          input.revision,
-          input.question,
-          guestId,
-          input.filename,
-          input.type,
-          input.size,
-        );
-      const reserved = yield* Effect.promise(async () => {
-        if ((await reservation.run()).meta.changes) return true;
-        // A concurrent upload can finish deleting the same files first.
-        await sweep(db, files);
-        return (await reservation.run()).meta.changes > 0;
-      });
-      if (reserved && (yield* Effect.promise(() => store(db, files, id, input, request)))) {
-        return { status: "uploaded", id };
-      }
-      const latest = yield* get(name);
-      if (latest && latest.revision !== input.revision) return { status: "changed", form: latest };
-      return reserved ? invalid : { status: "limited" };
-    },
-  );
+    { guest, limitBy }: Visitor,
+  ): Effect.fn.Return<UploadResult, Error> {
+    const form = yield* questions.get(name);
+    if (!form) return { status: "invalid", errors: { form: "file" } };
+    if (form.revision !== input.revision) return { status: "changed", form };
+    const question = form.questions.find(({ id }) => id === input.question);
+    const invalid = { status: "invalid", errors: { [input.question]: "file" } } as const;
+    if (
+      question?.control !== "file" ||
+      !question.accept.includes(input.type) ||
+      input.size > question.maxBytes ||
+      !acceptsFilename(input)
+    )
+      return invalid;
+    if (!(yield* limiter.allow("upload:" + limitBy))) return { status: "limited" };
+    const id = crypto.randomUUID();
+    let reserved = yield* reserve(id, name, input, guest);
+    if (!reserved) {
+      // Another request may already be deleting the files that would make room.
+      yield* sweepSome();
+      reserved = yield* reserve(id, name, input, guest);
+    }
+    if (reserved && (yield* store(id, input, request))) return { status: "uploaded", id };
+    const latest = yield* questions.get(name);
+    if (latest && latest.revision !== input.revision) return { status: "changed", form: latest };
+    return reserved ? invalid : { status: "limited" };
+  });
 
   const download = Effect.fnUntraced(function* (receipt: string, question: string) {
-    if (!files) return null;
-    const row = yield* Effect.promise(() =>
+    const [found] = yield* run(
       db
-        .prepare(`SELECT id, filename FROM forms_uploads
-          WHERE receipt = ? AND question = ?`)
-        .bind(receipt, question)
-        .first<{ id: string; filename: string }>(),
+        .select()
+        .from(uploads)
+        .where(and(eq(uploads.receipt, receipt), eq(uploads.question, question))),
     );
-    if (!row) return null;
-    const object = yield* Effect.promise(() => files.get(key(row.id)));
-    if (!object) return null;
-    const filename = encodeURIComponent(row.filename).replace(
+    const file = found && (yield* files.get(found.id));
+    if (!file) return null;
+    const filename = encodeURIComponent(found.filename).replace(
       /['()*]/gu,
       (char) => "%" + char.charCodeAt(0).toString(16),
     );
-    return new Response(object.body, {
+    return new Response(file.body, {
       headers: {
         "Content-Type": "application/octet-stream",
         "Content-Disposition": "attachment; filename*=UTF-8''" + filename,
@@ -178,9 +236,5 @@ export function makeUploads(
     });
   });
 
-  return {
-    upload,
-    download,
-    sweep: () => (files ? Effect.promise(() => sweep(db, files)) : Effect.succeed(0)),
-  };
+  return { upload, download, sweep };
 }

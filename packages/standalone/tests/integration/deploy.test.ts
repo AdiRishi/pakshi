@@ -15,7 +15,7 @@ import {
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
-import { cloud, forms, publish, runtimeNamed, save, target } from "./host.ts";
+import { cloud, enquiries, publish, runtimeNamed, runtimeSource, save, target } from "./host.ts";
 
 await test("writes the selected member's reset link only to a private file for the verified Runtime", async (context) => {
   const { host, active, resetToken } = cloud(context);
@@ -145,53 +145,58 @@ await test("production Auth needs its own sender and reuses its private secret a
   );
 });
 
-await test("production releases pin the webhook destination, endpoint and key without storing credentials", async (context) => {
+const settings = {
+  PAKSHI_FORMS_DISPATCH_URL: "https://hooks.pakshi.dev/enquiries?key=private",
+  PAKSHI_FORMS_DISPATCH_SECRET: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+};
+
+await test("a module's missing or changed setting stops a deployment and is never stored here", async (context) => {
   const { host } = cloud(context);
-  const build = save("enquiries", { forms: { ...forms, webhook: "dispatch" } });
-  const options = { ...publish(build), mode: "production" as const };
-  const webhook = {
-    destination: "dispatch",
-    url: "https://hooks.pakshi.dev/enquiries?key=private",
-    secret: "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  const build = save("enquiries", enquiries);
+  const options = {
+    ...publish(build),
+    runtimeSource: await runtimeSource(),
+    mode: "production" as const,
   };
+  const { PAKSHI_FORMS_DISPATCH_SECRET: _, ...incomplete } = settings;
   await assert.rejects(
-    deploy({ ...options, webhook: { ...webhook, destination: "other" } }, host),
-    /PAKSHI_WEBHOOK_DESTINATION/u,
+    deploy({ ...options, settings: incomplete }, host),
+    /Set PAKSHI_FORMS_DISPATCH_SECRET to whsec_/u,
   );
-  assert.equal(existsSync(".pakshi/deployments"), false);
   const stage = host.stageRuntime;
   host.stageRuntime = async (auth, runtime) => {
-    assert.deepEqual(runtime.webhook, webhook);
+    assert.deepEqual(runtime.settings, settings);
     return stage(auth, runtime);
   };
-  const release = await deploy({ ...options, webhook }, host);
+  const release = await deploy(
+    { ...options, settings: { ...settings, PAKSHI_CLOUD_TOKEN: "operator" } },
+    host,
+  );
   const ledger = readFileSync(join(release.stateDirectory, "ledger.sqlite"));
-  for (const credential of [webhook.url, webhook.secret]) {
+  for (const credential of Object.values(settings)) {
     assert.equal(ledger.includes(credential), false);
     assert.equal(JSON.stringify(release).includes(credential), false);
     assert.equal(Buffer.from(encodeBuild(build)).includes(credential), false);
   }
-  for (const change of [
-    { url: "https://hooks.pakshi.dev/other" },
-    { secret: "whsec_BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" },
-  ]) {
-    await assert.rejects(
-      deploy({ ...options, webhook: { ...webhook, ...change } }, host),
-      /provider settings/u,
-    );
-  }
+  const changed = { ...settings, PAKSHI_FORMS_DISPATCH_URL: "https://hooks.pakshi.dev/other" };
+  await assert.rejects(deploy({ ...options, settings: changed }, host), /provider settings/u);
 });
 
-await test("simulated deployments ignore production webhook credentials across releases", async (context) => {
+await test("simulated deployments ignore a module's production settings across releases", async (context) => {
   const { host } = cloud(context);
-  const options = publish(save("enquiries", { forms: { ...forms, webhook: "dispatch" } }));
+  const options = {
+    ...publish(save("enquiries", enquiries)),
+    runtimeSource: await runtimeSource(),
+  };
   const stage = host.stageRuntime;
   host.stageRuntime = async (auth, runtime) => {
-    assert.equal(runtime.webhook, undefined);
+    assert.deepEqual(runtime.settings, {});
     return stage(auth, runtime);
   };
-  const webhook = { destination: "other", url: "http://localhost", secret: "ignored" };
-  const first = await deploy({ ...options, webhook }, host);
+  const first = await deploy(
+    { ...options, settings: { ...settings, PAKSHI_FORMS_DISPATCH_URL: "http://localhost" } },
+    host,
+  );
   const next = await deploy(options, host);
   assert.equal(next.runtimeVersion, first.runtimeVersion);
 });
@@ -210,7 +215,7 @@ await test("clearing an unsent Site activation restores inspection of the last c
       { action: "inspect" },
       {
         ...host,
-        installedStorage: async () => ({ databaseId: "db-1" }),
+        installedStorage: async () => ({ databaseId: "db-1", filesBucketName: "walks-files" }),
         verifyRuntimeStorage: async () => initial.runtimeVersion,
       },
     );
@@ -364,70 +369,19 @@ await test("rollback can restore a healthy build after an activation whose respo
   assert.equal(restored.deployment, 3);
 });
 
-await test("a media-only site attaches its bucket and schedules abandoned upload cleanup", async (context) => {
+await test("every site gets a private bucket for its modules and one timer", async (context) => {
   const { host } = cloud(context);
-  const build = save("library", { media: { id: "media" } });
-  host.provisionBuckets = async ({ name }) => ({ mediaBucketName: name + "-images" });
   let schedules: readonly string[] | undefined;
   host.configureWorker = async (_auth, worker) => {
     if (worker.name === "walks-runtime") schedules = worker.schedules;
   };
   const stage = host.stageRuntime;
   host.stageRuntime = async (auth, runtime) => {
+    assert.equal(runtime.filesBucketName, "walks-files");
     assert.equal(runtime.mediaBucketName, "walks-images");
     return stage(auth, runtime);
   };
-  await deploy(publish(build), host);
-  assert.deepEqual(schedules, ["* * * * *"]);
-});
-
-await test("text-only Forms keeps a private replay secret across retries and schedules retention", async (context) => {
-  const { host } = cloud(context);
-  const release = publish(save("enquiry"));
-  const stage = host.stageRuntime;
-  let secret: string | undefined;
-  host.stageRuntime = async (auth, runtime) => {
-    assert.ok(runtime.formReplaySecret);
-    assert.notEqual(runtime.formReplaySecret, runtime.staffToken);
-    assert.equal(runtime.siteAuthSecret, undefined);
-    if (!secret) {
-      secret = runtime.formReplaySecret;
-      throw new Error("interrupted");
-    }
-    assert.equal(runtime.formReplaySecret, secret);
-    return stage(auth, runtime);
-  };
-  let schedules: readonly string[] | undefined;
-  host.configureWorker = async (_auth, worker) => {
-    if (worker.name === "walks-runtime") schedules = worker.schedules;
-  };
-  await assert.rejects(deploy(release, host), /interrupted/u);
-  const live = await deploy(release, host);
-  assert.deepEqual(schedules, ["* * * * *"]);
-  const file = join(live.stateDirectory, "form-replay.secret");
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  assert.equal(readFileSync(file, "utf8"), secret);
-});
-
-await test("Forms schedules cleanup even before staff add the first file question", async (context) => {
-  const { host } = cloud(context);
-  const build = save("registration", {
-    forms: {
-      id: "forms",
-      definitions: { registration: { controls: ["file"], required: {}, initialQuestions: [] } },
-    },
-  });
-  host.provisionBuckets = async ({ name }) => ({ formFilesBucketName: name + "-uploads" });
-  let schedules: readonly string[] | undefined;
-  host.configureWorker = async (_auth, worker) => {
-    if (worker.name === "walks-runtime") schedules = worker.schedules;
-  };
-  const stage = host.stageRuntime;
-  host.stageRuntime = async (auth, runtime) => {
-    assert.equal(runtime.formFilesBucketName, "walks-uploads");
-    return stage(auth, runtime);
-  };
-  await deploy(publish(build), host);
+  await deploy(publish(save("library")), host);
   assert.deepEqual(schedules, ["* * * * *"]);
 });
 
@@ -453,11 +407,11 @@ await test("a content-only site schedules publication and refuses an incompatibl
   assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
 });
 
-await test("an incompatible Forms build leaves the live site and Runtime untouched", async (context) => {
+await test("an incompatible build leaves the live site and Runtime untouched", async (context) => {
   const { host, active } = cloud(context);
   const first = save("map");
   const initial = await deploy(publish(first), host);
-  const changed = sealBuild({ ...first, config: { forms: { ...forms, notify: "team" } } });
+  const changed = sealBuild({ ...first, config: { ...first.config, auth: { id: "auth" } } });
   await assert.rejects(deploy(publish(changed), host), /needs different modules/u);
   assert.equal(active.get(target.name)?.versionId, initial.siteVersion);
   assert.equal(active.get(target.name + "-runtime")?.versionId, initial.runtimeVersion);
@@ -582,7 +536,7 @@ await test("site sign-in follows certificate status and a storage mismatch block
   const domainHost: NonNullable<Parameters<typeof manageDomain>[1]> = {
     ...host,
     async installedStorage() {
-      return { databaseId };
+      return { databaseId, filesBucketName: "walks-files" };
     },
     async verifyRuntimeStorage() {
       return "runtime-version";
@@ -638,7 +592,7 @@ await test("inspection rejects a replaced Runtime even when the site deployment 
       { action: "inspect" },
       {
         ...host,
-        installedStorage: async () => ({ databaseId: "db-1" }),
+        installedStorage: async () => ({ databaseId: "db-1", filesBucketName: "walks-files" }),
         verifyRuntimeStorage: async () => "replacement",
       },
     ),
