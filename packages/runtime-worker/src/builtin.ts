@@ -20,7 +20,7 @@ import {
   type RuntimeModule,
 } from "@pakshi/runtime";
 import { DiscountProposal, type DiscountInput } from "@repo/commerce-contract";
-import { Query } from "@repo/content-contract";
+import { PublishedEntries, Query } from "@repo/content-contract";
 import { expireReports, initializeReports } from "@repo/diagnostics";
 import { MediaId, MediaIds, MediaSize } from "@repo/media-contract";
 import type { BuiltinConfig } from "@repo/module-plan";
@@ -123,6 +123,13 @@ function contentModule(env: BuiltinBindings, config: BuiltinConfig) {
   return defineModule({
     name: "content",
     options: none,
+    provides: [PublishedEntries],
+    layer: () =>
+      Layer.succeed(PublishedEntries, {
+        known: (collection, ids) => read((content) => content.known(collection, ids)),
+        get: (collection, ids) => read((content) => content.published(collection, ids)),
+        titles: (collection, choice) => read((content) => content.titles(collection, choice)),
+      }),
     make: Effect.fnUntraced(function* () {
       const { release } = yield* Environment;
       return {

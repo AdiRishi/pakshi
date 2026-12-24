@@ -3,6 +3,7 @@ import type { Client } from "pakshi";
 import type config from "../../pakshi.config";
 
 type Draft = NonNullable<Awaited<ReturnType<Client<typeof config>["content"]["preview"]>>>;
+type Service = Extract<Draft, { collection: "services" }>;
 
 const pounds = new Intl.NumberFormat("en-GB", {
   style: "currency",
@@ -10,7 +11,7 @@ const pounds = new Intl.NumberFormat("en-GB", {
   trailingZeroDisplay: "stripIfInteger",
 });
 
-export function ServiceList({ services }: { services: readonly Pick<Draft, "id" | "data">[] }) {
+export function ServiceList({ services }: { services: readonly Pick<Service, "id" | "data">[] }) {
   return (
     <ul>
       {services.map(({ id, data: { name, price, description } }) => (

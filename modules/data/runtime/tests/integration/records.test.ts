@@ -1,7 +1,7 @@
 import type { Filters, RecordPage, StoredRecord } from "@repo/data-contract";
 import type { JsonObject } from "@repo/protocol";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { open, type Collections } from "../site.ts";
 
@@ -143,6 +143,58 @@ it("refuses a second appointment for the same dentist and time", async () => {
   expect(await commit(appointment("three", { dentist: "chen" }))).toMatchObject({
     status: "saved",
   });
+});
+
+it("frees a time when its appointment is cancelled, and guards it when one returns", async () => {
+  const { fields } = clinic.appointments;
+  const appointments = {
+    fields: { ...fields, paid: { ...fields.paid, required: true } },
+    unique: [
+      {
+        fields: ["dentist", "startsAt"],
+        when: { status: { booked: true, cancelled: false }, paid: true },
+      },
+    ],
+  } satisfies Collections[string];
+  const { save, commit } = await open({ ...clinic, appointments });
+  await save(marlow);
+  const paid = (id: string, status = "booked") => appointment(id, { status, paid: true });
+  await save(paid("one"));
+  const taken = {
+    status: "duplicate",
+    collection: "appointments",
+    fields: ["dentist", "startsAt"],
+  };
+  expect(await commit(paid("two"))).toEqual(taken);
+  await save(appointment("unpaid", { paid: false }));
+  await save(paid("cancelled", "cancelled"));
+
+  const change = (id: string, status: string) =>
+    ({ type: "update", collection: "appointments", id, changes: { status } }) as const;
+  await save(change("one", "cancelled"));
+  await save(paid("two"));
+  expect(await commit(change("one", "booked"))).toEqual(taken);
+});
+
+it("swaps two appointments once one of them has let go of its time", async () => {
+  const unique = [
+    { fields: ["dentist", "startsAt"], when: { status: { booked: true, cancelled: false } } },
+  ];
+  const { save, commit } = await open({
+    ...clinic,
+    appointments: { ...clinic.appointments, unique },
+  });
+  const [nine, ten] = ["2027-01-04T09:00:00.000Z", "2027-01-04T10:00:00.000Z"];
+  await save(marlow);
+  await save(appointment("one", { startsAt: nine }), appointment("two", { startsAt: ten }));
+  const change = (id: string, changes: JsonObject) =>
+    ({ type: "update", collection: "appointments", id, changes }) as const;
+  const second = change("two", { startsAt: nine });
+  expect(await commit(second, change("one", { startsAt: ten }))).toMatchObject({
+    status: "duplicate",
+  });
+  await save(change("one", { status: "cancelled" }));
+  await save(second, change("one", { startsAt: ten, status: "booked" }));
 });
 
 it("changes a record only at the version the person saw", async () => {
@@ -325,6 +377,157 @@ it("filters, sorts and pages without losing or repeating records that tie", asyn
   expect(await count({ status: "booked", dentist: { in: ["chen"] }, reminders: { gt: 1 } })).toBe(
     2,
   );
+});
+
+it("finds text inside a field and records that lack a value", async () => {
+  const { save, invoke } = await open({
+    patients: {
+      fields: {
+        name: { type: "text" },
+        born: { type: "date" },
+        phones: { type: "list", of: { type: "text" } },
+        family: { type: "reference", collection: "patients", many: true },
+      },
+    },
+  });
+  const add = (id: string, values: JsonObject) =>
+    save({ type: "create", collection: "patients", id, values });
+  await add("asha", { name: "Asha Rao", born: "1990-02-01", phones: ["0100"] });
+  await add("ben", { name: "Ben 100%", phones: [], family: ["asha"] });
+  await add("blank", { name: " \t" });
+  const find = async (where: Filters) => {
+    const page = await invoke<RecordPage>("list", {
+      collection: "patients",
+      where,
+      orderBy: { id: "asc" },
+    });
+    return page.items.map(({ id }) => id);
+  };
+  expect(await find({ name: { contains: "RAO" } })).toEqual(["asha"]);
+  expect(await find({ name: { contains: "0%" } })).toEqual(["ben"]);
+  expect(await find({ name: { contains: "n 1".padEnd(80, "x") } })).toEqual([]);
+  expect(await find({ name: { empty: true } })).toEqual(["blank"]);
+  expect(await find({ born: { empty: true } })).toEqual(["ben", "blank"]);
+  expect(await find({ phones: { empty: true } })).toEqual(["ben", "blank"]);
+  expect(await find({ family: { empty: true } })).toEqual(["asha", "blank"]);
+  await expect(find({ born: { contains: "1990" } })).rejects.toThrow("patients.born");
+  await expect(find({ name: { contains: "" } })).rejects.toThrow("length of at least 1");
+});
+
+/** Counts the rows each request reads. D1 only reports them for `all` and for a batch. */
+function countReads() {
+  const reads: number[] = [];
+  const prepare = env.DB.prepare.bind(env.DB);
+  const batch = env.DB.batch.bind(env.DB);
+  const spies = [
+    vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
+      const statement = prepare(query);
+      const bind = statement.bind.bind(statement);
+      return Object.assign(statement, {
+        bind(...values: (string | number)[]) {
+          const bound = bind(...values);
+          const raw = bound.raw.bind(bound);
+          return Object.assign(bound, {
+            async raw() {
+              reads.push(
+                (
+                  await prepare(query)
+                    .bind(...values)
+                    .all()
+                ).meta.rows_read,
+              );
+              return raw();
+            },
+          });
+        },
+      });
+    }),
+    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+      const results = await batch(statements);
+      reads.push(results.reduce((total, { meta }) => total + meta.rows_read, 0));
+      return results;
+    }),
+  ];
+  onTestFinished(() => {
+    for (const spy of spies) spy.mockRestore();
+  });
+  return reads;
+}
+
+it("reads about one page of rows for each page, however long the list is", async () => {
+  const status = { type: "select", options: ["booked", "cancelled"], required: true } as const;
+  const { invoke } = await open({
+    visits: {
+      fields: {
+        day: { type: "date", required: true },
+        status: { ...status, default: "booked" },
+        recallOn: { type: "date" },
+      },
+      indexes: [["day"], ["status", "day"], ["status"], ["recallOn"]],
+    },
+  });
+  // Half the visits have no status yet, as an older release leaves them, or no recall.
+  await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+    INSERT INTO data_visits (id, day, status, recall_on, version, created_at, updated_at)
+    SELECT printf('v%04d', i), date('2020-01-01', i || ' days'),
+      CASE i % 4 WHEN 0 THEN 'booked' WHEN 1 THEN 'cancelled' END,
+      CASE i % 2 WHEN 0 THEN date('2021-01-01', (i % 5) || ' days') END,
+      'v', strftime('%Y-%m-%dT%H:%M:%fZ', 1e9 + i, 'unixepoch'), ''
+    FROM n`).run();
+  const reads = countReads();
+  const lists = [
+    {},
+    { orderBy: { day: "desc" } },
+    { orderBy: { status: "asc" } },
+    { orderBy: { status: "desc" } },
+    { orderBy: { recallOn: "asc" } },
+    { orderBy: { recallOn: "desc" } },
+    { where: { status: "booked" }, orderBy: { day: "asc" }, total: 1500 },
+    { where: { status: "booked" }, orderBy: { day: "desc" }, total: 1500 },
+  ] as const;
+  for (const { total = 2000, ...query } of lists.map((list) => ({ total: undefined, ...list }))) {
+    let cursor: string | null = null;
+    const seen: string[] = [];
+    do {
+      const input = { collection: "visits", limit: 100, ...query };
+      reads.length = 0;
+      const page: RecordPage = await invoke("list", { ...input, ...(cursor && { cursor }) });
+      expect({ query, few: Math.max(...reads) < 400 }).toEqual({ query, few: true });
+      seen.push(...page.items.map(({ id }) => id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toHaveLength(total);
+    expect(new Set(seen).size).toBe(total);
+  }
+});
+
+it("puts a value that an older release left out where its default belongs", async () => {
+  const places = { type: "integer", required: true } as const;
+  const { invoke, save } = await open({ walks: { fields: { places: { ...places, default: 5 } } } });
+  const add = (id: string, count: number) =>
+    save({ type: "create", collection: "walks", id, values: { places: count } });
+  await add("small", 1);
+  await add("unset", 5);
+  await add("large", 9);
+  await env.DB.prepare("UPDATE data_walks SET places = NULL WHERE id = 'unset'").run();
+  for (const [direction, expected] of [
+    ["asc", ["small", "unset", "large"]],
+    ["desc", ["large", "unset", "small"]],
+  ] as const) {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: RecordPage = await invoke("list", {
+        collection: "walks",
+        orderBy: { places: direction },
+        limit: 1,
+        ...(cursor && { cursor }),
+      });
+      seen.push(...page.items.map(({ id }) => id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(expected);
+  }
 });
 
 it("rejects a filter, sort or cursor it cannot honour instead of widening the query", async () => {

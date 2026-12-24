@@ -56,8 +56,76 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `text`, `integer`, `number`, `boolean`, `date`, `datetime`, `select` and `money` hold one value. `money` stores whole pence or cents, and its definition fixes the currency.
 - `reference` points at one record, or at several with `many: true`.
 - `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image from [Media](/capabilities/media), and only a published collection can use it.
-- `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt.
-- `readOnly: true` means staff can see the field but only the site's code can change it. A published collection cannot use it, because only staff write published entries.
+- `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
+- `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
+- `readOnly: true` means staff can see the field but only the site's code can change it. A published collection cannot use it, because only staff write published entries. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
+
+### Free a time when its booking is cancelled
+
+A dentist can see one patient at 09:00, but a cancelled appointment must not keep the time. Give the rule a condition, and it only counts the records that match.
+
+```ts title="One appointment for each dentist and time"
+export const appointments = collection({
+	fields: {
+		dentist: reference("dentists", { required: true }),
+		startsAt: datetime({ required: true }),
+		status: select(["booked", "arrived", "cancelled"], { required: true, default: "booked" }),
+	},
+	indexes: [["startsAt"]],
+	unique: [{ fields: ["dentist", "startsAt"], when: { status: { booked: true, arrived: true, cancelled: false } } }],
+})
+```
+
+The database enforces the rule for site code and for staff in Studio. A second booking for the time returns `{ status: "duplicate", fields: ["dentist", "startsAt"] }`. So does moving a cancelled appointment back to `booked` once somebody else has the time.
+
+`when` compares a field with one value. For a `select`, it says whether each option counts. If someone later adds `no_show`, the build stops until they decide whether it holds the time. Every condition must match, and each field in it must be `required`, because a record without a value would escape the rule. If a release changes the condition, the Runtime checks the stored records against the new one first.
+
+Two details matter when site code moves appointments.
+
+- **Swapping two times takes two saves.** The database checks the rule after each change, so a batch that swaps them returns `duplicate`. Cancel the first appointment. Then, in one batch, move the second into its place and book the first at the other time.
+- **A key finds the first record for good.** `createIfAbsent` returns the record that its key created, even if it was cancelled since. Check `result.record.status` before you tell anyone that they are booked, and use a new key when the same person books again.
+
+### Keep the site's time zone in its own code
+
+Site code runs in UTC. `startsAt.getHours()` returns the hour in UTC, so a check for opening hours would be wrong for most of the world, and in London all summer. The site knows where the business is, so keep the time zone as one constant and convert with it.
+
+```ts title="src/clinic-time.ts"
+export const timeZone = "Europe/London"
+
+const clock = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" })
+
+/** The clinic's day and time, such as "2027-07-01" and "17:30:00". */
+export function localTime(at: Date) {
+	const [day = "", time = ""] = clock.format(at).split(" ")
+	return { day, time }
+}
+
+/** The moment of a day and time at the clinic, such as "2027-07-01" and "09:00". */
+export function momentAt(day: string, time: string) {
+	const wanted = Date.parse(`${day}T${time}Z`)
+	const read = (at: number) => {
+		const local = localTime(new Date(at))
+		return Date.parse(`${local.day}T${local.time}Z`)
+	}
+	// The clocks may change that day, so try the offsets of the day before and the day after.
+	const using = (at: number) => wanted - (read(at) - at)
+	const [before, after] = [using(wanted - 86_400_000), using(wanted + 86_400_000)]
+	return new Date(read(before) !== wanted && read(after) === wanted ? after : before)
+}
+
+/** The moment a day starts at the clinic. `later` moves on by that many days. */
+export function startOfDay(day: string, later = 0) {
+	const date = new Date(day)
+	date.setUTCDate(date.getUTCDate() + later)
+	return momentAt(date.toISOString().slice(0, 10), "00:00")
+}
+```
+
+- **Check opening hours** with `localTime(startsAt).time >= "17:00"`, which means five or later at the clinic.
+- **Offer a time** with `momentAt(day, "09:00")`. `new Date("2027-01-04T09:00")` would be 09:00 in UTC, which is the evening in Auckland.
+- **List a day** from `startOfDay(day)` to `startOfDay(day, 1)`. Don't add hours to the start of a day, because it is 23 or 25 hours long when the clocks change.
+
+In Studio, staff see and enter times in the time zone of their own browser, and the page says which one.
 
 ### How the Runtime stores it
 
@@ -97,7 +165,31 @@ Published collections are read through `site.content`, which only ever returns p
 | `increment(id, { ifVersion, if, by })` | The same, for numbers. |
 | `delete(id, { ifVersion, if })` | `deleted`, or why the record is still there. |
 
-A `where` value must match exactly, and `null` finds records without a value. Use `gt`, `gte`, `lt`, `lte` or `in` for anything else.
+A `where` value must match exactly, and every condition must hold. For anything else, use one of these.
+
+| Condition | Finds |
+| --- | --- |
+| `{ startsAt: { gte: from, lt: to } }` | A range. `gt` and `lte` work too. |
+| `{ status: { in: ["booked", "arrived"] } }` | One of several values. |
+| `{ patient: { contains: "rao" } }` | Text anywhere in a `text` field. It ignores case for the letters A to Z. |
+| `{ confirmedDate: null }` | Records whose value was never set or was cleared. |
+| `{ phone: { empty: true } }` | Records that would fail if the field were required. Blank text and an empty list count as empty. |
+
+`include` puts the record a reference points at beside its ID. It also works for a reference to a collection with `publishing: true`, and then returns what `site.content` would show a visitor, in the default language.
+
+```ts title="Today's appointments with their dentists"
+const { day } = localTime(new Date()) // from src/clinic-time.ts
+const { items } = await site.data.appointments.list({
+	where: { startsAt: { gte: startOfDay(day), lt: startOfDay(day, 1) }, status: "booked" },
+	orderBy: { startsAt: "asc" },
+	include: { dentist: true },
+})
+const names = items.map(({ patient, dentist }) => [patient, dentist?.data.name])
+```
+
+A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change.
+
+An included entry is `null` once staff withdraw it, even if the reference is `required`. With `many: true`, the list leaves it out. `dentistId` stays on the record. For another language, read the entry through `site.content`.
 
 An `invalid` result names each field and its problem, such as `{ places: "required" }`. A key set to `undefined` in a write means the same as leaving it out. `null` clears an optional field. An `ifVersion`, `if` or filter that is present but `undefined` throws, because leaving it out would silently remove the check.
 
@@ -106,9 +198,19 @@ The query API must protect visibility and preserve the ordering of results.
 - **Reject a filter whose value is `undefined`.** If a site passes `leader: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one leader's walks silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all walks.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
 - **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. The stored reference is unaffected.
-- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. A record in `site.data` can hold the ID of a published entry but cannot expand it, because the entry's visibility belongs to Content. Read it through `site.content`.
+- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. When a record in `site.data` includes a published entry, Content decides what is visible.
 - **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
 - **Tie each page cursor to its query.** The cursor for the next page is only valid for the same collection, filters, and sort order. The site checks access again for every page. If records change while someone is paging, an item can still move between pages.
+
+### Declare an index for each regular lookup
+
+Every query works without an index. A collection of a few hundred records needs none. As it grows, declare one for each lookup that a page or a member of staff repeats all day. Put the fields that must match exactly first, then the one the list is ordered by.
+
+- Reception opens today's appointments: `["startsAt"]`.
+- A dentist's page shows their week: `["dentist", "startsAt"]`.
+- A patient sees their own visits: `["patientUser", "startsAt"]`.
+
+Pakshi ends each index with the record's ID, so a page of records that share a value is as cheap as any other. It already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
 
 ### Suggest missing indexes
 
@@ -117,6 +219,31 @@ Site authors declare indexes in the collection. An agent will often forget one, 
 The author adds the index to the source code, and it is deployed like any other schema change. Pakshi should not add indexes by itself, because every index makes writes more expensive.
 
 The two indexes in the example serve different pages. The first lists walks for one leader in date order. The second lists all walks in date order, which the first cannot do efficiently.
+
+## Book appointments of different lengths
+
+[A unique rule](#free-a-time-when-its-booking-is-cancelled) compares start times. It does not notice that a one-hour appointment at 09:00 overlaps another at 09:30. If lengths differ, divide the day into steps, such as 15 minutes, and save one small record for each step an appointment uses.
+
+```ts title="Each step of a dentist's day belongs to one appointment"
+const steps = collection({
+	fields: {
+		dentist: reference("dentists", { required: true, readOnly: true }),
+		at: datetime({ required: true, readOnly: true }),
+		appointment: reference("appointments", { required: true, readOnly: true }),
+	},
+	unique: [["dentist", "at"]],
+})
+```
+
+```ts title="Book every step or none"
+const batch = site.data.batch()
+const appointment = batch.appointments.create({ patient, dentist, startsAt, minutes })
+for (let passed = 0; passed < minutes; passed += 15)
+	batch.steps.create({ dentist, appointment, at: new Date(startsAt.getTime() + passed * 60_000) })
+const { status } = await batch.commit() // "duplicate" when any step is taken
+```
+
+To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there too. Otherwise staff could move a step or an appointment in Studio without the other. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
 
 ## Save against the version the person saw
 

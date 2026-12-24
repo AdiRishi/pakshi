@@ -3,7 +3,7 @@ import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
 import { decodeValues, type Fields } from "@repo/fields/site";
 import type { Json, JsonObject } from "@repo/protocol";
 
-import { decodeRecord, type Collections, type NewValues } from "./data.js";
+import { decodeRecord, type ActionValues, type Targets } from "./data.js";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -15,9 +15,10 @@ export interface Callback<Site> {
     readonly collection: string;
     readonly name: string;
     readonly label: string;
+    readonly record: boolean;
     readonly input: Fields;
   };
-  run(site: Site, input: Json, collections: Collections): Promise<Json>;
+  run(site: Site, input: Json, targets: Targets): Promise<Json>;
 }
 
 export interface Delivery {
@@ -133,42 +134,59 @@ type RecordIn<Site, Name> = Site extends { data: infer Data }
 
 type ActionCall = {
   readonly staff: StaffMember & JsonObject;
-  readonly record: StoredRecord;
+  readonly record: StoredRecord | null;
+  readonly key: string;
   readonly input: JsonObject;
 };
 
 /**
- * Adds a button to a record in Studio. The Runtime checks the input and that nobody has
- * changed the record since the staff member read it. This code decides everything else.
+ * Adds a button to every record in Studio, or one above the list with `record: false`.
+ * The Runtime checks the input and that nobody has changed the record since the staff
+ * member read it. This code decides everything else.
  */
-export function action<Site, const Name extends string, const Input extends Fields = {}>(
+export function action<
+  Site,
+  const Name extends string,
+  const Input extends Fields = {},
+  const FromRecord extends boolean = true,
+>(
   collection: Name,
   name: string,
   {
     label,
+    record: fromRecord,
     input: fields,
     run,
   }: {
     readonly label: string;
+    /** `false` for an action that needs no record, such as one that creates it. */
+    readonly record?: FromRecord;
     readonly input?: Input;
-    readonly run: (context: {
-      readonly site: Site;
-      readonly staff: StaffMember;
-      readonly record: RecordIn<NoInfer<Site>, Name>;
-      readonly input: NewValues<Input>;
-    }) => Awaitable<ActionReply | void>;
+    readonly run: (
+      context: {
+        readonly site: Site;
+        readonly staff: StaffMember;
+        /**
+         * Stays the same when staff repeat a run whose reply was lost. Pass it to
+         * `createIfAbsent`, so that the repeat finds the record instead of adding another.
+         */
+        readonly key: string;
+        readonly input: ActionValues<Input>;
+      } & (FromRecord extends false ? unknown : { readonly record: RecordIn<NoInfer<Site>, Name> }),
+    ) => Awaitable<ActionReply | void>;
   },
 ): Callback<Site> {
   return {
     handler: `action:${collection}.${name}`,
-    action: { collection, name, label, input: fields ?? {} },
-    async run(site, call, collections) {
+    action: { collection, name, label, record: fromRecord !== false, input: fields ?? {} },
+    async run(site, call, targets) {
       // SAFETY: The Data module checked the input and read the record before this call.
-      const { staff, record, input } = call as ActionCall;
+      const { staff, record, key, input } = call as ActionCall;
       const context = {
         site,
         staff,
-        record: decodeRecord(collections, collection, record),
+        key,
+        ...(record && { record: decodeRecord(targets, collection, record) }),
         input: decodeValues(fields ?? {}, input),
       };
       // SAFETY: The two calls above decode with the fields that `run` was typed from.

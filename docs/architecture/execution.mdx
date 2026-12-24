@@ -116,6 +116,37 @@ pakshi(call: SiteCall) {
 
 `SiteCall` and `runSiteCall` come from `pakshi/server`.
 
+An action can start from a record or from the collection. Set `record: false` for one that creates something, so that staff follow the same rules as the site's own form.
+
+```ts title="Reception books with the clinic's own checks"
+action("appointments", "book", {
+	label: "Book an appointment",
+	record: false,
+	input: {
+		patient: text({ label: "Patient", required: true }),
+		dentist: reference("dentists", { label: "Dentist", required: true }),
+		startsAt: datetime({ label: "Starts", required: true }),
+	},
+	async run({ site, input, key }) {
+		const { time } = localTime(input.startsAt) // the clinic's time, not UTC
+		if (time < "09:00" || time >= "17:00")
+			return { status: "refused", message: "The clinic is open from 09:00 to 17:00." }
+		const result = await site.data.appointments.createIfAbsent(key, input)
+		if (result.status === "duplicate") return { status: "refused", message: "That time is taken." }
+		if (result.status === "invalid")
+			return { status: "refused", message: `Check ${Object.keys(result.errors).join(", ")}.` }
+		if (result.record.status === "cancelled")
+			return { status: "refused", message: "That booking was cancelled. Press again to book it anew." }
+		return { status: "done", message: `Booked ${input.patient}` }
+	},
+})
+```
+
+- **Pass `key` to `createIfAbsent`.** If the reply is lost, Studio asks staff to try again. The same input then arrives with the same key and finds the record that was saved. With `create`, the second press would say that the time is taken. The record can have been cancelled in between, so check its status. After any answer, the next press gets a new key.
+- **Read times with the site's own time zone.** Site code runs in UTC. `localTime` is [a small helper in the site](/architecture/data#keep-the-sites-time-zone-in-its-own-code).
+
+Studio asks for the input in a dialog. Staff search for a reference by its title, whether it points at a private record or a published entry. They only need **Manage records** for this, and never see an entry that is not published. If the action refuses, the dialog stays open with the message.
+
 ## Schedule a recurring job
 
 Every Monday, the organisers review the week's confirmed groups. The agent can run the club's report at 09:00 local time without waiting for someone to open the calendar.

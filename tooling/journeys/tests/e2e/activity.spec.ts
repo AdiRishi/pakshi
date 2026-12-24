@@ -1,25 +1,14 @@
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { callStaff } from "../group-enquiry.ts";
+import { loseReply } from "../http.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 
 const terms = new URL("../../../../examples/reservations/src/workflows/terms.ts", import.meta.url);
 const owner = "--owner=owner@example.com";
-
-/** Delivers the next write but loses its reply, as a dropped connection does. */
-async function loseReply(page: Page, path: string) {
-  await page.route(
-    (url) => url.pathname.endsWith(path),
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
-}
 
 test("an owner runs a job and sees a decision through after lost replies", async ({
   createSite,

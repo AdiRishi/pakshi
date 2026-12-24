@@ -1,5 +1,6 @@
 import {
   action,
+  boolean,
   collection,
   date,
   datetime,
@@ -47,18 +48,27 @@ const config = defineSite(
           free: integer({ required: true }),
         },
         indexes: [["dentist", "startsAt"]],
-        unique: [["dentist", "startsAt"]],
+        unique: [["dentist", "startsAt"], { fields: ["dentist"], when: { free: 0 } }],
+      }),
+      steps: collection({
+        fields: {
+          dentist: reference("dentists", { required: true }),
+          at: datetime({ required: true }),
+          booking: reference("bookings", { required: true }),
+        },
+        unique: [["dentist", "at"]],
       }),
       bookings: collection({
         label: "Bookings",
         fields: {
           patient: text({ required: true }),
           slot: reference("slots"),
-          status: select(["booked", "cancelled"], { required: true }),
+          status: select(["booked", "cancelled"], { required: true, default: "booked" }),
           offered: list(date()),
           confirmed: date({ readOnly: true }),
           price: money({ currency: "GBP" }),
         },
+        unique: [{ fields: ["slot"], when: { status: { booked: true, cancelled: false } } }],
       }),
     },
     modules: { places },
@@ -66,7 +76,7 @@ const config = defineSite(
   },
   [
     on("checkout.paid", async ({ checkout, site }) => {
-      await site.data.bookings.createIfAbsent(checkout.id, { patient: "Asha", status: "booked" });
+      await site.data.bookings.createIfAbsent(checkout.id, { patient: "Asha" });
       for (const item of checkout.items) {
         const sold: string = "offer" in item ? item.offer : item.variantId;
         // @ts-expect-error An item is either an offer or a product, so check which first.
@@ -84,6 +94,20 @@ const config = defineSite(
     defineDiscount("cards", ({ quantity }) =>
       quantity >= 3 ? { label: "Three or more", percentOff: 15 } : null,
     ),
+    action("bookings", "book", {
+      label: "Book",
+      record: false,
+      input: {
+        patient: text({ required: true }),
+        day: date({ required: true, default: "2027-01-04" }),
+      },
+      async run({ site, input, key, ...rest }) {
+        // @ts-expect-error This action does not start from a record.
+        console.log(rest.record);
+        const day: string = input.day;
+        await site.data.bookings.createIfAbsent(key, { patient: input.patient, confirmed: day });
+      },
+    }),
     action("bookings", "confirm", {
       label: "Confirm a date",
       input: { date: date({ required: true }), note: text() },
@@ -110,7 +134,6 @@ export async function book(site: Site, slotId: string, patient: string) {
   const id: string = batch.bookings.create({
     patient,
     slot: slot.id,
-    status: "booked",
     price: undefined,
   });
   const result = await batch.commit();
@@ -141,9 +164,28 @@ export async function read(site: Site) {
   return reserved;
 }
 
+/** The recipe in the docs for appointments of different lengths. */
+export async function reserve(site: Site, dentist: string, startsAt: Date, minutes: number) {
+  const batch = site.data.batch();
+  const booking = batch.bookings.create({ patient: "Asha" });
+  for (let passed = 0; passed < minutes; passed += 15)
+    batch.steps.create({ dentist, booking, at: new Date(startsAt.getTime() + passed * 60_000) });
+  return (await batch.commit()).status;
+}
+
+export async function search(site: Site) {
+  await site.data.bookings.list({
+    where: { patient: { contains: "ash" }, offered: { empty: true } },
+  });
+  // @ts-expect-error Only text can contain text.
+  await site.data.bookings.list({ where: { confirmed: { contains: "2027" } } });
+  // @ts-expect-error A list can only be checked for being empty.
+  await site.data.bookings.list({ where: { offered: "2027-01-04" } });
+}
+
 export async function rejectMistakes(site: Site) {
   // @ts-expect-error A new record needs every required field.
-  await site.data.bookings.create({ patient: "Asha" });
+  await site.data.bookings.create({ status: "booked" });
   // @ts-expect-error Only declared choices are accepted.
   await site.data.bookings.create({ patient: "Asha", status: "maybe" });
   // @ts-expect-error A misspelled filter must not match everything.
@@ -166,6 +208,23 @@ export async function rejectMistakes(site: Site) {
 
 // @ts-expect-error A rule must name the collection's own fields.
 collection({ fields: { name: text() }, unique: [["email"]] });
+
+const visit = {
+  patient: text(),
+  paid: boolean({ required: true }),
+  status: select(["booked", "arrived", "cancelled"], { required: true }),
+};
+const counted = { booked: true, cancelled: false };
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { paid: true } }] });
+// @ts-expect-error A status that is added later has to be decided too.
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { status: counted } }] });
+// @ts-expect-error A record without a patient would escape the rule.
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { patient: "Asha" } }] });
+
+// @ts-expect-error A default must be one of the choices.
+select(["booked", "cancelled"], { default: "arrived" });
+// @ts-expect-error A default has the type of its field.
+integer({ default: "one" });
 
 defineSite({
   modules: { places },

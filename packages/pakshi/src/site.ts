@@ -1,17 +1,43 @@
-import type { ActionDefinition } from "@repo/data-contract/site";
-import type { Fields, References } from "@repo/fields/site";
+import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
+import type { Fields, Keys, References, ValueOf } from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
 import type { Callback } from "./callbacks.js";
-import { dataClient, type Collections, type DataClient } from "./data.js";
+import { dataClient, type Collections, type DataClient, type Targets } from "./data.js";
 
 type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
+
+type Comparable = "text" | "integer" | "number" | "boolean" | "date" | "money" | "select";
+
+/** No value fits this, so TypeScript shows the message. */
+interface Problem<Message extends string> {
+  readonly problem: Message;
+}
+
+/**
+ * Only records that match every condition count. A select says yes or no for each option, so
+ * an option added later must be decided too.
+ */
+type When<F extends Fields> = {
+  readonly [K in Keys<F, Comparable>]?: F[K] extends { required: true }
+    ? F[K] extends { type: "select"; options: readonly (infer Option extends string)[] }
+      ? Readonly<Record<Option, boolean>>
+      : ValueOf<F[K]>
+    : Problem<"Make this field required. A unique rule would miss a record without a value.">;
+};
+
+/** Checks each rule in its own form, so that an error points at the part that is wrong. */
+type CheckedRules<F extends Fields, Rules> = {
+  readonly [Index in keyof Rules]: Rules[Index] extends { readonly when: unknown }
+    ? { readonly fields: Groups<F>[number]; readonly when: When<F> }
+    : Groups<F>[number];
+};
 
 interface PrivateCollection extends DefinedCollection {
   readonly publishing?: never;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
-  readonly unique?: readonly (readonly string[])[];
+  readonly unique?: readonly UniqueRule[];
 }
 
 /** Drafts and published revisions, from the Content module. */
@@ -28,11 +54,25 @@ interface DefinedCollection {
 type Collection = PrivateCollection | PublishedCollection;
 type AnyCollections = Readonly<Record<string, Collection>>;
 
+type AnyAnswer = string | number | boolean | readonly string[] | Readonly<Record<string, boolean>>;
+
+/** Accepts any condition, so that TypeScript goes on to say what is wrong with it. */
+interface AnyRules {
+  readonly unique?: readonly (
+    | readonly string[]
+    | { readonly fields: readonly string[]; readonly when: Readonly<Record<string, AnyAnswer>> }
+  )[];
+}
+
 /** Defines records that this site owns. `publishing: true` adds drafts and translations. */
-export function collection<const Definition extends Collection>(
+export function collection<
+  const Definition extends (Omit<PrivateCollection, "unique"> & AnyRules) | PublishedCollection,
+>(
   definition: Definition & {
     readonly indexes?: Groups<Definition["fields"]>;
-    readonly unique?: Groups<Definition["fields"]>;
+    readonly unique?: Definition extends { readonly unique: infer Rules }
+      ? CheckedRules<Definition["fields"], Rules>
+      : never;
   },
 ): Definition {
   return definition;
@@ -48,6 +88,8 @@ type Private<C extends AnyCollections> = Omit<C, PublishedNames<C>>;
 export interface PublishedClient {
   readonly collections: unknown;
   readonly client: unknown;
+  /** The entry a record gets when it includes a reference, by collection. */
+  readonly entries: unknown;
 }
 
 /** The module that stores collections with `publishing: true`. */
@@ -70,6 +112,16 @@ type ModuleClient<Module, C extends AnyCollections> = Module extends {
   : Module extends { client(connection: Connection): infer Client }
     ? Client
     : never;
+
+/** The entries that records can include, from whichever module publishes them. */
+type EntriesOf<M extends Modules, C extends AnyCollections> = {
+  [Name in keyof M]: M[Name] extends {
+    readonly publishes: true;
+    readonly typed?: infer Typed extends PublishedClient;
+  }
+    ? (Typed & { readonly collections: Published<C> })["entries"]
+    : never;
+}[keyof M];
 
 declare const contract: unique symbol;
 
@@ -114,6 +166,8 @@ type WorkflowClient<W> =
 export interface SiteConfig {
   /** Records the Data module stores. */
   readonly collections: Collections;
+  /** Collections with `publishing: true`, which records can point at. */
+  readonly published: Targets["published"];
   readonly modules: Readonly<Record<string, SiteModule>>;
   readonly workflows: readonly string[];
   readonly callbacks: readonly Callback<never>[];
@@ -134,7 +188,7 @@ export type Client<Config> =
         readonly [Name in keyof M]: ModuleClient<M[Name], C>;
       } & {
         /** Records the site owns. Your code decides who may see each one. */
-        readonly data: DataClient<Private<C>>;
+        readonly data: DataClient<Private<C>, EntriesOf<M, C>>;
         readonly workflows: { readonly [Name in keyof W]: WorkflowClient<W[Name]> };
       }
     : never;
@@ -152,7 +206,7 @@ type Valid<C extends AnyCollections> = {
 
 function dataModule(
   collections: Collections,
-  published: readonly string[],
+  published: Targets["published"],
 ): SiteModule & {
   readonly runtime: string;
   readonly options: { readonly collections: Collections; readonly published: readonly string[] };
@@ -160,8 +214,8 @@ function dataModule(
   return {
     id: "data",
     runtime: "@pakshi/data-runtime",
-    options: { collections, published },
-    client: (connection) => dataClient(connection, collections),
+    options: { collections, published: Object.keys(published) },
+    client: (connection) => dataClient(connection, { collections, published }),
   };
 }
 
@@ -171,14 +225,18 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
   const declared: Declared = {};
   for (const { action } of callbacks) {
     if (!action) continue;
-    const { collection, name, label, input } = action;
+    const { collection, name, label, record, input } = action;
     if (!Object.hasOwn(records, collection))
       throw new Error(
         `The action ${name} needs a collection. ${collection} is not in this site's records.`,
       );
     declared[collection] = {
       ...declared[collection],
-      [name]: { label, ...(Object.keys(input).length && { input }) },
+      [name]: {
+        label,
+        ...(!record && { record }),
+        ...(Object.keys(input).length && { input }),
+      },
     };
   }
   return declared;
@@ -233,7 +291,13 @@ export function defineSite(
           { ...entry, ...(actions[name] && { actions: actions[name] }) },
         ]),
       ),
-      Object.keys(published),
+      published,
     );
-  return { collections: records, modules: installed, workflows: Object.keys(workflows), callbacks };
+  return {
+    collections: records,
+    published,
+    modules: installed,
+    workflows: Object.keys(workflows),
+    callbacks,
+  };
 }

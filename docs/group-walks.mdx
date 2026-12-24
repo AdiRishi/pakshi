@@ -103,9 +103,9 @@ return items.map(({ requestedDates, confirmedDate }) => ({ requestedDates, confi
 
 ## Confirm a date in Studio
 
-Coordinators find the bookings in Studio. The staff owner gives them **Manage records** on the team page. They can filter the list, open a booking, and correct a mistyped group size. `confirmedDate` and `requestedBy` are `readOnly`, so Studio shows them without letting staff change them.
+Coordinators find the bookings in Studio. The staff owner gives them **Manage records** on the team page. They can open a booking and correct a mistyped group size. They can also filter the list by any field, search inside text, find records where a field is empty, and choose the order. The address keeps the filters, so a coordinator can bookmark a list. If a collection has a `datetime` field, **Today**, **Tomorrow** and **This week** show those days in time order. A day follows the time zone of the coordinator's browser, which the page names. In a wide window, each record is one row with its fields in columns. `confirmedDate` and `requestedBy` are `readOnly`, so Studio shows them without letting staff change them.
 
-A walk leader is free on Friday. The agent adds a staff action, which appears as a **Confirm a date** button on every booking. The action asks for a date and runs the club's own code.
+A walk leader is free on Friday. The agent adds a staff action, which appears as a **Confirm a date** button on every booking. The action asks for a date and runs the club's own code. With `record: false`, an action appears once above the list instead and receives no `record`. The club could use one to [book over the phone](/architecture/execution#give-pakshi-your-sites-code-to-run).
 
 ```ts title="In defineSite, after the collections and modules"
 action("bookings", "confirm", {

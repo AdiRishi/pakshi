@@ -1,6 +1,8 @@
 import type {
   ActionResult,
   CommitResult,
+  EntriesInput,
+  EntryTitle,
   GetInput,
   ListInput,
   RecordPage,
@@ -17,7 +19,15 @@ export type ModuleOperations = {
   collections: Declares<null, readonly StaffCollection[]>;
   list: Declares<ListInput, RecordPage>;
   get: Declares<GetInput, StoredRecord | null>;
-  create: Declares<{ readonly collection: string; readonly values: Values }, CommitResult>;
+  create: Declares<
+    {
+      readonly collection: string;
+      /** The same when a save is repeated after a lost reply, and new for every other record. */
+      readonly key: string;
+      readonly values: Values;
+    },
+    CommitResult
+  >;
   update: Declares<
     {
       readonly collection: string;
@@ -28,4 +38,5 @@ export type ModuleOperations = {
     CommitResult
   >;
   action: Declares<StaffAction, ActionResult>;
+  entries: Declares<EntriesInput, readonly EntryTitle[]>;
 };

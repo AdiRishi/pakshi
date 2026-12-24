@@ -50,15 +50,18 @@ export function authGuide(client: string) {
 }
 
 export const addRecordsGuide = `Add records
-  Import { collection, defineSite, text } from "pakshi" in pakshi.config.ts and add collections.
+  Import { collection, defineSite, select, text } from "pakshi" in pakshi.config.ts and add collections.
   defineSite({
     collections: {
       requests: collection({ label: "Requests", fields: {
-        subject: text({ required: true }), stage: text(),
+        subject: text({ required: true }),
+        stage: select(["open", "closed"], { required: true, readOnly: true, default: "open" }),
       } }),
     },
     modules: { ... },
   })
+  A default fills a field that a new record leaves out. Adding a required field with a default
+  also fills in the records that exist. readOnly fields change only through your code.
   Site code can read and change every record. It decides which ones a visitor may see.
   Set publishing: true on a collection whose entries staff draft and publish.
   Run pnpm exec pakshi docs again for the calls each collection has.`;
@@ -74,6 +77,10 @@ export function recordsGuide(collections: DataOptions["collections"]) {
   return `Records
 ${listed.join("\n")}
   const page = await ${records}.list({ where, orderBy, include, limit, cursor })
+  where matches exactly. A field also takes { gt, gte, lt, lte }, { in: [...] }, { contains: "text" }
+  for a text field, null, or { empty: true }, which also finds blank text and empty lists.
+  include: { reference: true } adds the record it points at, or null. For a published collection
+  it adds the published entry, with its fields under data.
   const record = await ${records}.get(id)
   const total = await ${records}.count(where)
   const result = await ${records}.create(values)
@@ -129,6 +136,97 @@ export function formsGuide(client: string, { definitions, notify, webhook }: For
   return guides.join("\n");
 }
 
+export const bookingsGuide = `Take bookings
+  One appointment for each dentist and time, which a cancelled one gives back:
+  appointments: collection({
+    label: "Appointments",
+    fields: {
+      patient: text({ required: true }),
+      dentist: reference("dentists", { required: true }),
+      startsAt: datetime({ required: true }),
+      status: select(["booked", "cancelled"], { required: true, readOnly: true, default: "booked" }),
+    },
+    indexes: [["startsAt"]],
+    unique: [{
+      fields: ["dentist", "startsAt"],
+      when: { status: { booked: true, cancelled: false } },
+    }],
+  })
+  The database enforces the rule for your code and for staff. A write returns status "duplicate"
+  when the time is taken. when names required fields, with true or false for each option of a
+  select. To cancel, update status to "cancelled". Do not delete the record.
+
+  Site code runs in UTC, so getHours() is not the clinic's hour, and new Date("2027-01-04T09:00") is
+  not nine o'clock there. Keep one time zone in your code, and list a day from startOfDay(day) to
+  startOfDay(day, 1):
+    // src/clinic-time.ts
+    export const timeZone = "Europe/London"
+    const clock = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" })
+    /** The clinic's day and time, such as "2027-07-01" and "17:30:00". */
+    export function localTime(at: Date) {
+      const [day = "", time = ""] = clock.format(at).split(" ")
+      return { day, time }
+    }
+    /** The moment of a day and time at the clinic, such as "2027-07-01" and "09:00". */
+    export function momentAt(day: string, time: string) {
+      const wanted = Date.parse(day + "T" + time + "Z")
+      const read = (at: number) => {
+        const local = localTime(new Date(at))
+        return Date.parse(local.day + "T" + local.time + "Z")
+      }
+      // The clocks may change that day, so try the offsets of the day before and the day after.
+      const using = (at: number) => wanted - (read(at) - at)
+      const [before, after] = [using(wanted - 86_400_000), using(wanted + 86_400_000)]
+      return new Date(read(before) !== wanted && read(after) === wanted ? after : before)
+    }
+    /** The moment a day starts at the clinic. later moves on by that many days. */
+    export function startOfDay(day: string, later = 0) {
+      const date = new Date(day)
+      date.setUTCDate(date.getUTCDate() + later)
+      return momentAt(date.toISOString().slice(0, 10), "00:00")
+    }
+
+  Give reception an action above the list that runs your own checks:
+    action("appointments", "book", {
+      label: "Book an appointment",
+      record: false,
+      input: {
+        patient: text({ required: true }),
+        dentist: reference("dentists", { required: true }),
+        startsAt: datetime({ required: true }),
+      },
+      async run({ site, input, key }) {
+        const { time } = localTime(input.startsAt)
+        if (time < "09:00" || time >= "17:00")
+          return { status: "refused", message: "The clinic is open from 09:00 to 17:00." }
+        const result = await site.data.appointments.createIfAbsent(key, input)
+        if (result.status === "duplicate")
+          return { status: "refused", message: "That time is taken." }
+        if (result.status === "invalid")
+          return { status: "refused", message: "Check " + Object.keys(result.errors).join(", ") }
+        if (result.record.status === "cancelled")
+          return { status: "refused", message: "That booking was cancelled. Press again to rebook." }
+        return { status: "done", message: "Booked " + input.patient }
+      },
+    })
+  key stays the same when staff press the button again after a lost reply, so createIfAbsent finds
+  the booking that was saved. On the site, use a key of the form's own. A key keeps finding its
+  first record, even a cancelled one, so check record.status and book again with a new key.
+  A reference to a published entry must exist and be published, or the write is "invalid".
+
+  Staff need "Manage records". They see Today, Tomorrow and This week for a collection's first
+  datetime field, in the time zone of their browser, and can filter, search and order by any
+  plain field.
+
+  A unique rule compares start times, not lengths. If lengths differ, add a collection with one
+  record for each 15-minute step, unique by dentist and time, with every field readOnly. Create
+  the appointment and its steps in one batch, and delete the steps when it is cancelled.
+  A batch that swaps two appointments is a "duplicate". Cancel one, then move both in one batch.
+  For a number of places, keep a record with the places left. In a batch, use
+  increment(id, { by: { left: -1 }, if: { left: { gte: 1 } } }) with the booking.
+  Declare an index for each lookup a page or staff repeat, such as ["startsAt"] or
+  ["dentist", "startsAt"]. Queries still work without one.`;
+
 export const callbacksGuide = `Staff actions, jobs and discounts
   Import { action, defineDiscount, defineSite, on, schedule } from "pakshi" in pakshi.config.ts.
   Give defineSite a second argument with the code Pakshi may run.
@@ -138,7 +236,7 @@ export const callbacksGuide = `Staff actions, jobs and discounts
       input: { note: text({ label: "Note" }) },
       async run({ site, record, staff, input }) {
         if (!staff.owner) return { status: "refused", message: "Only the owner can close a request." }
-        await site.data.requests.update(record.id, { changes: { stage: "Closed" } })
+        await site.data.requests.update(record.id, { changes: { stage: "closed" } })
         return { status: "done", message: "Request closed" }
       },
     }),
@@ -150,7 +248,8 @@ export const callbacksGuide = `Staff actions, jobs and discounts
     defineDiscount("group", ({ quantity }) =>
       quantity >= 10 ? { label: "Group", percentOff: 15 } : null),
   ])
-  Each one receives the whole site client. Studio shows an action as a button on every record.
+  Each one receives the whole site client. Studio shows an action as a button on every record,
+  or once above the list with record: false.
   A schedule or event can run more than once. Use deliveryId as the key for external calls.
   Throw to try again later.
 

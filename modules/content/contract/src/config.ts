@@ -1,4 +1,4 @@
-import { checkFields, checkGroups, checkNames } from "@repo/fields";
+import { checkFields, checkGroups, checkNames, defaultOf } from "@repo/fields";
 
 import type { ContentConfig } from "./types.ts";
 
@@ -15,10 +15,13 @@ export function validateConfig(config: ContentConfig) {
     if (name === "preview") throw new Error("The collection name preview is reserved.");
     checkFields(fields, name, { collections });
     checkGroups(fields, name, indexes);
-    for (const [field, { readOnly }] of Object.entries(fields))
-      if (readOnly)
+    for (const [field, definition] of Object.entries(fields)) {
+      if (defaultOf(definition) !== undefined)
+        throw new Error(`${name}.${field} cannot have a default, because Content does not use it.`);
+      if (definition.readOnly)
         throw new Error(
           `${name}.${field} cannot be readOnly, because only staff write published entries. Remove readOnly, or remove publishing: true from ${name}.`,
         );
+    }
   }
 }

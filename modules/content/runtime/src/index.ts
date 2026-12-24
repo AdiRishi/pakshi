@@ -49,7 +49,7 @@ interface Media {
 export function makeContent(db: D1Database, config: ContentConfig, media?: Media) {
   const collections = new Map(Object.entries(config.collections));
   const staff = draftQueries(db);
-  const { list, get, previewEntry } = publicQueries(db, config);
+  const { list, get, known, published, titles, previewEntry } = publicQueries(db, config);
 
   async function lookup(name: string, id: string, locale: string) {
     const collection = collections.get(name);
@@ -243,6 +243,9 @@ export function makeContent(db: D1Database, config: ContentConfig, media?: Media
     initialize: () => initializeCollections(db, plan),
     list,
     get,
+    known,
+    published,
+    titles,
     drain,
     setPreviewRelease,
     issuePreview,

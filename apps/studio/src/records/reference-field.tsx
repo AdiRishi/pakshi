@@ -1,93 +1,76 @@
-import type { StaffCollection } from "@pakshi/staff";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { recordCollectionsQuery } from "../api.ts";
-import { Button } from "../components/button.tsx";
-import { Checkbox } from "../components/checkbox.tsx";
-import { Select } from "../components/select.tsx";
-import { Loading, LoadFailed } from "../components/states.tsx";
-import { useScope, type ReferenceFieldProps } from "../content/scope.ts";
-import { findCollection, recordTitle } from "./data.ts";
-import { PublishedReference } from "./published.tsx";
-import { recordsQuery } from "./queries.ts";
+import { IconButton } from "../components/button.tsx";
+import { Picker, useSettled } from "../components/picker.tsx";
+import { Loading } from "../components/states.tsx";
+import type { ReferenceFieldProps } from "../content/scope.ts";
+import { findCollection } from "./data.ts";
+import { titlesQuery, useTitles, type Target } from "./titles.ts";
 
+/** Chooses private records or published entries by their titles. */
 export function RecordReference(props: ReferenceFieldProps) {
   const { data: collections } = useQuery(recordCollectionsQuery);
   if (!collections) return <Loading rows={1} />;
-  const collection = findCollection(collections, props.input.field.collection);
-  return collection ? (
-    <PrivateReference {...props} collection={collection} />
-  ) : (
-    <PublishedReference {...props} />
-  );
+  const { collection: name } = props.input.field;
+  return <Chosen {...props} target={{ name, records: findCollection(collections, name) }} />;
 }
 
-interface PrivateReferenceProps extends ReferenceFieldProps {
-  collection: StaffCollection;
-}
-
-/** Chooses among the newest records. */
-function PrivateReference({ label, input, onChange, collection }: PrivateReferenceProps) {
+function Chosen({ label, input, onChange, target }: ReferenceFieldProps & { target: Target }) {
   const { t } = useTranslation();
-  const { readOnly } = useScope();
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const search = useSettled(text.trim());
   const { many = false } = input.field;
-  const query = useInfiniteQuery(recordsQuery({ collection: collection.name }));
-  const records = query.data?.pages.flatMap(({ items }) => items) ?? [];
   const ids = input.value;
+  const { titles, pending } = useTitles([{ ...target, ids }]);
+  const found = useQuery({
+    ...titlesQuery(target, { search }),
+    enabled: open,
+    placeholderData: keepPreviousData,
+  });
   const set = (value: readonly string[]) =>
     onChange((current) => (current.type === "reference" ? { ...current, value } : current));
+  const change = ids.length ? "content.changeReference" : "content.chooseReference";
 
-  if (query.isError) return <LoadFailed error={query.error} retry={() => query.refetch()} />;
-  const options = [
-    ...ids
-      .filter((id) => !records.some((record) => record.id === id))
-      .map((id) => ({ id, title: id })),
-    ...records.map((record) => ({
-      id: record.id,
-      title: recordTitle(collection, record) || record.id,
-    })),
-  ];
   return (
-    <div className="grid gap-2">
-      {many ? (
-        options.map(({ id, title }) => (
-          <Checkbox
-            key={id}
-            label={title}
-            checked={ids.includes(id)}
-            disabled={readOnly}
-            onChange={(on) => set(on ? [...ids, id] : ids.filter((other) => other !== id))}
-          />
-        ))
-      ) : (
-        <Select
-          aria-label={label}
-          disabled={readOnly}
-          value={ids[0] ?? ""}
-          onChange={({ target }) => set(target.value ? [target.value] : [])}
-        >
-          <option value="">{t("content.noOption")}</option>
-          {options.map(({ id, title }) => (
-            <option key={id} value={id}>
-              {title}
-            </option>
-          ))}
-        </Select>
-      )}
-      {query.hasNextPage && (
-        <div>
-          <Button
-            variant="quiet"
-            pending={query.isFetchingNextPage}
-            onClick={() => {
-              query.fetchNextPage().catch(reportError);
-            }}
-          >
-            {t("records.more")}
-          </Button>
-        </div>
-      )}
+    <div>
+      <ul>
+        {ids.map((id) => {
+          const title = titles.get(id) ?? (pending ? "" : t("records.unavailable"));
+          return (
+            <li key={id} className="flex items-center justify-between gap-3">
+              <span className="min-w-0 truncate font-medium">{title}</span>
+              <IconButton
+                label={t("content.removeReference", { entry: title })}
+                onClick={() => set(ids.filter((other) => other !== id))}
+              >
+                <X aria-hidden />
+              </IconButton>
+            </li>
+          );
+        })}
+      </ul>
+      <Picker
+        label={label}
+        action={t(many ? "content.addReference" : change)}
+        items={(found.data ?? []).filter(({ id }) => !ids.includes(id))}
+        titleOf={({ title }) => title}
+        error={found.error}
+        busy={found.isFetching}
+        text={text}
+        onText={setText}
+        open={open}
+        onOpen={setOpen}
+        onPick={(id) => set(many ? [...ids, id] : [id])}
+      >
+        {({ title }) => (
+          <span className="min-w-0 flex-1 truncate">{title || t("content.untitled")}</span>
+        )}
+      </Picker>
     </div>
   );
 }
