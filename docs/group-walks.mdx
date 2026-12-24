@@ -135,6 +135,8 @@ export async function confirmBooking(bookings: Bookings, booking: Booking, day: 
 }
 ```
 
+An action can also have a condition, in the form of a [conditional unique rule](/architecture/data#free-a-time-when-its-booking-is-cancelled). With `when: { status: { booked: true, cancelled: false } }`, Studio only offers **Cancel** on a booking that isn't cancelled yet. The Runtime checks the condition before it runs the action, against the version that the coordinator saw. The booking can still change while the club's code runs. So save with `ifVersion: record.version`, as above. That write only succeeds on the very booking that met the condition. Send emails and take payments after it, because the Runtime can't undo those.
+
 Pakshi verifies the staff member's identity and permission, checks the typed input, and refuses the action if the booking has changed since the coordinator opened it. The club's code decides everything else. It also receives `staff`, so it could let only some coordinators confirm. Studio shows the message the code returns. Another site could let staff propose a third date without changing Pakshi.
 
 If another coordinator has just confirmed Tuesday, the [version check](/architecture/data#save-against-the-version-the-person-saw) prevents Friday from overwriting that choice. Otherwise, the visitor sees **Confirmed for Friday** under **My bookings**.

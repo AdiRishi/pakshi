@@ -1,4 +1,5 @@
 import type { PageAction } from "@pakshi/staff";
+import { matches } from "@repo/fields/site";
 import { Ellipsis, Eye, Pencil } from "lucide-react";
 import { useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,8 +28,11 @@ export function useRowActions({ row, title, texts, onOpen }: RowProps) {
   const page = usePage();
   const heading = useRef<HTMLHeadingElement>(null);
   const run = usePageAction(false);
+  const fromRow = page.actions.filter((action) => action.record);
   return {
-    actions: page.actions.filter((action) => action.record),
+    actions: fromRow.filter(({ when }) => !when || matches(when, row)),
+    /** Whether any row can have more actions than fit beside it, so that all rows look alike. */
+    crowded: fromRow.length > 2,
     problem: run.problem,
     busy: run.isPending,
     /** The action running now, if any. */

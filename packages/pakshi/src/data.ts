@@ -155,8 +155,12 @@ interface Page<Item> {
   readonly nextCursor: string | null;
 }
 
+/** Lets an action find the fields of the collection it belongs to. */
+export declare const fieldsOf: unique symbol;
+
 /** One collection's records. Helpers can accept this without knowing the rest of the site. */
 export interface RecordsClient<F extends Fields> {
+  readonly [fieldsOf]?: F;
   get(id: string): Promise<RecordOf<F> | null>;
   list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
   /**

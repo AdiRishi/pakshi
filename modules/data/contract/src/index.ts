@@ -5,8 +5,10 @@ import {
   FieldGroups,
   Fields,
   isScalarValue,
+  shownFields,
   Label,
   label,
+  When,
 } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -35,10 +37,7 @@ const UniqueRule = Schema.Union([
   names.check(Schema.isNonEmpty()),
   Schema.Struct({
     fields: names.check(Schema.isNonEmpty()),
-    when: Schema.Record(
-      Schema.String,
-      Schema.Union([scalar, Schema.Record(Schema.String, Schema.Boolean)]),
-    ).check(Schema.isMinProperties(1)),
+    when: When,
   }),
 ]) satisfies Schema.Codec<Data.UniqueRule>;
 
@@ -58,6 +57,7 @@ export const DataOptions = Schema.Struct({
           Schema.Struct({
             label: Label,
             confirm: Schema.optionalKey(Label),
+            when: Schema.optionalKey(When),
             record: Schema.optionalKey(Schema.Boolean),
             input: Schema.optionalKey(Fields),
           }),
@@ -191,23 +191,23 @@ export const ActionReply = Schema.Union([
   Schema.Struct({ status: Schema.Literal("refused"), message: Schema.NonEmptyString }),
 ]);
 
-/** Kinds of field a rule's condition can compare. A moment or a reference is never a state. */
+/** Kinds of field a condition can compare. A moment or a reference is never a state. */
 const comparable = new Set(["text", "integer", "number", "boolean", "date", "money", "select"]);
 
-function checkCondition(fields: Fields, collection: string, rule: Data.UniqueRule) {
-  if (!("when" in rule)) return;
-  for (const [name, value] of Object.entries(rule.when)) {
+/** `rule` is what has the condition, such as "A unique rule". */
+function checkCondition(fields: Fields, collection: string, rule: string, when: Data.When) {
+  for (const [name, value] of Object.entries(when)) {
     const path = `${collection}.${name}`;
     const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
     if (!field || !comparable.has(field.type))
-      throw new Error(`A unique rule cannot depend on ${path}. Use a plain field or a select.`);
+      throw new Error(`${rule} cannot depend on ${path}. Use a plain field or a select.`);
     if (!field.required)
       throw new Error(
-        `Make ${path} required, with a default if records exist. A unique rule depends on it, and would miss a record without a value.`,
+        `Make ${path} required, with a default if records exist. ${rule} depends on it, and would miss a record without a value.`,
       );
-    if (field.type === "select") checkOptions(path, field.options, value);
+    if (field.type === "select") checkOptions(path, field.options, rule, value);
     else if (Predicate.isObject(value) || !isScalarValue(field, value))
-      throw new Error(`A unique rule compares ${path} with a value the field does not accept.`);
+      throw new Error(`${rule} compares ${path} with a value the field does not accept.`);
   }
 }
 
@@ -215,6 +215,7 @@ function checkCondition(fields: Fields, collection: string, rule: Data.UniqueRul
 function checkOptions(
   path: string,
   options: readonly string[],
+  rule: string,
   value: Data.Scalar | Readonly<Record<string, boolean>>,
 ) {
   const listed = options.map((option) => `"${option}"`).join(", ");
@@ -224,12 +225,12 @@ function checkOptions(
     );
   const missing = options.find((option) => !Object.hasOwn(value, option));
   if (missing !== undefined)
-    throw new Error(`Say whether ${path} counts when it is "${missing}", in the unique rule.`);
+    throw new Error(`Say whether ${path} counts when it is "${missing}". ${rule} depends on it.`);
   const unknown = Object.keys(value).find((option) => !options.includes(option));
   if (unknown !== undefined)
-    throw new Error(`A unique rule names "${unknown}". ${path} only has the options ${listed}.`);
+    throw new Error(`${rule} names "${unknown}". ${path} only has the options ${listed}.`);
   if (!Object.values(value).includes(true))
-    throw new Error(`A unique rule needs at least one option of ${path} that counts.`);
+    throw new Error(`${rule} needs at least one option of ${path} that counts.`);
 }
 
 /** Studio could neither name the record behind such a field nor offer another one. */
@@ -263,11 +264,14 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
     checkGroups(fields, collection, indexes);
     for (const rule of unique) {
       checkGroups(fields, collection, ["when" in rule ? rule.fields : rule]);
-      checkCondition(fields, collection, rule);
+      if ("when" in rule) checkCondition(fields, collection, "A unique rule", rule.when);
     }
     checkNames(Object.keys(actions), collection + ".actions");
-    for (const [action, { input = {} }] of Object.entries(actions)) {
+    for (const [action, { input = {}, when, record }] of Object.entries(actions)) {
       const path = `${collection}.actions.${action}`;
+      if (when && record === false)
+        throw new Error(`${path} starts from no record, so remove when or record: false.`);
+      if (when) checkCondition(shownFields(fields), collection, `The action ${action}`, when);
       checkFields(input, path, { collections: known });
       const [hidden] = Object.entries(input).filter(([, field]) => field.internal);
       if (hidden) throw new Error(`Staff fill in ${path}.${hidden[0]}, so it cannot be internal.`);

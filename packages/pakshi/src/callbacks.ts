@@ -1,9 +1,10 @@
 import type { DiscountInput, DiscountProposal } from "@repo/commerce-contract/site";
 import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
-import { decodeValues, type Fields, type Label } from "@repo/fields/site";
+import { decodeValues, type Fields, type Label, type When as Conditions } from "@repo/fields/site";
 import type { Json, JsonObject } from "@repo/protocol";
 
-import { decodeRecord, type ActionValues, type Targets } from "./data.js";
+import type { When } from "./conditions.js";
+import { decodeRecord, type ActionValues, type fieldsOf, type Targets } from "./data.js";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -18,6 +19,7 @@ export interface Callback<Site> {
     readonly record: boolean;
     readonly input: Fields;
     readonly confirm?: Label;
+    readonly when?: Conditions;
   };
   run(site: Site, input: Json, targets: Targets): Promise<Json>;
 }
@@ -133,6 +135,14 @@ type RecordIn<Site, Name> = Site extends { data: infer Data }
     : never
   : never;
 
+type FieldsIn<Site, Name> = Site extends { data: infer Data }
+  ? Name extends keyof Data
+    ? Data[Name] extends { readonly [fieldsOf]?: infer F extends Fields }
+      ? F
+      : never
+    : never
+  : never;
+
 type ActionCall = {
   readonly staff: StaffMember & JsonObject;
   readonly record: StoredRecord | null;
@@ -158,6 +168,7 @@ export function action<
     record: fromRecord,
     input: fields,
     confirm,
+    when,
     run,
   }: {
     readonly label: Label;
@@ -166,6 +177,11 @@ export function action<
     /** `false` for an action that needs no record, such as one that creates it. */
     readonly record?: FromRecord;
     readonly input?: Input;
+    /**
+     * Offers the action only for records that match, as in `{ status: { booked: true, cancelled:
+     * false } }`. The Runtime checks it before the action runs.
+     */
+    readonly when?: FromRecord extends false ? never : When<FieldsIn<NoInfer<Site>, Name>>;
     readonly run: (
       context: {
         readonly site: Site;
@@ -189,6 +205,8 @@ export function action<
       record: fromRecord !== false,
       input: fields ?? {},
       ...(confirm && { confirm }),
+      // SAFETY: A condition holds plain values, whatever the fields of the collection are.
+      ...(when && { when: when as Conditions }),
     },
     async run(site, call, targets) {
       // SAFETY: The Data module checked the input and read the record before this call.

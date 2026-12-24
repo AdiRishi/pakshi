@@ -357,3 +357,57 @@ it("keeps an internal field to the site's code, and refuses one that staff would
     open({ visits: { fields: { patient, token: { ...token, required: true } } } }),
   ).rejects.toThrow("Give visits.token a default.");
 });
+
+it("offers an action only for records that match, and refuses it for the others", async () => {
+  const visits = {
+    fields: {
+      patient: { type: "text", required: true },
+      status: {
+        type: "select",
+        options: ["booked", "cancelled"],
+        required: true,
+        readOnly: true,
+        default: "booked",
+      },
+      paid: { type: "boolean", required: true, default: false },
+      token: { type: "text", internal: true, required: true, default: "none" },
+    },
+  } satisfies Collections[string];
+  const when = { status: { booked: true, cancelled: false }, paid: false };
+  const cancel = { label: "Cancel visit", when };
+  const ran: Json[] = [];
+  const site = await open(
+    { visits: { ...visits, actions: { cancel } } },
+    {
+      handlers: ["action:visits.cancel"],
+      async answer(_handler, input) {
+        ran.push(input);
+        return { status: "done" };
+      },
+    },
+  );
+  const [entry] = await site.pages();
+  expect(entry?.actions).toEqual([{ name: "cancel", record: true, input: {}, ...cancel }]);
+  const run = async (id: string, status: string, paid: boolean) => {
+    const values = { patient: "Asha", status, paid };
+    const saved = await site.save({ type: "create", collection: "visits", id, values });
+    const seen = { id, version: saved?.version ?? "", key: id, input: {} };
+    return site.staff<ActionResult>("visits.run.cancel", seen);
+  };
+  expect(await run("open", "booked", false)).toEqual({ status: "done" });
+  expect(await run("gone", "cancelled", false)).toEqual({ status: "conflict" });
+  expect(await run("paid", "booked", true)).toEqual({ status: "conflict" });
+  expect(ran).toMatchObject([{ record: { id: "open" } }]);
+
+  for (const [broken, message] of [
+    [
+      { when: { status: { booked: true } } },
+      'Say whether visits.status counts when it is "cancelled"',
+    ],
+    [{ when: { token: "x" } }, "The action cancel cannot depend on visits.token."],
+    [{ when, record: false }, "visits.actions.cancel starts from no record"],
+  ] as const)
+    await expect(
+      open({ visits: { ...visits, actions: { cancel: { label: "Cancel visit", ...broken } } } }),
+    ).rejects.toThrow(message);
+});

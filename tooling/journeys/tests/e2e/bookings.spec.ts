@@ -50,6 +50,7 @@ const actions = `, [
   }),
   action("appointments", "cancel", {
     label: "Cancel appointment",
+    when: { status: { booked: true, cancelled: false } },
     async run({ site, record }) {
       await site.data.appointments.update(record.id, {
         ifVersion: record.version,
@@ -262,6 +263,13 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await expect(names.first()).toHaveText("Early Bird");
   await expect(names).toHaveCount(6);
   await expect(owner.getByText("Tomorrow Tom")).toHaveCount(0);
+  // Three of the six were cancelled, and nobody can cancel those again.
+  await expect(owner.getByRole("button", { name: "Cancel appointment" })).toHaveCount(3);
+  await owner.getByRole("radio", { name: "Upcoming" }).click();
+  await expect(names.last()).toHaveText("Tomorrow Tom");
+  await expect(names).toHaveCount(7);
+  await owner.getByRole("radio", { name: "Today" }).click();
+  await expect(names).toHaveCount(6);
 
   await owner.getByLabel("Add a filter").selectOption({ label: "Status" });
   const status = owner.getByRole("group", { name: "Status" });

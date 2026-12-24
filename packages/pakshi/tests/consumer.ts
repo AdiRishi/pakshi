@@ -110,6 +110,7 @@ const config = defineSite(
     }),
     action("bookings", "confirm", {
       label: "Confirm a date",
+      when: { status: { booked: true, cancelled: false } },
       input: { date: date({ required: true }), note: text() },
       async run({ site, staff, record, input }) {
         if (!record.offered?.includes(input.date))
@@ -120,6 +121,31 @@ const config = defineSite(
         });
         return { status: "done", message: `Confirmed by ${staff.email ?? staff.id}` };
       },
+    }),
+    action("bookings", "remind", {
+      label: "Send a reminder",
+      // @ts-expect-error Say for every option whether it counts.
+      when: { status: { booked: true } },
+      run() {},
+    }),
+    action("bookings", "ask", {
+      label: "Ask",
+      // @ts-expect-error The collection has no such field.
+      when: { state: { booked: true, cancelled: false } },
+      run() {},
+    }),
+    action("bookings", "price", {
+      label: "Send the price",
+      // @ts-expect-error A booking can lack a price, and the condition would miss it.
+      when: { price: 4000 },
+      run() {},
+    }),
+    action("bookings", "import", {
+      label: "Import",
+      record: false,
+      // @ts-expect-error There is no record to compare.
+      when: { status: { booked: true, cancelled: false } },
+      run() {},
     }),
   ],
 );

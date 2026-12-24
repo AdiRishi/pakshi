@@ -8,6 +8,9 @@ import { dayKey } from "./src/days.ts";
 import { applyOutcome } from "./src/repairs.server.ts";
 import { estimateMenu, issueEstimate, moveRepair, setCancelled } from "./src/repairs.ts";
 
+const open = { status: { open: true, cancelled: false } } as const;
+const cancelled = { status: { open: false, cancelled: true } } as const;
+
 export default defineSite(
   {
     collections: { services, repairs },
@@ -19,6 +22,7 @@ export default defineSite(
   [
     action("repairs", "move", {
       label: "Move to a stage",
+      when: open,
       input: { stage: select(stages, { label: "Stage", required: true }) },
       run: ({ site, record, input }) =>
         applyOutcome(
@@ -29,6 +33,7 @@ export default defineSite(
     }),
     action("repairs", "estimate", {
       label: "Issue an estimate",
+      when: open,
       input: { item: text({ label: "What it covers, from the price list", required: true }) },
       async run({ site, record, input }) {
         const service = await site.content.services.get(record.serviceId);
@@ -39,11 +44,13 @@ export default defineSite(
     }),
     action("repairs", "cancel", {
       label: "Cancel this repair",
+      when: open,
       run: ({ site, record }) =>
         applyOutcome(site.data.repairs, record, setCancelled(record, true)),
     }),
     action("repairs", "reopen", {
       label: "Reopen this repair",
+      when: cancelled,
       run: ({ site, record }) =>
         applyOutcome(site.data.repairs, record, setCancelled(record, false)),
     }),

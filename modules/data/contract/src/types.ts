@@ -6,9 +6,10 @@ import type {
   UniqueRule,
   Value,
   Values,
+  When,
 } from "@repo/fields/site";
 
-export type { Comparison, Filters, Scalar, UniqueRule } from "@repo/fields/site";
+export type { Comparison, Filters, Scalar, UniqueRule, When } from "@repo/fields/site";
 
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type ActionDefinition = {
@@ -19,6 +20,8 @@ export type ActionDefinition = {
   readonly input?: Fields;
   /** What staff read before they agree. Studio names the record itself. */
   readonly confirm?: Label;
+  /** Offers the action only for records that match. */
+  readonly when?: When;
 };
 
 export type DataCollection = {

@@ -6,7 +6,7 @@ import {
   type Problems,
   type Values,
 } from "@repo/fields";
-import type { Label, RequiredKeys, ValueOf } from "@repo/fields/site";
+import type { Label, RequiredKeys, ValueOf, When } from "@repo/fields/site";
 import {
   ActionInput,
   ActionResult,
@@ -75,6 +75,11 @@ type ActionDefinition<Input extends Fields> = {
 } & (
   | {
       readonly record?: true;
+      /**
+       * Offers the action only for rows that match, as in `{ status: "waiting" }`. This only
+       * decides what Studio shows, so `run` still has to refuse the others.
+       */
+      readonly when?: When;
       readonly run: Run<
         ActionCall<Input> & { readonly id: string; readonly version: string | undefined },
         Studio.ActionResult
@@ -88,6 +93,7 @@ export interface PageAction<Permission extends string = string> {
   readonly label: Label;
   readonly confirm?: Label;
   readonly record: boolean;
+  readonly when?: When;
   readonly input: Fields;
   /** The page's own unless the action sets another. */
   readonly permission?: Allowed<Permission>;
@@ -228,6 +234,7 @@ export function action({
     label,
     ...(confirm && { confirm }),
     record: definition.record !== false,
+    ...(definition.record !== false && definition.when && { when: definition.when }),
     input,
     ...(permission !== undefined && { permission }),
     run({ id, version, key, input: sent }) {
@@ -345,12 +352,13 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     filters,
     sorts,
     ...(usual && { orderBy: usual }),
-    actions: actions.map(([action, { label, record, input, confirm }]) => ({
+    actions: actions.map(([action, { label, record, input, confirm, when }]) => ({
       name: action,
       label,
       record,
       input,
       ...(confirm && { confirm }),
+      ...(when && { when }),
     })),
     operations,
   };

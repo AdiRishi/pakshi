@@ -19,6 +19,7 @@ import {
 } from "@repo/data-contract";
 import {
   isScalar,
+  matches,
   readableName,
   shownFields,
   titleField,
@@ -146,6 +147,9 @@ export function recordPages({ collections, published: entries }: DataOptions, re
                 const record = yield* records.get(collection, id);
                 if (!record) return { status: "missing" } as const;
                 if (record.version !== seen) return { status: "conflict" } as const;
+                // Another release can have offered it, or a staff app that ignores the condition.
+                if (shown.when && !matches(shown.when, record))
+                  return { status: "conflict" } as const;
                 return yield* run(name, record, { key, input });
               }),
             })

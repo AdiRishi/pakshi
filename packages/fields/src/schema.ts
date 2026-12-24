@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import type * as Query from "./query.ts";
 import type * as Types from "./types.ts";
 
 const flag = Schema.optionalKey(Schema.Boolean);
@@ -62,6 +63,12 @@ export const Field = Schema.Union([
 
 export type Field = Types.Field;
 export type Fields = Types.Fields;
+
+const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+export const When = Schema.Record(
+  Schema.String,
+  Schema.Union([scalar, Schema.Record(Schema.String, Schema.Boolean)]),
+).check(Schema.isMinProperties(1)) satisfies Schema.Codec<Query.When>;
 
 /** Groups of field names that share an index or a rule. */
 export const FieldGroups = Schema.Array(

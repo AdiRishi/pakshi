@@ -1,4 +1,4 @@
-import type { Fields, Filters, Label, Problems, Values } from "@repo/fields/site";
+import type { Fields, Filters, Label, Problems, Values, When } from "@repo/fields/site";
 
 export type { Filters, Label };
 
@@ -44,6 +44,8 @@ export type PageAction = {
   readonly input: Fields;
   /** What staff read before they agree. Studio names the row itself. */
   readonly confirm?: Label;
+  /** The rows that offer the action. All of them if it is missing. */
+  readonly when?: When;
 };
 
 /** A page that Studio draws from its description, with what this member may do there. */

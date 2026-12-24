@@ -348,6 +348,9 @@ export const callbacksGuide = `Staff actions, jobs and discounts
   ])
   Each one receives the whole site client. Studio shows an action as a button on every record,
   or once above the list with record: false.
+  when: { status: { booked: true, cancelled: false } } offers it only on records that match, and the
+  Runtime refuses it on others. Name every option. The fields must be required. Save with
+  ifVersion: record.version, because the record can change while your code runs.
   A schedule or event can run more than once. Use deliveryId as the key for external calls.
   Throw to try again later.
 

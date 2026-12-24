@@ -1,5 +1,5 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
-import type { Fields, Keys, Label, References, ValueOf } from "@repo/fields/site";
+import type { Fields, Label, References } from "@repo/fields/site";
 import {
   settingPattern,
   settingTypes,
@@ -11,6 +11,7 @@ import {
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
 import type { Callback } from "./callbacks.js";
+import type { Problem, When } from "./conditions.js";
 import {
   dataClient,
   type Collections,
@@ -20,25 +21,6 @@ import {
 } from "./data.js";
 
 type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
-
-type Comparable = "text" | "integer" | "number" | "boolean" | "date" | "money" | "select";
-
-/** No value fits this, so TypeScript shows the message. */
-interface Problem<Message extends string> {
-  readonly problem: Message;
-}
-
-/**
- * Only records that match every condition count. A select says yes or no for each option, so
- * an option added later must be decided too.
- */
-type When<F extends Fields> = {
-  readonly [K in Keys<F, Comparable>]?: F[K] extends { required: true }
-    ? F[K] extends { type: "select"; options: readonly (infer Option extends string)[] }
-      ? Readonly<Record<Option, boolean>>
-      : ValueOf<F[K]>
-    : Problem<"Make this field required. A unique rule would miss a record without a value.">;
-};
 
 /** The first part offers the names, and the second refuses any other. */
 type OrderBy<F extends Fields, Order> = {
@@ -307,7 +289,7 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
   const declared: Declared = {};
   for (const { action } of callbacks) {
     if (!action) continue;
-    const { collection, name, label, record, input, confirm } = action;
+    const { collection, name, label, record, input, confirm, when } = action;
     if (!Object.hasOwn(records, collection))
       throw new Error(
         `The action ${name} needs a collection. ${collection} is not in this site's records.`,
@@ -317,6 +299,7 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
       [name]: {
         label,
         ...(confirm && { confirm }),
+        ...(when && { when }),
         ...(!record && { record }),
         ...(Object.keys(input).length && { input }),
       },

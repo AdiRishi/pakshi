@@ -1,4 +1,4 @@
-import { Fields, Label } from "@repo/fields";
+import { Fields, Label, When } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import type * as Studio from "./types.ts";
@@ -64,6 +64,7 @@ const PageEntry = Schema.Struct({
       record: Schema.Boolean,
       input: Input,
       confirm: note,
+      when: Schema.optionalKey(When),
     }),
   ),
 }).check(
