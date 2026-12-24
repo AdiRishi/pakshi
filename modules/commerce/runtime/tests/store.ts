@@ -1,21 +1,313 @@
+import { Purchases } from "@pakshi/access-service";
+import { Customers } from "@pakshi/customer-service";
+import { Orders } from "@pakshi/order-service";
+import {
+  Payments,
+  QuoteSource,
+  type QuoteClaim,
+  type QuoteKey,
+  type QuotePayment,
+  type QuoteRestock,
+} from "@pakshi/payment-service";
+import {
+  Caller,
+  defineModule,
+  operation,
+  type Invocation,
+  type Json,
+  type Statement,
+} from "@pakshi/runtime";
+import type * as Commerce from "@repo/commerce-contract";
+import type { ModuleOperations } from "@repo/commerce-contract/operations";
+import { auth, openModules, shared } from "@repo/module-fixture";
 import { openDatabase } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
-import { sql } from "drizzle-orm";
-import { Effect } from "effect";
+import { sql, type SQL } from "drizzle-orm";
+import { Effect, Layer, Option, Schema } from "effect";
+import { beforeEach } from "vitest";
 
-import * as Commerce from "../src/index.ts";
+import module from "../src/index.ts";
 
 declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
     }
   }
 }
 
 export const database = openDatabase(env.DB);
-export const commerce = (discounts: Commerce.CommerceOptions["discounts"] = {}) =>
-  Commerce.makeCommerce({ database, discounts });
+
+/** What visitors keep in their browsers during a test. */
+let browser = shared();
+beforeEach(() => {
+  browser = shared();
+});
+
+const none = Schema.Struct({});
+type Ask = (source: QuoteSource) => Effect.Effect<void, Error, Invocation>;
+
+/** Calls Commerce as Payments does, and tells a test who the Runtime thinks a visitor is. */
+function openPayments() {
+  const waiting = new Map<string, Ask>();
+  const payments = defineModule({
+    name: "payments",
+    options: none,
+    provides: [Payments],
+    layer: () =>
+      Layer.succeed(Payments, {
+        sales: () => Effect.succeed(new Map()),
+        stocked: Effect.succeed(database.db.run(sql`SELECT 1`)),
+      }),
+    make: Effect.fnUntraced(function* () {
+      const source = Option.getOrThrow(yield* Effect.serviceOption(QuoteSource("commerce")));
+      return {
+        site: {
+          ask: operation(Schema.String, Schema.Null, (id) =>
+            Effect.as(waiting.get(id)?.(source) ?? Effect.void, null),
+          ),
+          guest: operation(Schema.Null, Schema.NullOr(Schema.String), () =>
+            Effect.flatMap(Caller, ({ guest }) => guest),
+          ),
+        },
+      };
+    }),
+  });
+  const later = (ask: Ask) => {
+    const id = crypto.randomUUID();
+    waiting.set(id, ask);
+    return id;
+  };
+  return { payments, later };
+}
+
+const orders = defineModule({
+  name: "orders",
+  options: none,
+  provides: [Orders],
+  layer: () =>
+    Layer.succeed(Orders, {
+      fulfil: () => Effect.die("Nothing is delivered here."),
+      refund: () => Effect.die("Nothing is delivered here."),
+    }),
+  make: () => Effect.succeed({}),
+});
+const access = defineModule({
+  name: "access",
+  options: none,
+  provides: [Purchases],
+  layer: () =>
+    Layer.succeed(Purchases, {
+      fulfil: () => Effect.die("Nothing is delivered here."),
+      refund: () => Effect.die("Nothing is delivered here."),
+    }),
+  make: () => Effect.succeed({}),
+});
+
+/** Each account's customer is the one that the test names. */
+const customers = (customerId: string) =>
+  defineModule({
+    name: "customers",
+    options: none,
+    provides: [Customers],
+    layer: () =>
+      Layer.succeed(Customers, {
+        resolve: () => Effect.succeed(customerId),
+        lookup: () => Effect.succeed(customerId),
+        userId: () => Effect.succeed(null),
+      }),
+    make: () => Effect.succeed({}),
+  });
+
+export type Discounts = Readonly<
+  Record<
+    string,
+    (
+      input: Commerce.DiscountInput,
+    ) => Commerce.DiscountProposal | Promise<Commerce.DiscountProposal>
+  >
+>;
+
+/** Who the buyer is in the shop. `recipientId` is on a site that also sells access. */
+interface Identity {
+  readonly customerId?: string;
+  readonly recipientId?: string;
+}
+
+const open = Effect.fnUntraced(function* (
+  discounts: Discounts,
+  { customerId, recipientId }: Identity,
+) {
+  const { payments, later } = openPayments();
+  const customer = customerId ?? recipientId;
+  const site = yield* openModules(
+    { db: env.DB, files: env.FILES, limiter: env.LIMITER },
+    {
+      modules: [
+        auth,
+        payments,
+        orders,
+        module,
+        ...(customer === undefined ? [] : [customers(customer)]),
+        ...(recipientId === undefined ? [] : [access]),
+      ],
+      handlers: Object.fromEntries(
+        Object.entries(discounts).map(([variantId, run]) => [
+          "hook:discount." + variantId,
+          // SAFETY: Commerce asks for a discount in this form.
+          async (input: Json) => run(input as Commerce.DiscountInput),
+        ]),
+      ),
+    },
+    browser,
+  );
+  return { ...site, later };
+});
+
+// oxlint-disable-next-line anti-slop/no-object-parameters -- As the SDK's own `Connection` does.
+const json = (value: Json | object): Json => JSON.parse(JSON.stringify(value));
+type InputOf<Operation> = Operation extends { input?: (input: infer Value) => void }
+  ? Value
+  : never;
+type OutputOf<Operation> = Operation extends { output?: infer Value }
+  ? Exclude<Value, undefined>
+  : never;
+
+interface CartKey {
+  readonly buyer: string;
+  readonly cartId: string;
+}
+
+/** A shop as its visitors, staff and Payments use it. Every shop of a test shares one database. */
+export function commerce(discounts: Discounts = {}) {
+  const as = (identity: Identity = {}) => open(discounts, identity);
+  const visit = Effect.fnUntraced(function* <Result>(
+    operationName: string,
+    { buyer, ...input }: { readonly buyer: string },
+    identity?: Identity,
+  ) {
+    const { call } = yield* as(identity);
+    return yield* call<Result>("commerce", operationName, buyer, json(input));
+  });
+  const staff =
+    <Name extends keyof ModuleOperations>(name: Name) =>
+    (input: InputOf<ModuleOperations[Name]>) =>
+      Effect.flatMap(as(), (site) =>
+        site.staff<OutputOf<ModuleOperations[Name]>>("commerce", name, input && json(input)),
+      );
+
+  /** The Runtime knows a guest by the ID in their credential, not by the test's name for them. */
+  const known = Effect.fnUntraced(function* (buyer: string) {
+    if (!buyer.startsWith("guest:")) return buyer;
+    const { call } = yield* as();
+    return "guest:" + (yield* call<string>("payments", "guest", buyer, null));
+  });
+  const ask = Effect.fnUntraced(function* <A>(
+    run: (source: QuoteSource) => Effect.Effect<A, Error, Invocation>,
+  ) {
+    const { call, later } = yield* as();
+    const answers: A[] = [];
+    const id = later((source) =>
+      Effect.map(run(source), (answer) => {
+        answers.push(answer);
+      }),
+    );
+    yield* call<null>("payments", "ask", "guest:payments", id);
+    const [answer] = answers;
+    if (answer === undefined) throw new Error("Commerce was not asked.");
+    return answer;
+  });
+  /** A change that fails says why with one of the statuses of a save. */
+  const change = (run: (source: QuoteSource) => Effect.Effect<void, Error, Invocation>) =>
+    ask((source) => Effect.as(run(source), { status: "saved" })).pipe(
+      Effect.catch((error) => Effect.succeed({ status: error.message })),
+    );
+  const review = Effect.fnUntraced(function* ({ buyer, quoteId }: QuoteKey) {
+    const key = { quoteId, buyer: yield* known(buyer) };
+    return yield* ask((source) => source.review(key));
+  });
+
+  return {
+    site: {
+      catalogue: (query: Commerce.CatalogueQuery) =>
+        visit<Commerce.Catalogue | null>("catalogue", { buyer: "guest:reader", ...query }),
+      cart: (key: CartKey) => visit<Commerce.Cart | null>("cart", key),
+      saveCart: (edit: CartKey & Commerce.SaveCart) => visit<Commerce.SaveResult>("saveCart", edit),
+      /** The visitor has just signed in, so they still have their guest credential. */
+      claimCart: Effect.fnUntraced(function* ({
+        buyer,
+        guest,
+        ...input
+      }: Commerce.ClaimCart & { readonly buyer: string; readonly guest: string }) {
+        yield* known(guest);
+        const { release, during } = yield* as();
+        const credentials = {
+          cookie: buyer.slice("user:".length),
+          guest: browser.guests.get(guest.slice("guest:".length)),
+        };
+        const call = {
+          module: "commerce",
+          operation: "claimCart",
+          input: json(input),
+          credentials,
+        };
+        // SAFETY: The module encodes its answer with this type's schema.
+        return (yield* during((context) => release.invoke(call, context))) as Commerce.SaveResult;
+      }),
+      prepare: ({ customerId, recipientId, ...request }: CartKey & Commerce.Prepare & Identity) =>
+        visit<Commerce.PrepareResult>("prepare", request, {
+          ...(customerId !== undefined && { customerId }),
+          ...(recipientId !== undefined && { recipientId }),
+        }),
+    },
+    staff: {
+      overview: () => staff("overview")(null),
+      saveProduct: staff("saveProduct"),
+      saveVariant: staff("saveVariant"),
+      savePrice: staff("savePrice"),
+      saveTax: staff("saveTax"),
+      saveShipping: staff("saveShipping"),
+      saveDiscount: staff("saveDiscount"),
+      adjustStock: staff("adjustStock"),
+      issueGiftCard: staff("issueGiftCard"),
+      adjustGiftCard: staff("adjustGiftCard"),
+      stockChanges: staff("stockChanges"),
+      giftChanges: staff("giftChanges"),
+    },
+    review,
+    accept: Effect.fnUntraced(function* (
+      claim: QuoteKey & Identity,
+      open: (held: SQL) => readonly Statement[] = () => [],
+    ) {
+      const { recipientId = null, customerId = recipientId, quoteId } = claim;
+      const input: QuoteClaim = {
+        quoteId,
+        recipientId,
+        customerId,
+        buyer: yield* known(claim.buyer),
+      };
+      const { status } = yield* ask((source) => source.accept(input, open));
+      if (status !== "accepted") return { status };
+      const quote = (yield* review(claim))?.terms;
+      if (!quote) throw new Error("The accepted quote is missing.");
+      return { status, quote };
+    }),
+    settle: Effect.fnUntraced(function* (payment: QuotePayment, options = { reclaim: true }) {
+      const input = { ...payment, buyer: yield* known(payment.buyer) };
+      return yield* ask((source) => source.settle(input, options));
+    }),
+    release: Effect.fnUntraced(function* ({ buyer, quoteId }: QuoteKey, closed: SQL) {
+      const key = { quoteId, buyer: yield* known(buyer) };
+      return yield* ask((source) => source.release(key, closed));
+    }),
+    restock: (input: QuoteRestock) => change((source) => source.restock(input)),
+    refundGift: (input: Parameters<QuoteSource["refundGift"]>[0]) =>
+      change((source) => source.refundGift(input)),
+  };
+}
+export type Shop = ReturnType<typeof commerce>;
 
 export const uk = { market: "uk", currency: "GBP" };
 export const create = (idempotencyKey: string) => ({ revision: null, idempotencyKey });
@@ -83,7 +375,6 @@ export const saved = Effect.fnUntraced(function* (
 
 export const setup = Effect.fnUntraced(function* () {
   const shop = commerce();
-  yield* shop.initialize();
   const { staff } = shop;
   const productRevision = yield* saved(staff.saveProduct(product));
   const variantRevision = yield* saved(staff.saveVariant(variant));
@@ -102,7 +393,7 @@ export const setup = Effect.fnUntraced(function* () {
   };
 });
 
-export const owner = { buyer: "guest:session-1", cartId: "weekend" };
+export const owner = { buyer: "user:alex", cartId: "weekend" };
 export const map = { variantId: variant.id, quantity: 1 };
 export const audio = { variantId: "audio", quantity: 1 };
 export const cart = {
@@ -128,9 +419,7 @@ export const shipping = {
   amount: 250,
 } satisfies Commerce.SaveShipping;
 
-export const withAudio = Effect.fnUntraced(function* (
-  staff: ReturnType<typeof Commerce.makeCommerce>["staff"],
-) {
+export const withAudio = Effect.fnUntraced(function* (staff: Shop["staff"]) {
   yield* saved(
     staff.saveProduct({ ...product, ...create("walk"), id: "walk", title: "Harbour Loop" }),
   );
@@ -162,16 +451,13 @@ export const ready = Effect.fnUntraced(function* (
   return result.quote;
 });
 
-type Shop = ReturnType<typeof Commerce.makeCommerce>;
-type Claim = Parameters<Shop["release"]>[0];
-
-export const accepted = Effect.fnUntraced(function* (shop: Shop, claim: Claim) {
+export const accepted = Effect.fnUntraced(function* (shop: Shop, claim: QuoteKey) {
   const purchase = yield* shop.review(claim);
   return purchase?.state === "held" || purchase?.state === "paid" ? purchase.terms : null;
 });
 
 /** Closes a checkout and releases its holds in one batch, as Payments does. */
-export const release = Effect.fnUntraced(function* (shop: Shop, claim: Claim, closed = sql`1`) {
+export const release = Effect.fnUntraced(function* (shop: Shop, claim: QuoteKey, closed = sql`1`) {
   const [first, ...others] = yield* shop.release(claim, closed);
   if (first) yield* database.batch([first, ...others]);
   return (yield* shop.review(claim))?.state === "released";

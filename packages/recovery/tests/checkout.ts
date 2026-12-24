@@ -130,7 +130,7 @@ export function page(result: Confirmation | null) {
 
 export const cart = { buyer, cartId: "gifts" };
 
-export async function basket(checkout: Site, recipientId: string, credit = 300) {
+export async function basket(checkout: Site, credit = 300) {
   const { staff, site } = checkout.commerce;
   const giftCardCode = crypto.randomUUID();
   const market = { market: "uk", currency: "GBP" };
@@ -233,7 +233,7 @@ export async function basket(checkout: Site, recipientId: string, credit = 300) 
     }),
   ];
   for (const write of writes) assert.equal((await run(write)).status, "saved");
-  const prepared = await run(site.prepare({ ...cart, recipientId, customerId: recipientId }));
+  const prepared = await run(site.prepare(cart));
   assert.equal(prepared.status, "ready");
   const key = { source: "commerce", buyer, quoteId: prepared.quote.id };
   return { key, confirmation: await run(checkout.confirm(key)), giftCardCode };

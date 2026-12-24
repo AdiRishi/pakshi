@@ -133,85 +133,86 @@ export const purchases = sqliteTable("commerce_purchases", {
   transition: text("transition").notNull(),
 });
 
-const receipts = `CREATE TABLE IF NOT EXISTS commerce_writes (
+const receipts = `CREATE TABLE commerce_writes (
   operation TEXT NOT NULL, owner TEXT NOT NULL, idempotency_key TEXT NOT NULL,
   fingerprint TEXT NOT NULL, revision TEXT UNIQUE NOT NULL,
   PRIMARY KEY(operation,owner,idempotency_key)
 ) STRICT`;
 
-export const tables = [
-  receipts,
-  `CREATE TABLE IF NOT EXISTS commerce_products (
+export const migrations = [
+  [
+    receipts,
+    `CREATE TABLE commerce_products (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
     active INTEGER NOT NULL, revision TEXT NOT NULL
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_variants (
+    `CREATE TABLE commerce_variants (
     id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
     title TEXT NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_prices (
+    `CREATE TABLE commerce_prices (
     variant_id TEXT NOT NULL REFERENCES commerce_variants(id),
     market TEXT NOT NULL, currency TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
     active INTEGER NOT NULL, revision TEXT NOT NULL,
     PRIMARY KEY(market,currency,variant_id)
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_tax (
+    `CREATE TABLE commerce_tax (
     market TEXT NOT NULL, currency TEXT NOT NULL, country TEXT NOT NULL, mode TEXT NOT NULL,
     rates TEXT NOT NULL, tax_shipping INTEGER NOT NULL, revision TEXT NOT NULL,
     PRIMARY KEY(market,currency)
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_shipping (
+    `CREATE TABLE commerce_shipping (
     market TEXT NOT NULL, currency TEXT NOT NULL, id TEXT NOT NULL,
     kind TEXT NOT NULL, label TEXT NOT NULL, amount INTEGER NOT NULL, free_above INTEGER,
     active INTEGER NOT NULL, revision TEXT NOT NULL,
     PRIMARY KEY(market,currency,id)
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_discounts (
+    `CREATE TABLE commerce_discounts (
     market TEXT NOT NULL, currency TEXT NOT NULL, code TEXT NOT NULL, label TEXT NOT NULL,
     minimum_subtotal INTEGER NOT NULL, benefit TEXT NOT NULL, starts_at INTEGER, ends_at INTEGER,
     active INTEGER NOT NULL, revision TEXT NOT NULL,
     PRIMARY KEY(market,currency,code)
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_stock (
+    `CREATE TABLE commerce_stock (
     variant_id TEXT PRIMARY KEY REFERENCES commerce_variants(id),
     on_hand INTEGER NOT NULL DEFAULT 0 CHECK (on_hand BETWEEN 0 AND 9007199254740991),
     held INTEGER NOT NULL DEFAULT 0 CHECK (held BETWEEN 0 AND on_hand),
     revision TEXT NOT NULL
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_stock_changes (
+    `CREATE TABLE commerce_stock_changes (
     variant_id TEXT NOT NULL REFERENCES commerce_stock(variant_id),
     revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
     delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
     PRIMARY KEY(revision,variant_id)
   ) STRICT`,
-  `CREATE INDEX IF NOT EXISTS commerce_stock_history ON commerce_stock_changes(variant_id)`,
-  `CREATE INDEX IF NOT EXISTS commerce_stock_returns ON commerce_stock_changes(quote_id,variant_id,kind)`,
-  `CREATE TABLE IF NOT EXISTS commerce_gift_cards (
+    `CREATE INDEX commerce_stock_history ON commerce_stock_changes(variant_id)`,
+    `CREATE INDEX commerce_stock_returns ON commerce_stock_changes(quote_id,variant_id,kind)`,
+    `CREATE TABLE commerce_gift_cards (
     id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, currency TEXT NOT NULL,
     balance INTEGER NOT NULL DEFAULT 0 CHECK (balance BETWEEN 0 AND 9007199254740991),
     held INTEGER NOT NULL DEFAULT 0 CHECK (held BETWEEN 0 AND balance),
     active INTEGER NOT NULL DEFAULT 1, expires_at INTEGER, revision TEXT NOT NULL
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_gift_changes (
+    `CREATE TABLE commerce_gift_changes (
     gift_card_id TEXT NOT NULL REFERENCES commerce_gift_cards(id),
     revision TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT, quote_id TEXT,
     delta INTEGER NOT NULL, held_delta INTEGER NOT NULL, created_at INTEGER NOT NULL,
     PRIMARY KEY(revision,gift_card_id)
   ) STRICT`,
-  `CREATE INDEX IF NOT EXISTS commerce_gift_history ON commerce_gift_changes(gift_card_id)`,
-  `CREATE INDEX IF NOT EXISTS commerce_gift_refunds ON commerce_gift_changes(quote_id,kind)`,
-  `CREATE TABLE IF NOT EXISTS commerce_carts (
+    `CREATE INDEX commerce_gift_history ON commerce_gift_changes(gift_card_id)`,
+    `CREATE INDEX commerce_gift_refunds ON commerce_gift_changes(quote_id,kind)`,
+    `CREATE TABLE commerce_carts (
     buyer TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL,
     details TEXT NOT NULL, gift_hash TEXT,
     PRIMARY KEY(buyer,id)
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_quotes (
+    `CREATE TABLE commerce_quotes (
     id TEXT PRIMARY KEY, buyer TEXT NOT NULL, cart_id TEXT NOT NULL, idempotency_key TEXT,
     customer_id TEXT, terms TEXT NOT NULL, gift_card_id TEXT REFERENCES commerce_gift_cards(id),
     FOREIGN KEY(buyer,cart_id) REFERENCES commerce_carts(buyer,id),
     UNIQUE(buyer,idempotency_key)
   ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS commerce_purchases (
+    `CREATE TABLE commerce_purchases (
     quote_id TEXT PRIMARY KEY REFERENCES commerce_quotes(id),
     buyer TEXT NOT NULL, cart_id TEXT NOT NULL, revision TEXT NOT NULL, checkout_id TEXT UNIQUE,
     state TEXT NOT NULL CHECK(state IN ('held','paid','released')), transition TEXT UNIQUE NOT NULL,
@@ -219,4 +220,5 @@ export const tables = [
     UNIQUE(buyer,cart_id,revision),
     CHECK ((state='paid')=(checkout_id IS NOT NULL))
   ) STRICT`,
-];
+  ],
+] as const;

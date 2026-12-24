@@ -4,11 +4,16 @@ import { sql, type SQL } from "drizzle-orm";
 import { Clock, Effect, Option, Schema } from "effect";
 
 import { movements } from "./balances.js";
-import { buyer, cartClaimed, customers, quoteTerms } from "./carts.js";
+import { cartClaimed, quoteTerms } from "./carts.js";
 import { rowsOf } from "./writes.js";
 
+const buyer = Schema.NonEmptyString.check(Schema.isTrimmed());
 const Claim = Schema.Struct({ buyer, ...Accept.fields });
-const Acceptance = Schema.Struct({ ...Claim.fields, ...customers });
+const Acceptance = Schema.Struct({
+  ...Claim.fields,
+  recipientId: Quote.fields.recipientId,
+  customerId: DiscountInput.fields.customerId,
+});
 const Payment = Schema.Struct({
   ...Claim.fields,
   checkoutId: Quote.fields.id,
@@ -104,9 +109,7 @@ export function purchaseOperations(database: Database["Service"]) {
   ): Effect.fn.Return<AcceptResult, Error> {
     const decoded = acceptInput(input);
     if (Option.isNone(decoded)) return { status: "invalid" };
-    const { buyer, quoteId } = decoded.value;
-    const recipientId = decoded.value.recipientId ?? null;
-    const customerId = decoded.value.customerId ?? null;
+    const { buyer, quoteId, recipientId, customerId } = decoded.value;
     const now = yield* Clock.currentTimeMillis;
     const transition = crypto.randomUUID();
     const held = sql`EXISTS (SELECT 1 FROM commerce_purchases WHERE transition=${transition})`;

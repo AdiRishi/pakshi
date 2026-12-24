@@ -1,24 +1,25 @@
 import type { Database, DatabaseError } from "@pakshi/runtime";
-import {
+import type {
   AdjustGiftCard,
   AdjustStock,
   GiftQuery,
   IssueGiftCard,
+  Overview,
   SaveDiscount,
   SavePrice,
   SaveProduct,
+  SaveResult,
   SaveShipping,
   SaveTax,
   SaveVariant,
   StockQuery,
-  type Overview,
 } from "@repo/commerce-contract";
 import { sql, type SQL } from "drizzle-orm";
-import { Effect, Schema } from "effect";
+import { Clock, Effect } from "effect";
 
 import * as Balances from "./balances.js";
 import * as Catalogue from "./catalogue.js";
-import { command, digest, write } from "./writes.js";
+import { digest, write } from "./writes.js";
 
 type Fields = Readonly<Record<string, string | number | null>>;
 
@@ -52,7 +53,7 @@ export function staffOperations(database: Database["Service"]) {
     });
   }
 
-  const saveProduct = command(SaveProduct, (data) =>
+  const saveProduct = (data: SaveProduct) =>
     save(
       "commerce_products",
       data,
@@ -62,10 +63,9 @@ export function staffOperations(database: Database["Service"]) {
         description: data.description,
         active: Number(data.active),
       },
-    ),
-  );
+    );
 
-  const saveVariant = command(SaveVariant, (data) =>
+  const saveVariant = (data: SaveVariant) =>
     save(
       "commerce_variants",
       data,
@@ -78,10 +78,9 @@ export function staffOperations(database: Database["Service"]) {
         tax_class: data.taxClass,
       },
       sql`EXISTS (SELECT 1 FROM commerce_products WHERE id=${data.productId})`,
-    ),
-  );
+    );
 
-  const savePrice = command(SavePrice, (data) =>
+  const savePrice = (data: SavePrice) =>
     save(
       "commerce_prices",
       data,
@@ -92,10 +91,9 @@ export function staffOperations(database: Database["Service"]) {
       },
       { amount: data.amount, active: Number(data.active) },
       sql`EXISTS (SELECT 1 FROM commerce_variants WHERE id=${data.variantId})`,
-    ),
-  );
+    );
 
-  const saveTax = command(SaveTax, (data) =>
+  const saveTax = (data: SaveTax) =>
     save(
       "commerce_tax",
       data,
@@ -106,10 +104,9 @@ export function staffOperations(database: Database["Service"]) {
         rates: JSON.stringify(data.rates),
         tax_shipping: Number(data.taxShipping),
       },
-    ),
-  );
+    );
 
-  const saveShipping = command(SaveShipping, (data) =>
+  const saveShipping = (data: SaveShipping) =>
     save(
       "commerce_shipping",
       data,
@@ -121,10 +118,9 @@ export function staffOperations(database: Database["Service"]) {
         free_above: data.freeAbove ?? null,
         active: Number(data.active),
       },
-    ),
-  );
+    );
 
-  const saveDiscount = command(SaveDiscount, (data) => {
+  const saveDiscount = (data: SaveDiscount): Effect.Effect<SaveResult, DatabaseError> => {
     if (data.startsAt !== undefined && data.endsAt !== undefined && data.startsAt >= data.endsAt)
       return Effect.succeed({ status: "invalid" });
     return save(
@@ -140,11 +136,12 @@ export function staffOperations(database: Database["Service"]) {
         ends_at: data.endsAt ?? null,
       },
     );
-  });
+  };
 
-  const adjustStock = command(AdjustStock, (data, now) => {
+  const adjustStock = Effect.fnUntraced(function* (data: AdjustStock) {
+    const now = yield* Clock.currentTimeMillis;
     const { variantId, delta, reason } = data;
-    return write(database, {
+    return yield* write(database, {
       operation: "adjustStock",
       input: data,
       condition: sql`EXISTS (SELECT 1 FROM commerce_variants v LEFT JOIN commerce_stock s ON s.variant_id=v.id
@@ -162,33 +159,32 @@ export function staffOperations(database: Database["Service"]) {
     });
   });
 
-  const issueGiftCard = command(
-    IssueGiftCard,
-    Effect.fnUntraced(function* (data, now) {
-      const { id, currency, amount } = data;
-      const expiresAt = data.expiresAt ?? null;
-      const hash = yield* digest(data.code);
-      return yield* write(database, {
-        operation: "issueGiftCard",
-        input: data,
-        condition: sql`NOT EXISTS (SELECT 1 FROM commerce_gift_cards WHERE id=${id} OR code_hash=${hash})
+  const issueGiftCard = Effect.fnUntraced(function* (data: IssueGiftCard) {
+    const now = yield* Clock.currentTimeMillis;
+    const { id, currency, amount } = data;
+    const expiresAt = data.expiresAt ?? null;
+    const hash = yield* digest(data.code);
+    return yield* write(database, {
+      operation: "issueGiftCard",
+      input: data,
+      condition: sql`NOT EXISTS (SELECT 1 FROM commerce_gift_cards WHERE id=${id} OR code_hash=${hash})
           AND (${expiresAt} IS NULL OR ${expiresAt}>${now})`,
-        statements: (revision, saved) => [
-          db.run(sql`INSERT INTO commerce_gift_cards(id,code_hash,currency,expires_at,revision)
+      statements: (revision, saved) => [
+        db.run(sql`INSERT INTO commerce_gift_cards(id,code_hash,currency,expires_at,revision)
             SELECT ${id},${hash},${currency},${expiresAt},${revision} WHERE ${saved}`),
-          ...Balances.moveCredit(
-            database,
-            { revision, kind: "issue", now },
-            sql`SELECT ${id},${amount},0 WHERE ${saved}`,
-          ),
-        ],
-      });
-    }),
-  );
+        ...Balances.moveCredit(
+          database,
+          { revision, kind: "issue", now },
+          sql`SELECT ${id},${amount},0 WHERE ${saved}`,
+        ),
+      ],
+    });
+  });
 
-  const adjustGiftCard = command(AdjustGiftCard, (data, now) => {
+  const adjustGiftCard = Effect.fnUntraced(function* (data: AdjustGiftCard) {
+    const now = yield* Clock.currentTimeMillis;
     const { giftCardId, delta, reason } = data;
-    return write(database, {
+    return yield* write(database, {
       operation: "adjustGiftCard",
       input: data,
       condition: sql`EXISTS (SELECT 1 FROM commerce_gift_cards WHERE id=${giftCardId} AND revision=${data.revision}
@@ -209,14 +205,8 @@ export function staffOperations(database: Database["Service"]) {
     return { ...(yield* Catalogue.overview(database)), ...(yield* Balances.balances(database)) };
   });
 
-  const stockChanges = (query: StockQuery) =>
-    Schema.is(StockQuery)(query)
-      ? Balances.stockHistory(database, query.variantId)
-      : Effect.succeed([]);
-  const giftChanges = (query: GiftQuery) =>
-    Schema.is(GiftQuery)(query)
-      ? Balances.giftHistory(database, query.giftCardId)
-      : Effect.succeed([]);
+  const stockChanges = ({ variantId }: StockQuery) => Balances.stockHistory(database, variantId);
+  const giftChanges = ({ giftCardId }: GiftQuery) => Balances.giftHistory(database, giftCardId);
 
   return {
     overview,

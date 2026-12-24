@@ -1,19 +1,7 @@
 import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import { SaveResult } from "@repo/commerce-contract";
 import { sql, type SQL } from "drizzle-orm";
-import { Clock, Effect, Option, Schema } from "effect";
-
-export function command<A>(
-  schema: Schema.Codec<A>,
-  run: (input: A, now: number) => Effect.Effect<SaveResult, DatabaseError>,
-) {
-  const parse = Schema.decodeUnknownOption(schema, { onExcessProperty: "error" });
-  return Effect.fnUntraced(function* (input: A): Effect.fn.Return<SaveResult, DatabaseError> {
-    const data = parse(input);
-    if (Option.isNone(data)) return { status: "invalid" };
-    return yield* run(data.value, yield* Clock.currentTimeMillis);
-  });
-}
+import { Effect, Schema } from "effect";
 
 export const digest = (text: string) =>
   Effect.promise(async () => {

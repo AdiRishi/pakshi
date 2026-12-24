@@ -773,7 +773,7 @@ it("uses current project grants and sends only verified staff details to the Run
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,
-    "X-Pakshi-Permissions": '["commerce.manage"]',
+    "X-Pakshi-Permissions": '["workflows.manage"]',
   };
   const inbox = () => new Request(staffBase + "api/content/config?q=hill", { headers });
   expect(await (await send(inbox())).json()).toMatchObject({
@@ -784,7 +784,7 @@ it("uses current project grants and sends only verified staff details to the Run
     permissions: '["content.edit"]',
     cookie: null,
   });
-  expect((await post("commerce/stock-changes", headers, {})).status).toBe(403);
+  expect((await post("workflows", headers, {})).status).toBe(403);
   expect(
     (
       await send(
@@ -811,39 +811,25 @@ it("uses current project grants and sends only verified staff details to the Run
   expect((await send(inbox())).status).toBe(401);
 });
 
-it("keeps new grants off requests to older Runtimes", async () => {
-  const { admin } = await inviteEditor();
-  expect(admin.session.permissions).toContain("workflows.manage");
-  const inbox = await send(new Request(staffBase + "commerce", { headers: admin.headers }));
-  expect(await inbox.json()).toMatchObject({ permissions: '["commerce.manage"]' });
-});
-
-it("requires a staff session for shop access even when the operator owns the project", async () => {
+it("gives an operator no permission of the shop, even when they own the project", async () => {
   const { admin, reader } = await inviteEditor();
-  const overview = (headers: HeadersInit) => send(new Request(staffBase + "commerce", { headers }));
   const refund = { checkoutId: "checkout-1", amount: 500, idempotencyKey: "return-1" };
-  for (const headers of [
-    { Authorization: "Bearer lee" },
-    { Authorization: "Bearer sam" },
-    {
-      ...reader.headers,
-      "X-Pakshi-Staff": admin.session.id,
-      "X-Pakshi-Permissions": '["commerce.manage","payments.refund"]',
-    },
-  ]) {
-    expect((await overview(headers)).status).toBe(403);
-    expect((await post("commerce/stock-changes", headers, {})).status).toBe(403);
-  }
-  expect(await (await overview(admin.headers)).json()).toMatchObject({
-    staff: admin.session.id,
-    permissions: '["commerce.manage"]',
-  });
-  // The Runtime refuses this one, because an operator never holds the module's permission.
-  const forwarded = await post("api/payments/refund", { Authorization: "Bearer lee" }, refund);
-  expect((await forwarded.json<{ permissions: string }>()).permissions).not.toContain("payments");
+  const granted = async (headers: HeadersInit) => {
+    const forwarded = await post("api/payments/refund", headers, refund);
+    return (await forwarded.json<{ permissions: string }>()).permissions;
+  };
+  // The Runtime refuses these, because it knows which permission the operation needs.
+  for (const token of ["lee", "sam"])
+    expect(await granted({ Authorization: "Bearer " + token })).not.toMatch(/payments|commerce/u);
+  const forged = {
+    ...reader.headers,
+    "X-Pakshi-Staff": admin.session.id,
+    "X-Pakshi-Permissions": '["commerce.manage","payments.refund"]',
+  };
+  expect(await granted(forged)).toBe('["content.edit"]');
 });
 
-it("forwards only the current member's grants for the requested operation", async () => {
+it("lets only members who manage workflows start one", async () => {
   const { admin, reader } = await inviteEditor();
   const grant = (permissions: string[]) =>
     send(
@@ -853,14 +839,12 @@ it("forwards only the current member's grants for the requested operation", asyn
         body: JSON.stringify({ permissions }),
       }),
     );
-  const history = () => post("commerce/stock-changes", reader.headers, { variantId: "map" });
-  expect((await grant(["workflows.manage", "commerce.manage"])).ok).toBe(true);
-  expect(await (await history()).json()).toMatchObject({
-    staff: reader.session.id,
-    permissions: '["commerce.manage"]',
-  });
-  expect((await grant(["workflows.manage"])).ok).toBe(true);
-  expect((await history()).status).toBe(403);
+  const start = () => post("workflows", reader.headers, {});
+  expect((await grant(["kennel.manage", "workflows.manage"])).ok).toBe(true);
+  // This release has no workflows, so whoever may start one learns that.
+  expect((await start()).status).toBe(404);
+  expect((await grant(["kennel.manage"])).ok).toBe(true);
+  expect((await start()).status).toBe(403);
 });
 
 it("passes a module's raw requests on with only the member's own grants", async () => {
@@ -1125,7 +1109,7 @@ it("forwards an upload with the member's own grants and the original multipart b
   expect((await upload({ ...owner.headers, Origin: "https://walks.example.com" })).status).toBe(
     403,
   );
-  const result = await upload({ ...owner.headers, "X-Pakshi-Permissions": '["commerce.manage"]' });
+  const result = await upload({ ...owner.headers, "X-Pakshi-Permissions": '["workflows.manage"]' });
   expect(await result.json()).toEqual({
     original: "harbour.png",
     bytes: [0, 42, 255],

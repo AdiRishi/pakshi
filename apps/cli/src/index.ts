@@ -38,6 +38,7 @@ import {
   mediaGuide,
   recordsGuide,
   settingsGuide,
+  storeGuide,
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
@@ -183,6 +184,8 @@ const docs = Command.make("docs", {}, () =>
           yield* Console.log(membershipsGuide(operation));
         } else if (module.id === "orders") {
           yield* Console.log(ordersGuide(operation, decodeOrders(module.options)));
+        } else if (module.id === "commerce") {
+          yield* Console.log(storeGuide(operation));
         } else if (module.id === "payments") {
           const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
           const options = decodePayments(module.options);
@@ -192,16 +195,6 @@ const docs = Command.make("docs", {}, () =>
       }
       if (module.id === "auth") {
         yield* Console.log(authGuide(operation));
-        continue;
-      }
-      if (module.id === "commerce") {
-        yield* Console.log(`Store
-  const catalogue = await ${operation}.catalogue({ market, currency })
-  const cart = await ${operation}.cart({ cartId })
-  const plan = await ${operation}.prepare({ cartId })
-  After the buyer accepts a ready quote, pass plan.quote to the checkout's confirm.
-  Name a saved quote again with ${operation}.quote(quoteId).
-  Use ${operation}.saveCart with all lines, the last revision and a fresh key for each edit.`);
         continue;
       }
     }

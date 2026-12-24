@@ -3,7 +3,6 @@ import { sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
-import { makeCommerce } from "../../src/index.ts";
 import {
   accepted,
   audio,
@@ -23,6 +22,7 @@ import {
   stock,
   variant,
   withAudio,
+  type Shop,
 } from "../store.ts";
 
 const other = { ...owner, buyer: "guest:two" };
@@ -91,7 +91,7 @@ it.effect("only one of two quotes for the same cart can claim the purchase", () 
     expect(
       yield* shop.site.saveCart({
         ...cart,
-        revision: winner.quote.revision,
+        revision: (yield* shop.site.cart(owner))?.revision ?? null,
         idempotencyKey: "edit",
       }),
     ).toEqual({ status: "conflict" });
@@ -144,7 +144,7 @@ it.effect("two buyers spending the same gift card can hold only one balance and 
   }),
 );
 
-const addRolls = Effect.fnUntraced(function* (staff: ReturnType<typeof makeCommerce>["staff"]) {
+const addRolls = Effect.fnUntraced(function* (staff: Shop["staff"]) {
   yield* saved(
     staff.saveVariant({ ...variant, ...create("rolled"), id: "rolled", title: "Rolled" }),
   );
@@ -178,14 +178,8 @@ it.effect("a mixed sale and a partial return preserve the quantity of each physi
     expect(
       yield* shop.settle({ ...claim, amount: 2000, currency: "GBP", checkoutId: "sale" }),
     ).toEqual(quote);
-    yield* saved(
-      shop.restock({
-        quoteId: quote.id,
-        idempotencyKey: "return-both",
-        reason: "return",
-        lines: [map, roll],
-      }),
-    );
+    const returned = { quoteId: quote.id, idempotencyKey: "return-both", lines: [map, roll] };
+    expect(yield* shop.restock({ ...returned, reason: "return" })).toEqual({ status: "saved" });
     expect((yield* shop.staff.overview()).stock).toMatchObject([
       { variantId: "folded", onHand: 3, held: 0 },
       { variantId: "rolled", onHand: 1, held: 0 },

@@ -22,13 +22,7 @@ import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
 import { inspectDeployment } from "./inspect.ts";
-import {
-  backupTables,
-  checkoutTables,
-  importSnapshot,
-  inspectSnapshot,
-  requiredFiles,
-} from "./snapshot.ts";
+import { backupTables, importSnapshot, inspectSnapshot, requiredFiles } from "./snapshot.ts";
 export { printReport } from "./report.ts";
 export { cloudflareSource, inspectDeployment };
 
@@ -216,11 +210,8 @@ export async function createBackup(options: {
     const file = join(path, database);
     const { modules } = build.config;
     const moduleTables = await source.moduleTables?.();
-    let format: Manifest["format"] = 3;
     if (modules && !moduleTables) throw new Error("Cannot list module tables.");
-    const checkout = moduleTables?.some((table) => checkoutTables.has(table));
-    if (checkout) format = currentFormat;
-    const tables = backupTables(build, format, moduleTables);
+    const tables = backupTables(build, currentFormat, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
@@ -247,7 +238,7 @@ export async function createBackup(options: {
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
-      format,
+      format: currentFormat,
       identity: target,
       buildId: build.id,
       bookmark,

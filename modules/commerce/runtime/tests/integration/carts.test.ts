@@ -2,14 +2,12 @@ import { expect, it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
-import { makeCommerce } from "../../src/index.ts";
 import {
   address,
   audio,
   cart,
   commerce,
   create,
-  database,
   gift,
   map,
   owner,
@@ -112,25 +110,28 @@ it.effect("a blank optional field keeps the applied gift card until the buyer re
   }),
 );
 
+const guest = { ...owner, buyer: "guest:session-1" };
+const basket = { ...cart, ...guest };
+
 it.effect("moving a guest cart carries the card and address once and closes the old quote", () =>
   Effect.gen(function* () {
     const { staff, site, accept } = yield* setup();
     yield* saved(staff.issueGiftCard(gift));
     yield* saved(staff.saveShipping(shipping));
     const delivery = { methodId: shipping.id, address };
-    const revision = yield* saved(site.saveCart({ ...cart, delivery, giftCardCode: gift.code }));
-    const quote = yield* ready(site.prepare(owner));
+    const revision = yield* saved(site.saveCart({ ...basket, delivery, giftCardCode: gift.code }));
+    const quote = yield* ready(site.prepare(guest));
     const account = { buyer: "user:casey", cartId: cart.cartId };
-    const claim = { ...account, guest: cart.buyer, revision };
+    const claim = { ...account, guest: guest.buyer, revision };
     const moved = yield* saved(site.claimCart(claim));
     expect(yield* ready(site.prepare(account))).toMatchObject({
       amount: 450,
       giftCard: 300,
       delivery: { address },
     });
-    expect(yield* site.cart(owner)).toMatchObject({ lines: [], hasGiftCard: false });
-    expect(yield* site.cart(owner)).not.toHaveProperty("delivery");
-    expect(yield* accept({ buyer: cart.buyer, quoteId: quote.id })).toEqual({ status: "changed" });
+    expect(yield* site.cart(guest)).toMatchObject({ lines: [], hasGiftCard: false });
+    expect(yield* site.cart(guest)).not.toHaveProperty("delivery");
+    expect(yield* accept({ buyer: guest.buyer, quoteId: quote.id })).toEqual({ status: "changed" });
     expect(yield* site.claimCart({ ...claim, buyer: "user:kim" })).toEqual({ status: "conflict" });
     const edit = { ...cart, ...account, lines: [], revision: moved, idempotencyKey: "clear" };
     const updated = yield* saved(site.saveCart(edit));
@@ -142,16 +143,16 @@ it.effect("moving a guest cart carries the card and address once and closes the 
 it.effect("a guest who has already started paying keeps the original purchase", () =>
   Effect.gen(function* () {
     const { site, accept } = yield* setup();
-    const revision = yield* saved(site.saveCart(cart));
-    const quote = yield* ready(site.prepare(owner));
-    const purchase = { buyer: owner.buyer, quoteId: quote.id };
+    const revision = yield* saved(site.saveCart(basket));
+    const quote = yield* ready(site.prepare(guest));
+    const purchase = { buyer: guest.buyer, quoteId: quote.id };
     expect((yield* accept(purchase)).status).toBe("accepted");
     const account = { buyer: "user:casey", cartId: cart.cartId };
-    expect(yield* site.claimCart({ ...account, guest: cart.buyer, revision })).toEqual({
+    expect(yield* site.claimCart({ ...account, guest: guest.buyer, revision })).toEqual({
       status: "conflict",
     });
     expect(yield* site.cart(account)).toBeNull();
-    expect(yield* site.cart(owner)).toMatchObject({ acceptedQuoteId: quote.id });
+    expect(yield* site.cart(guest)).toMatchObject({ acceptedQuoteId: quote.id });
   }),
 );
 
@@ -236,14 +237,11 @@ it.effect(
           benefit: { kind: "percent", basisPoints: 1000 },
         }),
       );
-      const { site } = makeCommerce({
-        database,
-        discounts: {
-          folded: async ({ quantity, customerId }) =>
-            quantity >= 3 && customerId === "club-member"
-              ? { label: "Group rate", percentOff: 15 }
-              : null,
-        },
+      const { site } = commerce({
+        folded: async ({ quantity, customerId }) =>
+          quantity >= 3 && customerId === "club-member"
+            ? { label: "Group rate", percentOff: 15 }
+            : null,
       });
       const revision = yield* saved(
         site.saveCart({
@@ -293,24 +291,15 @@ it.effect("a failed or invalid discount never charges full price and the buyer c
   Effect.gen(function* () {
     const { site } = yield* setup();
     yield* saved(site.saveCart(cart));
-    const broken = makeCommerce({
-      database,
-      discounts: {
-        folded: () => {
-          throw new Error("offline");
-        },
+    const broken = commerce({
+      folded: () => {
+        throw new Error("offline");
       },
     });
-    const invalid = makeCommerce({
-      database,
-      discounts: { folded: () => ({ label: "Group rate", percentOff: 101 }) },
-    });
+    const invalid = commerce({ folded: () => ({ label: "Group rate", percentOff: 101 }) });
     for (const shop of [broken, invalid])
       expect(yield* shop.site.prepare(owner)).toEqual({ status: "blocked", reason: "hook" });
-    const retry = makeCommerce({
-      database,
-      discounts: { folded: () => ({ label: "Group rate", percentOff: 15 }) },
-    });
+    const retry = commerce({ folded: () => ({ label: "Group rate", percentOff: 15 }) });
     expect(yield* ready(retry.site.prepare(owner))).toMatchObject({ discount: 75, amount: 425 });
   }),
 );
@@ -429,49 +418,36 @@ it.effect("overflowing a line or the final charge cannot produce a rounded payab
   }),
 );
 
-it.effect("a personal discount follows the verified buyer when the listener is someone else", () =>
+it.effect("a personal discount belongs to the customer it was worked out for", () =>
   Effect.gen(function* () {
     const { staff } = yield* setup();
     yield* withAudio(staff);
-    const { site } = makeCommerce({
-      database,
-      discounts: {
-        audio: ({ customerId }) =>
-          customerId === "member" ? { percentOff: 25, label: "Member" } : null,
-      },
+    const { site, accept } = commerce({
+      audio: ({ customerId }) =>
+        customerId === "member" ? { percentOff: 25, label: "Member" } : null,
     });
     yield* saved(site.saveCart({ ...cart, lines: [audio] }));
-    const guest = yield* ready(site.prepare({ ...owner, recipientId: "member" }));
-    expect(guest.amount).toBe(800);
-    const request = {
-      ...owner,
-      idempotencyKey: "member-quote",
-      recipientId: "friend",
-      customerId: "member",
-    };
+    const newcomer = yield* ready(site.prepare({ ...owner, recipientId: "newcomer" }));
+    expect(newcomer.amount).toBe(800);
+    const request = { ...owner, idempotencyKey: "member-quote", recipientId: "member" };
     const member = yield* ready(site.prepare(request));
-    expect(member).toMatchObject({ recipientId: "friend", amount: 600 });
-    const changed = { ...request, customerId: "another-member" };
+    expect(member).toMatchObject({ recipientId: "member", amount: 600 });
+    const changed = { ...request, recipientId: "newcomer" };
     expect(yield* site.prepare(changed)).toEqual({ status: "blocked", reason: "changed" });
-    const fresh = commerce();
-    const accept = { buyer: owner.buyer, recipientId: "friend", quoteId: member.id };
-    expect(yield* fresh.accept(accept)).toEqual({ status: "changed" });
-    const original = { ...accept, customerId: "member" };
-    expect(yield* fresh.accept(original)).toEqual({ status: "accepted", quote: member });
+    const claim = { buyer: owner.buyer, recipientId: "member", quoteId: member.id };
+    expect(yield* accept({ ...claim, customerId: "newcomer" })).toEqual({ status: "changed" });
+    expect(yield* accept(claim)).toEqual({ status: "accepted", quote: member });
   }),
 );
 
 function pauseDiscount() {
   const calculating = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const { site } = makeCommerce({
-    database,
-    discounts: {
-      folded: async () => {
-        calculating.resolve();
-        await resume.promise;
-        return { label: "Group", percentOff: 10 };
-      },
+  const { site } = commerce({
+    folded: async () => {
+      calculating.resolve();
+      await resume.promise;
+      return { label: "Group", percentOff: 10 };
     },
   });
   return { site, calculating: calculating.promise, resume: resume.resolve };
@@ -840,12 +816,11 @@ it.effect("a tax class has one spelling, so a rate can't miss the variants that 
     const { staff, taxRevision, variantRevision } = yield* setup();
     const rate = { ...tax, revision: taxRevision, idempotencyKey: "reduced-rate" };
     const item = { ...variant, revision: variantRevision, idempotencyKey: "reduced-item" };
-    expect(yield* staff.saveTax({ ...rate, rates: { standard: 0, Reduced: 500 } })).toEqual({
-      status: "invalid",
-    });
-    expect(yield* staff.saveVariant({ ...item, taxClass: "Reduced" })).toEqual({
-      status: "invalid",
-    });
+    for (const save of [
+      staff.saveTax({ ...rate, rates: { standard: 0, Reduced: 500 } }),
+      staff.saveVariant({ ...item, taxClass: "Reduced" }),
+    ])
+      expect(yield* Effect.flip(save)).toMatchObject({ _tag: "InvalidInput" });
     yield* saved(staff.saveTax({ ...rate, rates: { standard: 0, reduced: 500 } }));
     yield* saved(staff.saveVariant({ ...item, taxClass: "reduced" }));
   }),

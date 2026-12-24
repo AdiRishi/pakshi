@@ -5,32 +5,10 @@ import { z } from "zod";
 
 const evidence = ["content_schedules"];
 
-// Each initializer installs its tables together. A rollback can leave the whole group behind.
-const checkoutModules = [
-  [
-    "commerce_writes",
-    "commerce_products",
-    "commerce_variants",
-    "commerce_prices",
-    "commerce_tax",
-    "commerce_shipping",
-    "commerce_discounts",
-    "commerce_stock",
-    "commerce_stock_changes",
-    "commerce_gift_cards",
-    "commerce_gift_changes",
-    "commerce_carts",
-    "commerce_quotes",
-    "commerce_purchases",
-  ],
-];
-export const checkoutTables = new Set(checkoutModules.flat());
-const allowed = new Set([...checkoutTables, "site_user", "site_two_factor"]);
+const allowed = new Set(["site_user", "site_two_factor"]);
 
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
-/** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
-const unported = new Set(["commerce"]);
 
 /** The module a table belongs to, unless the module keeps the table out of backups. */
 function owner(table: string) {
@@ -41,11 +19,7 @@ function owner(table: string) {
 function isModuleTable(name: string) {
   const module = owner(name);
   return (
-    module !== undefined &&
-    module !== "sqlite" &&
-    !allowed.has(name) &&
-    !privateOwners.has(module) &&
-    !unported.has(module)
+    module !== undefined && module !== "sqlite" && !allowed.has(name) && !privateOwners.has(module)
   );
 }
 
@@ -62,11 +36,6 @@ export function backupTables(
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_two_factor");
-  }
-  if (format >= 5) {
-    for (const group of checkoutModules) {
-      if (group.some((name) => moduleTables.includes(name))) tables.push(...group);
-    }
   }
   if (!tables.length) throw new Error("No application tables to export.");
   return [...new Set(tables)];

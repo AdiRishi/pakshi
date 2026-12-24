@@ -1,69 +1,235 @@
-import { QuoteSource } from "@pakshi/payment-service";
-import type { Database } from "@pakshi/runtime";
-import { CatalogueQuery, type SaveResult } from "@repo/commerce-contract";
-import { sql } from "drizzle-orm";
+import { Purchases } from "@pakshi/access-service";
+import { Customers } from "@pakshi/customer-service";
+import { Orders } from "@pakshi/order-service";
+import { Payments, QuoteSource } from "@pakshi/payment-service";
+import {
+  Caller,
+  Database,
+  defineModule,
+  group,
+  operation,
+  screen,
+  Site,
+  staffOperation,
+  type InvocationServices,
+} from "@pakshi/runtime";
+import {
+  AdjustGiftCard,
+  AdjustStock,
+  BalanceChange,
+  Cart,
+  CartQuery,
+  Catalogue,
+  CatalogueQuery,
+  ClaimCart,
+  DiscountProposal,
+  Forbidden,
+  GiftQuery,
+  IssueGiftCard,
+  Overview,
+  Prepare,
+  PrepareResult,
+  SaveCart,
+  SaveDiscount,
+  SavePrice,
+  SaveProduct,
+  SaveResult,
+  SaveShipping,
+  SaveTax,
+  SaveVariant,
+  StockQuery,
+} from "@repo/commerce-contract";
 import { Effect, Layer, Option, Schema } from "effect";
 
-import * as Carts from "./carts.js";
-import * as Catalogue from "./catalogue.js";
-import type { DiscountHook } from "./pricing.js";
+import { cartOperations } from "./carts.js";
+import { catalogue } from "./catalogue.js";
+import type { DiscountFor } from "./pricing.js";
 import { purchaseOperations } from "./purchases.js";
 import { reversalOperations } from "./reversals.js";
 import { staffOperations } from "./staff.js";
-import { tables } from "./tables.js";
+import { migrations } from "./tables.js";
 
-export type { DiscountHook } from "./pricing.js";
-export type { Settlement } from "./purchases.js";
-export type * from "@repo/commerce-contract/site";
+const strict = { onExcessProperty: "error" } as const;
+const decodeCatalogue = Schema.decodeUnknownOption(CatalogueQuery, strict);
+const decodeQuery = Schema.decodeUnknownOption(CartQuery, strict);
+const decodeSave = Schema.decodeUnknownOption(SaveCart, strict);
+const decodeClaim = Schema.decodeUnknownOption(ClaimCart, strict);
+const decodePrepare = Schema.decodeUnknownOption(Prepare, strict);
+const decodeProposal = Schema.decodeUnknownEffect(DiscountProposal, strict);
 
-export interface CommerceOptions {
-  readonly database: Database["Service"];
-  readonly discounts?: Readonly<Record<string, DiscountHook>>;
-}
-
-const query = Schema.decodeUnknownOption(CatalogueQuery, { onExcessProperty: "error" });
-
-export function makeCommerce({ database, discounts = {} }: CommerceOptions) {
-  const initialize = () =>
-    Effect.forEach(tables, (ddl) => database.run(database.db.run(sql.raw(ddl))), {
-      discard: true,
-    });
-  const catalogue = Effect.fnUntraced(function* (input: CatalogueQuery) {
-    const data = query(input);
-    if (Option.isNone(data)) return null;
-    return yield* Catalogue.catalogue(database, data.value);
-  });
-
-  return {
-    initialize,
-    site: { catalogue, ...Carts.cartOperations(database, new Map(Object.entries(discounts))) },
-    staff: staffOperations(database),
-    ...purchaseOperations(database),
-    ...reversalOperations(database),
-  };
-}
+const forbidden = { status: "forbidden" } as const;
+const invalid = { status: "invalid" } as const;
+const Saved = Schema.Union([SaveResult, Forbidden]);
 
 const saved = Effect.fnUntraced(function* (result: Effect.Effect<SaveResult, Error>) {
   const { status } = yield* result;
   if (status !== "saved") return yield* Effect.fail(new Error(status));
 });
 
-/** Prices baskets for Payments and holds the goods in them. */
-export const quoteSource = (commerce: ReturnType<typeof makeCommerce>) =>
-  Layer.succeed(QuoteSource("commerce"), {
-    review: commerce.review,
-    accept: ({ recipientId, customerId, ...claim }, open) =>
-      commerce.accept(
-        {
-          ...claim,
-          ...(recipientId !== null && { recipientId }),
-          ...(customerId !== null && { customerId }),
-        },
-        open,
-      ),
-    settle: commerce.settle,
-    release: commerce.release,
-    refundGift: (input) => saved(commerce.refundGift(input)),
-    restock: ({ lines: [first, ...others], ...input }) =>
-      first ? saved(commerce.restock({ ...input, lines: [first, ...others] })) : Effect.void,
-  });
+const shopper = Effect.gen(function* () {
+  const caller = yield* Caller;
+  const user = yield* caller.user;
+  const guest = yield* caller.guest;
+  const buyer = user ? "user:" + user.id : guest && "guest:" + guest;
+  return { user, guest, buyer };
+});
+
+/** What staff save. The answer says if someone else was first. */
+const save = <Input, Sent extends Schema.Json>(
+  input: Schema.Codec<Input, Sent>,
+  run: (input: Input) => Effect.Effect<SaveResult, Error, InvocationServices>,
+) => staffOperation({ permission: "manage", input, output: SaveResult, run });
+
+export default defineModule({
+  name: "commerce",
+  options: Schema.Struct({}),
+  needs: [Payments, Orders],
+  provides: [QuoteSource("commerce")],
+  migrations,
+  permissions: {
+    manage: {
+      label: { en: "Manage the store", fr: "Gérer la boutique" },
+      help: {
+        en: "Edit products, stock, prices, taxes, shipping, discounts and gift cards.",
+        fr: "Modifier les produits, les stocks, les prix, les taxes, la livraison, les remises et les cartes cadeaux.",
+      },
+    },
+  },
+  layer: () =>
+    Layer.effect(
+      QuoteSource("commerce"),
+      Effect.gen(function* () {
+        const database = yield* Database;
+        const { restock, refundGift } = reversalOperations(database);
+        return {
+          ...purchaseOperations(database),
+          refundGift: (input) => saved(refundGift(input)),
+          restock: ({ lines: [first, ...others], ...input }) =>
+            first ? saved(restock({ ...input, lines: [first, ...others] })) : Effect.void,
+        };
+      }),
+    ),
+  make: Effect.fnUntraced(function* () {
+    const database = yield* Database;
+    const site = yield* Site;
+    const customers = Option.getOrNull(yield* Effect.serviceOption(Customers));
+    const sellsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
+
+    const discountFor: DiscountFor = (input) => {
+      const hook = "hook:discount." + input.variantId;
+      return site.handles(hook)
+        ? Effect.flatMap(site.call(hook, input), decodeProposal)
+        : Effect.succeed(null);
+    };
+    const { cart, saveCart, claimCart, prepare } = cartOperations(database, discountFor);
+    const staff = staffOperations(database);
+
+    return {
+      studio: [
+        group("store", { label: { en: "Store", fr: "Boutique" }, icon: "store" }, [
+          screen("/store/products", {
+            label: { en: "Products", fr: "Produits" },
+            permission: "manage",
+          }),
+          screen("/store/stock", { label: "Stock", permission: "manage" }),
+          screen("/store/regions", {
+            label: { en: "Regions and delivery", fr: "Régions et livraison" },
+            permission: "manage",
+          }),
+          screen("/store/discounts", {
+            label: { en: "Discount codes", fr: "Codes de réduction" },
+            permission: "manage",
+          }),
+          screen("/store/gift-cards", {
+            label: { en: "Gift cards", fr: "Cartes cadeaux" },
+            permission: "manage",
+          }),
+        ]),
+      ],
+      site: {
+        catalogue: operation(
+          Schema.Json,
+          Schema.NullOr(Catalogue),
+          Effect.fnUntraced(function* (input) {
+            const query = decodeCatalogue(input);
+            return Option.isNone(query) ? null : yield* catalogue(database, query.value);
+          }),
+        ),
+        cart: operation(
+          Schema.Json,
+          Schema.NullOr(Cart),
+          Effect.fnUntraced(function* (input) {
+            const query = decodeQuery(input);
+            const { buyer } = yield* shopper;
+            return buyer && Option.isSome(query) ? yield* cart({ ...query.value, buyer }) : null;
+          }),
+        ),
+        saveCart: operation(
+          Schema.Json,
+          Saved,
+          Effect.fnUntraced(function* (input) {
+            const { buyer } = yield* shopper;
+            if (!buyer) return forbidden;
+            const edit = decodeSave(input);
+            return Option.isNone(edit) ? invalid : yield* saveCart({ ...edit.value, buyer });
+          }),
+        ),
+        /** Moves a guest's cart to the account they have signed in with. */
+        claimCart: operation(
+          Schema.Json,
+          Saved,
+          Effect.fnUntraced(function* (input) {
+            const { user, guest } = yield* shopper;
+            if (!user || !guest) return forbidden;
+            const claim = decodeClaim(input);
+            if (Option.isNone(claim)) return invalid;
+            const buyers = { buyer: "user:" + user.id, guest: "guest:" + guest };
+            return yield* claimCart({ ...claim.value, ...buyers });
+          }),
+        ),
+        prepare: operation(
+          Schema.Json,
+          Schema.Union([PrepareResult, Forbidden]),
+          Effect.fnUntraced(function* (input) {
+            const { user, buyer } = yield* shopper;
+            if (!buyer) return forbidden;
+            const request = decodePrepare(input);
+            if (Option.isNone(request)) return { status: "blocked", reason: "invalid" } as const;
+            const customerId = user && customers ? yield* customers.resolve(user.id) : null;
+            const recipientId = sellsAccess ? customerId : null;
+            return yield* prepare({ ...request.value, buyer, customerId, recipientId });
+          }),
+        ),
+      },
+      staff: {
+        overview: staffOperation({
+          permission: "manage",
+          input: Schema.Null,
+          output: Overview,
+          run: staff.overview,
+        }),
+        saveProduct: save(SaveProduct, staff.saveProduct),
+        saveVariant: save(SaveVariant, staff.saveVariant),
+        savePrice: save(SavePrice, staff.savePrice),
+        saveTax: save(SaveTax, staff.saveTax),
+        saveShipping: save(SaveShipping, staff.saveShipping),
+        saveDiscount: save(SaveDiscount, staff.saveDiscount),
+        adjustStock: save(AdjustStock, staff.adjustStock),
+        issueGiftCard: save(IssueGiftCard, staff.issueGiftCard),
+        adjustGiftCard: save(AdjustGiftCard, staff.adjustGiftCard),
+        stockChanges: staffOperation({
+          permission: "manage",
+          input: StockQuery,
+          output: Schema.Array(BalanceChange),
+          run: staff.stockChanges,
+        }),
+        giftChanges: staffOperation({
+          permission: "manage",
+          input: GiftQuery,
+          output: Schema.Array(BalanceChange),
+          run: staff.giftChanges,
+        }),
+      },
+    };
+  }),
+});

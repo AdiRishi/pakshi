@@ -1,11 +1,23 @@
-import type { Database } from "@pakshi/runtime";
-import { RefundGift, Restock } from "@repo/commerce-contract";
+import type { Database, DatabaseError } from "@pakshi/runtime";
+import { RefundGift, Restock, type SaveResult } from "@repo/commerce-contract";
 import { sql } from "drizzle-orm";
-import { Effect } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 
 import { moveCredit, moveStock } from "./balances.js";
 import { distinct } from "./pricing.js";
-import { command, write } from "./writes.js";
+import { write } from "./writes.js";
+
+function command<A>(
+  schema: Schema.Codec<A>,
+  run: (input: A, now: number) => Effect.Effect<SaveResult, DatabaseError>,
+) {
+  const parse = Schema.decodeUnknownOption(schema, { onExcessProperty: "error" });
+  return Effect.fnUntraced(function* (input: A): Effect.fn.Return<SaveResult, DatabaseError> {
+    const data = parse(input);
+    if (Option.isNone(data)) return { status: "invalid" };
+    return yield* run(data.value, yield* Clock.currentTimeMillis);
+  });
+}
 
 export function reversalOperations(database: Database["Service"]) {
   const restock = command(Restock, (data, now) => {

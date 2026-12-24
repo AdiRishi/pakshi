@@ -1,5 +1,17 @@
 import type { AccessProblem, ProblemReport } from "@repo/access-contract";
 import type { SiteUser } from "@repo/auth-contract/site";
+import type {
+  Cart,
+  CartQuery,
+  Catalogue,
+  CatalogueQuery,
+  ClaimCart,
+  Forbidden,
+  Prepare,
+  PrepareResult,
+  SaveCart,
+  SaveResult,
+} from "@repo/commerce-contract";
 import type { Entry, Page, Query } from "@repo/content-contract";
 import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
 import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract";
@@ -11,7 +23,6 @@ import type {
   Recovery,
   Start,
 } from "@repo/payments-contract";
-import type { Shop as Features } from "@repo/payments-contract/api";
 import type { Credentials, Json, ModuleBinding } from "@repo/protocol";
 import type { JobMessage, JobQueue } from "@repo/runtime-context";
 import { connect } from "@repo/sdk-client";
@@ -20,7 +31,12 @@ import type { Pass } from "@repo/subscriptions-contract";
 import type Runtime from "../src/index.ts";
 
 type Find = { input: typeof Recovery.Type; result: CheckoutStatus | null };
-type Shop = Features & {
+type Shop = {
+  prepare: { input: Prepare; result: PrepareResult | Forbidden };
+  catalogue: { input: CatalogueQuery; result: Catalogue | null };
+  cart: { input: CartQuery; result: Cart | null };
+  claimCart: { input: ClaimCart; result: SaveResult | Forbidden };
+  saveCart: { input: SaveCart; result: SaveResult | Forbidden };
   resources: { input: readonly string[] | null; result: string[] };
   reportProblem: { input: AccessProblem; result: ProblemReport };
   list: { input: null; result: Pass[] };

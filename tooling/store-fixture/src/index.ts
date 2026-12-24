@@ -1,11 +1,22 @@
 import access from "@pakshi/access-runtime";
-import * as Commerce from "@pakshi/commerce-runtime";
+import commerceModule from "@pakshi/commerce-runtime";
 import { Customers } from "@pakshi/customer-service";
 import customers from "@pakshi/customers-runtime";
 import ordersModule from "@pakshi/orders-runtime";
-import { PaymentProvider, Payments, QuoteSource, type Sale } from "@pakshi/payment-service";
+import { PaymentProvider, Payments, type Sale } from "@pakshi/payment-service";
 import { defineModule, type Json, type JsonObject, type RuntimeModule } from "@pakshi/runtime";
 import subscriptions from "@pakshi/subscriptions-runtime";
+import type {
+  Cart,
+  CartQuery,
+  DiscountInput,
+  DiscountProposal,
+  Prepare,
+  PrepareResult,
+  SaveCart,
+  SaveResult,
+} from "@repo/commerce-contract";
+import type { ModuleOperations as CommerceOperations } from "@repo/commerce-contract/operations";
 import * as Modules from "@repo/module-fixture";
 import type {
   Order,
@@ -24,7 +35,6 @@ import type {
   RefundInput,
 } from "@repo/payments-contract";
 import type { ModuleOperations } from "@repo/payments-contract/operations";
-import { openDatabase } from "@repo/runtime-context";
 import type { HealthProblem } from "@repo/studio-contract/site";
 import type { Pass } from "@repo/subscriptions-contract";
 import { Context, Effect, Layer, Option, Schema } from "effect";
@@ -33,6 +43,11 @@ import { RefundingMerchant, type Merchant } from "./merchant.ts";
 
 export { Merchant, RefundingMerchant } from "./merchant.ts";
 
+/** What the site's code takes off a line, by the variant's ID. */
+export type Discounts = Readonly<
+  Record<string, (input: DiscountInput) => DiscountProposal | Promise<DiscountProposal>>
+>;
+
 type Feature = "customers" | "access" | "subscriptions" | "orders" | "commerce";
 
 export interface Settings {
@@ -40,7 +55,7 @@ export interface Settings {
   readonly offers?: PaymentsOptions["offers"];
   readonly tax?: PaymentsOptions["tax"];
   readonly presentation?: PaymentsOptions["presentation"];
-  readonly discounts?: Commerce.CommerceOptions["discounts"];
+  readonly discounts?: Discounts;
   /** Real provider modules, with the site's options and the operator's settings for them. */
   readonly providers?: readonly { readonly module: RuntimeModule; readonly options: JsonObject }[];
   readonly secrets?: Readonly<Record<string, string>>;
@@ -56,22 +71,6 @@ export interface Settings {
 }
 
 const none = Schema.Struct({});
-
-/** A feature that is not a module yet, as the Runtime presents it. */
-function feature<Service extends Context.Service.Any>(
-  name: string,
-  service: Service,
-  layer: Layer.Layer<Context.Service.Identifier<Service>>,
-  initialize: () => Effect.Effect<void, Error>,
-) {
-  return defineModule({
-    name,
-    options: none,
-    provides: [service],
-    layer: () => layer,
-    make: () => Effect.succeed({ prepare: () => Effect.succeed(initialize()) }),
-  });
-}
 
 const provider = (merchant: Merchant) =>
   defineModule({
@@ -164,21 +163,12 @@ export const openSite = Effect.fnUntraced(function* (
     features: enabled = ["customers", "access", "subscriptions", "orders"],
     replacement,
   } = settings;
-  const commerce = Commerce.makeCommerce({
-    database: openDatabase(db),
-    discounts: settings.discounts ?? {},
-  });
   const modules = {
     customers,
     access,
     subscriptions,
     orders: { module: ordersModule, options: { path: "/order" } },
-    commerce: feature(
-      "commerce",
-      QuoteSource("commerce"),
-      Commerce.quoteSource(commerce),
-      commerce.initialize,
-    ),
+    commerce: commerceModule,
   };
   const checkout = {
     module: payments,
@@ -206,9 +196,16 @@ export const openSite = Effect.fnUntraced(function* (
       ],
       secrets: settings.secrets ?? {},
       simulated: settings.simulated ?? false,
-      handlers: onPaid
-        ? { "event:checkout.paid": async (event) => (await onPaid(event)) ?? null }
-        : {},
+      handlers: {
+        ...(onPaid && { "event:checkout.paid": async (event) => (await onPaid(event)) ?? null }),
+        ...Object.fromEntries(
+          Object.entries(settings.discounts ?? {}).map(([variantId, discount]) => [
+            "hook:discount." + variantId,
+            // SAFETY: Commerce asks for a discount in this form.
+            async (input: Json) => discount(input as DiscountInput),
+          ]),
+        ),
+      },
     },
     kept,
   );
@@ -246,6 +243,38 @@ export const openSite = Effect.fnUntraced(function* (
         return token ? { orderId, token } : null;
       }),
       restock: ({ orderId }: OrderLookup) => order("restock", { orderId }),
+    },
+  };
+
+  const store =
+    <Name extends keyof CommerceOperations>(operation: Name) =>
+    (input: InputOf<CommerceOperations[Name]>) =>
+      open.staff<OutputOf<CommerceOperations[Name]>>("commerce", operation, input && json(input));
+  const basket = <Result>(
+    operation: string,
+    { buyer: who, ...input }: { readonly buyer: string },
+  ) => call<Result>("commerce", operation, who, json(input));
+  /** The shop as its visitors and staff see it. */
+  const commerce = {
+    site: {
+      cart: (key: CartQuery & { readonly buyer: string }) => basket<Cart | null>("cart", key),
+      saveCart: (edit: SaveCart & { readonly buyer: string }) =>
+        basket<SaveResult>("saveCart", edit),
+      prepare: (request: Prepare & { readonly buyer: string }) =>
+        basket<PrepareResult>("prepare", request),
+    },
+    staff: {
+      overview: () => store("overview")(null),
+      saveProduct: store("saveProduct"),
+      saveVariant: store("saveVariant"),
+      savePrice: store("savePrice"),
+      saveTax: store("saveTax"),
+      saveShipping: store("saveShipping"),
+      saveDiscount: store("saveDiscount"),
+      adjustStock: store("adjustStock"),
+      issueGiftCard: store("issueGiftCard"),
+      stockChanges: store("stockChanges"),
+      giftChanges: store("giftChanges"),
     },
   };
 

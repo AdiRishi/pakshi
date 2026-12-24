@@ -18,6 +18,9 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/access-service": "workspace:*",
+    "@pakshi/customer-service": "workspace:*",
+    "@pakshi/order-service": "workspace:*",
     "@pakshi/payment-service": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "drizzle-orm": "catalog:",
@@ -27,6 +30,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
     "@repo/commerce-contract": "workspace:*",
+    "@repo/module-fixture": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/quotes": "workspace:*",
     "@repo/runtime-context": "workspace:*",

@@ -427,6 +427,9 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../modules/commerce/runtime
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
@@ -1515,6 +1518,15 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/access-service':
+        specifier: workspace:*
+        version: link:../../access/service
+      '@pakshi/customer-service':
+        specifier: workspace:*
+        version: link:../../customers/service
+      '@pakshi/order-service':
+        specifier: workspace:*
+        version: link:../../orders/service
       '@pakshi/payment-service':
         specifier: workspace:*
         version: link:../../payments/service
@@ -1537,6 +1549,9 @@ importers:
       '@repo/commerce-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/module-fixture':
+        specifier: workspace:*
+        version: link:../../../tooling/module-fixture
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -1579,9 +1594,6 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../payments/contract
       '@repo/quotes':
         specifier: workspace:*
         version: link:../../payments/quotes
@@ -2379,9 +2391,6 @@ importers:
 
   modules/payments/contract:
     dependencies:
-      '@repo/commerce-contract':
-        specifier: workspace:*
-        version: link:../../commerce/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../../packages/protocol
@@ -2451,9 +2460,9 @@ importers:
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@pakshi/commerce-runtime':
+      '@pakshi/customers-runtime':
         specifier: workspace:*
-        version: link:../../commerce/runtime
+        version: link:../../customers/runtime
       '@pakshi/mips-runtime':
         specifier: workspace:*
         version: link:../../mips/runtime
@@ -2466,6 +2475,9 @@ importers:
       '@pakshi/subscriptions-runtime':
         specifier: workspace:*
         version: link:../../subscriptions/runtime
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../commerce/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -3009,12 +3021,6 @@ importers:
 
   packages/local-dev:
     dependencies:
-      '@pakshi/commerce-runtime':
-        specifier: workspace:*
-        version: link:../../modules/commerce/runtime
-      '@repo/commerce-contract':
-        specifier: workspace:*
-        version: link:../../modules/commerce/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3356,6 +3362,9 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../modules/commerce/runtime
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
@@ -3506,33 +3515,15 @@ importers:
 
   packages/runtime-worker:
     dependencies:
-      '@pakshi/access-service':
-        specifier: workspace:*
-        version: link:../../modules/access/service
       '@pakshi/auth-runtime':
         specifier: workspace:*
         version: link:../../modules/auth/runtime
-      '@pakshi/commerce-runtime':
-        specifier: workspace:*
-        version: link:../../modules/commerce/runtime
-      '@pakshi/customer-service':
-        specifier: workspace:*
-        version: link:../../modules/customers/service
-      '@pakshi/order-service':
-        specifier: workspace:*
-        version: link:../../modules/orders/service
-      '@pakshi/payment-service':
-        specifier: workspace:*
-        version: link:../../modules/payments/service
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
       '@repo/auth-contract':
         specifier: workspace:*
         version: link:../../modules/auth/contract
-      '@repo/commerce-contract':
-        specifier: workspace:*
-        version: link:../../modules/commerce/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -3579,6 +3570,9 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
+      '@pakshi/commerce-runtime':
+        specifier: workspace:*
+        version: link:../../modules/commerce/runtime
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
@@ -3609,6 +3603,9 @@ importers:
       '@repo/access-contract':
         specifier: workspace:*
         version: link:../../modules/access/contract
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
@@ -3842,15 +3839,9 @@ importers:
 
   packages/staff-api:
     dependencies:
-      '@pakshi/commerce-runtime':
-        specifier: workspace:*
-        version: link:../../modules/commerce/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
-      '@repo/commerce-contract':
-        specifier: workspace:*
-        version: link:../../modules/commerce/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
@@ -4439,6 +4430,9 @@ importers:
       '@pakshi/subscriptions-runtime':
         specifier: workspace:*
         version: link:../../modules/subscriptions/runtime
+      '@repo/commerce-contract':
+        specifier: workspace:*
+        version: link:../../modules/commerce/contract
       '@repo/module-fixture':
         specifier: workspace:*
         version: link:../module-fixture
@@ -4448,9 +4442,6 @@ importers:
       '@repo/payments-contract':
         specifier: workspace:*
         version: link:../../modules/payments/contract
-      '@repo/runtime-context':
-        specifier: workspace:*
-        version: link:../../packages/runtime-context
       '@repo/studio-contract':
         specifier: workspace:*
         version: link:../../packages/studio-contract

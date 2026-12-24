@@ -41,7 +41,7 @@ export function DiscountDialog({ overview, region, discount, onClose }: Discount
   const save = useSave({
     operation: "saveDiscount",
     send: (input: Input<"saveDiscount">, idempotencyKey) =>
-      api.commerce.saveDiscount({ ...input, idempotencyKey }),
+      api.commerce("saveDiscount", { ...input, idempotencyKey }),
     done: t("store.discount.saved"),
     onSaved: onClose,
   });

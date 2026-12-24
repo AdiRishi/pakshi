@@ -58,9 +58,9 @@ it.effect("a return and a refund share the sold quantity limit, even across retr
       lines: [map],
       reason: "return",
     } as const;
-    const revision = yield* saved(shop.restock(returned));
+    expect(yield* shop.restock(returned)).toEqual({ status: "saved" });
     const reopened = commerce();
-    expect(yield* reopened.restock(returned)).toEqual({ status: "saved", revision });
+    expect(yield* reopened.restock(returned)).toEqual({ status: "saved" });
     expect(yield* reopened.restock({ ...returned, lines: [{ ...map, quantity: 2 }] })).toEqual({
       status: "conflict",
     });
@@ -123,11 +123,8 @@ it.effect(
       const { shop, quoteId, payment } = yield* purchase();
       yield* shop.settle(payment);
       const refund = { quoteId, amount: 125, idempotencyKey: "partial" };
-      const receipt = yield* saved(shop.refundGift(refund));
-      expect(yield* commerce().refundGift(refund)).toEqual({
-        status: "saved",
-        revision: receipt,
-      });
+      expect(yield* shop.refundGift(refund)).toEqual({ status: "saved" });
+      expect(yield* commerce().refundGift(refund)).toEqual({ status: "saved" });
       expect(yield* shop.refundGift({ ...refund, amount: 150 })).toEqual({ status: "conflict" });
       const replies = yield* Effect.forEach(
         ["final", "also-final"],

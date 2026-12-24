@@ -116,9 +116,13 @@ it.effect("invalid amounts, currency and orphaned price lists never reach the st
   Effect.gen(function* () {
     const { staff, site } = yield* setup();
     for (const amount of [0, -1, 1.25, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-      expect(yield* staff.savePrice({ ...price, amount })).toEqual({ status: "invalid" });
+      expect(yield* Effect.flip(staff.savePrice({ ...price, amount }))).toMatchObject({
+        _tag: "InvalidInput",
+      });
     }
-    expect(yield* staff.savePrice({ ...price, currency: "usd" })).toEqual({ status: "invalid" });
+    expect(yield* Effect.flip(staff.savePrice({ ...price, currency: "usd" }))).toMatchObject({
+      _tag: "InvalidInput",
+    });
     expect(yield* staff.savePrice({ ...price, ...create("bad"), variantId: "missing" })).toEqual({
       status: "conflict",
     });

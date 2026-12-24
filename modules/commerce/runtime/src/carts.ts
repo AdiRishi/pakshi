@@ -1,50 +1,43 @@
-import type { Database, DatabaseError } from "@pakshi/runtime";
+import type { Database, DatabaseError, Invocation } from "@pakshi/runtime";
 import {
-  CartQuery,
-  ClaimCart,
-  DiscountInput,
-  Prepare,
   Quote,
-  SaveCart,
   type Cart,
+  type CartQuery,
+  type ClaimCart,
   type PrepareResult,
+  type SaveCart,
+  type SaveResult,
 } from "@repo/commerce-contract";
 import { and, eq, sql } from "drizzle-orm";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 
 import { findCard } from "./balances.js";
 import { terms } from "./catalogue.js";
-import { calculate, distinct, type DiscountHook } from "./pricing.js";
+import { calculate, distinct, type DiscountFor } from "./pricing.js";
 import { carts, purchases, quotes } from "./tables.js";
-import { command, digest, write } from "./writes.js";
+import { digest, write } from "./writes.js";
 
 /** Each cart revision sells once. Releasing a purchase moves the cart to a new revision. */
 export const cartClaimed = sql`EXISTS (SELECT 1 FROM commerce_purchases p WHERE p.buyer=c.buyer
   AND p.cart_id=c.id AND p.revision=c.revision)`;
 
-export const buyer = Schema.NonEmptyString.check(Schema.isTrimmed());
-export const customers = {
-  recipientId: Schema.optionalKey(Quote.fields.recipientId),
-  customerId: Schema.optionalKey(DiscountInput.fields.customerId),
-};
-const Get = Schema.Struct({ buyer, ...CartQuery.fields });
-const Claim = Schema.Struct({ buyer, guest: buyer, ...ClaimCart.fields });
-const Save = Schema.Struct({ buyer, ...SaveCart.fields });
-const PrepareCart = Schema.Struct({ buyer, ...customers, ...Prepare.fields });
-const strict = { onExcessProperty: "error" } as const;
-const getInput = Schema.decodeUnknownOption(Get, strict);
-const prepareInput = Schema.decodeUnknownOption(PrepareCart, strict);
+interface CartKey extends CartQuery {
+  readonly buyer: string;
+}
+interface Preparation extends CartKey {
+  readonly idempotencyKey?: string | undefined;
+  /** Whoever gets the recordings, and whoever a personal discount is for. */
+  readonly recipientId: string | null;
+  readonly customerId: string | null;
+}
 
 export const quoteTerms = Schema.fromJsonString(Quote);
 const encodeTerms = Schema.encodeSync(quoteTerms);
 
-export function cartOperations(
-  database: Database["Service"],
-  hooks: ReadonlyMap<string, DiscountHook>,
-) {
+export function cartOperations(database: Database["Service"], discountFor: DiscountFor) {
   const { db, run } = database;
 
-  const read = Effect.fnUntraced(function* ({ buyer, cartId }: typeof Get.Type) {
+  const read = Effect.fnUntraced(function* ({ buyer, cartId }: CartKey) {
     const [row] = yield* run(
       db
         .select({
@@ -73,39 +66,32 @@ export function cartOperations(
     };
   });
 
-  const cart = Effect.fnUntraced(function* (
-    input: typeof Get.Type,
-  ): Effect.fn.Return<Cart | null, DatabaseError> {
-    const data = getInput(input);
-    if (Option.isNone(data)) return null;
-    return (yield* read(data.value))?.cart ?? null;
-  });
+  const cart = (key: CartKey) => Effect.map(read(key), (found) => found?.cart ?? null);
 
-  const saveCart = command(
-    Save,
-    Effect.fnUntraced(function* (data) {
-      const { buyer, cartId, giftCardCode, lines, market, currency, delivery, discountCode } = data;
-      if (!distinct(lines)) return { status: "invalid" } as const;
-      const details = JSON.stringify({ market, currency, lines, delivery, discountCode });
-      const hash = giftCardCode ? yield* digest(giftCardCode) : null;
-      return yield* write(database, {
-        operation: "saveCart",
-        owner: buyer,
-        input: data,
-        condition: sql`(SELECT revision FROM commerce_carts WHERE buyer=${buyer} AND id=${cartId}) IS ${data.revision}
+  const saveCart = Effect.fnUntraced(function* (
+    data: SaveCart & { readonly buyer: string },
+  ): Effect.fn.Return<SaveResult, DatabaseError> {
+    const { buyer, cartId, giftCardCode, lines, market, currency, delivery, discountCode } = data;
+    if (!distinct(lines)) return { status: "invalid" };
+    const details = JSON.stringify({ market, currency, lines, delivery, discountCode });
+    const hash = giftCardCode ? yield* digest(giftCardCode) : null;
+    return yield* write(database, {
+      operation: "saveCart",
+      owner: buyer,
+      input: data,
+      condition: sql`(SELECT revision FROM commerce_carts WHERE buyer=${buyer} AND id=${cartId}) IS ${data.revision}
           AND NOT EXISTS (SELECT 1 FROM commerce_carts c
             WHERE c.buyer=${buyer} AND c.id=${cartId} AND ${cartClaimed})`,
-        statements: (revision, saved) => [
-          db.run(sql`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash)
+      statements: (revision, saved) => [
+        db.run(sql`INSERT INTO commerce_carts(buyer,id,revision,details,gift_hash)
             SELECT ${buyer},${cartId},${revision},${details},${hash} WHERE ${saved}
             ON CONFLICT(buyer,id) DO UPDATE SET revision=excluded.revision,details=excluded.details,
             gift_hash=CASE WHEN ${Number(giftCardCode === undefined)} THEN gift_hash ELSE excluded.gift_hash END`),
-        ],
-      });
-    }),
-  );
+      ],
+    });
+  });
 
-  const claimCart = command(Claim, (data) => {
+  const claimCart = (data: ClaimCart & { readonly buyer: string; readonly guest: string }) => {
     const { buyer, guest, cartId, revision } = data;
     return write(database, {
       operation: "claimCart",
@@ -125,17 +111,13 @@ export function cartOperations(
           WHERE buyer=${guest} AND id=${cartId} AND ${saved}`),
       ],
     });
-  });
+  };
 
   const prepare = Effect.fnUntraced(function* (
-    input: typeof PrepareCart.Type,
-  ): Effect.fn.Return<PrepareResult, DatabaseError> {
-    const data = prepareInput(input);
-    if (Option.isNone(data)) return { status: "blocked", reason: "invalid" };
-    const { buyer, cartId, idempotencyKey } = data.value;
-    const recipientId = data.value.recipientId ?? null;
-    const customerId = data.value.customerId ?? null;
-    const found = yield* read(data.value);
+    request: Preparation,
+  ): Effect.fn.Return<PrepareResult, DatabaseError, Invocation> {
+    const { buyer, cartId, idempotencyKey, recipientId, customerId } = request;
+    const found = yield* read(request);
     if (!found) return { status: "blocked", reason: "missing" };
     const { cart, giftHash } = found;
     if (cart.acceptedQuoteId) return { status: "blocked", reason: "changed" };
@@ -173,7 +155,7 @@ export function cartOperations(
       customerId,
       catalogue,
       gift,
-      hooks,
+      discountFor,
       id: crypto.randomUUID(),
     });
     if (result.status !== "ready") return result;

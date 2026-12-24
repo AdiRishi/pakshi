@@ -4,7 +4,7 @@ import type { Label } from "@repo/fields/site";
  * TEMPORARY. Permissions that `routes` checks below, for features that have no staff operations
  * of their own yet. Their modules also declare them. Delete each with its routes.
  */
-export const permissions = ["commerce.manage", "workflows.manage", "team.manage"] as const;
+export const permissions = ["workflows.manage", "team.manage"] as const;
 
 export type Permission = (typeof permissions)[number];
 
@@ -43,11 +43,6 @@ export interface Invitation {
 }
 
 const routes: [RegExp, Permission[]][] = [
-  [/^GET \/commerce$/, ["commerce.manage"]],
-  [
-    /^POST \/commerce\/(?:save-(?:product|variant|price|tax|shipping|discount)|adjust-stock|(?:issue|adjust)-gift-card|(?:stock|gift)-changes)$/,
-    ["commerce.manage"],
-  ],
   [
     /^(?:POST \/workflows(?:\/[^/]+\/(?:signals|delete))?|GET \/workflows(?:\/[^/]+)?)$/,
     ["workflows.manage"],

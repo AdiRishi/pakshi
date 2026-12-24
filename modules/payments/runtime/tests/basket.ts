@@ -1,7 +1,8 @@
-import type { CommerceOptions, SaveResult } from "@pakshi/commerce-runtime";
+import type { SaveResult } from "@repo/commerce-contract";
+import type { Discounts } from "@repo/store-fixture";
 import { Effect } from "effect";
 
-import { buyer, customers, storefront, type Checkout, type Settings } from "./storefront.ts";
+import { buyer, storefront, type Checkout, type Settings } from "./storefront.ts";
 
 type Commerce = Checkout["commerce"];
 type Orders = Checkout["orders"];
@@ -32,7 +33,7 @@ const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveResult, Err
 
 /** The same site with Commerce, five maps in stock, 10% added tax and £1 postage. */
 export const shop = Effect.fnUntraced(function* (
-  discounts: CommerceOptions["discounts"] = {},
+  discounts: Discounts = {},
   settings: Settings = {},
 ) {
   const site = yield* storefront({
@@ -119,13 +120,7 @@ export const basket = Effect.fnUntraced(function* (
 
 /** Prices the basket for the signed-in buyer, as the site's own operation does. */
 export const quoteFor = Effect.fnUntraced(function* ({ site }: Commerce) {
-  const customerId = yield* customers.resolve("kim");
-  const result = yield* site.prepare({
-    buyer,
-    cartId: "walks",
-    recipientId: customerId,
-    customerId,
-  });
+  const result = yield* site.prepare({ buyer, cartId: "walks" });
   if (result.status !== "ready") throw new Error(JSON.stringify(result));
   return { source: "commerce", buyer, quoteId: result.quote.id };
 });
